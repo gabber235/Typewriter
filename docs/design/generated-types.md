@@ -2,7 +2,7 @@
 
 > See the [node 10 design](node-10.md) for the current proposal. Keep the measurements as historical evidence. Recheck current schemas and reject lossy mappings.
 
-Minecraft has more than 100 item components and more than 150 entity types. Typewriter owns its data, so each needs a typed record and a mapping in the engine. The Gradle task `generateItemSources` writes them from a game schema, with automatic corrections and with hand written types taking priority. Decided 2026-11-05 in the layer 10 rough design.
+Minecraft has more than 100 item components and more than 150 entity types. Typewriter owns its data, so each needs a typed record and a mapping in the engine. The Gradle task `generateItemSources` writes them from `schema/items.shapes`, which people review and the build checks against the game schema. Types written by hand take priority. Decided 2026-11-05 in the layer 10 rough design.
 
 The output is ordinary typed Kotlin. The schema is only an input: nothing serialized or raw reaches our data.
 
@@ -49,7 +49,7 @@ val Minecraft.jukeboxSong: Domain<JukeboxSong> get() = Domain()
 
 Value types inside components split the same way (decided 2026-11-05): Minecraft specific ones such as `ToolRule`, `EquipmentSlot`, and `ConsumeEffect` are generated, and ones used all over Typewriter (`RichText`, `Duration`, `Color`, `Sound`) are hand written.
 
-It runs in steps: read the schema and drop what is not on the newest version; build a small model (record, sealed, enum, id, list, number, empty); apply the corrections, each a plain function from model to model; skip what is hand written; write Kotlin with KotlinPoet, plus the shape list. Fields keep the game's names (`canAlwaysEat`, `cooldownGroup`); only hand written merges such as `Name` and `Durability` differ.
+Each field gets a readable Kotlin name in `items.shapes`, next to its name in the game. Nothing is merged: `CustomName` and `ItemName` stay two components, and so do `MaxDamage` and `DamageTaken`.
 
 ## Sources
 
@@ -75,7 +75,52 @@ The Minecraft capability calls `generateItemSources("records")`, and the Paper e
 The module holds no Paper types, so another engine can use the same records.
 
 ```kotlin
-@TypewriterType(id = "...")               // hash of "minecraft:consumable"
+@TypewriterType(id = "...")               // hash of "typewritermc:minecraft Consumable"
+data class Consumable(
+    val time: Duration,                   // consume_seconds in the game
+    val animation: UseAnimation,
+    val sound: ItemSound,
+    val hasParticles: Boolean,
+    val effects: List<ConsumeEffect>,
+)
+sealed interface ConsumeEffect
+@TypewriterType(id = "...") data class PlaySound(val sound: Sound) : ConsumeEffect
+
+// An id type, and its name in formulas: minecraft.jukeboxSong.cat
+@TypewriterType(id = "...") @JvmInline
+value class JukeboxSong(override val key: String) : DomainValue
+val Minecraft.jukeboxSong: Domain<JukeboxSong> get() = Domain()
+```
+
+Value types inside components split the same way (decided 2026-11-05): Minecraft specific ones such as `ToolRule`, `EquipmentSlot`, and `ConsumeEffect` are generated, and ones used all over Typewriter (`RichText`, `Duration`, `Color`, `Sound`) are hand written.
+
+Each field gets a readable Kotlin name in `items.shapes`, next to its name in the game. Nothing is merged: `CustomName` and `ItemName` stay two components, and so do `MaxDamage` and `DamageTaken`.
+
+## Sources
+
+| Source | Gives | Does not give |
+| --- | --- | --- |
+| Game reports (`--reports`) | All ids, block properties, default item values | Component fields, only samples of them |
+| [vanilla-mcdoc](https://github.com/SpyglassMC/vanilla-mcdoc), MIT, exported as JSON | Every field, docs, version ranges, which fields are ids, entities | Default values, except as text in the docs |
+| Paper's API, on the compile classpath | The getters and builders a mapping must call | Nine components, anything newer than the compiled Paper |
+
+Measured on 26.2 (schema revision `0ca060a4f`, 2026-10-28):
+
+- 111 of 111 components and 155 of 158 entity types are in the schema. 43 of 49 block entity types are; whether the missing six hold data was not checked.
+- 3573 of the 3574 unique default values in the game's reports fit the schema. Those values cover 59 components; the other 52 have no sample.
+
+## End to end
+
+### 1. A Gradle task reads the schema
+
+The Minecraft capability calls `generateItemSources("records")`, and the Paper engine calls it with `"adapters"`. The input is a checked in file, so builds work offline.
+
+### 2. It writes the records, with corrections
+
+The module holds no Paper types, so another engine can use the same records.
+
+```kotlin
+@TypewriterType(id = "...")               // hash of "typewritermc:minecraft Consumable"
 data class Consumable(
     val consumeSeconds: Duration? = null, // was Float: the name rule
     val animation: ItemUseAnimation? = null,
@@ -94,13 +139,13 @@ Each component gets a `ComponentAdapter` that reads and writes the form the serv
 
 | Case | Newest Paper | Older Paper |
 | --- | --- | --- |
-| No Paper component | Build error, unless a hand written adapter exists | The server lacks the component, so making the item there is refused with the reason |
-| A field has no getter | Build error: add a rule or an adapter | The field is skipped |
+| The shapes do not match the schema of a release | Build error that lists what differs | The same build error |
+| The item has a component or field the release lacks | Does not happen | Making the item there is refused with the reason |
 | Hand written adapter exists | The generator skips that one | The generator skips that one |
 
 ### 5. Hand written always wins
 
-The generator skips a type or adapter that is written by hand. So a type can be written by hand with no override file and no annotation.
+The generator skips a type or adapter that is marked `hand` in `items.shapes`. Its fields stay listed there, so the schema check covers it too.
 
 ```kotlin
 @TypewriterType(id = CONSUMABLE_TYPE_ID)
@@ -112,9 +157,10 @@ data class Consumable(val consumeTime: Duration, val effects: List<ConsumeEffect
 Records live in the build folder, so a changed record shows no code diff. The checked in file `schema/items.shapes` describes every component and is the input of the generator. People review changes to it, and `ShapeCheck` compares it with the pinned game schema for every supported release.
 
 ```
-food.nutrition           Int
-food.saturation          Float
-consumable.animation     ItemUseAnimation?
+component food Food hand
+  nutrition nutrition int[0..]
+  saturation saturation float
+  can_always_eat canAlwaysEat flag = `false`
 ```
 
 ## Supported versions
@@ -123,15 +169,15 @@ Every release from 1.21.4 to the newest is supported, and the newest gets the be
 
 ## When Minecraft updates
 
-1. Bump the Paper version and the schema copy.
+1. Bump the Paper version and the schema copy (`vanilla-mcdoc.json` with `releases.json`).
 2. The build fails and lists what changed.
-3. Accept the new shape, so the pull request shows every change.
+3. Edit `schema/items.shapes` by hand until the check passes, so the pull request shows every change.
 4. A changed or removed field gets a migration in our database, on our terms.
 5. The real game test runs on the new version: every record goes through real game classes and back.
 
 ## Automatic corrections
 
-The rules are code in the generator, which we own.
+This was the plan before the shape file. The generator does not run these rules. They help when writing a new shape by hand.
 
 | Problem | Rule | Measured on 26.2 |
 | --- | --- | --- |
@@ -141,7 +187,7 @@ The rules are code in the generator, which we own.
 | Either-or fields | One or many becomes a list; short or full form becomes the full form | Of 43: 23 by rule, 13 become RichText, 7 map to our types in the generator |
 | Shape depends on a type field | Becomes a sealed type | `consume_effect` has 5 kinds |
 | Defaults | Read from the docs and shown as a hint. The stored value stays null, so it follows the game | 49 of 276 optional fields are readable |
-| Stable type ids | A hash of the game's key | Same on every build |
+| Stable type ids | Built: a hash of the Kotlin name, so renaming a generated type changes its id and needs a migration | Same on every build |
 | Wrong schema | A real value lacks a required field, so the field becomes optional | Fixes `writable_book_content.pages`, the 1 of 3574. Needs the game's values as an input |
 
 ## Cost

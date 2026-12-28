@@ -136,7 +136,7 @@ CompiledEdge((wait_for_item, ["fetch_iron"]) -> (reward_line, []))
 **In:** a variable whose type is a function with `chain` in its context is filled per run. The value is written where the embed sits, so `smith_question.chosen` resolves in Village (the short form `chosen` walks back from the embed). The link from `smith_question` carries the chain into `ask_line@fetch_iron`, so `wait_for_item` still finds `chosen` when it calls `book.item`.
 
 ```
-// wait_for_item, a PlayerContext formula: chain is in its context
+// wait_for_item, a field of an entry in a chain, so it can read what the chain brings
 held(book.item) >= book.amount
 ```
 
@@ -182,7 +182,7 @@ When a book does not apply, its content acts as if it does not exist for that pr
 | Place | Effect |
 | --- | --- |
 | `Candidate<E>` | No run for an entry that does not apply to the subject ([events-and-handlers.md](events-and-handlers.md#resolution)) |
-| A link | One into an entry that does not apply to the `protagonist` it fills in is skipped |
+| A link | One into an entry that does not apply to the `protagonist` it fills in is skipped (built, not merged; in V1 the subject of the event decides for all links) |
 | A derive with an entry or `Running` receiver and a `who` parameter | Runs only for players the entry applies to, so their holds and views never appear |
 | `Queued.gaveUp` | A queued step whose entry no longer applies leaves the queue ([interactions.md](interactions.md#the-queue)) |
 
@@ -271,4 +271,3 @@ Nothing compiled or ran. Checked against code: KSP accepts a universal endpoint 
 - A formula field for `Existing.keys`, so "every town that has a market" follows the list.
 - The panel's embed node with inlet and outlet slots.
 - Repair when an inlet or outlet is renamed or removed while embeds link to it.
-- Link context type checks and conversions from the vision (`content-model.md`) have no layer yet.

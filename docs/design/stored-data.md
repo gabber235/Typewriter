@@ -13,10 +13,10 @@ An identity is something stored data can be about, and that can end. A creator m
 | `Protagonist` | The engine neutral person: a Minecraft player, also the panel user. Owns stored data. Its id is the account it comes from, `Protagonist(PrincipalId("minecraft", <uuid>))` or `Protagonist(PrincipalId("user", <user id>))`, so an engine knows it at join without asking the realm. |
 | `Step` | One running step of an interaction. |
 | `Interaction` | The running group of steps (see [interactions.md](interactions.md)). |
-| `Holder` | An identity that can run a step or hold a Hold: `Protagonist`, `Session`, or `Engine`. Whether several players can share one is [open](interactions.md#several-players-in-one-interaction). |
+| `Holder` | An identity that can run a step or hold a Hold: `Protagonist`, `Session`, or `Engine`. How an interaction behaves for several players is [settled](interactions.md#several-players-in-one-interaction). How that is built, also what its holder is, is part of the new design. |
 | `Session` | One connection of a protagonist (see [live-data.md](live-data.md)). |
 | `Engine` | One engine, by its stable topology engine id; survives restarts and ends when the engine leaves the topology (see [live-data.md](live-data.md#session)). |
-| An entry type (`NpcEntry`) | A published entry: a `Resource` typed field in a runtime value (stored data, holds, live values, events) is that entry's identity, stored as its `ResourceId` plus its instance path, read as the current published version, and ended when the entry is unpublished. Authored fields keep `Ref<Contract.Side, T>`; KSP rejects a `Resource` typed field in an authored type. |
+| An entry type (`NpcEntry`) | A published entry: a `ResourceIdentity<NpcEntry>` field in a runtime value (stored data, holds, live values, events) is that entry's identity, stored as its `ResourceId` plus its instance path, read as the current published version, and ended when the entry is unpublished. Authored fields keep `Ref<Contract.Side, T>`; KSP rejects a `Resource` typed field in an authored type. |
 | `BoundPath<T>` | A place in authored content: an entry plus a path through fields, list items, and map rows, in its portable `value_location` form. Reads the current published value. Only the location is its identity. |
 | A variable's own type (`Party`, `Expedition`) | One thing a variable with fields holds, by the variable and its keys. It ends when it is [dropped](#drop), or with a thing in its keys. |
 | An extension's own (`Island`) | Something an extension owns, such as an island of another plugin: `data class Island(val id: UUID) : Identity`. Only the extension can end it. |
@@ -128,10 +128,10 @@ suspend fun Elapsed<Wage>.payInto(wallet: Wallet): Write? = if (due.coins == 0) 
 
 Kotlin reads a `Settable` only inside a [transaction function](#transaction-functions) (decided 2026-11-04). A `get()` anywhere else does not compile, so a handler cannot read a value and write it back by accident. Kotlin cannot see where a plain value came from, so `Set(event.new + 1).attempt()` with a value from an event or parameter still compiles.
 
-Formulas read a creator variable by its name. In Kotlin, each `Stored` type gets a generated accessor that takes its keys and gives a `Settable` of the whole record. Designed and not built: reading a Kotlin `Stored` type in a formula, and `.all`, which reads every row:
+Formulas read a creator variable by its name. Designed and not built: reading a Kotlin `Stored` type in a formula, and `.all`, which reads every row. In Kotlin, each `Stored` type gets a generated accessor that takes its keys and gives a `Settable` of the whole record:
 
 ```kotlin
-reputation(protagonist, npc): Settable<Int>
+reputation(protagonist, npc): Settable<Reputation>
 ```
 
 In formula text a key that is left out is filled by name and type, so a dialogue line reads `reputation` and a changes field writes `reputation += 5`. Giving one is the dot or a call: `alice.reputation(smith)`, `reputation(alice, smith)` ([formula-language.md](formula-language.md#one-way-to-call)). The dot with one key, as in `victim.coins`, is built and not merged. Writing keys between brackets is not built, so until then a variable with two keys of the same type cannot be read with a dot. When a key cannot be filled from scope, the realm reports it on the field.
@@ -206,10 +206,13 @@ A transaction fails as a whole when a `require` guard is false, or when evaluati
 Decided 2026-11-04. Kotlin writes a stored value only inside a transaction function, also for a single operation. The write operations need the `WriteContext`, so a write anywhere else does not compile. Codegen generates the call a handler uses, and the same function runs on the engine as the prediction and on the realm as the decision.
 
 ```kotlin
+data class Coins(@Key val protagonist: Protagonist, val value: Int) : Stored
+
 @Transaction
 context(tx: WriteContext)
 fun addCoins(protagonist: Protagonist, amount: Int) {
-    coins(protagonist) += amount
+    val purse = coins(protagonist)
+    purse.set(Coins(protagonist, (purse.get()?.value ?: 0) + amount))
 }
 ```
 
@@ -219,8 +222,10 @@ fun addCoins(protagonist: Protagonist, amount: Int) {
 @Transaction
 context(tx: GuardedTransaction)
 fun pay(protagonist: Protagonist, price: Int) {
-    tx.require(coins(protagonist).get() >= price, "Too poor")
-    coins(protagonist) -= price
+    val purse = coins(protagonist)
+    val held = purse.get()?.value ?: 0
+    tx.require(held >= price, "Too poor")
+    purse.set(Coins(protagonist, held - price))
 }
 
 when (val paid = Pay(protagonist, 10).ensure()) {
@@ -238,7 +243,13 @@ An ordinary `attempt()` returns an `Attempt`. It can return `Local` after durabl
 Kotlin reaches a creator variable only as an argument, never by looking one up (decided 2026-11-04), and stored types declared in Kotlin have no authored requirements. So the guard is known from the signature and the arguments, without running the function or depending on which branch it takes.
 
 ```kotlin
-AddCoins(entry.coins(context), 5).attempt()
+@Transaction
+context(tx: WriteContext)
+fun addTo(variable: ResourceIdentity<Variable<Protagonist, Int>>, protagonist: Protagonist, amount: Int) {
+    variableValue(variable, protagonist) += amount
+}
+
+AddTo(variable, protagonist, 5).attempt()
 ```
 
 ### Which fields are guarded
@@ -258,7 +269,7 @@ An edit reruns only what read the change, so adding a requirement reaches every 
 
 Designed, not built: the panel gets the answers from the realm through a subscription per page, and shows the `refused` row (under `changes` in the inspector) and port (on the graph node) only when the field is guarded. When the guard goes away but `refused` links remain, the row stays with a warning, so no links silently disappear. Today the row and port always show.
 
-With a link on `refused`, the link wins and the next entry can read `refused.message`. With no link stored, the message goes to the entry's own `protagonist`. Without one it is only in the event history. An entry whose refused links are all closed by a condition stays silent.
+With a link on `refused`, the link wins and the next entry can read `refusal.message`. With no link stored, the message goes to the entry's own `protagonist`. Without one it is only in the event history. An entry whose refused links are all closed by a condition stays silent.
 
 KSP generates a portable call record for each `@Transaction`. A `WriteContext` parameter generates a `Write`. A `GuardedTransaction` parameter generates a `GuardedWrite`.
 
@@ -531,7 +542,7 @@ data class RewardDue(
 @Transaction
 context(tx: WriteContext)
 fun promiseReward(protagonist: Protagonist, amount: Int) {
-    rewardDue(protagonist).set(RewardDue(protagonist, amount, at = now + 1.hours))
+    rewardDue(protagonist).set(RewardDue(protagonist, amount, at = tx.now + 1.hours))
 }
 
 @Rule // realm, exactly once
@@ -558,8 +569,6 @@ data class Reminder(@Key val protagonist: Protagonist) : Stored
 
 @Rule // realm, exactly once
 suspend fun Elapsed<ReminderDue>.owe(): Write = OweReminder(due.protagonist)
-    val _ = OweReminder(due.protagonist).attempt()
-}
 
 @Rule // engine: at once if online, otherwise at join
 fun Added<Reminder>.send(reminder: Reminder, chat: HasChat) {
@@ -635,7 +644,7 @@ fun Coins.owed(given: SwordGiven?): SwordOwed? =
 @Transaction
 context(tx: GuardedTransaction)
 fun claimSword(protagonist: Protagonist) {
-    require(swordGiven(protagonist).get() == null)
+    tx.require(swordGiven(protagonist).get() == null)
     swordGiven(protagonist).set(SwordGiven(protagonist))
 }
 
@@ -662,8 +671,8 @@ The stored data checks from the one check list:
 | KSP | build error | A live parameter on an `Elapsed<D>` handler. |
 | Realm | error | Keys of a stored reader that cannot be filled from scope. |
 | Realm | error | A cycle between derives. |
-| Realm | warning | A live handler on `Changed<T>` when T can change offline. |
-| Realm | warning | A stored derive reading mirrors (not offline capable). |
+| Realm | warning, not built | A live handler on `Changed<T>` when T can change offline. |
+| Realm | warning, not built | A stored derive reading mirrors (not offline capable). |
 
 Errors block publication; warnings never do.
 

@@ -14,7 +14,7 @@ A contribution is a data class whose `nodes` are built with a small data DSL: `l
 
 ```kotlin
 @TypewriterType(id = "...")
-data class ClaimReward(val protagonist: Protagonist, val amount: Int) : Event
+data class ClaimReward(val protagonist: Protagonist, val amount: Int) : CancelableEvent
 
 data class ClaimCommand(@Key val who: Protagonist) : CommandContribution {
     override val nodes = literal("claim") {

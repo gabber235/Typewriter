@@ -115,8 +115,8 @@ data class Health(@Key val protagonist: Protagonist, val value: Double) : Live
 live("health", keys = { protagonist: Protagonist }, value = Double)
 // health(protagonist): Double
 
-data class InRegion(@Key val protagonist: Protagonist, @Key val region: RegionEntry) : Live
-live("inRegion", keys = { protagonist: Protagonist, region: RegionEntry }, value = Boolean)
+data class InRegion(@Key val protagonist: Protagonist, @Key val region: ResourceIdentity<RegionEntry>) : Live
+live("inRegion", keys = { protagonist: Protagonist, region: ResourceIdentity<RegionEntry> }, value = Boolean)
 // inRegion(protagonist, region): Boolean
 ```
 
@@ -171,7 +171,7 @@ A computed mirror is a derive over a copy, with one graph node per demanded key 
 ```kotlin
 data class InRegion(
     @Key val protagonist: Protagonist,
-    @Key val region: RegionEntry,
+    @Key val region: ResourceIdentity<RegionEntry>,
 ) : Live
 
 @Rule
@@ -182,6 +182,8 @@ fun Tick<EveryTick>.position(player: PaperPlayerState): PlayerPosition =
 fun PlayerPosition.inRegion(region: RegionEntry): InRegion? =
     InRegion(key, region).takeIf { region.contains(value) }
 ```
+
+This example is a sketch and cannot be built in V1. A live rule takes only identities and live values, so it gets the identity of the region and cannot read the fields of that entry. Audience membership does read its entry, with a `ComputedLive` inside engine core, and an extension cannot write one like it, because what it reads is internal. `RegionEntry` and `InRegion` do not exist and belong to node 22, which has no rough design yet. What works in V1 is a Formula Audience whose criterion asks whether a `Box` or a `Sphere` holds the player's position, with a Trigger Audience below it for entering and leaving.
 
 The check runs on the worker and reruns only when the position changes. Entering and leaving a region is `Added<InRegion>` and `Removed<InRegion>`; there are no separate enter and exit events.
 
@@ -226,7 +228,7 @@ A parameter is a key, and a key is an identity. Content configuration is an entr
 ```kotlin
 data class NearbyNpcs(
     @Key val protagonist: Protagonist,
-    @Key val trigger: NearbyTriggerEntry,
+    @Key val trigger: ResourceIdentity<NearbyTriggerEntry>,
     val npcs: List<Npc>,
 ) : Live
 ```
@@ -241,7 +243,7 @@ Derive inputs are tracked; incrementality comes from read tracking and early cut
 
 ### Stored derives over mirrors
 
-A stored derive that reads a mirror keeps its last result when the input vanished with `because = Tracking`. So what it stored about a player, such as their last world, stays while they are offline. A stored derive that reads mirrors cannot run offline; the realm flags it (see checks).
+A stored derive that reads a mirror keeps its last result when the input vanished with `because = Tracking`. So what it stored about a player, such as their last world, stays while they are offline. A stored derive that reads mirrors cannot run offline. A warning in the realm about that is designed and not built.
 
 ## Formula changes
 
@@ -289,11 +291,11 @@ suspend fun Changed<Watched<Boolean>>.start(entry: Candidate<FormulaEventEntry>)
 - A field whose context has a `protagonist` is watched for each protagonist here, any other once for the engine. A Formula Event has one, so it starts once for each player here, also when its formula reads only what everyone shares. Use a Variable Event to start something once for a shared variable.
 - Only formulas that read `now` recheck on a timer. `Watched` stays one mirror per subject, and computing is shared underneath by what a formula reads ([formula-language.md](formula-language.md#what-a-formula-reads)).
 
-PlaceholderAPI is a provider function (`context(engine: Engine) fun papi(name: String)`) backed by a `Tick` mirror that is polled only where a formula uses it.
+PlaceholderAPI is planned as a provider function (`context(engine: Engine) fun papi(name: String)`) backed by a `Tick` mirror that is polled only where a formula uses it. It is not built and cannot be written today: a provider function can take only `FormulaCall` in `context(...)`, and the key of a mirror must be an identity, so not a name. A value of another plugin for each player, such as a balance, is an ordinary `Live` record: `data class Balance(@Key val protagonist: Protagonist, val value: Double) : Live` in the common part, and its writer in the part that uses the plugin. A formula reads it as `balance`.
 
 ## Audiences
 
-Audience entries stay their own entry system: trees, enter and leave, children. There is one formula audience (decided 2026-11-04), and one running audience that is in while one of its steps runs ([interactions.md](interactions.md#lifetime-running-audiences)). Its criterion runs per protagonist on that protagonist's engine, and membership is a mirror. Objectives likewise stay their own entry system (display, tracking, progress); only their criteria become formulas.
+Audience entries stay their own entry system: trees, enter and leave, children. There is one formula audience (decided 2026-11-04), and one running audience that is in while one of its steps runs ([interactions.md](interactions.md#lifetime-running-audiences)). Its criterion runs per protagonist on that protagonist's engine, and membership is a mirror. Objectives are not built. They belong to node 23, which has no design yet. The intent is entries of their own for display, tracking and progress, with formulas over stored values as their criteria.
 
 ```kotlin
 data class AudienceMember(val protagonist: Protagonist, val since: Instant, val here: Boolean)
@@ -311,14 +313,14 @@ data class FormulaAudienceEntry(
 
 data class InAudience(
     @Key val protagonist: Protagonist,
-    @Key val node: AudienceEntry,
+    @Key val node: ResourceIdentity<AudienceEntry>,
 ) : Live
 
-data class Members(@Key val node: AudienceEntry, val value: List<AudienceMember>) : Live
+data class Members(@Key val node: ResourceIdentity<AudienceEntry>, val value: List<AudienceMember>) : Live
 
 data class MayEnter(
     @Key val protagonist: Protagonist,
-    @Key val node: AudienceEntry,
+    @Key val node: ResourceIdentity<AudienceEntry>,
 ) : Live // they can take a place in the node, so they are in its `considered`
 
 interface AudienceEntry : Entry {
@@ -330,9 +332,10 @@ interface AudienceEntry : Entry {
 fun AudienceEntry.inside(
     protagonist: Protagonist,
     @From(Parent::class) inParents: List<InAudience>,
-    criterion: Boolean,
-): InAudience? = ...
+): InAudience? = ...   // reads criterion() in its body
 ```
+
+The rule `inside` shows the idea only. In V1 engine core works membership out itself (`AudienceMembership`). `@As`, `@From` and a live rule on an entry are not built.
 
 ```
 health > 5                                                                      // this player
@@ -342,7 +345,7 @@ spawn.members                                                                   
 spawn.contains(it.protagonist)                                                  // one key read
 ```
 
-- A criterion is one kind of formula, so it can read anything a formula can: stored values, mirrors, also a mirror on another engine. A read that crosses engines costs publishes; the `info` finding for `All<T>` of a frequently changing mirror flags it.
+- A criterion is one kind of formula, so it can read anything a formula can: stored values, mirrors, also a mirror on another engine. A read that crosses engines costs publishes; an `info` finding that flags this is designed and not built.
 - `considered` is who can take a place: every game session on the network at a root, otherwise the members of its parents. Panel users take no place. `here` means this engine holds their session: the engine that reads works it out, and it is never sent.
 - The engine that holds a player decides whether they can take a place (`MayEnter`) and whether they are in (`InAudience`). `considered` and `members` list those values of every engine, so one player who enters or leaves sends one row, and only while something reads that audience.
 - A player held by two engines during a move is listed once, where they connected last. The move is no leave.
@@ -363,7 +366,7 @@ spawn.contains(it.protagonist)                                                  
 - A parent removed with `because = Value` removes the child with `because = Value`, and a quit removes both with `because = Tracking`.
 - There is no offline last known audience.
 
-Enter and exit triggers stay separate entries: `TriggerAudienceEntry(onEnter, onExit, fireOnJoin = true)`. Both are lists of the same [links](events-and-handlers.md#starts-and-what-can-be-linked-to) a chain has, with a condition and values, and they give the player as `protagonist`. No link leads to such an entry. Like legacy, enter fires on every join by default. Exit fires only on `because == Value`, so quitting or moving servers does not count as leaving.
+Enter and exit triggers stay separate entries: `TriggerAudienceEntry(onEnter, onExit, fireOnJoin = true)`. Both are lists of the same [links](events-and-handlers.md#starts-and-what-can-be-linked-to) a chain has, with a condition and values (built and not merged; in V1 they are plain references), and they give the player as `protagonist`. No link leads to such an entry. Like legacy, enter fires on every join by default. Exit fires only on `because == Value`, so quitting or moving servers does not count as leaving.
 
 Displays derive from membership: a `SidebarHold` is derived from `InAudience` with its text as a tracked parameter, and a handler on `Changed<SidebarHold>` updates the game. Competing displays of the same hold type are settled by hold priority ([interactions.md](interactions.md#holds)).
 
@@ -607,7 +610,7 @@ All checks form one list. Errors block publication; warnings and info never bloc
 - incomplete capability implementations
 - Kotlin exhaustiveness
 
-**Realm while editing** (existing `RealmCheckProvider`, computed through the query graph)
+**Realm while editing** (existing `RealmCheckProvider`, computed through the query graph). Built and not merged: the rows about a value that only some ways bring and about inputs. Not built: the rows about migrations, tied priorities, live handlers on `Changed<T>`, stored derives that read mirrors, and all `info` rows.
 
 | Level | Finding |
 | --- | --- |

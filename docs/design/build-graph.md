@@ -30,8 +30,8 @@ At `5286a04be74` on `features/v1`, node 10 (#684) and the [live gameplay and edi
 This is the one place that tells the state of node 11. Other records only say "built and not merged" or "designed, not built". Everything ends in one pull request, #702.
 
 - **Built, not merged** (drafts #688, #691 and #695 to #701): links with conditions and values, inputs, `protagonist` as an ordinary value, `victim.coins`, an error for a value that only some ways bring, a step on another server, the table of incoming links, and links of shared events that start once.
-- **Being built:** equal starts count once only when the player is the one who caused them. After that, small parts of the panel: what a link into the middle of a chain would miss, dropping an entry on a link, and what a delete breaks.
-- **Not built in the first half:** `ContinueForEachMember`.
+- **Being built:** equal starts count once only when the player is the one who caused them. After that, a condition that proves something for the values of its link, such as `killer != null`, and small parts of the panel: what a link into the middle of a chain would miss, dropping an entry on a link, and what a delete breaks.
+- **Not built in the first half:** `ContinueForEachMember`, and copying a part of a chain, since the panel cannot copy entries yet.
 - **Designed, not built:** the whole variables half. That is keys other than an identity, fields, a variable as a type, `Id`, `drop`, `.all` on variables, `follow`, requirements that read keys and other variables, events for every variable, and a `let` that goes on to the links.
 
 ### What landed together
@@ -213,7 +213,7 @@ These rows track remaining panel work. P gates that work directly or through 2. 
 | 29 | Importer 0.9: a skeleton first, then one converter per legacy kind once its target node is built | 9b (skeleton), then per kind | open |
 | 30 | Production realm mode | 9b, 20, 26, 28 | open |
 
-Conversion track: weather, freeze time, and experience displays (15); Vault and PlaceholderAPI (24); RPGRegions (22, 24); Citizens (16, 21, 24); MythicMobs (18b, 21, 24); entity rest (21, 25); quest path objective (23, 26).
+Conversion track: weather, freeze time, and experience displays (15); Vault and PlaceholderAPI (24; the [plugin integration](plugin-integrations.md) that Vault needs is in V1); RPGRegions (22, 24); Citizens (16, 21, 24); MythicMobs (18b, 21, 24); entity rest (21, 25); quest path objective (23, 26).
 
 ## Completion waves
 
@@ -228,7 +228,7 @@ These are dependency depths, not batches to launch together. Start a node when i
 | 4 | 18b | none | 23, 26, 27 |
 | 5 | 18c | none | 30 |
 
-The longest remaining gameplay path runs through 15, 16, 18a, 18b and 18c. Interaction work at 16 also needs 11 and a new design. The demos for 11 and for the spyglass of 15 have what they need from node 10. Book composition follows 13 into 31a and joins 16 at 31b. The kill demo for 11, spyglass demo for 15 and command and dialogue demos for 17 need their dotted predecessors even where the implementation depth is the same.
+The longest remaining gameplay path runs through 15, 16, 18a, 18b and 18c. Interaction work at 16 also needs 11 and a new design. The demos for 11 and for the spyglass of 15 have what they need from node 10. Book composition follows 13 into 31a and joins 16 at 31b. The kill demo for 11 still needs an event about a kill, which is planned for 21 ([roadmap](closed-beta-roadmap.md)). The command and dialogue demos for 17 need their dotted predecessors even where the implementation depth is the same.
 
 ## What the split changed (2026-11-13)
 

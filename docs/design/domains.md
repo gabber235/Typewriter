@@ -125,7 +125,7 @@ private fun CheckContext.unknown(use: DomainUse) =
 
 ### 9. The engine runs it
 
-`minecraft.item.diamond` evaluates to `ItemType("diamond")`. Only here does it touch a real registry.
+`minecraft.item.diamond` evaluates to `ItemType("minecraft:diamond")`. Only here does it touch a real registry.
 
 ```kotlin
 @Rule
@@ -171,7 +171,7 @@ mythic.skill.fireball
 | Engine removed | Its identity ends, so its `KnownIds` end. |
 | Two server versions | The check judges every server that runs the book on its own. A value that one server lacks blocks publication and names that server, or only warns when just running the formula can tell whether the value is used there. The picker shows "only paper-1". The other engine gets a typed failure at run time. |
 | Custom pack sound | `SoundEvent : OpenDomainValue`, so a warning only. A creator can name it: `Definition "boom" = minecraft.sound.`mypack:boom``. |
-| Computed id | `World("arena_${n}")` is the normal constructor. It is unchecked and can fail at run time. |
+| Computed id | `world("arena_${n}")` makes the key and adds `minecraft:` when it has no namespace. It is unchecked and can fail at run time. |
 | World loads at run time | The `Reporter` sends a new complete report, which replaces the old one. |
 
 ## What it does not cover

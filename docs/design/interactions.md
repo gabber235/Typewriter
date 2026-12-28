@@ -700,6 +700,8 @@ A gesture must block the raw input when leaving is not allowed, so it is a hold 
 // Begins a chain, so no link leads to it. It has its own list of links, as TriggerAudienceEntry has,
 // because Linking and Changing are sequence entries and an audience entry is on a manifest page.
 interface WayOut : AudienceEntry { val onLeave: List<Link> }
+// The sketches around this are older: read `way: Linking` as the entry with the links to follow, and `triggers`
+// of a way out as `onLeave`. A way out has no inputs, condition, `refused` or `changes`.
 
 // Written by core at tick end, for members inside the way out's audience.
 // interactions: those of the steps that put the member in the RunningAudience above it,
@@ -831,9 +833,9 @@ Interaction fields read `chain`, their inputs and what came before through `Inte
 
 ## Several players in one interaction
 
-**Open.** There are no groups (decided 2026-12-27). A party is a [variable](stored-data.md#variables), and its members are the players whose `party` is that party. Being in a party and being in the same dialogue are different things, so a shared interaction needs a design of its own, as part of rethinking interactions as a whole. Until then this record describes an interaction for one player.
+**The behaviour is settled, how it is built is open.** There are no groups (decided 2026-12-27). A party is a [variable](stored-data.md#variables), and its members are the players whose `party` is that party. Being in a party and being in the same dialogue are different things, so a shared interaction needs a design of its own, as part of rethinking interactions as a whole. Until then this record describes an interaction for one player.
 
-What already works without it:
+What needs no shared interaction. Of these only the formula audience is in V1, the rest is designed and not built ([build graph](build-graph.md#node-11)):
 
 | Wanted | How |
 | --- | --- |

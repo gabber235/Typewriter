@@ -353,9 +353,6 @@ class TeleportSource(paper: PaperEvents) : Source<Teleport, Unit> by paper.playe
     Teleport::class,
     convert = { if (own) null else Teleport(player.protagonist, from.position, to.position, cause.typed) },
 )
-    paper.source<PlayerTeleportEvent, Teleport> {
-        if (own) null else Teleport(player.protagonist, to.fromPlatform())
-    }
 ```
 
 Paper's `teleportAsync` loads the chunks off thread and then runs the ordinary teleport on the main thread (`CraftEntity.teleportAsync`, Paper main). `moveBody` does the same two steps itself, so the event fires inside `own`. A quest's "teleported" event therefore never fires on a follow move, and the landing verdict sees only real teleports.

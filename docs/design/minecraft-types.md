@@ -115,13 +115,13 @@ fun WorldPoint.isInRange(other: WorldPoint, range: Double): Boolean   // false a
 In a formula:
 
 ```
-protagonist.location.isInRange(npc_spot, 5)
+protagonist.position.isInRange(npc_spot, 5)
 spawn.copy(y = 64).add(z = 2)
 ```
 
 ### Panel
 
-Each exact type has its own editor showing exactly its parts. The panel can fill exactly those parts from the player. The Teleport Action to a `Location` keeps the way the player faces. Both are built.
+Each exact type has its own editor showing exactly its parts. The panel can fill exactly those parts from the player. The Teleport Action to a `Location` keeps the way the player faces. Both are built. Going to a place from its editor, by teleport or highlight, is not built (layer 25).
 
 ## Items
 
@@ -156,19 +156,19 @@ interface ItemComponent
 
 data class CustomName(val text: RichText) : ItemComponent
 data class Lore(val lines: List<RichText>) : ItemComponent
-data class Consumable(val consumeSeconds: Duration? = null, val animation: ItemUseAnimation? = null, val sound: Sound? = null) : ItemComponent
-data class Food(val nutrition: Int, val saturation: Float, val canAlwaysEat: Boolean? = null) : ItemComponent
-data class UseCooldown(val seconds: Duration, val cooldownGroup: String? = null) : ItemComponent
-data class MaxDamage(val value: Int) : ItemComponent
-data class CustomData(val value: Nbt.Compound) : ItemComponent
+data class Consumable(val time: Duration, val animation: UseAnimation, val sound: ItemSound, val hasParticles: Boolean, val effects: List<ConsumeEffect>) : ItemComponent
+data class Food(val nutrition: Int, val saturation: Float, val canAlwaysEat: Boolean) : ItemComponent
+data class UseCooldown(val time: Duration, val group: NamespacedKey?) : ItemComponent
+data class MaxDamage(val amount: Int) : ItemComponent
+data class CustomData(val tags: Nbt.Compound) : ItemComponent
 ```
 
 - A component appears at most once per item. `with(x)` replaces the component of the same type.
 - Reading a component gives only what the item says itself. It is null when the item follows a default, which only a server knows. A `FoundItem` carries those defaults in `defaults`. `without(Food)` stores a removal, so defaults can be removed.
-- Components follow Minecraft's composable split (an edible item is `Consumable` + `Food`) and keep the game's field names, as [generated types](generated-types.md) write them. The game's own split is kept, so there is a `CustomName` and an `ItemName`, a `MaxDamage` and a `DamageTaken`, and an `Enchantments` and a `StoredEnchantments`.
+- Components follow Minecraft's composable split (an edible item is `Consumable` + `Food`) and have readable Kotlin field names, which `items.shapes` maps to the names in the game ([generated types](generated-types.md)). The game's own split is kept, so there is a `CustomName` and an `ItemName`, a `MaxDamage` and a `DamageTaken`, and an `Enchantments` and a `StoredEnchantments`.
 - Typewriter owns its item data (decided 2026-11-04): every component is a typed record, converted at the bridge. There is no serialized item form and no raw component, unlike legacy `SerializedItem`, so the field set and migrations stay in our hands, in our database, on our terms. This costs a record and a mapping per component, which [generated types](generated-types.md) write for us.
 - Layer 10 builds a record for every component of the game version the plan targets, with the value types they need, so none are left for later (decided 2026-11-04). New ones from new game versions are ordinary follow up work. A component without a record is not supported yet: copying an item that has one is refused with the reason.
-- The Minecraft capability owns the mapping from components to Minecraft data components (measured: 67 on 1.21.4, 111 on 26.2; Paper's typed API has 59 and 102 of them, and is marked experimental). The Paper engine reads and writes every component through the form the server saves stacks in, since Paper's typed API misses some. On 26.2 that means nine components: `additional_trade_cost`, `bees`, `block_entity_data`, `bucket_entity_data`, `creative_slot_lock`, `custom_data`, `debug_stick_state`, `entity_data`, and `lock`. The game never saves `creative_slot_lock`, `additional_trade_cost`, and `map_post_processing`, so those records only act on a live stack. `entity_data`, `bucket_entity_data`, and `block_entity_data` get real records per entity and block entity from the same generator. `custom_data` holds whatever a plugin put there, so `CustomData` is a typed tree of `NbtValue` (byte, short, int, long, float, double, string, three arrays, list, compound), decided 2026-11-05. It keeps the whole component, so capturing another plugin's item loses nothing, and Bukkit's tags live inside it. `Sheep.data` and block predicates use the same tree.
+- The Minecraft capability owns the mapping from components to Minecraft data components (measured: 67 on 1.21.4, 111 on 26.2; Paper's typed API has 59 and 102 of them, and is marked experimental). The Paper engine reads and writes every component through the form the server saves stacks in, since Paper's typed API misses some. On 26.2 that means nine components: `additional_trade_cost`, `bees`, `block_entity_data`, `bucket_entity_data`, `creative_slot_lock`, `custom_data`, `debug_stick_state`, `entity_data`, and `lock`. The game never saves `creative_slot_lock`, `additional_trade_cost`, and `map_post_processing`, so those three have no record. `entity_data`, `bucket_entity_data`, and `block_entity_data` get real records per entity and block entity from the same generator. `custom_data` holds whatever a plugin put there, so `CustomData` is a typed tree of `Nbt` (byte, short, int, long, float, double, string, three arrays, list, compound), decided 2026-11-05. It keeps the whole component, so capturing another plugin's item loses nothing, and Bukkit's tags live inside it. `Sheep.data` and block predicates use the same tree.
 - Item behavior ("on use, do X") is not part of the item: it is an event with a match formula.
 
 ### Recognizing items
@@ -188,7 +188,7 @@ inventory.count { it.isLike(reward_item) } >= 5
 
 ## Types still to design
 
-Every registry id in the table below is built as a key type, and servers report which keys they have. Of the other values, `BlockState`, `Direction`, `GameMode`, `Hand`, `PotionEffect`, `RichText`, `NamespacedKey` and `AttributeModifier` exist. The rest, such as `Sound`, `Particle`, `Title`, `BossBar` and `Region`, is not designed. Each lands in the first layer whose demo needs it.
+Every registry id in the table below is built as a key type, and servers report which keys they have. Of the other values, `BlockState`, `Direction`, `GameMode`, `Hand`, `PotionEffect`, `RichText`, `NamespacedKey` and `AttributeModifier` exist. `DyeColor`, `EquipmentSlot`, `UseAnimation`, `RarityTier`, `FireworkBurst`, `Box`, `Sphere`, `Transform` and `Quaternion` exist too. The rest, such as `Sound`, `Particle`, `Title`, `BossBar` and `Region`, is not designed. `ItemSound` covers only the sound inside an item component, and a `Region` can build on `Box` and `Sphere`. The two shapes have no world, so check the world separately, and come with formulas such as `boxBetween(a, b)` and `protagonist.position.vector in box`. A polygon, a shape with a world, the spatial index and the editor are not built. Each lands in the first layer whose demo needs it.
 
 Inventory of Minecraft values that need their own typed value in entry fields, formulas, stored data, or events, including ones legacy never had. Each row is designed later; this list fixes only the name and the reason. **(R)** marks a registry id: valid values are data driven per server and version, so the type is a [domain](domains.md) (servers report them; one shared picker and check). Legacy is `origin/develop` (`engine/`, `extensions/`).
 

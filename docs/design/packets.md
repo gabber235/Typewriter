@@ -24,7 +24,7 @@ class ActionBarSource(wire: PaperWire) : Source<ActionBarSent> by
     }
 ```
 
-Sources live in [version layers](engines.md#version-layers), like item bridges. A source is written once, and a newer one is added only when that packet changed.
+Sources live in [version layers](engines.md#version-layers). Those are not built and come with this work; items do not use them. A source is written once, and a newer one is added only when that packet changed.
 
 ### 3. A handler answers with a verdict
 

@@ -163,7 +163,8 @@ Typewriter's value is personalized, composable interactions. They must cover the
 | --- | --- | --- |
 | Scope: story, systems, minigames, world behaviour | closed beta | shaped |
 | Starts: protagonist actions, state changes | closed beta | shaped |
-| Starts: time, outside world | later | shaped |
+| Starts: time | closed beta | shaped |
+| Starts: outside world | later | shaped |
 | Full control of Minecraft rules | closed beta | shaped |
 | Quests as formula derived state (when legacy entries are moved over) | closed beta | shaped |
 | Interaction follows protagonist, per interaction | closed beta | shaped |

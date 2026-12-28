@@ -1,6 +1,6 @@
 # Core model overview
 
-Typewriter's runtime is built from seven primitives. Every legacy system (dialogues, cinematics, audiences, NPCs, sidebars, commands, quests) and every vision feature is expressed with them; there is no separate audience, entity, or rule system. None of the primitives is Minecraft shaped, so the same model serves the Paper engine, the panel engine, and future engines.
+Typewriter's runtime is built from seven primitives. Every legacy system (dialogues, cinematics, audiences, NPCs, sidebars, commands, quests) and every vision feature is expressed with them; there is no separate entity or rule system. Audiences are entries of their own in a tree, and who is in one is an ordinary `Live` value. None of the primitives is Minecraft shaped, so the same model serves the Paper engine, the panel engine, and future engines.
 
 This page shows each primitive once and how they fit together. Product intent lives in [`../vision/`](../vision/README.md); the build order lives in [`closed-beta-roadmap.md`](closed-beta-roadmap.md).
 
@@ -60,13 +60,13 @@ Parameter types also decide where a handler runs: live traits (`HasChat`, `HasIn
 
 ## Identity and Stored
 
-An identity is something data can be about: `Protagonist`, `Interaction`, `Step`, `Session`, a party a creator made, any entry `Ref`. A stored value is saved data keyed by identities and removed when any key identity ends, so nothing leaks after a crash, server move, or hot publish.
+An identity is something data can be about: `Protagonist`, `Interaction`, `Step`, `Session`, a party a creator made, any published entry (`ResourceIdentity`). A stored value is saved data keyed by identities and removed when any key identity ends, so nothing leaks after a crash, server move, or hot publish.
 
 ```kotlin
 data class Friendship(@Key val pair: Set<Protagonist>, val level: Int) : Stored
 ```
 
-`@Key` is sugar for the storage declaration `stored(name, keys, value, default)`. Creators declare the same thing as a `Variable` static entry: keys that say which one it is, and what it holds, which is one value or fields. A variable with fields is also a type, so a party is a `Party` variable and a player points to it with a variable `party`. There are no groups. In V1 a variable holds one value and its keys are identities. The rest is designed and not built ([build graph](build-graph.md)). Writes are transactions committed by `attempt()` as one transaction. Every stored value emits `Added<T>`, `Removed<T>`, and `Changed<T>(old, new)`. See [stored-data.md](stored-data.md).
+`@Key` is sugar for the storage declaration `stored(default, requirements)`, whose key comes from the type. Creators declare the same thing as a `Variable` static entry: keys that say which one it is, and what it holds, which is one value or fields. A variable with fields is also a type, so a party is a `Party` variable and a player points to it with a variable `party`. There are no groups. In V1 a variable holds one value and its keys are identities. The rest is designed and not built ([build graph](build-graph.md)). Writes are transactions committed by `attempt()` as one transaction. Every stored value emits `Added<T>`, `Removed<T>`, and `Changed<T>(old, new)`. See [stored-data.md](stored-data.md).
 
 ## Derive
 
@@ -83,7 +83,7 @@ A derive is a pure function over tracked inputs. Its result type decides what th
 fun Running<SpokenDialogueEntry>.chat(who: Protagonist) = ChatHold(who)
 
 @Rule
-fun AudienceEntry.inside(protagonist: Protagonist, @From(Parent::class) inParents: List<InAudience>, criterion: Boolean): InAudience?
+fun Values<CommandEntry>.contribute(who: Protagonist) = if (available()) ContentCommand(who, resource) else null   // `available` is a field of the entry, read in the body
 ```
 
 ## Runtime
@@ -113,7 +113,7 @@ quest.coins += 50
 if (quest.coins > 100) quest.rank = gold
 ```
 
-Handlers read a `Var` field of their receiver as a plain parameter with the field's name, always current. See [formula-language.md](formula-language.md).
+Handlers and derives read a `Var` field of their entry in the body, through a generated accessor such as `message()` or `entry.condition()`. A parameter named like a field is a build error. See [formula-language.md](formula-language.md).
 
 ## Chain
 
@@ -134,7 +134,7 @@ A typical dialogue, end to end. Steps, interactions and Holds are not built. Int
 1. A **source** delivers `NpcClicked`. A trigger **handler** with a `Candidate<E>` parameter matches the entry and fires its links.
 2. The **chain** fires into a `StepEntry`. Core starts it: a step inside an **interaction**, stored as a `Running<SpokenDialogueEntry>` row (a **stored** value keyed by the step).
 3. A **derive** over `Running` returns a `ChatHold`, which blocks other chat. Another returns a `Live` view, and handlers on `Added` and `Changed` of that view draw it.
-4. The dialogue text is a **formula** read as a tracked parameter of the view derive, so it stays live through value changes and hot publish.
+4. The dialogue text is a **formula** that the view derive reads in its body, which is a tracked read, so it stays live through value changes and hot publish.
 5. A `Confirm` event reaches `fun Confirm.advance(running: Running<SpokenDialogueEntry>)`, which calls `running.complete()`: it ends the step and then runs `entry.complete()`: the option's `Changes` commit in one transaction and the next links fire.
 6. The derive stops returning the hold; once the chain has settled and a short grace passed, `Removed<ChatHold>` restores the chat, unless the next step adopts the same hold.
 

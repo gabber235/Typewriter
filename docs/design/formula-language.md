@@ -30,11 +30,7 @@ A derive reads a field in its body in the same way: `spoken.minLines()`. That re
 
 ```kotlin
 @Rule
-fun AudienceEntry.inside(
-    protagonist: Protagonist,
-    @From(Parent::class) inParents: List<InAudience>,
-    criterion: Boolean,
-): InAudience? = ...
+fun Running<SpokenDialogueEntry>.view(who: Protagonist) = SpokenView(step, who, minLines())   // a field of the entry, read in the body
 ```
 
 Formulas stop propagating when their value is unchanged, and derives run only after all formulas have settled. Derives and their result kinds are in [stored-data.md](stored-data.md), [live-data.md](live-data.md) and [interactions.md](interactions.md).
@@ -54,11 +50,6 @@ data class GiveCoinsActionEntry(
     override val triggers: List<Link> = emptyList(),
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
     override val refused: List<Link> = emptyList(),
-) : ActionEntry
-    val amount: Var<Int, PlayerContext>,
-    val message: Var<RichText, PlayerContext>,
-    override val triggers: List<Link>,
-    override val changes: Var<Changes, InteractionContext>,
 ) : ActionEntry
 ```
 
@@ -90,9 +81,6 @@ data class FormulaReference(
     val target: Ref<ContentReferences.Source, Resource>,
     val output: String? = null,                        // the name means what the target entry gives under this name
     val key: String? = null,                           // built, not merged: the variable named here takes this key from that output
-)
-    val at: TextSpan,                                  // UTF-16 units, end exclusive
-    val target: Ref<ContentReferences.Source, Resource>,
 )
 
 @TypewriterType(id = VAR_TYPE_ID)
@@ -299,7 +287,7 @@ Core defines every context. Capability modules define none: engine values are ge
 | `DeadlineContext<T>` | The changes of a deadline event | `value`, and the variable's keys by their names |
 | `CalendarContext` | The changes of a [calendar event](stored-data.md#running-on-a-schedule) | `scheduled` alone |
 
-In V1 `InteractionContext` still promises a `protagonist`. Built and not merged: `InteractionContext` without one, and `PlayerContext` for one player. Variable and deadline events use that one, so they work for a variable of a player or of everyone. Designed, not built: the keys of a variable by their names in `VariableContext`, `DeadlineContext` and `RequirementScope`, and other stored variables in a requirement. See [the build graph](build-graph.md).
+In V1 `InteractionContext` still promises a `protagonist`. Built and not merged: `InteractionContext` without one, and `PlayerContext` for one player. Variable and deadline events use that one. They work for a variable of a player and for one that everyone shares. For a shared one there is no player, so reading `protagonist` in their condition or changes is an error. Designed, not built: the keys of a variable by their names in `VariableContext`, `DeadlineContext` and `RequirementScope`, and other stored variables in a requirement. See [the build graph](build-graph.md).
 
 `chain` in the context of a function, as [book-composition.md](book-composition.md) uses it to say that a value is worked out for each run, is designed and not built.
 
@@ -376,10 +364,10 @@ The generated book entry type is also a live `bind`, not a publish step.
 
 Scope has two directions:
 
-- **Inward**: `scope(target) { }` always aims at one own field (`scope(::text)`) or at my contents (`scope(contents)`), never at all fields.
+- **Inward**: `scope(field) { }` aims at one own field, such as `scope(TalkFields.text) { }`, and `scopeContents { }` aims at my contents. Neither aims at all fields.
 - **Outward**: `exports { }`, for every resource. The generated default exports its fields, `stored()` values and bound types.
 
-Which siblings a container makes visible is the container's own code, not a fixed realm rule. The book puts `book`, its elements by name and its imports into `scope(contents)`, and exports its variables per instance. Book scope and chain context (from upstream `produces`) arrive as `scope` contributions, while `C` stays the entry's own static scope.
+Which siblings a container makes visible is the container's own code, not a fixed realm rule. The book puts `book`, its elements by name and its imports into `scopeContents`, and exports its variables per instance. Book scope and chain context (from upstream `produces`) arrive as `scope` contributions, while `C` stays the entry's own static scope.
 
 A scope block says names with `resource(name, id)`, and builds a level from a list with `each` and `include` (decided 2026-11-26):
 
@@ -404,12 +392,12 @@ Names resolve innermost first:
 
 1. Lambda levels
 2. The context's values (`C`)
-3. Each container, innermost first: the element's own `scope(::field)`, then its page's `scope(contents)`, then its book's `scope(contents)` (which includes the book's imports)
+3. Each container, innermost first: the element's own `scope(field)`, then its page's `scopeContents`, then its book's `scopeContents` (which includes the book's imports)
 4. Top level providers, such as `now` and `minecraft` (decided 2026-11-04); `minecraft.item.diamond` is a [domain](domains.md)
 
 The page level holds that page's elements and the book level includes every page, so it holds all of them, and the same page wins. A level's own names and the names of every level it includes are one level: two entries for one name there are an ambiguity error at the use site with a quick fix that qualifies by page (`village.spawn`), whichever level each came from. Element names need no uniqueness check.
 
-Chain records are functions on their producing entry: `produces { field("chosen", Chosen) }` on `smith_question` generates `chosen: context(entry: SmithQuestionEntry, chain: Chain) () -> Chosen`, so `smith_question.chosen.index` fills `entry` by the dot and `chain` from `C`. The short form `chosen.index` (decided 2026-11-04) walks the links backwards from the entry holding the formula. The entry's own inputs come first. Otherwise one producer fills `entry`; no producer falls through to normal lookup. Two producers, or a producer and a container element with the same name, are an ambiguity error at the use site with a quick fix that qualifies. A saved formula remembers its producer, so adding a link or an element never changes what it means. Reading a producer that only some ways pass is an error, and the fix adds an [input](events-and-handlers.md#inputs-and-values) where the ways come together. Inputs, that error and its fix are built and not merged. In V1 such a value reads as nullable.
+What an entry gives is read through that entry: with `produces(links) { field("chosen", Chosen) }` on `smith_question`, a formula behind it reads `smith_question.chosen.index`. The checker gives each such read a context slot of its own, filled from the chain, so `C` names no chain. The short form `chosen.index` (decided 2026-11-04) walks the links backwards from the entry holding the formula. The entry's own inputs come first. Otherwise one producer fills `entry`; no producer falls through to normal lookup. Two producers, or a producer and a container element with the same name, are an ambiguity error at the use site with a quick fix that qualifies. A saved formula remembers its producer, so adding a link or an element never changes what it means. Reading a producer that only some ways pass is an error, and the fix adds an [input](events-and-handlers.md#inputs-and-values) where the ways come together. Inputs, that error and its fix are built and not merged. In V1 such a value reads as nullable.
 
 ### Names
 
@@ -464,7 +452,7 @@ camp.owner.follow { camp.trusts(it) }.contains(protagonist)    // trusted by som
 
 A circle ends by itself. The start is in the answer only when something leads back to it. Nothing is stored, so there is nothing to keep up to date.
 
-Units and formatting are ordinary providers through existing sugar (`5.seconds` is `val Int.seconds: Duration`, `format`). PlaceholderAPI is a provider function `context(engine: Engine) fun papi(name: String): String`, backed by a `Tick` mirror where it is used.
+Units and formatting are ordinary providers through existing sugar (`5.seconds` is `val Int.seconds: Duration`, `format`). PlaceholderAPI is planned as a provider function `context(engine: Engine) fun papi(name: String): String`, backed by a `Tick` mirror where it is used. It is not built, and such a function is refused until a provider can take more than `FormulaCall` in `context(...)`.
 
 ## Book
 
@@ -484,7 +472,7 @@ data class BookVariable(val type: Var<Type, TypeScope>, val default: Var<*, Publ
 
 ### Variables
 
-Each variable is a type with an optional default, with its key rules among the field rules of a book (`BookDefinition.rules` in `BookSdkProvider.kt`). Book variables hold per instance values and per instance functions. Entries read them through `scope(contents) { value("book", V) }`; `book` also has the book's own members, such as `pages` ([Link fields as queries](#link-fields-as-queries)):
+Each variable is a type with an optional default, with its key rules among the field rules of a book (`BookDefinition.rules` in `BookSdkProvider.kt`). Book variables hold per instance values and per instance functions. Entries will read them through `scopeContents { value("book", V) }`, where `value` in a scope comes with node 13; `book` also has the book's own members, such as `pages` ([Link fields as queries](#link-fields-as-queries)):
 
 ```
 text = "The ${book.town.name} board has work for you."
@@ -573,7 +561,7 @@ data class Definition<T>(
 ) : StaticEntry
 ```
 
-`T` is the resource's own type argument in its configuration, chosen with the existing type argument editor; there is no `type` field and no `bind`, since a creator chooses `T`. Changing the type uses the existing `PreviewTypeArgumentChange` and `PrepareTypeArgumentChange` repair preview, which shows what happens to the current value before the change is confirmed. A configuration argument stays a `TypeUse` (`ChosenArgument.type`), so it can be a function type or name a declaration on the resource's own `types` list, like any type value. Typing a type as text (`record { gold: Int }`) is another input of the type picker that parses into a `TypeUse` and its declarations; no formula is stored. Its `dynamic()` does `exports { value(DefinitionFields.value) }`. so it is visible by name through the book's contents scope and to other books through imports.
+`T` is the resource's own type argument in its configuration, chosen with the existing type argument editor; there is no `type` field and no `bind`, since a creator chooses `T`. Changing the type uses the existing `PreviewTypeArgumentChange` and `PrepareTypeArgumentChange` repair preview, which shows what happens to the current value before the change is confirmed. A configuration argument stays a `TypeUse` (`ChosenArgument.type`), so it can be a function type or name a declaration on the resource's own `types` list, like any type value. Typing a type as text (`record { gold: Int }`) is another input of the type picker that parses into a `TypeUse` and its declarations; no formula is stored. Its `dynamic()` does `exports { value(DefinitionFields.value) }`, so it is visible by name through the book's contents scope and to other books through imports.
 
 - **Functions**: a definition whose type is a function type. The text is the body with the parameters in scope. There is no separate function entry type.
 
@@ -622,7 +610,7 @@ data class NotSpawned(val npc: Npc) : NpcLocation
 
 ```
 when (npc.location) {
-    is Spawned(position) -> position.distance(protagonist.position) < 10
+    is Spawned(position) -> (position.distance(protagonist.position) ?: 99.0) < 10
     is NotSpawned -> false
 }
 ```

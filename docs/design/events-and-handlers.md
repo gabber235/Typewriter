@@ -12,7 +12,7 @@ An event is a plain Kotlin type that says one thing happened. Extensions declare
 - **Meaning decides how many events exist.** A change with a different effect at the packet than at the Paper event is two events: `ClientPosition` is a fake view on the wire, `PlayerMove` really moves the player. The same effect (`ArmSwing`) is one event: the first source starts the occurrence, the others join it. Nothing may rely on the packet arriving before the Paper event.
 - **Raw input becomes intent events.** A raw key press becomes `Confirm` only when it is the key currently offered ([dialogue.md](dialogue.md#6-the-key)), so a raw key is only taken when it is the offered key. Input with one holder, like the hotbar wheel, needs no intent event: its handlers take the raw event.
 - **Subject.** Most events have a subject, usually a protagonist. Events without a subject (`Tick`, world events) turn handler parameters into a query, see [Events without a subject](#events-without-a-subject).
-- **Engine neutral core.** `Tick` is a capability, not core. Core events say protagonist, never player (`ProtagonistJoined`). `Player` is only a Minecraft capability trait or part of a Minecraft event name (`PlayerMove`).
+- **Engine neutral core.** `Tick` belongs to the Basic extension, not to core. How another extension declares that it needs Basic is not designed (node 24). Core events say protagonist, never player (`ProtagonistJoined`). `Player` is only a Minecraft capability trait or part of a Minecraft event name (`PlayerMove`).
 
 Lifecycle events are ordinary events with the same handler rules: `Added<T>`, `Removed<T>`, `Changed<T>(old, new)` fire for every stored value ([stored-data.md](stored-data.md)), hold ([interactions.md](interactions.md)), mirror, and watched formula ([live-data.md](live-data.md)). `Due` is in [stored-data.md](stored-data.md).
 
@@ -20,7 +20,7 @@ Lifecycle events are ordinary events with the same handler rules: `Added<T>`, `R
 
 Events without a source are emitted by handlers. `emit()` queues: the emitted event is decided after the current event finishes. There is no nesting.
 
-The merged runtime dispatches locally for held subjects. Events without a subject stay local. The [delivery plan](live-data.md#routing) adds remote destinations and remote observations of subscribed sources. A source decides inline on its own engine. No network request can delay or amend that verdict.
+An event with a subject runs on every engine that holds that subject, here and through [delivery](live-data.md#routing) elsewhere. Events without a subject stay local. Engines that subscribe to a source of another engine observe what it allowed. A source decides inline on its own engine. No network request can delay or amend that verdict.
 
 ```kotlin
 @Rule
@@ -209,6 +209,8 @@ interface RuleProvider : EnginePart {
     val inputs: List<RuleInput>      // such as protagonist: Protagonist
     val result: KType                // such as PaperProtagonist
     val effectful: Boolean           // whether it can act on the game, so a pure rule may not ask for it
+    val sampled: Boolean             // the game as it is now, which a live writer may take
+    fun peek(values: List<Any?>): RuleAnswer<Any?>   // answers at once; a live writer needs it, and by default it is pending
     suspend fun resolve(values: List<Any?>): Any?
 }
 ```
@@ -335,13 +337,18 @@ The gateway reports one outcome per intended destination. `Done` means a matchin
 
 Keep local verdict merging inside one decision. Across recipients return the individual outcomes, including partial success. An observation can lead to further events, but never changes the original verdict. See [routing](live-data.md#routing).
 
-Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from its player. A client cannot fake it, because the gateway verifies the broker-bound user against the session only engines can deliver to engine inboxes, and only the host of the panel engine can deliver what a user asked for. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
+Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from the player who actively caused it. It is left out when nobody did (decided 2026-12-28, being built). A client cannot fake it, because the gateway verifies the broker-bound user against the session only engines can deliver to engine inboxes, and only the host of the panel engine can deliver what a user asked for. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
 
 ```kotlin
+@TypewriterType(id = "...")
 data class UseLocation(val protagonist: Protagonist, val into: BoundPath<Location>) : Event   // `player` in V1
 
 @Rule
-suspend fun UseLocation.giveLocation(player: PaperSample) = into.take(player) { position.location }
+suspend fun UseLocation.giveLocation(player: PaperSample) =
+    when (val found = player.of(NO_PLACE) { position.location }) {   // NO_PLACE is an EventReason of the extension
+        is Sampled.Found -> into.fill(found.value)
+        is Sampled.Missing -> into.unavailable(found.reason)
+    }
 ```
 
 `protagonist` is the subject, so the field the location goes to cannot change where the event is sent. The rule gives the value and saves nothing. The realm saves it as an edit of the user who asked ([capture.md](capture.md)).
@@ -568,7 +575,7 @@ The seed takes no part in whether two starts are equal, so an autoclicker still 
 
 The changes are made once for each time the gate runs, however many links it picks. With nothing to pick, they are still made and the chain ends. The gate picks with the same `weightedRandomOrNull` that formulas use, so there is one implementation of a weighted choice.
 
-`changes` replaces legacy modifiers. The chain goes on through `refused` when the changes are refused; `triggers` are not followed then. An entry without refused links tells the player why. When it has some and their conditions are all false, it stays silent. In both cases the chain ends there and the event history records the refusal. The event result stays `Done`, since the entry did run. `complete()` applies the changes and then follows the links, as legacy did, so the next entry sees the changes.
+`changes` replaces legacy modifiers. The chain goes on through `refused` when the changes are refused, and also when the action itself refuses, such as Give Item with too little room. Such an action makes no changes. `triggers` are not followed in either case. The action runs before the changes of its own entry, so to pay first, put the guarded payment on a Simple Action in front and give the money back behind the `refused` links of the action ([node-10.md](node-10.md#chain-outputs-and-refusals)). An entry without refused links tells the player why. When it has some and their conditions are all false, it stays silent. In both cases the chain ends there and the event history records the refusal. The event result stays `Done`, since the entry did run. `complete()` applies the changes and then follows the links, as legacy did, so the next entry sees the changes.
 
 Extra update fields (dialogue options) are applied the same way: `option.changes.attempt()`, then the option's links unless refused. What `attempt()` commits and how the realm handles conflicts is in [stored-data.md](stored-data.md).
 
@@ -737,14 +744,14 @@ Of the 30 legacy events, 27 use the shared entry. That includes `PlayerDamaged`,
 | --- | --- | --- |
 | 4 Events | `PlayerJoin`, `PlayerQuit` (not built; code can use the core event `ProtagonistLeft`, which the panel does not offer), `PlayerChat` (legacy `ChatContainsText` is its entry with a condition on `event.message`), `BlockBreak` | `Simple`, `SimpleMessage`, `ContinueForEachMember` (legacy `GroupTrigger`, not built), `RandomGate` (legacy `RandomTriggerGate` and `WeightedRandomTriggerGate`) |
 | 5 Commands | `RunCommand`, `FireTrigger`, `DetectCommandRan` | `ConsoleCommand`, `PlayerCommand` |
-| 6 Stored data | | `BulkFactsReset`, `FactsPreset` |
-| 7 Time | | `Delayed`, `Repeat` |
+| 6 Stored data | | `BulkFactsReset`, `FactsPreset` (both not built) |
+| 7 Time | | `Delayed`, `Repeat` (both not built) |
 | 8 Mirrors | `FactChange` | |
 | 10 Minecraft types | `BlockPlace`, `ConsumeItem`, `CraftItem`, `DropItem`, `PickupItem`, `Fish`, `Interact`, `InteractBlock`, `ChangeWorld`, `Teleport`, `PlayerRespawn`, `PlayerMove`; `BlockBreak` gains its fields | `GiveItem`, `RemoveItem`, `RemoveItemFromSlot`, `SetItem`, `DropItem`, `Teleport`, `ApplyVelocity`, `BurnPlayer`, `AddPotionEffect`, `RemovePotionEffect`, `SwitchServer` |
 | 16 Dialogue | | `Message`, `ActionBarSimpleMessage`, `ShowTitle`, `SendToast` |
 | 18 Scenes | `PlayerDamaged`, `ClientLoaded` | `PlaySound`, `StopSound`, `SpawnParticle`, `Firework`, `SetBlock`; legacy `Cinematic` becomes the `PlaySceneEntry` step |
 | 20 Assets | `ResourcePack` | |
-| 21 Entities | `LeashEntity`, `PlayerHitEntity`, `PlayerKillEntity`, `PlayerKillPlayer`, `PlayerProjectileHitBlock`, `PlayerProjectileHitEntity` | |
+| 21 Entities | `NpcClicked` (legacy `EntityInteract` of the entity extension, not built; `Interact` covers only the air and blocks), `LeashEntity`, `PlayerHitEntity`, `PlayerKillEntity`, `PlayerKillPlayer`, `PlayerProjectileHitBlock`, `PlayerProjectileHitEntity` | |
 | 22 Regions, rules | `PlayerDeath` | |
 
 `PlayerMove` holds the `protagonist`, `from`, `to`, and `ground`, the block right under their feet at `to`. Only looking around is no move. A location knows no block types in a formula, so `ground` is a field. A condition covers what legacy needed fields for. The distance to a place in another world is null:
@@ -774,7 +781,7 @@ A command is a hold, an event, and data at once; see [commands.md](commands.md).
 
 ## Build time checks
 
-KSP rejects, for handlers: `suspend`, stored writes, and effects in a mirror writer; unresolvable parameters, live access in wire verdicts, non nullable verdict parameters keyed by a field other than the subject, handlers needing two live anchors, and command nodes whose event fields do not match the path arguments. The full check list is in [live-data.md](live-data.md).
+KSP rejects `suspend` and effects in a mirror writer, a parameter named like a field of the entry, and an identity that more than one field of the event could fill. Designed, not built: refusing live access in wire verdicts (14), non nullable verdict parameters keyed by a field other than the subject, handlers needing two live anchors, and command nodes whose event fields do not match the path arguments (5). The full check list is in [live-data.md](live-data.md).
 
 ## Open
 

@@ -96,12 +96,17 @@ The generated action adapter consumes the returned `EditOutcome`. Only `Committe
 An extension can explicitly expose a typed action with its own validation. An extension fills a field from the game in the same way as the built buttons: an event with the player and the field, an `ExposedEvent` that says which panel users may send it, and a rule that fills the field.
 
 ```kotlin
+@TypewriterType(id = "...")
 data class UseLocation(val protagonist: Protagonist, val into: BoundPath<Location>) : Event   // `player` in V1, `protagonist` in the chain pull requests
 
 class UseLocationInPanel : ExposedEvent<UseLocation> by panelUsersMay(UseLocation::class)
 
 @Rule
-suspend fun UseLocation.giveLocation(player: PaperSample) = into.take(player) { position.location }   // ends in into.fill(value) or into.unavailable(reason)
+suspend fun UseLocation.giveLocation(player: PaperSample) =
+    when (val found = player.of(NO_PLACE) { position.location }) {   // NO_PLACE is an EventReason of the extension
+        is Sampled.Found -> into.fill(found.value)
+        is Sampled.Missing -> into.unavailable(found.reason)
+    }
 
 // In the type's presentation.
 button(literal("Use player location"), emit(UseLocationAction(context.read(EditorContext.targetProtagonist), boundPath())))

@@ -100,7 +100,7 @@ Horizon and maturity list every mark used in the area file, earliest and most se
 | [Data storage](data-storage.md) | Transactional state that replaces facts; identities | closed beta | settled, shaped |
 | [Formulas](formulas.md) | Formula language that replaces the legacy dynamic variables and criteria | closed beta, someday | settled, shaped, sketch, wish |
 | [Importer and migrator](importer-and-migrator.md) | Import legacy 0.9 data once; migrate data between type revisions | closed beta | shaped, sketch |
-| [Publication](publication.md) | Live publishing, incremental compilation, hot reload | closed beta | settled, shaped, open |
+| [Publication](publication.md) | Live publishing, incremental compilation, hot reload | closed beta | settled, shaped |
 | [Panel](panel.md) | Web, desktop, and mobile editor | closed beta, later, someday | shaped, sketch, wish |
 | [Marketplace](marketplace.md) | Perks, sealed books, review, signing | later | shaped, sketch |
 | [Resource packs](resource-packs.md) | Assets in books, stacked packs, serving, GUIs | later | shaped, sketch, open, wish |

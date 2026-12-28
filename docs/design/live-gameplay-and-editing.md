@@ -33,7 +33,7 @@ fun Tick<EveryTick>.health(player: PaperPlayerState) =
     Health(player.protagonist, player.health)
 
 // In a presentation, target is a checked expression for a protagonist.
-watch(HealthKey(player = target)) {
+watch(HealthKey(protagonist = target)) {
     present { health -> text(health.value.orElse(literal(0.0)).formatNumber(fractionDigits = 1, locale = "en")) }
     absent { text(literal("No health yet")) }
 }

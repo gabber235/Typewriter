@@ -58,7 +58,7 @@ An entry here does not mean that it is built. The state is in [build-graph.md](b
 
 **`AudienceMember`**: one protagonist in an audience, with when they entered and whether they are on this engine. See [live-data.md](live-data.md#audiences).
 
-**`AuthoringCatalog`**: the checked catalog of one generation as an authoring client sees it, resolving types, schemas, and concrete forms. See [authoring-writes.md](authoring-writes.md#kotlin-api).
+**`AuthoringCatalog`**: designed for a client that knows only the catalog, not built. The checked catalog of one generation, resolving types, schemas, and concrete forms. V1 has `ClientCatalog`, which the shared planner uses. See [authoring-writes.md](authoring-writes.md#kotlin-api).
 
 **`AuthoringCommit`**: one record of the realm commit history: id, position, actor, time, and a `SavedChange` (the place, with before and after) per change; it stores attribution and drives undo. See [panel-engine-communication.md](panel-engine-communication.md) question 12.
 
@@ -258,7 +258,7 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **Engine**: runs published content through extensions (Paper, panel, future engines); engines share stored state only through the realm; cross-engine events travel directly between engine inboxes in 9a. `Engine(id)` is also an identity, keyed by the stable topology engine id, so what an engine knows (`Stored`) and is doing (`Live`) are ordinary values keyed by it. See [live-data.md](live-data.md#engines-and-traits).
 
-**Engine kind**: the engine artifact an engine runs (the topology `EngineTarget.engine_id`, such as `typewritermc:paper`); open to third party engines and stored once in the topology. Bridges register per kind, each kind supplies its session ids and its `SessionTimings`, among them the vacancy, and interactions stay inside one kind. See [live-data.md](live-data.md#session).
+**Engine kind**: the engine artifact an engine runs (the topology `EngineTarget.engine_id`, such as `typewritermc:paper`); open to third party engines and stored once in the topology. Each kind supplies its session ids and its `SessionTimings`, among them the vacancy, and interactions stay inside one kind. See [live-data.md](live-data.md#session).
 
 **Equal starts**: starts of the same entry, for the same player, with the same values, in one tick. They count once only when that player is actively the one causing them, as with an autoclicker, which `Origin` tells. Everything else always runs: variable changes, deadlines, calendar moments, ticks, events without a player, and events a player undergoes. Decided 2026-12-28, being built. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
 
@@ -267,8 +267,6 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 **Resource reader** (`ResourceReader`): the one reader every accessor resolves through (`read`, `has`, `items` at a path from the entry's root): a plain stored value, a `Var`, and a nested record field. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
 
 **Entry record**: what an entry gave a chain, keyed by that entry and the name. A second visit replaces it, and a drop takes it away. See [events-and-handlers.md](events-and-handlers.md#context).
-
-**`ServerReport`**, **`Reporter`**, **`Reported`**: how a server tells which keys it has, such as worlds and items, and facts about them. The picker, formula completion and the domain check read those reports. See [domains.md](domains.md).
 
 **`Values<R : Resource>`** exposes the resource identity, subject and context. Generated accessors select nested records and suspending calls read their leaves. See [reading entry values](events-and-handlers.md#reading-entry-values).
 
@@ -478,7 +476,7 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **`MayEnter`**: `Live` mirror for a protagonist being able to take a place in an audience node, decided by the engine they are on. See [live-data.md](live-data.md#audiences).
 
-**`MinecraftItem`**: the item form built from an item type, an amount, and a set of components. See [minecraft-types.md](minecraft-types.md#item-forms).
+**`MinecraftItem`**: the item form built from an item type, an amount, and its `ItemComponents`: what it changes on the defaults of its type (`Inherited`), or exactly these components (`Exact`). See [minecraft-types.md](minecraft-types.md#item-forms).
 
 A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key leaves the field to another source. An explicit null supplies a value when the field is nullable. See [defaults and authoring](configurations.md#defaults-and-authoring).
 
@@ -536,7 +534,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`Online`**: engine graph query saying whether a subject has a live session, held or vacant, from this engine's claims and the sessions it follows. See [live-data.md](live-data.md#session-presence).
 
-**`OnlinePlayer`**: `Live` mirror in the Minecraft capability with an online protagonist's name and its `Engine`, read by the panel's target list. See [panel-engine-communication.md](panel-engine-communication.md) question 9.
+**`OnlinePlayer`**: `Live` value of the basic extension for one connection of a player, keyed by its `Session`, with the name they show now, read by the panel's target list. See [panel-engine-communication.md](panel-engine-communication.md) question 9.
 
 **`OnlineSessions`**: the sessions an engine has right now, one observable set its engine kind supplies (Paper's online players, the panel's open tabs), each with the instant it connected, which its claim carries; the engine claims each session added, leaves each one removed vacant, and refreshes only sessions in the set. See [live-data.md](live-data.md#session).
 
@@ -604,7 +602,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Preview**: adds a `Simulating(mode)` stored value to the previewed step; handlers run for real unless they check it. See [interactions.md](interactions.md#preview-and-recording).
 
-**`PrincipalId`**: an authenticated party, `kind` plus `id` (user, service, minecraft), derived from the transport credential. See [authoring-writes.md](authoring-writes.md#the-contract).
+**`PrincipalId`**: an authenticated party, `kind` plus `id` (user, service, minecraft, realm), derived from the transport credential. See [authoring-writes.md](authoring-writes.md#the-contract).
 
 **Priority (hold)**: the highest priority derive wins when several produce the same hold type, holder, and key; a tie is a check warning. See [interactions.md](interactions.md#priority).
 
@@ -646,7 +644,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`Readiness`**: the result of a preparation wait: `Ready`, `Failed(reason)`, or `TimedOut`. See [scenes.md](scenes.md#7-preparation-waits).
 
-**`RealmAuthoring`**: one realm seen by one principal, with catalog, scoped read, prepare, and commit; routed or in process. See [authoring-writes.md](authoring-writes.md#kotlin-api).
+**`RealmAuthoring`**: the saved authoring of one realm as an engine part uses it, with `follow`, `read` and `edit`. A client that knows only the catalog, with `catalog()` and `prepare`, is not built. See [authoring-writes.md](authoring-writes.md#kotlin-api).
 
 **`RealmMembership`**: who belongs to a Realm right now, the hosts its rollout converges, with lease semantics (a host stays a member until silent for longer than a short grace); read from repeated presence probes today (`ProbedRealmMembership`), from leased presence rows later. See [realm-rollout.md](realm-rollout.md#members).
 
@@ -697,6 +695,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **`Selected`**: live value for the option a protagonist has selected: its index among the options shown. See [dialogue.md](dialogue.md#4-what-the-option-dialogue-asks-for).
 
 **Server move**: a leave plus a rejoin; the session is kept and everything else follows its own rule. See [live-data.md](live-data.md#multiple-servers).
+
+**`ServerReport`**, **`Reporter`**, **`Reported`**: how a server tells which keys it has, such as worlds and items, and facts about them. The picker, formula completion and the domain check read those reports. See [domains.md](domains.md).
 
 **`Serving<S>`**: an open source as the engine keeps it, told each net change of its keys through `changed(opened, closed)` and closed when none is left. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
 
@@ -810,7 +810,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`value_location`**: the representation and `DataValue` variant for a place in authored content, the portable form of `BoundPath<T>`; named so it never reads as the Minecraft `Location`. See [panel-engine-communication.md](panel-engine-communication.md#two-way-editing).
 
-**`ValueResult`**: result of converting portable JSON to a `DataValue`: `Valid` with the value, or `Invalid` with problems. See [authoring-writes.md](authoring-writes.md#kotlin-api).
+**`ValueResult`**: designed for a client that knows only the catalog, not built. The result of converting portable JSON to a `DataValue`: `Valid` with the value, or `Invalid` with problems. See [authoring-writes.md](authoring-writes.md#kotlin-api).
 
 **Values** (of a link): what a link fills in for the inputs of the entry it leads to, `protagonist` included. Each is a value or a formula, worked out only when the chain goes that way. See [events-and-handlers.md](events-and-handlers.md#inputs-and-values).
 

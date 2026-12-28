@@ -234,7 +234,7 @@ data class HotbarScrollHold(@Key val who: Protagonist) : Hold
 fun HotbarSlotChanged.move(view: OptionView, outcome: Outcome): Selected? {
     if (view.shown.isEmpty()) return null
     val next = (view.selected + distance).mod(view.shown.size)
-    return Selected(view.step, player, next, view.shown)
+    return Selected(view.step, protagonist, next, view.shown)
 }
 
 // A wand that is not a step: no Outcome, so it does not run while the wheel is held.
@@ -320,7 +320,7 @@ suspend fun Confirm.choose(running: Running<OptionDialogueEntry>, view: OptionVi
     if (now < view.doneAt || view.shown.isEmpty()) return
     val index = view.shown[view.selected]
     running.complete(
-        links = listOf(running.entry, running.entry.options[index]),   // both, as legacy
+        links = running.entry.triggers + running.entry.options[index].triggers,   // both, as legacy
         context = running.context.with(Chosen(index + 1)),             // 1 based, as legacy
     )
 }

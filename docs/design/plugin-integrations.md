@@ -72,7 +72,7 @@ typewriter {
 
 ## Checker
 
-- An entry type lives in `common`; its behaviour may live in a part that uses a plugin.
+- An entry type lives in `common`; its behaviour may live in a part that uses a plugin. The same goes for what a formula reads: the `Live` type or the alias of a mirror stands in `common`, because the Realm checks formulas and never loads a part that needs a plugin, and only its writer stands in the part that uses the plugin ([live-data.md](live-data.md#generic-mirrors)).
 - Engine coverage is computed by the loader at entry type level (`EngineCoverage`): each entry type no present engine
   runs, with what its handling parts need, from the target deployment's manifests and their handled entries, on every
   rollout pass. An entry type runs when any part that handles it runs on some engine of the Realm: the panel engine on

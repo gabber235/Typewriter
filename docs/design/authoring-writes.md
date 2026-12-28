@@ -114,7 +114,7 @@ Built as two routes to the same admission path. `authoring_edit_commit` has the 
 Sessions and authoring share `PrincipalId` from `kernel/v1/principal_id.skir`. The rest is in `editor/v1/authoring.skir`: `AuthoringActor`, `EditSubmission`, `AuthoringReceipt` and `CommitPreparedEdit`.
 
 - `PreparedEdit` stays as is: it is also embedded in `TypeArgumentChangePreview` and `PreparedEditReady`, where an actor makes no sense.
-- Examples: a panel user: `Actor{user:u1}`. An engine committing a player's capture: `Actor{service:paper-1, initiated_by: protagonist:abc}`. An MCP server: it logs in as the user, so `Actor{user:u1}`. Realm provisioning in process: the principal has kind `realm` and the id of the realm.
+- Examples: a panel user: `Actor{user:u1}`. An engine committing a player's capture: `Actor{service:paper-1, initiated_by: minecraft:<player uuid>}`. An MCP server: it logs in as the user, so `Actor{user:u1}`. Realm provisioning in process: the principal has kind `realm` and the id of the realm.
 - `initiated_by` from a non service principal is `forbidden_error`.
 - `forbidden_error` also covers a later realm side policy on which principals may author (team management, beta).
 
@@ -136,7 +136,7 @@ Built in `services/runtime/authoring`, which the realm and the engines depend on
 
 - `requiredExpectations` and `sameFact` (`edit/EditExpectations.kt:24-195`)
 - `AuthoringPlanningSession` and `AuthoringMutationPlanner` (`edit/AuthoringPlanningSession.kt`, `edit/AuthoringMutationPlanner.kt`)
-- `WorkingViewEditContext` (`edit/WorkingViewEditContext.kt`), generalized from `AuthoringView` to `AuthoringBaseline`: catalog, observation id, the resources in scope, their links
+- `WorkingEditContext` (`edit/WorkingEditContext.kt`), over an `AuthoringBaseline`: catalog, observation id, the resources in scope, their links
 - the parts of `ResourceValueMapper` and `AuthoringFacts` that read values and links
 
 Admission keeps calling the same `requiredExpectations`. Client and server can no longer drift.
@@ -151,7 +151,43 @@ Built in `typewriter-api` as `com.typewritermc.authoring.RealmAuthoring`, with t
 | `read(resources)` | Gives one baseline |
 | `edit(...)` | Plans and commits. `reads` are the facts the edit relies on, `initiatedBy` is who asked |
 
-An outcome is `Committed`, `Refused` or `Unknown`, and `Unknown` carries a `PendingEdit` to find or resend. A generic client that knows only the catalog, with `catalog()`, `prepare` and `valueFromJson`, is not built.
+An outcome is `Committed`, `Refused` or `Unknown`, and `Unknown` carries a `PendingEdit` to find or resend. A generic client that knows only the catalog is designed and not built. It adds:
+
+```kotlin
+// Designed, not built.
+suspend fun RealmAuthoring.catalog(): AuthoringCatalog
+suspend fun RealmAuthoring.prepare(target: PreparationTarget, supplied: DataValue? = null): PrepareValueResult
+
+class AuthoringCatalog(
+    val generation: CatalogGeneration,
+    val checked: CheckedCatalog,
+    val relations: List<RelationContract>,
+) {
+    fun type(id: TypeDefinitionId, arguments: List<TypeUse> = emptyList()): NamedTypeUse
+    fun schema(use: TypeUse): Resolution<CheckedType>
+    fun schemaAt(record: AuthoringRecord, path: ValuePath): Resolution<CheckedType>
+    fun concreteForms(of: TypeDefinitionId): List<NamedTypeUse>
+}
+
+/** Converts portable JSON, such as what an MCP tool receives, to a DataValue of [expected]. */
+fun AuthoringCatalog.valueFromJson(expected: TypeUse, json: JsonElement): ValueResult
+fun AuthoringCatalog.validate(expected: TypeUse, value: DataValue): List<ValueProblem>
+
+sealed interface ValueResult {
+    data class Valid(val value: DataValue) : ValueResult
+    data class Invalid(val problems: List<ValueProblem>) : ValueResult
+}
+
+/** Reads once by default. Only repeatable operations may ask for more attempts. */
+suspend fun <R> RealmAuthoring.edit(
+    scope: AuthoringScope,
+    initiatedBy: PrincipalId? = null,
+    attempts: Int = 1,
+    block: suspend context(AuthoringTransaction) () -> R,
+): EditOutcome<R>
+```
+
+`ClientCatalog` in the shared authoring module already holds the generation, the checked types and the relations, so build `AuthoringCatalog` from it.
 
 An authoring block prepares one edit. The realm decides admission, records the commit identity and returns the saved view. While evidence remains, a repeated submission with identical input returns the same commit identity even if the current view has advanced. Surface an unresolved submission separately from refusal. Do not lose or resample a gesture when a reply disappears.
 
@@ -180,7 +216,7 @@ fun ResourceId.at(vararg fields: String): ValueLocation =            // proposed
 ```
 
 - `create` and `createRecord` call the realm's `PrepareValue` (`catalog.skir:352-354`, route `editor_value_prepare`) for defaults, then overlay `fields`. Native defaults are code inside extension artifacts; only the realm and hosts with those artifacts can run them. A host with generated bindings prepares locally with `DefaultInitializationRuntime` as `RealmStructureProvisioning.kt:122-129` does.
-- `ItemId`s are allocated client side, deterministic per attempt, as `WorkingViewEditContext.insert` does today.
+- `ItemId`s are allocated client side, deterministic per attempt, as `WorkingEditContext.insert` does today.
 - **Batching** is the block: everything staged before it returns is one `PreparedEdit`, one atomic commit.
 
 ### Guard collection
@@ -193,7 +229,7 @@ val required = baseline.facts.requiredExpectations(edit, plan)
 edit.copy(expectations = (capturedReads.observations() + required).distinct())
 ```
 
-This is `WorkingViewEditContext.finish()` unchanged, over a scoped baseline. The scoped read must contain every fact `requiredExpectations` touches: each written resource, the configuration chain and value of each written location, and, for a delete, the links its cascade and restrict policies read (`AuthoringMutationPlan.deletionReads`). Every other link a preparation decides on is a read it records itself. The scope request therefore widens to "resources written, plus the links a delete cascades through or is restricted by" (see below).
+This is `WorkingEditContext.finish()`, over a scoped baseline. The scoped read must contain every fact `requiredExpectations` touches: each written resource, the configuration chain and value of each written location, and, for a delete, the links its cascade and restrict policies read (`AuthoringMutationPlan.deletionReads`). Every other link a preparation decides on is a read it records itself. The scope request therefore widens to "resources written, plus the links a delete cascades through or is restricted by" (see below).
 
 ### Wire: scoped reads
 
@@ -302,8 +338,11 @@ Common fills use an exposed event with a `BoundPath<T>`, such as `UseLocation`, 
 
 ```kotlin
 class CapturePositionTool(private val realm: RealmAuthoring) {
-    suspend fun capture(player: PaperSample, entry: ResourceId, origin: Origin, gesture: EditReads) {
-        val position = player.position
+    suspend fun capture(player: PaperSample, chat: HasChat, entry: ResourceId, origin: Origin, gesture: EditReads) {
+        val position = when (val found = player.of(NO_PLACE) { position }) {   // NO_PLACE is an EventReason of the tool
+            is Sampled.Found -> found.value
+            is Sampled.Missing -> return
+        }
         val outcome = realm.edit(
             reads = gesture,
             initiatedBy = origin.principal,
@@ -315,9 +354,9 @@ class CapturePositionTool(private val realm: RealmAuthoring) {
             }
         }
         when (outcome) {
-            is EditOutcome.Committed -> player.sendMessage("Captured position into ${entry.value}")
-            is EditOutcome.Unknown -> player.sendMessage("Checking the original submission")
-            is EditOutcome.Refused -> player.sendMessage("Capture refused: ${outcome.message}")
+            is EditOutcome.Committed -> chat.send("Captured position into ${entry.value}")
+            is EditOutcome.Unknown -> chat.send("Checking the original submission")
+            is EditOutcome.Refused -> chat.send("Capture refused: ${outcome.message}")
         }
     }
 }
@@ -437,7 +476,7 @@ A missing guard (`missing_expectation`) means a client bug in a non SDK client; 
 
 1. Settled 2026-11-01 ([panel-engine-communication.md](panel-engine-communication.md) question 11): `organization_member` and `realm_participant` may commit, through the existing route roles; per player rights are engine deny handlers; per user permissions are team management (beta).
 2. **Delegated login for services.** How a service such as an MCP server logs in as a user (OAuth style delegation through the backend).
-3. Settled 2026-11-01 ([panel-engine-communication.md](panel-engine-communication.md) question 12): a realm commit history (`AuthoringCommit` with actor, session, and before and after values) stores attribution and drives undo.
+3. Settled 2026-11-01 ([panel-engine-communication.md](panel-engine-communication.md) question 12): a realm commit history (`AuthoringCommit` with position, actor, time, and before and after values) stores attribution and drives undo.
 4. Settled 2026-11-04: the module `services/runtime/authoring` holds the shared machinery (built); the realm and engines depend on it, the same pattern as `formula`. Extensions see only `RealmAuthoring` and `EditContext` in `typewriter-api`, with no transport client.
 5. Settled 2026-11-04: no generated `Var` shortcut. `setTo(Var.value(...))` stays until tools show it repeating.
 6. Settled 2026-11-04: a scoped read returns no findings, because engines do not use them.

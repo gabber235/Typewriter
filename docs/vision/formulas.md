@@ -255,7 +255,7 @@ Kotlin is the base, with additions that make content formulas short and safe:
 ```
 protagonist.level > 10 ? "Hero" : "Novice"                    ternary; if and when are expressions too
 if let quest = protagonist.active_quest { quest.name } else { "No quest" }
-when (reward) { is Money(amount) if amount > 100 -> "Big payday"; is Item(item) -> item.name }
+when (reward) { is Money(amount) if amount > 100 -> "Big payday"; is Item(item) -> item.name; else -> "A little something" }
 members.filter(.is_veteran).sumOf(.coins)                      member shorthand
 town in [riverside, hilltop]                                   collection literals
 give(sword, amount = 3)                                        named and default arguments

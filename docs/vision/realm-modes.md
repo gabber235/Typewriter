@@ -63,4 +63,4 @@ Live servers need stable, fully compiled content and quick rollback, while devel
 
 ## Open questions
 
-- When does production mode come? This page puts it after the start of the closed beta, and the same goes for the migrator and resource packs. The [build graph](../design/build-graph.md) has all three as nodes 30, 28 and 20 without a milestone.
+- When does production mode come? This page puts it after the start of the closed beta, as the migrator is. It also wants resource packs generated for each revision by then, while [resource packs](resource-packs.md) come after the closed beta. The [build graph](../design/build-graph.md) has production mode, the migrator and resource packs as nodes 30, 28 and 20 without a milestone.
