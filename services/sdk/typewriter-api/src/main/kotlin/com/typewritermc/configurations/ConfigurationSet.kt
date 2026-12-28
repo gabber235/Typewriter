@@ -3,6 +3,8 @@ package com.typewritermc.configurations
 import com.typewritermc.authoring.CompilationUnit
 import com.typewritermc.authoring.Patch
 import com.typewritermc.authoring.RealmSection
+import com.typewritermc.library.Importer
+import com.typewritermc.library.Imports
 import com.typewritermc.types.DeletionPolicy
 import com.typewritermc.types.Many
 import com.typewritermc.types.One
@@ -26,7 +28,7 @@ data class Configurations(
 
 /** The section owns sets of different applied style types through this common endpoint. */
 @TypewriterRecordContract
-interface Configuration : CompilationUnit {
+interface Configuration : Importer {
     val section: Ref<ConfigurationSets.Member, Configurations>
     val name: String
     val scope: ConfigurationScope
@@ -40,6 +42,7 @@ data class ConfigurationSet<T>(
     // Encoding a patch requires the applied catalog and its native bindings.
     @Contextual
     val values: Patch<T>,
+    override val imports: Imports = Imports(),
 ) : Configuration
 
 /** An empty target list applies nowhere. Only an explicit realm set applies everywhere. */

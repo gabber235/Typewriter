@@ -97,6 +97,9 @@ object BookInspectorPresentation : Authoring {
                     tags { collectionInput { items { linkInput(source = tagOptions) } } }
                 }
                 tagInheritanceSection("effective-tags", "Effective Tags", tagOptions, expressions.tags.map { target })
+                inspectorSection("imports", "Imports", input = imports.input) {
+                    imports(using = ImportsSdkProvider)
+                }
                 remainingFields {
                     exclude(library)
                     exclude(pages)

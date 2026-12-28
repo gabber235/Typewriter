@@ -98,7 +98,7 @@ void main() {
       await panel.submit("Name", tag);
       await panel.open("Library");
       await panel.create("Book", book);
-      await panel.press("Add item");
+      await panel.row("Direct Tags").choose("Add item");
       await panel.press("Choose linked resource");
       await panel.pick(tag);
       await panel.restart();

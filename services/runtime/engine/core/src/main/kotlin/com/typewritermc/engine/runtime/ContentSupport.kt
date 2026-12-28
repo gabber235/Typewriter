@@ -1,6 +1,7 @@
 package com.typewritermc.engine.runtime
 
 import com.typewritermc.library.BookDefinition
+import com.typewritermc.library.isImportRule
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
@@ -76,7 +77,7 @@ internal fun List<RuntimeCompilationFacts>.supportedBy(
 
     forEach { it.requireRelationsCovered() }
     lacking.forEach { (facts) -> facts.requireConsistentWith(catalog, relations) }
-    val units = ContentUnits(this)
+    val units = ContentUnits(this, relations)
     val unknownTypes = linkedMapOf<CompiledResourceKey, Set<TypeDefinitionId>>()
     lacking.forEach { (facts, types) -> unknownTypes.merge(units.of(facts.root), types) { known, more -> known + more } }
     val needs = units.booksLinkingTo(unknownTypes.keys)
@@ -99,7 +100,9 @@ private fun CheckedCatalog.lacks(id: TypeDefinitionId): Boolean =
 /** Which unit each published resource belongs to: the book that owns it, or the shard root when no book does. */
 private class ContentUnits(
     facts: List<RuntimeCompilationFacts>,
+    relations: Collection<RelationContract>,
 ) {
+    private val importRules = relations.filter { it.isImportRule }.mapTo(hashSetOf()) { it.id }
     private val records: Map<CompiledResourceKey, CompiledResource> = facts.recordsByKey()
     private val roots = facts.flatMap { shard -> shard.resources.map { it.key to shard.root } }.toMap()
     private val edges: Set<CompiledEdge> = facts.flatMapTo(linkedSetOf()) { it.edges }
@@ -122,10 +125,12 @@ private class ContentUnits(
 
     /**
      * Every book that stores a link into one of [leftOut], directly or through another such book, with the units it links
-     * to. A unit outside every book stays: it serves all books, and its links to absent content match nothing.
+     * to. Importing or excluding a book is not using it, so those links do not count. A unit outside every book stays:
+     * it serves all books, and its links to absent content match nothing.
      */
     fun booksLinkingTo(leftOut: Set<CompiledResourceKey>): Map<CompiledResourceKey, Set<CompiledResourceKey>> {
-        val links = edges.flatMap { it.storedLinks() }.filter { (holder, target) -> holder != target && isBook(holder) }
+        val uses = edges.filterNot { it.relation in importRules }
+        val links = uses.flatMap { it.storedLinks() }.filter { (holder, target) -> holder != target && isBook(holder) }
         val found = linkedMapOf<CompiledResourceKey, Set<CompiledResourceKey>>()
         do {
             val absent = leftOut + found.keys

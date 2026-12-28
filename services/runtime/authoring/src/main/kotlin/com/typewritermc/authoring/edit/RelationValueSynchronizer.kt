@@ -427,34 +427,48 @@ class RelationValueSynchronizer(
         }
     }
 
-    /** Empties where the link [projection] is stored on the resource that outlives [deleted]. */
+    /** Clears the link that the surviving end of [projection] holds to the [deleted] resource. */
     fun clearCounterpart(
         resources: MutableMap<ResourceId, AuthoringRecord>,
         deleted: ResourceId,
         projection: LinkProjection,
         problems: MutableList<ValueProblem>,
-    ) = projection.storedBesides(deleted, resources).forEach { clearLocation(resources, it, problems) }
+    ) {
+        survivingLinks(resources, deleted, projection).forEach { clearLocation(resources, it, problems) }
+    }
 
-    /** As [clearCounterpart], and takes the innermost collection item that holds the link out, with all else it stores. */
-    fun removeCounterpart(
+    /**
+     * Removes the innermost collection item around the link that the surviving end of [projection] holds to the [deleted]
+     * resource. The other links in that item end at both sides. A link outside any item is cleared.
+     */
+    fun removeCounterpartItem(
         resources: MutableMap<ResourceId, AuthoringRecord>,
         deleted: ResourceId,
         projection: LinkProjection,
         problems: MutableList<ValueProblem>,
-    ) = projection.storedBesides(deleted, resources).forEach { link ->
-        val holder = link.path.segments.indexOfLast { it is PathSegment.ItemWrapper }
-        val at = if (holder < 0) link else link.copy(path = ValuePath(segments = link.path.segments.take(holder + 1)))
-        clearLocation(resources, at, problems)
+    ) {
+        survivingLinks(resources, deleted, projection).forEach { link ->
+            val segments = link.path.segments
+            val depth = segments.indexOfLast { it is PathSegment.ItemWrapper } + 1
+            val removed = if (depth == 0) link else link.copy(path = ValuePath(segments = segments.take(depth)))
+            val before = resourceLinks(resources, removed)
+            clearLocation(resources, removed, problems)
+            before.forEach { clearOppositeIfPresent(resources, it, problems) }
+        }
     }
 
-    /** Where this link is still stored besides [deleted]. Taking out the item of another link can have taken it along. */
-    private fun LinkProjection.storedBesides(
-        deleted: ResourceId,
+    /**
+     * Where the end of [projection] that is not [deleted] holds the link. Nowhere once [removeCounterpartItem] took the
+     * item around it away for another link of the same delete.
+     */
+    private fun survivingLinks(
         resources: Map<ResourceId, AuthoringRecord>,
+        deleted: ResourceId,
+        projection: LinkProjection,
     ): List<ValueLocation> =
-        listOf(first to firstLocation, second to secondLocation)
-            .mapNotNull { (resource, path) -> path?.let { ValueLocation.of(resource, it) } }
-            .filter { it.resource != deleted && resources[it.resource]?.valueAt(it.path) != null }
+        listOf(projection.first to projection.firstLocation, projection.second to projection.secondLocation)
+            .mapNotNull { (resource, path) -> path?.takeIf { resource != deleted }?.let { ValueLocation.of(resource, it) } }
+            .filter { resources[it.resource]?.valueAt(it.path) != null }
 
     private fun clearLocation(
         resources: MutableMap<ResourceId, AuthoringRecord>,

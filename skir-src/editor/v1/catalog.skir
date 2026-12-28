@@ -53,14 +53,16 @@ struct ResourceDisplayFormulas(84060001) {
   icon: ExpressionNode = 3;
 }
 
+/// What deleting the resource at one end of a link does to the resource at the other end.
 enum RelationDeletePolicy(84060002) {
+  /// The delete is refused.
   restrict = 1;
+  /// The other resource is deleted too.
   cascade = 2;
-  /// Empties the place of the link.
+  /// The other resource loses its link.
   clear = 3;
-  /// Takes the innermost collection item that holds the link out, with all else it stores. A link in
-  /// no item is cleared.
-  remove = 4;
+  /// The other resource loses the whole list item its link sits in, or only the link when no item holds it.
+  remove_item = 4;
 }
 
 enum EndpointSlot(84060003) {

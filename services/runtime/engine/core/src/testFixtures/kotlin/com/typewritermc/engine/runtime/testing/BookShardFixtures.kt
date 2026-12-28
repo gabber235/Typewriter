@@ -18,6 +18,8 @@ import com.typewritermc.engine.values.testing.compiled
 import com.typewritermc.engine.values.testing.coreContributions
 import com.typewritermc.formula.CONTENT_REFERENCES_RELATION_ID
 import com.typewritermc.library.BOOK_PAGES_RELATION_ID
+import com.typewritermc.library.BookExclusions
+import com.typewritermc.library.BookImports
 import com.typewritermc.library.PAGE_ELEMENTS_RELATION_ID
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.runtimeDefinitions
@@ -77,6 +79,18 @@ fun reading(
     reader: String,
     target: String,
 ): CompiledEdge = edge(CONTENT_REFERENCES_RELATION_ID, reader, target, first = ValuePath.root.field("value"))
+
+/** The link by which the book [importer] imports the book [imported]. */
+fun importing(
+    importer: String,
+    imported: String,
+): CompiledEdge = edge(BookImports.id.value, importer, imported, first = ValuePath.root.field("imports").field("books"))
+
+/** The link by which the book [importer] keeps the book [excluded] out of its imports. */
+fun excluding(
+    importer: String,
+    excluded: String,
+): CompiledEdge = edge(BookExclusions.id.value, importer, excluded, first = ValuePath.root.field("imports").field("excludedBooks"))
 
 private fun edge(
     relation: String,

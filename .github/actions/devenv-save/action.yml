@@ -36,7 +36,16 @@ runs:
         du -sh .xtask/builds
         stamped=$(sha256sum .xtask/builds/*.stamp | sha256sum | cut -c 1-32)
         echo "key=finished-builds-$RUNNER_OS-$stamped" >> "$GITHUB_OUTPUT"
-    - if: steps.cargo-builds.outputs.key != ''
+    # Restoring an entry these builds already have counts as its use. Only a ready pull request's
+    # suites use it otherwise, so on a quiet day it was the least recently used one, which GitHub
+    # evicts when the services seed saves its next Gradle outputs.
+    - id: saved-builds
+      if: steps.cargo-builds.outputs.key != ''
+      uses: actions/cache/restore@v6
+      with:
+        path: .xtask/builds
+        key: ${{ steps.cargo-builds.outputs.key }}
+    - if: steps.cargo-builds.outputs.key != '' && steps.saved-builds.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
         path: .xtask/builds

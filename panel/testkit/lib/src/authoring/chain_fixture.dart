@@ -385,7 +385,7 @@ final class ChainFixture {
                     "trigger.target",
                     "Entry",
                     cardinality: skir.EndpointCardinality.many,
-                    onDelete: skir.RelationDeletePolicy.remove,
+                    onDelete: skir.RelationDeletePolicy.removeItem,
                   ),
                 ),
                 declaredRelation(
