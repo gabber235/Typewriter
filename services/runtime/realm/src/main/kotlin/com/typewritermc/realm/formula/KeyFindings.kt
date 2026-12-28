@@ -12,6 +12,7 @@ import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.CheckedCatalog
+import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.named
 import com.typewritermc.types.unwrapNamed
@@ -84,13 +85,19 @@ private data class UnfitForKey(
 private fun CheckedCatalog.unfitForKey(
     type: TypeUse,
     seen: MutableSet<TypeUse> = hashSetOf(),
-): UnfitForKey? {
-    fun itself(what: String) = UnfitForKey(what, inside = false)
-    if (type is TypeUse.NullableWrapper) return itself("a value that may be missing")
-    if (type is TypeUse.FunctionWrapper) return itself("a function")
-    if (isIdentity(type) || !seen.add(type)) return null
-    val checked = (resolve(type) as? Resolution.Ready)?.value ?: return null
-    return when (val shape = checked.schema.representation) {
+): UnfitForKey? =
+    when {
+        type is TypeUse.NullableWrapper -> itself("a value that may be missing")
+        type is TypeUse.FunctionWrapper -> itself("a function")
+        isIdentity(type) || !seen.add(type) -> null
+        else -> (resolve(type) as? Resolution.Ready)?.value?.let { unfitShape(it, seen) }
+    }
+
+private fun CheckedCatalog.unfitShape(
+    type: CheckedType,
+    seen: MutableSet<TypeUse>,
+): UnfitForKey? =
+    when (val shape = type.schema.representation) {
         is ResolvedRepresentation.ScalarWrapper -> {
             unfitScalar(shape.value.kind)?.let(::itself)
         }
@@ -105,7 +112,7 @@ private fun CheckedCatalog.unfitForKey(
 
         is ResolvedRepresentation.RecordWrapper -> {
             // An open record says too little by itself: an item has only its amount, and what a plugin gives it is in its forms.
-            (sequenceOf(checked) + concreteForms(checked))
+            (sequenceOf(type) + concreteForms(type))
                 .flatMap { it.schema.fields }
                 .firstNotNullOfOrNull { unfitForKey(it.type, seen) }
                 ?.copy(inside = true)
@@ -115,7 +122,8 @@ private fun CheckedCatalog.unfitForKey(
             null
         }
     }
-}
+
+private fun itself(what: String) = UnfitForKey(what, inside = false)
 
 private fun CheckedCatalog.isIdentity(type: TypeUse): Boolean =
     type.named?.let { isNominalSubtype(it.definition, IdentityDefinition.id) } == true
