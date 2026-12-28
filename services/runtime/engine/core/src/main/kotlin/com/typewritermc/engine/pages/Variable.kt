@@ -5,6 +5,7 @@ import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.orNull
 import com.typewritermc.authoring.root
 import com.typewritermc.events.StoredVariable
+import com.typewritermc.formula.BindBuilder
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.Holds
@@ -52,26 +53,38 @@ data class Variable<K, T>(
 object VariableDynamic : DynamicProvider {
     override fun Dynamics.register() {
         each(VariableDefinition.id) { stored(VariableFields.holds, VariableFields.requirements, VariableFields.keys) }
-        bind(VariableBind.K) { variable ->
-            val keys = variable.keys.orNull() ?: return@bind
-            val named =
-                keys.items().orNull().orEmpty().map { id ->
-                    val key = keys.item(id).orNull() ?: return@bind
-                    (key.name.orNull() ?: return@bind) to (key.type.orNull() ?: return@bind).use
-                }
-            val holds = variable.holds.orNull() ?: return@bind
-            // Names that cannot be told apart are a finding at the key, and make no record.
-            when {
-                holds.isThing || named.size > 1 -> if (named.areTold()) named.forEach { (name, type) -> field(name, type) }
-                named.isEmpty() -> answer(ScalarKind.UNIT.use)
-                else -> answer(named.single().second)
-            }
+        bind(VariableBind.K) { bindKeys(it) }
+        bind(VariableBind.T) { bindValue(it) }
+    }
+
+    private fun BindBuilder.bindKeys(variable: VariableDraft<*, *>) {
+        val keys = namedKeys(variable) ?: return
+        val holds = variable.holds.orNull() ?: return
+        when {
+            holds.isThing || keys.size > 1 -> record(keys)
+            keys.isEmpty() -> answer(ScalarKind.UNIT.use)
+            else -> answer(keys.single().second)
         }
-        bind(VariableBind.T) { variable ->
-            val holds = variable.holds.orNull() ?: return@bind
-            holds.valueType()?.let { return@bind answer(it) }
-            holds.heldFields().takeIf { it.areTold() }?.forEach { (name, type) -> field(name, type) }
+    }
+
+    /** The name and type of each key, or null while one of them is not finished. */
+    private fun BindBuilder.namedKeys(variable: VariableDraft<*, *>): List<Pair<String, TypeUse>>? {
+        val keys = variable.keys.orNull() ?: return null
+        return keys.items().orNull().orEmpty().map { id ->
+            val key = keys.item(id).orNull() ?: return null
+            (key.name.orNull() ?: return null) to (key.type.orNull() ?: return null).use
         }
+    }
+
+    private fun BindBuilder.bindValue(variable: VariableDraft<*, *>) {
+        val holds = variable.holds.orNull() ?: return
+        holds.valueType()?.let { return answer(it) }
+        record(holds.heldFields())
+    }
+
+    /** Names that cannot be told apart are a finding where they are written, and make no record. */
+    private fun BindBuilder.record(fields: List<Pair<String, TypeUse>>) {
+        if (fields.areTold()) fields.forEach { (name, type) -> field(name, type) }
     }
 
     /** Whether every one of these has a name of its own. */
