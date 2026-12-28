@@ -39,9 +39,11 @@ import com.typewritermc.formula.check.MapOf
 import com.typewritermc.formula.check.Not
 import com.typewritermc.formula.check.ResourceRead
 import com.typewritermc.formula.check.SafeCast
+import com.typewritermc.formula.check.ThingRead
 import com.typewritermc.formula.check.TypeTest
 import com.typewritermc.formula.check.When
 import com.typewritermc.formula.check.rowKey
+import com.typewritermc.formula.check.rowThing
 import com.typewritermc.formula.graph.DeepStacks
 import com.typewritermc.formula.syntax.BinaryOperator
 import com.typewritermc.identity.Engine
@@ -121,6 +123,10 @@ private class Interpreter(
                 fieldRead(node, locals)
             }
 
+            is ThingRead -> {
+                thingRead(node, locals)
+            }
+
             is FunctionCall -> {
                 functionCall(node, locals)
             }
@@ -165,9 +171,7 @@ private class Interpreter(
     ): Any? =
         when (node) {
             is Assign -> {
-                val keys = keysOf(node.target, locals)
-                val within = locals + keys.mapKeys { (key, _) -> rowKey(key) }
-                (environment as ChangeEnvironment).assign(node.target.id, keys, node.onlyIfAbsent) { evaluate(node.value, within) }
+                assign(node, locals)
             }
 
             is Guard -> {
@@ -308,6 +312,39 @@ private class Interpreter(
     ): Any? {
         val target = evaluate(node.target, locals) ?: return nullTarget(node.safe)
         return readField(target, node.field)
+    }
+
+    private fun thingRead(
+        node: ThingRead,
+        locals: Map<String, Any?>,
+    ): Any? {
+        val thing = evaluate(node.target, locals) ?: return nullTarget(node.safe)
+        return environment.resolve(environment.partOf(node.variable, thing, node.name))
+    }
+
+    private fun assign(
+        node: Assign,
+        locals: Map<String, Any?>,
+    ) {
+        val changes = environment as ChangeEnvironment
+        when (val target = node.target) {
+            is ResourceRead -> {
+                val keys = keysOf(target, locals)
+                val within = locals + keys.mapKeys { (key, _) -> rowKey(key) }
+                changes.assign(target.id, keys, node.onlyIfAbsent) { evaluate(node.value, within) }
+            }
+
+            is ThingRead -> {
+                val thing = checkNotNull(evaluate(target.target, locals)) { "The checker allows a change only of a thing that is there." }
+                changes.assign(target.variable, thing, target.name, node.onlyIfAbsent) {
+                    evaluate(node.value, locals + (rowThing to thing))
+                }
+            }
+
+            else -> {
+                error("The checker allows a change only of a variable.")
+            }
+        }
     }
 
     private fun nullTarget(safe: Boolean): Any? =

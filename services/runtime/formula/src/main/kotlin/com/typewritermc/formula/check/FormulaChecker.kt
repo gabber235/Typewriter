@@ -46,6 +46,9 @@ interface FormulaEnvironment {
     /** The type a `Definition<Type>` resource holds, or null when it holds no plain type. */
     fun typeValue(target: ResourceId): TypeUse?
 
+    /** The variable that a value of [type] is a thing of, or null when it is no thing. It never looks at the fields of that thing. */
+    fun thingOf(type: TypeUse): ResourceId? = null
+
     /** Whether [id] is a content type that is gone. The checker treats it as its error type, with no finding of its own. */
     fun isMissing(id: TypeDefinitionId): Boolean
 
@@ -68,11 +71,15 @@ interface FormulaEnvironment {
     ): LiteralName? = null
 }
 
-/** The value an exported resource gives and the execution inputs that reading it requires. */
+/**
+ * The value an exported resource gives and the execution inputs that reading it requires. A variable that holds [fields]
+ * gives the thing they belong to.
+ */
 data class ReferencedValue(
     val type: TypeUse,
     val context: Map<String, TypeUse> = emptyMap(),
     val stored: Boolean = false,
+    val fields: Map<String, TypeUse>? = null,
 )
 
 /**

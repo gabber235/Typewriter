@@ -10,7 +10,7 @@ import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.refused
 import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.pages.SequenceEntry
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -42,6 +42,7 @@ import com.typewritermc.setup.SetupList
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.Type
 import com.typewritermc.types.namedUse
@@ -71,7 +72,7 @@ internal fun chain(
                         elements.variable<Protagonist, Int>(variable, ProtagonistDefinition.id.use(), intUse) {
                             keys(perPlayer)
                             this.name(variable)
-                            default(Var.Value(0))
+                            holds(oneValue(intUse, Var.Value(0)))
                         }
                     }
                 }

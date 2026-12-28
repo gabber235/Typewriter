@@ -21,8 +21,8 @@ import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.schedule
 import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.events.variableEventEntry
-import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
@@ -76,6 +76,7 @@ import com.typewritermc.realm.testing.keyed
 import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.RequirementScope
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.nullable
 import com.typewritermc.types.toSkir
@@ -353,7 +354,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                     .variable<Any, Int>(name, ScalarKind.UNIT.use, integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use) {
                                         this.name(name)
                                         keys(kept)
-                                        default(Var.Value(0))
+                                        holds(oneValue(integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, Var.Value(0)))
                                     }.id
                                     .toSkir()
                             }
@@ -401,7 +402,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                             ) {
                                 keys(perPlayer)
                                 name("purse")
-                                default(Var.Value(30))
+                                holds(oneValue(integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, Var.Value(30)))
                                 requirements(listOf(Requirement(Var.Computed(Formula("value >= 0")), Var.Value("Insufficient funds"))))
                             }
                         }
@@ -451,7 +452,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                     ) {
                                         keys(perPlayer)
                                         this.name(name)
-                                        default(Var.Value(start))
+                                        holds(oneValue(integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, Var.Value(start)))
                                     }
                             }
                         }
@@ -528,14 +529,14 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                         ) {
                                             keys(perPlayer)
                                             this.name(name)
-                                            default(Var.Value(0))
+                                            holds(oneValue(integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, Var.Value(0)))
                                         }.id
                                         .toSkir()
                             }
                             elements.variable<Protagonist, Any?>("forging", ProtagonistDefinition.id.use(), moment) {
                                 keys(perPlayer)
                                 name("forging")
-                                default(Var.Value(null))
+                                holds(oneValue(moment, Var.Value(null)))
                             }
                         }
                     val names = stored + ("forging" to forging.id.toSkir())
@@ -608,7 +609,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                 elements
                                     .variable<Unit, String>(variable, ScalarKind.UNIT.use, ScalarKind.TEXT.use) {
                                         name(variable)
-                                        default(Var.Value("bow"))
+                                        holds(oneValue(ScalarKind.TEXT.use, Var.Value("bow")))
                                     }.id
                                     .toSkir()
                             }
@@ -678,7 +679,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                         ) {
                                             keys(perPlayer)
                                             this.name(name)
-                                            default(Var.Value(start))
+                                            holds(oneValue(integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, Var.Value(start)))
                                             requirements(listOf(Requirement(affordable, Var.Value("Insufficient funds"))))
                                         }.id
                                         .toSkir()

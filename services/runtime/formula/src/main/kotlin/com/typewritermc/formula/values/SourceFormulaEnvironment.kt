@@ -15,7 +15,11 @@ import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.check.ReadPart
 import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.check.readType
+import com.typewritermc.formula.execution.HoldsOf
+import com.typewritermc.formula.execution.VariableHolds
+import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.execution.variableKeys
+import com.typewritermc.formula.execution.variableOfThing
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.catalog.CheckedType
@@ -73,8 +77,11 @@ class SourceFormulaEnvironment(
         if (at == null) return null
         val type = reads.read(NamedAs(target.toSkir())) ?: return null
         if (!values.writable(target.toSkir())) return ReferencedValue(type)
-        return ReferencedValue(type, values.variableKeys(target).associate { it.name to it.type }, stored = true)
+        val fields = (reads.read(HoldsOf(target.toSkir())) as? VariableHolds.Things)?.fields?.associate { it.name to it.type }
+        return ReferencedValue(type, values.variableKeys(target).associate { it.name to it.type }, stored = true, fields = fields)
     }
+
+    override fun thingOf(type: TypeUse): AuthorResourceId? = variableOfThing(type)?.toResourceId()
 
     override fun catalogTypeNamed(name: String): List<CatalogType> = values.typeNames[name].orEmpty()
 
@@ -101,7 +108,10 @@ class SourceFormulaEnvironment(
 @OptIn(com.typewritermc.formula.graph.UntrackedEnvironment::class)
 fun valuesOf(reads: QueryReads<ValueSource>): ValueReads = reads.environment.values(reads)
 
-/** What naming [resource] gives: the type of its exported field, each Var in it reading as its value, or a Ref to its type. Null when it is gone. */
+/**
+ * What naming [resource] gives: the type of its exported field, each Var in it reading as its value, the thing of a variable
+ * with fields, or a Ref to its type. Null when it is gone.
+ */
 data class NamedAs(
     override val resource: ResourceId,
 ) : ResourceKey(),
@@ -110,6 +120,13 @@ data class NamedAs(
     override fun compute(): TypeUse? {
         val values = valuesOf(reads)
         val checked = values.resourceType(resource) ?: return null
+        if (values.writable(resource)) {
+            return when (val holds = reads.read(HoldsOf(resource))) {
+                is VariableHolds.One -> holds.type
+                is VariableHolds.Things -> thingType(resource)
+                null -> null
+            }
+        }
         val export = values.export(resource) ?: return CONTENT_REFERENCE.use(listOf(checked.use))
         return checked.fieldType(export.path.segments)?.let(::readType)
     }

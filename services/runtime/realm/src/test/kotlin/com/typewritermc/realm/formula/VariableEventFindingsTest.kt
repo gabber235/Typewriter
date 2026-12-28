@@ -10,7 +10,7 @@ import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.server
 import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.events.variableEventEntry
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
@@ -40,6 +40,7 @@ import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.warningsOn
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -102,21 +103,21 @@ private suspend fun <T> findingsOf(
                                     elements.variable<Protagonist, Int>(name, ProtagonistDefinition.id.use(), intUse) {
                                         keys(perPlayer)
                                         this.name(name)
-                                        default(Var.Value(0))
+                                        holds(oneValue(intUse, Var.Value(0)))
                                     }
                                 }
                             val shared =
                                 listOf("everyone", "rounds").associateWith { name ->
                                     elements.variable<Unit, Int>(name, ScalarKind.UNIT.use, intUse) {
                                         this.name(name)
-                                        default(Var.Value(0))
+                                        holds(oneValue(intUse, Var.Value(0)))
                                     }
                                 }
                             val streak =
                                 elements.variable<Session, Int>("streak", SessionDefinition.id.use(), intUse) {
                                     keys(keyed("session" to SessionDefinition.id.use()))
                                     this.name("streak")
-                                    default(Var.Value(0))
+                                    holds(oneValue(intUse, Var.Value(0)))
                                 }
                             held + shared + ("streak" to streak)
                         }

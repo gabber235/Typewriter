@@ -14,7 +14,6 @@ import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.toSkir
 import kotlinx.serialization.json.JsonElement
 import skirout.editor.v1.type_catalog.DataValue
-import skirout.editor.v1.type_catalog.ValueLocation
 import java.util.concurrent.CancellationException
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -93,7 +92,7 @@ private class SubscribedChanges(
     private val codec: StoredCodec,
     private val execution: ExecutionValues,
     private val run: WriteRun,
-    private val changes: Map<Place, Any?>,
+    changes: Map<Place, Any?>,
 ) {
     private val entries =
         changes.keys
@@ -102,31 +101,34 @@ private class SubscribedChanges(
                 execution.subscribers[variable]?.let { followers -> place to followers.map { it.value } }
             }.toMap()
 
-    private val defaultsBefore = entries.keys.filter { view.fieldRow(codec.wire(it).address()) == null }.associateWith(::default)
+    private val before = entries.keys.associateWith(::filled)
 
     fun bind() =
         entries.forEach { (place, followers) ->
-            val default = if (changes[place] == null) default(place) else defaultsBefore[place]
-            view.subscribe(codec.wire(place).address(), StoredSubscription(followers, default))
+            view.subscribe(codec.wire(place).address(), StoredSubscription(followers, before[place], filled(place)))
         }
 
-    /** What [place] reads as while it holds no row, as the write has changed the rows so far. */
-    private fun default(place: Place): JsonElement? {
+    /**
+     * The row at [place] with the default of everything it does not keep, as the write has changed the rows so far, or null
+     * when it keeps everything.
+     */
+    private fun filled(place: Place): JsonElement? {
         val declaration = place.declaration as Declaration.Content
         val rows =
             execution.withStoredRows(run.now.toKotlinInstant()) { read ->
                 view.fieldRow(read.address())?.let(DataValue.serializer::fromJson)
             }
-        val value =
+        val row = view.fieldRow(codec.wire(place).address())?.let { execution.decode(declaration, DataValue.serializer.fromJson(it)) }
+        val filled =
             try {
-                rows.read(ValueLocation(resource = declaration.resource.toSkir(), path = declaration.path))
+                rows.filled(declaration.resource.toSkir(), row)
             } catch (failure: IllegalArgumentException) {
                 unreadable(place, failure)
             } catch (failure: IllegalStateException) {
                 if (failure is CancellationException) throw failure
                 unreadable(place, failure)
             }
-        return value?.let { DataValue.serializer.toJson(codec.encodeRow(execution, place, it)) }
+        return filled?.takeIf { it != row }?.let { DataValue.serializer.toJson(codec.encodeRow(execution, place, it)) }
     }
 
     /** The write stands without the default. The events that need it are refused later, so the cause is kept here. */

@@ -40,6 +40,8 @@ import com.typewritermc.engine.pages.DefinitionFields
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequencePageDefinition
 import com.typewritermc.engine.pages.SequenceTriggers
+import com.typewritermc.engine.pages.Variable
+import com.typewritermc.engine.pages.VariableDefinition
 import com.typewritermc.engine.pages.VariableFields
 import com.typewritermc.engine.runtime.AdmittedPublication
 import com.typewritermc.engine.runtime.CompiledResourceGraph
@@ -54,10 +56,14 @@ import com.typewritermc.events.EventDefinition
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.DynamicProvider
+import com.typewritermc.formula.Fields
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.FormulaReference
 import com.typewritermc.formula.FormulaReferenceDefinition
+import com.typewritermc.formula.OneValue
+import com.typewritermc.formula.OneValueDefinition
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.VarComputedDefinition
@@ -69,6 +75,7 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.library.Book
 import com.typewritermc.library.BookContext
 import com.typewritermc.library.BookDefinition
+import com.typewritermc.stored.Requirement
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.GeneratedNativeField
 import com.typewritermc.types.GeneratedRecordNativeBinding
@@ -253,7 +260,8 @@ val instant: TypeUse = ScalarKind.TIMESTAMP.use
 /**
  * One resource of a publication: its id, its actual type, its Kotlin value, and the path inside it a formula naming it
  * reads ([export]), as the realm compiles the resource's exports; none gives a reference. [parts] are stored values the
- * author put in the place of what [value] holds at their paths, such as a formula no Kotlin value could hold there.
+ * author put in the place of what [value] holds at their paths, such as a formula no Kotlin value could hold there. [typed]
+ * are Kotlin values put there the same way, each with the type that Kotlin forgets.
  */
 data class PublishedResource(
     val id: String,
@@ -261,7 +269,26 @@ data class PublishedResource(
     val value: Any,
     val export: ValuePath? = null,
     val parts: Map<ValuePath, DataValue> = emptyMap(),
+    val typed: Map<ValuePath, Pair<TypeUse, Any>> = emptyMap(),
 )
+
+/** A variable of one value of [type], which reads [default] while nothing is stored for its [keys]. */
+fun <T> variable(
+    id: String,
+    type: TypeUse,
+    default: T,
+    keys: List<Parameter> = emptyList(),
+    requirements: List<Requirement<T>> = emptyList(),
+): PublishedResource {
+    val key = keys.singleOrNull()?.type?.use ?: ScalarKind.UNIT.use
+    return PublishedResource(
+        id,
+        VariableDefinition.id.use(listOf(key, type)),
+        Variable<Any, T>(Ref(ResourceId("page")), GraphPlacement(), id, keys, Fields(), requirements),
+        export = VariableFields.holds.path,
+        typed = mapOf(VariableFields.holds.path to (OneValueDefinition.id.use(listOf(type)) to OneValue(Var.Value(default)))),
+    )
+}
 
 /** The stored formula [source] in the place of a part of [type], such as one of a Definition's plain value, which reads [context]. */
 fun computedPart(
@@ -554,7 +581,7 @@ internal fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledReso
     @Suppress("UNCHECKED_CAST")
     val native = (binding as NativeBinding<Any>).encode(value)
     val encoded =
-        parts.entries.fold(native) { stored, (path, part) ->
+        (typed.mapValues { (_, part) -> assembly.encoded(part) } + parts).entries.fold(native) { stored, (path, part) ->
             (stored.replace(path, part) as ValueReplacement.Replaced).value
         } as DataValue.NamedWrapper
     val named = checkNotNull((type as? TypeUse.NamedWrapper)?.value) { "$id needs a named type." }
@@ -566,15 +593,23 @@ internal fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledReso
         value = encoded.value,
         export =
             export?.let {
-                if (value is com.typewritermc.engine.pages.Variable<*, *>) {
+                if (value is Variable<*, *>) {
                     CompiledExport.StoredWrapper(
-                        StoredExport(default = it, requirements = VariableFields.requirements.path, keys = VariableFields.keys.path),
+                        StoredExport(holds = it, requirements = VariableFields.requirements.path, keys = VariableFields.keys.path),
                     )
                 } else {
                     CompiledExport.ValueWrapper(it)
                 }
             },
     )
+}
+
+/** This value as the exact type beside it stores it. */
+private fun CatalogAssembly.encoded(part: Pair<TypeUse, Any>): DataValue {
+    val type = (checked.resolve(part.first) as Resolution.Ready).value
+
+    @Suppress("UNCHECKED_CAST")
+    return (bindings.bind(type) as NativeBinding<Any>).encode(part.second)
 }
 
 /**

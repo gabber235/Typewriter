@@ -5,7 +5,7 @@ import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.schedule
 import com.typewritermc.engine.pages.Variable
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.sequencePage
@@ -35,6 +35,7 @@ import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.testing.routes.FixtureContestedSecondGeneratedDynamicProvider
 import com.typewritermc.testing.routes.FixtureRounds
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.time.Recurrence
 import com.typewritermc.time.TimeZone
 import com.typewritermc.types.toResourceId
@@ -184,7 +185,7 @@ private fun market(
                         elements
                             .variable<Unit, Int>(key, ScalarKind.UNIT.use, intUse) {
                                 this.name(key)
-                                default(Var.Value(0))
+                                holds(oneValue(intUse, Var.Value(0)))
                                 if (key == "rotations") {
                                     requirements(listOf(Requirement(Var.Computed(Formula("value < 1000")), Var.Value("Too many"))))
                                 }
@@ -195,7 +196,7 @@ private fun market(
                     elements
                         .variable<Unit, Instant>("last", ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use) {
                             this.name("last")
-                            default(Var.Value(Instant.fromEpochSeconds(0)))
+                            holds(oneValue(ScalarKind.TIMESTAMP.use, Var.Value(Instant.fromEpochSeconds(0))))
                         }.id
                         .toSkir()
             }

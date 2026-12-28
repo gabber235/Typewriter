@@ -351,7 +351,9 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
     final request = skir.ValuePreparationRequest(
       catalog: authored.generation,
       target: skir.PreparationTarget.wrapRecord(selectionOfUse(named)),
-      suppliedValue: skir.DataValue.createRecord(fields: const []),
+      suppliedValue: skir.DataValue.createRecord(
+        fields: _keptBy(named, authored.read(target)),
+      ),
     );
     final binding = edit!;
     final result = await binding.prepare(
@@ -370,6 +372,33 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
       return _reject(message, target: target);
     }
     return const PortablePresentationWriteApplied();
+  }
+
+  /// What [current] keeps when it becomes a [next]: the fields that have the
+  /// same type whatever type arguments the form they share is given.
+  List<skir.FieldValue> _keptBy(
+    skir.NamedTypeUse next,
+    PortablePathResult<skir.DataValue> current,
+  ) {
+    final value = switch (current) {
+      PortablePathValue(:final value) => value,
+      _ => null,
+    };
+    if (value?.authoredActualType?.definition != next.definition) {
+      return const [];
+    }
+    final template = authored.catalog
+        .published(next.definition)
+        ?.definition
+        .representation;
+    if (template is! skir.RepresentationTemplate_recordWrapper) return const [];
+    return [
+      for (final field in template.value.fields)
+        if (authored.catalog.isFixed(field.type))
+          if (value!.authoredField(field.owner.name) case final kept?
+              when kept != skir.DataValue.unfilled)
+            skir.FieldValue(name: field.owner.name, value: kept),
+    ];
   }
 
   /// The current operation owns the write, but expectations belong to the read observation.

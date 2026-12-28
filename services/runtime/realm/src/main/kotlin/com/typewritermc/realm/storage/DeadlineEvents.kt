@@ -2,6 +2,7 @@ package com.typewritermc.realm.storage
 
 import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.variableRows
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import skirout.editor.v1.stored.StoredDeclaration
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Clock
 import java.time.Instant
@@ -192,7 +194,7 @@ internal class DeadlineEvents(
         val protagonist = address.protagonist(codec)
         val inputs =
             buildMap {
-                put("value", published.decode(address, passed.row))
+                put("value", published.given(passed.subscription.variable, published.decode(address, passed.row)))
                 protagonist?.let { put("protagonist", it) }
             }
         val changes =
@@ -229,7 +231,7 @@ internal class DeadlineEvents(
 /** What the rows of [variable] are declared as. */
 private fun ExecutionValues.declarationOf(variable: ResourceId): String =
     StoredDeclaration.serializer.toJsonCode(
-        StoredDeclaration.ContentWrapper(checkNotNull(export(variable)) { "The variable ${variable.value} keeps no value" }),
+        StoredDeclaration.ContentWrapper(ValueLocation(resource = variable, path = variableRows(variable.toResourceId()).path)),
     )
 
 /** The value [row] holds for the variable it is stored for. */

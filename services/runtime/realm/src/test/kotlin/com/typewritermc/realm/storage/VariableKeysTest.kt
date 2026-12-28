@@ -10,8 +10,8 @@ import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.pages.Variable
-import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -59,6 +59,7 @@ import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
 import com.typewritermc.testing.routes.fixtureStaticEntry
 import com.typewritermc.testing.routes.name
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unwrapNamed
@@ -75,133 +76,6 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
-
-private val ALICE = Protagonist(PrincipalId("minecraft", "alice"))
-private val BOB = Protagonist(PrincipalId("minecraft", "bob"))
-private val player = ProtagonistDefinition.id.use()
-
-/** A published page of whole number variables, each with its keys, and of changes to them, each called by its name. */
-private class Kept(
-    private val realm: RealmFixture,
-    private val named: Map<String, ResourceId>,
-    private val store: StoredRepository,
-) {
-    private var writes = 0L
-    var published: ExecutionValues? = null
-
-    fun named(name: String) = named.getValue(name)
-
-    suspend fun publish() {
-        published = realm.publishToEngine().execution
-    }
-
-    /** Runs the changes [name] for [who]. */
-    suspend fun act(
-        name: String,
-        who: Protagonist = ALICE,
-    ): Decision {
-        val values = checkNotNull(published)
-        val at = ValueLocation(resource = named(name), path = EventEntryFields.changes.path)
-        val event = OutputName(at.resource.toResourceId(), "event").slot to FixtureHappening(who)
-        val codec = StoredCodec(values.catalog, values.bindings)
-        val owner = codec.encode(who).ownerKey()
-        store.admit(owner)
-        val seen = store.follow("engine", emptyList(), emptySet()).sequence
-        val view = store.view("first", mapOf(owner to checkNotNull(store.lifetime(owner))), seen = seen)
-        view.execute(codec, codec.encode(values.read(at, mapOf(event)) as Changes), WriteRun("write:${++writes}", Instant.EPOCH), values)
-        return (store.commit(StoredSubmission("engine", writes), view.result()) as StoredCommit.Decided).decision
-    }
-
-    /** Resets [who], which ends every row that is theirs. */
-    fun reset(who: Protagonist) {
-        val values = checkNotNull(published)
-        store.purge(StoredCodec(values.catalog, values.bindings).encode(who).ownerKey(), forget = false) shouldBe true
-    }
-
-    /** What the variable [name] keeps for [key], or null when nothing is stored for it. */
-    fun held(
-        name: String,
-        key: Any = Unit,
-    ): Any? {
-        val values = checkNotNull(published)
-        val place = variableValue(ResourceIdentity<Variable<Any, Int>>(named(name).toResourceId()), key).place
-        val row = store.get(StoredCodec(values.catalog, values.bindings).wire(place).address()) ?: return null
-        return values.decode(place.declaration as Declaration.Content, DataValue.serializer.fromJson(row))
-    }
-}
-
-private suspend fun keeping(
-    name: String,
-    variables: Map<String, List<Parameter>>,
-    acts: Map<String, String>,
-    moods: ContentTypes? = null,
-    entries: List<String> = emptyList(),
-    body: suspend RealmFixture.(Kept) -> Unit,
-) {
-    val named = linkedMapOf<String, ResourceId>()
-    val page =
-        setup(name) {
-            library {
-                books.book("town") {
-                    pages.staticPage("ledger") {
-                        for (entry in entries) named[entry] = elements.fixtureStaticEntry(entry) { this.name(entry) }.id.toSkir()
-                        moods?.let {
-                            val id = elements.idOf("mood").toSkir()
-                            named["mood"] = id
-                            val mood = it.on(id)
-                            elements.definition<Any?>("mood", mood.use) {
-                                this.name("mood")
-                                types = mood.types
-                                value(input = computed("Calm"))
-                            }
-                            for ((key, type, kept) in listOf(
-                                Triple("feeling", mood.use, emptyList()),
-                                Triple(
-                                    "days",
-                                    intUse,
-                                    keyed("mood" to mood.use),
-                                ),
-                            )) {
-                                named[key] =
-                                    elements
-                                        .variable<Any, Any>(key, ScalarKind.UNIT.use, type) {
-                                            this.name(key)
-                                            keys(kept)
-                                            default(if (type == intUse) Var.Value(0) else Var.Computed(Formula("Calm")))
-                                        }.id
-                                        .toSkir()
-                            }
-                        }
-                        for ((key, kept) in variables) {
-                            named[key] =
-                                elements
-                                    .variable<Any, Int>(key, ScalarKind.UNIT.use, intUse) {
-                                        this.name(key)
-                                        keys(kept)
-                                        default(Var.Value(0))
-                                    }.id
-                                    .toSkir()
-                        }
-                    }
-                    pages.sequencePage("acts") {
-                        for ((act, source) in acts) {
-                            named[act] =
-                                elements
-                                    .eventEntry<FixtureHappening>(act, FixtureHappeningDefinition.id.use()) {
-                                        this.name(act)
-                                        changes(Var.Computed(boundFormula(source, named)))
-                                    }.id
-                                    .toSkir()
-                        }
-                    }
-                }
-            }
-        }
-    withSetup(page, catalog = routeFixtureCatalog) {
-        settle()
-        storedDatabase("first") { store -> body(Kept(this, named, store).also { it.publish() }) }
-    }
-}
 
 /** Texts a player could give that are easily taken for one another. The last two look the same. */
 private val ODD_TEXTS =
@@ -266,7 +140,7 @@ val VariableKeysTest by testSuite {
                     "rank(\"Red\", protagonist) = 2\n\"Red\".rank += 3\nrank(\"Blue\") = 9\nseen = rank(\"Red\") * 100 + rank(\"Blue\")",
                 "other" to "seen = slot(4) + founded(\"red\")",
             )
-        keeping("keys-row", variables, acts) { kept ->
+        keeping("keys-row", numbers(variables), acts) { kept ->
             kept.act("fill") shouldBe Committed
             kept.held("kills", ALICE) shouldBe 3
             kept.held("founded", "Red") shouldBe 6
@@ -279,7 +153,7 @@ val VariableKeysTest by testSuite {
 
     test("two different texts are never the same row, and each finds its own again") {
         val source = ODD_TEXTS.withIndex().joinToString("\n") { (index, text) -> "founded(${quoted(text)}) = ${index + 1}" }
-        keeping("keys-text", mapOf("founded" to keyed("name" to textUse)), mapOf("found" to source)) { kept ->
+        keeping("keys-text", numbers(mapOf("founded" to keyed("name" to textUse))), mapOf("found" to source)) { kept ->
             kept.act("found") shouldBe Committed
             ODD_TEXTS.map { kept.held("founded", it) } shouldBe ODD_TEXTS.indices.map { it + 1 }
         }
@@ -292,7 +166,7 @@ val VariableKeysTest by testSuite {
                 "broken" to ("\uD83D" to "This text holds half a character, so it cannot be a key."),
             )
         val acts = refused.mapValues { (_, text) -> "seen = 1\nfounded(${quoted(text.first)}) = 1" }
-        keeping("keys-refused", mapOf("founded" to keyed("name" to textUse), "seen" to emptyList()), acts) { kept ->
+        keeping("keys-refused", numbers(mapOf("founded" to keyed("name" to textUse), "seen" to emptyList())), acts) { kept ->
             for ((act, text) in refused) (kept.act(act) as Refused).message.orEmpty() shouldContain text.second
             kept.held("seen") shouldBe null
         }
@@ -310,7 +184,7 @@ val VariableKeysTest by testSuite {
                 "fill" to "kills = 7\nrank(\"Red\", protagonist) = 2",
                 "look" to "seen = rank(\"Red\", protagonist) * 10 + kills(protagonist)",
             )
-        keeping("keys-renamed", variables, acts) { kept ->
+        keeping("keys-renamed", numbers(variables), acts) { kept ->
             kept.act("fill") shouldBe Committed
             commit(rename(kept.named("kills"), "slain"), rename(kept.named("rank"), "title")).shouldBeCommitted()
             commit(renameKey(kept.named("kills"), 0, "hunter"), renameKey(kept.named("rank"), 0, "guild")).shouldBeCommitted()
@@ -334,7 +208,7 @@ val VariableKeysTest by testSuite {
                 "join" to "founded(\"Red\") = 5\nrank(\"Red\", protagonist) = 2",
                 "look" to "seen = 10 + rank(\"Red\", protagonist)",
             )
-        keeping("keys-reset", variables, acts) { kept ->
+        keeping("keys-reset", numbers(variables), acts) { kept ->
             for (who in listOf(ALICE, BOB)) kept.act("join", who) shouldBe Committed
             kept.reset(ALICE)
             kept.act("look", ALICE) shouldBe Committed
@@ -352,7 +226,7 @@ val VariableKeysTest by testSuite {
                 "cheer" to "smith.mood = 3\nbaker.mood = 4",
                 "look" to "seen = mood(smith, protagonist) * 10 + baker.mood",
             )
-        keeping("keys-entry", variables, acts, entries = listOf("smith", "baker")) { kept ->
+        keeping("keys-entry", numbers(variables), acts, entries = listOf("smith", "baker")) { kept ->
             kept.act("cheer") shouldBe Committed
             commit(rename(kept.named("smith"), "blacksmith")).shouldBeCommitted()
             settle()
@@ -379,7 +253,7 @@ val VariableKeysTest by testSuite {
                 "foundedByBoth" to "seen = 10 + founded$both",
                 "foundedAlone" to "seen = 10 + founded$alone",
             )
-        keeping("keys-changed", variables, acts) { kept ->
+        keeping("keys-changed", numbers(variables), acts) { kept ->
             val rank = ValueLocation.of(kept.named("rank"), KEYS)
             val founded = ValueLocation.of(kept.named("founded"), KEYS)
             val (clan, season) = keysOf(rank.resource)
@@ -424,7 +298,15 @@ val VariableKeysTest by testSuite {
                     case("k2", called = second)
                 }
             }
-        keeping("keys-choice", mapOf("seen" to emptyList()), acts, moods("Merry")) { kept ->
+        val variables = { id: (String) -> ResourceId ->
+            val mood = moods("Merry").on(id("mood")).use
+            mapOf(
+                "seen" to KeptVariable(),
+                "feeling" to KeptVariable(holds = oneValue(mood, computed("Calm"))),
+                "days" to KeptVariable(keyed("mood" to mood)),
+            )
+        }
+        keeping("keys-choice", variables, acts, moods("Merry")) { kept ->
             kept.act("cheer") shouldBe Committed
             commit(setTypes(kept.named("mood"), moods("Glad"))).shouldBeCommitted()
             settle()

@@ -230,12 +230,12 @@ interface BindBuilder : AuthoredReads {
 @TypewriterDsl
 interface DynamicBuilder : AuthoredReads {
     /**
-     * Declares a writable export that reads as [default] where nothing is stored. [requirements] is a field holding the
-     * list of [com.typewritermc.stored.Requirement] every written value must meet, and [keys] one holding the list of
-     * [Parameter] that say which value is meant. Without keys there is one value.
+     * Declares a writable export. [holds] is a field holding the [Holds] that says what is stored and what it reads as
+     * where nothing is. [requirements] is a field holding the list of [com.typewritermc.stored.Requirement] every written
+     * value must meet, and [keys] one holding the list of [Parameter] that say which value is meant. Without keys there is one value.
      */
     fun stored(
-        default: FieldPath,
+        holds: FieldPath,
         requirements: FieldPath? = null,
         keys: FieldPath? = null,
     )

@@ -103,6 +103,13 @@ interface EvaluationEnvironment : EvaluationValues {
         keys: Map<String, Any?> = emptyMap(),
     ): Any?
 
+    /** The field or key called [name] of [thing], a thing of [variable]. */
+    fun partOf(
+        variable: ResourceId,
+        thing: Any,
+        name: String,
+    ): Any? = error("What a thing has is read where stored data is.")
+
     /** What this engine knows of the live value of [key]. */
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
 

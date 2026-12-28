@@ -11,9 +11,13 @@ import skirout.editor.v1.type_catalog.ScalarKind
 
 internal val CHANGE_UNIT = ScalarKind.UNIT.use
 
-/** Writes [value] to the row of the variable [target] reads. It reads the keys of that row as the locals [rowKey] names. */
+/**
+ * Writes [value] to what [target] reads of [variable]: its row, or one field of a thing. It reads the keys of that row, or
+ * that thing, as the locals [rowKey] names.
+ */
 internal data class Assign(
-    val target: ResourceRead,
+    val target: CheckedExpression,
+    val variable: ResourceId,
     val value: CheckedExpression,
     val onlyIfAbsent: Boolean,
     override val span: TextSpan,
@@ -25,9 +29,24 @@ internal data class Assign(
 /** What the value of an assignment finds the [key] of its row by. No local has such a name, since it holds a colon. */
 internal fun rowKey(key: String): String = "row:$key"
 
+/** What the value of an assignment finds the thing by whose field is written. */
+internal val rowThing: String = rowKey("")
+
 /** This read once its row is known, so that a key which is drawn or has an effect is worked out only for the write. */
-private fun ResourceRead.sameRow(): ResourceRead =
-    copy(keys = keys.mapValues { (key, value) -> LocalRead(rowKey(key), value.type, value.span) })
+private fun CheckedExpression.sameRow(): CheckedExpression =
+    when (this) {
+        is ResourceRead -> copy(keys = keys.mapValues { (key, value) -> LocalRead(rowKey(key), value.type, value.span) })
+        is ThingRead -> copy(target = LocalRead(rowThing, target.type, target.span))
+        else -> this
+    }
+
+/** What stands before a `?.` in this read, through which nothing can be written, or nothing when it has none. */
+private fun CheckedExpression.throughNull(): Collection<CheckedExpression> =
+    when {
+        this is ResourceRead && safe -> keys.values
+        this is ThingRead && safe -> listOf(target)
+        else -> emptyList()
+    }
 
 internal data class Guard(
     val condition: CheckedExpression,
@@ -51,7 +70,7 @@ class CheckedChanges internal constructor(
 fun CheckedFormula.writes(): Set<ResourceId> = buildSet { tree.collectWrites(this) }
 
 private fun CheckedExpression.collectWrites(into: MutableSet<ResourceId>) {
-    if (this is Assign) into += target.id
+    if (this is Assign) into += variable
     parts.forEach { it.collectWrites(into) }
 }
 
@@ -69,12 +88,9 @@ internal fun Checker.assignment(
     scope: Scope,
 ): CheckedExpression {
     val target = infer(node.target, null, scope)
-    if (target !is ResourceRead || target.id !in writable.orEmpty()) {
-        report(node.target.span, "formula_not_writable", "Only a stored variable can be changed here")
-        return Invalid(ERROR, node.span)
-    }
-    if (target.safe) {
-        target.keys.values.forEach(::readsNull)
+    val variable = writtenBy(target, node.target.span) ?: return Invalid(ERROR, node.span)
+    target.throughNull().ifEmpty { null }?.let {
+        it.forEach(::readsNull)
         return Invalid(ERROR, node.span)
     }
     val value =
@@ -83,7 +99,7 @@ internal fun Checker.assignment(
             else -> operate(operation, target.sameRow(), node.value, target.type, node.span, scope)
         }
     expect(value, target.type)
-    return Assign(target, value, node.onlyIfAbsent, node.span)
+    return Assign(target, variable, value, node.onlyIfAbsent, node.span)
 }
 
 internal fun Checker.requirement(

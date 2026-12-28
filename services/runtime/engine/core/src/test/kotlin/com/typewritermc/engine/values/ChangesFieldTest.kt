@@ -21,6 +21,7 @@ import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.formula.ContentReferences
@@ -82,12 +83,7 @@ val ChangesFieldTest by testSuite {
             @Suppress("UNCHECKED_CAST")
             val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(expression))
             val variable =
-                PublishedResource(
-                    "saved",
-                    VariableDefinition.id.use(listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, type)),
-                    Variable<Unit, Any>(Ref(ResourceId("page")), GraphPlacement(), "saved", default = Var.Value(native)),
-                    export = VariableFields.default.path,
-                )
+                variable<Any>("saved", type, native)
             val publication = FormulaPublication(fixture.copy(value = entry), variable).content()
             val values = publication.values
             val codec = StoredCodec(values.catalog, values.bindings)
@@ -136,12 +132,7 @@ val ChangesFieldTest by testSuite {
         fun variable(
             id: String,
             default: Int,
-        ) = PublishedResource(
-            id,
-            VariableDefinition.id.use(listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, type)),
-            Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), id, default = Var.Value(default)),
-            export = VariableFields.default.path,
-        )
+        ) = variable<Int>(id, type, default)
         val shop =
             com.typewritermc.engine.values.testing
                 .definition(
@@ -190,14 +181,7 @@ val ChangesFieldTest by testSuite {
         @Suppress("UNCHECKED_CAST")
         val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(formula("coins += 1", "coins")))
         val coins =
-            PublishedResource(
-                "coins",
-                VariableDefinition.id.use(
-                    listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use),
-                ),
-                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", default = Var.Value(10)),
-                export = VariableFields.default.path,
-            )
+            variable<Int>("coins", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, 10)
         val publication = FormulaPublication(fixture.copy(value = entry), coins).content()
         val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
         graph.publish(publication)
@@ -231,17 +215,11 @@ val ChangesFieldTest by testSuite {
         @Suppress("UNCHECKED_CAST")
         val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(changes))
         val coins =
-            PublishedResource(
+            variable<Int>(
                 "coins",
-                VariableDefinition.id.use(listOf(ProtagonistDefinition.id.use(), integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use)),
-                Variable<Protagonist, Int>(
-                    Ref(ResourceId("page")),
-                    GraphPlacement(),
-                    "coins",
-                    keys = listOf(Parameter("protagonist", Type(ProtagonistDefinition.id.use()))),
-                    default = Var.Value(10),
-                ),
-                export = VariableFields.default.path,
+                integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                10,
+                keys = listOf(Parameter("protagonist", Type(ProtagonistDefinition.id.use()))),
             )
         val publication = FormulaPublication(fixture.copy(value = entry), coins).content()
         val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
@@ -287,14 +265,7 @@ val ChangesFieldTest by testSuite {
                 changes = Var.Computed(formula("coins += 1\nrequire(total == 11)", "coins", "total")),
             )
         val coins =
-            PublishedResource(
-                "coins",
-                VariableDefinition.id.use(
-                    listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use),
-                ),
-                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", default = Var.Value(10)),
-                export = VariableFields.default.path,
-            )
+            variable<Int>("coins", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, 10)
         val total =
             com.typewritermc.engine.values.testing.definition(
                 "total",

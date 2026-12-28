@@ -13,21 +13,32 @@ import com.typewritermc.formula.eval.CatalogEvaluationEnvironment
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.refTo
+import com.typewritermc.formula.execution.HoldsOf
+import com.typewritermc.formula.execution.ThingField
+import com.typewritermc.formula.execution.VariableHolds
+import com.typewritermc.formula.execution.keyOf
+import com.typewritermc.formula.execution.rowOf
+import com.typewritermc.formula.execution.thing
+import com.typewritermc.formula.execution.thingType
+import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.execution.variablePlace
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.stableRandom
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.identity.Thing
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
+import com.typewritermc.stored.Place
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.named
 import com.typewritermc.types.toSkir
+import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.PathSegment
@@ -172,11 +183,49 @@ class SourceEvaluationEnvironment private constructor(
         val at = values.export(resource.toSkir()) ?: return refTo(resource)
         val context = if (keys.isEmpty()) context else context + keys
         if (values.writable(at.resource)) {
-            val place = values.variablePlace(resource, at.path, context, this)
+            val place = values.variablePlace(resource, context, this)
+            if (reads.read(HoldsOf(at.resource)) is VariableHolds.Things) return thingValue(place)
             values.storedValue(place, at, reads)?.let { return it }
         }
-        return with(reads) { evaluated(at, context, time, run) }.orThrowDependency(at)
+        return default(at, context)
     }
+
+    private fun default(
+        at: ValueLocation,
+        context: Map<String, Any?>,
+    ): Any? = with(reads) { evaluated(at, context, time, run) }.orThrowDependency(at)
+
+    /** The thing whose fields the row at [place] keeps, whether or not one was written yet. */
+    private fun thingValue(place: Place): Any? {
+        val thing = place.thing()
+        return binding(thingType(thing.variable.toSkir())).toValueAny(thing, this)
+    }
+
+    /** [value], a thing of [variable], as Kotlin holds it. */
+    internal fun thing(
+        variable: ResourceId,
+        value: Any,
+    ): Thing<*> = binding(thingType(variable.toSkir())).fromValueAny(value, this) as Thing<*>
+
+    override fun partOf(
+        variable: ResourceId,
+        thing: Any,
+        name: String,
+    ): Any? {
+        val held = thing(variable, thing)
+        values.variableKeys(variable).firstOrNull { it.name == name }?.let { return values.keyOf(held, it, this) }
+        val field = checkNotNull(field(variable, name)) { "The checker found $name in what ${resourceName(variable)} holds." }
+        val stored = values.storedFields(values.rowOf(held))?.values?.get(field.id) ?: return default(field)
+        return stored.toFormulaValue(field.type, field.default, catalog)
+    }
+
+    internal fun field(
+        variable: ResourceId,
+        name: String,
+    ): ThingField? = (reads.read(HoldsOf(variable.toSkir())) as? VariableHolds.Things)?.fields?.firstOrNull { it.name == name }
+
+    /** What [field] reads while nothing is stored in it. */
+    internal fun default(field: ThingField): Any? = default(field.default, emptyMap())
 
     override fun typeName(id: TypeDefinitionId): String? =
         values.typeNames.entries

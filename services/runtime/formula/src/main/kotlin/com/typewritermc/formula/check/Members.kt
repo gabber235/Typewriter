@@ -85,6 +85,7 @@ internal fun Checker.fieldType(
 ): TypeUse? {
     val record = recordBehind(type)
     if (record == ERROR) return ERROR
+    if (environment.thingOf(record) != null) return null
     definitionBehind(record)?.let { return openFieldType(it, name, at) }
     val field = schema(record)?.fields?.firstOrNull { it.key == name } ?: return null
     return normalize(readType(field.type))
@@ -197,6 +198,7 @@ internal fun Checker.member(
     }
     val site = CallSite(emptyList(), expected, span, scope, safe, name)
     boundKeyedRead(target, name, site)?.let { return it }
+    thingRead(target, name, safe, span)?.let { return it }
     val field = fieldType(target.type.nonNull(), name.text, name.span)
     if (field != null) {
         val type = if (safe && target.type.isNullable) field.orNull() else field

@@ -28,6 +28,7 @@ import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.events.Output
@@ -152,12 +153,7 @@ val ChainOutputFormulasTest by testSuite {
         @Suppress("UNCHECKED_CAST")
         val entry = (start.value as EventEntry<Said>).copy(changes = Var.Computed(changes))
         val last =
-            PublishedResource(
-                "last",
-                VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, text)),
-                Variable<Unit, String>(Ref(ResourceId("page")), GraphPlacement(), "last", default = Var.Value("")),
-                export = VariableFields.default.path,
-            )
+            variable<String>("last", text, "")
         val publication = FormulaPublication(start.copy(value = entry), last).content()
         val graph = graph()
         graph.publish(publication)
@@ -205,12 +201,7 @@ val ChainOutputFormulasTest by testSuite {
         val changes = formula("last = start.price(3)", "last", "start")
         val reply = stepEntry("reply", changes = Var.Computed(changes))
         val last =
-            PublishedResource(
-                "last",
-                VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, int)),
-                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "last", default = Var.Value(0)),
-                export = VariableFields.default.path,
-            )
+            variable<Int>("last", int, 0)
         val publication =
             FormulaPublication(priced, reply, last, catalog = prices).content()
         val graph = graph()

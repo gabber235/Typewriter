@@ -10,7 +10,7 @@ import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.Variable
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
@@ -56,6 +56,7 @@ import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
@@ -236,7 +237,7 @@ private fun smithy(
                         elements.variable<Protagonist, Int>(key, ProtagonistDefinition.id.use(), intUse) {
                             keys(perPlayer)
                             this.name(key)
-                            default(Var.Value(0))
+                            holds(oneValue(intUse, Var.Value(0)))
                         }
                 }
                 for (key in listOf("ready", "delivered")) {
@@ -244,7 +245,7 @@ private fun smithy(
                         elements.variable<Protagonist, Instant>(key, ProtagonistDefinition.id.use(), moment) {
                             keys(perPlayer)
                             this.name(key)
-                            default(Var.Value(Instant.fromEpochSeconds(0)))
+                            holds(oneValue(moment, Var.Value(Instant.fromEpochSeconds(0))))
                         }
                     named[key] = variables.getValue(key).id.toSkir()
                 }

@@ -9,7 +9,7 @@ import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.Variable
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
@@ -36,6 +36,7 @@ import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.FormulaPageBuilder
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.realm.testing.computed
 import com.typewritermc.realm.testing.declares
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.fieldKey
@@ -59,6 +60,7 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.time.DateDefinition
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.functionUse
@@ -261,7 +263,7 @@ private suspend fun smithy(
                                 .variable<Protagonist, Int>("tired", ProtagonistDefinition.id.use(), intUse) {
                                     keys(perPlayer)
                                     this.name("tired")
-                                    default(Var.Value(0))
+                                    holds(oneValue(intUse, Var.Value(0)))
                                 }.id
                                 .toSkir()
                     }
@@ -311,7 +313,7 @@ private suspend fun smithy(
                                 elements.variable<Protagonist, Int>(key, ProtagonistDefinition.id.use(), intUse) {
                                     keys(perPlayer)
                                     this.name(key)
-                                    default(Var.Value(0))
+                                    holds(oneValue(intUse, Var.Value(0)))
                                     requirements(rules)
                                 }
                         }
@@ -321,7 +323,7 @@ private suspend fun smithy(
                                 elements.variable<Protagonist, Any>(key, ProtagonistDefinition.id.use(), fieldKey(order)) {
                                     keys(perPlayer)
                                     this.name(key)
-                                    default(Var.Computed(Formula("Order(epoch, epoch, Idle)")))
+                                    holds(oneValue(fieldKey(order), computed("Order(epoch, epoch, Idle)")))
                                 }
                         }
                         number("purse", listOf(Requirement(Var.Computed(Formula("value >= 0")), Var.Value("Insufficient funds"))))
@@ -333,18 +335,18 @@ private suspend fun smithy(
                             elements.variable<Protagonist, Any?>("last_free", ProtagonistDefinition.id.use(), date.nullable()) {
                                 keys(perPlayer)
                                 this.name("last_free")
-                                default(Var.Value(null))
+                                holds(oneValue(date.nullable(), Var.Value(null)))
                             }
                         variables["racks"] =
                             elements.variable<Unit, Int>("racks", ScalarKind.UNIT.use, intUse) {
                                 this.name("racks")
-                                default(Var.Value(0))
+                                holds(oneValue(intUse, Var.Value(0)))
                                 requirements(listOf(Requirement(Var.Computed(Formula("value <= room")), Var.Value("The racks are full"))))
                             }
                         variables["fair"] =
                             elements.variable<Unit, Instant>("fair", ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use) {
                                 this.name("fair")
-                                default(Var.Value(Instant.fromEpochSeconds(0)))
+                                holds(oneValue(ScalarKind.TIMESTAMP.use, Var.Value(Instant.fromEpochSeconds(0))))
                             }
                         variables.forEach { (key, variable) -> named[key] = variable.id.toSkir() }
                     }

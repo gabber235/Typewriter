@@ -5,12 +5,14 @@ import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.orNull
 import com.typewritermc.authoring.root
 import com.typewritermc.events.StoredVariable
-import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
+import com.typewritermc.formula.Holds
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.TypewriterDynamicProvider
-import com.typewritermc.formula.Var
+import com.typewritermc.formula.heldFields
+import com.typewritermc.formula.isThing
+import com.typewritermc.formula.valueType
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Declaration
@@ -25,12 +27,14 @@ import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
 
 /**
- * A value that is stored while the server runs, one for each set of its [keys]. A missing row reads the published
- * [default]. `K` follows from the list, so nobody chooses it: Unit without keys, the type of the only key, or a record of
- * several by name.
+ * What is stored while the server runs, one for each set of its [keys]. [holds] says what that is: one value, or the fields
+ * of a thing. Both types follow from the content, so nobody chooses them. `K` is Unit without keys, the type of the only
+ * key, or a record of several by name. `T` is the type of the one value, or a record of every field by name. The keys of a
+ * thing are always a record, which tells the things of this variable from those of another.
  */
 @TypewriterType(id = "9665a727f0f4455095f437d21c15ce7f")
 data class Variable<K, T>(
@@ -38,7 +42,7 @@ data class Variable<K, T>(
     override val placement: GraphPlacement,
     override val name: String,
     override val keys: List<Parameter> = emptyList(),
-    val default: Var<T, DefinitionScope>,
+    val holds: Holds,
     /** What every value written here must meet, whoever writes it. */
     val requirements: List<Requirement<T>> = emptyList(),
 ) : StaticEntry,
@@ -47,7 +51,7 @@ data class Variable<K, T>(
 @TypewriterDynamicProvider
 object VariableDynamic : DynamicProvider {
     override fun Dynamics.register() {
-        each(VariableDefinition.id) { stored(VariableFields.default, VariableFields.requirements, VariableFields.keys) }
+        each(VariableDefinition.id) { stored(VariableFields.holds, VariableFields.requirements, VariableFields.keys) }
         bind(VariableBind.K) { variable ->
             val keys = variable.keys.orNull() ?: return@bind
             val named =
@@ -55,15 +59,24 @@ object VariableDynamic : DynamicProvider {
                     val key = keys.item(id).orNull() ?: return@bind
                     (key.name.orNull() ?: return@bind) to (key.type.orNull() ?: return@bind).use
                 }
+            val holds = variable.holds.orNull() ?: return@bind
             // Names that cannot be told apart are a finding at the key, and make no record.
-            if (named.size > 1 && (named.any { it.first.isBlank() } || named.distinctBy { it.first }.size < named.size)) return@bind
-            when (named.size) {
-                0 -> answer(ScalarKind.UNIT.use)
-                1 -> answer(named.single().second)
-                else -> named.forEach { (name, type) -> field(name, type) }
+            when {
+                holds.isThing || named.size > 1 -> if (named.areTold()) named.forEach { (name, type) -> field(name, type) }
+                named.isEmpty() -> answer(ScalarKind.UNIT.use)
+                else -> answer(named.single().second)
             }
         }
+        bind(VariableBind.T) { variable ->
+            val holds = variable.holds.orNull() ?: return@bind
+            holds.valueType()?.let { return@bind answer(it) }
+            holds.heldFields().takeIf { it.areTold() }?.forEach { (name, type) -> field(name, type) }
+        }
     }
+
+    /** Whether every one of these has a name of its own. */
+    private fun List<Pair<String, TypeUse>>.areTold(): Boolean =
+        none { (name, _) -> name.isBlank() } && distinctBy { (name, _) -> name }.size == size
 }
 
 /** One creator variable and the keys identifying this particular stored value. */
@@ -83,7 +96,7 @@ fun <K, T : Any> variableValue(
     key: K,
 ): Settable<T> {
     val keys = if (key == Unit) emptyMap() else mapOf(ONLY_KEY to variableKey(key))
-    val place = Place(Declaration.Content(variable.resource, VariableFields.default.path), keys, ValuePath.root)
+    val place = Place(Declaration.Content(variable.resource, VariableFields.holds.path), keys, ValuePath.root)
     return Settable(place) { keys }
 }
 

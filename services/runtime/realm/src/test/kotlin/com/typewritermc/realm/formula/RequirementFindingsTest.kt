@@ -3,8 +3,8 @@ package com.typewritermc.realm.formula
 import com.typewritermc.engine.audiences.criterion
 import com.typewritermc.engine.audiences.formulaAudienceEntry
 import com.typewritermc.engine.audiences.name
-import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
@@ -29,6 +29,7 @@ import com.typewritermc.setup.setup
 import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.RequirementScope
 import com.typewritermc.testing.routes.FixtureContextEntryDefinition
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -114,7 +115,7 @@ val RequirementFindingsTest by testSuite {
                                 elements
                                     .variable<Unit, Int>(key, ScalarKind.UNIT.use, intUse) {
                                         name(key)
-                                        default(Var.Value(0))
+                                        holds(oneValue(intUse, Var.Value(0)))
                                         requirements(rule(condition))
                                     }.id
                                     .toSkir()

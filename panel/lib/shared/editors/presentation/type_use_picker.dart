@@ -21,7 +21,6 @@ Future<skir.TypeUse?> showTypeUsePicker(
   required String title,
   required CheckedEditorCatalog catalog,
 }) async {
-  final selectionOperations = SelectionOperationsRoot.of(context);
   final candidates = _typeUseSearchCandidates(catalog);
   final selected = await showTypeSearch(
     context,
@@ -52,20 +51,75 @@ Future<skir.TypeUse?> showTypeUsePicker(
       selection,
     )) {
       final value? => skir.TypeUse.wrapNamed(value),
-      null => showDialog<skir.TypeUse>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => SelectionOperationsRoot(
-          source: selectionOperations,
-          child: _TypeUseCompositionPicker(
-            title: title,
-            selection: selection,
-            catalog: catalog,
-          ),
-        ),
+      null => _composeTypeUse(
+        context,
+        title: title,
+        selection: selection,
+        catalog: catalog,
       ),
     },
   };
+}
+
+/// Asks for the type arguments [definition] still needs, right away when it is
+/// only one. Null when the user stops.
+Future<skir.TypeUse?> showTypeArgumentsPicker(
+  BuildContext context, {
+  required String title,
+  required skir.TypeDefinitionId definition,
+  required CheckedEditorCatalog catalog,
+}) async {
+  final selection = catalog.beginSelection(definition);
+  final parameters = catalog.published(definition)?.definition.parameters;
+  if (parameters?.length != 1) {
+    return _composeTypeUse(
+      context,
+      title: title,
+      selection: selection,
+      catalog: catalog,
+      nullable: false,
+    );
+  }
+  final argument = await showTypeUsePicker(
+    context,
+    title: title,
+    catalog: catalog,
+  );
+  if (argument == null || !context.mounted) return null;
+  switch (catalog.chooseArgument(selection, 0, argument)) {
+    case TypeArgumentAccepted(:final selection):
+      return switch (catalog.completeUse(selection)) {
+        final complete? => skir.TypeUse.wrapNamed(complete),
+        null => null,
+      };
+    case TypeArgumentRejected(:final message):
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+      return null;
+  }
+}
+
+Future<skir.TypeUse?> _composeTypeUse(
+  BuildContext context, {
+  required String title,
+  required skir.TypeSelection selection,
+  required CheckedEditorCatalog catalog,
+  bool nullable = true,
+}) {
+  final selectionOperations = SelectionOperationsRoot.of(context);
+  return showDialog<skir.TypeUse>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => SelectionOperationsRoot(
+      source: selectionOperations,
+      child: _TypeUseCompositionPicker(
+        title: title,
+        selection: selection,
+        catalog: catalog,
+        nullable: nullable,
+      ),
+    ),
+  );
 }
 
 List<TypeUseCandidate> _typeUseSearchCandidates(CheckedEditorCatalog catalog) {
@@ -138,11 +192,15 @@ final class _TypeUseCompositionPicker extends StatefulWidget {
     required this.title,
     required this.selection,
     required this.catalog,
+    required this.nullable,
   });
 
   final String title;
   final skir.TypeSelection selection;
   final CheckedEditorCatalog catalog;
+
+  /// Whether the type may also be one that has no value.
+  final bool nullable;
 
   @override
   State<_TypeUseCompositionPicker> createState() =>
@@ -194,12 +252,13 @@ final class _TypeUseCompositionPickerState
                       ),
                     ),
                   ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text("Allow no value"),
-                value: _nullable,
-                onChanged: (value) => setState(() => _nullable = value),
-              ),
+              if (widget.nullable)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text("Allow no value"),
+                  value: _nullable,
+                  onChanged: (value) => setState(() => _nullable = value),
+                ),
             ],
           ),
         ),

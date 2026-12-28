@@ -15,6 +15,7 @@ import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.chain.parameters
@@ -25,6 +26,7 @@ import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.isDeclared
 import com.typewritermc.formula.check.mayBeAbsent
 import com.typewritermc.formula.eval.Evaluation
+import com.typewritermc.formula.eval.FieldBinding
 import com.typewritermc.formula.eval.VariableBinding
 import com.typewritermc.formula.eval.VariableRows
 import com.typewritermc.formula.eval.applyChanges
@@ -47,6 +49,7 @@ import com.typewritermc.formula.values.orThrowDependency
 import com.typewritermc.formula.values.readable
 import com.typewritermc.formula.values.slots
 import com.typewritermc.formula.values.storedAt
+import com.typewritermc.formula.values.toFormulaValue
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.InstancePath
@@ -69,6 +72,7 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.fromValueAny
+import com.typewritermc.types.record
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toValueAny
@@ -120,6 +124,12 @@ class ExecutionValues(
         val native = tx.read(Settable<Any>(place) { place.keys }) ?: return null
         val type = checkNotNull(reads.read(NamedAs(at.resource)))
         return binding(type).toValueAny(native, environment(reads))
+    }
+
+    @OptIn(GeneratedSdkApi::class)
+    override fun storedFields(place: Place): StoredFields? {
+        val tx = transaction ?: return super.storedFields(place)
+        return tx.read(Settable<Any>(place) { place.keys }) as StoredFields?
     }
 
     /** A transaction reads the report as it stands for this attempt, so what it decided on is checked with the rest. */
@@ -222,10 +232,9 @@ class ExecutionValues(
         value: Any,
     ): Instant? =
         read { reads ->
-            val type = checkNotNull(reads.read(NamedAs(variable)))
             val at = ValueLocation(resource = entry, path = DeadlineSubscriberFields.deadline.path)
             val environment = environment(reads)
-            when (val answer = reads.answerFor(at) { binding(type).toValueAny(value, environment) }) {
+            when (val answer = reads.answerFor(at) { reads.whole(variable, value, environment, this) }) {
                 is Evaluation.Value -> environment.force(answer.value) as Instant?
                 is Evaluation.Failed -> error("The deadline of ${nameOf(entry)} could not be read: ${answer.reason}")
                 Evaluation.NotEvaluated -> error("The deadline of ${nameOf(entry)} could not be read: its formula has a problem")
@@ -456,16 +465,38 @@ class ExecutionValues(
         GraphWork.counted(record = {}) { work ->
             var snapshot = view.environment(view.graph.pin(work), locals)
             val rows =
-                VariableRows { id, keys ->
-                    if (!writable(id.toSkir())) return@VariableRows null
-                    val at = checkNotNull(export(id.toSkir()))
-                    val place = variablePlace(id, at.path, locals + keys, environment)
-                    val codec = binding(checkNotNull(reads.read(NamedAs(id.toSkir()))))
-                    VariableBinding(
-                        Settable(place) { place.keys },
-                        toFormula = { codec.toValueAny(it, snapshot) },
-                        toNative = { requireNotNull(codec.fromValueAny(snapshot.force(it), snapshot)) },
-                    ) { snapshot.exported(id, keys) }
+                object : VariableRows {
+                    override fun row(
+                        variable: com.typewritermc.types.ResourceId,
+                        keys: Map<String, Any?>,
+                    ): VariableBinding? {
+                        val holds = reads.read(HoldsOf(variable.toSkir())) as? VariableHolds.One ?: return null
+                        val place = variablePlace(variable, locals + keys, environment)
+                        val codec = binding(holds.type)
+                        return VariableBinding(
+                            Settable(place) { place.keys },
+                            toFormula = { codec.toValueAny(it, snapshot) },
+                            toNative = { requireNotNull(codec.fromValueAny(snapshot.force(it), snapshot)) },
+                        ) { snapshot.exported(variable, keys) }
+                    }
+
+                    override fun field(
+                        variable: com.typewritermc.types.ResourceId,
+                        thing: Any,
+                        name: String,
+                    ): FieldBinding? {
+                        val field = environment.field(variable, name) ?: return null
+                        val place = rowOf(environment.thing(variable, thing))
+                        val codec = binding(field.type)
+                        return FieldBinding(
+                            Settable(place) { place.keys },
+                            field.id,
+                            toFormula = { it.toFormulaValue(field.type, field.default, catalog) },
+                            toStored = { value ->
+                                codec.fromValueAny(snapshot.force(value), snapshot)?.let(codec::encode) ?: DataValue.NULL
+                            },
+                        ) { snapshot.default(field) }
+                    }
                 }
             checked.applyChanges(tx, rows, { snapshot }, locals, site.at) {
                 snapshot = view.environment(TrackedGraph<ValueSource>(view).pin(work), locals)
@@ -487,14 +518,71 @@ class ExecutionValues(
         val rules = requirements(variable) ?: return
         val items = items(rules)
         if (items.isEmpty()) return
-        val default by lazy { within(tx).read(checkNotNull(export(variable))) }
+        val view = within(tx)
         read { reads ->
-            val type = checkNotNull(reads.read(NamedAs(variable)))
             val environment = environment(reads)
-            val judged = Requirements(reads) { name -> (write.input(name) ?: default)?.let { binding(type).toValueAny(it, environment) } }
+            val judged = Requirements(reads) { name -> reads.whole(variable, write.input(name), environment, view) }
             items.forEach { rule -> judged.refusal(rules.item(rule))?.let { tx.require(false, it) } }
         }
     }
+
+    /**
+     * What a formula reads of the whole [row] of [variable]: its one value, or every field of a thing by name. What was not
+     * stored is its default as [view] reads it.
+     */
+    private fun QueryReads<ValueSource>.whole(
+        variable: ResourceId,
+        row: Any?,
+        environment: SourceEvaluationEnvironment,
+        view: ExecutionValues,
+    ): Any? =
+        when (val holds = holdsOf(variable)) {
+            is VariableHolds.One -> {
+                view.filled(variable, row)?.let { binding(holds.type).toValueAny(it, environment) }
+            }
+
+            is VariableHolds.Things -> {
+                val filled = view.filled(variable, row) as StoredFields
+                RecordValue(
+                    fieldsType(variable),
+                    holds.fields.associate { it.name to filled.values.getValue(it.id).toFormulaValue(it.type, it.default, catalog) },
+                )
+            }
+        }
+
+    private fun QueryReads<ValueSource>.holdsOf(variable: ResourceId): VariableHolds =
+        checkNotNull(read(HoldsOf(variable))) { "${nameOf(variable)} holds nothing" }
+
+    /** The [row] of [variable] with the default, as it reads here, of everything in it that was never written. */
+    fun filled(
+        variable: ResourceId,
+        row: Any?,
+    ): Any? =
+        when (val holds = read { it.holdsOf(variable) }) {
+            is VariableHolds.One -> {
+                row ?: read(holds.default)
+            }
+
+            is VariableHolds.Things -> {
+                val stored = (row as StoredFields?)?.values.orEmpty()
+                StoredFields(
+                    holds.fields.associate { field ->
+                        field.id to (stored[field.id] ?: read(field.default)?.let(binding(field.type)::encode) ?: DataValue.NULL)
+                    },
+                )
+            }
+        }
+
+    /** What an entry that follows [variable] is given for this [row]: its one value, or every field of a thing by name. */
+    fun given(
+        variable: ResourceId,
+        row: Any?,
+    ): Any? =
+        read { reads ->
+            val environment = environment(reads)
+            val type = reads.holdsOf(variable).let { if (it is VariableHolds.One) it.type else fieldsType(variable) }
+            binding(type).fromValueAny(reads.whole(variable, row, environment, this), environment)
+        }
 
     /** Whether a call given [inputs] can be refused, on any branch. One whose changes are gone is left to the realm. */
     fun canRefuse(inputs: StoredInputs): Boolean =
@@ -516,7 +604,12 @@ class ExecutionValues(
         data: DataValue,
     ): Any? =
         read { reads ->
-            val type = checkNotNull(reads.read(NamedAs(place.resource.toSkir())))
+            val type =
+                when (val holds = reads.read(HoldsOf(place.resource.toSkir()))) {
+                    is VariableHolds.One -> holds.type
+                    is VariableHolds.Things -> return@read data.storedFields()
+                    null -> error("The variable ${place.resource.value} holds nothing")
+                }
             val checked = (catalog.resolve(type) as Resolution.Ready).value
             val complete = checked.complete(data) as? CompletenessResult.Complete
             binding(type).decode(requireNotNull(complete) { "Invalid stored variable value" }.value)
@@ -526,9 +619,10 @@ class ExecutionValues(
         place: Declaration.Content,
         value: Any,
     ): DataValue =
-        read { reads ->
-            val binding = binding(checkNotNull(reads.read(NamedAs(place.resource.toSkir()))))
-            binding.encode(value)
+        if (value is StoredFields) {
+            DataValue.record(value.values)
+        } else {
+            read { reads -> binding(checkNotNull(reads.read(NamedAs(place.resource.toSkir())))).encode(value) }
         }
 }
 
@@ -537,50 +631,6 @@ class PublishedSchedule(
     val recurrence: Recurrence,
     val written: String,
 )
-
-/** One key of a variable: what a formula calls it and gives it, and what the rows call it, which stays when it is renamed. */
-internal data class VariableKey(
-    val role: String,
-    val name: String,
-    val type: TypeUse,
-)
-
-/** The keys of the variable [id] in the order a call gives them, or none when everyone shares its value. */
-internal fun ValueReads.variableKeys(id: com.typewritermc.types.ResourceId): List<VariableKey> {
-    val export = exportOf(id.toSkir()) as? CompiledExport.StoredWrapper ?: return emptyList()
-    val path = export.value.keys ?: return emptyList()
-    val list = value(ValueLocation(resource = id.toSkir(), path = path)) as? Availability.Available
-    val listed = list?.value.parameters()
-    return listed.map { VariableKey(if (listed.size == 1) ONLY_KEY else it.id, it.name, it.type) }
-}
-
-/** The row [inputs], by the name of each key, mean of the variable [id]. Prediction and every formula find a row by this. */
-internal fun ValueReads.variablePlace(
-    id: com.typewritermc.types.ResourceId,
-    path: ValuePath,
-    inputs: Map<String, Any?>,
-    environment: SourceEvaluationEnvironment,
-): Place {
-    val keys = variableKeys(id).associate { key -> key.role to keyValue(key, inputs[key.name], environment) }
-    return Place(Declaration.Content(id, path), keys, ValuePath.root)
-}
-
-private fun ValueReads.keyValue(
-    key: VariableKey,
-    given: Any?,
-    environment: SourceEvaluationEnvironment,
-): KeyValue {
-    val type = (catalog.resolve(key.type) as Resolution.Ready).value
-
-    @Suppress("UNCHECKED_CAST")
-    val binding = bindings.bind(type) as NativeBinding<Any>
-    val value = binding.fromValueAny(requireNotNull(given) { "Missing variable key ${key.name}" }, environment)
-    if (value is Identity || value is Set<*>) return Owner.of(value)
-    val complete = type.complete(binding.encode(checkNotNull(value))) as? CompletenessResult.Complete
-    val stored = requireNotNull(complete) { "The key ${key.name} is incomplete" }.value.value
-    KeyValue.Plain.problem(stored)?.let(environment::fail)
-    return KeyValue.Plain(stored)
-}
 
 /**
  * Whether a value captured as a [saved] type can be read through this slot. A publication made in between can have changed

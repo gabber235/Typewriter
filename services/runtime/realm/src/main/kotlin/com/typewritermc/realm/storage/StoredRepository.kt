@@ -1481,7 +1481,8 @@ private fun encodeSubscribers(subscribers: Map<StoredAddress, StoredSubscription
                 JsonObject(
                     buildMap {
                         put("entries", JsonArray(subscription.entries.map(::JsonPrimitive)))
-                        subscription.default?.let { put("default", it) }
+                        subscription.before?.let { put("before", it) }
+                        subscription.after?.let { put("after", it) }
                     },
                 )
         },
@@ -1493,7 +1494,8 @@ private fun decodeSubscribers(encoded: String) =
         StoredAddress.decode(address) to
             StoredSubscription(
                 subscription.getValue("entries").jsonArray.map { it.jsonPrimitive.content },
-                subscription["default"],
+                subscription["before"],
+                subscription["after"],
             )
     }
 

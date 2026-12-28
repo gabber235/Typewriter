@@ -29,7 +29,7 @@ class StoredBooleanLog(
         for (place in last.keys.toSet() + view.values.keys) {
             if (place in view.pending) continue
             val declaration = place.declaration as? StoredDeclaration.ContentWrapper ?: continue
-            if (declaration.value.path != VariableFields.default.path) continue
+            if (declaration.value.path != VariableFields.holds.path) continue
             val owner = place.owners.singleOrNull() ?: continue
             val player = codec.identity(owner) as? Protagonist ?: continue
             if (player.principal.kind != PrincipalId.MINECRAFT) continue

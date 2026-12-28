@@ -6,7 +6,7 @@ import com.typewritermc.engine.events.formulaEventEntry
 import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.triggers
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -17,18 +17,19 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
-import com.typewritermc.identity.Protagonist
-import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.playtest.GameCompartment
 import com.typewritermc.playtest.chat
 import com.typewritermc.playtest.requirement
 import com.typewritermc.realm.testing.boundFormula
 import com.typewritermc.realm.testing.perPlayer
+import com.typewritermc.testkit.setup.SetupField
+import com.typewritermc.testkit.setup.fields
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import skirout.editor.v1.type_catalog.IntegerWidth
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.harness.v1.wire.GameMode
 import kotlin.time.Duration.Companion.seconds
 
@@ -41,28 +42,24 @@ val WatchedFormulaRequirements by testSuite(compartment = { GameCompartment }) {
                 content("live2-creative") {
                     val names =
                         pages.staticPage("counters") {
-                            val built =
-                                elements.variable<Protagonist, Int>(
-                                    "built",
-                                    ProtagonistDefinition.id.use(),
-                                    integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
-                                ) {
+                            val stats =
+                                elements.variable<Any, Any>("stats", ScalarKind.UNIT.use, ScalarKind.UNIT.use) {
                                     keys(perPlayer)
-                                    name("built")
-                                    default(Var.Value(0))
+                                    name("stats")
+                                    holds(fields(SetupField("built", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, Var.Value(0))))
                                 }
-                            mapOf("built" to built.id.toSkir())
+                            mapOf("stats" to stats.id.toSkir())
                         }
                     pages.sequencePage("reactions") {
                         val count =
                             elements.simpleMessageActionEntry("count") {
                                 name("count")
-                                message(Var.Computed(boundFormula("\"Built \${built}\"", names)))
+                                message(Var.Computed(boundFormula("\"Built \${stats.built}\"", names)))
                             }
                         elements.formulaEventEntry("creative") {
                             name("creative")
                             formula(Var.Computed(Formula("gameMode == Creative")))
-                            changes(Var.Computed(boundFormula("built += 1", names)))
+                            changes(Var.Computed(boundFormula("stats.built += 1", names)))
                             triggers(listOf(linkTo(count)))
                         }
                         val leaving =

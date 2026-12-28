@@ -19,6 +19,7 @@ import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.formula.Var
@@ -281,12 +282,7 @@ private suspend fun <T : Any> written(
     @Suppress("UNCHECKED_CAST")
     val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(formula(changes, name)))
     val variable =
-        PublishedResource(
-            name,
-            VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, type)),
-            Variable<Unit, T>(Ref(ResourceId("page")), GraphPlacement(), name, default = Var.Value(default)),
-            export = VariableFields.default.path,
-        )
+        variable<T>(name, type, default)
     val publication = FormulaPublication(fixture.copy(value = entry), variable).content()
     val values = publication.values
     val codec = StoredCodec(values.catalog, values.bindings)

@@ -67,6 +67,22 @@ data class FieldRead(
 }
 
 /**
+ * What the thing [target] has stored in its field [name] or, with [isKey], what that key of it says. It is a thing of
+ * [variable]. With [safe], no thing gives null.
+ */
+data class ThingRead(
+    val target: CheckedExpression,
+    val variable: ResourceId,
+    val name: String,
+    val isKey: Boolean,
+    val safe: Boolean,
+    override val type: TypeUse,
+    override val span: TextSpan,
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(target)
+}
+
+/**
  * A call of a formula function. [arguments] holds one entry per slot of the signature, context first; null is a
  * defaulted parameter the call left out. With [safe], a null first context argument gives null without the call. An
  * [implicit] call is one nobody wrote: it makes a part of a string template of what is written at its span.

@@ -7,7 +7,7 @@ import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.deadline
 import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.name
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
@@ -37,6 +37,7 @@ import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureLoot
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -84,23 +85,23 @@ private suspend fun problemsOf(
                             elements.variable<Protagonist, Instant>("ready", ProtagonistDefinition.id.use(), moment) {
                                 keys(perPlayer)
                                 this.name("ready")
-                                default(start)
+                                holds(oneValue(moment, start))
                             }
                         variables["fair"] =
                             elements.variable<Unit, Instant>("fair", ScalarKind.UNIT.use, moment) {
                                 this.name("fair")
-                                default(start)
+                                holds(oneValue(moment, start))
                             }
                         variables["visit"] =
                             elements.variable<Session, Instant>("visit", SessionDefinition.id.use(), moment) {
                                 keys(keyed("session" to SessionDefinition.id.use()))
                                 this.name("visit")
-                                default(start)
+                                holds(oneValue(moment, start))
                             }
                         elements.variable<Protagonist, Int>("finished", ProtagonistDefinition.id.use(), intUse) {
                             keys(perPlayer)
                             this.name("finished")
-                            default(Var.Value(0))
+                            holds(oneValue(intUse, Var.Value(0)))
                         }
                     }
                     pages.sequencePage("events") {

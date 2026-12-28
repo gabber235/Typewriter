@@ -13,10 +13,12 @@ import com.typewritermc.formula.check.FunctionCall
 import com.typewritermc.formula.check.FunctionReference
 import com.typewritermc.formula.check.LocalRead
 import com.typewritermc.formula.check.ResourceRead
+import com.typewritermc.formula.check.ThingRead
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.execution.Requirements
+import com.typewritermc.formula.execution.startOf
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
@@ -85,7 +87,7 @@ internal data class RequirementFindings(
         default: ValueLocation,
         rules: List<ValueLocation>,
     ): List<ContentFinding> {
-        val value = evaluationOf(default) as? Evaluation.Value ?: return emptyList()
+        val value = startOf(resource) { evaluationOf(it) } as? Evaluation.Value ?: return emptyList()
         val judged = Requirements(reads) { value.value }
         return rules.mapNotNull { rule ->
             val holds = judged.holds(rule)
@@ -174,6 +176,7 @@ private class FormulaSources(
             is FunctionReference -> called(expression.function)
             is ResourceRead -> exported(expression.id.toSkir())
             is FieldRead -> field(expression, partly)
+            is ThingRead -> if (!expression.isKey) exported(expression.variable.toSkir())
             else -> Unit
         }
         expression.parts.forEach { collect(it, partly = expression is FieldRead) }

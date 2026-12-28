@@ -122,12 +122,13 @@ internal data class StoredEvaluation(
 )
 
 /**
- * The entries that follow a changed variable, and the [default] a reader had on the side of the change that held no
- * row. It is null when both sides held one, and when the default could not be read.
+ * The entries that follow a changed variable, and what a reader had [before] and [after] the change with the default of
+ * everything the row did not keep. Null is a row that kept everything, and one whose default could not be read.
  */
 internal data class StoredSubscription(
     val entries: List<String>,
-    val default: JsonElement? = null,
+    val before: JsonElement? = null,
+    val after: JsonElement? = null,
 )
 
 /** The [entry] some work ran, whose links start once its outcome is known. */

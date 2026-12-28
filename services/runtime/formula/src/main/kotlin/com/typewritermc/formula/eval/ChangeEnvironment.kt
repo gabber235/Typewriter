@@ -3,10 +3,12 @@ package com.typewritermc.formula.eval
 import com.typewritermc.discovery.ReportedAnswer
 import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.formula.check.CheckedChanges
+import com.typewritermc.formula.execution.StoredFields
 import com.typewritermc.identity.Engine
 import com.typewritermc.stored.GuardedTransaction
 import com.typewritermc.stored.Settable
 import com.typewritermc.types.ResourceId
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import kotlin.random.Random
@@ -19,6 +21,26 @@ class VariableBinding(
     val default: () -> Any?,
 )
 
+/** One field of a thing. The row at [address] keeps every field of it that was written, and [id] is this one. */
+class FieldBinding(
+    val address: Settable<Any>,
+    private val id: String,
+    private val toFormula: (DataValue) -> Any?,
+    private val toStored: (Any?) -> DataValue,
+    private val default: () -> Any?,
+) {
+    /** What is stored in this field of [row], or null when it was never written. */
+    fun storedIn(row: Any?): DataValue? = (row as StoredFields?)?.values?.get(id)
+
+    fun read(row: Any?): Any? = storedIn(row)?.let { return toFormula(it) } ?: default()
+
+    /** [row] with [value] in this field. Every other field stays as it is. */
+    fun write(
+        row: Any?,
+        value: Any?,
+    ): StoredFields = StoredFields((row as StoredFields?)?.values.orEmpty() + (id to toStored(value)))
+}
+
 /**
  * Finds the row of a variable while changes run: of the keys written before its dot, and of where the changes run for every
  * other key. Null for a resource changes cannot write.
@@ -28,6 +50,13 @@ fun interface VariableRows {
         variable: ResourceId,
         keys: Map<String, Any?>,
     ): VariableBinding?
+
+    /** The field called [name] of [thing], or null when that is one of its keys. */
+    fun field(
+        variable: ResourceId,
+        thing: Any,
+        name: String,
+    ): FieldBinding? = null
 }
 
 /** The transaction owns mutations; every read uses the environment refreshed after the previous assignment. */
@@ -81,6 +110,30 @@ internal class ChangeEnvironment(
     ): Any? {
         val variable = variables.row(resource, keys) ?: return base().exported(resource, keys)
         return transaction.read(variable.address)?.let(variable.toFormula) ?: variable.default()
+    }
+
+    override fun partOf(
+        variable: ResourceId,
+        thing: Any,
+        name: String,
+    ): Any? {
+        val field = variables.field(variable, thing, name) ?: return base().partOf(variable, thing, name)
+        return field.read(transaction.read(field.address))
+    }
+
+    /** Changes one field and leaves the others, so two changes of one thing both count, also when they come at once. */
+    fun assign(
+        target: ResourceId,
+        thing: Any,
+        name: String,
+        onlyIfAbsent: Boolean,
+        value: () -> Any?,
+    ) {
+        val field = checkNotNull(variables.field(target, thing, name)) { "The checker allows a change only of a field." }
+        if (onlyIfAbsent && field.storedIn(transaction.read(field.address)) != null) return
+        val next = value()
+        transaction.set(field.address, field.write(transaction.read(field.address), next))
+        changed()
     }
 
     fun assign(

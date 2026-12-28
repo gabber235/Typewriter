@@ -10,7 +10,7 @@ import com.typewritermc.engine.events.VariableEventEntryDefinition
 import com.typewritermc.engine.pages.SequenceEntryDefinition
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequencePageDefinition
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -34,6 +34,7 @@ import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.Ref
 import com.typewritermc.types.fieldMap
 import com.typewritermc.types.use
@@ -89,7 +90,7 @@ val PreparationCoordinatorTestSuite by testSuite {
                                         .variable<Protagonist, Int>("kills", ProtagonistDefinition.id.use(), intUse) {
                                             keys(perPlayer)
                                             name("kills")
-                                            default(Var.Value(0))
+                                            holds(oneValue(intUse, Var.Value(0)))
                                         }.id,
                                 )
                         }

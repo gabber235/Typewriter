@@ -5,6 +5,7 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.events.StoredVariableFields
 import com.typewritermc.formula.Parameter
+import com.typewritermc.formula.execution.variablesOfThings
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.IdentityDefinition
@@ -90,8 +91,14 @@ private fun CheckedCatalog.unfitForKey(
 ): UnfitForKey? =
     when {
         type is TypeUse.NullableWrapper -> itself("a value that may be missing")
+
         type is TypeUse.FunctionWrapper -> itself("a function")
+
+        // Nothing ends the rows that have a thing as a key yet when that thing is gone.
+        type.variablesOfThings().isNotEmpty() -> itself("a thing of another variable")
+
         isIdentity(type) || !seen.add(type) -> null
+
         else -> (resolve(type) as? Resolution.Ready)?.value?.let { unfitShape(it, seen) }
     }
 

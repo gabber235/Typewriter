@@ -54,6 +54,11 @@ internal fun Checker.partOf(read: CheckedExpression): ReadPart? =
             if (followed) null else partOf(read.target)?.let { it.copy(fields = it.fields + read.field) }
         }
 
+        is ThingRead -> {
+            // A change can write the field of any thing, whatever that thing is called there.
+            if (!read.isKey && writable != null) null else partOf(read.target)?.let { it.copy(fields = it.fields + read.name) }
+        }
+
         is ResourceRead -> {
             val keys = read.keys.mapValues { (_, key) -> partOf(key) }
             val known = keys.filterValues { it != null }.mapValues { (_, key) -> checkNotNull(key) }
@@ -104,6 +109,7 @@ internal fun Checker.asKnown(
     return when (read) {
         is LocalRead -> read.copy(type = type)
         is FieldRead -> read.copy(type = type)
+        is ThingRead -> read.copy(type = type)
         is ResourceRead -> read.copy(type = type)
         else -> read
     }

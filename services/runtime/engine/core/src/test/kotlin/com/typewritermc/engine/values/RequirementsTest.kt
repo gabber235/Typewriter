@@ -21,6 +21,7 @@ import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.formula.DefinitionScope
@@ -70,12 +71,7 @@ private fun number(
     id: String,
     default: Int,
     vararg requirements: Requirement<Int>,
-) = PublishedResource(
-    id,
-    VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, int)),
-    Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), id, default = Var.Value(default), requirements = requirements.toList()),
-    export = VariableFields.default.path,
-)
+) = variable<Int>(id, int, default, requirements = requirements.toList())
 
 /** What one write did as the engine predicts it, and whether it [waits] for the realm. */
 private class Attempted(
@@ -233,17 +229,11 @@ val RequirementsTest by testSuite {
 
     test("a variable that starts empty is judged with nothing as its value") {
         val last =
-            PublishedResource(
+            variable<Int?>(
                 "last",
-                VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, int.nullable())),
-                Variable<Unit, Int?>(
-                    Ref(ResourceId("page")),
-                    GraphPlacement(),
-                    "last",
-                    default = Var.Value(null),
-                    requirements = listOf(Requirement(Var.Computed(Formula("previous == null or value != previous")))),
-                ),
-                export = VariableFields.default.path,
+                int.nullable(),
+                null,
+                requirements = listOf(Requirement(Var.Computed(Formula("previous == null or value != previous")))),
             )
         attempt(everywhere("last = 5", "last"), last).changes shouldBe mapOf("last" to 5)
         attempt(everywhere("last = 5", "last"), last, stored = mapOf("last" to 5)).refusal shouldBe Refused("Requirement failed")
@@ -253,17 +243,11 @@ val RequirementsTest by testSuite {
     test("a limit kept beside the balance it bounds cannot be lowered below it") {
         // The placement stands for finances of a credit limit x and a balance y.
         val finances =
-            PublishedResource(
+            variable<GraphPlacement>(
                 "finances",
-                VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, GraphPlacementDefinition.id.use())),
-                Variable<Unit, GraphPlacement>(
-                    Ref(ResourceId("page")),
-                    GraphPlacement(),
-                    "finances",
-                    default = Var.Value(GraphPlacement(x = 10, y = 0)),
-                    requirements = listOf(Requirement(Var.Computed(Formula("value.y >= 0 - value.x")), Var.Value("Beyond your limit"))),
-                ),
-                export = VariableFields.default.path,
+                GraphPlacementDefinition.id.use(),
+                GraphPlacement(x = 10, y = 0),
+                requirements = listOf(Requirement(Var.Computed(Formula("value.y >= 0 - value.x")), Var.Value("Beyond your limit"))),
             )
         val borrow = "finances = GraphPlacement(x = finances.x, y = finances.y - 8, width = 1, height = 1)"
         attempt(everywhere(borrow, "finances"), finances).refusal shouldBe null

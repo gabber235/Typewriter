@@ -8,7 +8,7 @@ import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.SequenceEntryDefinition
 import com.typewritermc.engine.pages.Variable
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
@@ -48,6 +48,7 @@ import com.typewritermc.stored.WriteRun
 import com.typewritermc.testing.routes.ClearVariable
 import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.fits
 import com.typewritermc.types.toResourceId
@@ -158,7 +159,7 @@ private suspend fun hunting(
                                 .variable<Protagonist, Int>("tired", ProtagonistDefinition.id.use(), intUse) {
                                     keys(perPlayer)
                                     this.name("tired")
-                                    default(Var.Value(0))
+                                    holds(oneValue(intUse, Var.Value(0)))
                                 }.id
                                 .toSkir()
                     }
@@ -171,7 +172,7 @@ private suspend fun hunting(
                                 elements.variable<Protagonist, Int>("kills", ProtagonistDefinition.id.use(), intUse) {
                                     keys(perPlayer)
                                     this.name("kills")
-                                    default(start)
+                                    holds(oneValue(intUse, start))
                                 }
                             named["kills"] = kills.id.toSkir()
                             named["trophies"] =
@@ -179,14 +180,14 @@ private suspend fun hunting(
                                     .variable<Protagonist, Int>("trophies", ProtagonistDefinition.id.use(), intUse) {
                                         keys(perPlayer)
                                         this.name("trophies")
-                                        default(Var.Value(0))
+                                        holds(oneValue(intUse, Var.Value(0)))
                                         requirements(trophies)
                                     }.id
                                     .toSkir()
                             val everyone =
                                 elements.variable<Unit, Int>("everyone", skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, intUse) {
                                     this.name("everyone")
-                                    default(Var.Value(0))
+                                    holds(oneValue(intUse, Var.Value(0)))
                                 }
                             named["everyone"] = everyone.id.toSkir()
                             named["champion"] =
@@ -197,14 +198,14 @@ private suspend fun hunting(
                                         ProtagonistDefinition.id.use(),
                                     ) {
                                         this.name("champion")
-                                        default(Var.Value(CHAMPION))
+                                        holds(oneValue(ProtagonistDefinition.id.use(), Var.Value(CHAMPION)))
                                     }.id
                                     .toSkir()
                             named["rounds"] =
                                 elements
                                     .variable<Unit, Int>("rounds", skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, intUse) {
                                         this.name("rounds")
-                                        default(Var.Value(0))
+                                        holds(oneValue(intUse, Var.Value(0)))
                                     }.id
                                     .toSkir()
                             kills to everyone

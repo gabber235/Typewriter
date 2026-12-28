@@ -398,6 +398,7 @@ internal fun Checker.solvedBefore(
 private fun Checker.fieldsOf(type: TypeUse): Map<String, TypeUse> {
     val record = recordBehind(normalize(type))
     if (record == ERROR) return emptyMap()
+    thingParts(record)?.let { parts -> return parts.mapValues { (_, part) -> part.type } }
     val open = definitionBehind(record)
     val fields =
         if (open == null) {
@@ -417,7 +418,12 @@ private fun Checker.typeOffers(
     val held =
         names.scopeNames().mapNotNull { name ->
             val target = environment.inScope(name).singleOrNull() ?: return@mapNotNull null
-            if (environment.reference(target)?.type == TYPE_VALUE) heldTypeOffer(name, target) else null
+            val value = environment.reference(target) ?: return@mapNotNull null
+            when {
+                value.fields != null -> Offer(name, CompletionKind.Type, normalize(value.type), detail = null)
+                value.type == TYPE_VALUE -> heldTypeOffer(name, target)
+                else -> null
+            }
         }
     val named = (own + held).mapTo(hashSetOf()) { it.label }
     val written = (writtenTypes - named).map(::typeOffer)

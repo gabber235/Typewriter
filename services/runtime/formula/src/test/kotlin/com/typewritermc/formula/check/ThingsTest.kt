@@ -1,0 +1,102 @@
+package com.typewritermc.formula.check
+
+import com.typewritermc.formula.testing.CheckerWorld
+import com.typewritermc.formula.testing.WorldResource
+import com.typewritermc.formula.testing.bind
+import com.typewritermc.formula.testing.check
+import com.typewritermc.formula.testing.checkerResources
+import com.typewritermc.formula.testing.door
+import com.typewritermc.formula.testing.function
+import com.typewritermc.formula.testing.int
+import com.typewritermc.formula.testing.item
+import com.typewritermc.formula.testing.npc
+import com.typewritermc.formula.testing.nullable
+import com.typewritermc.formula.testing.player
+import com.typewritermc.formula.testing.problem
+import com.typewritermc.formula.testing.shouldAnswer
+import com.typewritermc.formula.testing.string
+import com.typewritermc.formula.testing.type
+import com.typewritermc.types.ResourceId
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.shouldBe
+import skirout.editor.v1.type_catalog.FunctionParameterUse
+import skirout.editor.v1.type_catalog.TypeUse
+
+private val clan = item
+private val stats = door
+
+/** Variables that hold fields: naming one gives the thing, a dot reads one field of it, and a change writes one. */
+val ThingsTest by testSuite {
+    val kept =
+        listOf(
+            WorldResource("stats", stats, keys = mapOf("protagonist" to player), fields = mapOf("kills" to int, "rival" to nullable(clan))),
+            WorldResource("Clan", clan, keys = mapOf("name" to string), fields = mapOf("points" to int, "leader" to nullable(player))),
+            WorldResource("clan", nullable(clan), keys = mapOf("protagonist" to player)),
+            WorldResource("coins", int, keys = mapOf("protagonist" to player)),
+        )
+    val world = CheckerWorld(checkerResources + kept)
+    val people = listOf("alice" to player, "protagonist" to player)
+
+    fun reading(
+        source: String,
+        result: TypeUse = int,
+    ) = check(source, function(context = people, result = result), world)
+
+    fun changing(source: String): CheckedChanges {
+        val context = people.map { (name, type) -> FunctionParameterUse(name = name, type = type) }
+        val writable = kept.mapTo(mutableSetOf()) { it.id }
+        var bound = StoredFormula(source)
+        while (true) {
+            val checked = with(world) { bound.checkChanges(writable, context) }
+            val found =
+                checked.formula.names
+                    .filter { it.meaning == NameMeaning.Unknown }
+                    .mapNotNull { it.binding }
+            if (found.isEmpty()) return checked
+            bound = bound.copy(references = bound.references + found)
+        }
+    }
+
+    test("a variable with fields gives the thing, and a dot reads a field or a key of it") {
+        reading("alice.stats", stats) shouldAnswer type(stats)
+        reading("Clan(\"Red\")", clan) shouldAnswer type(clan)
+        for (source in listOf("stats.kills", "alice.stats.kills", "stats(alice).kills", "Clan(\"Red\").points")) {
+            val read = reading(source)
+            read shouldAnswer type(int)
+            read.reads.stored shouldBe true
+        }
+        reading("Clan(\"Red\").name", string) shouldAnswer type(string)
+        reading("stats.protagonist", player) shouldAnswer type(player)
+        reading("stats.deaths") shouldAnswer problem("formula_unknown_member", at = 6..12)
+    }
+
+    test("a thing that may be missing is read behind a question mark, or once a condition found it") {
+        reading("clan.points") shouldAnswer problem("formula_nullable_read")
+        reading("clan?.points ?: 0") shouldAnswer type(int)
+        reading("if (clan != null) clan.points else 0") shouldAnswer type(int)
+        reading("if (stats.rival != null) stats.rival.points else 0") shouldAnswer type(int)
+    }
+
+    test("the name of a variable with fields is a type, and that of one value is none") {
+        reading("let of(it: Clan): Int = it.points\nof(Clan(\"Red\"))") shouldAnswer type(int)
+        reading("let of(it: coins): Int = 1\nof(3)") shouldAnswer problem("formula_not_a_type")
+    }
+
+    test("a change writes one field of a thing, wherever that thing comes from") {
+        val written = changing("stats.kills += 1\nClan(\"Red\").points = 5\nlet mine = alice.clan\nif (mine != null) mine.points += 1")
+        written.problems shouldBe emptyList()
+        written.writes shouldBe setOf(ResourceId("stats"), ResourceId("Clan"))
+        changing("alice.clan = Clan(\"Red\")").problems shouldBe emptyList()
+        changing("stats.rival = null").problems shouldBe emptyList()
+    }
+
+    test("a change never replaces a whole thing and never writes a key") {
+        fun refusal(source: String) = changing(source).problems.single().let { it.code to it.message }
+        refusal("alice.stats = stats") shouldBe
+            ("formula_thing_replaced" to "A thing is changed one field at a time, as in `alice.stats.kills = ...`")
+        refusal("stats.protagonist = alice") shouldBe
+            ("formula_key_written" to "`protagonist` is a key: it says which one this is, so it never changes")
+        refusal("stats.kills = \"many\"").first shouldBe "formula_type_mismatch"
+        refusal("alice.clan?.points += 1").first shouldBe "formula_nullable_read"
+    }
+}

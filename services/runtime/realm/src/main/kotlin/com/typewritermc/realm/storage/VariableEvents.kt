@@ -38,8 +38,8 @@ internal class VariableEvents(
         event.subscribers.flatMap { (address, subscription) ->
             val owners = event.lifetimes.filterKeys(address.owners::contains)
             if (owners.size != address.owners.size) return@flatMap emptyList()
-            val before = mapOf(address to (event.before[address] ?: subscription.default))
-            val after = mapOf(address to (event.changes[address] ?: subscription.default))
+            val before = mapOf(address to (subscription.before ?: event.before[address]))
+            val after = mapOf(address to (subscription.after ?: event.changes[address]))
             subscription.entries.map { StoredDependent(key(it, event, address), owners, after = after, before = before) }
         }
 
@@ -97,9 +97,12 @@ internal class VariableEvents(
         val declaration = Declaration.Content(change.variable.resource.toResourceId(), change.variable.path)
 
         fun side(values: Map<StoredAddress, JsonElement?>) =
-            decode(
-                declaration,
-                DataValue.serializer.fromJson(checkNotNull(values[change.address]) { "The default of the variable cannot be read" }),
+            given(
+                change.variable.resource,
+                decode(
+                    declaration,
+                    DataValue.serializer.fromJson(checkNotNull(values[change.address]) { "The default of the variable cannot be read" }),
+                ),
             )
         return buildMap {
             put("value", side(change.work.after))

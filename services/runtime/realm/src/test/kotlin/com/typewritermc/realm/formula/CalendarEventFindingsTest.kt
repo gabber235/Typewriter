@@ -4,7 +4,7 @@ import com.typewritermc.engine.events.calendarEventEntry
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.schedule
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -24,6 +24,7 @@ import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureRounds
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -49,12 +50,12 @@ val CalendarEventFindingsTest by testSuite {
                         pages.staticPage("stock") {
                             elements.variable<Unit, Instant>("opened", ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use) {
                                 this.name("opened")
-                                default(Var.Value(Instant.fromEpochSeconds(0)))
+                                holds(oneValue(ScalarKind.TIMESTAMP.use, Var.Value(Instant.fromEpochSeconds(0))))
                             }
                             elements.variable<Protagonist, Int>("coins", ProtagonistDefinition.id.use(), intUse) {
                                 keys(perPlayer)
                                 this.name("coins")
-                                default(Var.Value(0))
+                                holds(oneValue(intUse, Var.Value(0)))
                             }
                         }
                         pages.sequencePage("events") {

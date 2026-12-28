@@ -827,6 +827,9 @@ final class CheckedEditorCatalog {
   bool isReadableAs(skir.TypeUse actual, skir.TypeUse expected) =>
       _isReadableAs(actual, expected, 0);
 
+  /// Whether [type] is the same type whatever arguments its owner is given.
+  bool isFixed(skir.TypeTemplate type) => _apply(type, const {}) != null;
+
   bool isReadyApplication(skir.NamedTypeUse application) =>
       _isReadyApplication(application, 0);
 
