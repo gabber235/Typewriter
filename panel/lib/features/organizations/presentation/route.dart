@@ -11,6 +11,7 @@ part "home.dart";
 part "invite.dart";
 part "join_organization.dart";
 part "organization_card.dart";
+part "organization_look.dart";
 part "organizations.dart";
 part "paper_colors.dart";
 
@@ -245,7 +246,7 @@ class _EntryLoading extends StatelessWidget
       "The old harbor",
     ].indexed)
       OrganizationPlace.joined(
-        skir.Organization(
+        organizationToShow(
           organizationId: skir.recordId("organization:sample_$index"),
           name: name,
           logoUrl: "",

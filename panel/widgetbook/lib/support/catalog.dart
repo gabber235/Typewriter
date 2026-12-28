@@ -29,7 +29,7 @@ const catalogFolders = {
     "Layout and text",
   ],
   "Library and pages": ["Realm", "Page canvas", "Dragging"],
-  "Organization": ["Organizations", "People", "Services"],
+  "Organization": ["Organizations", "People", "Services", "Settings"],
   "Signing in": ["Account", "Connecting"],
 };
 

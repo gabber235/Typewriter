@@ -205,7 +205,7 @@ List<skir.Organization> storyOrganizations(Generator generator, int count) => [
         1 => "The Very Long Named Interactive Storytelling Guild of Westeros",
         _ => generator.title(words: generator.integer(4, min: 1)),
       };
-      return skir.Organization(
+      return organizationToShow(
         organizationId: skir.recordId("organization:${name.snakeCase()}"),
         name: name,
         logoUrl: index == 0 ? "" : generateOrganizationIconUrl(name),

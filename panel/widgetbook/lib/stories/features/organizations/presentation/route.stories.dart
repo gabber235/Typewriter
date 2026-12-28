@@ -216,7 +216,7 @@ class _IndexStory extends HookWidget {
     );
   }
 
-  static skir.Organization _organization(String name) => skir.Organization(
+  static skir.Organization _organization(String name) => organizationToShow(
     organizationId: skir.recordId("organization:${name.snakeCase()}"),
     name: name,
     logoUrl: name == _withoutPicture ? "" : generateOrganizationIconUrl(name),

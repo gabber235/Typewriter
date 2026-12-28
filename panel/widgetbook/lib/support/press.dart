@@ -37,6 +37,8 @@ final class Press {
       _key = null,
       _scroll = null,
       _rest = null,
+      _holds = null,
+      _within = null,
       _matches = ((widget) => switch (widget) {
         Text(:final data) => data == label,
         // The whole row takes the click, not the text in it.
@@ -56,6 +58,8 @@ final class Press {
       _key = null,
       _scroll = null,
       _rest = null,
+      _holds = null,
+      _within = null,
       _matches = ((_) => false);
 
   /// Presses [key] on the keyboard.
@@ -67,6 +71,8 @@ final class Press {
       _key = key,
       _scroll = null,
       _rest = null,
+      _holds = null,
+      _within = null,
       _matches = ((_) => false);
 
   Press._(
@@ -74,6 +80,8 @@ final class Press {
     this._matches,
     this._skipped, {
     this.right = false,
+    this._holds,
+    this._within,
     this._scroll,
     this._rest,
   }) : _typed = null,
@@ -90,6 +98,17 @@ final class Press {
   /// Presses the first [T] on screen.
   static Press first<T extends Widget>({bool right = false}) =>
       Press._("$T", (widget) => widget is T, 0, right: right);
+
+  /// Holds the button that reads [label] inside of the first [T] on screen
+  /// until it is sure, such as in a dialog over a page with the same button.
+  static Press holding<T extends Widget>(String label, HoldWeight weight) =>
+      Press._(
+        label,
+        (widget) => widget is Button && widget.label == label,
+        0,
+        holds: weight.time,
+        within: (widget) => widget is T,
+      );
 
   /// Presses each of the first [count] [T]s on screen.
   static List<Press> each<T extends Widget>(int count) => [
@@ -110,13 +129,29 @@ final class Press {
   final double? _scroll;
   final double? _rest;
 
+  /// How long the mouse stays down, or null for a click.
+  final Duration? _holds;
+  final bool Function(Widget widget)? _within;
+
   /// What this presses below [root], or null while it is not on screen.
   Element? _targetIn(Element root) {
+    if (_within case final within?) {
+      final place = _firstIn(root, within);
+      return place == null ? null : _firstIn(place, _matches, skip: _skipped);
+    }
+    return _firstIn(root, _matches, skip: _skipped);
+  }
+
+  static Element? _firstIn(
+    Element root,
+    bool Function(Widget widget) matches, {
+    int skip = 0,
+  }) {
     Element? found;
-    var toSkip = _skipped;
+    var toSkip = skip;
     void visit(Element element) {
       if (found != null) return;
-      if (_matches(element.widget)) {
+      if (matches(element.widget)) {
         final box = element.findRenderObject();
         if (box is RenderBox && box.hasSize && !box.size.isEmpty) {
           if (toSkip == 0) {
@@ -171,6 +206,7 @@ class PressedAtStartState extends State<PressedAtStart> {
 
   late final _waiting = [...widget.presses];
   Offset? _lastSeen;
+  Timer? _release;
 
   /// How many letters of the text being typed are in the input.
   int _typed = 0;
@@ -182,6 +218,12 @@ class PressedAtStartState extends State<PressedAtStart> {
   void initState() {
     super.initState();
     _checkNextFrame();
+  }
+
+  @override
+  void dispose() {
+    _release?.cancel();
+    super.dispose();
   }
 
   void _checkNextFrame() {
@@ -217,6 +259,10 @@ class PressedAtStartState extends State<PressedAtStart> {
     if (holdsStill &&
         press._reachesIn(found!) &&
         _takesPresses(target!, center)) {
+      if (press._holds case final time?) {
+        _hold(center, time);
+        return;
+      }
       _waiting.removeAt(0);
       _lastSeen = null;
       if (press._rest case final from?) {
@@ -306,17 +352,39 @@ class PressedAtStartState extends State<PressedAtStart> {
       );
 
   void _click(Offset position, int buttons) {
-    final viewId = View.of(context).viewId;
     final pointer = _nextPointer++;
+    _down(pointer, position, buttons);
+    _up(pointer, position);
+  }
+
+  /// Goes on with the next press once the mouse is up again.
+  void _hold(Offset position, Duration time) {
+    final pointer = _nextPointer++;
+    _down(pointer, position, kPrimaryButton);
+    // A little longer, since the button counts from its next frame.
+    _release = Timer(time + const Duration(milliseconds: 300), () {
+      _up(pointer, position);
+      _lastSeen = null;
+      _waiting.removeAt(0);
+      _checkNextFrame();
+    });
+  }
+
+  void _down(int pointer, Offset position, int buttons) =>
+      GestureBinding.instance.handlePointerEvent(
+        PointerDownEvent(
+          viewId: View.of(context).viewId,
+          pointer: pointer,
+          device: _device,
+          kind: PointerDeviceKind.mouse,
+          position: position,
+          buttons: buttons,
+        ),
+      );
+
+  void _up(int pointer, Offset position) {
+    final viewId = View.of(context).viewId;
     for (final event in [
-      PointerDownEvent(
-        viewId: viewId,
-        pointer: pointer,
-        device: _device,
-        kind: PointerDeviceKind.mouse,
-        position: position,
-        buttons: buttons,
-      ),
       PointerUpEvent(
         viewId: viewId,
         pointer: pointer,

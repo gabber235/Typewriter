@@ -5,10 +5,14 @@
 /// transport or cache ownership.
 library;
 
+export "founder_commands.dart";
+export "founder_news.dart";
 export "logo_color.dart";
 export "organization.dart";
 export "organization_creation.dart";
+export "organization_draft.dart";
 export "organization_places.dart";
 export "organization_presence.dart";
+export "organization_size.dart";
 export "own_picture.dart";
 export "user_join_requests.dart";

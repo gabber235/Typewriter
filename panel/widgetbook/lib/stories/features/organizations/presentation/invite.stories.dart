@@ -125,7 +125,7 @@ class _InviteStory extends HookWidget {
     letsIn: (_) => invite == _Invite.letsIn,
   );
 
-  static skir.Organization get _team => skir.Organization(
+  static skir.Organization get _team => organizationToShow(
     organizationId: skir.recordId("organization:night_market"),
     name: "night_market",
     logoUrl: generateOrganizationIconUrl("night market"),

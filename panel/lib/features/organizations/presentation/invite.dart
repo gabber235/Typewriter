@@ -143,7 +143,7 @@ final class _Opened {
   factory _Opened.of(JoinAnswer answer) => switch (answer) {
     JoinAsked(:final request) => _Opened(
       _InviteState.asked,
-      skir.Organization(
+      organizationToShow(
         organizationId: request.organizationId,
         name: request.organizationName,
         logoUrl: request.organizationLogoUrl,
@@ -151,7 +151,7 @@ final class _Opened {
     ),
     JoinLetIn(:final member) => _Opened(
       _InviteState.letIn,
-      skir.Organization(
+      organizationToShow(
         organizationId: member.organizationId,
         name: member.organizationName,
         logoUrl: member.organizationLogoUrl ?? "",

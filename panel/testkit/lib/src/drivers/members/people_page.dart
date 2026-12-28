@@ -12,3 +12,12 @@ PanelLocation peoplePage([skir.Organization? organization]) =>
         children: const [PeopleRoute()],
       ),
     );
+
+/// The settings of [organization], Acme unless another is given.
+PanelLocation organizationSettings([skir.Organization? organization]) =>
+    PanelLocation.route(
+      OrganizationRoute(
+        organizationId: (organization ?? acme).organizationId.id,
+        children: const [OrganizationSettingsRoute()],
+      ),
+    );

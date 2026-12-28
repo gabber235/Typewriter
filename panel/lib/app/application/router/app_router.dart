@@ -24,7 +24,13 @@ Raw<AppRouter> appRouter(Ref ref) {
   // This stable command owner reads route derived work at admission time.
   // Watching it would make that work a reactive descendant of its own guard.
   final workSessionLoss = ref.read(workSessionLossProvider);
-  final router = AppRouter(access, workSessionLoss);
+  final router = AppRouter(
+    access,
+    workSessionLoss,
+    leftOnPurpose: (organization) => ref
+        .read(organizationFarewellsProvider)
+        .contains(skir.recordId("organization:$organization")),
+  );
   final reevaluation = RouteReevaluationCoordinator(
     access: access,
     reevaluateGuards: router.reevaluateGuards,
@@ -46,16 +52,20 @@ Raw<AppRouter> appRouter(Ref ref) {
 /// before leaving the current local work scope, including platform URL changes.
 @AutoRouterConfig(replaceInRouteName: "Page,Route")
 class AppRouter extends NavigationRouter {
-  AppRouter(this.access, this.workSessionLoss)
-    : _authGuard = _AuthGuard(access.authentication),
-      _unAuthGuard = _UnAuthGuard(
-        access.authentication,
-        _IndexRedirectCoordinator(),
-      ),
-      _organizationGuard = _OrganizationGuard(
-        access.organizations,
-        _IndexRedirectCoordinator(),
-      );
+  AppRouter(
+    this.access,
+    this.workSessionLoss, {
+    bool Function(String organization)? leftOnPurpose,
+  }) : _authGuard = _AuthGuard(access.authentication),
+       _unAuthGuard = _UnAuthGuard(
+         access.authentication,
+         _IndexRedirectCoordinator(),
+       ),
+       _organizationGuard = _OrganizationGuard(
+         access.organizations,
+         _IndexRedirectCoordinator(),
+         leftOnPurpose ?? (_) => false,
+       );
 
   final RouteAccessCoordinator access;
   final WorkSessionLossController workSessionLoss;
@@ -291,6 +301,7 @@ class AppRouter extends NavigationRouter {
       children: [
         AutoRoute(page: ServicesRoute.page, path: "services", initial: true),
         AutoRoute(page: PeopleRoute.page, path: "people"),
+        AutoRoute(page: OrganizationSettingsRoute.page, path: "settings"),
         AutoRoute(
           page: RealmRoute.page,
           path: "realm/:realmId",

@@ -41,7 +41,9 @@ class OrganizationScaffold extends ConsumerWidget {
     final interaction = ref.watch(realmInteractionProvider);
     final selectedRealm = ref.watch(selectedRealmProvider).value;
     final scope = ref.watch(selectedAuthoringScopeProvider);
-    ref.watch(realmTopologyRecoveryProvider);
+    ref
+      ..watch(realmTopologyRecoveryProvider)
+      ..listen(founderNewsProvider, (_, news) => _tell(context, ref, news));
 
     void retryConnection() {
       if (organizationId == null) return;
@@ -145,6 +147,20 @@ class OrganizationScaffold extends ConsumerWidget {
   }
 }
 
+void _tell(
+  BuildContext context,
+  WidgetRef ref,
+  List<skir.Organization> founded,
+) {
+  for (final organization in founded) {
+    Notices.of(context).done(
+      "You are the founder of ${organization.name.formatted} now. Its "
+      "settings are in the sidebar.",
+    );
+    ref.read(founderNewsProvider.notifier).told(organization);
+  }
+}
+
 /// The page of the panel: the one sheet that lies on the ground, with the bar
 /// and the sidebar around it. A phone has no room for ground around it.
 class _PageSheet extends StatelessWidget {
@@ -204,8 +220,9 @@ class OrganizationSidebarContent extends ConsumerWidget {
 
   static List<Widget> organizationLinks(
     skir.RecordId organizationId,
-    int pendingRequests,
-  ) {
+    int pendingRequests, {
+    required bool founder,
+  }) {
     return [
       const SidebarHeader(text: "Organization"),
       SidebarLink(
@@ -231,6 +248,15 @@ class OrganizationSidebarContent extends ConsumerWidget {
           children: const [PeopleRoute()],
         ),
       ),
+      if (founder)
+        SidebarLink(
+          icon: const Icon(Icons.tune_rounded),
+          text: "Settings",
+          route: OrganizationRoute(
+            organizationId: organizationId.id,
+            children: const [OrganizationSettingsRoute()],
+          ),
+        ),
     ];
   }
 
@@ -243,7 +269,11 @@ class OrganizationSidebarContent extends ConsumerWidget {
         ? const SizedBox.shrink()
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: organizationLinks(organizationId, pendingRequests),
+            children: organizationLinks(
+              organizationId,
+              pendingRequests,
+              founder: ref.watch(foundsOrganizationProvider) ?? false,
+            ),
           );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
