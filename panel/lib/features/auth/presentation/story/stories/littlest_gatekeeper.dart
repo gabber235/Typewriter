@@ -7,43 +7,46 @@ class LittlestGatekeeper extends Tale {
   const LittlestGatekeeper();
 
   // When everything happens, in seconds.
-  static const strike = 0.62;
-  static const shadow = 0.95;
-  static const recoil = 1.3;
-  static const pipComes = 2.1;
-  static const boo = 3.7;
-  static const whisper = 5.0;
-  static const asks = 6.7;
-  static const chosen = 11.7;
-  static const scare = 12.7;
-  static const escape = 12.95;
-  static const ticks = 15.3;
-  static const glows = 18.2;
-  static const opens = 18.9;
-  static const cutscene = 20.5;
+  // The curtain before it is open at one, so nothing that counts comes earlier.
+  static const raises = 1.05;
+  static const strike = 1.6;
+  static const shadow = 1.95;
+  static const recoil = 2.3;
+  static const pipComes = 3.05;
+  static const boo = 4.6;
+  static const whisper = 5.9;
+  static const asks = 7.6;
+  static const chosen = 12.2;
+  static const scare = 13.1;
+  static const escape = 13.4;
+  static const ticks = 15.9;
+  static const glows = 18.7;
+  static const opens = 19.4;
+  static const cutscene = 21.1;
 
   /// The gate opens a little first, and all the way in the cutscene.
-  static const rises = 21.3;
-  static const chicken = 23.4;
-  static const flaps = 24.5;
-  static const mounts = 25.25;
-  static const lettered = 27.0;
-  static const charge = 29.7;
+  static const rises = 21.9;
+  static const double chicken = 24;
+  static const flaps = 25.1;
+  static const mounts = 26.05;
+  static const double lettered = 28;
+  static const charge = 30.8;
 
   @override
   String get name => "The littlest gatekeeper";
   @override
-  double get ends => 32;
+  double get ends => 33;
   @override
-  double get rests => 28.3;
+  double get rests => 29.4;
   @override
-  Curtain get curtain => const FeatherCurtain();
+  Curtain get curtain => const FeatherCurtain(from: Spot(x: 1.2, y: 0.9, z: 8));
   @override
   Shot get talks => GateScene.wide;
 
   @override
   Map<String, double> get moments => const {
     "The beginning": 0,
+    "The strike": strike - 0.4,
     "Boo": boo - 0.4,
     "The answers": asks + 0.4,
     "The escape": scare - 0.5,
@@ -69,20 +72,20 @@ class LittlestGatekeeper extends Tale {
       "boo.",
       from: boo,
       until: whisper,
-      above: Spot(x: -1.05, y: 1.4, z: 1.8),
+      above: Spot(x: -0.75, y: 1.5, z: 2.3),
     ),
     Line(
       _firstDay,
       from: whisper + 0.25,
       until: chosen,
-      above: Spot(x: 3.2, y: 2.25, z: 0.6),
+      above: Spot(x: 3.4, y: 2.3, z: 0.6),
       tail: 0.62,
     ),
     Line(
       "BOO!",
       from: scare,
-      until: scare + 1.7,
-      above: Spot(x: -1.05, y: 1.7, z: 1.8),
+      until: scare + 1.3,
+      above: Spot(x: -0.75, y: 1.9, z: 2.3),
       loud: true,
     ),
   ];
@@ -143,8 +146,10 @@ class LittlestGatekeeper extends Tale {
         icon: builds ? Icons.layers_outlined : Icons.directions_run_rounded,
         title: builds ? "Dirt tower" : "Minecart escape",
         name: builds ? "Blocks" : "Vehicle",
-        value: (at) => builds ? "${GateScene.blocksAt(at)} / 3" : "Minecart",
+        value: (at) =>
+            builds ? "${min(GateScene.blocksAt(at), 3)} / 3" : "Minecart",
         runs: scare,
+        done: clock.chosen == 1 ? GateScene.places.last : GateScene.lands,
       );
     }),
     From(
@@ -193,7 +198,7 @@ class GateScene extends Scene {
 
   // The set.
 
-  static const _doorway = Doorway(half: 2);
+  static const _doorway = Doorway(half: 2, high: 4);
   static const _lanternLamp = Lamp(
     at: Spot(x: -3.5, y: 0.6, z: 3.5),
     color: StoryColors.lantern,
@@ -266,7 +271,8 @@ class GateScene extends Scene {
       if (y > 2) blocks.set(4, y, 1, "spruce log");
     }
     for (var x = -7; x < 6; x++) {
-      blocks.set(x, 6, 1, "spruce planks");
+      // A part of it broke off, above where somebody could build a tower.
+      if (x < 1 || x > 2) blocks.set(x, 6, 1, "spruce planks");
     }
     // The track comes out of the gate and bends to the right.
     for (var z = -9; z < 3; z++) {
@@ -290,12 +296,18 @@ class GateScene extends Scene {
     return high > 5 ? "deepslate" : "stone";
   }
 
-  late final _miner = Miner(pixels);
-  late final player = _miner.actor;
+  late final miner = Miner(pixels);
+  late final player = miner.actor;
   late final pip = babyZombie(pixels);
   late final mum = zombieMum(pixels);
   late final chicken = Chicken(pixels);
   late final _cart = minecart(pixels);
+
+  /// What the player throws away, and what stays there until the end.
+  late final _thrown = Thing(
+    Joint(boxes: [Box(0, -8, 0, 16, 16, 1, pixels.all("pickaxe"), item: true)]),
+    round: 0,
+  );
   late final _lantern = lantern(pixels);
   late final _emerald = Box(0, 16, 8, 32, 32, 2, pixels.all("emerald blocks"));
   late final _door = Thing(
@@ -331,6 +343,9 @@ class GateScene extends Scene {
   late final _dust = [
     for (var i = 0; i < 4; i++) Burst(pixels, "gravel", count: 14),
   ];
+  late final _crumbs = [
+    for (var i = 0; i < 5; i++) Burst(pixels, "dirt", count: 8),
+  ];
   late final _hearts = Hearts(pixels);
 
   @override
@@ -339,7 +354,9 @@ class GateScene extends Scene {
     ..._tower,
     _chips,
     ..._dust,
+    ..._crumbs,
     _hearts,
+    _thrown,
     player,
     mum,
     pip,
@@ -348,31 +365,37 @@ class GateScene extends Scene {
 
   // Where everybody goes.
 
-  static const _strikesFrom = Spot(x: 0.95, y: 0, z: 0.95);
+  static const _playerWaits = Spot(x: 0.7, y: 0, z: 1.3);
+  static const _strikesFrom = Spot(x: 0.8, y: 0, z: 0.36);
   static const _playerHome = Spot(x: 0.95, y: 0, z: 1.75);
-  static const _pipHides = Spot(x: -2.35, y: 0, z: 2.5);
-  static const _pipStands = Spot(x: -1.15, y: 0, z: 1.8);
-  static const _mumHides = Spot(x: 4.5, y: 0, z: 0.55);
-  static const _mumPeeks = Spot(x: 3.45, y: 0, z: 0.6);
-  static const _mumStands = Spot(x: 3.1, y: 0, z: 0.75);
-  static const _cartHome = Spot(x: 2.5, y: 0, z: 3.5);
-  static const _towerAt = Spot(x: 2.5, y: 0, z: 1.5);
+  static const _pipHides = Spot(x: -2.5, y: 0, z: 1.9);
+  static const _pipStands = Spot(x: -0.75, y: 0, z: 2.3);
+  static const _mumHides = Spot(x: 5, y: 0, z: 0.35);
+  static const _mumPeeks = Spot(x: 3.35, y: 0, z: 0.55);
 
-  static const double _toWall = pi + 0.75;
-  static const double _toPip = -1.25;
+  /// Beside whoever is in the cart, for who looks from the front.
+  static const _mumStands = Spot(x: 4, y: 0, z: 0.3);
+  static const _cartHome = Spot(x: 2.5, y: 0, z: 3.5);
+  static const _towerAt = Spot(x: 1.9, y: 0, z: 1.5);
+
+  static const double _toWall = pi + 0.85;
+
+  /// To the little one, with a face that can still be seen.
+  static const double _toPip = -0.6;
   static const double _toUs = 0.25;
 
   @override
   void play(Take take) {
     final t = take.at;
-    for (final thing in [_chips, _hearts, ..._dust]) {
+    for (final thing in [_chips, _hearts, ..._dust, ..._crumbs]) {
       thing.shown = false;
     }
     _gate(take);
     _play(take);
+    _throw(t);
     take.chosen == 1 ? _climb(take) : _dive(take);
     player.show();
-    _chick(t);
+    _chick(take);
     _scare(take);
     _mumPlays(take);
     _camera(take);
@@ -380,220 +403,408 @@ class GateScene extends Scene {
 
   // The player.
 
+  static const _low = Pose(rightArm: Bend(-0.9));
+
   void _play(Take take) {
-    final p = player
-      ..enter(
-        take,
-        _strikesFrom,
-        turn: _toWall,
-        pose: const Pose(rightArm: Bend(-1.9), head: Bend(-0.15)),
-      );
     final t = take.at;
-    _miner.pickaxe.shown = true;
-    // The swing, which bounces off.
-    p
-      ..pose(0, _Beats.strike - 0.24, const Pose(rightArm: Bend(-2.9)), _out)
+    const strike = _Beats.strike;
+    const recoil = _Beats.recoil;
+    player
+      ..enter(take, _playerWaits, turn: _toWall, pose: _low, mood: Mood.glad)
+      // One big swing, which goes with the whole body, and bounces off.
       ..pose(
-        _Beats.strike - 0.2,
-        _Beats.strike,
-        const Pose(rightArm: Bend(-1.15)),
+        _Beats.raises,
+        strike - 0.18,
+        const Pose(
+          rightArm: Bend(-2.95),
+          leftArm: Bend(-0.5, -0.1),
+          body: Bend(-0.14),
+          head: Bend(-0.05),
+        ),
+        _out,
+      )
+      ..move(strike - 0.2, strike, _strikesFrom, _in)
+      ..pose(
+        strike - 0.1,
+        strike,
+        const Pose(
+          rightArm: Bend(-1.32),
+          leftArm: Bend(0.4, -0.1),
+          body: Bend(0.24),
+          head: Bend(-0.2),
+          leftLeg: Bend(-0.35),
+          rightLeg: Bend(0.35),
+        ),
         _in,
       )
       ..pose(
-        _Beats.strike,
-        _Beats.strike + 0.16,
-        const Pose(rightArm: Bend(-2.2)),
+        strike + 0.05,
+        strike + 0.17,
+        const Pose(
+          rightArm: Bend(-2.6),
+          leftArm: Bend(-0.3, -0.3),
+          body: Bend(-0.15),
+          leftLeg: Bend(0),
+          rightLeg: Bend(0),
+        ),
         _out,
       )
-      ..hop(_Beats.strike - 0.3, _Beats.strike + 0.18, 0.3)
+      ..move(strike + 0.05, strike + 0.25, _playerWaits, _out)
+      ..pose(
+        strike + 0.3,
+        recoil,
+        const Pose(rightArm: Bend(-1), body: Bend(0)),
+      )
       // First the head sees the shadow, then the rest turns around.
       ..pose(
-        _Beats.shadow + 0.1,
-        _Beats.recoil,
-        const Pose(head: Bend(-0.3, 0, -0.9)),
+        _Beats.shadow + 0.12,
+        recoil - 0.05,
+        const Pose(head: Bend(-0.35, 0, -0.5)),
         _out,
       )
       ..feel(_Beats.shadow + 0.15, Mood.scared)
-      ..move(_Beats.recoil, _Beats.recoil + 0.3, _playerHome, _out)
-      ..hop(_Beats.recoil, _Beats.recoil + 0.3, 0.4)
-      ..turnTo(_Beats.recoil, _Beats.recoil + 0.25, _toPip, _out)
-      ..pose(_Beats.recoil, _Beats.recoil + 0.16, Pose.guards, _out)
-      ..pose(
-        _Beats.recoil,
-        _Beats.recoil + 0.25,
-        const Pose(head: Bend(-0.2)),
-        _out,
-      )
-      ..shiver(_Beats.recoil + 0.2, _Beats.boo - 0.4)
+      ..move(recoil, recoil + 0.3, _playerHome, _out)
+      ..hop(recoil, recoil + 0.3, 0.35)
+      ..turnTo(recoil, recoil + 0.3, _toPip)
+      ..pose(recoil, recoil + 0.16, Pose.guards, _out)
+      ..pose(recoil, recoil + 0.25, Pose.head(down: -0.1), _out)
+      ..shiver(recoil + 0.2, _Beats.boo - 0.4)
       // The little one is not so bad.
-      ..pose(_Beats.boo - 0.5, _Beats.boo + 0.4, Pose.rests)
-      ..pose(_Beats.boo - 0.5, _Beats.boo + 0.4, const Pose(head: Bend(0.22)))
+      ..pose(_Beats.boo - 0.5, _Beats.boo + 0.3, Pose.rests)
+      ..pose(_Beats.boo - 0.5, _Beats.boo + 0.3, Pose.head(down: 0.24))
       ..feel(_Beats.boo - 0.4, Mood.doubting)
-      ..feel(_Beats.boo + 0.9, Mood.calm)
-      // Looks at Mum when she whispers, and at us before the answer.
+      ..feel(_Beats.boo + 0.9, Mood.glad)
+      // Looks at Mum when she whispers.
       ..turnTo(_Beats.whisper + 0.1, _Beats.whisper + 0.45, 0.95)
-      ..pose(_Beats.whisper + 0.1, _Beats.whisper + 0.45, Pose.head(side: 0.85))
-      ..feel(_Beats.whisper + 0.5, Mood.amazed)
+      ..pose(_Beats.whisper + 0.1, _Beats.whisper + 0.45, Pose.head(side: 0.7))
+      ..feel(_Beats.whisper + 0.4, Mood.amazed)
       ..turnTo(_Beats.asks - 0.5, _Beats.asks - 0.1, _toUs)
       ..pose(_Beats.asks - 0.5, _Beats.asks - 0.1, Pose.head())
       ..feel(_Beats.asks - 0.3, Mood.glad)
-      ..glance(_Beats.asks + 1.2, side: -1)
-      ..glance(_Beats.asks + 2.4)
+      // Into the cart? Or up?
+      ..feel(_Beats.asks + 1, Mood.doubting)
+      ..pose(
+        _Beats.asks + 1,
+        _Beats.asks + 1.3,
+        Pose.head(side: 0.35, down: 0.45),
+      )
+      ..pose(
+        _Beats.asks + 2.1,
+        _Beats.asks + 2.4,
+        Pose.head(side: 0.4, down: -0.5),
+      )
+      ..pose(_Beats.asks + 3.2, _Beats.asks + 3.5, Pose.head(side: -0.1))
+      ..feel(_Beats.asks + 3.2, Mood.glad)
       ..turnTo(_Beats.chosen + 0.1, _Beats.chosen + 0.5, _toPip)
-      ..feel(_Beats.scare, Mood.scared);
-    if (t >= _Beats.escape + 0.28) _miner.pickaxe.shown = false;
+      ..pose(_Beats.chosen + 0.1, _Beats.chosen + 0.5, Pose.head(down: 0.2))
+      ..feel(_Beats.scare, Mood.scared)
+      ..pose(
+        _Beats.scare,
+        _Beats.scare + 0.12,
+        const Pose(body: Bend(-0.16), head: Bend(-0.2)),
+        _out,
+      );
+    // In the cart they come up from below, in every other place they do not.
+    player.leftArm.y = player.rightArm.y = 10;
+    miner.pickaxe.shown = t < _throws;
+    miner.dirt.shown = false;
   }
+
+  /// When the pickaxe leaves the hand, on the way up.
+  static const _throws = _Beats.escape + 0.12;
+  static const double _landed = _throws + 0.74;
+  static const _drops = Spot(x: -0.25, y: 0.06, z: 3.6);
+
+  void _throw(double t) {
+    final flies = during(t, _throws, _landed, _even);
+    final at = mixed(const Spot(x: 1.35, y: 2.5, z: 1.8), _drops, flies);
+    _thrown
+      ..stand(
+        Spot(x: at.x, y: at.y + 4 * 1.3 * flies * (1 - flies), z: at.z),
+        turn: 0.7,
+      )
+      // Around twice, and flat on the ground at the end.
+      ..whole.nod = pi / 2 + (1 - flies) * 4 * pi
+      ..shown = t >= _throws;
+    _dust[3].puff(t, _landed, Spot(x: _drops.x, y: 0, z: _drops.z));
+  }
+
+  /// When the player is in the cart, upside down.
+  static const lands = _Beats.escape + 1;
+
+  /// When the head comes over the edge again.
+  static const _peeks = _Beats.ticks + 0.75;
 
   /// Plays along, and hides in the cart with the boots out.
   void _dive(Take take) {
     final t = take.at;
-    const jumps = _Beats.escape + 0.28;
-    const lands = _Beats.escape + 0.98;
-    const up = _Beats.ticks + 0.5;
-    final ride =
-        0.12 * bump(t, _Beats.escape + 0.9, _Beats.escape + 1.3) +
-        7 * during(t, _Beats.charge + 0.45, _Beats.charge + 1.9, _in);
+    const jumps = _Beats.escape + 0.3;
+    const leaves = _Beats.ticks + 0.1;
+    const pushes = _Beats.charge + 0.45;
+    final goes = during(t, pushes, pushes + 1.7, Curves.easeInQuad);
+    final ride = 0.12 * bump(t, lands - 0.05, lands + 0.35) + 8 * goes;
+    // It rattles over every sleeper.
+    final rattles = goes > 0 ? sin(ride * 2 * pi * 2.5).abs() * 0.02 : 0.0;
+    final jolt = -0.08 * bump(t, pushes - 0.03, pushes + 0.3);
     _cart
       ..stand(_cartHome, turn: pi / 2)
       ..x = _cartHome.x + ride
-      ..y = 0.03 * bump(t, _Beats.charge + 0.3, _Beats.charge + 0.42)
-      ..roll = shake(t, lands, speed: 24, lasts: 0.8) * 0.05;
-    final p = player;
+      ..y = rattles
+      ..whole.nod =
+          (shake(t, lands, speed: 24, lasts: 0.8) +
+                  shake(t, leaves + 0.3, speed: 17, lasts: 0.8)) *
+              0.05 +
+          jolt;
     if (t < _Beats.escape) return;
-    p
-      ..hop(_Beats.escape, jumps, 0.25)
-      ..turnTo(_Beats.escape, _Beats.escape + 0.2, 0.75)
-      ..pose(_Beats.escape, _Beats.escape + 0.2, Pose.cheers, _out);
-    if (t < jumps) return;
-    if (t < up) {
-      // Over in one bow. They turn around their middle, not their feet.
-      final fly = during(t, jumps, lands, _even);
-      final over = during(t, jumps + 0.12, lands - 0.02) * 3.05;
-      final sinks = during(t, up - 0.3, up - 0.05, _in);
-      const middle = 1.0;
-      final bow = sin(over) * middle;
-      final kicks = t > lands
-          ? sin((t - lands) * 22) * 0.5 * (1 - during(t, lands, lands + 1))
-          : 0.0;
+    final p = player
+      ..turnTo(_Beats.escape - 0.05, _Beats.escape + 0.2, 0.9)
+      ..pose(_Beats.escape, _Beats.escape + 0.14, Pose.cheers, _out)
+      ..pose(
+        _Beats.escape,
+        _Beats.escape + 0.14,
+        const Pose(body: Bend(0), head: Bend(-0.1)),
+      );
+    if (t < jumps) {
       p
-        ..x = _mix(p.x, _cartHome.x + ride, fly) - bow * sin(p.turn)
-        ..z = _mix(p.z, _cartHome.z, fly) - bow * cos(p.turn)
-        ..y =
-            sin(fly * pi) * 1.1 +
-            _mix(middle, 0.78, fly) -
-            cos(over) * middle -
-            sinks * 0.95
-        ..pose(
-          jumps,
-          lands,
-          const Pose(leftLeg: Bend(0.4), rightLeg: Bend(-0.4)),
-        )
-        ..pose(
-          lands,
-          lands + 0.05,
-          Pose(leftLeg: Bend(kicks), rightLeg: Bend(-kicks)),
-        );
-      p.whole.nod = over;
-      if (t > lands) {
-        // What is under the rim cannot be seen, and has no room there.
-        p.head.shown = p.leftArm.shown = p.rightArm.shown = false;
-      }
+        ..hop(_Beats.escape, _Beats.escape + 0.2, 0.16)
+        ..dip(0.09 * during(t, jumps - 0.12, jumps, _out));
       return;
     }
-    // Up again, with only the face over the edge, and later in real fear.
-    final fear = during(t, _Beats.charge + 0.1, _Beats.charge + 0.35, _out);
-    final peeks = during(t, up, up + 0.45, _over);
-    p
-      ..x = _cartHome.x + ride
-      ..z = _cartHome.z
-      ..y = _mix(-1.5, -0.6, peeks) + 0.02 * sin(take.life * 2.1) + fear * 0.12
-      ..turn = -0.5
-      ..pose(0, 0, Pose.arms(-1.25, 0.1))
-      ..feel(up, Mood.glad)
-      ..wave(up + 0.7, up + 1.9)
-      ..turnTo(_Beats.flaps + 0.6, _Beats.mounts + 0.4, -0.9)
-      ..feel(_Beats.flaps + 0.6, Mood.amazed)
-      ..feel(_Beats.charge + 0.05, Mood.scared)
-      ..shiver(_Beats.charge + 0.1, _Beats.charge + 3);
-    p.leftLeg.shown = p.rightLeg.shown = false;
-    p.body.boxes.first.shown = peeks > 0.9;
+    if (t < _peeks - 0.1) return _headFirst(t, jumps, leaves, ride);
+    _peek(take, ride, pushes);
   }
 
-  /// When each block of the tower is put down.
-  static double _places(int block) => block < 3
-      ? _Beats.escape + 0.34 + block * 0.3
-      : _Beats.charge + 0.42 + (block - 3) * 0.3;
+  /// Over in one bow, around the middle of the body, with the arms ahead as who
+  /// dives. Then only the boots are there, until they drop in too.
+  void _headFirst(double t, double jumps, double leaves, double ride) {
+    const middle = 1.0;
+    final fly = during(t, jumps, lands, _even);
+    final over = during(t, jumps + 0.08, lands - 0.04, Curves.easeInOutSine);
+    // One look up, and then the boots go straight down too.
+    final stretches = bump(t, leaves, leaves + 0.18);
+    final sinks = during(t, leaves + 0.12, leaves + 0.36, _in);
+    final kicks = t > lands
+        ? sin((t - lands) * 14) * 0.3 * (1 - during(t, lands, lands + 1.3))
+        : 0.0;
+    final p = player
+      // Along the cart, where there is room for legs.
+      ..turnTo(jumps, lands - 0.1, pi / 2, steps: false);
+    p
+      ..tumble(
+        Spot(
+          x: _mix(p.x, _cartHome.x + ride, fly),
+          y:
+              4 * 0.95 * fly * (1 - fly) +
+              _mix(middle, 1.02, fly) +
+              stretches * 0.08 -
+              sinks * 1.45,
+          z: _mix(p.z, _cartHome.z, fly),
+        ),
+        over * pi,
+        half: middle,
+      )
+      ..pose(
+        jumps + 0.02,
+        jumps + 0.24,
+        const Pose(
+          leftArm: Bend(-3.05, -0.05),
+          rightArm: Bend(-3.05, 0.05),
+          head: Bend(0.12),
+        ),
+      )
+      ..pose(
+        jumps,
+        lands,
+        const Pose(leftLeg: Bend(0.25, -0.06), rightLeg: Bend(-0.25, 0.06)),
+      )
+      ..pose(
+        lands,
+        lands + 0.05,
+        Pose(leftLeg: Bend(kicks, -0.06), rightLeg: Bend(-kicks, 0.06)),
+      );
+    // What is under the edge cannot be seen, and would come out below.
+    final neck = p.on(p.head).y;
+    if (over > 0.8 && neck < 0.95) {
+      p.head.shown = p.leftArm.shown = p.rightArm.shown = false;
+    }
+    if (sinks > 0.25) p.body.boxes.first.shown = false;
+    if (sinks == 1) p.shown = false;
+  }
+
+  /// The eyes first, then one hand after the other, and later in real fear.
+  void _peek(Take take, double ride, double pushes) {
+    final t = take.at;
+    final rises = during(t, _peeks, _peeks + 0.3, _over);
+    final fear = during(t, _Beats.charge + 0.2, _Beats.charge + 0.4, _out);
+    final p = player
+      ..stand(
+        Spot(
+          x: _cartHome.x + ride,
+          y:
+              _mix(-1.65, -0.76, rises) +
+              0.015 * sin(take.life * 2.1) +
+              fear * 0.1,
+          z: _cartHome.z,
+        ),
+        turn: -0.35,
+      )
+      ..pose(0, 0, Pose.rests)
+      ..feel(_peeks, Mood.amazed)
+      ..feel(_peeks + 0.9, Mood.glad)
+      ..pose(_peeks + 0.35, _peeks + 0.6, Pose.head(side: -0.45), _soft)
+      ..pose(_peeks + 0.9, _peeks + 1.2, Pose.head(side: 0.2))
+      ..turnTo(_Beats.flaps + 0.6, _Beats.mounts + 0.4, -0.6)
+      ..pose(_Beats.cutscene, _Beats.cutscene + 0.4, Pose.head())
+      ..feel(_Beats.flaps + 0.6, Mood.amazed)
+      ..feel(_Beats.charge + 0.05, Mood.scared)
+      ..pose(
+        _Beats.charge + 0.05,
+        _Beats.charge + 0.15,
+        Pose.head(side: -0.3, down: -0.15),
+        _out,
+      )
+      // Back, and then away from there with everything they have.
+      ..pose(
+        _Beats.charge + 0.2,
+        pushes - 0.05,
+        const Pose(body: Bend(0, 0.16)),
+      )
+      ..pose(pushes - 0.05, pushes + 0.1, const Pose(body: Bend(0, -0.3)), _out)
+      ..pose(pushes + 0.5, pushes + 0.8, const Pose(body: Bend(0, -0.08)))
+      ..shiver(_Beats.charge + 0.1, _Beats.charge + 3)
+      ..shown = rises > 0;
+    for (final (arm, side, at) in [
+      (p.leftArm, -1.0, _peeks + 0.3),
+      (p.rightArm, 1.0, _peeks + 0.46),
+    ]) {
+      // Up beside the head from inside, and down on the edge.
+      final up = during(t, at, at + 0.14, _out);
+      arm
+        ..y = _mix(-4, 10, up)
+        ..nod = -3.1
+        ..roll = side * 0.02
+        ..shown = up > 0;
+      p.reach(
+        at + 0.12,
+        at + 0.24,
+        arm,
+        Spot(x: _cartHome.x + ride + side * 0.36, y: 0.9, z: 4.02),
+        _in,
+      );
+    }
+    p.wave(_peeks + 1.4, _peeks + 2.5);
+    p.leftLeg.shown = p.rightLeg.shown = false;
+    // The rest of the body is behind the iron, and would come out below.
+    p.body.boxes.first.shown = false;
+  }
+
+  /// When each block of the tower is put down. The last one before the quest is
+  /// done takes some courage.
+  static const places = [
+    _Beats.escape + 0.5,
+    _Beats.escape + 0.92,
+    lands + 0.6,
+  ];
+  static const _again = [_Beats.charge + 0.55, _Beats.charge + 0.9];
+
+  static const _all = [...places, ..._again];
 
   /// How many blocks of the tower are there.
-  static int blocksAt(double t) =>
-      [0, 1, 2].where((block) => t >= _places(block)).length;
+  static int blocksAt(double t) => _all.where((at) => t >= at).length;
 
   /// Builds straight up, and has a seat there.
   void _climb(Take take) {
     final t = take.at;
-    _cart.stand(_cartHome, turn: pi / 2);
+    _cart
+      ..stand(_cartHome, turn: pi / 2)
+      ..whole.nod = 0;
     for (final (i, block) in _tower.indexed) {
-      block.shown = t >= _places(i);
-    }
-    final p = player;
-    if (t < _Beats.escape) return;
-    p
-      ..move(_Beats.escape, _Beats.escape + 0.26, _towerAt)
-      ..hop(_Beats.escape, _Beats.escape + 0.26, 0.3)
-      ..turnTo(_Beats.escape, _Beats.escape + 0.3, -0.5)
-      // Looks down at the block that goes under the feet.
-      ..pose(
-        _Beats.escape,
-        _Beats.escape + 0.2,
-        const Pose(
-          rightArm: Bend(-0.7),
-          leftArm: Bend(-2.6, -0.4),
-          head: Bend(0.5),
-        ),
+      // It settles where it is put.
+      final comes = during(t, _all[i], _all[i] + 0.08, _out);
+      block
+        ..whole.resize(_mix(0.8, 1, comes))
+        ..roll = i == 2 ? shake(t, _all[i], speed: 22, lasts: 0.7) * 0.05 : 0
+        ..shown = t >= _all[i];
+      _crumbs[i].puff(
+        t,
+        _all[i],
+        Spot(x: _towerAt.x, y: i.toDouble(), z: _towerAt.z),
+        gap: 0.45,
       );
-    for (var i = 0; i < 5; i++) {
-      final at = _places(i);
-      p
-        ..y += during(t, at - 0.16, at, _out)
-        ..hop(at - 0.16, at + 0.2, 0.16);
     }
-    const sits = _Beats.ticks + 0.1;
-    const again = _Beats.charge + 0.1;
-    final seated =
-        during(t, sits, sits + 0.3) * (1 - during(t, again, again + 0.2));
+    if (t < _Beats.escape) return;
+    const builds = Pose(
+      rightArm: Bend(-0.75),
+      leftArm: Bend(-2.6, -0.4),
+      head: Bend(0.55),
+      body: Bend(0.08),
+    );
+    final p = player
+      ..move(_Beats.escape, _Beats.escape + 0.26, _towerAt)
+      ..hop(_Beats.escape, _Beats.escape + 0.26, 0.25)
+      ..turnTo(_Beats.escape, _Beats.escape + 0.3, -0.35)
+      ..pose(_Beats.escape, _Beats.escape + 0.12, Pose.cheers, _out)
+      ..pose(_Beats.escape + 0.2, _Beats.escape + 0.36, builds);
+    const sits = _Beats.ticks + 0.35;
+    const again = _Beats.charge + 0.15;
+    // To the edge first, and then down on it.
+    final edge =
+        during(t, sits, sits + 0.2) *
+        (1 - during(t, again + 0.14, again + 0.3));
+    final down =
+        during(t, sits + 0.16, sits + 0.4) *
+        (1 - during(t, again, again + 0.18, _out));
+    final swings = down * min(1, max(0, t - sits - 0.6));
     p
-      ..y -= seated * 0.62
-      ..z += seated * 0.3
-      ..pose(sits, sits + 0.3, Pose.sits)
+      ..pose(sits, sits + 0.3, const Pose(body: Bend(0), head: Bend(0.15)))
+      ..feel(_Beats.ticks, Mood.glad)
+      ..turnTo(sits, sits + 0.2, 0)
+      ..z += edge * 0.63
+      ..y -= down * 0.625
       ..pose(
-        sits,
-        sits + 0.3,
-        const Pose(
-          leftArm: Bend(-0.2, -0.2),
-          rightArm: Bend(-0.2, 0.2),
-          head: Bend(0.2),
+        sits + 0.16,
+        sits + 0.4,
+        Pose(
+          leftArm: const Bend(-0.12, -0.26),
+          rightArm: const Bend(-0.12, 0.26),
+          leftLeg: Bend(-0.45 + 0.35 * swings * sin(t * 6.9)),
+          rightLeg: Bend(-0.45 + 0.35 * swings * sin(t * 5.8 + 2)),
         ),
       )
-      ..turnTo(sits, sits + 0.3, -0.25)
-      ..feel(_Beats.ticks, Mood.glad)
-      ..wave(_Beats.ticks + 0.9, _Beats.ticks + 2.1)
+      ..wave(_Beats.ticks + 1.4, _Beats.ticks + 2.5)
       ..pose(
         _Beats.flaps + 0.6,
         _Beats.mounts + 0.3,
-        const Pose(head: Bend(0.4)),
+        Pose.head(side: -0.3, down: 0.4),
       )
       ..feel(_Beats.flaps + 0.6, Mood.amazed)
       ..pose(again, again + 0.2, Pose.rests)
-      ..pose(
-        again,
-        again + 0.2,
-        const Pose(
-          rightArm: Bend(-0.7),
-          leftArm: Bend(-2.6, -0.4),
-          head: Bend(0.5),
-        ),
-      )
+      ..pose(again + 0.1, again + 0.3, builds)
       ..feel(_Beats.charge, Mood.scared);
+    for (final at in _all) {
+      p
+        ..y += during(t, at - 0.2, at, _out)
+        ..hop(at - 0.2, at + 0.12, 0.14)
+        // Back with the block, and down with it under the boots.
+        ..gesture(
+          at - 0.3,
+          at - 0.06,
+          const Pose(rightArm: Bend(-1.7)),
+          ease: 0.12,
+        )
+        ..gesture(
+          at - 0.1,
+          at + 0.12,
+          const Pose(rightArm: Bend(0.1, 0.1)),
+          ease: 0.1,
+        );
+    }
+    miner.dirt.shown =
+        t > _Beats.escape + 0.24 && t < places.first ||
+        t > places[0] + 0.14 && t < places[1] ||
+        t > places[1] + 0.2 && t < places[2] ||
+        t > again + 0.2 && t < _again[0] ||
+        t > _again[0] + 0.12 && t < _again[1];
   }
 
   // Pip.
@@ -601,6 +812,7 @@ class GateScene extends Scene {
   void _scare(Take take) {
     final t = take.at;
     if (t > _Beats.chicken) return _ride(take);
+    const asks = _Beats.asks;
     final joy =
         during(t, _Beats.ticks, _Beats.ticks + 0.1) *
         (1 - during(t, _Beats.glows - 0.3, _Beats.glows));
@@ -610,18 +822,24 @@ class GateScene extends Scene {
       ..pose(_Beats.pipComes - 0.2, _Beats.pipComes + 0.15, Pose.undead)
       ..feel(_Beats.pipComes, Mood.calm)
       ..walk(_Beats.pipComes, _Beats.boo - 0.3, _pipStands, free: false)
-      ..turnTo(_Beats.boo - 0.35, _Beats.boo - 0.1, 0.9)
+      ..turnTo(_Beats.boo - 0.35, _Beats.boo - 0.1, 1.1)
       ..talk(_Beats.boo, _Beats.boo + 0.3)
       ..feel(_Beats.boo + 0.5, Mood.glad)
-      // Practises with his back to them.
-      ..turnTo(_Beats.whisper + 0.5, _Beats.whisper + 0.9, -0.6)
-      ..feel(_Beats.whisper + 0.9, Mood.fierce);
-    for (var i = 0; i < 3; i++) {
-      final from = _Beats.whisper + 1.2 + i * 1.9;
-      pip.gesture(from, from + 1.1, Pose.cheers);
-    }
-    pip
-      ..turnTo(_Beats.scare - 0.4, _Beats.scare - 0.1, 0.9)
+      // Practises for us, away from them.
+      ..turnTo(_Beats.whisper + 0.5, _Beats.whisper + 0.9, -0.3)
+      ..feel(_Beats.whisper + 0.9, Mood.fierce)
+      ..gesture(asks - 0.7, asks + 0.2, Pose.cheers)
+      ..gesture(asks + 0.5, asks + 1.3, Pose.cheers)
+      // Was that it? He looks at Mum, and she shows him how.
+      ..turnTo(asks + 1.45, asks + 1.7, 0.95)
+      ..feel(asks + 1.4, Mood.doubting)
+      ..feel(asks + 2.6, Mood.amazed)
+      ..turnTo(asks + 2.9, asks + 3.2, -0.3)
+      ..feel(asks + 3.1, Mood.fierce)
+      ..gesture(asks + 3.3, asks + 4.3, Pose.arms(-3, 0.35), ease: 0.14)
+      ..hop(asks + 3.3, asks + 3.55, 0.12)
+      ..turnTo(_Beats.scare - 0.4, _Beats.scare - 0.1, 1.1)
+      ..dip(0.1 * bump(t, _Beats.scare - 0.3, _Beats.scare - 0.04))
       ..pose(_Beats.scare - 0.1, _Beats.scare + 0.08, Pose.cheers, _out)
       ..hop(_Beats.scare - 0.06, _Beats.scare + 0.28, 0.4)
       ..feel(_Beats.scare - 0.05, Mood.fierce)
@@ -640,28 +858,38 @@ class GateScene extends Scene {
   /// Comes to look at the chicken, and is on it before he knows.
   void _ride(Take take) {
     final t = take.at;
-    const leaps = _Beats.mounts - 0.32;
+    const leaps = _Beats.mounts - 0.36;
     pip
-      ..enter(take, const Spot(x: 3.4, y: 0, z: -3.5), pose: Pose.undead)
+      ..enter(take, const Spot(x: -2.9, y: 0, z: -2.75), pose: Pose.undead)
       ..walk(
-        _Beats.flaps - 0.05,
-        leaps - 0.03,
-        const Spot(x: 1.65, y: 0, z: -2.9),
+        _Beats.flaps - 0.1,
+        leaps - 0.12,
+        const Spot(x: -0.95, y: 0, z: -2.65),
         free: false,
-      );
+      )
+      ..dip(0.1 * bump(t, leaps - 0.14, leaps + 0.04));
     final back = chicken.spot;
     final seat = Spot(
       x: back.x,
       y: back.y + chicken.whole.y / 16 + 0.36,
-      z: back.z - 0.08,
+      z: back.z - 0.2,
     );
     final charges = t > _Beats.charge ? (sin(t * 26) * 0.1).abs() : 0.0;
     pip
       ..feel(_Beats.flaps, Mood.amazed)
       ..move(leaps, _Beats.mounts, seat, _even)
-      ..hop(leaps, _Beats.mounts, 0.2)
-      ..turnTo(leaps, _Beats.mounts, chicken.turn)
-      ..pose(leaps, _Beats.mounts, Pose.sits)
+      ..hop(leaps, _Beats.mounts, 0.55)
+      ..turnTo(leaps, _Beats.mounts, chicken.turn, steps: false)
+      ..pose(
+        leaps,
+        _Beats.mounts - 0.1,
+        const Pose(leftLeg: Bend(-0.2, -0.75), rightLeg: Bend(-0.2, 0.75)),
+      )
+      ..pose(
+        _Beats.mounts - 0.14,
+        _Beats.mounts,
+        const Pose(leftLeg: Bend(-1.35, -0.5), rightLeg: Bend(-1.35, 0.5)),
+      )
       ..feel(_Beats.mounts, Mood.scared)
       // First he holds on, then he finds out what he is now.
       ..pose(_Beats.lettered - 0.35, _Beats.lettered, Pose.cheers, _over)
@@ -678,27 +906,44 @@ class GateScene extends Scene {
 
   void _mumPlays(Take take) {
     final t = take.at;
+    const whisper = _Beats.whisper;
+    const asks = _Beats.asks;
     mum
       ..enter(take, _mumHides, turn: -0.5)
-      ..move(_Beats.whisper - 0.1, _Beats.whisper + 0.3, _mumPeeks)
+      // Around the log with the head first, and then the rest.
+      ..pose(
+        whisper - 0.35,
+        whisper - 0.1,
+        const Pose(body: Bend(0, 0.22), head: Bend(0, 0.1, -0.2)),
+      )
+      ..walk(whisper - 0.2, whisper + 0.25, _mumPeeks)
+      ..turnTo(whisper + 0.25, whisper + 0.4, -0.5)
       // A hand beside her mouth.
       ..pose(
-        _Beats.whisper - 0.1,
-        _Beats.whisper + 0.3,
+        whisper + 0.1,
+        whisper + 0.35,
         const Pose(
           rightArm: Bend(-2.2, 0.15),
+          leftArm: Bend(0, -0.05),
           head: Bend(0.1, 0.12, -0.2),
           body: Bend(0, 0.06),
         ),
       )
-      ..talk(_Beats.whisper + 0.25, _Beats.whisper + 1.5)
-      ..move(_Beats.escape, _Beats.escape + 0.3, _mumHides)
+      ..talk(whisper + 0.25, whisper + 1.5)
+      ..pose(asks - 0.2, asks + 0.2, Pose.rests)
+      ..pose(asks - 0.2, asks + 0.2, Pose.head(side: -0.45))
+      ..feel(asks, Mood.glad)
+      // Like this.
+      ..gesture(asks + 1.8, asks + 2.7, Pose.arms(-2.6, 0.3))
+      ..feel(asks + 1.8, Mood.fierce)
+      ..feel(asks + 2.75, Mood.glad)
       // So proud, with both hands on her heart.
-      ..move(_Beats.ticks + 0.35, _Beats.ticks + 0.75, _mumStands)
-      ..pose(_Beats.ticks + 0.35, _Beats.ticks + 0.75, Pose.rests)
+      ..walk(_Beats.escape, _Beats.escape + 0.45, _mumHides)
+      ..walk(_Beats.ticks + 0.35, _Beats.ticks + 0.85, _mumStands)
+      ..turnTo(_Beats.ticks + 0.85, _Beats.ticks + 1.05, -0.45)
       ..pose(
-        _Beats.ticks + 0.35,
-        _Beats.ticks + 0.75,
+        _Beats.ticks + 0.65,
+        _Beats.ticks + 1,
         const Pose(
           leftArm: Bend(-1.25, 0.6),
           rightArm: Bend(-1.25, -0.6),
@@ -708,48 +953,68 @@ class GateScene extends Scene {
       ..feel(_Beats.ticks + 0.4, Mood.glad)
       ..turnTo(_Beats.glows + 0.15, _Beats.glows + 0.5, -2.2)
       ..feel(_Beats.glows, Mood.amazed)
-      ..turnTo(_Beats.mounts, _Beats.lettered - 0.5, -0.7)
-      ..feel(_Beats.lettered, Mood.laughing)
+      ..turnTo(_Beats.mounts, _Beats.lettered - 0.8, -0.55)
+      ..feel(_Beats.lettered - 1, Mood.laughing)
       ..feel(_Beats.charge + 0.2, Mood.scared)
-      ..move(_Beats.charge + 0.35, _Beats.charge + 0.7, _mumHides, _in)
+      ..pose(_Beats.charge + 0.15, _Beats.charge + 0.3, Pose.rests)
+      ..walk(_Beats.charge + 0.35, _Beats.charge + 0.75, _mumHides)
       ..show();
-    _hearts.rise(t, _Beats.ticks + 0.9, const Spot(x: 3.0, y: 2.25, z: 1.0));
+    _hearts.rise(t, _Beats.ticks + 1, const Spot(x: 4, y: 2.25, z: 0.4));
   }
 
   // The chicken.
 
-  void _chick(double t) {
+  void _chick(Take take) {
+    final t = take.at;
+    const charge = _Beats.charge;
     final trots = during(
       t,
-      _Beats.mounts + 0.35,
+      _Beats.mounts + 0.4,
       _Beats.lettered - 0.1,
       Curves.easeInOut,
     );
+    // As far as the lens, which the beak then fills until the feathers do.
     final runs = during(
-      t,
-      _Beats.charge,
-      _Beats.charge + 1.75,
+      min(t, charge + 1.38),
+      charge,
+      charge + 1.7,
       Curves.easeInQuad,
     );
-    final windsUp = bump(t, _Beats.charge - 0.4, _Beats.charge + 0.1);
+    final windsUp = bump(t, charge - 0.4, charge + 0.1);
     final flaps =
         during(t, _Beats.flaps, _Beats.flaps + 0.08) *
-        (1 - during(t, _Beats.mounts + 0.25, _Beats.mounts + 0.6));
+        (1 - during(t, _Beats.mounts + 0.3, _Beats.mounts + 0.7));
     chicken
       ..enter(
         Spot(
-          x: 0.5 + 0.35 * runs,
+          // Right into the camera.
+          x: 0.5 + 0.7 * min(1, runs * 1.4),
           y: 0,
-          z: _mix(-2.6, 2.3, trots) - windsUp * 0.35 + runs * 7.4,
+          z:
+              _mix(-2.6, 2.3, trots) -
+              windsUp * 0.35 +
+              runs * (take.chosen == 1 ? 11 : 8.7),
         ),
       )
-      ..whole.y += bump(t, _Beats.flaps, _Beats.flaps + 0.3) * 3
-      ..step(
-        trots * 14 + runs * 26,
-        bump(t, _Beats.mounts + 0.3, _Beats.lettered) +
-            during(t, _Beats.charge - 0.05, _Beats.charge + 0.1),
+      ..whole.y +=
+          bump(t, _Beats.flaps, _Beats.flaps + 0.3) * 3 -
+          bump(t, _Beats.mounts, _Beats.mounts + 0.3) * 1.5
+      // Impatient, behind the door.
+      ..tap(
+        bump(t, _Beats.opens + 0.75, _Beats.opens + 0.9) +
+            bump(t, _Beats.opens + 0.95, _Beats.opens + 1.1),
       )
-      ..flap(t, max(flaps, during(t, _Beats.charge, _Beats.charge + 0.2)))
+      ..lightClaws(
+        0.55 *
+            during(t, _Beats.opens, _Beats.opens + 0.3) *
+            (1 - during(t, _Beats.chicken - 0.8, _Beats.chicken - 0.2)),
+      );
+    final goes =
+        bump(t, _Beats.mounts + 0.35, _Beats.lettered) +
+        during(t, charge - 0.05, charge + 0.1);
+    if (goes > 0) chicken.step(trots * 14 + runs * 30, goes);
+    chicken
+      ..flap(t, max(flaps, during(t, charge, charge + 0.2)))
       ..head.roll =
           0.42 *
           during(t, _Beats.chicken, _Beats.chicken + 0.18, _over) *
@@ -763,9 +1028,9 @@ class GateScene extends Scene {
     final t = take.at;
     final up = along(t, const [
       (_Beats.opens, 0, _soft),
-      (_Beats.opens + 0.3, 0.6, _over),
-      (_Beats.opens + 0.45, 0.5, _soft),
-      (_Beats.rises, 0.5, _soft),
+      (_Beats.opens + 0.3, 0.94, _out),
+      (_Beats.opens + 0.45, 0.9, _soft),
+      (_Beats.rises, 0.9, _soft),
       (_Beats.rises + 1.5, 4.2, Curves.easeInOutQuad),
       (_Beats.rises + 1.65, 4.05, _out),
     ]);
@@ -806,14 +1071,13 @@ class GateScene extends Scene {
     for (final block in _tower) {
       block.shown = false;
     }
-    _chips.fly(t, _Beats.strike, const Spot(x: 0.3, y: 1.9, z: 0.3), up: 3);
+    _chips.fly(t, _Beats.strike, const Spot(x: -0.3, y: 1.4, z: 0), up: 3);
     for (final (i, (since, from, wide)) in const [
-      (_Beats.opens, Spot(x: 0, y: 0, z: 0.1), 1.7),
-      (_Beats.rises, Spot(x: 0, y: 0, z: 0.1), 1.7),
-      (_Beats.rises + 1.5, Spot(x: 0, y: 3.9, z: 0.1), 1.6),
+      (_Beats.opens, Spot(x: 0, y: 0, z: 0.1), 1.3),
+      (_Beats.rises, Spot(x: 0, y: 0, z: 0.1), 1.3),
       (_Beats.recoil + 0.3, _playerHome, 0.2),
     ].indexed) {
-      _dust[i].fly(t, since, from, wide: wide);
+      _dust[i].puff(t, since, from, gap: wide);
     }
   }
 
@@ -838,46 +1102,70 @@ class GateScene extends Scene {
     wide: 0.33,
     high: 0.29,
   );
+
+  /// With room for who comes to the chicken.
+  static const _both = Shot(
+    eye: Spot(x: 0.35, y: 1.05, z: 0.75),
+    look: Spot(x: -0.1, y: 0.95, z: -2.6),
+    wide: 0.44,
+    high: 0.34,
+  );
   static const _hero = Shot(
     eye: Spot(x: 1.2, y: 0.8, z: 9.8),
-    look: Spot(x: 0.8, y: 1.9, z: 0),
+    look: Spot(x: 1, y: 1.95, z: 0),
     wide: 0.42,
     high: 0.32,
   );
 
+  /// With who sits on the tower.
+  static const _tall = Shot(
+    eye: Spot(x: 1.2, y: 1.3, z: 12),
+    look: Spot(x: 1, y: 3.5, z: 0),
+    wide: 0.42,
+    high: 0.4,
+  );
+
   void _camera(Take take) {
     final t = take.at;
+    const charge = _Beats.charge;
     wideness =
         during(t, _Beats.cutscene - 0.1, _Beats.cutscene + 0.6) *
-        (1 - during(t, _Beats.charge + 1.7, _Beats.charge + 1.95));
+        (1 - during(t, charge + 1.4, charge + 1.6));
     final arrives = during(
       t,
       _Beats.cutscene,
       _Beats.cutscene + 0.95,
       Curves.easeInOutSine,
     );
-    final pushes = during(t, _Beats.rises + 0.55, _Beats.chicken - 0.2);
-    final backs = during(t, _Beats.mounts - 0.2, _Beats.lettered - 0.1);
     var at = Shot.between(wide, _before, arrives);
-    at = Shot.between(at, _close, pushes);
-    at = Shot.between(at, _hero, backs);
+    for (final (from, to, shot) in [
+      (_Beats.rises + 0.55, _Beats.chicken - 0.2, _close),
+      // Back a little first, so the leap is seen, and then all the way.
+      (_Beats.flaps - 0.05, _Beats.flaps + 0.45, _both),
+      (
+        _Beats.mounts + 0.3,
+        _Beats.lettered - 0.1,
+        take.chosen == 1 ? _tall : _hero,
+      ),
+    ]) {
+      at = Shot.between(at, shot, during(t, from, to));
+    }
     // On the title the camera keeps going closer, ever so slowly.
     final nears =
-        during(t, _Beats.lettered, _Beats.charge + 0.6, Curves.easeInOutSine) *
-        0.6;
+        during(t, _Beats.lettered, charge + 0.6, Curves.easeInOutSine) * 0.6;
     final knock =
         shake(t, _Beats.strike, lasts: 0.35) * 0.05 +
         shake(t, _Beats.opens) * 0.04 +
         shake(t, _Beats.lettered + 0.1) * 0.06 +
-        (t > _Beats.charge ? sin(t * 40) * 0.025 : 0);
+        (t > charge ? sin(t * 40) * 0.025 : 0);
     // Slow air in the hands of who holds the camera, but never in the pause.
     final still =
         during(t, _Beats.cutscene + 1, _Beats.chicken - 0.2) *
         (1 - during(t, _Beats.mounts, _Beats.lettered));
     final slow = 0.05 * (1 - still);
-    // Further back for who builds straight up.
+    // Further back for who builds straight up, once everybody has shouted.
     final climbs = take.chosen == 1
-        ? during(t, _Beats.escape, _Beats.escape + 1.1) * (1 - arrives)
+        ? during(t, _Beats.escape + 0.7, _Beats.escape + 1.7) * (1 - arrives)
         : 0.0;
     shot = Shot(
       eye: Spot(
@@ -887,7 +1175,7 @@ class GateScene extends Scene {
       ),
       look: Spot(
         x: at.look.x,
-        y: at.look.y + knock * 0.6 + climbs * 0.35,
+        y: at.look.y + knock * 0.6 + climbs * 0.6,
         z: at.look.z,
       ),
       wide: at.wide,
@@ -934,24 +1222,6 @@ class GateScene extends Scene {
         if (!behind.contains(thing)) thing,
     ];
     easel
-      ..wallShadow(
-        pip,
-        _lanternLamp,
-        strength:
-            during(t, _Beats.shadow - 0.25, _Beats.shadow + 0.25, _out) *
-            (1 - during(t, _Beats.opens, _Beats.cutscene)),
-        // The whole of it has to be in the picture.
-        most: 3.1,
-      )
-      ..shadows(before)
-      ..players(before)
-      ..glow(_lanternLamp.at, 2.4, StoryColors.lanternGlow, 0.24)
-      ..glow(
-        Spot(x: 0, y: 2 + light.open, z: 0),
-        2.2,
-        StoryColors.emeraldGlow,
-        0.25 * light.strengths[2],
-      )
       ..motes(
         take.life,
         const Spot(x: -3, y: 0.3, z: 3),
@@ -963,6 +1233,27 @@ class GateScene extends Scene {
         const Spot(x: 0.2, y: 0.3, z: 2.2),
         StoryColors.coldMote,
         gate * light.open / 4,
+      )
+      ..wallShadow(
+        pip,
+        _lanternLamp,
+        recess: _doorway,
+        deep: 0.2,
+        rises: during(t, _Beats.shadow, _Beats.shadow + 0.35, _out),
+        strength: 1 - during(t, _Beats.opens, _Beats.cutscene),
+        // The whole of it has to be in the picture.
+        most: 3.1,
+        // With every step there is less to be afraid of.
+        near: during(t, _Beats.pipComes, _Beats.boo - 0.5, Curves.easeOutSine),
+      )
+      ..shadows(before)
+      ..players(before)
+      ..glow(_lanternLamp.at, 2.4, StoryColors.lanternGlow, 0.24)
+      ..glow(
+        Spot(x: 0, y: 2 + light.open, z: 0),
+        2.2,
+        StoryColors.emeraldGlow,
+        0.25 * light.strengths[2],
       );
   }
 
@@ -972,6 +1263,7 @@ class GateScene extends Scene {
     above: "THE",
     at: take.at,
     from: _Beats.lettered - 0.1,
-    until: _Beats.charge + 1.2,
+    // Who builds on goes right through where it is.
+    until: _Beats.charge + (take.chosen == 1 ? 0.35 : 1.2),
   );
 }

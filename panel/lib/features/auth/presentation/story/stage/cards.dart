@@ -11,6 +11,9 @@ class _EditorCard extends StatelessWidget {
   /// How large it is before it is made to fit.
   static const size = Size(312, 138);
 
+  /// How far an arrow to what follows sticks out of it.
+  static const sticksOut = 22.0;
+
   @override
   Widget build(BuildContext context) => SizedBox.fromSize(
     size: size,
@@ -19,9 +22,10 @@ class _EditorCard extends StatelessWidget {
       builder: (context, moment, _) => AnimatedSwitcher(
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
-            : const Duration(milliseconds: 420),
-        reverseDuration: const Duration(milliseconds: 200),
-        switchInCurve: Curves.easeOutBack,
+            : const Duration(milliseconds: 460),
+        reverseDuration: const Duration(milliseconds: 130),
+        // The one that was here is gone before the next can be read.
+        switchInCurve: const Interval(0.26, 1, curve: Curves.easeOutBack),
         switchOutCurve: Curves.easeIn,
         transitionBuilder: (child, animation) => FadeTransition(
           opacity: animation.drive(_Appears._seen),
@@ -34,7 +38,10 @@ class _EditorCard extends StatelessWidget {
         ),
         child: KeyedSubtree(
           key: ValueKey((moment.tale, moment.card)),
-          child: moment.tale.cards[moment.card].value(clock),
+          child: switch (moment.card) {
+            final card? => moment.tale.cards[card].value(clock),
+            null => const SizedBox.expand(),
+          },
         ),
       ),
     ),
@@ -243,12 +250,17 @@ class _PointedAt extends StatelessWidget {
     required this.along,
     required this.child,
     this.pointer,
+    this.seen,
   });
 
   final StoryClock clock;
 
   /// Where it points at a moment, and how firmly it presses, up to one.
   final ({Offset at, double press}) Function(double at) along;
+
+  /// How much there is to see of it at a moment, up to one. Without this it is
+  /// always there.
+  final double Function(double at)? seen;
   final Widget? pointer;
   final Widget child;
 
@@ -266,9 +278,12 @@ class _PointedAt extends StatelessWidget {
             left: at.dx,
             top: at.dy,
             child: Transform.scale(
-              scale: 1 - press * 0.2,
+              scale: 1 - press.clamp(0, 1) * 0.1,
               alignment: Alignment.topLeft,
-              child: pointer,
+              child: Opacity(
+                opacity: seen?.call(clock.at) ?? 1,
+                child: pointer,
+              ),
             ),
           );
         },
@@ -496,10 +511,11 @@ class _OptionsCard extends StatelessWidget {
                           child: _FieldText(answer),
                         ),
                         Positioned(
-                          right: -34,
+                          // Past the edge of the field and that of the card.
+                          right: -14 - _EditorCard.sticksOut,
                           top: 0,
                           bottom: 0,
-                          width: 40,
+                          width: 42,
                           child: CustomPaint(
                             painter: _Connector(
                               color: chosen
@@ -562,6 +578,7 @@ class _ActionCard extends StatelessWidget {
     required this.name,
     required this.value,
     required this.runs,
+    required this.done,
   });
 
   final StoryClock clock;
@@ -572,8 +589,9 @@ class _ActionCard extends StatelessWidget {
   final String name;
   final String Function(double at) value;
 
-  /// When it happens in the world.
+  /// When it happens in the world, and when that is over.
   final double runs;
+  final double done;
 
   @override
   Widget build(BuildContext context) {
@@ -612,7 +630,13 @@ class _ActionCard extends StatelessWidget {
                         spacing: 7,
                         children: [
                           _Dot(on: running, color: color),
-                          _FieldText(running ? "Runs" : "On answer"),
+                          _FieldText(
+                            clock.at >= done
+                                ? "Done"
+                                : running
+                                ? "Runs"
+                                : "Ready",
+                          ),
                         ],
                       );
                     },
@@ -678,8 +702,7 @@ class _QuestCard extends StatelessWidget {
         _Field(
           child: Row(
             children: [
-              _FieldText(fact, muted: true),
-              const Spacer(),
+              Expanded(child: _FieldText(fact, muted: true)),
               _Counts(
                 done: done,
                 style: Theme.of(context).textTheme.bodyLarge!.copyWith(
@@ -725,7 +748,7 @@ class _FormulaCard extends StatelessWidget {
     required this.holds,
     required this.then,
     this.icon = Icons.meeting_room_outlined,
-    this.waits = "Waits until it is true",
+    this.waits = _untrue,
   });
 
   final StoryClock clock;
@@ -740,9 +763,11 @@ class _FormulaCard extends StatelessWidget {
   final double holds;
   final String then;
 
-  /// What it tells until then.
-  final String waits;
+  /// What it tells until then, at each moment.
+  final String Function(double at) waits;
   final IconData icon;
+
+  static String _untrue(double at) => "Waits until it is true";
 
   @override
   Widget build(BuildContext context) {
@@ -804,7 +829,7 @@ class _FormulaCard extends StatelessWidget {
               children: [
                 const SizedBox(width: 1),
                 _Dot(on: isTrue, color: color),
-                _FieldText(isTrue ? then : waits, muted: !isTrue),
+                _FieldText(isTrue ? then : waits(clock.at), muted: !isTrue),
               ],
             ),
           ],
@@ -869,17 +894,24 @@ class _SceneCard extends StatelessWidget {
     return _PointedAt(
       clock: clock,
       pointer: _Pointer(color: colors.contentAccent, name: "Sam"),
+      // Gone again when it is done, or a phone would show half a name.
+      seen: (at) =>
+          during(at, track.brings - 0.7, track.brings - 0.45) *
+          (1 - during(at, track.lands + 0.5, track.lands + 0.85)),
       along: (at) {
         final _Track(:brings, :lands) = track;
-        final brought = during(at, brings, lands);
+        const away = Offset(300, 150);
+        final arrives = during(at, brings - 0.7, brings);
         final goes = during(at, lands + 0.5, lands + 1.3);
+        // The tip stays at one place of what it drags.
+        final held =
+            _TimelinePainter.heldAt(track, at, from: from, until: until) +
+            const Offset(28, 32);
         return (
-          at: Offset.lerp(
-            Offset.lerp(const Offset(284, 44), const Offset(238, 116), brought),
-            const Offset(284, 44),
-            goes,
-          )!,
-          press: brought > 0 && goes == 0 && at < lands ? 1 : 0,
+          at: Offset.lerp(Offset.lerp(away, held, arrives), away, goes)!,
+          press:
+              bump(at, brings - 0.08, brings + 0.14) +
+              bump(at, lands - 0.08, lands + 0.14),
         );
       },
       child: sheet,
@@ -934,6 +966,28 @@ class _TimelinePainter extends CustomPainter {
   final TextStyle text;
 
   static const _names = 62.0;
+  static const _high = 40.0;
+  static const _gap = 6.0;
+  static const _top = 19.0;
+
+  /// Where on the card the left top of what is dragged is at a moment.
+  static Offset heldAt(
+    _Track track,
+    double at, {
+    required double from,
+    required double until,
+  }) {
+    final wide = _EditorCard.size.width - 28 - _names;
+    final comes = 1 - during(at, track.brings, track.lands);
+    return Offset(
+          14 + _names + (track.lands - from) / (until - from) * wide,
+          12 + _top + _high + _gap,
+        ) +
+        _dragged * comes;
+  }
+
+  /// How far from its place it is taken.
+  static const _dragged = Offset(34, 26);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -946,9 +1000,9 @@ class _TimelinePainter extends CustomPainter {
       final left = x(from + i);
       canvas.drawLine(Offset(left, i.isEven ? 3 : 7), Offset(left, 13), line);
     }
-    const high = 40.0;
-    const gap = 6.0;
-    const top = 19.0;
+    const high = _high;
+    const gap = _gap;
+    const top = _top;
     for (final (index, track) in ["Camera", ?second?.name].indexed) {
       final y = top + index * (high + gap);
       canvas.drawRRect(
@@ -1006,7 +1060,7 @@ class _TimelinePainter extends CustomPainter {
       const y = top + high + gap;
       final place = Rect.fromLTRB(x(lands), y, size.width, y + high);
       final comes = 1 - brings;
-      final dragged = place.shift(Offset(comes * 60, comes * 26));
+      final dragged = place.shift(_dragged * comes);
       segment(dragged, title, strength: min(1, brings * 3));
       _write(
         canvas,
@@ -1163,7 +1217,7 @@ class _TitleCard extends StatelessWidget {
   final String first;
   final String second;
 
-  /// When the title is typed, and when all of it is there.
+  /// When the title is typed, and when all of it is there and published.
   final double writes;
   final double written;
 
@@ -1171,7 +1225,11 @@ class _TitleCard extends StatelessWidget {
   final double takes;
   final double publishes;
 
-  static const _word = Offset(178, 72);
+  static const _away = Offset(300, 156);
+
+  /// On the word, where the name of who points stays clear of the button.
+  static const _word = Offset(126, 68);
+  static const _below = Offset(238, 146);
   static const _button = Offset(262, 118);
 
   @override
@@ -1183,15 +1241,17 @@ class _TitleCard extends StatelessWidget {
     return _PointedAt(
       clock: clock,
       pointer: _Pointer(color: color, name: "Sam"),
+      seen: (at) => during(at, takes - 0.5, takes - 0.25),
       along: (at) => (
+        // It waits below the button, whose name has to be read.
         at: Offset.lerp(
           Offset.lerp(
-            const Offset(300, 128),
-            _word,
-            during(at, takes - 0.5, takes),
+            Offset.lerp(_away, _word, during(at, takes - 0.5, takes)),
+            _below,
+            during(at, types, typed),
           ),
           _button,
-          during(at, typed, publishes - 0.1),
+          during(at, publishes - 0.32, publishes - 0.06),
         )!,
         press:
             bump(at, takes - 0.05, takes + 0.2) +
@@ -1248,7 +1308,9 @@ class _TitleCard extends StatelessWidget {
             child: AnimatedBuilder(
               animation: clock,
               builder: (context, _) {
-                final published = clock.at >= publishes;
+                final at = clock.at;
+                final published =
+                    at >= publishes || at >= written && at < types;
                 return AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
                   height: 32,

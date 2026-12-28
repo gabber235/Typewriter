@@ -43,6 +43,21 @@ class Pixels {
   /// A box that looks the same on every side.
   Skin all(String name) => Skin(this[name]);
 
+  /// An arm or a leg, which ends in what its lowest pixels are: a hand or a
+  /// sole.
+  Skin limb(String name) {
+    final all = this[name];
+    return Skin(
+      all,
+      bottom: Rect.fromLTRB(
+        all.left,
+        all.bottom - all.width,
+        all.right,
+        all.bottom,
+      ),
+    );
+  }
+
   /// A box with a front, and what the sheet has for its other sides.
   Skin of(String name) => Skin(
     this["$name front"],
@@ -53,8 +68,8 @@ class Pixels {
   );
 
   /// Draws one of the paintings by itself.
-  void drawOn(Canvas canvas, String name, Rect to) =>
-      canvas.drawImageRect(_image, this[name], to, Paint());
+  void drawOn(Canvas canvas, String name, Rect to, {Paint? paint}) =>
+      canvas.drawImageRect(_image, this[name], to, paint ?? Paint());
 
   void dispose() => _image.dispose();
 }
@@ -398,22 +413,18 @@ void _paintThings(_PixelSheet sheet) {
       const [".rr.rr.", "rwrrrrd", "rrrrrrd", ".rrrrd.", "..rrd..", "...d..."],
       const {"r": 0xE8322E, "w": 0xFFB3AC, "d": 0x9C1A1C},
     )
-    ..draw(
-      "feather",
-      const [
-        ".....ww.",
-        "....wwwg",
-        "...wwwwg",
-        "..wwwwg.",
-        "..wwgwg.",
-        ".wwgwg..",
-        ".wgwwg..",
-        ".gwwg...",
-        "gwgg....",
-        "g.......",
-      ],
-      const {"w": 0xF7F7F7, "g": 0xD6D6D9},
-    );
+    // A broad feather with its tip down, which hides all behind its middle.
+    ..paint("plume", 12, 18, (x, y) {
+      const halves = [1, 3, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 4, 3, 1];
+      final off = x < 6 ? 5 - x : x - 6;
+      if (off >= halves[y]) return _clear;
+      final below = y == 17 ? 0 : halves[y + 1];
+      if (off == halves[y] - 1 || off >= below) {
+        return y > 9 ? 0xB9BFCB : 0xD3D7DF;
+      }
+      if (x == 5) return 0xDADDE4;
+      return (y + off) % 4 == 0 ? 0xEBEDF1 : 0xFAFAFB;
+    });
 }
 
 /// Cloth, skin or hair: one color with a few pixels that are a bit darker or

@@ -25,7 +25,8 @@ import kotlin.time.Instant
  * `qualified("formula", "<provider>.<function>")`, so it cannot collide with a catalog definition's parameters.
  * [invoke] takes the evaluation values of the context slots, then of the parameters, and returns an evaluation value;
  * a parameter in [defaulted] may be [NotProvided], and the Kotlin default applies. What it [reads] beside them can change
- * its answer.
+ * its answer. [about] says in plain words what it gives, for the person who writes a formula. A generated one has the
+ * first paragraph of the member's own documentation there, with the names of its parameters between backticks.
  */
 class FormulaFunction(
     val name: String,
@@ -33,6 +34,7 @@ class FormulaFunction(
     val signature: FunctionTypeTemplate,
     val defaulted: Set<String>,
     val reads: FunctionReads = FunctionReads(),
+    val about: String? = null,
     val invoke: FormulaCall.(arguments: List<Any?>) -> Any?,
 ) {
     val live: LiveRead? get() = reads.live
@@ -45,7 +47,7 @@ class FormulaFunction(
         if (live == null && !reported) return@lazy null
         val nullable = signature.copy(result = signature.result as? TypeTemplate.NullableWrapper ?: signature.result.nullable())
         val reading = FunctionReads(live?.let { LiveRead() }, reads.inputs, reported, orNull = true)
-        FormulaFunction(name, typeParameters, nullable, defaulted, reading) { arguments ->
+        FormulaFunction(name, typeParameters, nullable, defaulted, reading, about) { arguments ->
             try {
                 invoke(arguments)
             } catch (failure: FormulaFailureException) {

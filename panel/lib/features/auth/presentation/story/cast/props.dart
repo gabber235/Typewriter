@@ -55,7 +55,7 @@ Thing minecart(Pixels pixels) {
   );
 }
 
-/// Small pieces that fly away from one place, such as dust or splinters.
+/// Small pieces that come from one place, such as dust, splinters or drops.
 class Burst extends Thing {
   factory Burst(
     Pixels pixels,
@@ -67,50 +67,147 @@ class Burst extends Thing {
       Joint(boxes: [Box(0, -1, 0, 2, 2, 2, pixels.all(name), shines: shines)]),
   ]);
 
-  Burst._(this._pieces) : super(Joint(joints: _pieces), round: 0);
+  Burst._(this._pieces) : super(Joint(joints: _pieces), round: 0) {
+    shown = false;
+  }
 
   final List<Joint> _pieces;
 
   void rest() => shown = false;
 
-  /// Shows the pieces that far after they flew off at [since], [wide] apart at
-  /// first. They rise as dust, or are thrown [up] and fall on the
-  /// [floor]. They can begin from all over something that is [tall].
-  void fly(
-    double at,
-    double since,
-    Spot from, {
-    double wide = 0,
-    double up = 0,
-    double floor = 0,
-    double tall = 0,
-  }) {
-    final time = at - since;
-    final lasts = up > 0 ? 1.1 : 0.7;
-    if (time < 0 || time > lasts) return;
+  /// Whether anything of it is there, that long after it began.
+  bool _begins(double time, double lasts, Spot from) {
+    if (time < 0 || time > lasts) return false;
     shown = true;
     x = from.x;
     y = from.y;
     z = from.z;
+    return true;
+  }
+
+  /// Which way a piece goes. They go to all sides, and none like the next.
+  static double _way(int i) => i * 2.4;
+
+  static void _size(Joint piece, double side) => piece.boxes.first
+    ..wide = side
+    ..high = side
+    ..deep = side;
+
+  /// Throws them [up] at [since]. They fall on the [floor] and lie there until
+  /// they go one by one, or go under in it when that is [water].
+  void fly(
+    double at,
+    double since,
+    Spot from, {
+    required double up,
+    double floor = 0,
+    bool water = false,
+  }) {
+    final time = at - since;
+    const lasts = 1.4;
+    if (!_begins(time, lasts, from)) return;
     for (final (i, piece) in _pieces.indexed) {
-      final around = i / _pieces.length * 2 * pi;
-      final far = up > 0
-          ? time * (0.7 + (i * 3 % 4) * 0.3)
-          : _out.transform(time / lasts) * (0.35 + (i * 5 % 4) * 0.12);
-      final high = up > 0
-          ? (up + (i * 7 % 5) * 0.5) * time - 8 * time * time
-          : 0.1 + time * (0.3 + (i * 3 % 5) * 0.14) + tall * (i * 5 % 7) / 6;
+      final speed = up + (i * 7 % 5) * 0.5;
+      final low = floor - from.y + 0.06;
+      // When it is down again: where up t - 8 t t gets to the floor.
+      final lands = (speed + sqrt(max(0, speed * speed - 32 * low))) / 16;
+      final flown = min(time, lands);
+      final far = flown * (0.7 + (i * 3 % 4) * 0.3);
+      final down = time >= lands;
       piece
-        ..x = cos(around) * (wide + far) * 16
-        ..y = max(floor - from.y + 0.06, high) * 16
-        ..z = sin(around).abs() * far * 16
-        ..turn = up > 0 ? time * (5 + i) : 0;
-      // Smaller in one step, since there are no halves of a pixel.
-      final side = time < lasts * (0.45 + (i % 4) * 0.13) ? 2.0 : 1.0;
-      piece.boxes.first
-        ..wide = side
-        ..high = side
-        ..deep = side;
+        ..shown = down
+            ? !water && time < lasts - 0.4 * _dice(i, 1, 231)
+            : time < lasts
+        ..x = cos(_way(i)) * far * 16
+        ..y = (down ? low : speed * time - 8 * time * time) * 16
+        ..z = sin(_way(i)) * far * 16
+        ..turn = flown * (5 + i);
+      _size(piece, i % 3 == 0 || time > 0.7 ? 1 : 2);
+    }
+  }
+
+  /// Dust that something heavy drives out over the floor. It stays low, and
+  /// lies there for a moment. There is none in the [gap] around the middle.
+  void puff(double at, double since, Spot from, {double gap = 0}) {
+    final time = at - since;
+    const lasts = 0.95;
+    if (!_begins(time, lasts, from)) return;
+    for (final (i, piece) in _pieces.indexed) {
+      final goes = _out.transform(min(1, time / 0.5));
+      final far = goes * (0.25 + (i * 5 % 4) * 0.13);
+      final side = i.isEven ? 1.0 : -1.0;
+      final hops = 0.05 + (i * 3 % 5) * 0.03;
+      piece
+        ..shown = time < lasts - 0.35 * _dice(i, 2, 231)
+        ..x = side * (gap + cos(_way(i)).abs() * far) * 16
+        ..y = (0.07 + sin(min(1, time / 0.34) * pi) * hops) * 16
+        ..z = sin(_way(i)) * (gap == 0 ? far : far.abs()) * 16
+        ..turn = _way(i);
+      _size(piece, i % 3 == 0 || time > 0.5 ? 1 : 2);
+    }
+  }
+
+  /// Sparks that rise from all over something that is [wide] and [tall].
+  void rise(
+    double at,
+    double since,
+    Spot from, {
+    double wide = 0,
+    double tall = 0,
+  }) {
+    final time = at - since;
+    const lasts = 0.8;
+    if (!_begins(time, lasts, from)) return;
+    for (final (i, piece) in _pieces.indexed) {
+      final far = wide + _out.transform(time / lasts) * 0.35;
+      piece
+        ..shown = time < lasts * (0.6 + 0.4 * _dice(i, 3, 231))
+        ..x = cos(_way(i)) * far * 16
+        ..y =
+            (0.1 + time * (0.3 + (i * 3 % 5) * 0.14) + tall * (i * 5 % 7) / 6) *
+            16
+        ..z = sin(_way(i)) * far * 16
+        ..turn = 0;
+      _size(piece, time < lasts * (0.45 + (i % 4) * 0.13) ? 2 : 1);
+    }
+  }
+}
+
+/// A line between two places, in pieces that go before and behind what is
+/// there.
+class Cord extends Thing {
+  factory Cord(Pixels pixels) => Cord._([
+    for (var i = 0; i < 26; i++)
+      Joint(boxes: [Box(0, 0, 0, 0.45, 1, 0.45, pixels.all("cord"))]),
+  ]);
+
+  Cord._(this._pieces) : super(Joint(joints: _pieces), round: 0);
+
+  final List<Joint> _pieces;
+
+  /// Hangs it between two places. It is as [slack] as it is longer than the way
+  /// between them, and hangs through by that much in its middle.
+  void hang(Spot from, Spot to, {double slack = 0}) {
+    Spot at(int i) {
+      final t = i / _pieces.length;
+      final spot = mixed(from, to, t);
+      return Spot(x: spot.x, y: spot.y - 4 * slack * t * (1 - t), z: spot.z);
+    }
+
+    for (final (i, piece) in _pieces.indexed) {
+      final a = at(i);
+      final b = at(i + 1);
+      final dx = b.x - a.x;
+      final dy = b.y - a.y;
+      final dz = b.z - a.z;
+      final long = sqrt(dx * dx + dy * dy + dz * dz);
+      piece
+        ..x = a.x * 16
+        ..y = a.y * 16
+        ..z = a.z * 16
+        ..turn = atan2(dx, dz)
+        ..nod = long == 0 ? 0 : acos(dy / long)
+        ..boxes.first.high = min(16, long * 16 + 0.1);
     }
   }
 }
@@ -132,6 +229,7 @@ class Hearts extends Thing {
 
   void rise(double at, double since, Spot from) {
     stand(from);
+    shown = true;
     for (final (i, heart) in _hearts.indexed) {
       final time = at - since - i * 0.34;
       heart
@@ -143,19 +241,20 @@ class Hearts extends Thing {
 }
 
 /// Something that grows on two planes that cross, such as reeds or a flower.
-Thing plant(Pixels pixels, String name, {int high = 1}) => Thing(
-  Joint(
-    boxes: const [],
-    joints: [
-      for (final turn in const [pi / 4, -pi / 4])
-        Joint(
-          turn: turn,
-          boxes: [
-            for (var up = 0; up < high; up++)
-              Box(0, up * 16, 0, 16, 16, 1, pixels.all(name), item: true),
-          ],
-        ),
-    ],
-  ),
-  round: 0,
-);
+Thing plant(Pixels pixels, String name, {int high = 1, double turn = 0}) =>
+    Thing(
+      Joint(
+        boxes: const [],
+        joints: [
+          for (final side in const [pi / 4, -pi / 4])
+            Joint(
+              turn: turn + side,
+              boxes: [
+                for (var up = 0; up < high; up++)
+                  Box(0, up * 16, 0, 16, 16, 1, pixels.all(name), item: true),
+              ],
+            ),
+        ],
+      ),
+      round: 0,
+    );

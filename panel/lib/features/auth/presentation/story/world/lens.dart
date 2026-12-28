@@ -96,6 +96,11 @@ class Lens {
   double away(double x, double y, double z) =>
       (x - shot.eye.x) * _fx + (y - shot.eye.y) * _fy + (z - shot.eye.z) * _fz;
 
+  /// How high in the world something is that is that far to the right, up and
+  /// away.
+  double heightOf(double right, double up, double away) =>
+      shot.eye.y + right * _ry + up * _uy + away * _fy;
+
   /// Where on the picture a point of the world is.
   Offset of(Spot spot) {
     final far = max(near, away(spot.x, spot.y, spot.z));
@@ -146,6 +151,10 @@ class Triangles {
 
   int get points => _points;
 
+  /// The height in the world below which nothing is drawn, such as that of
+  /// water that somebody is in.
+  double above = double.negativeInfinity;
+
   void _room() {
     if (_points + 8 > _colors.length) {
       final to = min(_colors.length * 2, 65536);
@@ -189,7 +198,64 @@ class Triangles {
   }
 
   /// Adds the side between the four corners that were set.
-  void side(Lens lens, {int splits = _splits}) => _side(lens, _quad, splits);
+  void side(Lens lens, {int splits = _splits}) {
+    if (above == double.negativeInfinity) return _side(lens, _quad, splits);
+    double over(int at) =>
+        lens.heightOf(_quad[at], _quad[at + 1], _quad[at + 2]) - above;
+    if (over(0) >= 0 &&
+        over(_parts) >= 0 &&
+        over(2 * _parts) >= 0 &&
+        over(3 * _parts) >= 0) {
+      return _side(lens, _quad, splits);
+    }
+    final count = _cutOff(_quad, over, _rest);
+    // What is left has three to five corners, so it goes in one or two parts.
+    for (var first = 1; first + 1 < count; first += 2) {
+      for (final (to, from) in [
+        (0, 0),
+        (1, first),
+        (2, first + 1),
+        (3, min(first + 2, count - 1)),
+      ]) {
+        _part.setRange(to * _parts, (to + 1) * _parts, _rest, from * _parts);
+      }
+      _side(lens, _part, splits);
+    }
+  }
+
+  final _part = Float64List(4 * _parts);
+  final _rest = Float64List(8 * _parts);
+
+  /// Puts in [rest] what is left of a side where it is [over] zero, and tells
+  /// how many corners that has.
+  static int _cutOff(
+    Float64List quad,
+    double Function(int at) over,
+    Float64List rest,
+  ) {
+    var count = 0;
+    for (var i = 0; i < 4; i++) {
+      final from = i * _parts;
+      final to = (i + 1) % 4 * _parts;
+      final start = over(from);
+      final end = over(to);
+      if (start >= 0) {
+        for (var part = 0; part < _parts; part++) {
+          rest[count * _parts + part] = quad[from + part];
+        }
+        count++;
+      }
+      if (start * end < 0) {
+        final t = start / (start - end);
+        for (var part = 0; part < _parts; part++) {
+          rest[count * _parts + part] =
+              quad[from + part] + (quad[to + part] - quad[from + part]) * t;
+        }
+        count++;
+      }
+    }
+    return count;
+  }
 
   void _side(Lens lens, Float64List quad, int splits) {
     if (_points > _most) return;
@@ -286,27 +352,7 @@ class Triangles {
 
   /// Leaves out what is behind the camera.
   void _clipped(Lens lens, Float64List quad) {
-    var count = 0;
-    for (var i = 0; i < 4; i++) {
-      final from = i * _parts;
-      final to = (i + 1) % 4 * _parts;
-      final start = quad[from + 2] - Lens.near;
-      final end = quad[to + 2] - Lens.near;
-      if (start >= 0) {
-        for (var part = 0; part < _parts; part++) {
-          _cut[count * _parts + part] = quad[from + part];
-        }
-        count++;
-      }
-      if (start * end < 0) {
-        final t = start / (start - end);
-        for (var part = 0; part < _parts; part++) {
-          _cut[count * _parts + part] =
-              quad[from + part] + (quad[to + part] - quad[from + part]) * t;
-        }
-        count++;
-      }
-    }
+    final count = _cutOff(quad, (at) => quad[at + 2] - Lens.near, _cut);
     if (count < 3) return;
     _room();
     final first = _points;

@@ -11,17 +11,26 @@ import com.typewritermc.formula.TypewriterFormulaProvider
  */
 @TypewriterFormulaProvider
 object TextFormulas {
+    /** How many characters the text has. */
     @TypewriterFormulaName("length")
     val String.codePointLength: Int get() = PortableTextKernel.length(this)
 
-    /** The code points from [start] up to [end]; fails when the range is outside the text. */
+    /**
+     * The characters from [start] up to [end]; fails when the range is outside the text.
+     *
+     * A character is one code point here, and a position counts them.
+     */
     @TypewriterFormulaName("substring")
     fun String.codePointSubstring(
         start: Int,
         end: Int,
     ): String = PortableTextKernel.substring(this, start, end)
 
-    /** The code point position of the first [needle] at or after [from], or -1. */
+    /**
+     * The position of the first [needle] at or after [from], or -1.
+     *
+     * The position counts code points.
+     */
     @TypewriterFormulaName("indexOf")
     fun String.codePointIndexOf(
         needle: String,
@@ -35,9 +44,11 @@ object TextFormulas {
     @TypewriterFormulaName("plus")
     fun String.concat(other: String): String = this + other
 
+    /** The text in small letters. */
     @TypewriterFormulaName("lowercase")
     fun String.lower(): String = PortableTextKernel.lower(this)
 
+    /** The text in capitals. */
     @TypewriterFormulaName("uppercase")
     fun String.upper(): String = PortableTextKernel.upper(this)
 

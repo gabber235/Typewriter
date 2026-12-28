@@ -7,66 +7,157 @@ Actor sleeper(Pixels pixels) => _grown(pixels, "toby");
 class Sorter {
   Sorter(Pixels pixels) {
     dirt = Joint(
-      y: -11,
-      z: 3,
+      y: -10,
+      z: 6,
       boxes: [Box(0, -4, 0, 8, 8, 8, pixels.all("dirt"))],
     );
     // What a snowball leaves behind, and what she would never let go of.
-    snow = Box(0, 2, 4.5, 4, 3, 1, pixels.all("snow"));
-    actor = _grown(pixels, "nora", inHand: dirt, onHead: [snow]);
+    final patch = pixels.all("snow patch");
+    snow = [
+      Box(-0.5, 5, 4.3, 7, 3, 0.6, patch),
+      Box(2.5, 0, 4.3, 3, 2, 0.6, patch),
+      Box(-2.5, 0, 4.3, 2, 1, 0.6, patch),
+    ];
+    actor = _grown(pixels, "nora", inHand: dirt, onHead: snow);
   }
 
   late final Actor actor;
   late final Joint dirt;
-  late final Box snow;
+  late final List<Box> snow;
 }
 
-/// A bed of two blocks long, with its pillow to the left.
+/// A bed of two blocks long, with its pillow to the left. Who lies in it has the
+/// head on the pillow and the feet at the other end.
 class Bed extends Thing {
   factory Bed(Pixels pixels) {
-    final blanket = Box(4, 9, 0, 22, 4, 15, pixels.all("blanket"));
+    final cloth = pixels.all("blanket");
     final wood = pixels.all("oak planks");
-    return Bed._(
-      Joint(
-        joints: [
-          Joint(
-            turn: pi / 2,
-            boxes: [
-              Box(
-                0,
-                3,
-                0,
-                16,
-                6,
-                32,
-                Skin(
-                  pixels["bed end"],
-                  left: pixels["bed side"],
-                  top: pixels["bed top"],
-                ),
-              ),
-              for (final x in const [-6.5, 6.5])
-                for (final z in const [-14.5, 14.5])
-                  Box(x, 0, z, 3, 3, 3, wood),
-            ],
+    final mattress = Joint(
+      turn: pi / 2,
+      boxes: [
+        Box(
+          0,
+          3,
+          0,
+          16,
+          6,
+          32,
+          Skin(
+            pixels["bed end"],
+            left: pixels["bed side"],
+            top: pixels["bed top"],
           ),
-        ],
-        boxes: [blanket],
-      ),
+        ),
+        for (final x in const [-6.5, 6.5])
+          for (final z in const [-14.5, 14.5]) Box(x, 0, z, 3, 3, 3, wood),
+      ],
+    );
+    final blanket = Box(0, 9, 0, 24, 5, 17, cloth);
+    final fold = Box(0, 9, 0.6, 0, 10, 13, cloth);
+    return Bed._(
+      Joint(boxes: [blanket, fold], joints: [mattress]),
+      mattress,
       blanket,
+      fold,
     );
   }
 
-  Bed._(super.whole, this._blanket) : super(round: 0);
+  Bed._(super.whole, this.mattress, this._blanket, this._fold)
+    : super(round: 0);
 
+  final Joint mattress;
   final Box _blanket;
+  final Box _fold;
 
-  /// Pulls the blanket over who is in there, up to the chin at one.
-  void cover(double much) {
+  /// Where the hem of the blanket is, in sixteenths of a block to the right of
+  /// the middle: at a chin, at the hips of who sits, and folded at the feet.
+  static const double chin = -8;
+  static const double hips = 6.5;
+  static const double feet = 12.5;
+
+  double _hem = chin;
+
+  /// How high who is in it lies, in sixteenths of a block.
+  double get top => 9 * mattress.high;
+
+  /// Goes down under who lands on it, wholly at one.
+  void give(double much) => mattress.high = 1 - 0.18 * much;
+
+  /// Pulls the blanket up to its [hem], and from a chin on that far [over] the
+  /// face.
+  void cover(double hem, {double over = 0}) {
+    _hem = hem;
     _blanket
-      ..shown = much > 0
-      ..wide = (22 * much).roundToDouble()
-      ..x = 15 - (22 * much).roundToDouble() / 2;
+      ..y = top
+      ..wide = 16.5 - hem
+      ..x = (16.5 + hem) / 2;
+    _fold
+      ..shown = over > 0.1
+      ..y = top
+      ..wide = over
+      ..x = chin - over / 2;
+  }
+
+  /// Lays somebody in it, on their back or [prone]. They sit [up] straight at
+  /// one, with their legs still along the bed.
+  void lay(Actor who, {double up = 0, bool prone = false}) {
+    final side = prone ? -1.0 : 1.0;
+    who
+      ..stand(
+        Spot(x: x + 1, y: y + (top + 2) / 16, z: z),
+        turn: side * pi / 2,
+      )
+      ..floor = 9 / 16;
+    who.whole.nod = -side * pi / 2;
+    who.body.nod += side * up * pi / 2;
+    // A head is thicker than a chest, and on its corner thicker still.
+    final head = who.head;
+    head.z =
+        side *
+        (4 * (cos(head.turn).abs() + sin(head.turn).abs()) - 2) *
+        (1 - min(1, up));
+  }
+
+  /// Leaves of who lies in it only what the blanket does not cover.
+  void tuck(Actor who) {
+    // From the hips, which are there, to each end.
+    const hip = 4.0;
+    final under = max(0.0, hip - _hem);
+    for (final leg in [who.leftLeg, who.rightLeg]) {
+      final seen = (_hem - hip).clamp(0.0, 12.0);
+      leg.shown = seen > 0;
+      leg.boxes.first
+        ..y = -seen
+        ..high = seen;
+    }
+    who.body.boxes.first
+      ..shown = under < 12
+      ..y = under
+      ..high = max(0, 12 - under);
+    for (final arm in [who.leftArm, who.rightArm]) {
+      // An arm that is lifted is not under it.
+      final hidden = arm.nod.abs() > 0.4 ? 0.0 : under;
+      arm.shown = hidden < 12;
+      arm.boxes.first
+        ..y = hidden - 10
+        ..high = max(0, 12 - hidden);
+    }
+  }
+
+  /// Makes somebody whole again who is out of it.
+  static void free(Actor who) {
+    who.head.z = 0;
+    for (final (joint, low) in [
+      (who.leftLeg, -12.0),
+      (who.rightLeg, -12.0),
+      (who.leftArm, -10.0),
+      (who.rightArm, -10.0),
+      (who.body, 0.0),
+    ]) {
+      joint.boxes.first
+        ..y = low
+        ..high = 12;
+    }
   }
 }
 
@@ -105,6 +196,9 @@ class Chest extends Thing {
   final Joint _lid;
 
   void open(double much) => _lid.nod = -1.35 * much;
+
+  /// Where a hand goes that opens or shuts it.
+  Spot get latch => on(_lid, 0, 1, 15);
 }
 
 /// What comes for who does not sleep: flat, blue, and not very bright.
@@ -158,16 +252,19 @@ class Swooper extends Thing {
   final Joint _tail;
   final List<Box> _eyes;
 
-  /// Flies on with slow beats of its wings, or holds them still.
-  void beat(double life, {double much = 1}) {
-    final by = sin(life * 5) * 0.4 * much;
+  /// Beats its wings, which are that far down at each [beat], or holds them
+  /// still. As far as they are [swept] it falls more than it flies.
+  void beat(double beat, {double much = 1, double swept = 0}) {
+    final by = sin(beat) * 0.4 * much;
     for (final (i, wing) in _wings.indexed) {
       final side = i == 0 ? -1.0 : 1.0;
       wing
+        ..turn = side * swept * 0.75
         ..roll = side * by
+        ..joints.first.turn = side * swept * 0.45
         ..joints.first.roll = side * by * 1.2;
     }
-    _tail.nod = sin(life * 5 - 1) * 0.2 * much;
+    _tail.nod = sin(beat - 1) * 0.2 * much;
   }
 
   /// Opens its eyes wide, up to one.

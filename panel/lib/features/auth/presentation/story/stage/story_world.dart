@@ -129,7 +129,7 @@ class _WorldPainter extends CustomPainter {
     );
     void curtain(Curtain curtain, double time) {
       if (time < -curtain.closes || time > curtain.opens) return;
-      curtain.draw(easel, canvas, world.size, time, page: page);
+      curtain.draw(easel, canvas, world.size, time);
     }
 
     curtain(tale.curtain, clock.at - tale.ends);

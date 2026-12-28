@@ -11,6 +11,7 @@ void main() {
     detail: "Int",
     insert: "bounty",
     replace: skir.FormulaTextSpan(start: 0, end: 4),
+    about: null,
   );
   final stale = skir.CompleteFormulaResponse.createStaleObservationError(
     actual: skir.AuthoringObservationId(value: "newer"),

@@ -32,13 +32,15 @@ enum FormulaCompletionKind(84160002) {
 
 /// One thing to write: insert takes the place of replace in the source the caller sent. replace
 /// covers the word at the caret, and the dot before it where only a safe read reaches a member.
-/// detail says the type of what it writes, where that helps to choose.
+/// detail says the type of what it writes, where that helps to choose. about says in plain words what
+/// a function gives, with names of the formula between backticks.
 struct FormulaCompletion(84160003) {
   label: string = 0;
   kind: FormulaCompletionKind = 1;
   detail: string? = 2;
   insert: string = 3;
   replace: FormulaTextSpan = 4;
+  about: string? = 5;
 }
 
 /// The best completions first. Empty where nothing can be written, such as in a comment.

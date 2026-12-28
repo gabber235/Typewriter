@@ -129,7 +129,7 @@ abstract class Tale {
   List<From<CardBuilder>> get cards;
 
   /// What hides the world while this story goes over into the next.
-  Curtain get curtain => const BlockCurtain();
+  Curtain get curtain;
 
   /// How the world is seen while somebody speaks. Words stay there, also while
   /// the camera breathes.
@@ -144,8 +144,9 @@ abstract class StoryMoment with _$StoryMoment {
   const factory StoryMoment({
     required Tale tale,
 
-    /// Which card of the editor.
-    required int card,
+    /// Which card of the editor. While one story goes over into the next there is
+    /// none, so the one of a story never tells the time of another.
+    required int? card,
 
     /// What the typewriter does.
     required TypewriterAct doing,
@@ -156,6 +157,9 @@ abstract class StoryMoment with _$StoryMoment {
 
     /// Whether the player can answer.
     @Default(false) bool asks,
+
+    /// Whether the answers show. One that is given does so for a moment.
+    @Default(false) bool offers,
 
     /// The answer that was given.
     int? chosen,
@@ -175,15 +179,29 @@ abstract class StoryMoment with _$StoryMoment {
     final acts = tale.acts;
     return StoryMoment(
       tale: tale,
-      card: From.indexAt(tale.cards, at),
+      card: at < comes || at > tale.ends - leaves
+          ? null
+          : From.indexAt(tale.cards, at),
       doing: acts[From.indexAt(acts, at)].value,
       line: line < 0 ? null : line,
       letters: line < 0 ? 0 : tale.lines[line].lettersAt(at),
       asks: asks,
+      offers:
+          question != null &&
+          at >= question.from &&
+          at < question.until + lingers,
       chosen: answered ? chosen : null,
       done: task == null || at < task.from || at >= task.until
           ? null
           : at >= task.done,
     );
   }
+
+  /// How long after the beginning the first card comes, and how long before the
+  /// end the last one leaves: as the curtain opens and closes.
+  static const comes = 0.35;
+  static const leaves = 0.55;
+
+  /// How long an answer that is given stays.
+  static const lingers = 0.5;
 }

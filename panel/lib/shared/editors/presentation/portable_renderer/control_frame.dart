@@ -94,10 +94,30 @@ Widget _compositeControlContent(
   );
 }
 
+/// [child] below the label of [control], and below it what is wrong with it.
 Widget _controlAssociation(
   skir.BoundControl control,
   PortablePresentationScope scope,
   Widget child,
+) => _tellingAssociation(
+  control,
+  scope,
+  (findings) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _compositeControlContent(control, scope, child),
+      PortableDiagnosticMessages(diagnostics: findings),
+    ],
+  ),
+);
+
+/// What [content] makes below the label of [control]. It gets what is wrong
+/// with the control, and tells that itself.
+Widget _tellingAssociation(
+  skir.BoundControl control,
+  PortablePresentationScope scope,
+  Widget Function(List<PortablePresentationDiagnostic> findings) content,
 ) {
   final association = scope.associationFor(control);
   final label = association.label;
@@ -142,8 +162,7 @@ Widget _controlAssociation(
                 ),
               if (effectiveLabel != null || description != null)
                 const SizedBox(height: 6),
-              _compositeControlContent(control, scope, child),
-              PortableDiagnosticMessages(diagnostics: summary.direct),
+              content(summary.direct),
             ],
           ),
         );

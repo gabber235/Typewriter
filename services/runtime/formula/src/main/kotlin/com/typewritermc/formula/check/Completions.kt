@@ -53,13 +53,17 @@ interface FormulaNames {
 /** What a completion names, in the order equally fitting ones are offered. */
 enum class CompletionKind { Local, Value, Function, Type, Keyword }
 
-/** One thing to write at the caret: [insert] takes the place of [replace], and [detail] says its type. */
+/**
+ * One thing to write at the caret: [insert] takes the place of [replace], [detail] says its type and [about] what it is
+ * for.
+ */
 data class FormulaCompletion(
     val label: String,
     val kind: CompletionKind,
     val detail: String?,
     val insert: String,
     val replace: TextSpan,
+    val about: String? = null,
 )
 
 /**
@@ -99,21 +103,22 @@ private data class Offer(
     val written: String = writtenName(label),
     val words: List<String> = listOf(label),
     val throughNull: Boolean = false,
+    val about: String? = null,
 ) {
     fun at(point: CaretPoint): FormulaCompletion {
         val dot = point.dot
         return when {
             throughNull && dot != null -> {
-                FormulaCompletion(label, kind, detail, "?.$written", TextSpan(dot, point.word.end))
+                FormulaCompletion(label, kind, detail, "?.$written", TextSpan(dot, point.word.end), about)
             }
 
             // A hole without braces ends where a plain name does.
             point.inShortHole && (written != label || '.' in written) -> {
-                FormulaCompletion(label, kind, detail, "{$written}", point.word)
+                FormulaCompletion(label, kind, detail, "{$written}", point.word, about)
             }
 
             else -> {
-                FormulaCompletion(label, kind, detail, written, point.word)
+                FormulaCompletion(label, kind, detail, written, point.word, about)
             }
         }
     }
@@ -315,7 +320,7 @@ private fun Checker.functionOffer(
         }
     val given = result?.let(::shown)
     val detail = if (function.signature.parameters.isEmpty()) given else listOfNotNull("($parameters)", given).joinToString(" -> ")
-    return Offer(name, CompletionKind.Function, result, detail)
+    return Offer(name, CompletionKind.Function, result, detail, about = function.about)
 }
 
 /** The fields of what stands before the dot, what it gives a chain when it is an entry, and the functions that take it. */

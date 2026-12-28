@@ -120,6 +120,7 @@ private fun com.typewritermc.formula.check.FormulaCompletion.toSkir() =
         detail = detail,
         insert = insert,
         replace = replace.toSkir(),
+        about = about,
     )
 
 private fun TextSpan.toSkir() = FormulaTextSpan(start = start, end = end)

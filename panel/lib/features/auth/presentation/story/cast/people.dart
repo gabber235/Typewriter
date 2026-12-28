@@ -13,8 +13,8 @@ Actor _grown(
   Joint? inHand,
 }) {
   final looks = face ?? Face(pixels);
-  final arm = pixels.all("$name arm");
-  final leg = pixels.all("$name leg");
+  final arm = pixels.limb("$name arm");
+  final leg = pixels.limb("$name leg");
   final leftArm = Joint(x: -5, y: 10, boxes: [Box(-1, -10, 0, 4, 12, 4, arm)]);
   final rightArm = Joint(
     x: 5,
@@ -60,11 +60,16 @@ class Miner {
       boxes: [Box(4, -4, 0, 16, 16, 1, pixels.all("pickaxe"), item: true)],
       turn: -pi / 2,
     )..roll = -pi / 4;
+    dirt = Joint(
+      y: -10,
+      z: 6,
+      boxes: [Box(0, -4, 0, 8, 8, 8, pixels.all("dirt"))],
+    );
     actor = _grown(
       pixels,
       "player",
       face: Face(pixels, iris: "eye blue"),
-      inHand: pickaxe,
+      inHand: Joint(joints: [pickaxe, dirt]),
       onHead: [
         Box(
           0,
@@ -82,6 +87,9 @@ class Miner {
 
   late final Actor actor;
   late final Joint pickaxe;
+
+  /// A block of dirt in the same hand.
+  late final Joint dirt;
 }
 
 /// The grown up zombie, with a bun, pearls and an apron.
@@ -108,12 +116,12 @@ Actor babyZombie(Pixels pixels) {
   Joint arm(double side) => Joint(
     x: side * 2,
     y: 5,
-    boxes: [Box(side, -5, 0, 2, 6, 2, pixels.all("pip arm"))],
+    boxes: [Box(side, -5, 0, 2, 6, 2, pixels.limb("pip arm"))],
   );
   Joint leg(double side) => Joint(
     x: side,
     y: 6,
-    boxes: [Box(0, -6, 0, 2, 6, 2, pixels.all("pip leg"))],
+    boxes: [Box(0, -6, 0, 2, 6, 2, pixels.limb("pip leg"))],
   );
   final leftArm = arm(-1);
   final rightArm = arm(1);
