@@ -26,18 +26,16 @@ class NavigationRow extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Rises(
-    child: Pressable(
+  Widget build(BuildContext context) => Pressable(
+    selected: selected,
+    radius: context.shapes.medium,
+    onPressed: onPressed,
+    onFocusChange: onFocusChange,
+    child: NavigationRowFace(
+      icon: icon,
+      label: label,
       selected: selected,
-      radius: context.shapes.medium,
-      onPressed: onPressed,
-      onFocusChange: onFocusChange,
-      child: NavigationRowFace(
-        icon: icon,
-        label: label,
-        selected: selected,
-        trailing: trailing,
-      ),
+      trailing: trailing,
     ),
   );
 }

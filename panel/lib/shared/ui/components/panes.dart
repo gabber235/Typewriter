@@ -142,7 +142,13 @@ class _PaneCoordinator extends ChangeNotifier {
   }
 
   List<_PaneSnapshot> _snapshotEligiblePanes() => _registrations
-      .where((pane) => pane.enabled && pane.routeCurrent)
+      .where(
+        (pane) =>
+            pane.enabled &&
+            pane.routeCurrent &&
+            // Not on something that leaves, such as the page before this one.
+            pane.scope.canRequestFocus,
+      )
       .map((pane) {
         final bounds = pane.readGlobalBounds();
         return bounds == null ? null : _PaneSnapshot(pane, bounds);

@@ -50,6 +50,10 @@ class InspectorScaffold extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The page keeps its state, and goes on with what it does, wherever it
+    // stands below. Without the key it would start over each time.
+    final page = useMemoized(GlobalKey.new);
+    final child = KeyedSubtree(key: page, child: this.child);
     if (!showInspector) return child;
     return LayoutBuilder(
       builder: (context, constraints) =>

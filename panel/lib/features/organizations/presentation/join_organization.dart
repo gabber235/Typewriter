@@ -35,21 +35,17 @@ class _JoinOrganization extends HookConsumerWidget {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
-          child: Rises(
-            child: Text(
-              "Join organization",
-              style: theme.textTheme.headlineMedium,
-            ),
+          child: Text(
+            "Join organization",
+            style: theme.textTheme.headlineMedium,
           ),
         ),
         spacer(8),
         SliverToBoxAdapter(
-          child: Rises(
-            child: Text(
-              "Enter an invite URL or code to request to join an organization.",
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+          child: Text(
+            "Enter an invite URL or code to request to join an organization.",
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ),

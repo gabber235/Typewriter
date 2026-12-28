@@ -6,23 +6,21 @@ class SidebarHeader extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Rises(
-    child: Padding(
-      padding: EdgeInsetsDirectional.only(
-        top: context.spacing.space6,
-        bottom: context.spacing.space1,
-        start: context.spacing.space3,
-        end: context.spacing.space3,
-      ),
-      child: Semantics(
-        header: true,
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: context.colors.contentSecondary.withValues(alpha: 0.72),
-          ),
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsetsDirectional.only(
+      top: context.spacing.space6,
+      bottom: context.spacing.space1,
+      start: context.spacing.space3,
+      end: context.spacing.space3,
+    ),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: context.colors.contentSecondary.withValues(alpha: 0.72),
         ),
       ),
     ),

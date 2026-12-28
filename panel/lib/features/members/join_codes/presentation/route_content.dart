@@ -126,11 +126,9 @@ class JoinCodesTab extends HookConsumerWidget {
           sliver: SliverMainAxisGroup(
             slivers: [
               SliverToBoxAdapter(
-                child: Rises(
-                  child: Text(
-                    "Active Join Codes",
-                    style: theme.textTheme.titleMedium,
-                  ),
+                child: Text(
+                  "Active Join Codes",
+                  style: theme.textTheme.titleMedium,
                 ),
               ),
               PinnedHeaderSliver(

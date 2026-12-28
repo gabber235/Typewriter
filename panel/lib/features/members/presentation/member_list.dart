@@ -69,11 +69,9 @@ class MembersTab extends HookConsumerWidget {
           sliver: SliverMainAxisGroup(
             slivers: [
               SliverToBoxAdapter(
-                child: Rises(
-                  child: Text(
-                    "Current Members",
-                    style: theme.textTheme.titleMedium,
-                  ),
+                child: Text(
+                  "Current Members",
+                  style: theme.textTheme.titleMedium,
                 ),
               ),
               PinnedHeaderSliver(

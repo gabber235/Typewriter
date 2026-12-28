@@ -143,72 +143,75 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         : _presentationInsets(appearance!.cardPadding);
     final members = view.members;
     final interactions = PortableResourcesInteractionScope.maybeOf(context);
-    return Graph(
-      canvasBuilder: interactions?.canvasBuilder == null
-          ? null
-          : (context, toGrid, canvas) =>
-                interactions!.canvasBuilder!(context, view, toGrid, canvas),
-      data: GraphData(
-        cellSize: cellSize,
-        elements: [
-          for (final (index, member) in members.indexed)
-            GraphElement(
-              id: GraphIdentifier(member.resource.value),
-              x: member.graph?.x ?? 0,
-              y: member.graph?.y ?? index * 2,
-              width: member.graph?.width ?? 4,
-              height: member.graph?.height ?? 1,
-              builder: (context) {
-                final presentation = _resourceItem(context, member, view);
-                final child = cardPadding == null
-                    ? presentation
-                    : Padding(padding: cardPadding, child: presentation);
-                return _wrapResourceItem(context, view, member, child);
-              },
-            ),
-        ],
-        edges: [
-          for (final edge in projection.edges)
-            GraphEdge(
-              id: edge.id,
-              source: GraphIdentifier(edge.source.value),
-              target: GraphIdentifier(edge.target.value),
-              color: edgeColor,
-              sourceSide: sides.$1,
-              targetSide: sides.$2,
-            ),
-        ],
+    // Its members hang on lines, so all of it comes up as one.
+    return Rises(
+      child: Graph(
+        canvasBuilder: interactions?.canvasBuilder == null
+            ? null
+            : (context, toGrid, canvas) =>
+                  interactions!.canvasBuilder!(context, view, toGrid, canvas),
+        data: GraphData(
+          cellSize: cellSize,
+          elements: [
+            for (final (index, member) in members.indexed)
+              GraphElement(
+                id: GraphIdentifier(member.resource.value),
+                x: member.graph?.x ?? 0,
+                y: member.graph?.y ?? index * 2,
+                width: member.graph?.width ?? 4,
+                height: member.graph?.height ?? 1,
+                builder: (context) {
+                  final presentation = _resourceItem(context, member, view);
+                  final child = cardPadding == null
+                      ? presentation
+                      : Padding(padding: cardPadding, child: presentation);
+                  return _wrapResourceItem(context, view, member, child);
+                },
+              ),
+          ],
+          edges: [
+            for (final edge in projection.edges)
+              GraphEdge(
+                id: edge.id,
+                source: GraphIdentifier(edge.source.value),
+                target: GraphIdentifier(edge.target.value),
+                color: edgeColor,
+                sourceSide: sides.$1,
+                targetSide: sides.$2,
+              ),
+          ],
+        ),
+        onElementsMoved: childScope.enabled && !childScope.readOnly
+            ? (changes) {
+                _reportResourcesWrite(
+                  childScope,
+                  host.moveGraphNodes([
+                    for (final change in changes)
+                      PortableGraphPositionChange(
+                        skir.ResourceId(value: change.id.id),
+                        change.x,
+                        change.y,
+                      ),
+                  ], context: childScope.invocation),
+                );
+              }
+            : null,
+        onElementsResized: childScope.enabled && !childScope.readOnly
+            ? (changes) {
+                _reportResourcesWrite(
+                  childScope,
+                  host.resizeGraphNodes([
+                    for (final change in changes)
+                      PortableGraphSizeChange(
+                        skir.ResourceId(value: change.id.id),
+                        change.width,
+                        change.height,
+                      ),
+                  ], context: childScope.invocation),
+                );
+              }
+            : null,
       ),
-      onElementsMoved: childScope.enabled && !childScope.readOnly
-          ? (changes) {
-              _reportResourcesWrite(
-                childScope,
-                host.moveGraphNodes([
-                  for (final change in changes)
-                    PortableGraphPositionChange(
-                      skir.ResourceId(value: change.id.id),
-                      change.x,
-                      change.y,
-                    ),
-                ], context: childScope.invocation),
-              );
-            }
-          : null,
-      onElementsResized: childScope.enabled && !childScope.readOnly
-          ? (changes) {
-              _reportResourcesWrite(
-                childScope,
-                host.resizeGraphNodes([
-                  for (final change in changes)
-                    PortableGraphSizeChange(
-                      skir.ResourceId(value: change.id.id),
-                      change.width,
-                      change.height,
-                    ),
-                ], context: childScope.invocation),
-              );
-            }
-          : null,
     );
   }
 

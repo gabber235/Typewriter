@@ -2,7 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Brings in what belongs to a new choice, in a place that changes without
 /// going to another page, such as beside a list. Pages do this by themselves,
-/// see [PageArrival].
+/// see [PageArrival] and [PageSwitch].
 ///
 /// [chosen] is what the content belongs to. Another value lets the front of
 /// light pass over [child] once. It can be read and used from the start, and
@@ -26,9 +26,12 @@ class _ChosenArrivalState extends State<ChosenArrival>
 
   late final _presence = AnimationController(
     vsync: SteadyTickers(this),
-    duration: PageArrival.takes,
+    duration: _takes,
     value: 1,
   );
+
+  /// Shorter than a page, since the eye is already there.
+  static const _takes = Duration(milliseconds: 280);
 
   DateTime? _choseLast;
 
@@ -42,7 +45,7 @@ class _ChosenArrivalState extends State<ChosenArrival>
     final now = clock.now();
     final last = _choseLast;
     _choseLast = now;
-    if (last != null && now.difference(last) < PageArrival.takes) return;
+    if (last != null && now.difference(last) < _takes) return;
     unawaited(_presence.forward(from: 0));
   }
 

@@ -29,48 +29,46 @@ class PageHeading extends StatelessWidget {
       desktop: 32.0,
     );
 
-    return Rises(
-      child: Padding(
-        padding:
-            padding ??
-            EdgeInsets.fromLTRB(
-              paddingValue,
-              paddingValue,
-              paddingValue,
-              context.spacing.space5,
+    return Padding(
+      padding:
+          padding ??
+          EdgeInsets.fromLTRB(
+            paddingValue,
+            paddingValue,
+            paddingValue,
+            context.spacing.space5,
+          ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              textAlign: TextAlign.start,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                letterSpacing: -1,
+                fontSize: context.responsive(
+                  mobile: 24,
+                  tablet: 26,
+                  desktop: 28,
+                ),
+              ),
             ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Semantics(
-              header: true,
+          ),
+          if (subtext case final subtext?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6.0),
               child: Text(
-                title,
+                subtext,
                 textAlign: TextAlign.start,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  letterSpacing: -1,
-                  fontSize: context.responsive(
-                    mobile: 24,
-                    tablet: 26,
-                    desktop: 28,
-                  ),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
-            if (subtext case final subtext?)
-              Padding(
-                padding: const EdgeInsets.only(top: 6.0),
-                child: Text(
-                  subtext,
-                  textAlign: TextAlign.start,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }

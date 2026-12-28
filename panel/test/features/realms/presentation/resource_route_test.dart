@@ -59,6 +59,31 @@ void main() {
     },
   );
 
+  testWidgets("going to another resource brings its page in like any other", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      ...library,
+      window(const Size(1600, 1000)),
+    ]);
+    await panel.openSurface(route);
+
+    unawaited(
+      panel.container
+          .read(realmSurfaceNavigationProvider)
+          .open(panel.world.requireRealm.scope, intro),
+    );
+    var both = 0;
+    for (var frame = 0; frame < 40; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (find.byType(ResourceSurface).evaluate().length == 2) both++;
+    }
+
+    expect(both, greaterThan(10));
+    expect(find.byType(ResourceSurface), findsOneWidget);
+    expect(panel.field("name").value, "Intro");
+  });
+
   testWidgets("a phone opens the outline of a book from its menu", (
     tester,
   ) async {

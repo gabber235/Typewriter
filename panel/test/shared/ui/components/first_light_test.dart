@@ -70,6 +70,59 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
   });
 
+  testWidgets("parts come one shortly after the other, and all in time", (
+    tester,
+  ) async {
+    await show(
+      tester,
+      FirstLight(
+        child: Column(
+          children: [
+            for (var row = 0; row < 6; row++)
+              const Rises(child: SizedBox(width: 20, height: 10)),
+          ],
+        ),
+      ),
+    );
+    final onTheirWay = <int>[];
+    var frames = 0;
+    for (; tester.hasRunningAnimations; frames++) {
+      expect(frames, lessThan(30));
+      await tester.pump(_frame);
+      onTheirWay.add(_risingIn(tester).where((up) => up > 1).length);
+    }
+    expect(_frame * frames, lessThanOrEqualTo(PageArrival.takes + _frame * 3));
+    // All of them wait at first, then rest one after the other.
+    final from = onTheirWay.indexOf(6);
+    expect(from, isNonNegative);
+    final rest = onTheirWay.sublist(from);
+    expect(rest.toSet(), {6, 5, 4, 3, 2, 1, 0});
+    expect(rest, orderedEquals([...rest]..sort((a, b) => b - a)));
+  });
+
+  testWidgets("what belongs together comes up as one", (tester) async {
+    await show(
+      tester,
+      const FirstLight(
+        child: Row(
+          children: [
+            Rises(along: "row", child: SizedBox(width: 20, height: 20)),
+            Rises(along: "row", child: SizedBox(width: 20, height: 20)),
+          ],
+        ),
+      ),
+    );
+    var together = 0;
+    for (var passed = 0; passed < 30; passed++) {
+      await tester.pump(_frame);
+      final up = _risingIn(tester);
+      if (up.length < 2) continue;
+      expect(up.first, closeTo(up.last, 0.01));
+      together++;
+    }
+    expect(together, greaterThan(5));
+  });
+
   testWidgets("what comes later stands at once", (tester) async {
     final more = ValueNotifier(false);
     addTearDown(more.dispose);
@@ -165,6 +218,15 @@ void main() {
     expect(painted, before);
   });
 }
+
+/// How far each part still has to come up, in the order of the page.
+List<double> _risingIn(WidgetTester tester) => [
+  for (final layer in tester.layers.whereType<TransformLayer>())
+    if (layer.transform case final transform?
+        when layer.parent is! TransformLayer &&
+            transform.getTranslation().y > 0)
+      transform.getTranslation().y,
+];
 
 class _Counting extends CustomPainter {
   const _Counting(this.onPaint);

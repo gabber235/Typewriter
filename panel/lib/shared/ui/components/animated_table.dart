@@ -152,6 +152,7 @@ class AnimatedTableState extends State<AnimatedTable>
           child: ExcludeInteraction(
             excluding: entry.outgoing,
             child: Rises(
+              along: entry,
               child: widget.transitionBuilder(
                 context,
                 entry.animation,

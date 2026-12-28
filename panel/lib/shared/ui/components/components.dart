@@ -46,6 +46,7 @@ export "navigation_row.dart";
 export "notices.dart";
 export "page_arrival.dart";
 export "page_heading.dart";
+export "page_switch.dart";
 export "panel_effects.dart";
 export "panel_root.dart";
 export "panel_sheet.dart";

@@ -67,7 +67,10 @@ class ServicesGraph extends ConsumerWidget {
       nodes: projection.nodes,
       connections: projection.connections,
     );
-    return StateSwitch(content: Graph(data: data), cover: null);
+    return StateSwitch(
+      content: Rises(child: Graph(data: data)),
+      cover: null,
+    );
   }
 
   /// Builds a render projection without mutating either provider owned model.

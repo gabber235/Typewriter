@@ -10,10 +10,11 @@ import "package:widgetbook_workspace/stories/features/realms/presentation/realm_
 import "package:widgetbook_workspace/support/story.dart";
 
 /// How a whole page arrives when the panel opens: the light passes over it once,
-/// and each thing comes up as the light reaches it. Turn Play again on or off to
-/// see it from the start, and use the page at once: nothing waits for the light.
-/// Go to another page and back, or scroll, and what was there already stands
-/// still.
+/// and what the page is about, such as its books or its members, comes up one
+/// after the other. Titles, the sidebar and small print stay calm. Turn Play
+/// again on or off to see it from the start, and use the page at once: nothing
+/// waits for the light. Go to another page, open a book in the Library or go
+/// back, and the new page arrives the same way.
 @widgetbook.UseCase(
   name: "A page arrives",
   type: FirstLight,

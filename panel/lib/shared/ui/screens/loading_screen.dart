@@ -42,7 +42,8 @@ class LoadingScreen extends StatelessWidget
                         size: figure,
                         child: const TypewriterCharacter(
                           doing: TypewriterAct.loading,
-                          comesFrom: Offset(0, 1.5),
+                          // Any further and it would come through the words below it.
+                          comesFrom: Offset(0, 0.03),
                         ),
                       ),
                       Arriving(

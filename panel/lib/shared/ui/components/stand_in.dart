@@ -129,6 +129,9 @@ class _Message extends StatelessWidget {
       _StandInSize.medium => (texts.titleLarge, texts.bodyMedium),
       _StandInSize.large => (texts.headlineMedium, texts.bodyLarge),
     };
+    // The words wait until the typewriter is out of their way, which may come
+    // from the place it had on another screen.
+    final first = figure == null ? 1 : 3;
     final message = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: size.width),
       child: Column(
@@ -141,13 +144,13 @@ class _Message extends StatelessWidget {
             ),
           ],
           Arriving(
-            order: 1,
+            order: first,
             child: Text(title, textAlign: TextAlign.center, style: titleStyle),
           ),
           if (text != null) ...[
             if (!compact) SizedBox(height: spacing.space2),
             Arriving(
-              order: 2,
+              order: first + 1,
               child: Text(
                 text,
                 textAlign: TextAlign.center,
@@ -161,12 +164,12 @@ class _Message extends StatelessWidget {
           ],
           if (more != null) ...[
             SizedBox(height: compact ? spacing.space2 : spacing.space5),
-            Arriving(order: 3, child: more),
+            Arriving(order: first + 2, child: more),
           ],
           if (actions.isNotEmpty) ...[
             SizedBox(height: compact ? spacing.space2 : spacing.space6),
             Arriving(
-              order: 4,
+              order: first + 3,
               child: Wrap(
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,

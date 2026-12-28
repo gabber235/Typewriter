@@ -37,9 +37,13 @@ class ResourcePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = ref.watch(selectedAuthoringScopeProvider);
     if (scope == null) return const SizedBox.shrink();
-    return ResourceSurface(
-      scope: scope,
-      resource: skir.ResourceId(value: resourceId),
+    // Going to another resource keeps the route, and only changes what it opens.
+    return PageSwitch(
+      page: resourceId,
+      child: ResourceSurface(
+        scope: scope,
+        resource: skir.ResourceId(value: resourceId),
+      ),
     );
   }
 }
@@ -136,7 +140,9 @@ class ResourceSurface extends HookConsumerWidget {
     );
     final content = Padding(
       padding: EdgeInsets.all(context.spacing.space2),
-      child: workspace ? body : SingleChildScrollView(child: body),
+      child: workspace
+          ? body
+          : SingleChildScrollView(child: Rises(child: body)),
     );
     return Pane(
       id: "resource",
@@ -167,9 +173,7 @@ class ResourceSurface extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Rises(
-                child: ResourceHeading(scope: scope, resource: resource),
-              ),
+              ResourceHeading(scope: scope, resource: resource),
               Expanded(
                 child: switch (creation) {
                   final creation? => Stack(
@@ -178,19 +182,17 @@ class ResourceSurface extends HookConsumerWidget {
                       Positioned(
                         right: context.spacing.space4,
                         bottom: context.spacing.space4,
-                        child: Rises(
-                          child: Button(
-                            label: creation.label,
-                            busyLabel: "Creating",
-                            icon: const Icon(Icons.add_rounded),
-                            strength: ButtonStrength.solid,
-                            size: ButtonSize.large,
-                            command: ItemCommands.create,
-                            onPressed: () => ref.createSelectedResource(
-                              context: context,
-                              type: creation.type,
-                              owner: creation.owner,
-                            ),
+                        child: Button(
+                          label: creation.label,
+                          busyLabel: "Creating",
+                          icon: const Icon(Icons.add_rounded),
+                          strength: ButtonStrength.solid,
+                          size: ButtonSize.large,
+                          command: ItemCommands.create,
+                          onPressed: () => ref.createSelectedResource(
+                            context: context,
+                            type: creation.type,
+                            owner: creation.owner,
                           ),
                         ),
                       ),
