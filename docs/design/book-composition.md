@@ -27,7 +27,7 @@ Book: Village
   reward_line.text = "Thanks for the ${fetch_iron.delivered} iron"
 ```
 
-`handed` stands for a record `wait_for_item` produces (`produces { field("handed", Handed) }`).
+`handed` stands for a record `wait_for_item` produces (`produces(links) { field("handed", Handed) }`).
 
 A book can be the target of a [configuration set](configurations.md#ownership-and-precedence). The realm owns that set. The condition is a book field:
 

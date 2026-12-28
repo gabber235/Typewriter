@@ -60,7 +60,7 @@ interface HasChat {
 data class ChatHold(@Key val who: Protagonist) : Hold   // no data: "this chat is held"
 
 @TypewriterType(id = "...")
-data class ChatSent(val protagonist: Protagonist, val message: RichText) : Event
+data class ChatSent(val protagonist: Protagonist, val message: RichText) : CancelableEvent
 
 class ChatHistory(private val keep: Int = 100) : Runtime {
     private val lines = ConcurrentLinkedDeque<RichText>()   // written and read from worker threads
@@ -221,7 +221,7 @@ Only a step that uses the wheel holds it.
 ```kotlin
 // Source: PlayerItemHeldEvent. Number keys fire it too, so it is not named "Scrolled".
 @TypewriterType(id = "...")
-data class HotbarSlotChanged(val protagonist: Protagonist, val from: Int, val to: Int) : Event
+data class HotbarSlotChanged(val protagonist: Protagonist, val from: Int, val to: Int) : CancelableEvent
 
 val HotbarSlotChanged.distance: Int get() = loopingDistance(from, to, 8)
 
@@ -280,7 +280,7 @@ fun KeyOffer.offered(
 }
 
 @TypewriterType(id = "...")
-data class KeyPressed(val protagonist: Protagonist, val key: ConfirmationKey) : Event
+data class KeyPressed(val protagonist: Protagonist, val key: ConfirmationKey) : CancelableEvent
 
 @TypewriterType(id = "...")
 data class Confirm(val who: Protagonist, val step: Step) : Event

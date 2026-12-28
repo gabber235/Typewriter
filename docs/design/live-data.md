@@ -474,7 +474,7 @@ An engine runs published content through extensions ([../vision/engines.md](../v
 
 ### Live capability traits
 
-An engine provides live traits for its identities, such as `PaperProtagonist : Player, HasChat, ...`. A trait gives live access and effects (teleport, packets, inventory). Traits are small, one per capability (`HasChat`, `HasPotionEffects`), so handlers combine them; there is no large trait such as `Living`. Optional capabilities are plain Kotlin type checks.
+An engine provides live traits for its identities, such as `PaperProtagonist : HasChat, CanMove, CanBurn, ...`. A trait gives live access and effects (teleport, packets, inventory). Traits are small, one per capability (`HasChat`, `HasPotionEffects`), so handlers combine them; there is no large trait such as `Living`. Optional capabilities are plain Kotlin type checks.
 
 A handler asks for one parameter per trait, ECS style. Parameters of the same identity kind refer to the same identity; typed roles (`@As`, `@From`) split them when an event has two.
 
@@ -605,8 +605,7 @@ All checks form one list. Errors block publication; warnings and info never bloc
 
 - unresolvable handler parameters
 - key fields that are not identities. Stored data will also take `Id`, text, whole numbers, worlds and choices ([stored-data.md](stored-data.md#keys)), which is designed and not built
-- live access in wire verdicts, or two live anchors
-- command nodes whose event fields do not match the path arguments
+- designed, not built: live access in wire verdicts (14), two live anchors, and command nodes whose event fields do not match the path arguments (5)
 - incomplete capability implementations
 - Kotlin exhaustiveness
 

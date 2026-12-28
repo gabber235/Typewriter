@@ -83,49 +83,6 @@ data class Consumable(
     val hasParticles: Boolean,
     val effects: List<ConsumeEffect>,
 )
-sealed interface ConsumeEffect
-@TypewriterType(id = "...") data class PlaySound(val sound: Sound) : ConsumeEffect
-
-// An id type, and its name in formulas: minecraft.jukeboxSong.cat
-@TypewriterType(id = "...") @JvmInline
-value class JukeboxSong(override val key: String) : DomainValue
-val Minecraft.jukeboxSong: Domain<JukeboxSong> get() = Domain()
-```
-
-Value types inside components split the same way (decided 2026-11-05): Minecraft specific ones such as `ToolRule`, `EquipmentSlot`, and `ConsumeEffect` are generated, and ones used all over Typewriter (`RichText`, `Duration`, `Color`, `Sound`) are hand written.
-
-Each field gets a readable Kotlin name in `items.shapes`, next to its name in the game. Nothing is merged: `CustomName` and `ItemName` stay two components, and so do `MaxDamage` and `DamageTaken`.
-
-## Sources
-
-| Source | Gives | Does not give |
-| --- | --- | --- |
-| Game reports (`--reports`) | All ids, block properties, default item values | Component fields, only samples of them |
-| [vanilla-mcdoc](https://github.com/SpyglassMC/vanilla-mcdoc), MIT, exported as JSON | Every field, docs, version ranges, which fields are ids, entities | Default values, except as text in the docs |
-| Paper's API, on the compile classpath | The getters and builders a mapping must call | Nine components, anything newer than the compiled Paper |
-
-Measured on 26.2 (schema revision `0ca060a4f`, 2026-10-28):
-
-- 111 of 111 components and 155 of 158 entity types are in the schema. 43 of 49 block entity types are; whether the missing six hold data was not checked.
-- 3573 of the 3574 unique default values in the game's reports fit the schema. Those values cover 59 components; the other 52 have no sample.
-
-## End to end
-
-### 1. A Gradle task reads the schema
-
-The Minecraft capability calls `generateItemSources("records")`, and the Paper engine calls it with `"adapters"`. The input is a checked in file, so builds work offline.
-
-### 2. It writes the records, with corrections
-
-The module holds no Paper types, so another engine can use the same records.
-
-```kotlin
-@TypewriterType(id = "...")               // hash of "typewritermc:minecraft Consumable"
-data class Consumable(
-    val consumeSeconds: Duration? = null, // was Float: the name rule
-    val animation: ItemUseAnimation? = null,
-    val onConsumeEffects: List<ConsumeEffect>? = null,
-)
 sealed interface ConsumeEffect            // the 5 effect kinds, from the schema
 ```
 

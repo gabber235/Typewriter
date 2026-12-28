@@ -290,7 +290,7 @@ class RoadNetworkDraft internal constructor(/* existing */) : ResourceDraft {
 }
 ```
 
-Hand written support in `typewriter-api` *(proposed)*: `AuthoredReads.resourceDraft`, `EditContext.createNative`, `EditContext.encode` (looks up the binding in the transaction's catalog, as `WorkingViewEditContext.set` does at `:73-87`), `DraftBinding.collectionPath`, `ResourceId.random()`, and `Var.value(x)` for the `Value(value)` stored form of [formula-language.md](formula-language.md#stored-form).
+Hand written support in `typewriter-api` *(proposed)*: `AuthoredReads.resourceDraft`, `EditContext.createNative`, `EditContext.encode` (looks up the binding in the transaction's catalog, as `WorkingEditContext.set` does), `DraftBinding.collectionPath`, `ResourceId.random()`, and `Var.value(x)` for the `Value(value)` stored form of [formula-language.md](formula-language.md#stored-form).
 
 `Var` fields need nothing special: `setTo(Var.value(position))` encodes through the `Var` binding. A generated `setToValue(position)` shortcut is possible but doubles every setter; left open.
 

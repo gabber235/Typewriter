@@ -173,7 +173,7 @@ Core resolution is a small fixed set. An extension adds value types, and a `Rule
 | A hold's snapshot type (`LeashCenter`) | That hold's stored snapshot at the hold's keys ([interactions.md](interactions.md#snapshot-and-restore)). |
 | `Snapshot<H>` | A hold's stored snapshot, readable and writable ([interactions.md](interactions.md)). |
 
-Live capability traits are provided by the engine (`PaperProtagonist : Player, HasChat, ...`). Optional capabilities are plain Kotlin type checks. Every other class or interface is an ordinary value that a `RuleProvider` of the engine gives, such as `PaperPlayerState`. The build accepts it, and a handler whose value nothing provides does not run on that engine.
+Live capability traits are provided by the engine (`PaperProtagonist : HasChat, CanMove, CanBurn, ...`). Optional capabilities are plain Kotlin type checks. Every other class or interface is an ordinary value that a `RuleProvider` of the engine gives, such as `PaperPlayerState`. The build accepts it, and a handler whose value nothing provides does not run on that engine.
 
 ### What KSP generates
 

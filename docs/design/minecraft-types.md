@@ -300,7 +300,7 @@ Inventory of Minecraft values that need their own typed value in entry fields, f
 | `Command` | command line to run | run as console or player | placeholders; validation | yes (string) |
 | `Permission` | permission node | gate content | provider plugins | yes |
 | `InteractAction` | left or right click, on block or air | interact events | none | yes |
-| `ItemUseAnimation` | eat, drink, block, bow, spear | `Consumable` component | grows per version | no |
+| `UseAnimation` | eat, drink, block, bow, spear | `Consumable` component | grows per version | no |
 | `ExperienceAmount` | levels or points | reward, check | levels versus points | no |
 | `Damage` | amount plus damage type and source | damage action, death events | source entity optional | partial |
 

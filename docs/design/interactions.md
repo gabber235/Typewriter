@@ -190,7 +190,7 @@ For a Hold from a `Running`, the grace starts only when that interaction's chain
 `@Key` fields beyond the holder let one holder hold many Holds of one type:
 
 ```kotlin
-data class NpcView(@Key val viewer: Protagonist, @Key val npc: NpcEntry) : Hold   // one per NPC
+data class NpcView(@Key val viewer: Protagonist, @Key val npc: ResourceIdentity<NpcEntry>) : Hold   // one per NPC
 ```
 
 ### Priority
@@ -829,7 +829,7 @@ CommandEntry "leave" -> LeaveEntry(of = empty)    refused -> cannot_leave_line
 
 ## Contexts
 
-Interaction fields read `chain`, their inputs and what came before through `InteractionContext`, and one player's `protagonist` through `PlayerContext`; see [formula-language.md](formula-language.md#formula-contexts).
+Interaction fields read their inputs and what came before through `InteractionContext`, and one player's `protagonist` through `PlayerContext`; see [formula-language.md](formula-language.md#formula-contexts).
 
 ## Several players in one interaction
 

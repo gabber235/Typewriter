@@ -32,7 +32,7 @@ This is the one place that tells the state of node 11. Other records only say "b
 - **Built, not merged** (drafts #688, #691 and #695 to #701): links with conditions and values, inputs, `protagonist` as an ordinary value, `victim.coins`, an error for a value that only some ways bring, a step on another server, the table of incoming links, and links of shared events that start once.
 - **Being built:** equal starts count once only when the player is the one who caused them. After that, a condition that proves something for the values of its link, such as `killer != null`, and small parts of the panel: what a link into the middle of a chain would miss, dropping an entry on a link, and what a delete breaks.
 - **Not built in the first half:** `ContinueForEachMember`, and copying a part of a chain, since the panel cannot copy entries yet.
-- **Designed, not built:** the whole variables half. That is keys other than an identity, fields, a variable as a type, `Id`, `drop`, `.all` on variables, `follow`, requirements that read keys and other variables, events for every variable, and a `let` that goes on to the links.
+- **Designed, not built:** the whole variables half. That is keys other than an identity, fields, a variable as a type, `Id`, `drop`, `.all` on variables, `follow`, a variable called with its keys such as `coins(alice)`, a dot that fills the first ordinary parameter, requirements that read keys and other variables, events for every variable, and a `let` that goes on to the links.
 
 ### What landed together
 
@@ -162,7 +162,7 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 10A | [Minecraft values](node-10.md), recursive formulas, spatial library, text, keys, live position, producer outputs and gameplay independent of items | 1, 6, 8, G | engine, realm, codegen | built (#684) |
 | 10B | Open Item implementations, components, coverage, Paper adapters, version conversion and item-dependent events and actions | G, finish 10A shared values | codegen, engine | built (#684) |
 | 10C | Typed reports, value collections, validation and guarded server edits | 6, 9b, C, G, finish 10A values and 10B for item actions | realm, engine | built (#684). Book distribution by tags is separate and open |
-| 11 | Shared data and addressing: chains with inputs and conditions, then variables with keys, fields, `Id` and `drop` | 1b, 6, 7, 8, 9a, G; demo 10A | engine, realm, codegen, panel | first half built, not merged (#688, #691, #695 to #701, gathered in #702), except Continue For Each Member; second half designed, not built. See [node 11](#node-11) |
+| 11 | Shared data and addressing: chains with inputs and conditions, then variables with keys, fields, `Id` and `drop` | 1b, 6, 7, 8, 9a, G; demo 10A | engine, realm, codegen, panel | first half built, not merged (#688, #691, #695 to #701, gathered in #702), except what [node 11](#node-11) lists as being built or not built; second half designed, not built. See [node 11](#node-11) |
 | 12 | Catalog defaults, sparse patches, named uses, ordered sets, lazy `inherited`, managed overrides, configuration workspace and contributed inspectors | 1, 4, G; finish 6 | realm, engine, contract, codegen, panel | built (#629) |
 | C | [Collections](collections.md) give search and pickers stable row keys. The realm filters authored rows with unsaved edits applied. | 6, 12 | realm, contract, codegen, panel | built (#651 authored rows, #684 value rows) |
 | 13 | Book variables, `book` scope, thin instance copies, link rebinding and imports. Check inherited settings per instance | 1b, 4, 6, G; finish 7, 12 | realm, engine, codegen | roughly designed |
@@ -228,7 +228,7 @@ These are dependency depths, not batches to launch together. Start a node when i
 | 4 | 18b | none | 23, 26, 27 |
 | 5 | 18c | none | 30 |
 
-The longest remaining gameplay path runs through 15, 16, 18a, 18b and 18c. Interaction work at 16 also needs 11 and a new design. The demos for 11 and for the spyglass of 15 have what they need from node 10. Book composition follows 13 into 31a and joins 16 at 31b. The kill demo for 11 still needs an event about a kill, which is planned for 21 ([roadmap](closed-beta-roadmap.md)). The command and dialogue demos for 17 need their dotted predecessors even where the implementation depth is the same.
+The longest remaining gameplay path runs through 15, 16, 18a, 18b and 18c. Interaction work at 16 also needs 11 and a new design. The demos for 11 and for the spyglass of 15 have what they need from node 10. Book composition follows 13 into 31a and joins 16 at 31b. The kill demo for 11 still needs an event about a kill. That event is planned for 21, which itself needs 11, so it is open whether it moves to 11 or the demo uses another event about two players ([roadmap](closed-beta-roadmap.md)). The command and dialogue demos for 17 need their dotted predecessors even where the implementation depth is the same.
 
 ## What the split changed (2026-11-13)
 
