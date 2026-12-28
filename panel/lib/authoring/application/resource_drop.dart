@@ -610,7 +610,18 @@ extension ResourceDropEdits on AuthoringEdit {
         ),
       );
     }
-    if (anchor == null) return;
+    if (anchor != null) placeGraphMembers(subjects, occupants, anchor);
+  }
+
+  /// Places the graph members among [subjects] around [anchor], in grid units,
+  /// clear of the graph members among [occupants].
+  void placeGraphMembers(
+    Iterable<skir.ResourceId> subjects,
+    Iterable<skir.ResourceId> occupants,
+    Offset anchor,
+  ) {
+    final checked =
+        catalog ?? (throw StateError("The editor catalog is unavailable"));
     final moving = [
       for (final subject in subjects)
         if (resource(subject)?.graphRect(checked) case final rect?)

@@ -43,7 +43,7 @@ internal class FormulaRoutes(
             unary(address.formulaExplain) { call -> explain(call.request) }
         }
 
-    private fun complete(request: CompleteFormulaRequest): CompleteFormulaResponse =
+    internal fun complete(request: CompleteFormulaRequest): CompleteFormulaResponse =
         try {
             require(request.source.length <= MAX_SOURCE) { "A formula is completed up to $MAX_SOURCE characters." }
             require(request.caret in 0..request.source.length) { "The caret stands outside the formula." }
@@ -63,7 +63,7 @@ internal class FormulaRoutes(
             CompleteFormulaResponse.createInvalidError(diagnostics = listOf(invalid.diagnostic("invalid_completion")))
         }
 
-    private fun display(request: DisplayFormulaRequest): DisplayFormulaResponse =
+    internal fun display(request: DisplayFormulaRequest): DisplayFormulaResponse =
         try {
             request.at.resource.requireValid()
             val shown =
@@ -87,7 +87,7 @@ internal class FormulaRoutes(
             DisplayFormulaResponse.createInvalidError(diagnostics = listOf(invalid.diagnostic("invalid_display")))
         }
 
-    private fun explain(request: ExplainFormulaRequest): ExplainFormulaResponse =
+    internal fun explain(request: ExplainFormulaRequest): ExplainFormulaResponse =
         try {
             require(request.source.length <= MAX_SOURCE) { "A formula is explained up to $MAX_SOURCE characters." }
             request.at.resource.requireValid()

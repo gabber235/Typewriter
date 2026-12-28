@@ -17,6 +17,7 @@ for name, file_name in [
     ("exampleRealmCatalog", "catalog.bin"),
     ("exampleRealmState", "state.bin"),
     ("exampleRealmStarts", "starts.bin"),
+    ("exampleRealmAnswers", "answers.json"),
 ]:
     data = base64.b64encode((args.directory / file_name).read_bytes()).decode()
     lines += [f"const {name} =", f'    "{data}";', ""]

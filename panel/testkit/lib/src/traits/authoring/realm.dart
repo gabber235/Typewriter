@@ -97,7 +97,8 @@ List<Trait> adaServing(AuthoringDocument document, {String name = "Main"}) => [
 
 /// A Realm named [name] on the real definitions of the engine and its
 /// extensions, holding the example content the Kotlin side wrote: created
-/// resources start as the Realm starts them, and its Delete works. Everything a
+/// resources start as the Realm starts them, its operations work, and its
+/// formulas are completed and explained as the Realm answered. Everything a
 /// story or test finds in it comes from [ExampleRealm].
 Trait exampleRealm({String name = "Main"}) => _Realm(
   RealmSeed(
@@ -105,6 +106,7 @@ Trait exampleRealm({String name = "Main"}) => _Realm(
     saved: ExampleRealm.document,
     starts: ExampleRealm.starts,
     operations: ExampleRealm.operations,
+    answers: ExampleRealm.answers,
   ),
 );
 

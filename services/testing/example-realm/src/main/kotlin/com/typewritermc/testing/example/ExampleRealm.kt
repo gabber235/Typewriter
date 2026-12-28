@@ -7,8 +7,10 @@ import com.typewritermc.imprint.archive.ImprintArchive
 import com.typewritermc.loader.api.HostedArtifact
 import com.typewritermc.loader.api.HostedArtifactPackage
 import com.typewritermc.loader.api.HostedExtensionArtifact
+import com.typewritermc.realm.testing.PanelAnswers
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.panelAnswers
 import com.typewritermc.realm.testing.panelCatalog
 import com.typewritermc.realm.testing.panelStarts
 import com.typewritermc.realm.testing.panelState
@@ -25,6 +27,7 @@ class ExampleRealm(
     val catalog: EditorCatalog,
     val state: AuthoringState,
     val starts: List<PreparationDraft>,
+    val answers: PanelAnswers,
 )
 
 /**
@@ -51,7 +54,7 @@ suspend fun exampleRealm(
                 "  $place: ${problem.code}: ${problem.message}"
             }
         }
-        ExampleRealm(realm.panelCatalog(), state, realm.panelStarts())
+        ExampleRealm(realm.panelCatalog(), state, realm.panelStarts(), realm.panelAnswers())
     }
 
 private fun hosted(artifacts: List<Path>): HostedArtifactPackage {

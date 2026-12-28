@@ -2,6 +2,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/authoring/example_realm_data.dart";
+import "package:typewriter_testkit/src/authoring/realm_answers.dart";
+import "package:typewriter_testkit/src/authoring/realm_edits.dart";
 import "package:typewriter_testkit/src/doubles/realm.dart";
 
 /// What a Realm on the real extensions told the panel about its example
@@ -36,6 +38,10 @@ abstract final class ExampleRealm {
     ];
   }();
 
+  /// How [resource] reads in [named].
+  static String nameOf(skir.ResourceId resource) =>
+      _nameOf(document.entry(resource)!);
+
   static String _nameOf(skir.AuthoringResource resource) {
     final content = resource.content;
     final type = catalog.typeDefinitionName(content.configuration.definition);
@@ -56,22 +62,84 @@ abstract final class ExampleRealm {
         type.definition: record.fields.toList(),
   };
 
-  /// The operations of the catalog the double can carry out. The others need
-  /// the Realm's own planning.
+  /// What the Realm answered to a panel at work in [document].
+  static final RealmAnswers answers = RealmAnswers.fromJson(
+    utf8.decode(base64Decode(exampleRealmAnswers)),
+    document,
+  );
+
+  /// The operations of the catalog, each offered where the Realm offers it.
   static final List<RealmOperation> operations = [
     for (final definition in catalog.snapshot.resourceOperations)
-      if (definition.id.declaration == "com.typewritermc.operations.Delete")
-        RealmOperation.published(
+      switch (definition.id.declaration.split(".").last) {
+        "Delete" => _operation(
           definition,
-          effect: (edit, targets) => targets.forEach(edit.delete),
-          hiddenOn: _isSection,
+          (run) => run.targets.forEach(run.edit.delete),
         ),
+        "Duplicate" => _operation(
+          definition,
+          (run) => run.selection = run.edit.duplicate(run.targets),
+        ),
+        "LinkWithDuplicate" => _operation(definition, (run) {
+          final copies = run.edit.duplicate(run.targets);
+          run.edit.linkWith(run.targets, copies.single);
+          run.selection = copies;
+        }),
+        "MoveToOwner" => _operation(
+          definition,
+          (run) => run.edit.moveTo(
+            run.targets,
+            run.chosen("destination"),
+            anchor: run.anchor("anchor"),
+          ),
+          destinations: (document, targets) => document.newOwnersOf(targets),
+        ),
+        "LinkWith" => _operation(
+          definition,
+          (run) => run.edit.linkWith(run.targets, run.chosen("target")),
+          destinations: (document, targets) => document.newLinksOf(targets),
+        ),
+        "Unlink" => RealmOperation.published(
+          definition,
+          effect: (run) =>
+              run.edit.unlinkFrom(run.targets, run.chosen("target")),
+          destinations: (document, targets) => document.linkedWith(targets),
+          // It comes and goes with the links someone makes here.
+          availability: (document, targets) =>
+              document.linkedWith(targets).isEmpty
+              ? skir.OperationAvailability.hidden
+              : skir.OperationAvailability.enabled,
+        ),
+        final unknown => throw StateError(
+          "The realm double cannot carry out $unknown yet",
+        ),
+      },
   ];
 
-  /// Whether [resource] is the realm root or a section it owns, which the Realm
-  /// always keeps.
-  static bool _isSection(
-    AuthoringDocument document,
-    skir.ResourceId resource,
-  ) => document.relations.ownerPath(resource).owners.length <= 1;
+  static RealmOperation _operation(
+    skir.ResourceOperationDefinition definition,
+    void Function(RealmOperationRun run) effect, {
+    Set<skir.ResourceId> Function(
+      AuthoringDocument document,
+      List<skir.ResourceId> targets,
+    )?
+    destinations,
+  }) => RealmOperation.published(
+    definition,
+    effect: effect,
+    destinations: destinations,
+    availability: (document, targets) {
+      final each = [
+        for (final target in targets)
+          answers.availability(definition.id, document, target),
+      ];
+      if (each.contains(skir.OperationAvailability.hidden)) {
+        return skir.OperationAvailability.hidden;
+      }
+      return each.firstWhereOrNull(
+            (it) => it != skir.OperationAvailability.enabled,
+          ) ??
+          skir.OperationAvailability.enabled;
+    },
+  );
 }

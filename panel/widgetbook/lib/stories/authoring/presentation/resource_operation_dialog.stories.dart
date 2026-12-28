@@ -32,7 +32,7 @@ Widget resourceOperationDialogUseCase(BuildContext context) {
             confirm: "Copy",
           )
         : null,
-    effect: (_, _) {},
+    effect: (_) {},
   );
   return Story([
     signedIn(ada, organization: acme),
