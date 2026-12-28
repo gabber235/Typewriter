@@ -98,15 +98,17 @@ List<Trait> adaServing(AuthoringDocument document, {String name = "Main"}) => [
 /// A Realm named [name] on the real definitions of the engine and its
 /// extensions, holding the example content the Kotlin side wrote: created
 /// resources start as the Realm starts them, and its Delete works. Everything a
-/// story or test finds in it comes from [ExampleRealm].
-Trait exampleRealm({String name = "Main"}) => _Realm(
-  RealmSeed(
-    name: name,
-    saved: ExampleRealm.document,
-    starts: ExampleRealm.starts,
-    operations: ExampleRealm.operations,
-  ),
-);
+/// story or test finds in it comes from [ExampleRealm], unless it holds other
+/// [content] of the same definitions.
+Trait exampleRealm({String name = "Main", AuthoringDocument? content}) =>
+    _Realm(
+      RealmSeed(
+        name: name,
+        saved: content ?? ExampleRealm.document,
+        starts: ExampleRealm.starts,
+        operations: ExampleRealm.operations,
+      ),
+    );
 
 /// The worlds an [AuthoredDraft] is edited in.
 extension AuthoredDraftWorlds on AuthoredDraft {

@@ -15,6 +15,7 @@
 library;
 
 export "authored_capability_transport.dart";
+export "authored_graph_linking.dart";
 export "authored_local_rules.dart";
 export "authored_presentation_host.dart";
 export "authored_resource_commands.dart";
@@ -35,6 +36,7 @@ export "nats_realm_publication_source.dart";
 export "nats_resource_operation_transport.dart";
 export "online_players.dart";
 export "operation_input_draft.dart";
+export "page_run.dart";
 export "player_follow.dart";
 export "portable_link_choices.dart";
 export "realm_collection_reader.dart";

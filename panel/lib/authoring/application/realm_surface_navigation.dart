@@ -389,12 +389,14 @@ extension ResourceCreationAction on ResourceCreationSession {
     required BuildContext context,
     required ResourceCreationRequest request,
     CreationContext? creationContext,
+    void Function(AuthoringEdit edit, skir.ResourceId created)? also,
   }) async {
     final intent = beginNavigation();
     final resource = await create(
       context: context,
       request: request,
       creationContext: creationContext,
+      also: also,
     );
     if (resource != null) await intent.reveal(resource);
     return resource;

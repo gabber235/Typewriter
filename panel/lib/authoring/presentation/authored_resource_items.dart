@@ -102,6 +102,8 @@ class AuthoredResourcesInteractions extends StatelessWidget {
             ResourceDropHighlight(hover: hover, child: canvas),
       );
     },
+    graphCompanion: (context, view, edges) =>
+        _AuthoredResourcesScope.graphOf(context)?.call(edges),
     linkFieldBuilder: (context, location, control) {
       final bound = binding;
       // Only the bound resource's own link fields take drops; a reference
@@ -168,8 +170,30 @@ class _AuthoredResourcesLayoutState
           _scope.resource == expectedResource &&
           widget.authoringScope == expectedScope,
     );
+    final page = _scope.resource;
+    final run =
+        page != null && widget.view.layout == PortableResourcesLayoutKind.graph
+        ? ref.watch(pageRunProvider(widget.authoringScope, page))
+        : null;
     return _AuthoredResourcesScope(
       resources: resources,
+      run: run,
+      graph: (edges) => PortableGraphCompanion(
+        linking: switch (widget.view.location) {
+          final location? when resources.canMutate() => AuthoredGraphLinking(
+            ref: ref,
+            scope: widget.authoringScope,
+            page: location,
+            members: {
+              for (final member in widget.view.members) member.resource,
+            },
+            edges: {for (final edge in edges) edge.id: edge},
+            canMutate: resources.canMutate,
+          ),
+          _ => null,
+        },
+        trail: run?.trail(edges),
+      ),
       child: ResourceOperationSurface(
         canMutate: resources.canMutate,
         child: RegisteredActionShortcuts(
@@ -192,17 +216,30 @@ class _AuthoredResourcesLayoutState
 class _AuthoredResourcesScope extends InheritedWidget {
   const _AuthoredResourcesScope({
     required this.resources,
+    required this.graph,
     required super.child,
+    this.run,
   });
   final AuthoredResourcesContext resources;
+  final PortableGraphCompanion Function(List<PortableResourceEdge> edges) graph;
+  final PageRun? run;
 
   static AuthoredResourcesContext? of(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>()
       ?.resources;
 
+  static PortableGraphCompanion Function(List<PortableResourceEdge> edges)?
+  graphOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>()
+      ?.graph;
+
+  static PageRun? runOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>()
+      ?.run;
+
   @override
   bool updateShouldNotify(_AuthoredResourcesScope oldWidget) =>
-      resources != oldWidget.resources;
+      resources != oldWidget.resources || run != oldWidget.run;
 }
 
 /// One resources layout and the commands shared by its input paths.
@@ -435,8 +472,14 @@ class AuthoredGraphItem extends HookConsumerWidget {
             identifier: identifier,
             resources: resources,
             region: true,
-            builder: (context, hover) =>
-                Semantics(selected: selected, child: content(hover)),
+            builder: (context, hover) => Semantics(
+              selected: selected,
+              child: RunStepLayer(
+                step: _AuthoredResourcesScope.runOf(context)
+                    ?.of(identifier.resourceId),
+                child: content(hover),
+              ),
+            ),
             feedback: (context) => PortableDiagnosticPreview(
               operations: resources.scope.operations,
               child: Material(
