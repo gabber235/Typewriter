@@ -353,4 +353,22 @@ void main() {
       lessThan(tester.getRect(find.byType(Button)).right),
     );
   });
+
+  testWidgets("a button on a phone shows no key", (tester) async {
+    final panel = await tester.pumpPanel(
+      [window(const Size(390, 844))],
+      at: PanelLocation.component(
+        Center(
+          child: Button(
+            label: "Create",
+            command: ItemCommands.create,
+            onPressed: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(panel.shows("Create"), isTrue);
+    expect(panel.shows("N"), isFalse);
+  });
 }

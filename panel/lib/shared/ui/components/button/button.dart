@@ -130,8 +130,9 @@ class Button extends HookWidget {
   final ButtonHold? hold;
 
   /// The command that does the same, whose keys the button shows. A button
-  /// with only an icon shows them in its tooltip. The main button of a dialog
-  /// has [ItemCommands.mainAction] by itself, see [DialogMainAction].
+  /// with only an icon shows them in its tooltip, and on a phone they stay away.
+  /// The main button of a dialog has [ItemCommands.mainAction] by itself, see
+  /// [DialogMainAction].
   final Command? command;
 
   /// Whether what the button switches is on, or null when it switches nothing.
@@ -482,7 +483,7 @@ class Button extends HookWidget {
                         rippleAfter: icon == null ? 0 : 0.25,
                       ),
                     ),
-                    if (command case final command?) ...[
+                    if (command case final command? when !context.isMobile) ...[
                       SizedBox(width: size.gap + 2),
                       CommandKeysDisplay(
                         command,
