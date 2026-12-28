@@ -128,13 +128,41 @@ act('disconnected', {
   still: 28,
 });
 
-const TRY = 100, reach = (at: number): Key[] => [[at, PULLED], [at + 14, PULLED + 12, 'in'], [at + 26, 0, 'hold'], [at + 48, 0], [at + 58, 6, 'in'], [at + 68, PULLED + 8], [at + 86, PULLED]];
-const tries = [...reach(0), ...reach(TRY)];
+// where the plug is: how far along its cable, how high, and how it is turned. The wall starts at 135.
+type Swing = [at: number, along: number, up: number, turn: number, ease?: Key[2]];
+/** Swings the plug at the end of its cable. */
+const swung = (keys: Swing[]): Motion => ({
+  plug: { move: keys.map(([t, x, y, , e]) => [t, [x, y], e] as Key<number[]>), turn: keys.map(([t, , , r, e]) => [t, r, e] as Key) },
+  cable: { scale: keys.map(([t, x, y, , e]) => [t, [(Math.hypot(x, y) / CABLE) * 100, 100], e] as Key<number[]>), turn: keys.map(([t, x, y, , e]) => [t, (Math.atan2(y, x) * 180) / Math.PI, e] as Key) },
+});
+const LOOSE = CABLE - PULLED, TRY = 130, HIT = 28;
+// it aims, and strikes the plate above the holes and then below them. Each time the plug tumbles back.
+const tries: Swing[] = [
+  [0, LOOSE, 0, 0], [10, 90, 5, 5], [19, 84, -4, -6, 'in'], [HIT, 135, -27, -4, 'out'],
+  [HIT + 7, 108, -66, -52], [HIT + 19, 86, 8, 26], [HIT + 32, 98, -13, -15], [HIT + 45, 102, 5, 6], [HIT + 58, LOOSE, 0, 0, 'hold'],
+  [TRY, LOOSE, 0, 0], [TRY + 10, 86, -5, -6], [TRY + 19, 80, 5, 6, 'in'], [TRY + HIT, 135, 25, 4, 'out'],
+  [TRY + HIT + 6, 104, 22, 44], [TRY + HIT + 17, 88, -40, -34], [TRY + HIT + 30, 98, 14, 18], [TRY + HIT + 44, 102, -5, -6], [TRY + HIT + 58, LOOSE, 0, 0, 'hold'], [TRY * 2, LOOSE, 0, 0],
+];
+/** A blink of light where it strikes the plate. */
+const dink = (hits: [at: number, y: number][]): Motion => ({ 'sparkle 2': {
+  move: hits.flatMap(([t, y]): Key<number[]>[] => [[t - 1, [96, 280 + y], 'hold'], [t + 14, [96, 280 + y], 'hold']]).concat([[TRY * 2, [96, 280 + hits[0][1]]]]),
+  scale: hits.flatMap(([t]): Key<number[]>[] => [[t - 1, [0, 0], 'out'], [t + 4, [120, 120], 'in'], [t + 13, [0, 0], 'hold']]),
+  turn: hits.flatMap(([t]): Key[] => [[t - 1, 0], [t + 13, 50, 'hold']]).concat([[TRY * 2, 0]]),
+} });
+const twice = (first: Key[], second: Key[]): Key[] => [...later(HIT, first), ...later(TRY + HIT, second)];
 act('reconnecting', {
   once: [30, gather(), look([0, [0, 0]], [2, [14, 9]])],
-  loop: [TRY * 2, wired, plugAt(tries), zap(26), zap(26 + TRY), brows(-14, 5), mouth('flat mouth'), look([0, [14, 9]], [30, [0, -4]], [58, [14, 9]], [130, [0, -4]], [158, [14, 9]]), blink(76, 176),
-    { wall: { turn: again(2, TRY, later(25, [[0, 0, 'out'], [4, 4], [11, -2], [19, 0]] as Key[])) },
-      dark: { fade: again(2, TRY, [[0, 30], [25, 30, 'hold'], [27, 0, 'hold'], [54, 0, 'hold'], [56, 30, 'hold'], [59, 5, 'hold'], [62, 30]]) },
-      body: { turn: tries.map(([t, v, e]) => [t, (PULLED - v) * 0.07, e] as Key), move: tries.map(([t, v, e]) => [t, [(PULLED - v) * 0.15, 0], e] as Key<number[]>) } }],
-  still: 20,
+  loop: [TRY * 2, wired, swung(tries), dink([[HIT, -34], [TRY + HIT, 32]]), brows(-14, 5), cheeks(80), { dark: { fade: 14 } },
+    look([0, [14, 9]], [HIT + 2, [13, -2]], [HIT + 16, [14, 9]], [HIT + 60, [0, -3]], [TRY - 14, [14, 9]], [TRY + HIT + 2, [13, 12]], [TRY + HIT + 14, [14, 1]], [TRY + HIT + 26, [14, 9]], [TRY + HIT + 60, [0, -3]], [TRY * 2 - 14, [14, 9]]),
+    blink(HIT, HIT + 72, TRY + HIT, TRY + HIT + 72),
+    { 'flat mouth': { scale: twice([[-1, [100, 100]], [2, [0, 0], 'hold'], [28, [0, 0]], [36, [100, 100], 'hold']] as any, [[-1, [100, 100]], [2, [0, 0], 'hold'], [28, [0, 0]], [36, [100, 100], 'hold']] as any) as any },
+      smile: { scale: [0, 0] }, oh: { scale: twice([[1, [0, 0], 'over'], [8, [84, 84], 'hold'], [24, [84, 84]], [31, [0, 0], 'hold']] as any, [[1, [0, 0], 'over'], [8, [84, 84], 'hold'], [24, [84, 84]], [31, [0, 0], 'hold']] as any) as any },
+      wall: { turn: twice([[0, 0, 'out'], [4, 7], [12, -4], [21, 2], [30, 0, 'hold']], [[0, 0, 'out'], [4, -7], [12, 4], [21, -2], [30, 0, 'hold']]) },
+      body: {
+        turn: [0, TRY].flatMap((t): Key[] => [[t, 0], [t + 19, -3, 'in'], [t + HIT, 5, 'out'], [t + HIT + 8, -5], [t + HIT + 22, 1.5], [t + HIT + 36, 0, 'hold']]).concat([[TRY * 2, 0]]),
+        move: [0, TRY].flatMap((t): Key<number[]>[] => [[t, [0, 0]], [t + 19, [-9, 0], 'in'], [t + HIT, [9, 0], 'out'], [t + HIT + 8, [-10, 0]], [t + HIT + 26, [0, 0], 'hold']]).concat([[TRY * 2, [0, 0]]]),
+        scale: [0, TRY].flatMap((t): Key<number[]>[] => [[t, [100, 100]], [t + 19, [103, 96], 'in'], [t + HIT, [97, 104], 'out'], [t + HIT + 9, [104, 95]], [t + HIT + 24, [99, 101]], [t + HIT + 38, [100, 100], 'hold']]).concat([[TRY * 2, [100, 100]]]),
+      },
+      lever: { turn: twice([[-9, 0, 'in'], [0, 16, 'out'], [8, -24], [24, 8], [38, 0, 'hold']], [[-9, 0, 'in'], [0, 16, 'out'], [8, -24], [24, 8], [38, 0, 'hold']]) } }],
+  still: 24,
 });

@@ -137,7 +137,7 @@ enum TypewriterAct {
   /// connection that nothing is being done about yet.
   disconnected,
 
-  /// Tries to get its plug back into the wall, and goes on. For making a lost
-  /// connection again.
+  /// Tries to get its plug back into the wall and misses the socket each time,
+  /// and goes on. For making a lost connection again.
   reconnecting,
 }
