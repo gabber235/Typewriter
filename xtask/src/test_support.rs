@@ -43,6 +43,7 @@ impl TempRoot {
         let dir = tempfile::tempdir().unwrap();
         let ctx = Context {
             root: dir.path().to_owned(),
+            shared: None,
         };
         Self { dir, ctx }
     }
@@ -597,6 +598,7 @@ pub fn shell(name: &'static str, script: &'static str) -> Step {
         heavy: false,
         generates: &[],
         junit: None,
+        after: None,
     }
 }
 

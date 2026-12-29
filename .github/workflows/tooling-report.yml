@@ -1,0 +1,77 @@
+# Turns `cargo xtask report` into an issue (xtask/src/report.rs). A workflow posts it because GitHub
+# tells nobody about an issue they opened themselves, and agents act with their developer's account.
+#
+# GitHub starts a dispatched workflow only when the default branch has it, so this file counts there.
+name: Tooling report
+
+on:
+  workflow_dispatch:
+    inputs:
+      summary:
+        description: What goes wrong, in one sentence
+        required: true
+      line:
+        description: A line the problem prints every time and nothing else prints
+        required: true
+      step:
+        description: The check step it happened in
+        default: none
+      commit:
+        description: The commit it happened on
+        required: true
+      system:
+        description: The operating system
+        required: true
+      blocking:
+        description: Whether work stops because of it
+        type: boolean
+        default: false
+
+permissions:
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MAINTAINER: ${{ github.repository_owner }}
+      # Read as variables only, never pasted into the script: they are text somebody typed.
+      SUMMARY: ${{ inputs.summary }}
+      LINE: ${{ inputs.line }}
+      STEP: ${{ inputs.step }}
+      COMMIT: ${{ inputs.commit }}
+      SYSTEM: ${{ inputs.system }}
+      BLOCKING: ${{ inputs.blocking }}
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          gh label create tooling --description "A problem of the harness itself" --color 5319e7 --force
+          # The same line is the same problem. xtask reads the line back from this fence.
+          fence=$'```text\n'"$LINE"$'\n```'
+          known=$(gh issue list --label tooling --state all --limit 200 --json number,state,body |
+            jq --arg fence "$fence" 'map(select(.body | gsub("\r"; "") | contains($fence))) | first // empty')
+          last="Last seen: step \`$STEP\` on $SYSTEM at \`$COMMIT\`, $(date -u +%F)"
+
+          if [[ -z $known ]]; then
+            printf 'Reports: 1\n\n%s\n\n%s\n' "$fence" "$last" > body.md
+            gh issue create --title "$SUMMARY" --label tooling --assignee "$MAINTAINER" --body-file body.md
+            exit
+          fi
+
+          number=$(jq -r .number <<< "$known")
+          jq -r '.body | gsub("\r"; "")' <<< "$known" |
+            LAST="$last" awk '
+              /^Reports: [0-9]+$/ { print "Reports: " $2 + 1; next }
+              /^Last seen: / { print ENVIRON["LAST"]; next }
+              { print }' > body.md
+          # An edit tells nobody, so a known problem stays quiet until it blocks work or comes back.
+          gh issue edit "$number" --body-file body.md
+          if [[ $(jq -r .state <<< "$known") == CLOSED ]]; then
+            gh issue reopen "$number" --comment "It happened again. $last. Fixed on a branch the reporter lacks, or not fixed."
+          elif [[ $BLOCKING == true ]]; then
+            gh issue comment "$number" --body "It blocks work. $last."
+          fi
