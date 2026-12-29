@@ -433,21 +433,21 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
           final item => item?.parent,
         };
     unawaited(
-      ref
-          .read(resourceCreationProvider(_scope))
-          .createOwnedResource(
-            context: context,
-            type: field.type,
-            owner: field.owner,
-            supplied: [
-              if (_folderField case final name?
-                  when into != null && into.path.isNotEmpty)
-                skir.FieldValue(
-                  name: name,
-                  value: skir.DataValue.wrapStringValue(into.path),
-                ),
-            ],
-          ),
+      ref.createSelectedResource(
+        context: context,
+        aim: CreationAim(
+          type: field.type,
+          owner: field.owner,
+          supplied: [
+            if (_folderField case final name?
+                when into != null && into.path.isNotEmpty)
+              skir.FieldValue(
+                name: name,
+                value: skir.DataValue.wrapStringValue(into.path),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -4,10 +4,11 @@ part "primary_search.g.dart";
 
 /// What primary search looks through on the current route.
 ///
-/// It is composed again for each opening, so it always fits the route.
+/// It is composed again for each opening, so it always fits the route. With an
+/// [aim] it opens on what can be created for it.
 @riverpod
-PaletteRequest<void> primarySearchRequest(Ref ref) =>
-    buildPrimarySearchRequest(ref);
+PaletteRequest<void> primarySearchRequest(Ref ref, {CreationAim? aim}) =>
+    buildPrimarySearchRequest(ref, aim: aim);
 
 /// Compact app bar trigger for primary search.
 class PrimarySearchButton extends StatelessWidget {

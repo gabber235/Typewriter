@@ -190,9 +190,23 @@ final class FilteredQuery {
     return unfinished == null ? next : next.start(unfinished);
   }
 
-  /// Asks for the value of [definition].
+  /// Asks for the value of [definition], unless it can only have one.
   FilteredQuery start(KeyValueSelectorDefinition definition) =>
-      _with(draft: SearchFilterDraft(definition));
+      switch (definition.value.onlyValue) {
+        final value? => _adding(definition, SearchFilterValue(value)),
+        null => _with(draft: SearchFilterDraft(definition)),
+      };
+
+  /// Starts [definition], or takes it out when it is on already and has no
+  /// other value to choose.
+  FilteredQuery toggle(KeyValueSelectorDefinition definition) {
+    final used = filters.firstWhereOrNull(
+      (filter) => filter.definition.id == definition.id,
+    );
+    return used != null && definition.value.onlyValue != null
+        ? without(used)
+        : start(definition);
+  }
 
   /// The first of [definitions] whose name the last word begins, and that is
   /// not used yet.

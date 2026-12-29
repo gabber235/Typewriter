@@ -136,7 +136,7 @@ void main() {
         source.selectors.whereType<KeyValueSelectorDefinition>().map(
           (selector) => selector.key,
         ),
-        unorderedEquals(["book:", "shelf:", "type:"]),
+        unorderedEquals(["book:", "shelf:", "type:", "only:"]),
       );
       controller.updateQuery('book:"Lost tales"');
       await panel.settle();
@@ -170,6 +170,13 @@ void main() {
     expect(
       (controller.snapshot.nodes.single as SearchSectionNode).children,
       hasLength(20),
+    );
+    controller.updateQuery("only:new");
+    await panel.settle();
+    expect(
+      (controller.snapshot.nodes.single as SearchSectionNode).children,
+      hasLength(greaterThan(20)),
+      reason: "nothing else has to fit beside it",
     );
     controller.updateQuery("type:Entry ZMessage");
     await panel.settle();
@@ -261,5 +268,9 @@ void main() {
       controller.creationOptions.single.disabledReason,
       "This type requires concrete type arguments",
     );
+
+    controller.updateQuery("only:new Value entry");
+    await panel.settle();
+    expect(controller.creationOptions, isEmpty);
   });
 }

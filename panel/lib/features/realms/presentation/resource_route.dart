@@ -235,8 +235,7 @@ class ResourceSurface extends HookConsumerWidget {
                 icon: const Icon(Icons.add),
                 onInvoke: (_) => ref.createSelectedResource(
                   context: context,
-                  type: creation.type,
-                  owner: creation.owner,
+                  aim: creation.aim,
                 ),
               ),
           ],
@@ -262,8 +261,7 @@ class ResourceSurface extends HookConsumerWidget {
                           command: ItemCommands.create,
                           onPressed: () => ref.createSelectedResource(
                             context: context,
-                            type: creation.type,
-                            owner: creation.owner,
+                            aim: creation.aim,
                           ),
                         ),
                       ),
