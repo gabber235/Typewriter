@@ -67,6 +67,7 @@ private fun FormulaNode.node(
     text: String = "",
 ): String = written(kind, span.start..span.end, text, children.map { it.written() })
 
+@Suppress("CyclomaticComplexMethod") // One line for each kind of node.
 private fun FormulaNode.written(): String =
     when (this) {
         is Expression -> writtenExpression()
@@ -88,6 +89,7 @@ private fun FormulaNode.written(): String =
         is CaseNode -> node("unionCase", listOf(name) + fields)
     }
 
+@Suppress("CyclomaticComplexMethod") // One line for each kind of node.
 private fun Expression.writtenExpression(): String =
     when (this) {
         is Name -> node("name", text)

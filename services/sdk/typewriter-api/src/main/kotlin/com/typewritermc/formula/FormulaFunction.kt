@@ -28,6 +28,7 @@ import kotlin.time.Instant
  * its answer. [about] says in plain words what it gives, for the person who writes a formula. A generated one has the
  * first paragraph of the member's own documentation there, with the names of its parameters between backticks.
  */
+@Suppress("LongParameterList") // Each thing a formula can know about one function.
 class FormulaFunction(
     val name: String,
     val typeParameters: List<TypeParameter>,

@@ -43,6 +43,8 @@ class _GraphView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final overview = graph.framing == GraphFraming.overview;
+    // What floats over the graph comes in from the edge of the page.
+    final edge = PageRoom.of(context);
     final routes = useMemoized(GraphRoutes.new);
     final baseLayout = useMemoized(
       () => const GraphLayoutEngine().build(data: data, routes: routes),
@@ -55,9 +57,11 @@ class _GraphView extends HookConsumerWidget {
         size,
         smallest: Graph.kGraphReadableScale,
       ),
-      _ => GraphViewportController.opening([
-        for (final placed in baseLayout.placementsById.values) placed.bounds,
-      ], size),
+      _ => GraphViewportController.opening(
+        [for (final placed in baseLayout.placementsById.values) placed.bounds],
+        size,
+        edge: edge,
+      ),
     };
     final viewport = useGraphViewportController(
       tickerProvider: useSingleTickerProvider(),
@@ -614,10 +618,13 @@ class _GraphView extends HookConsumerWidget {
     Widget corner(Size area, Widget child) => GraphCorner(
       viewport: viewport,
       size: size,
-      area: area,
+      area: Size(area.width + edge.left, area.height + edge.bottom),
       cards: worksWith,
       hand: holds ? interaction.hand : null,
-      child: child,
+      child: Padding(
+        padding: EdgeInsets.only(left: edge.left, bottom: edge.bottom),
+        child: child,
+      ),
     );
 
     return ManagedActionSet(
@@ -678,6 +685,7 @@ class _GraphView extends HookConsumerWidget {
               layout: layout,
               viewport: viewport,
               size: size,
+              hold: hold,
               above: overview ? 0 : GraphToolbar.height,
             ),
           ),

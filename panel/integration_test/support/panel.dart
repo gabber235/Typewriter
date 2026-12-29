@@ -424,7 +424,7 @@ final class Panel {
     String name, {
     String field = "Title",
   }) async {
-    await press("New $kind");
+    await press("New ${kind.toLowerCase()}");
     await submit(field, name);
     final named = _field(field);
     await until(
@@ -438,7 +438,7 @@ final class Panel {
   /// a book without one has nothing to publish.
   Future<void> createBookWithPage(String title, {required String page}) async {
     await create("Book", title);
-    await press("New Page");
+    await press("New page");
     await press("Sequence");
     await submit("Name", page);
   }

@@ -30,7 +30,13 @@ Tag tag(
 );
 
 /// A Page named [name], owned by [book] when given.
-Page page(String name, {Book? book, String chapter = ""}) => Page(
+Page page(
+  String name, {
+  Book? book,
+  String chapter = "",
+  String kind = "page",
+}) => Page(
+  kind: kind,
   pageId: skir.ResourceId(value: "page:${name.snakeCase()}"),
   name: name,
   bookId: book?.bookId,
@@ -38,10 +44,17 @@ Page page(String name, {Book? book, String chapter = ""}) => Page(
 );
 
 /// A scene named [name] whose timeline shows [tracks], identified by its
-/// snake cased name.
-Scene scene(String name, {List<Track> tracks = const []}) => Scene(
+/// snake cased name. With a [book] it is one of its pages, in its [chapter].
+Scene scene(
+  String name, {
+  List<Track> tracks = const [],
+  Book? book,
+  String chapter = "",
+}) => Scene(
   sceneId: skir.ResourceId(value: "scene:${name.snakeCase()}"),
   name: name,
+  bookId: book?.bookId,
+  chapter: chapter,
   tracks: tracks,
 );
 
@@ -78,9 +91,9 @@ Cue moment(String name, {required int at, String kind = "cue"}) => Cue(
 );
 
 /// A Realm named [name] in the signed in user's organization, holding
-/// [books], [tags] and [pages] in its Library and tags sections, and each of
-/// [scenes] as a section of its own. Without a
-/// location, the panel opens at its home.
+/// [books], [tags] and [pages] in its Library and tags sections. Each of
+/// [scenes] is a page of its book, or without one a section of its own.
+/// Without a location, the panel opens at its home.
 ///
 /// [catalog] replaces the [libraryCatalog] the resources are typed by.
 Trait realm({
@@ -114,18 +127,32 @@ List<Trait> adaServing(AuthoringDocument document, {String name = "Main"}) => [
 
 /// A Realm named [name] on the real definitions of the engine and its
 /// extensions, holding the example content the Kotlin side wrote: created
-/// resources start as the Realm starts them, and its Delete works. Everything a
-/// story or test finds in it comes from [ExampleRealm]. With [content] it holds
-/// that instead, such as an [exampleLibrary].
-Trait exampleRealm({String name = "Main", AuthoringDocument? content}) =>
-    _Realm(
-      RealmSeed(
-        name: name,
-        saved: content ?? ExampleRealm.document,
-        starts: ExampleRealm.starts,
-        operations: ExampleRealm.operations,
-      ),
-    );
+/// resources start as the Realm starts them, its operations work, and its
+/// formulas are completed and explained as the Realm answered. Everything a
+/// story or test finds in it comes from [ExampleRealm].
+///
+/// The Realm has the [definitions] of [ExampleRealm.shipped] unless given.
+/// [content] on them replaces what they come with, such as an
+/// [exampleLibrary], and [review] is what the
+/// Realm said when asked to publish it.
+Trait exampleRealm({
+  String name = "Main",
+  AuthoringDocument? content,
+  skir.PublicationView? review,
+  ExampleDefinitions? definitions,
+}) {
+  final published = definitions ?? ExampleRealm.shipped;
+  return _Realm(
+    RealmSeed(
+      name: name,
+      saved: content ?? published.content.document,
+      review: review,
+      starts: published.starts,
+      operations: published.operations,
+      answers: published.answers,
+    ),
+  );
+}
 
 /// The worlds an [AuthoredDraft] is edited in.
 extension AuthoredDraftWorlds on AuthoredDraft {

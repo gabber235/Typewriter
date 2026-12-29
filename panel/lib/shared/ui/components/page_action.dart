@@ -14,9 +14,12 @@ class PageAction extends StatelessWidget {
   static const roomBelow = 96.0;
 
   @override
-  Widget build(BuildContext context) => Positioned(
-    right: context.spacing.space4,
-    bottom: context.spacing.space4,
-    child: FloatsOver(child: Rises(child: child)),
-  );
+  Widget build(BuildContext context) {
+    final room = PageRoom.of(context);
+    return Positioned(
+      right: context.spacing.space4 + room.right,
+      bottom: context.spacing.space4 + room.bottom,
+      child: FloatsOver(child: Rises(child: child)),
+    );
+  }
 }

@@ -53,7 +53,7 @@ void main() {
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
       await panel.createBookWithPage("Chronicle", page: "Opening");
-      await panel.press("New Element");
+      await panel.press("New element");
       await panel.press("Simple Message Action Entry");
       await panel.submit("name", "Greeting");
       // The message is a Var: the inspector edits its plain value in the
@@ -94,7 +94,7 @@ void main() {
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
       await panel.open("Tags");
-      await panel.press("New Tag");
+      await panel.press("New tag");
       await panel.submit("Name", tag);
       await panel.open("Library");
       await panel.create("Book", book);

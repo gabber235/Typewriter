@@ -2,32 +2,35 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/authoring/example_realm_data.dart";
+import "package:typewriter_testkit/src/authoring/realm_answers.dart";
+import "package:typewriter_testkit/src/authoring/realm_edits.dart";
 import "package:typewriter_testkit/src/doubles/realm.dart";
 
-/// What a Realm on the real extensions told the panel about its example
-/// content, written by the Kotlin definitions themselves (see
-/// `services/testing/example-realm`). Change the content there; a definition
-/// that changes in Kotlin shows here after `cargo xtask generate panel`.
-abstract final class ExampleRealm {
-  /// Everything the engine and its extensions publish.
-  static final CheckedEditorCatalog catalog = CheckedEditorCatalog(
-    skir.EditorCatalog.serializer.fromBytes(base64Decode(exampleRealmCatalog)),
-  );
+/// Saved content on definitions the Kotlin side published.
+final class ExampleContent {
+  ExampleContent._(String state, CheckedEditorCatalog catalog, {String? review})
+    : review = review == null
+          ? null
+          : skir.PublicationView.serializer.fromBytes(base64Decode(review)),
+      document = AuthoringDocument.fromState(
+        skir.AuthoringState.serializer.fromBytes(base64Decode(state)),
+        catalog: catalog,
+      );
 
-  /// The saved content.
-  static final AuthoringDocument document = AuthoringDocument.fromState(
-    skir.AuthoringState.serializer.fromBytes(base64Decode(exampleRealmState)),
-    catalog: catalog,
-  );
+  final AuthoringDocument document;
+
+  /// Why the Realm cannot publish the content, or null for content nobody asked
+  /// it to review.
+  final skir.PublicationView? review;
 
   /// Every resource below the realm root by its type and name, such as
   /// `Book: Market days`, in that order. Two that read the same are numbered.
-  static final List<(String, skir.ResourceId)> named = () {
+  late final List<(String, skir.ResourceId)> named = () {
     final counts = <String, int>{};
     return [
       for (final (name, id) in [
         for (final entry in document.entries.values)
-          if (entry.id != document.realmRoot) (_nameOf(entry), entry.id),
+          if (entry.id != document.realmRoot) (nameOf(entry.id), entry.id),
       ].sortedBy((it) => it.$1))
         switch (counts[name] = (counts[name] ?? 0) + 1) {
           1 => (name, id),
@@ -36,93 +39,186 @@ abstract final class ExampleRealm {
     ];
   }();
 
-  static String _nameOf(skir.AuthoringResource resource) {
-    final content = resource.content;
+  /// The type and name of [resource].
+  String nameOf(skir.ResourceId resource) {
+    final content = document.entry(resource)!.content;
+    final catalog = document.catalog;
     final type = catalog.typeDefinitionName(content.configuration.definition);
     final label = catalog.appearanceOf(content).label;
     return label.isEmpty ? type : "$type: $label";
   }
+}
 
-  /// How the Realm starts a record of each type that needs no choice of type
-  /// arguments first.
-  static final RealmStarts starts = {
+/// What a Realm on the real extensions told the panel about its example
+/// content, written by the Kotlin definitions themselves (see
+/// `services/testing/example-realm`). Change the content there; a definition
+/// that changes in Kotlin shows here after `cargo xtask generate panel`.
+///
+/// Everything here is on the [shipped] definitions but [conformance].
+abstract final class ExampleRealm {
+  /// The engine and the extensions a server gets.
+  static final ExampleDefinitions shipped = ExampleDefinitions._(
+    catalog: exampleRealmCatalog,
+    state: exampleRealmState,
+    starts: exampleRealmStarts,
+    answers: exampleRealmAnswers,
+  );
+
+  /// The [shipped] definitions and those of the conformance extension, whose
+  /// types use what no shipped extension uses yet. Its content holds one of each.
+  static final ExampleDefinitions conformance = ExampleDefinitions._(
+    catalog: exampleRealmConformanceCatalog,
+    state: exampleRealmConformanceState,
+    starts: exampleRealmConformanceStarts,
+    answers: exampleRealmConformanceAnswers,
+  );
+
+  /// A harbour town someone is building: a little of everything.
+  static ExampleContent get content => shipped.content;
+
+  /// A server a team has built for years: a book of hundreds of pages in
+  /// chapters up to eight deep, with pages of 5, 40 and 300 elements, beside two
+  /// dozen smaller books. Read when something first asks for it.
+  static final ExampleContent large = ExampleContent._(
+    exampleRealmLargeState,
+    catalog,
+  );
+
+  /// One definition of every type of value a creator can hold, as the Realm
+  /// starts it, on a page for each letter.
+  static final ExampleContent values = ExampleContent._(
+    exampleRealmValuesState,
+    catalog,
+  );
+
+  /// Work that cannot be published yet: a page whose formulas are half written
+  /// or read what is not there, beside one that is fine.
+  static final ExampleContent troubled = ExampleContent._(
+    exampleRealmTroubledState,
+    catalog,
+    review: exampleRealmTroubledReview,
+  );
+
+  static CheckedEditorCatalog get catalog => shipped.catalog;
+  static AuthoringDocument get document => content.document;
+  static List<(String, skir.ResourceId)> get named => content.named;
+  static RealmStarts get starts => shipped.starts;
+  static RealmAnswers get answers => shipped.answers;
+  static List<RealmOperation> get operations => shipped.operations;
+}
+
+/// What a Realm on one set of extensions publishes, holds and answers.
+final class ExampleDefinitions {
+  ExampleDefinitions._({
+    required String catalog,
+    required this._state,
+    required this._starts,
+    required this._answers,
+  }) : catalog = CheckedEditorCatalog(
+         skir.EditorCatalog.serializer.fromBytes(base64Decode(catalog)),
+       );
+
+  final String _state;
+  final String _starts;
+  final String _answers;
+
+  /// Everything the engine and its extensions publish.
+  final CheckedEditorCatalog catalog;
+
+  /// What is saved in the Realm.
+  late final ExampleContent content = ExampleContent._(_state, catalog);
+
+  /// How the Realm starts a record of each type without type arguments, and of
+  /// the others with the arguments [content] chose.
+  late final RealmStarts starts = {
     for (final draft in skir.Serializers.iterable(
       skir.PreparationDraft.serializer,
-    ).fromBytes(base64Decode(exampleRealmStarts)))
+    ).fromBytes(base64Decode(_starts)))
       if ((draft.target, draft.content) case (
         skir.PreparationTarget_recordWrapper(value: final type),
         skir.PreparedContent_recordWrapper(value: final record),
       ))
-        type.definition: record.fields.toList(),
+        type: record.fields.toList(),
   };
 
-  /// The operations of the catalog the double can carry out. The others need
-  /// the Realm's own planning.
-  static final List<RealmOperation> operations = [
+  /// What the Realm answered to a panel at work in [content].
+  late final RealmAnswers answers = RealmAnswers.fromJson(
+    utf8.decode(base64Decode(_answers)),
+    content.document,
+  );
+
+  /// The operations of the catalog, each offered where the Realm offers it.
+  late final List<RealmOperation> operations = [
     for (final definition in catalog.snapshot.resourceOperations)
-      if (definition.id.declaration == "com.typewritermc.operations.Delete")
-        RealmOperation.published(
+      switch (definition.id.declaration.split(".").last) {
+        "Delete" => _operation(
           definition,
-          effect: (edit, targets) => targets.forEach(edit.delete),
-          hiddenOn: _isSection,
-        )
-      else if (definition.id.declaration ==
-          "com.typewritermc.operations.Duplicate")
-        RealmOperation.published(
-          definition,
-          effect: (edit, targets) => targets.forEach(edit.copy),
-          // Copying what a resource owns takes the planning of the Realm.
-          hiddenOn: (document, resource) =>
-              _isSection(document, resource) ||
-              document.ownedBy(resource).isNotEmpty,
+          (run) => run.targets.forEach(run.edit.delete),
         ),
+        "Duplicate" => _operation(
+          definition,
+          (run) => run.selection = run.edit.duplicate(run.targets),
+        ),
+        "LinkWithDuplicate" => _operation(definition, (run) {
+          final copies = run.edit.duplicate(run.targets);
+          run.edit.linkWith(run.targets, copies.single);
+          run.selection = copies;
+        }),
+        "MoveToOwner" => _operation(
+          definition,
+          (run) => run.edit.moveTo(
+            run.targets,
+            run.chosen("destination"),
+            anchor: run.anchor("anchor"),
+          ),
+          destinations: (document, targets) => document.newOwnersOf(targets),
+        ),
+        "LinkWith" => _operation(
+          definition,
+          (run) => run.edit.linkWith(run.targets, run.chosen("target")),
+          destinations: (document, targets) => document.newLinksOf(targets),
+        ),
+        "Unlink" => RealmOperation.published(
+          definition,
+          effect: (run) =>
+              run.edit.unlinkFrom(run.targets, run.chosen("target")),
+          destinations: (document, targets) => document.linkedWith(targets),
+          // It comes and goes with the links someone makes here.
+          availability: (document, targets) =>
+              document.linkedWith(targets).isEmpty
+              ? skir.OperationAvailability.hidden
+              : skir.OperationAvailability.enabled,
+        ),
+        final unknown => throw StateError(
+          "The realm double cannot carry out $unknown yet",
+        ),
+      },
   ];
 
-  /// Whether [resource] is the realm root or a section it owns, which the Realm
-  /// always keeps.
-  static bool _isSection(
-    AuthoringDocument document,
-    skir.ResourceId resource,
-  ) => document.relations.ownerPath(resource).owners.length <= 1;
-}
-
-extension on AuthoringEdit {
-  /// Another resource with everything in [original], beside it in its owner.
-  void copy(skir.ResourceId original) {
-    final id = skir.ResourceId(value: const Uuid().v4());
-    create(id, resource(original)!);
-    final owner = toDocument().relations.ownerPath(original).owners.first;
-    final link = links.firstWhere(
-      (link) =>
-          {link.first, link.second}.containsAll([original, owner]) &&
-          link.first != link.second,
-    );
-    final relation = ExampleRealm.catalog.snapshot.relations.firstWhere(
-      (relation) => relation.id == link.contract,
-    );
-    final first = link.first == owner;
-    final among = (first ? link.firstLocation : link.secondLocation)!;
-    final place = skir.ValueLocation(
-      resource: owner,
-      path: skir.ValuePath(
-        segments: [
-          ...among.segments.take(among.segments.length - 1),
-          skir.PathSegment.createItem(
-            id: skir.ItemId(value: "item:${id.value}"),
-          ),
-        ],
-      ),
-    );
-    connect(
-      skir.LinkOccurrence(
-        id: skir.LinkOccurrenceId(
-          endpoint: first ? relation.first.id : relation.second.id,
-          location: place,
-        ),
-        source: owner,
-        target: skir.LinkTarget(resource: id, opposite: null),
-      ),
-      id,
-    );
-  }
+  RealmOperation _operation(
+    skir.ResourceOperationDefinition definition,
+    void Function(RealmOperationRun run) effect, {
+    Set<skir.ResourceId> Function(
+      AuthoringDocument document,
+      List<skir.ResourceId> targets,
+    )?
+    destinations,
+  }) => RealmOperation.published(
+    definition,
+    effect: effect,
+    destinations: destinations,
+    availability: (document, targets) {
+      final each = [
+        for (final target in targets)
+          answers.availability(definition.id, document, target),
+      ];
+      if (each.contains(skir.OperationAvailability.hidden)) {
+        return skir.OperationAvailability.hidden;
+      }
+      return each.firstWhereOrNull(
+            (it) => it != skir.OperationAvailability.enabled,
+          ) ??
+          skir.OperationAvailability.enabled;
+    },
+  );
 }

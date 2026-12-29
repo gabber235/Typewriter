@@ -160,6 +160,12 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
             view,
             projection.edges,
           );
+          List<PortablePresentationDiagnostic> problemsOf(
+            PortableResourceMember member,
+          ) => [
+            ...member.resourceProjection.diagnostics,
+            ...?companion?.problems[member.resource],
+          ];
           final graph = Graph(
             selectableFor: selectableFor == null
                 ? null
@@ -189,9 +195,15 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                       label: member.appearance.name,
                       ground: ResourceNode.groundOf(context),
                       accent: member.appearance.accentColor,
+                      mark: problemColor(context, problemsOf(member)),
                     ),
                     builder: (context) {
-                      final presentation = _resourceItem(context, member, view);
+                      final presentation = _resourceItem(
+                        context,
+                        member,
+                        view,
+                        problems: problemsOf(member),
+                      );
                       final child = cardPadding == null
                           ? presentation
                           : Padding(padding: cardPadding, child: presentation);
@@ -495,8 +507,9 @@ Widget _inOrder(
 Widget _resourceItem(
   BuildContext context,
   PortableResourceMember member,
-  PortableResourcesView view,
-) {
+  PortableResourcesView view, {
+  List<PortablePresentationDiagnostic>? problems,
+}) {
   final parent = view.scope;
   final projected = member.resourceProjection;
   // The lines of a sidebar all look the same, whatever they stand for.
@@ -513,7 +526,7 @@ Widget _resourceItem(
     _
         when view.layout == PortableResourcesLayoutKind.graph &&
             !_hasOwnItem(selected, projected.configuration) =>
-      _resourceNode(parent, member),
+      _resourceNode(parent, member, problems ?? projected.diagnostics),
     SelectedEditorPresentation() => PortablePresentationNodeRenderer(
       node: selected.material.layout,
       scope: parent.forResourcePresentation(projected, selected),
@@ -569,6 +582,7 @@ bool _hasOwnItem(
 Widget _resourceNode(
   PortablePresentationScope parent,
   PortableResourceMember member,
+  List<PortablePresentationDiagnostic> problems,
 ) {
   final projected = member.resourceProjection;
   final type = projected.configuration;
@@ -581,7 +595,7 @@ Widget _resourceNode(
       for (final exit in member.exits)
         outletWords(exit): outletPlace(exit, among: member.exits),
     },
-    problems: [for (final problem in projected.diagnostics) problem.message],
+    problems: problems,
   );
 }
 
