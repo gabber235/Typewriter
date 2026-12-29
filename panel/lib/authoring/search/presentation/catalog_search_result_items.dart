@@ -20,3 +20,16 @@ Widget buildAuthoringCreationSearchResultItem(SearchResultRowContext row) {
         : SearchResultDescription(description: description),
   );
 }
+
+Widget buildSaveSearchResultItem(SearchResultRowContext row) => SearchResultRow(
+  row: row,
+  density: SearchResultDensity.row,
+  leading: const Icon(Icons.bookmark_add_outlined),
+  kindLabel: savedSearchSelector.label,
+  title: saveSearchResultType.label!,
+  footer: SearchResultDescription(
+    description:
+        'As "${(row.result.payload as SavableSearch).name}". '
+        "It also finds what matches later",
+  ),
+);

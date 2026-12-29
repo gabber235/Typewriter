@@ -63,6 +63,32 @@ extension SearchActionQuery on SearchQueryContext {
   bool asksFor(SearchAction action) => _names(selectorExpression, action);
 }
 
+extension SearchExpressionActions on SearchSelectorExpression {
+  /// The filters of this expression other than "Action", or null without any.
+  SearchSelectorExpression? get withoutActions {
+    switch (this) {
+      case SearchSelectorLeafExpression(:final selector):
+        return selector.selectorId == searchActionSelector.id ? null : this;
+      case SearchSelectorNotExpression(:final expression):
+        final inner = expression.withoutActions;
+        return inner == null ? null : SearchSelectorExpression.not(inner);
+      case SearchSelectorBinaryExpression(
+        :final operator,
+        :final left,
+        :final right,
+      ):
+        final sides = [?left.withoutActions, ?right.withoutActions];
+        return sides.length < 2
+            ? sides.firstOrNull
+            : SearchSelectorExpression.binary(
+                operator: operator,
+                left: sides.first,
+                right: sides.last,
+              );
+    }
+  }
+}
+
 /// Whether [expression] can hold for a result with [action], null while that
 /// depends on its other filters.
 bool? _allows(SearchSelectorExpression? expression, SearchAction action) {

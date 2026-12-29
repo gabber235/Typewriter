@@ -42,7 +42,10 @@ abstract base class DelegatingSearchSource
   ) {
     final child = source;
     if (child is! SearchSelectorCompletionSource) {
-      return Future.value(const SearchSelectorCompletionResult());
+      // It knows no values, so those of other sources are all there are.
+      return Future.value(
+        const SearchSelectorCompletionResult(exhaustive: true),
+      );
     }
     return (child as SearchSelectorCompletionSource).completeSelector(request);
   }

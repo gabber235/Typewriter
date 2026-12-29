@@ -62,6 +62,7 @@ final class SearchPlace {
     CheckedEditorCatalog catalog,
   ) {
     if (filter.id == authoringTypeSelectorId) return types.length > 1;
+    if (filter.id == savedSearchSelector.id) return true;
     final configurations = types.map(catalog.beginSelection);
     if (catalog.ownerFilters[filter.id] case final around?) {
       return configurations.any(

@@ -37,7 +37,8 @@ extension LinkWords on CheckedEditorCatalog {
   /// One word for every kind of resource that others link to, by its search
   /// key. A field gets a word of its own when that key already names a place,
   /// or when its type has two links to the same kind, such as the giver and the
-  /// receiver of a quest. Derived once per catalog.
+  /// receiver of a quest. A saved search asks about others and is not about
+  /// them, so its links get no word. Derived once per catalog.
   Map<String, LinkWord> get linkWords =>
       _linkWords[this] ??= Map.unmodifiable(_findLinkWords());
 
@@ -46,6 +47,7 @@ extension LinkWords on CheckedEditorCatalog {
     for (final selector in filterSelectors)
       if (selector.id != authoringTypeSelectorId) selector,
     for (final word in linkWords.values) word.selector,
+    if (published(savedSearchTypeId) != null) savedSearchSelector,
     authoringTypeSelector,
   ];
 
@@ -71,6 +73,7 @@ extension LinkWords on CheckedEditorCatalog {
     );
 
     for (final type in creatableTypes) {
+      if (type == savedSearchTypeId) continue;
       final links = {
         for (final binding in endpointBindings(beginSelection(type)))
           if (!owning.contains(binding.template.endpoint))
@@ -155,6 +158,18 @@ extension ResourceFilters on AuthoringDocument {
     final value = selector.value;
     if (value == null) return _nothing;
     final id = selector.selectorId;
+    // Everything here can be opened, and nothing here is still to be created.
+    if (id == searchActionSelector.id) {
+      return value.toLowerCase() == openAction.label.toLowerCase()
+          ? skir.ResourceFilter.wrapAll(const [])
+          : _nothing;
+    }
+    if (id == savedSearchSelector.id) {
+      return _anyOf([
+        for (final search in resourcesNamed(savedSearchTypeId, value))
+          skir.ResourceFilter.wrapSaved(search),
+      ]);
+    }
     if (id == authoringTypeSelectorId) {
       return _anyOf([
         for (final MapEntry(key: type, value: name) in _typeNames.entries)
@@ -238,6 +253,15 @@ extension ResourceFilters on AuthoringDocument {
             configuration,
       });
     }
+    if (selectorId == savedSearchSelector.id) {
+      return resourcesNamed(savedSearchTypeId, null)
+          .where(
+            (search) =>
+                resourcesMatching(skir.ResourceFilter.wrapSaved(search))
+                    .any(found.contains),
+          )
+          .map(ownerFilterValue);
+    }
     if (catalog.ownerFilters[selectorId] case final owner?) {
       final places = {
         for (final id in found) ...[id, ...relations.ownerPath(id).owners],
@@ -264,39 +288,58 @@ extension ResourceFilters on AuthoringDocument {
   /// The resources of this document that [filter] keeps, for what the panel
   /// suggests. Whatever a list shows is asked from the Realm.
   Set<skir.ResourceId> resourcesMatching(skir.ResourceFilter filter) =>
-      switch (filter) {
-        skir.ResourceFilter_typeWrapper(:final value) => {
-          for (final entry in entries.values)
-            if (catalog
-                .nominalDefinitions(entry.content.configuration)
-                .contains(value))
-              entry.id,
-        },
-        skir.ResourceFilter_withinWrapper(:final value) => {
-          for (final id in entries.keys)
-            if (id == value || relations.ownerPath(id).owners.contains(value))
-              id,
-        },
-        skir.ResourceFilter_linksWrapper(:final value) =>
-          resource(value.target) == null
-              ? const {}
-              : _linkingTo(
-                  _reached({
-                    value.target,
-                  }, (targets) => _linkingTo(targets, value.through.toSet())),
-                  value.ends.toSet(),
-                ),
-        skir.ResourceFilter_allWrapper(:final value) => value.fold(
-          entries.keys.toSet(),
-          (kept, part) => kept.intersection(resourcesMatching(part)),
-        ),
-        skir.ResourceFilter_anyWrapper(:final value) => {
-          for (final part in value) ...resourcesMatching(part),
-        },
-        skir.ResourceFilter_notWrapper(:final value) =>
-          entries.keys.toSet().difference(resourcesMatching(value.filter)),
-        skir.ResourceFilter_unknown() => const {},
-      };
+      _matching(filter, const {});
+
+  /// What [filter] keeps, where [inside] are the saved searches it is part of.
+  Set<skir.ResourceId> _matching(
+    skir.ResourceFilter filter,
+    Set<skir.ResourceId> inside,
+  ) => switch (filter) {
+    skir.ResourceFilter_typeWrapper(:final value) => {
+      for (final entry in entries.values)
+        if (catalog
+            .nominalDefinitions(entry.content.configuration)
+            .contains(value))
+          entry.id,
+    },
+    skir.ResourceFilter_withinWrapper(:final value) => {
+      for (final id in entries.keys)
+        if (id == value || relations.ownerPath(id).owners.contains(value)) id,
+    },
+    skir.ResourceFilter_linksWrapper(:final value) =>
+      resource(value.target) == null
+          ? const {}
+          : _linkingTo(
+              _reached({
+                value.target,
+              }, (targets) => _linkingTo(targets, value.through.toSet())),
+              value.ends.toSet(),
+            ),
+    skir.ResourceFilter_savedWrapper(:final value) => _saved(value, inside),
+    skir.ResourceFilter_allWrapper(:final value) => value.fold(
+      entries.keys.toSet(),
+      (kept, part) => kept.intersection(_matching(part, inside)),
+    ),
+    skir.ResourceFilter_anyWrapper(:final value) => {
+      for (final part in value) ..._matching(part, inside),
+    },
+    skir.ResourceFilter_notWrapper(:final value) =>
+      entries.keys.toSet().difference(_matching(value.filter, inside)),
+    skir.ResourceFilter_unknown() => const {},
+  };
+
+  /// What the saved search [id] finds, which is nothing when it needs its own
+  /// answer.
+  Set<skir.ResourceId> _saved(skir.ResourceId id, Set<skir.ResourceId> inside) {
+    final search = inside.contains(id) ? null : savedSearch(id);
+    if (search == null) return const {};
+    final around = {...inside, id};
+    final found = _matching(search.filter, around);
+    return switch (search.narrows) {
+      final outer? => found.intersection(_saved(outer, around)),
+      null => found,
+    };
+  }
 
   /// What holds one of [ends] of a link to one of [targets].
   Set<skir.ResourceId> _linkingTo(

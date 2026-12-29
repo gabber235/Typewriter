@@ -68,4 +68,38 @@ void main() {
     expect(await values(""), unorderedEquals(["Open", "Create", "Invite"]));
     expect(await values("cr"), ["Create"]);
   });
+
+  test("a source without values leaves those of the others complete", () async {
+    final silent = CreateOrganizationSearchSource().offering(createAction);
+    addTearDown(silent.dispose);
+    final completed = await (silent as SearchSelectorCompletionSource)
+        .completeSelector(
+          const SearchSelectorCompletionRequest(selectorId: "tag", partial: ""),
+        );
+    expect(completed.values, isEmpty);
+    expect(completed.exhaustive, isTrue);
+  });
+
+  for (final (query, left) in [
+    ("action:Open", null),
+    ("tag:a", "tag:a"),
+    ("tag:a action:Open", "tag:a"),
+    ("NOT action:Open OR tag:a", "tag:a"),
+    ("NOT tag:a action:Open tag:b", "NOT tag:a tag:b"),
+  ]) {
+    test('the filters of "$query" beside its action', () {
+      SearchSelectorExpression? filters(String query) =>
+          SearchQueryReading.parse(
+            query,
+            definitions: const [
+              searchActionSelector,
+              KeyValueSelectorDefinition(id: "tag", key: "tag:"),
+            ],
+          ).context.selectorExpression;
+      expect(
+        filters(query)!.withoutActions,
+        left == null ? null : filters(left),
+      );
+    });
+  }
 }

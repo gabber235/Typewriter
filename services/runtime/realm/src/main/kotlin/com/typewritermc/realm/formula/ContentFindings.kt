@@ -21,6 +21,7 @@ import com.typewritermc.realm.authoring.EngineCoverageOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.tracked
+import com.typewritermc.searches.SavedSearchDefinition
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -97,7 +98,7 @@ internal data class ContentFindings(
 
 /**
  * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], what is wrong
- * with its requirements, and what is wrong with how it follows or waits for a variable. The graph keeps a result and its reads for
+ * with its requirements, what is wrong with how it follows or waits for a variable, and what a saved search lost. The graph keeps a result and its reads for
  * every resource, so each kind is asked here, once it applies, and costs every other resource no result of its own.
  */
 internal data class EntryFindings(
@@ -116,6 +117,9 @@ internal data class EntryFindings(
             }
             if (authored.typeCatalog.isNominalSubtype(type, DeadlineSubscriberDefinition.id)) {
                 addAll(reads.read(DeadlineEventFindings(resource)))
+            }
+            if (authored.typeCatalog.isNominalSubtype(type, SavedSearchDefinition.id)) {
+                addAll(reads.read(SavedSearchFindings(resource)))
             }
         }
     }

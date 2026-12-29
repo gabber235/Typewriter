@@ -25,6 +25,17 @@ void main() {
     }
   });
 
+  test("what already exists can be opened and not created", () {
+    for (final (query, found) in [
+      ("type:book action:Open", {"Main", "Side", "New"}),
+      ("type:book NOT action:Create", {"Main", "Side", "New"}),
+      ("action:Create OR tag:Draft", {"Main"}),
+      ("type:book action:Create", <String>{}),
+    ]) {
+      expect(_found(_library, query), found, reason: query);
+    }
+  });
+
   test("a chain of filters stays one level deep, however long it is", () {
     final filter = _library.resourceFilter(
       _expression(_library, List.filled(40, "tag:Quest").join(" AND ")),
@@ -193,7 +204,10 @@ SearchSelectorExpression _expression(
   String query,
 ) => SearchQueryReading.parse(
   query,
-  definitions: document.catalog.resourceFilterSelectors,
+  definitions: [
+    ...document.catalog.resourceFilterSelectors,
+    searchActionSelector,
+  ],
 ).context.selectorExpression!;
 
 /// The names of what [query] finds, without the root and its sections.

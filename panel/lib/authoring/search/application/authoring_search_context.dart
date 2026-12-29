@@ -7,7 +7,11 @@ part "authoring_search_context.freezed.dart";
 const authoringTypeSelectorId = "type";
 
 /// The filters that name no owner, whose keys no type can take.
-final reservedFilterKeys = {authoringTypeSelectorId, searchActionSelector.id};
+final reservedFilterKeys = {
+  authoringTypeSelectorId,
+  searchActionSelector.id,
+  savedSearchSelector.id,
+};
 
 /// Narrows a search to the types with this name and their subtypes, such as
 /// `type:Dialogue`.
@@ -238,7 +242,7 @@ sealed class CreationQueryOutcome with _$CreationQueryOutcome {
 /// Resources by type and name, asked once for every type a search offers. A
 /// document never changes.
 final _namedResources =
-    Expando<Map<(skir.TypeDefinitionId, String?), Set<skir.ResourceId>>>();
+    Expando<Map<(skir.TypeDefinitionId?, String?), Set<skir.ResourceId>>>();
 
 extension CreationContexts on AuthoringDocument {
   /// Resolves the scope selectors of [configuration] that [query] sets, keyed
