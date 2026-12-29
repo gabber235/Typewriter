@@ -84,6 +84,16 @@ interface Dynamics {
     fun afterChanges(links: FieldPath)
 
     /**
+     * Each top level `let` in the field [changes] goes along every link of the entry, so the entries after it read it by its
+     * name. It does not go along the links in [except], which are followed when those changes were refused. Only the
+     * artifact that declares the type may say this.
+     */
+    fun keeps(
+        changes: FieldPath,
+        except: FieldPath,
+    )
+
+    /**
      * The field [inputs], a list of [Parameter], says what every link into a resource of the type that field belongs to
      * fills in. The formulas of that resource and of the entries after it read each input by name. Only the artifact that
      * declares the type may say this.

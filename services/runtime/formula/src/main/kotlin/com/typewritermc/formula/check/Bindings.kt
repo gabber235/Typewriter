@@ -77,6 +77,9 @@ internal fun Checker.block(
         current = next
     }
     val last = block.lines.lastOrNull() as? Expression
+    if (last == null && expected == CHANGE_UNIT && lines.isNotEmpty()) {
+        return Block(lines, Constant(Unit, CHANGE_UNIT, block.span), CHANGE_UNIT, block.span)
+    }
     if (last == null) {
         report(block.lines.lastOrNull()?.span ?: block.span, "formula_block_needs_value", "A block ends with the value it gives")
         return Invalid(ERROR, block.span)

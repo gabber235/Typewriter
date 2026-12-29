@@ -31,9 +31,11 @@ import com.typewritermc.services.libs.communicator.testing.onBroker
 import com.typewritermc.services.libs.filetransfer.blob.InMemoryBlobEndpoint
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
@@ -54,6 +56,8 @@ import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.stored.SubmittedCall
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.typed_value.PortableValue
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -150,6 +154,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             store.lifetime(owner.ownerKey()) shouldBe token
             val attempts = mutableListOf<WriteRun>()
             var competing: (suspend () -> Unit)? = null
+            var keeping = emptyMap<String, PortableValue>()
             val owners =
                 EngineOwners({ mapOf("writer" to "writer_host", "reader" to "reader_host") }) { codec.encode(it).ownerKey() }
             val storage = InMemoryBlobEndpoint()
@@ -157,6 +162,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 StoredRoutes(store, address, realm, this, owners, storage, secondPerRead()) { call, run, _ ->
                     attempts += run
                     execute(codec, call, run)
+                    kept = keeping
                     competing?.let { write ->
                         competing = null
                         write()
@@ -236,6 +242,17 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 // A decided write that is sent again keeps its decision and never reads the clock.
                 sender.commit(id, late) shouldBe Committed
                 attempts.size shouldBe 2
+
+                // What changes keep comes back with the decision, and is the same when they are sent again.
+                val gained =
+                    Kept(
+                        mapOf("gained" to PortableValue(actualType = ScalarKind.TEXT.use, payload = DataValue.StringValueWrapper("gold"))),
+                    )
+                val gaining = SubmissionId(UUID.randomUUID(), 1)
+                keeping = gained.values
+                sender.commit(gaining, late) shouldBe gained
+                keeping = emptyMap()
+                sender.commit(gaining, late) shouldBe gained
 
                 // A call kept in the storage is decided like any other, and its decision outlives what was kept.
                 val bytes = DataValue.serializer.toBytes(codec.encode(SelectPlaytestContent(player, "kept"))).toByteArray()

@@ -50,9 +50,9 @@ import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
+import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
-import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Requirement
@@ -169,7 +169,7 @@ private class ForgingRealm(
     fun submit(view: StoredView): StoredCommit =
         store.commit(StoredSubmission("engine", writes + 1), view.result()).also { if (it is StoredCommit.Decided) writes++ }
 
-    fun act(name: String): Decision = (submit(attempt(name)) as StoredCommit.Decided).decision
+    fun act(name: String): Attempt = (submit(attempt(name)) as StoredCommit.Decided).decision
 
     suspend fun drain() = withTimeout(30_000) { while (runtime.step()) Unit }
 
@@ -745,7 +745,8 @@ val DeadlineEventsTest by testSuite {
                     val told = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { store.outcomes.first() }
                     after(10.minutes)
                     val outcome = withTimeout(10_000) { told.await() }
-                    outcome.event.copy(given = emptyMap()) shouldBe StoredEvent.ForPlayer(smithy.named.getValue("finished").value, owner)
+                    outcome.event.entry shouldBe smithy.named.getValue("finished").value
+                    outcome.event.owner shouldBe owner
                     outcome.event.given.keys shouldBe setOf("protagonist", "value")
                     outcome.refusal shouldBe null
                     outcome.change shouldBeGreaterThan joined

@@ -23,6 +23,7 @@ import com.typewritermc.formula.check.statedOver
 import com.typewritermc.formula.check.uncertainValues
 import com.typewritermc.formula.syntax.writtenName
 import com.typewritermc.formula.values.FormulaSite
+import com.typewritermc.formula.values.KeptTypes
 import com.typewritermc.formula.values.checked
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.realm.authoring.AuthoringView
@@ -158,12 +159,15 @@ private fun FormulaSite.inputPlan(
     uncertain: UncertainValue,
     shown: StoredFormula,
 ): InputPlan? {
+    val value = uncertain.value.output
+    val type =
+        (if (uncertain.output.isKept) reads.read(KeptTypes(value.producer.toSkir()))[value.output] else uncertain.type) ?: return null
     val asking = { entry: ResourceId ->
         reads.read(InputsOf(entry)).firstOrNull {
-            it.name == uncertain.name && tracked().typeCatalog.isReadableAs(uncertain.type, it.type)
+            it.name == uncertain.name && tracked().typeCatalog.isReadableAs(type, it.type)
         }
     }
-    val joined = joinedInputs(at.resource, uncertain.value.output) { asking(it) != null } ?: return null
+    val joined = joinedInputs(at.resource, value) { asking(it) != null } ?: return null
     if (joined.origin !is ValueOrigin.Input) return null
     val (before, new) =
         joined.asked.keys
@@ -171,13 +175,13 @@ private fun FormulaSite.inputPlan(
             .partition { asking(it) != null }
     val added =
         new.associateWith { entry ->
-            val type = tracked().configuredType(entry) ?: return null
-            inputListsOf(entry, type).keys.firstOrNull() ?: return null
+            val entryType = tracked().configuredType(entry) ?: return null
+            inputListsOf(entry, entryType).keys.firstOrNull() ?: return null
         }
     val name = generateSequence(1) { it + 1 }.map { if (it == 1) uncertain.name else "${uncertain.name}$it" }.first { isFree(it, new) }
     val inputs =
         before.associateWith { checkNotNull(asking(it)) } +
-            new.associateWith { DeclaredOutput(name, uncertain.type, input = UUID.randomUUID().toString()) }
+            new.associateWith { DeclaredOutput(name, type, input = UUID.randomUUID().toString()) }
     return InputPlan(this, shown, uncertain, joined, inputs, added)
 }
 

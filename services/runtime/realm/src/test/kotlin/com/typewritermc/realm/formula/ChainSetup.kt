@@ -18,9 +18,11 @@ import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.extensions.basic.entries.sequence.actions.SimpleActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.changes
 import com.typewritermc.extensions.basic.entries.sequence.actions.condition
 import com.typewritermc.extensions.basic.entries.sequence.actions.inputs
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
+import com.typewritermc.extensions.basic.entries.sequence.actions.refused
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.formula.Formula
@@ -88,12 +90,16 @@ internal fun Steps.step(
     inputs: Map<String, TypeUse> = emptyMap(),
     next: List<Link> = emptyList(),
     condition: Var<Boolean, InteractionContext> = Var.Value(true),
+    changes: String? = null,
+    otherwise: List<Link> = emptyList(),
 ): SetupHandle<SimpleActionEntry> =
     simpleActionEntry(key) {
         name(key)
         inputs(inputs.map { (name, type) -> Parameter(name, Type(type)) })
         triggers(next)
         condition(condition)
+        changes?.let { changes(Var.Computed(Formula(it))) }
+        refused(otherwise)
     }
 
 internal fun Steps.happening(

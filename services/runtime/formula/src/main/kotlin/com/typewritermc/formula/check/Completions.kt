@@ -187,7 +187,8 @@ private class ValueOffers(
     private fun outputOffers(): List<Offer> =
         checker.outputs.filter { it.isReadable }.mapNotNull { output ->
             val name = output.called
-            val type = checker.normalize(output.slot.type)
+            val type = checker.normalize(checker.typed(output).type)
+            if (output.isKept && type.nonNull() is TypeUse.FunctionWrapper) return@mapNotNull null
             if (!output.isCovered && name !in taken && bindings(name) == 1) return@mapNotNull Offer(name, CompletionKind.Value, type)
             val entry = entryNamed(output) ?: return@mapNotNull null
             Offer(

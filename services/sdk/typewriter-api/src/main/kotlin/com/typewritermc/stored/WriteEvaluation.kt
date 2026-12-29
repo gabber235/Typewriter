@@ -4,6 +4,7 @@ import com.typewritermc.formula.stableId
 import com.typewritermc.formula.stableRandom
 import com.typewritermc.identity.Thing
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.typed_value.PortableValue
 import java.util.concurrent.CancellationException
 import kotlin.random.Random
 import kotlin.time.Instant
@@ -19,6 +20,8 @@ data class EvaluatedWrite(
     val previous: Map<Place, Any?> = expected.filterKeys(changes::containsKey),
     /** The places among the [changes] that were only emptied. */
     val emptied: Set<Place> = emptySet(),
+    /** What it gives whoever made it, by name. */
+    val kept: Map<String, PortableValue> = emptyMap(),
 )
 
 /** What one transaction leaves at [place], and what it found there. Null represents an absent row. */
@@ -90,6 +93,7 @@ class WriteEvaluation(
             transaction.ended.toList(),
             changes.keys.associateWith(transaction::previous),
             transaction.emptied.toSet(),
+            transaction.kept.toMap(),
         )
     }
 
@@ -104,6 +108,7 @@ class WriteEvaluation(
         val changes = mutableMapOf<Place, Any?>()
         val ended = mutableListOf<Ending>()
         val emptied = mutableSetOf<Place>()
+        val kept = linkedMapOf<String, PortableValue>()
         private val made = mutableMapOf<String, Int>()
         var refusal: Refused? = null
             private set
@@ -168,6 +173,13 @@ class WriteEvaluation(
                     if (left != null) put(place, left)
                 }
             }
+        }
+
+        override fun keep(
+            name: String,
+            value: PortableValue,
+        ) {
+            kept[name] = value
         }
 
         override fun nextId(origin: String): String {

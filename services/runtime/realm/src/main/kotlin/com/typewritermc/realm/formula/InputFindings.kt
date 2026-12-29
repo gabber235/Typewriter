@@ -4,6 +4,7 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.root
 import com.typewritermc.events.StoredVariableDefinition
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.chain.filledIn
@@ -32,7 +33,7 @@ internal data class InputFindings(
 ) : ResourceKey(),
     RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
-    override fun compute(): List<ContentFinding> = nameFindings(resource) + linkFindings(resource)
+    override fun compute(): List<ContentFinding> = nameFindings(resource) + keptFindings(resource) + linkFindings(resource)
 }
 
 /** The names of inputs that a formula could not tell from something else, or could not write at all. */
@@ -57,6 +58,25 @@ private fun nameFindings(resource: ResourceId): List<ContentFinding> {
                 }
             message?.let { ContentFinding(INPUT_NAME, it, at) }
         }
+    }
+}
+
+/** Each `let` that goes on from [resource] by a name that something else it gives already has. */
+context(reads: RealmReads)
+private fun keptFindings(resource: ResourceId): List<ContentFinding> {
+    val kept = reads.read(KeptNamesOf(resource)).ifEmpty { return emptyList() }
+    val type = tracked().configuredType(resource) ?: return emptyList()
+    val inputs = reads.read(InputsOf(resource)).mapTo(hashSetOf()) { it.name }
+    val gives = namesGiven(resource)
+    val at = ValueLocation.of(resource, ValuePath.root.field(declaredChains().keepingFields(type).first()))
+    return kept.mapNotNull { name ->
+        val message =
+            when (name) {
+                in gives -> "This entry itself gives `$name` to what comes after it, so this `let` needs another name."
+                in inputs -> "An input of this entry is called `$name`, so this `let` needs another name."
+                else -> null
+            }
+        message?.let { ContentFinding(KEPT_NAME, it, at) }
     }
 }
 
@@ -134,6 +154,7 @@ private fun unknown(
 ) = ContentFinding(LINK_INPUT_UNKNOWN, "`$target` no longer has the input this fills in.", at, severity = DiagnosticSeverity.WARNING)
 
 private const val INPUT_NAME = "input_name"
+private const val KEPT_NAME = "kept_name"
 private const val LINK_INPUT_MISSING = "link_input_missing"
 private const val LINK_MISSES = "link_misses"
 private const val LINK_INPUT_TYPE = "link_input_type"

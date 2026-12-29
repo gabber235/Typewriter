@@ -193,6 +193,7 @@ internal class ChangeEnvironment(
     }
 }
 
+/** Makes these changes and gives every local their top level knew, none when they are refused. */
 fun CheckedChanges.applyChanges(
     transaction: GuardedTransaction,
     variables: VariableRows,
@@ -200,11 +201,12 @@ fun CheckedChanges.applyChanges(
     locals: Map<String, Any?>,
     at: ValueLocation,
     changed: () -> Unit = {},
-) {
+): Map<String, Any?> {
     check(problems.isEmpty()) { problems.joinToString { it.message } }
-    when (val result = with(ChangeEnvironment(transaction, variables, base, changed)) { formula.tree.evaluate(locals, at) }) {
-        is Evaluation.Value -> Unit
+    when (val result = with(ChangeEnvironment(transaction, variables, base, changed)) { formula.tree.evaluateLocals(locals, at) }) {
+        is Evaluation.Value -> return result.value
         is Evaluation.Failed -> transaction.require(false, result.reason.toString())
         Evaluation.NotEvaluated -> transaction.require(false, "Changes could not be evaluated")
     }
+    return emptyMap()
 }

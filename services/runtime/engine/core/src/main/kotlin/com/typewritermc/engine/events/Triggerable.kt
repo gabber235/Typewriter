@@ -28,12 +28,14 @@ import com.typewritermc.setup.SetupHandle
 import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.attempt
 import com.typewritermc.types.Ref
 import com.typewritermc.types.Resource
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.TypewriterTypeImports
+import com.typewritermc.types.toSkir
 import kotlinx.coroutines.currentCoroutineContext
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.editor.v1.typed_value.PortableValue
@@ -224,8 +226,25 @@ private suspend fun Values<Changing>.change(
     // Refused changes go on through the refused links, so what those promise has to be here before anything changes.
     ways(refused())
     chain().published.chains?.requireGiven(resource, REFUSED, passedOn() + (refusalOutput.name to Refusal("", RefusalStage.Changes)))
-    val operation = changes()
-    advance(if (operation == Changes.NONE) Committed else operation.attempt(), next, pick)
+    advance(made(changes()), next, pick)
+}
+
+/** Makes [changes], and waits for the realm when a link or an entry behind this one reads what they keep. */
+private suspend fun Values<*>.made(changes: Changes): Attempt {
+    if (changes == Changes.NONE) return Committed
+    val keeps =
+        chain()
+            .published.values
+            ?.execution
+            ?.keepsOf(resource.resource.toSkir())
+            .orEmpty()
+    return changes.copy(keeps = keeps).attempt()
+}
+
+/** This step on its way out, with what its changes [kept] beside all it gave. */
+private suspend fun Values<Refusable>.leaving(kept: Kept): Values<*> {
+    val chains = checkNotNull(chain().published.chains) { "Only a publication has chains that values can go along." }
+    return GoingOn(this, context.producing(resource, given + kept.values.mapValues { (_, value) -> chains.native(value) }))
 }
 
 private suspend fun Values<Refusable>.advance(
@@ -233,7 +252,8 @@ private suspend fun Values<Refusable>.advance(
     next: List<Way>,
     pick: Pick = ALL,
 ) {
-    result.advance(next = { chain().goOn(this, next, pick) }, refused = { divert(it, passedOn()) })
+    val leaving = if (result is Kept) leaving(result) else this
+    result.advance(next = { chain().goOn(leaving, next, pick) }, refused = { divert(it, passedOn()) })
 }
 
 /** Goes on through the refused links with [refusal] and [outputs], or tells the player when there are none. */

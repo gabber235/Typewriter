@@ -57,6 +57,7 @@ val ChainRegistrationTest by testSuite {
                         fieldsOf(boardParameter("V"))
                     }
                     afterChanges(links(BIND_BOARD, "refused"))
+                    keeps(links(BIND_BOARD, "changes"), except = links(BIND_BOARD, "refused"))
                 },
             )
 
@@ -77,6 +78,7 @@ val ChainRegistrationTest by testSuite {
                     ),
                 ),
                 setOf(LinkField(BIND_BOARD, "refused")),
+                keep = setOf(KeepDeclaration(BIND_BOARD, "changes", "refused")),
             )
     }
 
@@ -87,10 +89,11 @@ val ChainRegistrationTest by testSuite {
                     begins(BIND_BOARD)
                     produces(links(BIND_BOARD)) { field("note", text) }
                     afterChanges(links(BIND_BOARD))
+                    keeps(links(BIND_BOARD, "changes"), except = links(BIND_BOARD, "refused"))
                 },
             )
 
-        assembly.dynamics.failures.map { it.code } shouldBe List(3) { "chain_foreign_type" }
+        assembly.dynamics.failures.map { it.code } shouldBe List(4) { "chain_foreign_type" }
         assembly.dynamics.chains shouldBe ChainDeclarations.NONE
     }
 

@@ -9,6 +9,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValuePath
+import skirout.editor.v1.typed_value.PortableValue
 import java.time.Instant
 import java.util.UUID
 import kotlin.random.Random
@@ -214,6 +215,15 @@ sealed interface Decision : Attempt {
 }
 
 data object Committed : Decision
+
+/** Changes the realm made, with the [values] they [keep][Changes.keeps], by name. */
+data class Kept(
+    val values: Map<String, PortableValue>,
+) : Attempt {
+    override suspend fun await(): Decision = Committed
+
+    override fun onDecided(then: (Decision) -> Unit) = then(Committed)
+}
 
 data class Refused(
     val message: String,

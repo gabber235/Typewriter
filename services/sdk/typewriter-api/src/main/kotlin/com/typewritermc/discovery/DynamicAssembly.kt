@@ -195,10 +195,11 @@ private class DynamicCollector(
     private val afterChanges = linkedSetOf<LinkField>()
     private val inputs = linkedSetOf<LinkField>()
     private val needs = linkedSetOf<InputDeclaration>()
+    private val keep = linkedSetOf<KeepDeclaration>()
     val reported = ReportedRegistrations()
     val literals = mutableListOf<LiteralRegistration>()
 
-    val chains: ChainDeclarations get() = ChainDeclarations(relations, beginnings, links, afterChanges, inputs, needs)
+    val chains: ChainDeclarations get() = ChainDeclarations(relations, beginnings, links, afterChanges, inputs, needs, keep)
 
     override fun <D> each(
         type: DraftType<D>,
@@ -241,6 +242,13 @@ private class DynamicCollector(
 
     override fun afterChanges(links: FieldPath) {
         afterChanges += LinkField(links.owner, links.ownField())
+    }
+
+    override fun keeps(
+        changes: FieldPath,
+        except: FieldPath,
+    ) {
+        keep += KeepDeclaration(changes.owner, changes.ownField(), except.ownField())
     }
 
     override fun takes(inputs: FieldPath) {
@@ -303,7 +311,7 @@ private class DynamicCollector(
 
     private fun FieldPath.ownField(): String {
         val field = path.segments.singleOrNull() as? PathSegment.FieldWrapper
-        return requireNotNull(field) { "Links and inputs sit in one of the resource's own fields, and $path is none." }.value.name
+        return requireNotNull(field) { "Links, inputs and changes sit in one of the resource's own fields, and $path is none." }.value.name
     }
 
     private inner class OutputCollector(

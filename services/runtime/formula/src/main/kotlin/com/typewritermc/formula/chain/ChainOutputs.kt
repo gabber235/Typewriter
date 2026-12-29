@@ -2,17 +2,20 @@ package com.typewritermc.formula.chain
 
 import com.typewritermc.formula.check.isNullable
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.types.use
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
 
 /**
  * An output an entry declares, by the [name] a formula reads it under and its [type]. With an [input] it is not what the
  * entry gives but what each link into it fills in, and [input] is what links and formulas remember it by, so a creator can
- * rename it.
+ * rename it. One that [isKept] is a `let` of its changes, whose type only the check of those says.
  */
 data class DeclaredOutput(
     val name: String,
     val type: TypeUse,
     val input: String? = null,
+    val isKept: Boolean = false,
 ) {
     /** What stays the same whatever the output is called. */
     val key: String get() = input ?: name
@@ -22,6 +25,11 @@ data class DeclaredOutput(
 
     /** Whether it can be there without a value, which it then gives as null. */
     val mayBeNull: Boolean get() = type.isNullable
+
+    companion object {
+        /** A `let` called [name]. */
+        fun kept(name: String) = DeclaredOutput(name, ScalarKind.UNIT.use, isKept = true)
+    }
 }
 
 /**
@@ -269,7 +277,7 @@ class ChainOutputs private constructor(
 }
 
 /** These and every entry they lead to along [next], the furthest last. */
-private fun Set<ResourceIdentity<*>>.leadingAlong(next: Map<ResourceIdentity<*>, List<ResourceIdentity<*>>>): Set<ResourceIdentity<*>> {
+internal fun Set<ResourceIdentity<*>>.leadingAlong(next: Map<ResourceIdentity<*>, List<ResourceIdentity<*>>>): Set<ResourceIdentity<*>> {
     val found = LinkedHashSet(this)
     val pending = ArrayDeque(this)
     while (pending.isNotEmpty()) next[pending.removeFirst()].orEmpty().forEach { if (found.add(it)) pending += it }

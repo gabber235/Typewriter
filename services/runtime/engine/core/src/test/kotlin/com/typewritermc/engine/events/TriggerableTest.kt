@@ -50,12 +50,14 @@ import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
 import com.typewritermc.stored.GuardedWrite
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Local
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.Write
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.integer
 import com.typewritermc.types.nullable
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
@@ -64,8 +66,10 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.typed_value.PortableValue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.typeOf
@@ -337,6 +341,39 @@ val TriggerableTest by testSuite {
             writes = pays,
         ) { if (it.event.entry.name == "first") it.complete(heard, amount.of(3)) } shouldContainExactlyInAnyOrder
             listOf("first", "broke", "gave")
+    }
+
+    test("a let that a link or an entry behind it reads makes the chain wait for the realm, and goes on from there") {
+        val asked = CopyOnWriteArrayList<Set<String>>()
+        val realm =
+            object : Submissions {
+                override suspend fun submit(write: Write): Attempt {
+                    val keeps = (write as Changes).keeps.also { asked += it }
+                    return if (keeps.isEmpty()) {
+                        Committed
+                    } else {
+                        Kept(
+                            keeps.associateWith { PortableValue(actualType = int, payload = DataValue.integer(7L)) },
+                        )
+                    }
+                }
+
+                override suspend fun submit(write: GuardedWrite): Decision = error("Nothing here is guarded.")
+            }
+
+        fun reads(name: String) =
+            Var.Computed<Boolean, InteractionContext>(formula("$name == 7").reading(name, producer = "first", output = name))
+        val source = "let before = 7\nlet after = before\nlet unread = before"
+        val changes = Var.Computed<Changes, InteractionContext>(formula(source))
+        chain(
+            stepEntry("first", changes = changes, triggers = listOf(link("second", reads("before")))),
+            stepEntry("second", next = listOf("third")),
+            stepEntry("third", condition = reads("after")),
+            writes = realm,
+        ) shouldContainExactly listOf("first", "second", "third")
+        chain(stepEntry("first", changes = changes, next = listOf("second")), stepEntry("second"), writes = realm) shouldContainExactly
+            listOf("first", "second")
+        asked shouldContainExactly listOf(setOf("before", "after"), emptySet())
     }
 
     test("two links to one entry are two ways there, each with its own condition") {

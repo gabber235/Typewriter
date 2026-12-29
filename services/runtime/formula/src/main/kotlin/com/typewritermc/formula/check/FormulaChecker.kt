@@ -58,6 +58,9 @@ interface FormulaEnvironment {
      */
     fun outputs(): List<FormulaOutput> = emptyList()
 
+    /** The type of what the changes of an entry keep as [output], or null when they keep nothing by that name. */
+    fun keptType(output: OutputName): TypeUse? = null
+
     /** What is already known where the formula runs, since the condition it runs behind found it out. */
     fun known(): Map<ReadPart, TypeUse> = emptyMap()
 

@@ -30,9 +30,10 @@ class PublishedOutputs(
     val declared = DeclaredChains(declarations, catalog)
     val links = edges.mapNotNull { it.chainLink(declarations.relations) }
     private val linked by lazy { links.groupBy({ it.source }, { it.field }).mapValues { (_, fields) -> fields.toSet() } }
+    private val onward by lazy { links.groupBy({ it.source }, { it.target }) }
     private val arrivals by lazy {
         declared.analyse(types.keys, links) { at ->
-            types[at]?.let { type -> ChainStop(checkNotNull(type.use.named).definition, type, inputs(at)) }
+            types[at]?.let { type -> ChainStop(checkNotNull(type.use.named).definition, type, inputs(at), keptNames(at)) }
         }
     }
 
@@ -47,13 +48,24 @@ class PublishedOutputs(
             ?.let { declared.inputs(it.definition, fields(entry)) }
             .orEmpty()
 
+    /** The names of the `let`s that the changes of [entry] keep for the entries after it. */
+    fun keptNames(entry: ResourceIdentity<*>): Set<String> =
+        types[entry]
+            ?.use
+            ?.named
+            ?.let { declared.keptNames(it.definition, fields(entry)) }
+            .orEmpty()
+
+    /** Everything a chain can come by once it left [entry]. */
+    fun after(entry: ResourceIdentity<*>): Set<ResourceIdentity<*>> = setOf(entry).leadingAlong(onward) - entry
+
     /** What the formulas at [place] of [entry] can read. */
     fun readable(
         entry: ResourceId,
         place: FormulaPlace,
     ): List<FormulaOutput> {
         val identity = entry.chained
-        val given = types[identity]?.let { declared.given(it, place, linked[identity].orEmpty()) }
+        val given = types[identity]?.let { declared.given(it, place, linked[identity].orEmpty(), keptNames(identity)) }
         return at(identity)?.readable(identity, given).orEmpty()
     }
 
@@ -61,7 +73,7 @@ class PublishedOutputs(
     fun names(entry: ResourceId): Set<String> =
         types[entry.chained]
             ?.let { type -> type.use.named?.let { declared.names(it.definition, type) } }
-            .orEmpty() + inputs(entry.chained).map { it.name }
+            .orEmpty() + inputs(entry.chained).map { it.name } + keptNames(entry.chained)
 
     companion object {
         /** The outputs of a publication that is read from its compiled [resources]. */
@@ -107,6 +119,7 @@ fun AvailableOutputs.readable(
                 called = output.name,
                 isInput = output.input != null,
                 isCovered = found.all { available.isCovered(it.key) },
+                isKept = output.isKept,
             )
         }.sortedWith(compareBy({ it.called }, { it.name.producer.value }))
 }

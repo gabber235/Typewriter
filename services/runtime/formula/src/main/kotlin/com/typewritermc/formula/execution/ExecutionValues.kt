@@ -21,6 +21,7 @@ import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
+import com.typewritermc.formula.chain.chained
 import com.typewritermc.formula.chain.parameters
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedChanges
@@ -28,6 +29,7 @@ import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.PROTAGONIST_SLOT
 import com.typewritermc.formula.check.isDeclared
+import com.typewritermc.formula.check.kept
 import com.typewritermc.formula.check.mayBeAbsent
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.applyChanges
@@ -40,6 +42,7 @@ import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasIn
 import com.typewritermc.formula.values.FormulasOf
+import com.typewritermc.formula.values.KeptTypes
 import com.typewritermc.formula.values.NamedAs
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueReads
@@ -90,6 +93,7 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.editor.v1.typed_value.PortableValue
 import skirout.kernel.v1.resource_id.ResourceId
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Instant
 
 /** An immutable publication. Only checked expressions and published defaults are cached across submissions. */
@@ -476,11 +480,40 @@ class ExecutionValues(
         val view = within(tx)
         GraphWork.counted(record = {}) { work ->
             val rows = StoredVariableRows(this, tx, reads, environment, locals, view.environment(view.graph.pin(work), locals))
-            checked.applyChanges(tx, rows, rows::now, locals, site.at) {
-                rows.now = view.environment(TrackedGraph<ValueSource>(view).pin(work), locals)
+            val left =
+                checked.applyChanges(tx, rows, rows::now, locals, site.at) {
+                    rows.now = view.environment(TrackedGraph<ValueSource>(view).pin(work), locals)
+                }
+            val types = if (operation.keeps.isEmpty()) emptyMap() else checked.formula.kept()
+            types.filterKeys { it in operation.keeps && it in left }.forEach { (name, type) ->
+                val value = binding(type).fromValueAny(rows.now.force(left[name]), rows.now)
+                if (value != null) tx.keep(name, PortableValue(actualType = type, payload = binding(type).encode(value)))
             }
         }
     }
+
+    private val keeps = ConcurrentHashMap<ResourceId, Set<String>>()
+
+    /** The `let`s in the changes of [entry] that a link of it or an entry after it reads, by name. No other has to go along. */
+    fun keepsOf(entry: ResourceId): Set<String> =
+        keeps.getOrPut(entry) {
+            val names = outputs?.keptNames(entry.chained).orEmpty()
+            if (names.isEmpty()) return@getOrPut emptySet()
+            val readers = checkNotNull(outputs).after(entry.chained).map { it.resource.toSkir() } + entry
+            read { reads ->
+                readers
+                    .flatMap { reads.read(FormulasOf(it)) }
+                    .flatMap { it.formula.references }
+                    .filter { it.target?.toSkir() == entry }
+                    .mapNotNullTo(linkedSetOf()) { reference -> reference.output?.takeIf { it in names } }
+            }
+        }
+
+    /** The type of the value the changes of [entry] keep as [name], or null when they keep none. */
+    fun keptType(
+        entry: ResourceId,
+        name: String,
+    ): TypeUse? = read { it.read(KeptTypes(entry)) }[name]
 
     private fun within(tx: ThingTransaction) = run(tx.now, tx = tx)
 

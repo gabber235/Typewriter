@@ -33,6 +33,8 @@ object SequenceChains : DynamicProvider {
         afterChanges(RefusableFields.refused)
         listOf(VariableEventEntryFields.triggers, DeadlineEventEntryFields.triggers, CalendarEventEntryFields.triggers)
             .forEach { afterChanges(it) }
+        listOf(ChangingFields.changes, VariableEventEntryFields.changes, DeadlineEventEntryFields.changes, CalendarEventEntryFields.changes)
+            .forEach { keeps(it, except = RefusableFields.refused) }
         listOf(EventEntryFields.triggers, EventEntryFields.refused).forEach { links ->
             produces(links) { field(EVENT, EventEntryBind.E) }
         }

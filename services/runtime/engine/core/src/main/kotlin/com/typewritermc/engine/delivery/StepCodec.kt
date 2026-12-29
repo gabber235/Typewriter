@@ -11,6 +11,7 @@ import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.types.toSkir
 import skirout.editor.v1.event.ChainStep
 import skirout.editor.v1.event.ChainValue
 import skirout.editor.v1.event.EntryValues
@@ -40,6 +41,7 @@ internal class StepCodec(
         arriving: Arriving,
     ): ChainStep {
         val chains = arriving.published.chainsOrFail()
+        val execution = arriving.published.values?.execution
         val context = arriving.context
         val seed = checkNotNull(context.get(ChainSeed::class)) { "A step has the seed of its chain." }
 
@@ -47,7 +49,11 @@ internal class StepCodec(
             map { (entry, values) ->
                 EntryValues(
                     entry = codec.encode(entry as Identity),
-                    values = values.map { (name, value) -> ChainValue(name = name, value = chains.portable(entry, name, value)) },
+                    values =
+                        values.map { (name, value) ->
+                            val kept = execution?.keptType(entry.resource.toSkir(), name)
+                            ChainValue(name = name, value = chains.portable(entry, name, value, kept))
+                        },
                 )
             }
         return ChainStep(

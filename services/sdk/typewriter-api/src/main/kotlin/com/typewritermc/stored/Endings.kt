@@ -11,6 +11,7 @@ import com.typewritermc.types.unwrapNamed
 import skirout.editor.v1.stored.StoredKeyValue
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.typed_value.PortableValue
 
 // What goes when a thing ends: its own row, every row with it among its keys, and every mention of it in another row.
 
@@ -75,6 +76,12 @@ interface ThingTransaction : GuardedTransaction {
     fun end(
         thing: Thing<*>,
         row: Place,
+    )
+
+    /** Gives whoever makes this write [value] by the name [name]. */
+    fun keep(
+        name: String,
+        value: PortableValue,
     )
 }
 

@@ -23,6 +23,8 @@ import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
 import com.typewritermc.services.libs.filetransfer.blob.BlobEndpoint
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Kept
+import com.typewritermc.stored.Local
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.WriteRun
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import skirout.editor.v1.event.ChainValue
 import skirout.editor.v1.stored.CommitStoredResponse
 import skirout.editor.v1.stored.FollowStoredRequest
 import skirout.editor.v1.stored.FollowStoredResponse
@@ -180,6 +183,8 @@ internal class StoredRoutes(
                     when (decision) {
                         Committed -> StoredDecision.COMMITTED
                         is Refused -> StoredDecision.RefusedWrapper(decision.message)
+                        is Kept -> StoredDecision.KeptWrapper(decision.values.map { ChainValue(name = it.key, value = it.value) })
+                        is Local -> error("The realm decides every write itself.")
                     },
                 )
             }

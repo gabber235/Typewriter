@@ -47,6 +47,7 @@ import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.checking.MissedOutput
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.FieldValue
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -166,7 +167,7 @@ internal data class ReadableOutputs(
     context(reads: RealmReads)
     override fun compute(): List<FormulaOutput> {
         val at = resource.chained
-        val given = typeAt(at)?.type?.let { declaredChains().given(it, place, linkedFields(at)) }
+        val given = typeAt(at)?.type?.let { declaredChains().given(it, place, linkedFields(at), reads.read(KeptNamesOf(resource))) }
         return reads.read(ChainOutputsAt(resource))?.readable(at, given).orEmpty()
     }
 
@@ -186,7 +187,7 @@ internal data class OutputNamesOf(
     val entry: ResourceId,
 ) : RealmQuery<Set<String>> {
     context(reads: RealmReads)
-    override fun compute(): Set<String> = namesGiven(entry) + reads.read(InputsOf(entry)).map { it.name }
+    override fun compute(): Set<String> = namesGiven(entry) + reads.read(InputsOf(entry)).map { it.name } + reads.read(KeptNamesOf(entry))
 }
 
 /** The name of every output [entry] itself declares, wherever chains take it. */
@@ -204,6 +205,27 @@ internal data class InputsOf(
         val type = typeAt(resource.chained) ?: return emptySet()
         val needed = declaredChains().needed(type.definition)
         return inputListsOf(resource, type.definition).values.flatMapTo(needed) { it.askedInputs() }
+    }
+}
+
+/**
+ * The names of the `let`s that the changes of [resource] keep for the entries after it. An edit of those changes that leaves
+ * the names as they are reaches no other entry.
+ */
+internal data class KeptNamesOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<Set<String>> {
+    context(reads: RealmReads)
+    override fun compute(): Set<String> {
+        val type = typeAt(resource.chained) ?: return emptySet()
+        val chains = declaredChains()
+        val fields =
+            chains.keepingFields(type.definition).mapNotNull { field ->
+                val changes = tracked().authoredValue(ValueLocation.of(resource, ValuePath.root.field(field))) as? Availability.Available
+                changes?.let { FieldValue(name = field, value = it.value) }
+            }
+        return chains.keptNames(type.definition, fields)
     }
 }
 
@@ -296,7 +318,8 @@ internal fun isChained(type: TypeDefinitionId): Boolean {
 
 /** What [at] is in the draft, or null when it is gone. Its type is unknown until a creator chose every argument. */
 context(reads: RealmReads)
-private fun stopAt(at: ResourceIdentity<*>): ChainStop? = typeAt(at)?.copy(inputs = reads.read(InputsOf(at.resource.toSkir())))
+private fun stopAt(at: ResourceIdentity<*>): ChainStop? =
+    typeAt(at)?.copy(inputs = reads.read(InputsOf(at.resource.toSkir())), kept = reads.read(KeptNamesOf(at.resource.toSkir())))
 
 /** What [at] is, before any of its fields is read. */
 context(reads: RealmReads)

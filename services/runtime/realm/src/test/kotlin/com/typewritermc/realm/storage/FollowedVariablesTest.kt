@@ -7,19 +7,24 @@ import com.typewritermc.identity.IdDefinition
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
 import com.typewritermc.realm.testing.textUse
+import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Refused
 import com.typewritermc.testkit.setup.SetupField
 import com.typewritermc.testkit.setup.fields
 import com.typewritermc.testkit.setup.oneValue
+import com.typewritermc.types.integer
 import com.typewritermc.types.nullable
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
+import com.typewritermc.stored.Kept as Given
 
 private val moment = ScalarKind.TIMESTAMP.use
 private val nothing: Var<Nothing?, DefinitionScope> = Var.Value(null)
@@ -162,6 +167,46 @@ val FollowedVariablesTest by testSuite {
             kept.held("seen") shouldBe 60
             kept.waiting() shouldBe listOf("over" to setOf("id", "value"))
             kept.refusals.shouldBeEmpty()
+        }
+    }
+
+    test("changes give back what is asked for as it was at that line, and nothing once they are refused or ended before it") {
+        val acts =
+            mapOf(
+                "earn" to "let before = tokens\ntokens += 3\nlet gained = tokens - before\nlet unasked = 1",
+                "close" to "let before = tokens\nrequire(false, \"Closed\")",
+                "look" to "let club = latest else paid += 1\nlet kills = club.kills",
+            )
+        keeping("followed-lets", town, acts) { kept ->
+            fun given(attempt: Attempt) = (attempt as Given).values.mapValues { (_, value) -> value.actualType to value.payload }
+
+            fun number(value: Long) = intUse to DataValue.integer(value)
+            given(kept.act("earn", keeps = setOf("before", "gained"))) shouldBe mapOf("before" to number(0), "gained" to number(3))
+            given(kept.act("earn", keeps = setOf("before"))) shouldBe mapOf("before" to number(3))
+            kept.act("earn") shouldBe Committed
+            kept.act("close", keeps = setOf("before")) shouldBe Refused("Closed")
+            kept.act("look", keeps = setOf("club", "kills")) shouldBe Committed
+            kept.held("paid") shouldBe 1
+        }
+    }
+
+    test("an event gives its links the lets that something behind it reads, for a player and on a server") {
+        val acts = mapOf("lend" to "debt(protagonist, protagonist) += 5", "earn" to "tokens += 3")
+        val follows = { _: (String) -> ResourceId ->
+            mapOf(
+                "owe" to Followed("debt", "let had = seen\nseen = value\nlet unread = 1", after = "had == 0"),
+                "reward" to Followed("tokens", "let had = seen\nseen = value", after = "had > value"),
+            )
+        }
+        keeping("followed-lets-events", town, acts, follows = follows) { kept ->
+            val told =
+                kept.told {
+                    for (act in listOf("lend", "earn")) kept.act(act) shouldBe Committed
+                    kept.drain()
+                }
+            kept.refusals.shouldBeEmpty()
+            told shouldBe listOf("reward" to setOf("protagonist", "value", "previous", "had"))
+            kept.waiting() shouldBe listOf("owe" to setOf("from", "to", "value", "previous", "had"))
         }
     }
 }

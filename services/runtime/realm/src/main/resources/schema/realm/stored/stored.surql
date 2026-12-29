@@ -33,6 +33,8 @@ DEFINE FIELD OVERWRITE number ON stored_state TYPE option<int>;
 
 DEFINE TABLE OVERWRITE stored_decision SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE reason ON stored_decision TYPE option<string>;
+-- What the changes gave whoever made them, for when the same write is sent again.
+DEFINE FIELD OVERWRITE kept ON stored_decision TYPE option<string>;
 
 DEFINE TABLE OVERWRITE stored_progress SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE prefix ON stored_progress TYPE int;

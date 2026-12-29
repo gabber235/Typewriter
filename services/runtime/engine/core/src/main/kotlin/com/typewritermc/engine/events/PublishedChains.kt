@@ -57,7 +57,7 @@ class PublishedChains(
         entry: ResourceIdentity<*>,
         field: String?,
         given: Map<String, Any>,
-    ) = failOn(entry, problem(field?.let { outputsOf(entry, it) }.orEmpty(), given))
+    ) = failOn(entry, problem(field?.let { outputsOf(entry, it) }.orEmpty(), given - available.keptNames(entry)))
 
     /** Fails when [entry] is of a type that says nothing of beginning a chain, since the entries after it then count on more. */
     fun requireBeginning(entry: ResourceIdentity<*>) {
@@ -89,12 +89,17 @@ class PublishedChains(
         return given.filterKeys { it in names }
     }
 
-    /** [value], which [entry] gave as [name] or which a link filled in for that input of it, as another engine can read it. */
+    /**
+     * [value], which [entry] gave as [name] or which a link filled in for that input of it, as another engine can read it.
+     * With [kept] it is of that type, which the changes of the entry decide.
+     */
     fun portable(
         entry: ResourceIdentity<*>,
         name: String,
         value: Any,
+        kept: TypeUse? = null,
     ): PortableValue {
+        if (kept != null) return PortableValue(actualType = kept, payload = nativeOf(kept).encode(value))
         val given = types[entry]?.let { available.declared.outputs(it) }.orEmpty() + inputs(entry)
         val declared = given.firstOrNull { it.key == name && it.takes(value) }
         checkNotNull(declared) { "The entry ${entry.resource.value} declares no $name of this type." }

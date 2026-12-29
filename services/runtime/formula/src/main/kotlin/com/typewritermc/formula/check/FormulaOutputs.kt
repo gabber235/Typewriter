@@ -45,7 +45,12 @@ data class FormulaOutput(
     val isInput: Boolean = false,
     /** Whether a later input has its name, so that a formula reads it only as a member of its entry. */
     val isCovered: Boolean = false,
+    /** Whether it is a `let` of the changes of its entry. Its [type] is then only known by [FormulaEnvironment.keptType]. */
+    val isKept: Boolean = false,
 ) {
+    /** Whether a creator chose its name. Its fields are then read through that name alone. */
+    val isNamed: Boolean get() = isInput || isKept
+
     val isConflicting: Boolean get() = others.isNotEmpty()
 
     /** Whether reading it here is no problem. */
@@ -62,8 +67,8 @@ val FunctionParameterUse.isDeclared: Boolean get() = OutputName.of(name) == null
 
 /**
  * The outputs [name] can mean where no stored reference says which: those called that, and with [fields] also, when there
- * are none, those with a field called that. The fields of an input are read through its name alone, so an input a creator
- * adds never gives another name a second meaning.
+ * are none, those with a field called that. The fields of an input or a `let` are read through its name alone, so one a
+ * creator adds never gives another name a second meaning.
  */
 internal fun Checker.outputsNamed(
     name: String,
@@ -72,7 +77,7 @@ internal fun Checker.outputsNamed(
     val open = outputs.filterNot { it.isCovered }
     val called = open.filter { it.called == name }
     if (called.isNotEmpty() || !fields) return called.map { it.name }
-    return open.filter { !it.isInput && hasField(it, name) }.map { it.name }
+    return open.filter { !it.isNamed && hasField(it, name) }.map { it.name }
 }
 
 private fun Checker.hasField(
@@ -86,7 +91,7 @@ internal fun Checker.typeOf(
     name: Name,
     scope: Scope,
 ): TypeUse {
-    val given = outputs.first { it.name == output }
+    val given = typed(outputs.first { it.name == output })
     val part = ReadPart.given(output.slot)
     val whole = scope.known(part) ?: normalize(given.slot.type)
     if (given.called == name.text) return whole
@@ -131,7 +136,7 @@ internal fun Checker.storedOutput(
         return Named.Nothing
     }
     val whole = readOutput(output, name)
-    if (output.isInput || name.text == target.output) return Named.Value(whole)
+    if (output.isNamed || name.text == target.output) return Named.Value(whole)
     return outputField(whole, name)?.let { Named.Value(it) } ?: Named.Nothing
 }
 
@@ -159,7 +164,7 @@ internal fun Checker.outputMember(
         report(name.span, "formula_output_unavailable", "No chain that gets here brings `${name.text}` of this entry along")
         return Invalid(ERROR, name.span)
     }
-    val having = given.filter { !it.isInput && hasField(it, name.text) }
+    val having = given.filter { !it.isNamed && hasField(it, name.text) }
     if (having.size > 1) {
         val forms = having.map { "`${it.called}.${name.text}`" }.sorted()
         report(name.span, "formula_ambiguous_name", "Several of its outputs have `${name.text}`; write ${forms.joinToString(" or ")}")
@@ -176,11 +181,23 @@ private fun Checker.conflict(
     report(name.span, "formula_output_conflict", "Links of one entry give `${output.called}` as $types, so it has no one type")
 }
 
+/**
+ * [output] with the type it has. That of a `let` follows from the changes it is in, which are asked only where the `let` always
+ * comes along. Its entry is then on every way to here, so those changes never read back what this formula gives.
+ */
+internal fun Checker.typed(output: FormulaOutput): FormulaOutput =
+    if (!output.isKept) output else output.copy(type = if (output.always) environment.keptType(output.name) ?: ERROR else ERROR)
+
 private fun Checker.readOutput(
-    output: FormulaOutput,
+    found: FormulaOutput,
     name: Name,
 ): LocalRead {
+    val output = typed(found)
     val slot = output.slot
+    if (output.isKept && output.type.nonNull() is TypeUse.FunctionWrapper) {
+        report(name.span, "formula_kept_function", "`${output.called}` is a function, which stays in the changes it is written in")
+        return LocalRead(slot.name, ERROR, name.span)
+    }
     if (!output.always) {
         report(
             name.span,

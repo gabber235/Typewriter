@@ -10,6 +10,7 @@ import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.StepEntry
+import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.inputId
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.saidEntry
@@ -18,6 +19,7 @@ import com.typewritermc.events.Context
 import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.evidence.OccurrenceSource
+import com.typewritermc.formula.Var
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
@@ -58,6 +60,19 @@ val StepCodecTest by testSuite {
         val sent = codec.encode(step, Arriving(brought, content))
 
         codec.decode(sent, occurrence, FormulaPublication(stepEntry("other")).content()) shouldBe null
+    }
+
+    test("what the changes of an entry keep arrives with the type those changes give it") {
+        val keeping =
+            FormulaPublication(
+                stepEntry("start", next = listOf("reward"), changes = Var.Computed(formula("let found = [3, 5]"))),
+                stepEntry("reward"),
+            ).content()
+        val context = Context.EMPTY.with(ChainSeed("chain", "step")).producing(start, mapOf("found" to listOf(3, 5)))
+
+        val arrived = checkNotNull(codec.decode(codec.encode(step, Arriving(context, keeping)), occurrence, keeping))
+
+        arrived.brought.outputs shouldBe context.outputs
     }
 
     test("a value its entry does not declare goes nowhere") {

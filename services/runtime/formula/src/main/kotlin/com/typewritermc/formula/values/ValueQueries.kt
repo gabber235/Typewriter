@@ -21,6 +21,7 @@ import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.check
 import com.typewritermc.formula.check.checkChanges
 import com.typewritermc.formula.check.completions
+import com.typewritermc.formula.check.kept
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.FunctionValue
@@ -156,6 +157,18 @@ data class CheckFormula(
         val site = reads.read(FormulaAt(at, defaultsOf)) ?: return null
         if (site.computedAtFunction) return null
         return site.checked(at.takeIf { defaultsOf == null })
+    }
+}
+
+/** The type of each value the changes of [resource] keep for the entries after it, by name. */
+data class KeptTypes(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    Query<ValueSource, Map<String, TypeUse>> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): Map<String, TypeUse> {
+        val site = reads.read(FormulasOf(resource)).singleOrNull { it.changes && it.holder.path.segments.size == 1 } ?: return emptyMap()
+        return reads.read(CheckFormula(site.at))?.kept().orEmpty()
     }
 }
 

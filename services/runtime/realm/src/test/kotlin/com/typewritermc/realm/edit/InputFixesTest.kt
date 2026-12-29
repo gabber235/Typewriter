@@ -84,6 +84,31 @@ val InputFixesTest by testSuite {
         }
     }
 
+    test("a let of changes that only some ways pass goes on as an input of the type those changes give it") {
+        val content =
+            chain("fix-let", variables = listOf("coins")) {
+                val reward = step("reward", condition = reading("pay.before > 5"))
+                val gate = step("gate", next = listOf(linkTo(reward)))
+                val pay = step("pay", next = listOf(linkTo(gate)), changes = "let before = coins\ncoins += 1")
+                val start = happening("start", next = listOf(linkTo(pay), linkTo(gate)))
+                mapOf("start" to start, "pay" to pay, "gate" to gate, "reward" to reward)
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            val gate = entries.getValue("gate")
+            val reward = entries.getValue("reward")
+
+            val fix = fixesOf(reward).single()
+
+            fix.asked shouldBe listOf(gate)
+            fix.waiting.map { it.resource } shouldBe listOf(entries.getValue("start"))
+            commit(fix.edit).shouldBeCommitted()
+            readNow(InputsOf(gate)).map { it.name to it.type } shouldBe listOf("before" to intUse)
+            fillingOf(entries.getValue("pay")).toSet() shouldBe setOf("let before = coins\ncoins += 1", "before")
+            errorCodesOn(reward) shouldBe emptyList()
+            errorCodesOn(entries.getValue("pay")) shouldBe emptyList()
+        }
+    }
+
     test("a value passes every place where ways come together, under a name that is free there") {
         val content =
             chain("fix-further") {

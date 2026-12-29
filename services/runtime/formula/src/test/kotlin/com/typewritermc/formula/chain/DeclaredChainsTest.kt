@@ -4,6 +4,7 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
 import com.typewritermc.discovery.ChainDeclarations
+import com.typewritermc.discovery.KeepDeclaration
 import com.typewritermc.discovery.LinkDeclaration
 import com.typewritermc.discovery.LinkField
 import com.typewritermc.discovery.OutputDeclaration
@@ -104,6 +105,7 @@ val DeclaredChainsTest by testSuite {
                     LinkDeclaration(FOLLOWER, "refused", emptyList(), records = listOf(ofT(FOLLOWER))),
                 ),
             afterChanges = setOf(LinkField(REFUSABLE, "refused")),
+            keep = setOf(KeepDeclaration(REFUSABLE, "changes", "refused")),
         )
     val chains = DeclaredChains(declarations, catalog)
 
@@ -219,6 +221,34 @@ val DeclaredChainsTest by testSuite {
         given("later") shouldBe emptySet()
         given("condition") shouldBe null
         chains.given(type, FormulaPlace.Changes, linked = setOf("triggers", "refused")) shouldBe setOf(event)
+    }
+
+    test("what the changes of an entry keep goes along every link but the refused ones, unless the entry gives something by that name") {
+        val start = id("start").chained
+        val kept = setOf("before", "event")
+        val keeping = resources + (start to checkNotNull(resources.getValue(start)).copy(kept = kept))
+        val links = listOf(ChainLink(start, "triggers", id("ask").chained), ChainLink(start, "refused", id("end").chained))
+        val outputs = chains.analyse(emptyList(), links, keeping::get)
+
+        fun arriving(entry: String) =
+            outputs
+                .at(id(entry).chained)
+                ?.all
+                ?.keys
+                ?.mapTo(hashSetOf()) { it.output }
+
+        val event = DeclaredOutput("event", boolean)
+        arriving("ask") shouldBe setOf(event, DeclaredOutput.kept("before"))
+        arriving("end") shouldBe setOf(event, refusal)
+
+        // Its own links read it too, and its changes do not.
+        val type = checked(LISTENER.use(listOf(boolean)))
+
+        fun given(place: FormulaPlace) = chains.given(type, place, linked = setOf("triggers", "refused"), kept)
+
+        given(FormulaPlace.Field("triggers")) shouldBe setOf(event, DeclaredOutput.kept("before"))
+        given(FormulaPlace.Field("refused")) shouldBe setOf(event, refusal)
+        given(FormulaPlace.Changes) shouldBe setOf(event)
     }
 
     test("an output that links of one entry give with different types keeps them all, in one order") {

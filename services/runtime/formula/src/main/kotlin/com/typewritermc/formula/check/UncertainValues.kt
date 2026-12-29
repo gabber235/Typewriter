@@ -10,7 +10,10 @@ data class ChainValue(
     val field: String? = null,
 )
 
-/** A [value] of [type], from [output], that a formula reads at [places] while only some of the ways to it bring it. */
+/**
+ * A [value] of [type], from [output], that a formula reads at [places] while only some of the ways to it bring it. The type of
+ * a `let` is not known here.
+ */
 data class UncertainValue(
     val value: ChainValue,
     val output: FormulaOutput,
@@ -37,10 +40,10 @@ fun CheckedFormula.uncertainValues(source: String): List<UncertainValue> {
     val open = ArrayDeque(listOf(tree))
     while (open.isNotEmpty()) {
         val node = open.removeFirst()
-        val value = node.chainValue()?.takeIf { it.field == null || uncertain[it.output]?.isInput == false }
+        val value = node.chainValue()?.takeIf { it.field == null || uncertain[it.output]?.isNamed == false }
         if (value == null) {
             open += if (node is Invalid) node.checked else node.parts
-        } else if (value.output in uncertain && node.type != ERROR) {
+        } else if (uncertain[value.output]?.isKept == true || (value.output in uncertain && node.type != ERROR)) {
             found += value to node
         }
     }

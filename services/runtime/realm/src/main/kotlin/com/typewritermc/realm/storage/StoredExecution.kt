@@ -42,6 +42,7 @@ internal fun StoredView.execute(
     val result = answered { codec.evaluate(call, evaluation) } ?: return
     result.refusal?.let { require(false, it.message) }
     requireReporter(result, reporter)
+    kept = result.kept
     val subscribed =
         execution?.let {
             SubscribedChanges(

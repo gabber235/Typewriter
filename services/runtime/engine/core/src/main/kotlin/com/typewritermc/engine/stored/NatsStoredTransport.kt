@@ -11,8 +11,10 @@ import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.services.libs.communicator.router.RouterResult
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
+import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -83,7 +85,7 @@ class NatsStoredTransport(
     override suspend fun commit(
         id: SubmissionId,
         payload: ByteArray,
-    ): Decision {
+    ): Attempt {
         val call =
             StoredSubmission.serializer.fromBytes(payload.toByteString()).copy(
                 engine = engine,
@@ -101,6 +103,7 @@ class NatsStoredTransport(
                         when (val decision = response.value) {
                             StoredDecision.COMMITTED -> Committed
                             is StoredDecision.RefusedWrapper -> Refused(decision.value)
+                            is StoredDecision.KeptWrapper -> Kept(decision.value.associate { it.name to it.value })
                             else -> error("Unknown stored decision")
                         }
                     }

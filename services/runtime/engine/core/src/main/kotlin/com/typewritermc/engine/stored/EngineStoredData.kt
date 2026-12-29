@@ -453,7 +453,10 @@ private class StoredActivation(
             }
         }
 
-    /** A call that can be refused waits for the realm, also when only a branch it did not take could refuse it. */
+    /**
+     * A call that can be refused waits for the realm, also when only a branch it did not take could refuse it, and so does
+     * one whose maker needs what its changes keep.
+     */
     private suspend fun capture(
         requires: Boolean,
         call: (StoredCodec) -> DataValue,
@@ -461,7 +464,8 @@ private class StoredActivation(
         val publication = publicationFor(requires, call)
         val codec = publication?.let { StoredCodec(it.catalog, it.bindings) } ?: identities
         val encoded = call(codec)
-        val guarded = requires || publication?.execution?.canRefuse(codec.inputs(encoded)) == true
+        val inputs = codec.inputs(encoded)
+        val guarded = requires || inputs.changes.any { it.keeps.isNotEmpty() } || publication?.execution?.canRefuse(inputs) == true
         val inputOwners = codec.identities(encoded)
         // Its id stays with the write. Its time only finds which rows the write reads; each prediction runs at the time
         // the outbox admits it.

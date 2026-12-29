@@ -7,8 +7,10 @@ import com.surrealdb.Value
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.execution.Mention
 import com.typewritermc.services.libs.utils.sha256Hex
+import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.mentionOfResting
 import kotlinx.coroutines.channels.BufferOverflow
@@ -27,6 +29,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import skirout.editor.v1.typed_value.PortableValue
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -382,7 +385,7 @@ internal class StoredRepository(
 
     fun prefix(engine: String): Long = database.inPreviewTransaction { it.record("stored_progress", engine).long("prefix") ?: 0L }
 
-    fun decision(submission: StoredSubmission): Decision? = database.inPreviewTransaction { it.decision(submission) }
+    fun decision(submission: StoredSubmission): Attempt? = database.inPreviewTransaction { it.decision(submission) }
 
     fun get(address: StoredAddress): JsonElement? =
         database.inPreviewTransaction {
@@ -435,9 +438,9 @@ internal class StoredRepository(
                 if (submission.sequence != prefix + 1) return@inTransaction StoredCommit.OutOfOrder
                 val refusal = transaction.ownerFailure(evaluation) ?: transaction.maintainedFailure(evaluation.changes.keys)
                 if (refusal == null && !transaction.valid(evaluation)) return@inTransaction StoredCommit.Retry
-                val decision = refusal ?: evaluation.refusal ?: Committed
-                if (decision == Committed) transaction.apply(evaluation)
-                transaction.put("stored_decision", submission.encoded, mapOf("reason" to (decision as? Refused)?.message))
+                val decision = refusal ?: evaluation.decision
+                if (decision !is Refused) transaction.apply(evaluation)
+                transaction.put("stored_decision", submission.encoded, decision.fields())
                 transaction.put("stored_progress", submission.engine, mapOf("prefix" to submission.sequence))
                 StoredCommit.Decided(decision)
             }.also { if (it is StoredCommit.Decided) mutableUpdates.tryEmit(Unit) }
@@ -1538,10 +1541,19 @@ private fun Transaction.queryRows(query: StoredQuery): Map<StoredAddress, JsonEl
 /** What finds the rows that hold exactly [value], beside what their keys are found by. It has one length, however long that is. */
 private fun holdingBinding(value: JsonElement): String = "=${value.toString().sha256Hex()}"
 
-private fun Transaction.decision(submission: StoredSubmission): Decision? {
+private fun Transaction.decision(submission: StoredSubmission): Attempt? {
     val row = record("stored_decision", submission.encoded)
-    return if (row.isNone || row.isNull) null else row.string("reason")?.let(::Refused) ?: Committed
+    if (row.isNone || row.isNull) return null
+    row.string("reason")?.let { return Refused(it) }
+    val kept = row.string("kept") ?: return Committed
+    return Kept(Json.decodeFromString<Map<String, String>>(kept).mapValues { PortableValue.serializer.fromJsonCode(it.value) })
 }
+
+private fun Attempt.fields(): Map<String, Any?> =
+    mapOf(
+        "reason" to (this as? Refused)?.message,
+        "kept" to (this as? Kept)?.values?.mapValues { PortableValue.serializer.toJsonCode(it.value) }?.let(Json::encodeToString),
+    )
 
 internal fun Transaction.record(
     table: String,

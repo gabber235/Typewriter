@@ -4,7 +4,10 @@ import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.execution.Mention
 import com.typewritermc.formula.execution.RowReader
 import com.typewritermc.identity.ThingDefinition
+import com.typewritermc.stored.Attempt
+import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.isThing
 import com.typewritermc.stored.mentionOfResting
@@ -21,6 +24,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeId
+import skirout.editor.v1.typed_value.PortableValue
 import java.time.Instant
 
 /** A portable address. The path is canonical serialized ValuePath, including typed map keys. */
@@ -147,7 +151,12 @@ internal data class StoredEvaluation(
     val ended: List<StoredEnding> = emptyList(),
     /** What a changed row had before, where that is less than was stored because of what ended. */
     val previous: Map<StoredAddress, JsonElement?> = emptyMap(),
+    /** What it gives whoever made it. */
+    val kept: Map<String, PortableValue> = emptyMap(),
 ) {
+    /** What whoever made it is told once it is stored. */
+    val decision: Attempt get() = refusal ?: if (kept.isEmpty()) Committed else Kept(kept)
+
     /** What whoever follows [address] is told it had before. */
     fun before(address: StoredAddress): JsonElement? = if (address in previous) previous[address] else expected[address]
 }
@@ -191,11 +200,14 @@ internal sealed interface StoredEvent {
     val entry: String
 
     /** The engines that hold [owner] are told, with what the links are [given], as [WaitingStart.given] keeps it. */
-    data class ForPlayer(
+    class ForPlayer(
         override val entry: String,
         val owner: String,
-        val given: Map<String, String> = emptyMap(),
-    ) : StoredEvent
+        private val giving: () -> Map<String, String> = { emptyMap() },
+    ) : StoredEvent {
+        /** What its links are given, which is known once its changes were made. */
+        val given: Map<String, String> get() = giving()
+    }
 
     /** Nobody is there to tell, so the start waits in the row at [waits] until a server takes it. */
     class ForServer(
@@ -218,7 +230,7 @@ internal class StoredPending(
 
 internal sealed interface StoredCommit {
     data class Decided(
-        val decision: Decision,
+        val decision: Attempt,
     ) : StoredCommit
 
     data object Retry : StoredCommit
@@ -283,6 +295,9 @@ internal class StoredView(
     private val ended = mutableListOf<StoredEnding>()
     private val previous = linkedMapOf<StoredAddress, JsonElement?>()
     private var event: StoredEvent? = null
+
+    /** What the changes made here keep for whoever made them. */
+    var kept: Map<String, PortableValue> = emptyMap()
     private var production: StoredProduction? = null
     private val pending = mutableSetOf<StoredAddress>()
     private val providers = mutableMapOf<String, String>()
@@ -599,6 +614,7 @@ internal class StoredView(
             mentions.toMap(),
             ended.toList(),
             previous.toMap(),
+            kept,
         )
 }
 

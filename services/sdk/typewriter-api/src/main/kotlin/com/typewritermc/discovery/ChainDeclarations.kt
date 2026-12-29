@@ -36,6 +36,16 @@ data class LinkField(
     val field: String,
 )
 
+/**
+ * The changes in the field [changes] of every resource of [definition] and its subtypes, whose top level `let`s go along
+ * each of its links other than those in the field [except].
+ */
+data class KeepDeclaration(
+    val definition: TypeDefinitionId,
+    val changes: String,
+    val except: String,
+)
+
 /** An input called [name] of [type] that every resource of [definition] and its subtypes has. */
 data class InputDeclaration(
     val definition: TypeDefinitionId,
@@ -46,8 +56,9 @@ data class InputDeclaration(
 /**
  * What the loaded extensions say about chains: the [relations] whose links lead one on, the types whose resources can
  * begin one ([beginnings]), what the [links] of a type give the entries after them, which links follow only once
- * the changes of the entry are decided ([afterChanges]), which fields list the [inputs] every link into a resource fills in, and which inputs all
- * resources of a type have because what runs them [needs] those.
+ * the changes of the entry are decided ([afterChanges]), which fields list the [inputs] every link into a resource fills in,
+ * which inputs all resources of a type have because what runs them [needs] those, and what the changes of an entry [keep] for
+ * the entries after it.
  */
 data class ChainDeclarations(
     val relations: Set<RelationId>,
@@ -56,6 +67,7 @@ data class ChainDeclarations(
     val afterChanges: Set<LinkField> = emptySet(),
     val inputs: Set<LinkField> = emptySet(),
     val needs: Set<InputDeclaration> = emptySet(),
+    val keep: Set<KeepDeclaration> = emptySet(),
 ) {
     companion object {
         val NONE = ChainDeclarations(emptySet(), emptySet(), emptyList())
@@ -86,6 +98,7 @@ internal class ChainCollection(
     private val afterChanges = mutableListOf<Pair<OwnedDynamic, LinkField>>()
     private val inputs = mutableListOf<Pair<OwnedDynamic, LinkField>>()
     private val needs = linkedSetOf<InputDeclaration>()
+    private val keep = mutableListOf<Pair<OwnedDynamic, KeepDeclaration>>()
 
     fun add(
         owned: OwnedDynamic,
@@ -96,6 +109,7 @@ internal class ChainCollection(
         said.links.forEach { links += owned to it }
         said.afterChanges.forEach { afterChanges += owned to it }
         said.inputs.forEach { inputs += owned to it }
+        said.keep.forEach { keep += owned to it }
         // A handler runs an entry of any extension, so what it needs is not only for the artifact of that entry to say.
         needs += said.needs
     }
@@ -115,6 +129,7 @@ internal class ChainCollection(
             afterChanges.filter { (owned, links) -> owned.owns(links.definition) }.mapTo(linkedSetOf()) { (_, refusal) -> refusal },
             inputs.filter { (owned, input) -> owned.owns(input.definition) }.mapTo(linkedSetOf()) { (_, input) -> input },
             needs.toSet(),
+            keep.filter { (owned, kept) -> owned.owns(kept.definition) }.mapTo(linkedSetOf()) { (_, kept) -> kept },
         )
     }
 

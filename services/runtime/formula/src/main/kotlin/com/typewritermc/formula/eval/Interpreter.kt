@@ -81,6 +81,18 @@ fun CheckedExpression.evaluate(
     limits: EvaluationLimits = EvaluationLimits(),
 ): Evaluation<Any?> = Interpreter(environment, at, limits).outcome { evaluate(this@evaluate, locals) }
 
+/** Evaluates this checked tree as [evaluate] does, and gives every local its top level knew where it ended. */
+context(environment: EvaluationEnvironment)
+internal fun CheckedExpression.evaluateLocals(
+    locals: Map<String, Any?>,
+    at: ValueLocation,
+): Evaluation<Map<String, Any?>> =
+    Interpreter(environment, at, EvaluationLimits()).outcome {
+        val scope = HashMap(locals)
+        if (this@evaluateLocals is Block) block(this@evaluateLocals, scope) else evaluate(this@evaluateLocals, scope)
+        scope
+    }
+
 /** Calls this function value with [arguments], context first, as its own evaluation. */
 context(environment: EvaluationEnvironment)
 fun FunctionValue.call(
@@ -200,7 +212,7 @@ private class Interpreter(
             }
 
             is Block -> {
-                block(node, locals)
+                block(node, HashMap(locals))
             }
 
             else -> {
@@ -466,11 +478,11 @@ private class Interpreter(
         return boundary { environment.construct(node.type, fields) }
     }
 
-    private fun block(
+    /** Runs [node] with what is in [scope], which each of its lines adds to. */
+    fun block(
         node: Block,
-        locals: Map<String, Any?>,
+        scope: HashMap<String, Any?>,
     ): Any? {
-        val scope = HashMap(locals)
         for (line in node.lines) {
             when (line) {
                 is LetLine -> {

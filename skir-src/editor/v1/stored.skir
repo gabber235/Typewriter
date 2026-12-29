@@ -68,6 +68,8 @@ struct StoredSubmission(84220008) {
 enum StoredDecision(84220009) {
   committed = 1;
   refused: string = 2;
+  /// Committed, with what the changes keep for whoever made them, by name. A value that is empty is left out.
+  kept: [ChainValue] = 3;
 }
 
 struct StoredRow(84220010) {

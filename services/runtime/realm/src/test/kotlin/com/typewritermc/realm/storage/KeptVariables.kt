@@ -11,7 +11,9 @@ import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.deadline
 import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.Variable
@@ -39,8 +41,9 @@ import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.realm.catalog.RealmCatalogLease
+import com.typewritermc.realm.formula.chainCatalog
 import com.typewritermc.realm.formula.on
-import com.typewritermc.realm.routeFixtureCatalog
+import com.typewritermc.realm.formula.step
 import com.typewritermc.realm.testing.ContentTypes
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.boundFormula
@@ -60,9 +63,9 @@ import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.SetupList
 import com.typewritermc.setup.setup
+import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
-import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Requirement
@@ -132,19 +135,20 @@ internal class Kept(
         published = realm.publishToEngine().execution
     }
 
-    /** Runs the changes [name] for [who], and [beforeCommit] once they ran for the first time. */
+    /** Runs the changes [name] for [who], which give back what they [keeps], and [beforeCommit] once they ran for the first time. */
     suspend fun act(
         name: String,
         who: Protagonist = ALICE,
+        keeps: Set<String> = emptySet(),
         beforeCommit: suspend () -> Unit = {},
-    ): Decision {
+    ): Attempt {
         val values = checkNotNull(published)
         val at = ValueLocation(resource = named(name), path = EventEntryFields.changes.path)
         val event = OutputName(at.resource.toResourceId(), "event").slot to FixtureHappening(who)
         val codec = StoredCodec(values.catalog, values.bindings)
         val owner = codec.encode(who).ownerKey()
         store.admit(owner)
-        val changes = codec.encode(values.read(at, mapOf(event)) as Changes)
+        val changes = codec.encode((values.read(at, mapOf(event)) as Changes).copy(keeps = keeps))
         val run = WriteRun("write:${++runs}", now)
 
         fun evaluated(): StoredEvaluation {
@@ -182,7 +186,7 @@ internal class Kept(
     /** Runs what waits, as the realm does between two changes. */
     suspend fun drain() {
         val values = checkNotNull(published)
-        val active = routeFixtureCatalog.activate("kept")
+        val active = chainCatalog.activate("kept")
         active.owner.use {
             active.lease.use { lease ->
                 val clock = Clock.fixed(now, ZoneOffset.UTC)
@@ -297,13 +301,14 @@ internal class KeptVariable(
 
 /**
  * An event that runs the changes [act] for each change of [variable] that [condition] is true for or, with a [deadline],
- * once the moment that says has passed.
+ * once the moment that says has passed. Its links lead to an entry that runs when [after] is true.
  */
 internal class Followed(
     val variable: String,
     val act: String,
     val condition: String? = null,
     val deadline: String? = null,
+    val after: String? = null,
 )
 
 /** A Definition of the function [type] that gives what [source] says. */
@@ -380,7 +385,7 @@ internal suspend fun keeping(
                 }
             }
         }
-    withSetup(page, catalog = routeFixtureCatalog) {
+    withSetup(page, catalog = chainCatalog) {
         // A rule can name what reads its own variable, so all of that is there first.
         for ((variable, rules) in ruled) commit(ruling(named, variable, rules)).shouldBeCommitted()
         settle()
@@ -409,11 +414,14 @@ private fun SetupList<SequenceEntry>.event(
     val type = TypeDefinitionId.derived(about, "T").use()
     val act = boundFormula(followed.act, named)
     val moment = followed.deadline
+    val links =
+        listOfNotNull(followed.after).map { linkTo(step("after $name", condition = Var.Computed(boundFormula(it, named)))) }
     if (moment != null) {
         return deadlineEventEntry<Any, Any>(name, ScalarKind.UNIT.use, type) {
             this.name(name)
             variable = SetupHandle(about.toResourceId())
             deadline(Var.Computed(boundFormula(moment, named)))
+            triggers(links)
             changes(Var.Computed(act))
         }
     }
@@ -421,6 +429,7 @@ private fun SetupList<SequenceEntry>.event(
         this.name(name)
         variable = SetupHandle(about.toResourceId())
         followed.condition?.let { condition(Var.Computed(boundFormula(it, named))) }
+        triggers(links)
         changes(Var.Computed(act))
     }
 }

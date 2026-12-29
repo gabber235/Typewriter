@@ -222,7 +222,7 @@ val ChainQueriesTest by testSuite {
 }
 
 /** The links [entry] stores, as its record holds them. */
-private fun RealmFixture.triggersOf(entry: ResourceId): DataValue =
+internal fun RealmFixture.triggersOf(entry: ResourceId): DataValue =
     views.capture().use { lease ->
         lease.root.resources
             .getValue(entry)
@@ -231,7 +231,7 @@ private fun RealmFixture.triggersOf(entry: ResourceId): DataValue =
             .value
     }
 
-private fun setTriggers(
+internal fun setTriggers(
     entry: ResourceId,
     links: DataValue,
 ): EditIntent = EditIntent.createSetValue(at = ValueLocation.of(entry, ValuePath.root.field("triggers")), value = links)

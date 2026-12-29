@@ -73,6 +73,11 @@ class ExportRecordingDynamics : Dynamics {
 
     override fun afterChanges(links: FieldPath) = Unit
 
+    override fun keeps(
+        changes: FieldPath,
+        except: FieldPath,
+    ) = Unit
+
     override fun takes(inputs: FieldPath) = Unit
 
     override fun takes(

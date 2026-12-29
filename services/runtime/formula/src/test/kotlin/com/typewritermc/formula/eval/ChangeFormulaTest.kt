@@ -13,6 +13,8 @@ import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.checkChanges
 import com.typewritermc.formula.check.constantParts
+import com.typewritermc.formula.check.kept
+import com.typewritermc.formula.check.keptNames
 import com.typewritermc.formula.stableRandom
 import com.typewritermc.formula.testing.EvaluationResource
 import com.typewritermc.formula.testing.EvaluationWorld
@@ -223,6 +225,18 @@ val ChangeFormulaTest by testSuite {
     test("guard discovery follows a branch even when its condition currently fails") {
         checked("if (coins > 100) require(false, \"Closed\")").guarded shouldBe true
         checked("coins += 1").guarded shouldBe false
+    }
+
+    test("changes keep every let of their top level, which may be missing once an else can have ended them") {
+        fun kept(source: String) = checked(source).also { it.problems shouldBe emptyList() }.formula.kept()
+
+        kept("let before = coins\nif (before > 3) { let inner = 1\ncoins += inner }\nlet after = coins") shouldBe
+            mapOf("before" to int, "after" to int)
+        kept("let some = [3].randomOrNull() else coins += 1\nlet after = coins") shouldBe
+            mapOf("some" to nullable(int), "after" to nullable(int))
+        // An entry whose changes are refused goes on through no link that reads this.
+        kept("let some = [3].randomOrNull() else require(false, \"None\")") shouldBe mapOf("some" to int)
+        keptNames("let (gold, _) = split(100)\nlet after = gold\nif (true) { let inner = 1 }\ncoins += 1") shouldBe setOf("gold", "after")
     }
 
     test("a change cannot assign a local name or a value of the wrong type") {

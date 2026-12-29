@@ -19,6 +19,7 @@ import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
+import skirout.editor.v1.typed_value.PortableValue
 import skirout.kernel.v1.resource_id.ResourceId
 import java.util.concurrent.CancellationException
 import kotlin.time.Instant
@@ -58,12 +59,13 @@ internal fun StoredView.make(
     published: ExecutionValues,
 ) {
     val codec = StoredCodec(published.catalog, published.bindings)
-    execute(codec, codec.encode(changes), run, published, occurrence = true)
+    val keeping = if (changes == Changes.NONE) changes else changes.copy(keeps = published.keepsOf(ResourceId(value = changes.resource)))
+    execute(codec, codec.encode(keeping), run, published, occurrence = true)
 }
 
 /**
- * The links of the event [entry] of [published] start once this [run] is done, with what its variable [given] it: for the
- * protagonist among that, or on one server when there is none, as for an event about no variable.
+ * The links of the event [entry] of [published] start once this [run] is done, with what its variable [given] it and what its
+ * changes keep: for the protagonist among that, or on one server when there is none, as for an event about no variable.
  */
 internal fun StoredView.followed(
     entry: ResourceId,
@@ -71,16 +73,17 @@ internal fun StoredView.followed(
     run: WriteRun,
     published: ExecutionValues,
 ) {
+    val giving = { given?.given.orEmpty() + kept.mapValues { PortableValue.serializer.toJsonCode(it.value) } }
     val protagonist = given?.protagonist
     if (protagonist != null) {
         val owner = StoredCodec(published.catalog, published.bindings).encode(protagonist).ownerKey()
-        return follow(StoredEvent.ForPlayer(entry.value, owner, given.given))
+        return follow(StoredEvent.ForPlayer(entry.value, owner, giving))
     }
     val codec = StoredCodec(published.catalog, published.bindings)
     follow(
         StoredEvent.ForServer(entry.value, codec.wire(waitingStarts().place).address()) { row, refusal ->
             val waiting = row?.let { codec.record(DataValue.serializer.fromJson(it)) as WaitingStarts } ?: WaitingStarts.NONE
-            val start = WaitingStart(run.id, entry.toResourceId(), run.now.toKotlinInstant(), refusal, given = given?.given.orEmpty())
+            val start = WaitingStart(run.id, entry.toResourceId(), run.now.toKotlinInstant(), refusal, given = giving())
             DataValue.serializer.toJson(codec.encode(waiting.with(start) { it.toSkir() in published.records }))
         },
     )
