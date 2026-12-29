@@ -411,7 +411,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
               bottom: max(spacing, MediaQuery.paddingOf(context).bottom),
             ),
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: extent,
+              maxCrossAxisExtent: extent * _Magnified.scaleOf(context),
               childAspectRatio: ratio,
               mainAxisSpacing: spacing,
               crossAxisSpacing: spacing,
@@ -425,13 +425,47 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                   context,
                   view,
                   member,
-                  _resourceItem(context, member, view),
+                  _Magnified(child: _resourceItem(context, member, view)),
                 ),
               );
             },
           ),
         );
       },
+    );
+  }
+}
+
+/// Lays [child] out for the usual size of text and draws it larger when a
+/// person reads larger text. What a card holds has sizes of its own, and the
+/// words would no longer fit between them if only the text grew.
+class _Magnified extends StatelessWidget {
+  const _Magnified({required this.child});
+
+  final Widget child;
+
+  static double scaleOf(BuildContext context) =>
+      _textScaleOf(context).clamp(1, 2);
+
+  static double _textScaleOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(16) / 16;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = scaleOf(context);
+    if (scale == 1) return child;
+    return LayoutBuilder(
+      builder: (context, constraints) => FittedBox(
+        child: SizedBox.fromSize(
+          size: constraints.biggest / scale,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(_textScaleOf(context) / scale),
+            ),
+            child: child,
+          ),
+        ),
+      ),
     );
   }
 }

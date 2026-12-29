@@ -114,6 +114,30 @@ void main() {
     );
   });
 
+  testWidgets("a card grows as a whole with the text a person reads", (
+    tester,
+  ) async {
+    await open(tester, books);
+    // As a person sees it, whatever size the card thinks it has.
+    double width() {
+      final name = find.text("Zebra", findRichText: true).last;
+      final box = tester.renderObject<RenderBox>(name);
+      return box.localToGlobal(box.size.topRight(Offset.zero)).dx -
+          box.localToGlobal(Offset.zero).dx;
+    }
+
+    final before = width();
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(width(), closeTo(before * 2, before * 0.04));
+    expect(
+      tester.getSize(find.text("Zebra", findRichText: true).last).width,
+      closeTo(before, before * 0.04),
+    );
+  });
+
   testWidgets("a card tells how much is in the book", (tester) async {
     await open(tester, books);
 
