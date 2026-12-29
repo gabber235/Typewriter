@@ -89,11 +89,16 @@ abstract class ActivePresentation with _$ActivePresentation {
 }
 
 @freezed
-abstract class ActiveFieldPresentation with _$ActiveFieldPresentation {
+sealed class ActiveFieldPresentation with _$ActiveFieldPresentation {
   const factory ActiveFieldPresentation({
     required EditorFieldPresentationIdentity identity,
     required AuthoredBindingAddress owner,
   }) = _ActiveFieldPresentation;
+
+  /// The switch of a value that may be left out already stands around what is
+  /// drawn now, so that what is inside draws only the value.
+  const factory ActiveFieldPresentation.opened(Object at) =
+      _OpenedFieldPresentation;
 }
 
 extension PortableFieldPresentationScope on PortablePresentationScope {

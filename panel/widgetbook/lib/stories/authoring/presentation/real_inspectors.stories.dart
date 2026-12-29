@@ -368,6 +368,20 @@ Widget severalSelectedUseCase(BuildContext context) {
   );
 }
 
+/// What is selected has not arrived yet, so its shape stands in for it.
+@widgetbook.UseCase(
+  name: "On its way",
+  type: InspectorScaffold,
+  path: "Inspector/Whole inspector",
+)
+Widget onItsWayUseCase(BuildContext context) => _inspecting(
+  context,
+  options: const {
+    "A message": "Simple Message Action Entry: ask_about_the_light",
+  },
+  traits: const [realmDocumentLoads],
+);
+
 skir.ResourceId _named(AuthoringDocument document, String name) =>
     ExampleContent.namesIn(document).firstWhere((it) => it.$1 == name).$2;
 

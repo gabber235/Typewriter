@@ -43,7 +43,6 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     skir.TypeSelection? materialSubject,
     Set<skir.PresentationId> initialPresentationIds = const {},
     Set<ActiveFieldPresentation> activeFieldPresentations = const {},
-    Set<Object> openedOptionals = const {},
     skir.BoundControl? associatedControl,
     ResolvedFieldAssociation? fieldAssociation,
     Map<String, skir.PresentationNode> slots = const {},
@@ -89,7 +88,6 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
         ),
     }),
     activeFieldPresentations: Set.unmodifiable(activeFieldPresentations),
-    openedOptionals: Set.unmodifiable(openedOptionals),
     associatedControl: associatedControl,
     fieldAssociation: fieldAssociation,
     slots: Map.unmodifiable(slots),
@@ -141,10 +139,6 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     required skir.TypeSelection? materialSubject,
     required Set<ActivePresentation> activePresentations,
     required Set<ActiveFieldPresentation> activeFieldPresentations,
-
-    /// The values that may be left out whose switch already stands around what
-    /// is drawn now, so that what is inside draws only the value.
-    required Set<Object> openedOptionals,
     required skir.BoundControl? associatedControl,
     required ResolvedFieldAssociation? fieldAssociation,
     required Map<String, skir.PresentationNode> slots,
@@ -845,13 +839,16 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
   /// Whether the switch of the value at [reference] already stands around what
   /// is drawn now.
   bool isOpened(skir.BindingRef reference) =>
-      openedOptionals.contains(location(reference) ?? reference);
+      activeFieldPresentations.contains(_opened(reference));
 
   /// The scope inside the switch of the value at [reference], which has its
   /// name as well.
   PortablePresentationScope withOpened(skir.BindingRef reference) => copyWith(
-    openedOptionals: {...openedOptionals, location(reference) ?? reference},
+    activeFieldPresentations: {...activeFieldPresentations, _opened(reference)},
   );
+
+  ActiveFieldPresentation _opened(skir.BindingRef reference) =>
+      ActiveFieldPresentation.opened(location(reference) ?? reference);
 
   /// Whether [presentation] already shows the configured value, so showing it
   /// again would never end. One value inside another may use the presentation
