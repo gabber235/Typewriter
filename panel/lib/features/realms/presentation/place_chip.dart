@@ -160,7 +160,7 @@ class PlaceChip extends StatelessWidget {
 }
 
 /// Lets a person take [child], a kept place, to another number.
-class PlaceDragSource extends StatelessWidget {
+class PlaceDragSource extends HookWidget {
   const PlaceDragSource({
     required this.kept,
     required this.look,
@@ -178,19 +178,25 @@ class PlaceDragSource extends StatelessWidget {
       from: context,
       to: Overlay.of(context, rootOverlay: true).context,
     );
+    final pointer = useValueNotifier<Offset?>(null);
     return Draggable<KeptPlace>(
       data: kept,
       rootOverlay: true,
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragUpdate: (details) => pointer.value = details.globalPosition,
       feedback: Transform.translate(
-        offset: const Offset(14, 12),
+        offset: -GraphDragSource.beside,
         child: themes.wrap(
-          ResourceDragFeedback(
-            label: look.name,
-            count: 1,
-            icon: look.icon,
-            accent: look.color,
+          HeldAside(
+            at: pointer,
+            anchor: GraphDragSource.beside,
+            child: ResourceDragFeedback(
+              label: look.name,
+              count: 1,
+              icon: look.icon,
+              accent: look.color,
+            ),
           ),
         ),
       ),
@@ -234,10 +240,14 @@ class PlaceDropArea<T extends Object> extends HookConsumerWidget {
     required this.onPlace,
     required this.builder,
     this.onHeld,
+    this.says,
     super.key,
   });
 
   final AuthoringScope scope;
+
+  /// What letting go does now, for when the place itself has no room to tell.
+  final String? says;
   final ValueChanged<HeldPlace<T>?>? onHeld;
   final T? Function(Offset global) aimAt;
   final void Function(RealmPlace place, T aim) onPlace;
@@ -257,7 +267,7 @@ class PlaceDropArea<T extends Object> extends HookConsumerWidget {
       _ => null,
     };
     Offset pointerOf(DragTargetDetails<Object> held) => switch (held.data) {
-      GraphDragPayload(:final pointer?) => pointer,
+      GraphDragPayload(:final anchor) => held.offset + anchor,
       _ => held.offset,
     };
     return DragTarget<Object>(
@@ -292,7 +302,11 @@ class PlaceDropArea<T extends Object> extends HookConsumerWidget {
         }
         onPlace(place, at);
       },
-      builder: (context, _, _) => builder(context, aim.value),
+      builder: (context, _, _) => ReadWhileHolding(
+        whole: true,
+        says: says,
+        child: builder(context, aim.value),
+      ),
     );
   }
 }

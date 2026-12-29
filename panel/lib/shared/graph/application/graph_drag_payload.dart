@@ -40,12 +40,26 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
 
   /// Whether a graph shows the element itself where the pointer is, so nothing
   /// else has to.
-  bool get onGraph => _onGraph && isDragging;
+  bool get onGraph => _onGraph && isDragging && _aside == Offset.zero;
+
+  /// Whether a graph has the element where the pointer is. What shows in the
+  /// hand may still be on its way back to there.
+  bool get overGraph => _onGraph && isDragging;
   bool _onGraph = false;
   set onGraph(bool shows) {
     if (shows == _onGraph) return;
     _onGraph = shows;
     _publish();
+  }
+
+  /// How far what shows in the hand is from where the hand has it, to leave
+  /// what is below the pointer free to read.
+  Offset get aside => _aside;
+  Offset _aside = Offset.zero;
+  set aside(Offset by) {
+    final back = _aside != Offset.zero && by == Offset.zero;
+    _aside = by;
+    if (back && _onGraph) _publish();
   }
 
   /// Begins the drag of [finger], the pointer that holds it.

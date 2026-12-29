@@ -274,7 +274,9 @@ class _OutlineLine extends HookWidget {
       excludeSemantics: !naming,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
+        // Buttons would shorten the name that something is dragged over.
+        onEnter: (event) => hovered.value = !event.down,
+        onHover: (_) => hovered.value = true,
         onExit: (_) => hovered.value = false,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,

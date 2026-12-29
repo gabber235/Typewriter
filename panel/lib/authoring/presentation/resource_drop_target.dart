@@ -14,11 +14,18 @@ abstract class ResourceDropHover with _$ResourceDropHover {
 
     /// The hover hint of the single offer, or a count of the offers.
     String? hint,
+
+    /// Whether what a person holds shows the [hint], so the target does not
+    /// have to cover its own name with it.
+    @Default(false) bool toldInHand,
   }) = _ResourceDropHover;
 
   const ResourceDropHover._();
 
   static const idle = ResourceDropHover();
+
+  /// The hint the target has to show itself.
+  String? get ownHint => accepted && !toldInHand ? hint : null;
 
   /// The hint for [offers]: the offer's own hint, or how many there are.
   static String? hintFor(List<DropOffer>? offers) => switch (offers) {
@@ -52,6 +59,7 @@ class ResourceDropTarget extends ConsumerStatefulWidget {
     required this.builder,
     this.canMutate,
     this.accepts,
+    this.ground = false,
     super.key,
   });
 
@@ -84,6 +92,10 @@ class ResourceDropTarget extends ConsumerStatefulWidget {
   /// Which drags this looks at. The others are left to what is around it, such
   /// as a list that puts its own lines in another order.
   final bool Function(ResourceDrag drag)? accepts;
+
+  /// Whether what lands here gets a place at the pointer, as on a canvas. What
+  /// is held stays over it, where it otherwise leaves the target free to read.
+  final bool ground;
   final Widget Function(BuildContext context, ResourceDropHover hover) builder;
 
   @override
@@ -301,12 +313,12 @@ class _ResourceDropTargetState extends ConsumerState<ResourceDropTarget> {
             final accepting = accepted.nonNulls.any(
               (offered) => identical(_hovered, offered) && _eligible(offered),
             );
-            return widget.builder(
+            final lands = accepting && offers != null && offers.isNotEmpty;
+            final hint = accepting ? ResourceDropHover.hintFor(offers) : null;
+            final target = widget.builder(
               context,
               ResourceDropHover(
-                accepted:
-                    _landing != null ||
-                    accepting && offers != null && offers.isNotEmpty,
+                accepted: _landing != null || lands,
                 rejected:
                     rejected.whereType<GraphDragPayload<ResourceDrag>>().any(
                       (offered) =>
@@ -314,9 +326,13 @@ class _ResourceDropTargetState extends ConsumerState<ResourceDropTarget> {
                           (widget.accepts?.call(offered.value) ?? true),
                     ) ||
                     accepting && offers != null && offers.isEmpty,
-                hint: accepting ? ResourceDropHover.hintFor(offers) : null,
+                hint: hint,
+                toldInHand: !widget.ground && !(_hovered?.overGraph ?? false),
               ),
             );
+            return widget.ground
+                ? target
+                : ReadWhileHolding(active: lands, says: hint, child: target);
           },
         ),
       );
@@ -357,59 +373,34 @@ class ResourceDropHighlight extends StatelessWidget {
     final shows = hover.accepted || hover.rejected;
     return Semantics(
       label: hover.hint,
-      child: Stack(
-        fit: StackFit.passthrough,
-        clipBehavior: Clip.none,
-        children: [
-          AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 140),
-            foregroundDecoration: BoxDecoration(
-              borderRadius: context.shapes.mediumBorderRadius,
-              color: color.withValues(alpha: shows ? 0.10 : 0),
-              border: Border.all(
-                width: 2,
-                color: color.withValues(alpha: shows ? 1 : 0),
+      // Also what refuses says which one it is.
+      child: ReadWhileHolding(
+        active: hover.rejected,
+        child: Stack(
+          fit: StackFit.passthrough,
+          clipBehavior: Clip.none,
+          children: [
+            AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 140),
+              foregroundDecoration: BoxDecoration(
+                borderRadius: context.shapes.mediumBorderRadius,
+                color: color.withValues(alpha: shows ? 0.10 : 0),
+                border: Border.all(
+                  width: 2,
+                  color: color.withValues(alpha: shows ? 1 : 0),
+                ),
               ),
+              child: child,
             ),
-            child: child,
-          ),
-          if (hover.hint case final hint? when hover.accepted)
-            PositionedDirectional(
-              top: context.spacing.space1,
-              end: context.spacing.space1,
-              child: IgnorePointer(child: DropHintChip(hint: hint)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Says what releasing a dragged resource here would do.
-class DropHintChip extends StatelessWidget {
-  const DropHintChip({required this.hint, super.key});
-
-  final String hint;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.inverseSurface,
-      borderRadius: context.shapes.smallBorderRadius,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.spacing.space2,
-          vertical: context.spacing.space1,
-        ),
-        child: Text(
-          hint,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: scheme.onInverseSurface),
+            if (hover.ownHint case final hint?)
+              PositionedDirectional(
+                top: context.spacing.space1,
+                end: context.spacing.space1,
+                child: IgnorePointer(child: DropHintChip(hint: hint)),
+              ),
+          ],
         ),
       ),
     );
@@ -678,7 +669,7 @@ class ResourceDragSource extends HookConsumerWidget {
       },
       // Only heard while this is still there, and nothing else needs it.
       onDragEnd: (details) {
-        if (lifted) CardLetGo(details.offset).dispatch(context);
+        if (lifted) CardLetGo(details.offset + offered.aside).dispatch(context);
         dragSource.end(offered);
       },
       feedback: HookBuilder(
@@ -691,7 +682,15 @@ class ResourceDragSource extends HookConsumerWidget {
           return themes.wrap(
             UncontrolledProviderScope(
               container: providers,
-              child: ExcludeFocus(child: shown),
+              child: ExcludeFocus(
+                child: HeldAside(
+                  at: offered.at,
+                  anchor: offered.anchor,
+                  returns: offered.overGraph,
+                  onAside: (by) => offered.aside = by,
+                  child: shown,
+                ),
+              ),
             ),
           );
         },
