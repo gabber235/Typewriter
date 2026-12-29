@@ -190,7 +190,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                       context,
                       member.appearance,
                       flow: member.flow,
-                      mark: problemColor(context, problemsOf(member)),
+                      mark: problemColor(problemsOf(member)),
                     ),
                     builder: (context) {
                       final presentation = _resourceItem(
@@ -311,7 +311,13 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         ),
       );
     }
+    final onBoxed = PortableResourcesInteractionScope.maybeOf(context)?.onBoxed;
     final timeline = Timeline(
+      onBoxed: onBoxed == null
+          ? null
+          : (touched) => onBoxed(context, [
+              for (final id in touched) skir.ResourceId(value: id.id),
+            ]),
       data: TimelineData(tracks: tracks),
       style: layout.appearance == null
           ? null

@@ -64,6 +64,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     this.graphCompanion,
     this.linkFieldBuilder,
     this.selectableFor,
+    this.onBoxed,
     super.key,
   });
 
@@ -129,6 +130,14 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   /// members without [itemBuilder], such as timeline cues.
   final SelectableIdentifier Function(skir.ResourceId resource)? selectableFor;
 
+  /// Receives the members that a box touches in a layout that draws one itself,
+  /// such as a timeline.
+  final void Function(
+    BuildContext context,
+    Iterable<skir.ResourceId> resources,
+  )?
+  onBoxed;
+
   static PortableResourcesInteractionScope? maybeOf(
     BuildContext context,
   ) => context
@@ -158,7 +167,8 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       canvasBuilder != oldWidget.canvasBuilder ||
       graphCompanion != oldWidget.graphCompanion ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
-      selectableFor != oldWidget.selectableFor;
+      selectableFor != oldWidget.selectableFor ||
+      onBoxed != oldWidget.onBoxed;
 }
 
 /// Lets what is around a resources layout choose which members show and in

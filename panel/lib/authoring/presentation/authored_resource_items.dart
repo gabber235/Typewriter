@@ -32,6 +32,14 @@ class AuthoredResourcesInteractions extends StatelessWidget {
     ),
     selectableFor: (resource) =>
         AuthoringResourceIdentifier.inScope(authoringScope, resource),
+    onBoxed: (context, resources) =>
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(selectionProvider.notifier).takeBox([
+          for (final resource in resources)
+            AuthoringResourceIdentifier.inScope(authoringScope, resource),
+        ]),
     itemBuilder: (context, view, member, content) {
       final resources = _AuthoredResourcesScope.of(context);
       if (resources == null) return content;
@@ -185,6 +193,8 @@ class _AuthoredResourcesLayoutState
     return _AuthoredResourcesScope(
       resources: resources,
       run: run,
+      members: widget.view.members,
+      problems: problems,
       graph: (edges) => PortableGraphCompanion(
         linking: switch (widget.view.location) {
           final location? when resources.canMutate() => AuthoredGraphLinking(
@@ -226,9 +236,13 @@ class _AuthoredResourcesScope extends InheritedWidget {
     required this.resources,
     required this.graph,
     required super.child,
+    required this.members,
+    required this.problems,
     this.run,
   });
   final AuthoredResourcesContext resources;
+  final List<PortableResourceMember> members;
+  final RealmProblems problems;
   final PortableGraphCompanion Function(List<PortableResourceEdge> edges) graph;
   final PageRun? run;
 
@@ -241,13 +255,30 @@ class _AuthoredResourcesScope extends InheritedWidget {
       .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>()
       ?.graph;
 
-  static PageRun? runOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>()
-      ?.run;
+  /// [child] with what the entry [id] did in the run that shows.
+  static Widget ran(
+    BuildContext context,
+    skir.ResourceId id, {
+    required Widget child,
+  }) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>();
+    return RunStepLayer(
+      step: scope?.run?.of(id),
+      nameOf: (entry) => scope?.members
+          .firstWhereOrNull((it) => it.resource == entry)
+          ?.appearance
+          .name,
+      problems: scope?.problems.of[id] ?? const [],
+      child: child,
+    );
+  }
 
   @override
   bool updateShouldNotify(_AuthoredResourcesScope oldWidget) =>
-      resources != oldWidget.resources || run != oldWidget.run;
+      resources != oldWidget.resources ||
+      run != oldWidget.run ||
+      problems != oldWidget.problems;
 }
 
 /// One resources layout and the commands shared by its input paths.
@@ -538,9 +569,9 @@ class AuthoredGraphItem extends HookConsumerWidget {
             region: true,
             builder: (context, hover) => Semantics(
               selected: selected,
-              child: RunStepLayer(
-                step: _AuthoredResourcesScope.runOf(context)
-                    ?.of(identifier.resourceId),
+              child: _AuthoredResourcesScope.ran(
+                context,
+                identifier.resourceId,
                 child: content(hover),
               ),
             ),
