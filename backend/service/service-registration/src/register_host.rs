@@ -127,7 +127,7 @@ pub async fn handle(
     if result.changed {
         let organization_id = result.organization_id.key.raw_identity()?;
         wasmcloud_utils::transport_routes::OrganizationTopologyWatchRoute::delivery(
-            &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
+            &wasmcloud_utils::transport::OrganizationScope::from_tokens(organization_id)?,
         )
         .publish(OrganizationTopologyChanged::HostAdvertised(Box::new(
             host.clone(),

@@ -2,7 +2,6 @@ package com.typewritermc.operations
 
 import com.typewritermc.authoring.name
 import skirout.editor.v1.operation.OperationAvailability
-import skirout.editor.v1.operation.OperationConfirmation
 import skirout.editor.v1.operation.OperationDrop
 import skirout.editor.v1.operation.OperationGroup
 import skirout.editor.v1.operation.OperationInspector
@@ -40,9 +39,6 @@ fun ResourceOperationId.candidateSearch(field: ValuePath): CapabilityId =
 fun ResourceOperationId.requireValid(): ResourceOperationId =
     apply { require(listOf(artifact, sourcePart, declaration).all(String::isNotBlank)) }
 
-fun OperationConfirmation.requireValid(): OperationConfirmation =
-    apply { require(title.isNotBlank() && message.isNotBlank() && confirmationLabel.isNotBlank()) }
-
 /** The tone of an operation in this group: destructive operations look destructive everywhere. */
 val OperationGroup.tone: HeaderActionTone
     get() = if (this == OperationGroup.DESTRUCTIVE) HeaderActionTone.DESTRUCTIVE else HeaderActionTone.NEUTRAL
@@ -62,7 +58,6 @@ fun OperationPresentation.requireValid(): OperationPresentation =
             },
         ) { "Unknown operation inspector." }
         require(shortcut != OperationShortcut.UNKNOWN) { "Unknown operation shortcut." }
-        confirmation?.requireValid()
     }
 
 fun OperationDrop.requireValid(): OperationDrop = apply { require(hint.isNotBlank()) { "A drop hint cannot be blank." } }

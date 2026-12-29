@@ -22,6 +22,7 @@ import com.typewritermc.types.ownsResources
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
+import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ResourceMatch
@@ -76,6 +77,9 @@ internal class RealmGraphFacts(
                     }
             }.asSequence()
 
+    override fun insideOf(ids: List<AuthorResourceId>): Set<AuthorResourceId> =
+        (ownershipClosure(ids.toSkir()) - ids.toSkir().toSet()).toResourceIds().toSet()
+
     override fun canBeOwned(id: AuthorResourceId): Boolean {
         val type = typeOf(id.toSkir()) ?: return false
         return catalog.relations.any { relation ->
@@ -98,8 +102,12 @@ internal class RealmGraphFacts(
             .sortedBy { it.value }
             .asSequence()
             .filter { candidate -> candidate !in ids }
-            .filter { candidate -> ids.all { id -> relations.linkSources(id, candidate, ::candidateItem).isNotEmpty() } }
+            .filter { candidate -> ids.all { id -> relations.linkSources(id, candidate, ::candidateItem).any(::usesImported) } }
     }
+
+    /** Whether the holder of [link] can use what it points at as its imports are. */
+    private fun usesImported(link: LinkOccurrence): Boolean =
+        relations.view.usableBy(link.source, setOf(link.target.resource), link.id.endpoint).isNotEmpty()
 
     override fun linksOf(id: AuthorResourceId): Sequence<AuthorResourceId> = linksOf(id.toSkir()).toResourceIds()
 

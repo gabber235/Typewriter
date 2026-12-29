@@ -16,10 +16,14 @@ import com.typewritermc.stored.Refused
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import skirout.editor.v1.stored.PurgeKind
 import java.util.concurrent.CompletableFuture
 
-/** The game harness waits for prior player work and an authoritative reset before acknowledging its wipe. */
-class ResetStoredPlayers(
+/**
+ * The game harness waits for prior player work and the realm's own wipe before acknowledging its wipe. A reset would leave
+ * what a requirement keeps for the next test.
+ */
+class WipeStoredPlayers(
     private val paper: PaperEvents,
     private val stored: EngineStoredData,
     private val host: HostedRuntimeHost,
@@ -38,7 +42,7 @@ class ResetStoredPlayers(
                         try {
                             host.work.awaitIdle(subjects)
                             stored.awaitAdmission(player)
-                            when (val decision = stored.purge(player)) {
+                            when (val decision = stored.purge(player, PurgeKind.WIPE)) {
                                 Committed -> {
                                     host.work.awaitIdle(subjects)
                                     complete.complete(null)

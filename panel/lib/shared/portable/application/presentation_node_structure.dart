@@ -27,6 +27,7 @@ extension PresentationNodeStructure on skir.PresentationNode {
     skir.PresentationElement_durationInputWrapper(:final value) =>
       value.control,
     skir.PresentationElement_bytesInputWrapper(:final value) => value.control,
+    skir.PresentationElement_typeInputWrapper(:final value) => value.control,
     skir.PresentationElement_enumInputWrapper(:final value) => value.control,
     skir.PresentationElement_selectInputWrapper(:final value) => value.control,
     skir.PresentationElement_sliderInputWrapper(:final value) => value.control,

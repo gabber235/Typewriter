@@ -9,24 +9,27 @@ import com.typewritermc.discovery.WrittenLiteral
 import com.typewritermc.discovery.runExtension
 import com.typewritermc.formula.NamedValue
 import com.typewritermc.formula.RecordValue
+import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.check.FormulaCompletion
 import com.typewritermc.formula.check.FormulaNames
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.caretPoint
+import com.typewritermc.formula.check.heldTypes
 import com.typewritermc.formula.check.statedOver
-import com.typewritermc.formula.graph.IndexTable
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
+import com.typewritermc.formula.values.SourceFormulaEnvironment
 import com.typewritermc.formula.values.completions
 import com.typewritermc.formula.values.formulaSites
 import com.typewritermc.formula.values.valuesOf
-import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.formulaTypeNames
 import com.typewritermc.realm.authoring.reportingServers
 import com.typewritermc.types.FORMULA_USE
+import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.catalog.contentField
 import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.named
 import com.typewritermc.types.record
@@ -35,7 +38,9 @@ import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.kernel.v1.resource_id.ResourceId
 import com.typewritermc.types.ResourceId as AuthorResourceId
 
 /**
@@ -55,6 +60,28 @@ internal fun ValueLocation.completions(
     val typed = site.boundAs(point.source, saved?.let { site.keptOf(it, point.source) })
     return site.completions(this, typed, point, RealmFormulaNames(this, reads))
 }
+
+/**
+ * The types resources hold that can be chosen here, each so that it stays the type its resource holds. The type a definition
+ * holds is not offered to that definition itself.
+ */
+context(reads: RealmReads)
+internal fun ValueLocation.offeredTypes(): List<TypeUse> {
+    val environment = SourceFormulaEnvironment(this, reads)
+    val names: FormulaNames = RealmFormulaNames(this, reads)
+    return context(environment, names) { heldTypes() }
+        .mapNotNull { (_, holder, thing) -> thing ?: holder.toSkir().takeIf { it != resource }?.let { typeHeldBy(it) } }
+        .filter { environment.resolve(it) is Resolution.Ready }
+}
+
+/** The type that means whatever [resource] holds as its value. */
+context(reads: RealmReads)
+private fun typeHeldBy(resource: ResourceId): TypeUse? =
+    valuesOf(reads)
+        .export(resource)
+        ?.path
+        ?.ownField
+        ?.let { TypeDefinitionId.contentField(resource, it).use() }
 
 /**
  * What the names of [source], which a creator has not saved yet, keep of [saved]: those the draft here states they left
@@ -89,14 +116,21 @@ private class RealmFormulaNames(
     override fun scopeNames(): Set<String> =
         with(reads) {
             levelsAt(at)
-                .flatMap { withIncludes(it) }
+                .flatten()
                 .flatMapTo(linkedSetOf()) { level ->
                     reads
                         .read(NamesOnLevels.row(level))
                         .orEmpty()
                         .values
-                        .flatten()
-                }
+                        .flatMap { it.keys }
+                } + importedNamesAt(at).keys
+        }
+
+    override fun bookNames(): Set<String> = with(reads) { bookNamesAt(at).keys }
+
+    override fun namesIn(book: String): Set<String> =
+        with(reads) {
+            bookNamesAt(at)[book].orEmpty().flatMapTo(linkedSetOf()) { reads.read(NamesInBook(it)).keys }
         }
 
     override fun functionNames(): Set<String> = with(reads) { extensions.functions.keys }
@@ -146,19 +180,4 @@ private fun heldIn(
         val use = (value as? RecordValue)?.type ?: (value as? NamedValue)?.type
         use?.takeIf { it.named?.definition == wanted }?.let { environment.binding(it).fromValueAny(value, environment) }
     }
-}
-
-/** The names each level holds directly. Only completion reads whole levels; a check reads [ScopeNames] by name. */
-private data object NamesOnLevels : IndexTable<RealmEnvironment, ValueLocation, Said, LevelKey, Set<String>> {
-    override val source = ScopeSaid
-
-    context(reads: RealmReads)
-    override fun entries(
-        key: ValueLocation,
-        row: Said,
-    ): Map<LevelKey, Set<String>> =
-        row.levels
-            .filterValues { it.names.isNotEmpty() }
-            .entries
-            .associate { (target, level) -> LevelKey(key.resource, target) to level.names.keys }
 }

@@ -21,6 +21,9 @@ interface AuthoringGraphFacts {
      */
     fun ownerCandidatesOf(id: ResourceId): Sequence<ResourceId>
 
+    /** Everything [ids] own, transitively, without [ids] themselves. Deleting them takes it along. */
+    fun insideOf(ids: List<ResourceId>): Set<ResourceId>
+
     /** Whether the type of [id] is the member side of some ownership relation. The realm root never is. */
     fun canBeOwned(id: ResourceId): Boolean
 
@@ -36,7 +39,7 @@ interface AuthoringGraphFacts {
 
     /**
      * Resources linked with [id] through non owning relations, whichever side holds each link. Content references, which
-     * say where content names a resource, are usages and not links.
+     * say where content names a resource, are usages and not links, and import rules only show in the import list.
      */
     fun linksOf(id: ResourceId): Sequence<ResourceId>
 
@@ -109,6 +112,9 @@ sealed interface Cloneability {
 
 context(facts: AuthoringGraphFacts)
 val ResourceId.owner: ResourceId? get() = facts.ownerOf(this)
+
+context(facts: AuthoringGraphFacts)
+val List<ResourceId>.inside: Set<ResourceId> get() = facts.insideOf(this)
 
 context(facts: AuthoringGraphFacts)
 val ResourceId.canBeOwned: Boolean get() = facts.canBeOwned(this)

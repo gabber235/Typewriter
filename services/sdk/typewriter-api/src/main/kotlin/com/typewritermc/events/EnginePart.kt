@@ -9,7 +9,7 @@ import kotlin.reflect.KClass
  *
  * ```kotlin
  * class BlockBreakSource(paper: PaperEvents, stacks: PaperStacks) : Source<BlockBreak, Unit> by
- *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) {
+ *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }, causedBy = { player }) {
  *         BlockBreak(player.protagonist, block.blockData.typed, block.place, stacks.heldBy(player))
  *     }
  * ```

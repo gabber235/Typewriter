@@ -1,7 +1,9 @@
 package com.typewritermc.engine.paper
 
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
@@ -28,12 +30,11 @@ val RichTextRequirements by testSuite(compartment = { GameCompartment }) {
                         val welcome =
                             elements.richMessageActionEntry("welcome") {
                                 name("welcome")
-                                triggers = emptySet()
                                 message(Var.Computed(Formula("\"<gold>Aboard: ${'$'}{\"<red>Ann\"}\"")))
                             }
                         elements.eventEntry<PlayerJoin>("joined", PlayerJoinDefinition.id.use()) {
                             name("joined")
-                            triggers = setOf(welcome)
+                            triggers(listOf(linkTo(welcome)))
                         }
                     }
                 },

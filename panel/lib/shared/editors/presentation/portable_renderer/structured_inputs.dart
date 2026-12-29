@@ -23,8 +23,9 @@ extension _PortableStructuredInputRendering
   ) {
     final current = childScope.read(control.control.binding);
     final actual = current?.authoredActualType;
+    final creatorTypes = _creatorTypes(childScope, control.control.binding);
     final choices = control.concreteTypes.isEmpty
-        ? _knownConcreteTypes(control.control.binding, childScope)
+        ? _knownConcreteTypes(control.control.binding, childScope, actual)
         : control.concreteTypes.toList(growable: false);
     final selectedIndex = choices.indexWhere((candidate) {
       return switch (candidate.concreteType) {
@@ -49,28 +50,72 @@ extension _PortableStructuredInputRendering
             childScope.catalog?.typeUseName(candidate.concreteType) ??
                 "Concrete type",
         };
+    Future<void> chooseType(skir.TypeUse type) => childScope.executeAction(
+      skir.EditorAction.wrapLocal(
+        skir.LocalEditorAction.createChooseForm(
+          target: control.control.binding,
+          type: type,
+        ),
+      ),
+    );
+    Future<void> chooseArguments(skir.TypeDefinitionId definition) async {
+      final type = await showTypeArgumentsPicker(
+        context,
+        title: "Choose a type",
+        definition: definition,
+        catalog: childScope.catalog!,
+        creatorTypes: creatorTypes,
+      );
+      if (type != null && context.mounted) await chooseType(type);
+    }
+
     Future<void> choose(skir.ConcreteTypePresentation candidate) async {
       if (candidate == selected) return;
-      await childScope.executeAction(
-        skir.EditorAction.wrapLocal(
-          skir.LocalEditorAction.createChooseForm(
-            target: control.control.binding,
-            type: candidate.concreteType,
-          ),
-        ),
-      );
+      final open = _openKind(candidate.concreteType, childScope.catalog);
+      if (open != null) return chooseArguments(open);
+      await chooseType(candidate.concreteType);
     }
+
+    final arguments = switch ((selected?.concreteType, childScope.catalog)) {
+      (skir.TypeUse_namedWrapper(:final value), final catalog?)
+          when value.arguments.isNotEmpty && control.concreteTypes.isEmpty =>
+        ChoiceWell(
+          key: ValueKey("${node.nodeId}.argument"),
+          icon: const Icon(Icons.category_outlined),
+          label: "Type",
+          value: value.arguments
+              .map(
+                (type) =>
+                    catalog.typeUseName(type, nameOf: creatorTypes?.nameOf),
+              )
+              .join(", "),
+          onPressed:
+              childScope.enabled &&
+                  !childScope.readOnly &&
+                  childScope.canExecuteAction
+              ? () => chooseArguments(value.definition)
+              : null,
+        ),
+      _ => null,
+    };
 
     // There is nothing to choose, so the value itself is edited right here.
     if (choices.length == 1 && nested != null) {
+      final body = _configuredCollectionBody(
+        selected!.presentation!,
+        nested,
+        control.appearance,
+      );
       return _controlFrame(
         control.control,
         childScope,
-        _configuredCollectionBody(
-          selected!.presentation!,
-          nested,
-          control.appearance,
-        ),
+        arguments == null
+            ? body
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: _collectionSpacing(context, control.appearance),
+                children: [arguments, body],
+              ),
         renderPrefix: true,
       );
     }
@@ -188,6 +233,7 @@ extension _PortableStructuredInputRendering
             },
           ),
         ),
+        ?arguments,
         if (nested != null)
           _configuredCollectionBody(
             selected!.presentation!,
@@ -198,16 +244,34 @@ extension _PortableStructuredInputRendering
     );
   }
 
+  /// The kind [type] is when its type arguments are still to be chosen.
+  skir.TypeDefinitionId? _openKind(
+    skir.TypeUse type,
+    CheckedEditorCatalog? catalog,
+  ) => switch (type) {
+    skir.TypeUse_namedWrapper(:final value)
+        when value.arguments.isEmpty &&
+            (catalog
+                    ?.published(value.definition)
+                    ?.definition
+                    .parameters
+                    .isNotEmpty ??
+                false) =>
+      value.definition,
+    _ => null,
+  };
+
   /// The kinds a value at [reference] can be. A field of one kind alone has
   /// only that one, also in the presentation of its open type, which shows it
   /// too. Otherwise every record type the catalog knows for the type declared
   /// at [reference], by name, each shown by its own default presentation, so a
   /// type another extension adds is a choice too. As when creating a value, a
-  /// type without fields is not offered; nor is one whose arguments are still
-  /// to be chosen.
+  /// type without fields is not offered. One with type arguments of its own has
+  /// those of [actual], or none while they are still to be chosen.
   List<skir.ConcreteTypePresentation> _knownConcreteTypes(
     skir.BindingRef reference,
     PortablePresentationScope childScope,
+    skir.NamedTypeUse? actual,
   ) {
     final catalog = childScope.catalog;
     final declared = childScope.expectedType(reference).withoutNullableWrappers;
@@ -219,16 +283,33 @@ extension _PortableStructuredInputRendering
             for (final selection in catalog.concreteRecordSelections(
               selectionOfUse(declared.value),
             ))
-              if (catalog.completeUse(selection) case final complete?)
-                skir.TypeUse.wrapNamed(complete),
-          ].where((use) => catalog.isReadableAs(use, declared))
+              if (catalog.completeUse(selection) case final complete?) ...[
+                if (catalog.isReadableAs(
+                  skir.TypeUse.wrapNamed(complete),
+                  declared,
+                ))
+                  skir.TypeUse.wrapNamed(complete),
+              ] else if (catalog.selected(selection)?.definition.id
+                  case final kind?)
+                if (actual != null && kind == actual.definition)
+                  skir.TypeUse.wrapNamed(actual)
+                else
+                  skir.TypeUse.createNamed(
+                    definition: kind,
+                    arguments: const [],
+                  ),
+          ]
         : [declared];
     return [
       for (final use in uses.sortedBy(catalog.typeUseName))
         skir.ConcreteTypePresentation(
           concreteType: use,
           label: skir.ExpressionNode.wrapLiteral(
-            skir.DataValue.wrapStringValue(catalog.typeUseName(use)),
+            skir.DataValue.wrapStringValue(
+              catalog.typeDefinitionName(
+                (use as skir.TypeUse_namedWrapper).value.definition,
+              ),
+            ),
           ),
           presentation: skir.PresentationNode(
             nodeId: "${node.nodeId}.value",

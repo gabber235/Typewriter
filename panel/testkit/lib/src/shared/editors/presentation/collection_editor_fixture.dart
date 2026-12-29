@@ -240,12 +240,12 @@ final class CollectionEditorScenario extends ChangeNotifier {
                       visibleIf: null,
                       enabledIf: null,
                       tone: skir.HeaderActionTone.destructive,
-                      confirmation: skir.HeaderActionConfirmation(
-                        title: textLiteral("Remove this step?"),
-                        message: textLiteral(
+                      consequence: skir.Consequence(
+                        outcome: textLiteral(
                           "The step will be removed from this draft.",
                         ),
-                        confirmationLabel: textLiteral("Remove step"),
+                        recovery: skir.Recovery.undo,
+                        readFirst: null,
                       ),
                       placement: skir.HeaderActionPlacement.end,
                     ),

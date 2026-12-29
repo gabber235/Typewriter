@@ -1,6 +1,8 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.authoring.root
 import com.typewritermc.events.RuleUse
+import com.typewritermc.formula.execution.Mention
 import com.typewritermc.realm.SURREALDB_EMBEDDED_VERSION
 import com.typewritermc.services.libs.telemetry.ErrorSlug
 import com.typewritermc.services.libs.telemetry.mainSpanBlocking
@@ -19,6 +21,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
+import skirout.editor.v1.type_catalog.ValuePath
 import java.nio.file.Files
 import java.time.Instant
 
@@ -279,6 +282,181 @@ val StoredRepositoryTest by testSuite {
             store.purge("source", false) shouldBe true
             val event = store.invalidations(1).single()
             store.dependencyPage(event, 10).bindings.map { it.key } shouldBe listOf("dependent")
+        }
+    }
+
+    test("what depends on a change is given once and in order, page by page, however each of them depends on it") {
+        storedDatabase { store ->
+            store.publication("publication")
+            store.admit("source")
+            store.providerState(
+                "external",
+                com.typewritermc.events.RuleAnswer
+                    .Ready("first"),
+            )
+            val coins = StoredAddress("coins")
+            val reads =
+                mapOf<String, StoredView.() -> Unit>(
+                    "a" to { get(StoredAddress("other", mapOf("owner" to setOf("source")))) },
+                    "b" to {
+                        get(coins)
+                        query(StoredQuery("coins"))
+                        provider("external")
+                    },
+                    "c" to { get(StoredAddress("unrelated")) },
+                    "d" to { provider("external") },
+                    "e" to { query(StoredQuery("coins")) },
+                )
+            val dependents = reads.keys.map { StoredDependent(it, emptyMap(), setOf(StoredAddress("output $it"))) }
+            store.advanceScan(store.startScan("initial"), null, dependents, finished = true) shouldBe true
+            for (work in store.work(10)) {
+                val view = store.view("publication", work.owners)
+                view.apply(reads.getValue(work.key))
+                view.produce(work.key, StoredAddress("output ${work.key}"), JsonPrimitive(1))
+                store.complete(work, view.result()) shouldBe true
+            }
+            val changed = mapOf(coins to JsonPrimitive(1))
+            val event = StoredInvalidation(1, changed, emptyMap(), population = setOf("source"), providers = setOf("external"))
+
+            val first = store.dependencyPage(event, 2)
+            val last = store.dependencyPage(event.copy(cursor = first.cursor), 2)
+
+            listOf(first, last).map { page -> page.bindings.map { it.key } } shouldBe listOf(listOf("a", "b"), listOf("d", "e"))
+            listOf(first, last).map { it.finished } shouldBe listOf(false, true)
+        }
+    }
+
+    test("a page of what depends on a change counts each once, however many of the changed rows it reads") {
+        storedDatabase { store ->
+            val changed = listOf("coins", "level", "guild").map { StoredAddress(it) }
+            val dependents = listOf("a", "b", "c", "d").map { StoredDependent(it, emptyMap(), setOf(StoredAddress("output $it"))) }
+            store.advanceScan(store.startScan("initial"), null, dependents, finished = true) shouldBe true
+            for (work in store.work(10)) {
+                val view = store.view("publication", work.owners)
+                changed.forEach(view::get)
+                view.produce(work.key, StoredAddress("output ${work.key}"), JsonPrimitive(1))
+                store.complete(work, view.result()) shouldBe true
+            }
+            val event = StoredInvalidation(1, changed.associateWith { JsonPrimitive(1) }, emptyMap())
+
+            val first = store.dependencyPage(event, 2)
+            val last = store.dependencyPage(event.copy(cursor = first.cursor), 2)
+
+            listOf(first, last).map { page -> page.bindings.map { it.key } } shouldBe listOf(listOf("a", "b"), listOf("c", "d"))
+            listOf(first, last).map { it.finished } shouldBe listOf(false, true)
+        }
+    }
+
+    test("the rows a change empties itself are counted once each, however much of what ends they point to") {
+        storedDatabase(emptiedAtOnce = 2) { store ->
+            val ending = setOf("party", "guild")
+            val rows = listOf("shown", "leader", "rival").map { StoredAddress(it) }
+            val view = store.view("publication", emptyMap())
+            rows.forEach { view.set(it, JsonPrimitive(1)) }
+            val pointing = rows.associateWith { listOf(Mention(ending, ValuePath.root, leavesNull = false)) }
+            store.commit(StoredSubmission("engine", 1), view.result().copy(mentions = pointing)) shouldBe StoredCommit.Decided(Committed)
+
+            val (_, others) = store.mentioning(ending, guarded = emptySet())
+            others.size shouldBe 2
+        }
+    }
+
+    test("a change that was read before its thing ended starts nothing for that thing any more") {
+        storedDatabase { store ->
+            val row = StoredAddress("stats")
+            val made = store.view("publication", emptyMap())
+            made.set(row, JsonPrimitive(1))
+            made.subscribe(row, StoredFollowing(listOf(StoredFollower("event"))))
+            store.commit(StoredSubmission("engine", 1), made.result()) shouldBe StoredCommit.Decided(Committed)
+
+            fun schedule(change: StoredInvalidation) =
+                store.advanceInvalidation(
+                    change,
+                    store.dependencyPage(change, 10),
+                    change.subscribers.keys.map { StoredDependent("event", emptyMap(), after = change.changes) },
+                )
+            val read = store.invalidations(1).single()
+            val drop = store.view("publication", emptyMap())
+            drop.mentioning("thing", emptySet())
+            drop.stored(row)
+            drop.end("thing", row, emptySet())
+            store.commit(StoredSubmission("engine", 2), drop.result()) shouldBe StoredCommit.Decided(Committed)
+
+            schedule(read) shouldBe false
+            while (true) schedule(store.invalidations(1).firstOrNull() ?: break) shouldBe true
+            store.work(10).shouldBeEmpty()
+        }
+    }
+
+    test("what a change points to is known to have ended for as long as its event waits, and no longer") {
+        storedDatabase { store ->
+            store.admit("player")
+            store.acknowledge(store.invalidations(1).single().id)
+            val source = StoredAddress("source")
+            val change = store.view("publication", emptyMap())
+            change.set(source, JsonPrimitive(1))
+            store.commit(StoredSubmission("engine", 1), change.result()) shouldBe StoredCommit.Decided(Committed)
+            val event = store.invalidations(1).single()
+
+            fun ended() = store.view("publication", emptyMap()).endedSince(event.id, setOf("player", "other"))
+            ended() shouldBe emptySet()
+            store.purge("player", forget = true) shouldBe true
+
+            // Nothing is left to clean up, so what is still known holds up nothing.
+            fun cleaned() = store.outdated() shouldBe null
+            cleaned()
+            ended() shouldBe setOf("player")
+            store.advanceInvalidation(
+                event,
+                store.dependencyPage(event, 10),
+                listOf(StoredDependent("event", emptyMap(), after = event.changes, asksWhatEnded = true)),
+            ) shouldBe true
+            store.invalidations(10).forEach { store.acknowledge(it.id) }
+            cleaned()
+            ended() shouldBe setOf("player")
+
+            val work = store.work(1).single()
+            store.complete(work, store.view("publication", emptyMap()).result()) shouldBe true
+            cleaned()
+            ended() shouldBe emptySet()
+        }
+    }
+
+    test("an event is evaluated again when what its change points to ends before it is stored") {
+        val ends =
+            mapOf<String, (StoredRepository) -> Unit>(
+                "player" to { store -> store.purge("player", forget = true) shouldBe true },
+                "thing" to { store ->
+                    val row = StoredAddress("thing")
+                    val drop = store.view("publication", emptyMap())
+                    drop.mentioning("thing", emptySet())
+                    drop.stored(row)
+                    drop.end("thing", row, emptySet())
+                    store.commit(StoredSubmission("engine", 2), drop.result()) shouldBe StoredCommit.Decided(Committed)
+                },
+            )
+        for ((what, end) in ends) {
+            storedDatabase { store ->
+                store.admit("player")
+                store.acknowledge(store.invalidations(1).single().id)
+                val change = store.view("publication", emptyMap())
+                change.set(StoredAddress("source"), JsonPrimitive(1))
+                store.commit(StoredSubmission("engine", 1), change.result()) shouldBe StoredCommit.Decided(Committed)
+                val event = store.invalidations(1).single()
+                val seed = StoredDependent("event", emptyMap(), after = event.changes, asksWhatEnded = true)
+                store.advanceInvalidation(event, store.dependencyPage(event, 10), listOf(seed)) shouldBe true
+                val work = store.work(1).single()
+
+                fun evaluated(gone: Set<String>): StoredEvaluation {
+                    val view = store.view("publication", work.owners)
+                    view.endedSince(work.earliest, setOf(what)) shouldBe gone
+                    return view.result()
+                }
+                val early = evaluated(gone = emptySet())
+                end(store)
+                store.complete(work, early) shouldBe false
+                store.complete(work, evaluated(gone = setOf(what))) shouldBe true
+            }
         }
     }
 
@@ -592,7 +770,7 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
-    test("an owned read cannot cross a reset even when the value becomes equal again") {
+    test("a write that read an owner before their reset is evaluated again, even when the value becomes equal again") {
         storedDatabase { store ->
             val lifetime = store.admit("player")
             val address = StoredAddress("coins", mapOf("owner" to setOf("player")))
@@ -606,7 +784,7 @@ val StoredRepositoryTest by testSuite {
             val replacement = store.view("publication", mapOf("player" to store.admit("player")))
             replacement.set(address, JsonPrimitive(1))
             store.commit(StoredSubmission("replacement", 1), replacement.result()) shouldBe StoredCommit.Decided(Committed)
-            store.commit(StoredSubmission("old", 1), old.result()) shouldBe StoredCommit.Decided(Refused("Owner lifetime ended"))
+            store.commit(StoredSubmission("old", 1), old.result()) shouldBe StoredCommit.Retry
             store.view("publication", emptyMap()).get(StoredAddress("global")) shouldBe null
         }
     }
@@ -634,6 +812,32 @@ val StoredRepositoryTest by testSuite {
             store.work(10).single().before shouldBe mapOf(address to null)
             store.complete(current, store.view("publication", emptyMap()).result()) shouldBe true
             store.work(10) shouldBe emptyList()
+        }
+    }
+
+    test("a query for a value finds the rows that hold it, also as a write changed them, and a row that joins them makes it run again") {
+        storedDatabase { store ->
+            val (red, blue) = JsonPrimitive("red") to JsonPrimitive("blue")
+            val rows =
+                listOf("first", "second", "third").map {
+                    store.admit(it)
+                    StoredAddress("team", mapOf("1player" to setOf(it)))
+                }
+            val seed = store.view("publication", emptyMap())
+            rows.zip(listOf(red, red, blue)).forEach { (row, team) -> seed.set(row, team) }
+            store.commit(StoredSubmission("engine", 1), seed.result()) shouldBe StoredCommit.Decided(Committed)
+
+            val reds = StoredQuery("team", holding = red)
+            val view = store.view("publication", emptyMap())
+            view.query(reds).keys shouldBe setOf(rows[0], rows[1])
+            view.set(rows[0], blue)
+            view.set(rows[2], red)
+            view.query(reds).keys shouldBe setOf(rows[1], rows[2])
+
+            val counting = store.view("publication", emptyMap())
+            counting.set(StoredAddress("count"), JsonPrimitive(counting.query(reds).size))
+            store.commit(StoredSubmission("engine", 2), view.result()) shouldBe StoredCommit.Decided(Committed)
+            store.commit(StoredSubmission("engine", 3), counting.result()) shouldBe StoredCommit.Retry
         }
     }
 

@@ -1,44 +1,28 @@
 package com.typewritermc.formula.testing
 
-import com.typewritermc.authoring.CompilationUnitDefinition
-import com.typewritermc.authoring.RealmSectionDefinition
-import com.typewritermc.configurations.ConfigurationDefinition
-import com.typewritermc.configurations.ConfigurationScopeDefinition
-import com.typewritermc.configurations.ConfigurationScopeManagedDefinition
-import com.typewritermc.configurations.ConfigurationScopeRealmDefinition
-import com.typewritermc.configurations.ConfigurationScopeTargetedDefinition
-import com.typewritermc.configurations.ConfigurationSetDefinition
-import com.typewritermc.configurations.ConfigurationSets
-import com.typewritermc.configurations.ConfigurationTargets
-import com.typewritermc.configurations.ConfigurationsDefinition
-import com.typewritermc.configurations.ManagedConfigurationTargets
-import com.typewritermc.formula.ContentReferences
+import com.typewritermc.discovery.DeploymentFacts
+import com.typewritermc.discovery.DiscoveryDomains
+import com.typewritermc.discovery.GeneratedProviderArtifact
+import com.typewritermc.discovery.GeneratedProviderKind
+import com.typewritermc.discovery.GeneratedProviderLoader
 import com.typewritermc.formula.Deferred
-import com.typewritermc.formula.FormulaDefinition
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaFailureException
 import com.typewritermc.formula.FormulaNativeBindingFactory
-import com.typewritermc.formula.FormulaReferenceDefinition
 import com.typewritermc.formula.FormulaReferenceNativeBindingFactory
-import com.typewritermc.formula.TextSpanDefinition
 import com.typewritermc.formula.TextSpanNativeBindingFactory
-import com.typewritermc.formula.VarComputedDefinition
 import com.typewritermc.formula.VarComputedNativeBindingFactory
-import com.typewritermc.formula.VarDefinition
-import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.VarValueNativeBindingFactory
-import com.typewritermc.time.DateDefinition
+import com.typewritermc.imprint.ArtifactId
+import com.typewritermc.library.Book
 import com.typewritermc.time.DateNativeBindingFactory
-import com.typewritermc.time.DayOfWeekDefinition
 import com.typewritermc.time.DayOfWeekNativeBindingFactory
-import com.typewritermc.time.TimeZoneDefinition
 import com.typewritermc.time.TimeZoneNativeBindingFactory
 import com.typewritermc.types.EvaluationValues
 import com.typewritermc.types.FactoryNativeBindingRegistry
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
-import com.typewritermc.types.ResourceDefinition
-import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.asCase
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.ContentTypes
@@ -65,6 +49,7 @@ import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.kernel.v1.resource_id.ResourceId
+import java.nio.file.Path
 
 // The catalog and bindings the interpreter runs over: the standard types, Var and Formula, the Kotlin records of
 // EvaluationTypes.kt with their generated bindings, and a few content declarations, so code and content records meet
@@ -145,7 +130,7 @@ private fun union(
         representation =
             RepresentationTemplate.createRecord(
                 fields = emptyList(),
-                form = RecordForm.createClosed(cases = cases.map { id.member(it).namedTemplate() }),
+                form = RecordForm.createClosed(cases = cases.map { id.member(it).namedTemplate().asCase() }),
             ),
     )
 
@@ -205,24 +190,30 @@ private fun TypeDefinition.withDefaults(vararg defaults: Pair<String, DataValue>
     return copy(representation = RepresentationTemplate.RecordWrapper(record.copy(fields = fields)))
 }
 
+/** Every type the core artifact declares, as a deployment loads them. */
+private val coreDefinitions: List<TypeDefinition> =
+    GeneratedProviderLoader()
+        .load(
+            listOf(
+                GeneratedProviderArtifact(
+                    ArtifactId("typewritermc:core"),
+                    Path.of(
+                        Book::class.java.protectionDomain.codeSource.location
+                            .toURI(),
+                    ),
+                ),
+            ),
+            DeploymentFacts(),
+            DiscoveryDomains.Execution,
+            acceptedKinds = setOf(GeneratedProviderKind.Type),
+        ).providers.contributions.declarations
+        .map { it.definition }
+
 private val codeCatalog: DefaultCheckedCatalog =
     DefaultCheckedCatalog(
         CatalogGeneration(value = "formula evaluation test"),
-        formulaCoreDefinitions +
+        (formulaCoreDefinitions + coreDefinitions).distinctBy { it.id } +
             listOf(
-                ConfigurationSetDefinition.definition,
-                ConfigurationDefinition.definition,
-                ConfigurationsDefinition.definition,
-                ConfigurationScopeDefinition.definition,
-                ConfigurationScopeManagedDefinition.definition,
-                ConfigurationScopeTargetedDefinition.definition,
-                ConfigurationScopeRealmDefinition.definition,
-                ConfigurationSets.Section.Definition.definition,
-                ConfigurationSets.Member.Definition.definition,
-                ConfigurationTargets.Source.Definition.definition,
-                ManagedConfigurationTargets.Source.Definition.definition,
-                CompilationUnitDefinition.definition,
-                RealmSectionDefinition.definition,
                 GoldDefinition.definition,
                 BoxDefinition.definition,
                 PrizesDefinition.definition,
@@ -257,10 +248,7 @@ private val codeCatalog: DefaultCheckedCatalog =
                 JudgedDefinition.definition,
                 NoticeDefinition.definition,
                 NoticePartDefinition.definition,
-                DateDefinition.definition,
-                DayOfWeekDefinition.definition,
-                TimeZoneDefinition.definition,
-            ) + SeasonDefinition.cases + DayOfWeekDefinition.cases,
+            ) + SeasonDefinition.cases,
     )
 
 /** The code catalog plus Prize, its alias, an alias of that alias, aliases of code types, Tally, and Parcel with its unions. */

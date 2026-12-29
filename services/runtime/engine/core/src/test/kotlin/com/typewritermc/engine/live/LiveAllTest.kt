@@ -9,8 +9,7 @@ import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
-import com.typewritermc.engine.values.testing.saidEntry
-import com.typewritermc.formula.Var
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.stored.ChangedEventShape
 import de.infix.testBalloon.framework.core.testSuite
@@ -40,7 +39,7 @@ val LiveAllTest by testSuite {
 
         fun publish(vararg resources: PublishedResource) =
             events.publish(
-                FormulaPublication(audience("weak", "vigor < 10"), saidEntry("rest", Var.Value(false)), *resources).content(vigorFormulas),
+                FormulaPublication(audience("weak", "vigor < 10"), stepEntry("rest"), *resources).content(vigorFormulas),
             )
 
         suspend fun at(vararg vigor: Pair<Protagonist, Double>) {

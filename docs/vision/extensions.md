@@ -28,7 +28,7 @@ An extension is split into **source parts**. Each part targets one level:
 | A set of capabilities | Runs on any engine that implements them |
 | A specific engine type | Runs only on that engine (with a supported version range) |
 
-At every level, a part can include or build on **other extensions** at that same target level. (Already modelled in Imprint as `ExtensionSourcePart`.)
+At every level, a part can include or build on **other extensions** at that same target level. (Imprint models parts that include other parts of the same extension, as `ExtensionSourcePart`. Building on another extension is not built yet.)
 
 Extensions can be published as perks on the [marketplace](marketplace.md).
 

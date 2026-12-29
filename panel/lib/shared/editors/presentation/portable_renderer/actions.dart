@@ -59,6 +59,34 @@ extension _PortableScopeActions on PortablePresentationScope {
     );
   }
 
+  /// What pressing something leads to here. Throws when a text of it cannot be
+  /// told, since a person may not say yes to what they cannot read.
+  ActionConsequence? consequenceOf(skir.Consequence? consequence) =>
+      consequence == null
+      ? null
+      : ActionConsequence.reading(
+          consequence,
+          (text) => _actionText(this, text)!,
+        );
+
+  /// Runs [action] once the person read what [consequence] asks them to read.
+  Future<void> press(
+    BuildContext context,
+    skir.EditorAction action, {
+    required String label,
+    ActionConsequence? consequence,
+  }) async {
+    if (consequence?.readFirst != null) {
+      final agreed = await ConsequenceDialog.ask(
+        context,
+        label: label,
+        consequence: consequence!,
+      );
+      if (!agreed || !context.mounted) return;
+    }
+    await executeAction(action);
+  }
+
   void moveListItem(
     skir.BindingRef target,
     skir.ItemId item,
@@ -133,11 +161,11 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
   Widget _renderButton(
     skir.ButtonElement button,
     PortablePresentationScope childScope,
-  ) => _actionAppearance(
-    childScope,
-    button.appearance,
-    (context, look) => Button(
-      label: _actionText(childScope, button.label)!,
+  ) => _actionAppearance(childScope, button.appearance, (context, look) {
+    final label = _actionText(childScope, button.label)!;
+    final consequence = childScope.consequenceOf(button.consequence);
+    return Button(
+      label: label,
       tooltip: look.tooltip,
       icon: button.icon == null
           ? null
@@ -147,14 +175,19 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
             ),
       strength: look.strength ?? ButtonStrength.solid,
       size: look.size,
-      color: look.color,
+      color: _consequenceColor(context, consequence) ?? look.color,
       states: look.states,
+      hold: consequence?.pressHold(),
       onPressed: childScope.canExecuteActionFor(button.action)
-          ? () => childScope.executeAction(button.action)
+          ? () => childScope.press(
+              context,
+              button.action,
+              label: label,
+              consequence: consequence,
+            )
           : null,
-    ),
-    action: button.action,
-  );
+    );
+  }, action: button.action);
 
   Widget _renderSecondaryAction(
     skir.SecondaryAction secondary,
@@ -167,6 +200,7 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
         semanticLabel: secondary.label,
         action: secondary.action,
         appearance: null,
+        consequence: secondary.consequence,
       ),
       childScope,
     ),
@@ -179,16 +213,23 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
     final icon = _actionText(childScope, button.icon)!;
     final name = _actionText(childScope, button.semanticLabel)!;
     final reason = childScope.unavailableReasonOf(button.action);
+    final consequence = childScope.consequenceOf(button.consequence);
     return Button.icon(
       label: reason == null ? name : "$name. $reason",
       tooltip: look.tooltip,
       icon: Icones(icon),
       strength: look.strength ?? ButtonStrength.plain,
       size: look.size,
-      color: look.color,
+      color: _consequenceColor(context, consequence) ?? look.color,
       states: look.states,
+      hold: consequence?.pressHold(),
       onPressed: childScope.canExecuteActionFor(button.action)
-          ? () => childScope.executeAction(button.action)
+          ? () => childScope.press(
+              context,
+              button.action,
+              label: name,
+              consequence: consequence,
+            )
           : null,
     );
   }, enabled: childScope.canExecuteActionFor(button.action));
@@ -208,7 +249,10 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
         enableGestures: false,
         items: [
           for (final item in menu.items)
-            if (item.separator) const MenuItem.divider() else item.entry(scope),
+            if (item.separator)
+              const MenuItem.divider()
+            else
+              item.entry(context, scope),
         ],
         builder: (context, controller, child) {
           void toggle() =>
@@ -241,6 +285,12 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
     );
   });
 }
+
+/// What destroys something for good is red, whatever its author chose.
+Color? _consequenceColor(
+  BuildContext context,
+  ActionConsequence? consequence,
+) => consequence?.isForGood ?? false ? context.colors.danger : null;
 
 String? _actionText(
   PortablePresentationScope scope,
@@ -397,7 +447,7 @@ OutlinedBorder? _popupShape(
 
 extension _ConfiguredMenuItem on skir.MenuItem {
   /// The entry a person sees. One that cannot be used says why.
-  MenuItem entry(PortablePresentationScope scope) {
+  MenuItem entry(BuildContext context, PortablePresentationScope scope) {
     final callback = action;
     if (callback == null) {
       throw const PresentationValueFailure("A menu action is missing");
@@ -412,14 +462,20 @@ extension _ConfiguredMenuItem on skir.MenuItem {
     final reason =
         scope.unavailableReasonOf(callback) ??
         _actionText(scope, disabledReason);
+    final name = _actionText(scope, label)!;
+    final told = scope.consequenceOf(consequence);
     return MenuItem(
-      label: _actionText(scope, label)!,
+      label: name,
+      color: (told?.isForGood ?? false) ? context.colors.contentDanger : null,
+      hold: told?.pressHold(),
       detail: (enabled ? null : reason) ?? _actionText(scope, description),
       icon: icon == null
           ? null
           : PortablePresentationNodeRenderer(node: icon!, scope: scope),
       onPressed: enabled
-          ? () => unawaited(scope.executeAction(callback))
+          ? () => unawaited(
+              scope.press(context, callback, label: name, consequence: told),
+            )
           : null,
     );
   }

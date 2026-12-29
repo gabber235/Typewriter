@@ -5,33 +5,54 @@ import com.typewritermc.engine.audiences.formulaAudienceEntry
 import com.typewritermc.engine.audiences.name
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.server
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.events.variableEventEntry
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.variable
+import com.typewritermc.extensions.basic.entries.sequence.actions.name
+import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionDefinition
 import com.typewritermc.library.book
 import com.typewritermc.library.library
-import com.typewritermc.realm.routeFixtureCatalog
+import com.typewritermc.loader.api.GameServer
+import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.keyed
+import com.typewritermc.realm.testing.perPlayer
+import com.typewritermc.realm.testing.serve
 import com.typewritermc.realm.testing.settle
+import com.typewritermc.realm.testing.textUse
+import com.typewritermc.realm.testing.warningsOn
 import com.typewritermc.realm.testing.withSetup
+import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
+import com.typewritermc.testkit.setup.SetupField
+import com.typewritermc.testkit.setup.fields
+import com.typewritermc.testkit.setup.oneValue
+import com.typewritermc.types.catalog.derived
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** An event that follows [variable]. */
@@ -39,13 +60,40 @@ private class Following(
     val variable: String,
     val changes: String? = null,
     val condition: String? = "true",
+    /** The server its links run on. */
+    val server: String? = null,
+    /** Whether its links lead to `greet`, which tells a player something. */
+    val greets: Boolean = false,
+    /** The condition of an entry behind it, whose findings go by `after` and the name of the event. */
+    val after: String? = null,
 )
 
-/** The problems of each of [events], among the variables `kills` and `trophies` of each player and the shared `everyone` and `rounds`. */
+/** What this variable holds, as its own content says. */
+private fun SetupHandle<*>.valueType(): TypeUse = TypeDefinitionId.derived(id.toSkir(), "T").use()
+
+/** What a creator reads about [events] while the realm has the server `lobby`. */
+private suspend fun warningsOf(
+    name: String,
+    vararg events: Pair<String, Following>,
+) = findingsOf(name, *events) { entry ->
+    serve(listOf(GameServer("lobby", connected = false)), emptyMap())
+    warningsOn(entry)
+}
+
 private suspend fun problemsOf(
     name: String,
     vararg events: Pair<String, Following>,
-): Map<String, List<Pair<String, String>>> {
+) = findingsOf(name, *events) { entry -> errorsOn(entry).map { it.code to it.message } }
+
+/**
+ * What [find] reads of each of [events], among the variables `kills` and `trophies` of each player and the shared
+ * `everyone` and `rounds`.
+ */
+private suspend fun <T> findingsOf(
+    name: String,
+    vararg events: Pair<String, Following>,
+    find: suspend RealmFixture.(ResourceId) -> T,
+): Map<String, T> {
     val entries = linkedMapOf<String, ResourceId>()
     val page =
         setup(name) {
@@ -56,23 +104,37 @@ private suspend fun problemsOf(
                             val held =
                                 listOf("kills", "trophies").associateWith { name ->
                                     elements.variable<Protagonist, Int>(name, ProtagonistDefinition.id.use(), intUse) {
+                                        keys(perPlayer)
                                         this.name(name)
-                                        default(Var.Value(0))
+                                        holds(oneValue(intUse, Var.Value(0)))
                                     }
                                 }
                             val shared =
                                 listOf("everyone", "rounds").associateWith { name ->
                                     elements.variable<Unit, Int>(name, ScalarKind.UNIT.use, intUse) {
                                         this.name(name)
-                                        default(Var.Value(0))
+                                        holds(oneValue(intUse, Var.Value(0)))
                                     }
                                 }
                             val streak =
                                 elements.variable<Session, Int>("streak", SessionDefinition.id.use(), intUse) {
+                                    keys(keyed("session" to SessionDefinition.id.use()))
                                     this.name("streak")
-                                    default(Var.Value(0))
+                                    holds(oneValue(intUse, Var.Value(0)))
                                 }
-                            held + shared + ("streak" to streak)
+                            val guild =
+                                elements.variable<Any, Any>("Guild", ScalarKind.UNIT.use, ScalarKind.UNIT.use) {
+                                    keys(keyed("name" to textUse))
+                                    this.name("Guild")
+                                    holds(fields(SetupField("kills", intUse, Var.Value(0)), SetupField("bank", intUse, Var.Value(0))))
+                                }
+                            val debt =
+                                elements.variable<Any, Int>("debt", ScalarKind.UNIT.use, intUse) {
+                                    keys(keyed("from" to player, "to" to player))
+                                    this.name("debt")
+                                    holds(oneValue(intUse, Var.Value(0)))
+                                }
+                            held + shared + ("streak" to streak) + ("Guild" to guild) + ("debt" to debt)
                         }
                     pages.manifestPage("audiences") {
                         elements.formulaAudienceEntry("guests") {
@@ -81,13 +143,19 @@ private suspend fun problemsOf(
                         }
                     }
                     pages.sequencePage("events") {
+                        val greet = elements.simpleMessageActionEntry("greet") { this.name("greet") }
                         for ((key, following) in events) {
+                            val followed = variables.getValue(following.variable)
+                            val after = following.after?.let { elements.step("after $key", condition = reading(it)) }
+                            after?.let { entries["after $key"] = it.id.toSkir() }
                             entries[key] =
                                 elements
-                                    .variableEventEntry<Int>(key, intUse) {
+                                    .variableEventEntry<Any, Any>(key, ScalarKind.UNIT.use, followed.valueType()) {
                                         this.name(key)
-                                        variable = variables.getValue(following.variable)
+                                        variable = followed
                                         following.condition?.let { condition(Var.Computed(Formula(it))) }
+                                        following.server?.let { server(Engine(EngineId(it))) }
+                                        triggers(listOfNotNull(greet.takeIf { following.greets }, after).map { linkTo(it) })
                                         following.changes?.let { changes(Var.Computed(Formula(it))) }
                                     }.id
                                     .toSkir()
@@ -96,10 +164,10 @@ private suspend fun problemsOf(
                 }
             }
         }
-    val found = linkedMapOf<String, List<Pair<String, String>>>()
-    withSetup(page, catalog = routeFixtureCatalog) {
+    val found = linkedMapOf<String, T>()
+    withSetup(page, catalog = chainCatalog) {
         settle()
-        entries.forEach { (key, entry) -> found[key] = errorsOn(entry).map { it.code to it.message } }
+        entries.forEach { (key, entry) -> found[key] = find(entry) }
     }
     return found
 }
@@ -132,17 +200,26 @@ val VariableEventFindingsTest by testSuite {
     }
 
     test("an event of what everyone shares cannot need a player") {
-        val missing =
+        fun missing(name: String) =
             listOf(
-                "variable_event_without_player" to
-                    "Everyone shares `everyone`, so its event has no player whose values this could use.",
+                "formula_context_unfillable" to
+                    "`$name` needs a `protagonist`, and nothing here gives one. Write whose it is, as in `someone.$name`",
             )
         problemsOf(
             "event-shared",
             "writes" to Following("everyone", "trophies += 1"),
             "reads" to Following("everyone", condition = "kills > 3"),
-            "asks" to Following("everyone", condition = "protagonist == protagonist"),
-        ) shouldBe mapOf("writes" to missing, "reads" to missing, "asks" to missing)
+        ) shouldBe mapOf("writes" to missing("trophies"), "reads" to missing("kills"))
+    }
+
+    test("changes of a thing lead back only through a field that the condition of an event reads") {
+        val back = listOf("variable_event_cycle" to "These changes lead back to `Guild`, so they would start this event again without end.")
+        problemsOf(
+            "event-fields",
+            "hundred" to Following("Guild", "value.bank += 500", "previous.kills < 100 and value.kills >= 100"),
+            "rich" to Following("Guild", "value.bank -= 1", "value.bank > 100"),
+        ) shouldBe mapOf("hundred" to emptyList(), "rich" to back)
+        problemsOf("event-every-field", "any" to Following("Guild", "value.bank += 1", condition = null)) shouldBe mapOf("any" to back)
     }
 
     test("a condition cannot read a live value, which the realm running the event does not have") {
@@ -150,12 +227,47 @@ val VariableEventFindingsTest by testSuite {
             mapOf("crowded" to listOf("variable_event_live" to "The realm runs this event, so its condition cannot read a live value."))
     }
 
-    test("an event cannot follow what is kept for something other than a player") {
-        val refused = listOf("variable_event_key" to "An event can only follow a variable kept for each player or shared by everyone.")
+    test("an event reads what its variable is kept for by the name of that key") {
+        problemsOf("event-session", "tick" to Following("streak", "everyone += streak(session)")) shouldBe mapOf("tick" to emptyList())
+    }
+
+    test("the links of an event that is for no player need a server the realm has, and those of a player do not") {
+        val gone = listOf("This realm no longer has the chosen server, so the links never run. Choose another one, or leave it empty.")
+        warningsOf(
+            "event-server",
+            "any" to Following("everyone"),
+            "listed" to Following("everyone", server = "lobby"),
+            "gone" to Following("everyone", server = "arena"),
+            "session" to Following("streak", server = "arena"),
+            "player" to Following("kills", server = "arena"),
+        ) shouldBe
+            mapOf("any" to emptyList(), "listed" to emptyList(), "gone" to gone, "session" to gone, "player" to emptyList())
+    }
+
+    test("an entry behind an event reads the keys, the value and the previous value by name") {
         problemsOf(
-            "event-session",
-            "tick" to Following("streak"),
-            "untouched" to Following("streak", condition = null),
-        ) shouldBe mapOf("tick" to refused, "untouched" to refused)
+            "event-behind",
+            "owe" to Following("debt", after = "from == to and value > previous"),
+            "score" to Following("Guild", after = "name != \"\" and value.bank > previous.kills"),
+            "nobody" to Following("debt", after = "protagonist == from"),
+        ).filterKeys { it.startsWith("after") } shouldBe
+            mapOf(
+                "after owe" to emptyList(),
+                "after score" to emptyList(),
+                "after nobody" to listOf("formula_unknown_name" to "`protagonist` is unknown"),
+            )
+    }
+
+    test("the links give the player a variable is kept for, and none for what everyone shares") {
+        problemsOf(
+            "event-player",
+            "player" to Following("kills", greets = true),
+            "everyone" to Following("everyone", greets = true),
+        ) shouldBe
+            mapOf(
+                "player" to emptyList(),
+                "everyone" to
+                    listOf("link_input_missing" to "`greet` needs `protagonist` (record), which this link does not fill in."),
+            )
     }
 }

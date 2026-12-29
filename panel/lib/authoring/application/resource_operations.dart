@@ -111,7 +111,9 @@ List<SelectionOperation> resourceSelectionOperationsFor(
     invocationId: skir.InvocationId(value: "operation-resolution"),
   );
   final resolved = ref.watch(resourceOperationsProvider(scope, invocation));
-  if (resolved.isLoading) {
+  // The operations stay while they are read again. A row that went away would
+  // end the hold of whoever is holding it.
+  if (resolved.isLoading && !resolved.hasValue) {
     return [
       ...navigation,
       const _UnavailableResourceOperation("Loading operations"),
@@ -131,10 +133,38 @@ List<SelectionOperation> resourceSelectionOperationsFor(
           scope: scope,
           invocation: invocation,
           operation: operation,
+          about: _nameOf(document, ids),
           canMutate: ResourceOperationSurface.maybeOf(ref.context)?.canMutate,
+          prepareAhead: _asksNothing(document, operation.definition.capability)
+              ? () => ref
+                    .read(preparedAheadProvider(scope))
+                    .ask(
+                      workspace: ref.read(realmEditingProvider(scope)),
+                      commands: ref.read(
+                        authoredResourceCommandsProvider(scope),
+                      ),
+                      capability: operation.definition.capability,
+                      invocation: invocation,
+                    )
+              : null,
         ),
   ];
 }
+
+/// What a person is about to change, in as few words as fit beside a key.
+String? _nameOf(AuthoringDocument document, List<skir.ResourceId> targets) {
+  if (targets.length != 1) return "${targets.length} items";
+  final record = document.resource(targets.single);
+  return record == null ? null : document.catalog.appearanceOf(record).name;
+}
+
+/// Whether [capability] runs without anything to fill in.
+bool _asksNothing(AuthoringDocument document, skir.CapabilityId capability) =>
+    document.catalog.snapshot.capabilities
+        .whereType<skir.CapabilityDefinition_authoringWrapper>()
+        .any(
+          (it) => it.value.capabilityId == capability && it.value.input == null,
+        );
 
 /// Menu sections of resource affordances, in display order.
 enum ResourceOperationMenuGroup { navigation, edit, organize, destructive }
@@ -146,6 +176,8 @@ class ResourceSelectionOperation extends SelectionOperation {
     required this.scope,
     required this.invocation,
     required this.operation,
+    this.about,
+    this.prepareAhead,
     this.canMutate,
   });
 
@@ -154,12 +186,16 @@ class ResourceSelectionOperation extends SelectionOperation {
     required AuthoringScope scope,
     required skir.OperationInvocation invocation,
     required skir.ResolvedResourceOperation operation,
+    String? about,
+    VoidCallback? prepareAhead,
     bool Function()? canMutate,
   }) => switch (_commandFor(operation.definition.presentation.shortcut)) {
     final command? => _ShortcutResourceSelectionOperation(
       scope: scope,
       invocation: invocation,
       operation: operation,
+      about: about,
+      prepareAhead: prepareAhead,
       canMutate: canMutate,
       command: command,
     ),
@@ -167,6 +203,8 @@ class ResourceSelectionOperation extends SelectionOperation {
       scope: scope,
       invocation: invocation,
       operation: operation,
+      about: about,
+      prepareAhead: prepareAhead,
       canMutate: canMutate,
     ),
   };
@@ -181,7 +219,27 @@ class ResourceSelectionOperation extends SelectionOperation {
   final AuthoringScope scope;
   final skir.OperationInvocation invocation;
   final skir.ResolvedResourceOperation operation;
+
+  /// The name of what it runs on.
+  final String? about;
+
+  /// Gets the edit ready while a person still holds.
+  final VoidCallback? prepareAhead;
   final bool Function()? canMutate;
+
+  ActionConsequence? get consequence => switch (operation.consequence) {
+    final told? => ActionConsequence.resolved(told),
+    null => null,
+  };
+
+  @override
+  ButtonHold? get hold => enabled
+      ? consequence?.pressHold(about: about, onStart: prepareAhead)
+      : null;
+
+  bool get destructive =>
+      operation.definition.presentation.tone ==
+      skir.HeaderActionTone.destructive;
   bool get enabled =>
       operation.availability == skir.OperationAvailability.enabled &&
       (canMutate?.call() ?? true);
@@ -240,6 +298,8 @@ class ResourceSelectionOperation extends SelectionOperation {
         operation.definition.capability,
         captured.targets.toList(growable: false),
         initialInput,
+        // Everything that shows this operation asks for the hold.
+        accepted: hold == null ? null : consequence,
       );
     } finally {
       runner.dispose();
@@ -252,12 +312,11 @@ class ResourceSelectionOperation extends SelectionOperation {
     icon: operation.definition.presentation.icon.isEmpty
         ? null
         : Icones(operation.definition.presentation.icon),
-    color:
-        operation.definition.presentation.tone ==
-            skir.HeaderActionTone.destructive
+    color: destructive || (consequence?.isForGood ?? false)
         ? ref.context.colors.contentDanger
         : null,
     command: enabled ? command : null,
+    hold: hold,
     onPressed: enabled ? () => executeOn(ref) : null,
   );
 
@@ -266,6 +325,7 @@ class ResourceSelectionOperation extends SelectionOperation {
     builder: (context, ref, _) => ResourceOperationButton(
       presentation: operation.definition.presentation,
       disabledReason: disabledReason,
+      hold: hold,
       onInvoke: enabled ? () => executeOn(ref) : null,
     ),
   );
@@ -279,6 +339,8 @@ final class _ShortcutResourceSelectionOperation
     required super.invocation,
     required super.operation,
     required this.command,
+    super.about,
+    super.prepareAhead,
     super.canMutate,
   });
   @override
@@ -289,6 +351,8 @@ final class _ShortcutResourceSelectionOperation
     label: name,
     description: description,
     priority: 10,
+    hold: hold,
+    destructive: destructive || (consequence?.isForGood ?? false),
     onInvoke: enabled ? executeOn : (_) {},
   );
 }

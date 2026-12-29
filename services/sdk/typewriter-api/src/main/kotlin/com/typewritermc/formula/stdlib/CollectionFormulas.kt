@@ -53,6 +53,22 @@ object CollectionFormulas {
     @TypewriterFormulaName("forEach")
     fun IntRange.visit(action: (Int) -> Unit): Unit = forEach(action)
 
+    /**
+     * Everything reached from this by going to the [next] one again and again, the nearest first and each once. This itself
+     * is among them only when something leads back to it.
+     */
+    @TypewriterFormulaName("follow")
+    fun <T> T.reachedOneByOne(next: (T) -> T?): List<T> = reached { listOfNotNull(next(it)) }
+
+    /** Everything reached from this by going to each of the [next] ones again and again, the nearest first and each once. */
+    @TypewriterFormulaName("follow")
+    fun <T> T.reached(next: (T) -> List<T>): List<T> {
+        val found = LinkedHashSet<T>()
+        val open = ArrayDeque(listOf(this))
+        while (open.isNotEmpty()) open += next(open.removeFirst()).filter(found::add)
+        return found.toList()
+    }
+
     /** A list of what [transform] makes of each item, in order. */
     @TypewriterFormulaName("map")
     fun <T, R> List<T>.mapped(transform: (T) -> R): List<R> = map(transform)

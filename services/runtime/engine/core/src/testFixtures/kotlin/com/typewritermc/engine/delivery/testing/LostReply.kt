@@ -26,6 +26,8 @@ class LostReply(
         limits: TransportLimits?,
     ): TransportResult<InboundMessage> {
         val reply = transport.request(message, timeout, limits)
+        // Nobody listened yet, so there is no reply to lose. The sender knows that nobody has it and sends it again.
+        if (reply is TransportResult.Failure && reply.error is TransportError.NoResponders) return reply
         if (requests.getAndIncrement() >= lost) return reply
         check(reply is TransportResult.Success) { "The request whose reply is lost was not answered: $reply" }
         then()

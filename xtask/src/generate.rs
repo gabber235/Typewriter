@@ -21,6 +21,7 @@ use anyhow::{Context as _, Result, bail};
 
 use crate::digest::{Digest, Entry, Environment, Listing, Stamp, listed};
 use crate::lock::{self, HeavyLock};
+use crate::shared_sources::SharedSources;
 use crate::{CommandExt, Context};
 
 pub const DESCRIBE: &str = "cargo xtask generate: bun services/protocol/generate.ts, dart run \
@@ -361,10 +362,27 @@ pub fn step(ctx: &Context, log: Option<&File>, names: &[&str]) -> Result<()> {
     bring_up_to_date(ctx, log, &selection(names)?, Lock::Held)
 }
 
-/// Whether the generators `names` and those they build on are current, so [`step`] would run
-/// nothing.
+/// Whether the generators `names` and those they build on are current, after taking what other
+/// worktrees generated from the same inputs, so [`step`] would run nothing.
 pub fn is_up_to_date(ctx: &Context, names: &[&str]) -> Result<bool> {
     is_up_to_date_over(ctx, &selection(names)?)
+}
+
+/// Those of the generators `names` and of those they build on whose output is not current, after
+/// taking what other worktrees generated.
+pub fn stale(ctx: &Context, names: &[&str]) -> Result<BTreeSet<&'static str>> {
+    stale_over(ctx, &selection(names)?)
+}
+
+/// The files the generators `names` and those they build on wrote, root relative.
+pub fn outputs(ctx: &Context, names: &[&str]) -> Result<Vec<String>> {
+    let mut files = Vec::new();
+    for generator in selection(names)? {
+        files.extend(generator.output_files(ctx)?);
+    }
+    files.sort();
+    files.dedup();
+    Ok(files)
 }
 
 fn named(name: &str) -> Result<&'static Generator> {
@@ -422,12 +440,19 @@ fn bring_up_to_date(
         // Held until the generator is stamped, so a thread that finds it stale meanwhile waits
         // and then finds it current.
         let _turn = turn(generator);
-        if let Some(outputs) = recorded(ctx, generator, &generator.digest(ctx, &current)?) {
+        if let Some(outputs) = existing(ctx, log, generator, &current)? {
             current.push(Current { generator, outputs });
             continue;
         }
         if matches!(lock, Lock::BeforeFirstRun) && held.is_none() {
-            held = Some(HeavyLock::acquire("generate")?);
+            let turn = held.insert(HeavyLock::acquire("generate")?);
+            // Holds until every generator is done, so a run that stops early counts as failed.
+            turn.record_outcome(false);
+            // Another worktree may have generated the same while this one waited.
+            if let Some(outputs) = existing(ctx, log, generator, &current)? {
+                current.push(Current { generator, outputs });
+                continue;
+            }
         }
         // Its Gradle run takes turns with a stack's Gradle build beside it; the turn is taken
         // before the clock starts, so the time is the generator's own.
@@ -450,9 +475,49 @@ fn bring_up_to_date(
             ),
         )?;
         let outputs = record(ctx, generator, &digest)?;
+        // A machine without room for the copy still has its own sources.
+        if let Some(shared) = generator.shared(ctx)
+            && let Err(error) = shared.keep(ctx, &digest.hex(), &outputs)
+        {
+            say(
+                log,
+                &format!("other worktrees cannot reuse {}: {error:#}", generator.name),
+            )?;
+        }
         current.push(Current { generator, outputs });
     }
+    if let Some(turn) = &mut held {
+        turn.record_outcome(true);
+    }
     Ok(())
+}
+
+/// The output of `generator` for its inputs as they are now, when this worktree has it or can take
+/// it from another one.
+fn existing(
+    ctx: &Context,
+    log: Option<&File>,
+    generator: &Generator,
+    current: &[Current],
+) -> Result<Option<Vec<String>>> {
+    let digest = generator.digest(ctx, current)?;
+    if let Some(outputs) = recorded(ctx, generator, &digest) {
+        return Ok(Some(outputs));
+    }
+    if !restored(ctx, generator, &digest)? {
+        return Ok(None);
+    }
+    say(log, &format!("restored {}", generator.name))?;
+    record(ctx, generator, &digest).map(Some)
+}
+
+/// Replaces the output of `generator` by what a worktree with the same inputs generated, when there
+/// is such output.
+fn restored(ctx: &Context, generator: &Generator, digest: &Digest) -> Result<bool> {
+    match generator.shared(ctx) {
+        Some(shared) => shared.restore(ctx, &digest.hex(), &generator.output_files(ctx)?),
+        None => Ok(false),
+    }
 }
 
 /// Runs `generator` until its inputs are the same after a run as before it, and returns their
@@ -492,15 +557,26 @@ fn turn(generator: &Generator) -> MutexGuard<'static, ()> {
 
 /// Whether each of `generators` matches its stamp, given the output of those before it.
 fn is_up_to_date_over(ctx: &Context, generators: &[&Generator]) -> Result<bool> {
+    Ok(stale_over(ctx, generators)?.is_empty())
+}
+
+fn stale_over(ctx: &Context, generators: &[&Generator]) -> Result<BTreeSet<&'static str>> {
     let mut current = Vec::new();
+    let mut stale = BTreeSet::new();
     for generator in generators {
-        let digest = generator.digest(ctx, &current)?;
-        let Some(outputs) = recorded(ctx, generator, &digest) else {
-            return Ok(false);
-        };
-        current.push(Current { generator, outputs });
+        // What it builds on has to run first, which can change its inputs.
+        if generator.needs.iter().any(|need| stale.contains(need)) {
+            stale.insert(generator.name);
+            continue;
+        }
+        match existing(ctx, None, generator, &current)? {
+            Some(outputs) => current.push(Current { generator, outputs }),
+            None => {
+                stale.insert(generator.name);
+            }
+        }
     }
-    Ok(true)
+    Ok(stale)
 }
 
 /// The outputs `generator`'s stamp vouches for, or `None` when it is stale for `digest`.
@@ -539,6 +615,18 @@ fn stamp(ctx: &Context, generator: &Generator) -> Stamp {
 }
 
 impl Generator {
+    /// Where worktrees share its output. The protocol generator stays out: it also installs the
+    /// packages later steps run and rewrites tracked files, which a copy of its output would skip.
+    fn shared(&self, ctx: &Context) -> Option<SharedSources> {
+        if matches!(self.tool, Tool::Protocol) {
+            return None;
+        }
+        let mut recipe = Digest::new();
+        recipe.update(include_bytes!("generate.rs"));
+        let folder = ctx.shared.as_ref()?;
+        Some(SharedSources::at(folder, self.name, &recipe.hex()))
+    }
+
     fn run(&self, ctx: &Context, log: Option<&File>) -> Result<()> {
         match self.tool {
             Tool::Protocol => {

@@ -33,9 +33,12 @@ extension Holding on WidgetTester {
     await _wait(Duration.zero);
   }
 
-  Future<void> _wait(Duration time) async {
+  Future<void> _wait(Duration time) =>
+      watchFor(time + const Duration(milliseconds: 300));
+
+  /// Lets [end] pass in frames, so that what comes up on the way can be seen.
+  Future<void> watchFor(Duration end) async {
     const frame = Duration(milliseconds: 16);
-    final end = time + const Duration(milliseconds: 300);
     for (var spent = Duration.zero; spent < end; spent += frame) {
       await pump(frame);
     }

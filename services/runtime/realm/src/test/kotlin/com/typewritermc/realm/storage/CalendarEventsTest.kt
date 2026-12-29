@@ -5,7 +5,7 @@ import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.schedule
 import com.typewritermc.engine.pages.Variable
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.sequencePage
@@ -35,6 +35,7 @@ import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.testing.routes.FixtureContestedSecondGeneratedDynamicProvider
 import com.typewritermc.testing.routes.FixtureRounds
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.time.Recurrence
 import com.typewritermc.time.TimeZone
 import com.typewritermc.types.toResourceId
@@ -47,7 +48,6 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -158,6 +158,9 @@ private class MarketRealm(
         return values.decode(place.declaration as Declaration.Content, DataValue.serializer.fromJson(row))
     }
 
+    /** The links that wait for a server. */
+    fun waiting() = store.waiting(StoredCodec(lease.checked, lease.nativeBindings))
+
     val refusals: List<String> get() = store.refusals(10).map { it.reason }
 
     override fun close() = runtime.close()
@@ -182,7 +185,7 @@ private fun market(
                         elements
                             .variable<Unit, Int>(key, ScalarKind.UNIT.use, intUse) {
                                 this.name(key)
-                                default(Var.Value(0))
+                                holds(oneValue(intUse, Var.Value(0)))
                                 if (key == "rotations") {
                                     requirements(listOf(Requirement(Var.Computed(Formula("value < 1000")), Var.Value("Too many"))))
                                 }
@@ -193,7 +196,7 @@ private fun market(
                     elements
                         .variable<Unit, Instant>("last", ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use) {
                             this.name("last")
-                            default(Var.Value(Instant.fromEpochSeconds(0)))
+                            holds(oneValue(ScalarKind.TIMESTAMP.use, Var.Value(Instant.fromEpochSeconds(0))))
                         }.id
                         .toSkir()
             }
@@ -474,17 +477,32 @@ val CalendarEventsTest by testSuite {
         }
     }
 
-    test("a refused rotation changes nothing, tells everyone why, and leaves the next one to its time") {
+    test("each moment leaves its links waiting once for a server, also when the realm restarts, and weeks it was down wait once") {
+        market("links") {
+            release(Market.WEEKLY)
+            after(6.days)
+            waiting().shouldBeEmpty()
+            after(1.days)
+            val first = waiting().single()
+            first.event.toSkir() shouldBe rotate
+            first.refused shouldBe null
+            restart()
+            after(1.days)
+            waiting() shouldBe listOf(first)
+
+            time += 30.days
+            restart()
+            after(0.seconds)
+            val last = waiting().single()
+            last.id shouldNotBe first.id
+        }
+    }
+
+    test("a refused rotation changes nothing, says to the links why, and leaves the next one to its time") {
         market("refused") {
             release(Market.FULL)
-            after(0.seconds)
-            coroutineScope {
-                val told = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { store.outcomes.first() }
-                after(7.days)
-                val outcome = withTimeout(10_000) { told.await() }
-                outcome.event shouldBe StoredEvent(rotate.value, owner = null)
-                outcome.refusal shouldBe "Too many"
-            }
+            after(7.days)
+            waiting().map { it.event.toSkir() to it.refused } shouldBe listOf(rotate to "Too many")
             held("offer") shouldBe null
             after(7.days)
             refusals shouldBe listOf("Too many", "Too many")

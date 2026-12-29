@@ -57,14 +57,14 @@ jobs:
       build-stack: ${{ steps.plan.outputs.build-stack }}
     steps:
       # One commit: xtask fetches the history down to the merge base with BASE_SHA itself.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       # Every other job waits for this one, so the shell it pushes to the Nix cache is theirs to pull.
       - id: devenv
         uses: ./.github/actions/devenv
         with:
-          finds-sccache: true
+          finds-builds: true
           op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           seeds-caches: ${{ env.SEEDS }}
       # The last line only: the shell may print its own messages before the JSON. A called run needs
@@ -74,6 +74,7 @@ jobs:
           CALLED: ${{ inputs.ref != '' }}
           RUNS_SUITES: ${{ github.event_name != 'push' && !github.event.pull_request.draft }}
           HAS_SCCACHE: ${{ steps.devenv.outputs.has-sccache }}
+          HAS_FINISHED_BUILDS: ${{ steps.devenv.outputs.has-finished-builds }}
         run: |
           if [[ $CALLED == true ]]; then
             jobs=$(devenv shell -- cargo xtask check --list | tail -n 1 | jq -c 'map(select(.seeds))')
@@ -84,10 +85,8 @@ jobs:
           fi
           echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
-          # Without a compiler cache each suite spends most of its limit building the stack's Rust.
-          if [[ $RUNS_SUITES == true && $suites != '[]' && $HAS_SCCACHE != true ]]; then
-            echo "build-stack=true" >> "$GITHUB_OUTPUT"
-          fi
+          build_stack=$(JOBS=$jobs SUITES=$suites .github/actions/devenv/builds-stack.sh)
+          echo "build-stack=$build_stack" >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'pull_request'
         env:
           TITLE: ${{ github.event.pull_request.title }}
@@ -107,7 +106,7 @@ jobs:
         job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
       # One commit: the quality gate fetches the history down to the merge base itself.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/devenv
@@ -132,7 +131,7 @@ jobs:
       - if: env.SEEDS == 'true' && matrix.job.job == 'services'
         run: echo "DEVENV_PANEL_BUILT=true" >> "$GITHUB_ENV"
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: logs-check-${{ matrix.job.job }}
           path: .xtask/logs/
@@ -143,9 +142,9 @@ jobs:
       - if: always()
         uses: ./.github/actions/devenv-save
 
-  # The stack's own Rust builds, once for every suite, in a run that finds no compiler cache, such as
-  # one that changes the toolchain. Beside each other and a Gradle build on one runner they took 28
-  # of a suite's 30 minutes. Every other run skips this, so its suites wait for nothing.
+  # The stack's own Rust builds, once for every suite, in a run whose suites cannot take them from the
+  # cache (.github/actions/devenv/builds-stack.sh), such as one that changes the backend, the protocol
+  # or the toolchain. Every other run skips this, so its suites wait for nothing.
   stack:
     name: stack (${{ matrix.part }})
     needs: plan
@@ -157,7 +156,7 @@ jobs:
       matrix:
         part: [components, binary]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # The suites' compiler wrapper, though it starts empty: a build's stamp records RUSTC_WRAPPER,
       # so a suite would build again what a job without it built.
       - uses: ./.github/actions/devenv
@@ -168,7 +167,7 @@ jobs:
       - run: |
           devenv --profile e2e shell -- cargo xtask stack build ${{ matrix.part }}
           tar -cf "$RUNNER_TEMP/stack-${{ matrix.part }}.tar" .xtask/builds
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: stack-${{ matrix.part }}
           path: ${{ runner.temp }}/stack-${{ matrix.part }}.tar
@@ -193,7 +192,7 @@ jobs:
       matrix:
         suite: ${{ fromJSON(needs.plan.outputs.suites) }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/devenv
@@ -203,7 +202,7 @@ jobs:
       # This run's own stack builds. xtask's stamps check them like restored ones: a build whose
       # inputs or contents differ builds again.
       - if: needs.stack.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: stack-*
           path: ${{ runner.temp }}/stack
@@ -219,7 +218,7 @@ jobs:
       - if: failure()
         run: devenv --profile e2e shell -- cargo xtask evidence stage
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: logs-e2e-${{ matrix.suite.name }}
           path: |

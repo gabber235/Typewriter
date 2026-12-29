@@ -160,6 +160,7 @@ private fun endpoint(endpoint: EndpointDefinition): EndpointDefinition =
                 skirout.editor.v1.catalog.RelationDeletePolicy.RESTRICT -> RelationDeletePolicy.RESTRICT
                 skirout.editor.v1.catalog.RelationDeletePolicy.CASCADE -> RelationDeletePolicy.CASCADE
                 skirout.editor.v1.catalog.RelationDeletePolicy.CLEAR -> RelationDeletePolicy.CLEAR
+                skirout.editor.v1.catalog.RelationDeletePolicy.REMOVE_ITEM -> RelationDeletePolicy.REMOVE_ITEM
                 else -> error("Unknown captured deletion policy")
             },
     )

@@ -11,8 +11,10 @@ import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.services.libs.communicator.router.RouterResult
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
+import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -59,6 +61,8 @@ data class StoredView(
     val ready: Boolean,
     val demand: StoredDemand = StoredDemand(),
     val pending: Set<StoredPlace> = emptySet(),
+    /** The last change of the realm this covers. */
+    val seen: Long = 0,
 )
 
 /** What the realm holds now, with the [outcomes] it covers that were not told before. */
@@ -81,7 +85,7 @@ class NatsStoredTransport(
     override suspend fun commit(
         id: SubmissionId,
         payload: ByteArray,
-    ): Decision {
+    ): Attempt {
         val call =
             StoredSubmission.serializer.fromBytes(payload.toByteString()).copy(
                 engine = engine,
@@ -99,6 +103,7 @@ class NatsStoredTransport(
                         when (val decision = response.value) {
                             StoredDecision.COMMITTED -> Committed
                             is StoredDecision.RefusedWrapper -> Refused(decision.value)
+                            is StoredDecision.KeptWrapper -> Kept(decision.value.associate { it.name to it.value })
                             else -> error("Unknown stored decision")
                         }
                     }
@@ -121,11 +126,7 @@ class NatsStoredTransport(
             }
 
             is CommunicationResult.Success -> {
-                when (result.value) {
-                    PurgeStoredResponse.PURGED -> Committed
-                    PurgeStoredResponse.STALE_ERROR -> Refused("The stored owner lifetime changed")
-                    else -> throw StoredUnavailable("Stored purge is unavailable")
-                }
+                result.value.decision()
             }
         }
 
@@ -292,7 +293,7 @@ private fun matches(
             }
 
             query is FollowKey.Row && key is FollowKey.Row -> {
-                covers(query.place, key.place)
+                reaches(query.place, key.place)
             }
 
             else -> {
@@ -309,7 +310,7 @@ private fun WireStoredBatch.items(): Map<FollowKey, FollowValue?> =
         lifetimes.forEach { put(FollowKey.Owner(it.owner), FollowValue.Lifetime(it.token)) }
     }
 
-private fun WireStoredBatch.toBatch() = StoredBatch(UUID.fromString(stream), sequence, items(), decidedThrough, outcomes)
+private fun WireStoredBatch.toBatch() = StoredBatch(UUID.fromString(stream), sequence, items(), decidedThrough, outcomes, seen)
 
 private fun WireStoredBatch.toSnapshot() =
     StoredSnapshot(
@@ -317,6 +318,7 @@ private fun WireStoredBatch.toSnapshot() =
         sequence,
         items().mapNotNull { (key, value) -> value?.let { key to it } }.toMap(),
         decidedThrough,
+        seen,
     )
 
 private fun StoredFollow<FollowKey, FollowValue>.update(): StoredUpdate = synchronized(this) { StoredUpdate(view(), takeOutcomes()) }
@@ -344,9 +346,20 @@ private fun StoredFollow<FollowKey, FollowValue>.view(): StoredView =
                 current.mapNotNullTo(linkedSetOf()) { (key, value) ->
                     if (key is FollowKey.Row && value == FollowValue.Pending) key.place else null
                 },
+            seen = coveredSeen,
         )
     }
 
 private fun RouterResult.requireStarted() {
     if (this is RouterResult.Failure) throw IllegalStateException("Stored follow subscribe failed", error.cause)
 }
+
+/** What the engine tells whoever asked for a purge. A reset that is blocked changed nothing, so it is refused by all that blocks it. */
+internal fun PurgeStoredResponse.decision(): Decision =
+    when (this) {
+        is PurgeStoredResponse.PurgedWrapper -> Committed
+        is PurgeStoredResponse.BlockedWrapper -> Refused(value.map { it.message }.distinct().joinToString("; "))
+        is PurgeStoredResponse.RefusedWrapper -> Refused(value)
+        PurgeStoredResponse.STALE_ERROR -> Refused("The stored owner lifetime changed")
+        else -> throw StoredUnavailable("Stored purge is unavailable")
+    }

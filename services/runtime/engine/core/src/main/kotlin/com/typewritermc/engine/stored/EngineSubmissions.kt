@@ -47,12 +47,12 @@ interface StoredCallCodec {
     suspend fun encode(write: GuardedWrite): EncodedStoredCall
 }
 
-/** Transport failures throw [StoredUnavailable]. Only a definitive realm response returns a decision. */
+/** Transport failures throw [StoredUnavailable]. Only a definitive realm response returns a decision, with what it [Kept]. */
 fun interface StoredCommitTransport {
     suspend fun commit(
         id: SubmissionId,
         payload: ByteArray,
-    ): Decision
+    ): Attempt
 }
 
 class StoredUnavailable(
@@ -78,7 +78,7 @@ class EngineSubmissions(
     private data class Waiting(
         val call: EncodedStoredCall,
         val caller: Job,
-        val result: CompletableDeferred<Decision>,
+        val result: CompletableDeferred<Attempt>,
     )
 
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -106,14 +106,14 @@ class EngineSubmissions(
     override suspend fun submit(write: GuardedWrite): Decision {
         val call = codec.encode(write)
         return try {
-            awaitGuarded(call)
+            awaitGuarded(call).await()
         } finally {
             call.close()
         }
     }
 
-    private suspend fun awaitGuarded(call: EncodedStoredCall): Decision {
-        val result = CompletableDeferred<Decision>()
+    private suspend fun awaitGuarded(call: EncodedStoredCall): Attempt {
+        val result = CompletableDeferred<Attempt>()
         val stopped =
             sending.invokeOnCompletion { failure ->
                 result.completeExceptionally(IllegalStateException("The engine stopped before the decision was recovered", failure))
@@ -131,7 +131,7 @@ class EngineSubmissions(
             val pending = outbox.pending().firstOrNull()
             if (pending != null) {
                 val decision = recover(pending)
-                outbox.decide(pending.id, decision)
+                outbox.decide(pending.id, decision.await())
                 changed()
                 continue
             }
@@ -155,9 +155,9 @@ class EngineSubmissions(
             changed()
             val submission = outbox.pending().first { it.id == admitted.id }
             val decision = recover(submission)
-            outbox.decide(admitted.id, decision)
+            outbox.decide(admitted.id, decision.await())
             changed()
-            if (decision == com.typewritermc.stored.Committed) awaitVisible(admitted.id)
+            if (decision.await() == com.typewritermc.stored.Committed) awaitVisible(admitted.id)
             waiting.result.complete(decision)
         }
     }
@@ -170,14 +170,14 @@ class EngineSubmissions(
                 // An unguarded admission raced this dispatch. Decide it first without assigning the guarded id.
                 while (true) {
                     val previous = outbox.pending().firstOrNull() ?: break
-                    outbox.decide(previous.id, recover(previous))
+                    outbox.decide(previous.id, recover(previous).await())
                     changed()
                 }
             }
         }
     }
 
-    private suspend fun recover(submission: QueuedSubmission): Decision {
+    private suspend fun recover(submission: QueuedSubmission): Attempt {
         var retry = 1.seconds
         while (true) {
             try {

@@ -4,10 +4,15 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.discovery.LiteralNames
 import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.check.FormulaReads
+import com.typewritermc.formula.execution.StoredFields
+import com.typewritermc.formula.execution.defaultOf
+import com.typewritermc.formula.execution.storedExport
+import com.typewritermc.formula.execution.storedFields
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
@@ -21,10 +26,10 @@ import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import skirout.editor.v1.compiled_content.CompiledExport
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
@@ -47,10 +52,10 @@ interface ValueReads {
 
     fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
 
-    /** What chains can bring along to the formulas of [entry], to those of its own [changes] or to any other. */
+    /** What the formulas at [place] of [entry] can read of the entries a chain passes. */
     fun outputs(
         entry: ResourceId,
-        changes: Boolean,
+        place: FormulaPlace,
     ): List<FormulaOutput> = emptyList()
 
     /** The name of every output [entry] declares, wherever chains take it. */
@@ -64,7 +69,7 @@ interface ValueReads {
 
     /** Where the list of requirements on the stored value of [resource] sits, or null when it can declare none. */
     fun requirements(resource: ResourceId): ValueLocation? =
-        (exportOf(resource) as? CompiledExport.StoredWrapper)?.value?.requirements?.let { ValueLocation(resource = resource, path = it) }
+        storedExport(resource)?.requirements?.let { ValueLocation(resource = resource, path = it) }
 
     fun storedValue(
         place: Place,
@@ -73,7 +78,21 @@ interface ValueReads {
     ): Any? =
         storedRow(StoredCodec(catalog, bindings).wire(place))?.toFormulaValue(checkNotNull(reads.read(NamedAs(at.resource))), at, catalog)
 
-    fun storedRow(query: skirout.editor.v1.stored.StoredPlace): DataValue? = error("Stored values require a runtime view")
+    /** The fields that were written of the thing at [place], or null when none was. */
+    fun storedFields(place: Place): StoredFields? = storedRow(StoredCodec(catalog, bindings).wire(place))?.storedFields()
+
+    /** The rows that have the keys of [within], and maybe not those that hold something else than [holding]. */
+    fun storedRows(
+        within: Place,
+        holding: DataValue?,
+    ): Map<Place, DataValue> {
+        val codec = StoredCodec(catalog, bindings)
+        return storedRows(codec.wire(within).copy(holding = holding)).mapKeys { (at, _) -> codec.place(at) }
+    }
+
+    fun storedRow(query: StoredPlace): DataValue? = error("Stored values require a runtime view")
+
+    fun storedRows(query: StoredPlace): Map<StoredPlace, DataValue> = error("Stored values require a runtime view")
 
     /**
      * What the last report of [engine] says of each value [about] is about, or null when it never reported or cannot tell
@@ -121,8 +140,29 @@ interface ValueReads {
         name: String,
     ): List<ResourceId>
 
-    /** Where the value [resource] exports sits, or null when it exports none and naming it gives a reference. */
-    fun export(resource: ResourceId): ValueLocation? = exportOf(resource)?.path?.let { ValueLocation(resource = resource, path = it) }
+    /** The resources [name] means in the book that goes by [book] where the formula at [at] sits, or null when none does. */
+    fun namesInBook(
+        at: ValueLocation,
+        book: String,
+        name: String,
+    ): List<ResourceId>? = null
+
+    /** What the imported book that brings [target] in goes by where the formula at [at] sits, or null for none. */
+    fun bookOf(
+        at: ValueLocation,
+        target: ResourceId,
+    ): String? = null
+
+    /**
+     * Where the value [resource] exports sits, or null when it exports none and naming it gives a reference. A variable of
+     * one value exports its default, and one with fields the whole of what it holds.
+     */
+    fun export(resource: ResourceId): ValueLocation? =
+        when (val export = exportOf(resource)) {
+            is CompiledExport.ValueWrapper -> ValueLocation(resource = resource, path = export.value)
+            is CompiledExport.StoredWrapper -> defaultOf(resource) ?: ValueLocation(resource = resource, path = export.value.holds)
+            else -> null
+        }
 }
 
 /** What the stored report of [engine] says of each value, so its readers rerun only when that report changes. */
@@ -138,15 +178,6 @@ private data class FactsOn(
         return about.facts(codec.record(stored) as ServerReport)
     }
 }
-
-/** The path inside its resource that naming it reads, or null for a kind of export this version does not know. */
-val CompiledExport.path: ValuePath?
-    get() =
-        when (this) {
-            is CompiledExport.ValueWrapper -> value
-            is CompiledExport.StoredWrapper -> value.default
-            else -> null
-        }
 
 /**
  * A graph key of one resource. Its hash mixes in the kind of key, so the many keys of one resource, which differ only in

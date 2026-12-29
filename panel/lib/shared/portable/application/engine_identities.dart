@@ -34,6 +34,11 @@ extension EngineSessionValue on skir.Session {
   });
 }
 
+/// The catalog type of what a variable with fields keeps. Its argument is the
+/// type of that variable, which is all a person has to know of it.
+final thingDefinition = _declared("9d4e2a7b6c1f4830b5e7a9c0d3f16b58")
+    .definition;
+
 /// Reads the identities an engine sends in a value. Null for another shape.
 extension EngineIdentityReading on skir.DataValue {
   /// The fields of a record, named or not.

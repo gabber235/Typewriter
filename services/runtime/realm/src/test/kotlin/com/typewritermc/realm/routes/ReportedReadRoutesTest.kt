@@ -1,5 +1,6 @@
 package com.typewritermc.realm.routes
 
+import com.typewritermc.identity.EngineDefinition
 import com.typewritermc.loader.api.GameServer
 import com.typewritermc.realm.authoring.ServerKnowledge
 import com.typewritermc.realm.routeFixtureCatalog
@@ -13,16 +14,20 @@ import com.typewritermc.types.integer
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.record
+import com.typewritermc.types.template
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.checking.ServerFact
 import skirout.editor.v1.collection.CollectionReadSource
 import skirout.editor.v1.collection.ReadCollectionResponse
 import skirout.editor.v1.collection.ReportedOnServer
 import skirout.editor.v1.collection.ReportedRows
 import skirout.editor.v1.collection.ResourceFilter
+import skirout.editor.v1.presentation.PresentationElement
+import skirout.editor.v1.presentation.SearchProvider
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.kernel.v1.resource_id.ResourceId
@@ -120,6 +125,28 @@ val ReportedReadRoutesTest by testSuite {
 
             reading(search = "GOLD", limit = 2).let { it.labels() to it.total } shouldBe (listOf("gold", "goldrose") to 3)
             reading(search = "gold", from = 2).labels() shouldBe listOf("deepgold")
+        }
+    }
+
+    test("a server itself is chosen by its name, also while it is offline") {
+        withServers {
+            val servers = CollectionReadSource.createReported(type = EngineDefinition.id, only = null)
+            val editor =
+                views.read { it.catalog.presentationMaterials }.single {
+                    it.role == PresentationRole.INSPECTOR && it.subject == EngineDefinition.id.template()
+                }
+            editor.layout.element
+                .shouldBeInstanceOf<PresentationElement.SearchInputWrapper>()
+                .value.provider shouldBe SearchProvider.createReported(type = EngineDefinition.id)
+            reading(servers).guidance shouldBe "Typewriter is still reading which servers there are."
+            serve(OreServer("survival", null), OreServer("lobby", null, connected = false))
+
+            val read = reading(servers)
+            read.guidance shouldBe null
+            read.labels() shouldBe listOf("lobby", "survival")
+            reading(servers, search = "surv").labels() shouldBe listOf("survival")
+            val lobby = read.rows.first().key
+            reading(CollectionReadSource.createReported(type = EngineDefinition.id, only = listOf(lobby))).labels() shouldBe listOf("lobby")
         }
     }
 

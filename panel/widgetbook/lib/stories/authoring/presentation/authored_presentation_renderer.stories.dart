@@ -263,6 +263,7 @@ skir.PresentationNode _interactionGallery(
                 appearance: null,
                 icon: null,
                 secondary: const [],
+                consequence: null,
               ),
             ),
           ),
@@ -299,6 +300,7 @@ skir.PresentationNode _interactionGallery(
                 appearance: null,
                 icon: null,
                 secondary: const [],
+                consequence: null,
               ),
             ),
           ),
@@ -314,6 +316,7 @@ skir.PresentationNode _interactionGallery(
                 appearance: null,
                 icon: null,
                 secondary: const [],
+                consequence: null,
               ),
             ),
           ),
@@ -353,12 +356,12 @@ skir.PresentationNode _interactionGallery(
         visibleIf: null,
         enabledIf: null,
         tone: skir.HeaderActionTone.destructive,
-        confirmation: skir.HeaderActionConfirmation(
-          title: textLiteral("Archive quest?"),
-          message: textLiteral(
+        consequence: skir.Consequence(
+          outcome: textLiteral(
             "The quest will no longer be available to players.",
           ),
-          confirmationLabel: textLiteral("Archive"),
+          recovery: skir.Recovery.byHand,
+          readFirst: null,
         ),
         placement: skir.HeaderActionPlacement.end,
       ),
@@ -406,7 +409,7 @@ skir.PresentationNode _interactionGallery(
         visibleIf: null,
         enabledIf: null,
         tone: skir.HeaderActionTone.neutral,
-        confirmation: null,
+        consequence: null,
         placement: skir.HeaderActionPlacement.end,
       ),
     ],
@@ -675,7 +678,7 @@ skir.HeaderItem _statusHeaderButton(
   visibleIf: null,
   enabledIf: null,
   tone: skir.HeaderActionTone.neutral,
-  confirmation: null,
+  consequence: null,
   placement: placement,
 );
 
@@ -858,6 +861,7 @@ CheckedEditorCatalog _interactionCatalog() {
   );
   return CheckedEditorCatalog(
     skir.EditorCatalog(
+      chainInputs: skir.ChainInputs.defaultInstance,
       resourceDisplays: const [],
       generation: skir.CatalogGeneration(value: "catalog:interaction_story"),
       types: [

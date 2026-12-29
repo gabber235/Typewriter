@@ -10,6 +10,7 @@ export "graph.dart";
 export "graph_corner.dart";
 export "graph_drag.dart";
 export "graph_drag_target_surface.dart";
+export "graph_edge_handles.dart";
 export "graph_film.dart";
 export "graph_glide.dart";
 export "graph_guides.dart";

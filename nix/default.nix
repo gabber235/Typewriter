@@ -32,15 +32,15 @@ in
   # The newest release of the 2.15 line the brokers Infrastructure deploys run; nixpkgs trails it.
   nats-server = releaseBinary rec {
     pname = "nats-server";
-    version = "2.15.3";
+    version = "2.15.4";
     platform = asset {
       aarch64-darwin = "darwin-arm64";
       x86_64-linux = "linux-amd64";
     };
     url = "https://github.com/nats-io/nats-server/releases/download/v${version}/nats-server-v${version}-${platform}.tar.gz";
     hash = asset {
-      aarch64-darwin = "sha256-p+JeMiRwJESeMty3Ep/0Ftyjos1Wn+PCBWA+z4/l+BA=";
-      x86_64-linux = "sha256-MuGMHnjX70+G5IMHDu86uyZHw9TWfilmgHfHrYHaB5c=";
+      aarch64-darwin = "sha256-1m6EALhFElnzkItwmOPfWZQt4yJmUDxxrgQTKzgd54M=";
+      x86_64-linux = "sha256-8Y6JoGRhdP706uO6n26L7Jbyd2V/CJ8cLmtR0/N7nYU=";
     };
     binary = "nats-server-v${version}-${platform}/nats-server";
   };

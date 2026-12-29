@@ -7,7 +7,8 @@ import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.deadline
 import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.name
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -27,20 +28,32 @@ import com.typewritermc.realm.testing.FormulaPageBuilder
 import com.typewritermc.realm.testing.booleanUse
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.keyed
 import com.typewritermc.realm.testing.lootUse
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.stockRef
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureLoot
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Instant
+
+/** What [variable] is kept for. */
+private fun keyOf(variable: String): TypeUse =
+    when (variable) {
+        "visit" -> SessionDefinition.id.use()
+        "fair" -> ScalarKind.UNIT.use
+        else -> ProtagonistDefinition.id.use()
+    }
 
 /** The problems of an event for each of [events], which gives its variable, its deadline and its changes. */
 private suspend fun problemsOf(
@@ -70,22 +83,25 @@ private suspend fun problemsOf(
                         }
                         variables["ready"] =
                             elements.variable<Protagonist, Instant>("ready", ProtagonistDefinition.id.use(), moment) {
+                                keys(perPlayer)
                                 this.name("ready")
-                                default(start)
+                                holds(oneValue(moment, start))
                             }
                         variables["fair"] =
                             elements.variable<Unit, Instant>("fair", ScalarKind.UNIT.use, moment) {
                                 this.name("fair")
-                                default(start)
+                                holds(oneValue(moment, start))
                             }
                         variables["visit"] =
                             elements.variable<Session, Instant>("visit", SessionDefinition.id.use(), moment) {
+                                keys(keyed("session" to SessionDefinition.id.use()))
                                 this.name("visit")
-                                default(start)
+                                holds(oneValue(moment, start))
                             }
                         elements.variable<Protagonist, Int>("finished", ProtagonistDefinition.id.use(), intUse) {
+                            keys(perPlayer)
                             this.name("finished")
-                            default(Var.Value(0))
+                            holds(oneValue(intUse, Var.Value(0)))
                         }
                     }
                     pages.sequencePage("events") {
@@ -93,7 +109,7 @@ private suspend fun problemsOf(
                             val (variable, deadline, changes) = event
                             entries[key] =
                                 elements
-                                    .deadlineEventEntry<Instant>(key, moment) {
+                                    .deadlineEventEntry<Any, Instant>(key, keyOf(variable), moment) {
                                         this.name(key)
                                         this.variable = variables.getValue(variable)
                                         deadline(Var.Computed(Formula(deadline)))
@@ -146,31 +162,27 @@ val DeadlineEventFindingsTest by testSuite {
     }
 
     test("a deadline has no player, so what is kept or known for one is refused once") {
-        fun without(message: String) = listOf("formula_context_unfillable" to message)
+        fun without(name: String) =
+            listOf(
+                "formula_context_unfillable" to
+                    "`$name` needs a `protagonist`, and nothing here gives one. Write whose it is, as in `someone.$name`",
+            )
         problemsOf(
             "deadline-player",
             "stored" to Triple("ready", "if (finished > 0) value else null", "finished += 1"),
             "live" to Triple("ready", "if (inAudience(guests)) value else null", "finished += 1"),
         ) shouldBe
             mapOf(
-                "stored" to without("This reference needs a record as `protagonist`, and its context does not provide one"),
-                "live" to without("This needs a record as `protagonist`, and none is in scope"),
+                "stored" to without("finished"),
+                "live" to without("inAudience"),
             )
     }
 
-    test("an event waits for each player or for everyone, who has no player to change values of") {
-        val shared = "Everyone shares `fair`, so its event has no player whose values this could use."
+    test("the changes of an event read what its variable is kept for by the name of that key") {
         problemsOf(
             "deadline-keys",
-            "opening" to Triple("fair", "value", "fair = now + 1.days"),
-            "gift" to Triple("fair", "value", "finished += 1"),
-            "leaving" to Triple("visit", "value", "fair = now"),
-        ) shouldBe
-            mapOf(
-                "opening" to emptyList(),
-                "gift" to listOf("variable_event_without_player" to shared),
-                "leaving" to
-                    listOf("variable_event_key" to "An event can only follow a variable kept for each player or shared by everyone."),
-            )
+            "opening" to Triple("fair", "value", "fair = value + 1.days"),
+            "leaving" to Triple("visit", "value", "visit(session) = value + 1.days"),
+        ) shouldBe mapOf("opening" to emptyList(), "leaving" to emptyList())
     }
 }

@@ -2,6 +2,7 @@ package com.typewritermc.engine.stored
 
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.workSubjects
 import com.typewritermc.engine.runtime.storedIO
@@ -10,8 +11,10 @@ import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.engine.values.StoredRows
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.loader.api.HostedDeploymentContext
 import com.typewritermc.loader.api.HostedMessagingSession
+import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.work.WorkItem
 import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.protocol.transport.RealmServiceRouteScope
@@ -27,8 +30,11 @@ import com.typewritermc.stored.Settable
 import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Submissions
+import com.typewritermc.stored.WaitingStarts
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.stored.owners
+import com.typewritermc.stored.waitingStarts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -50,21 +56,24 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.ByteString.Companion.toByteString
 import skirout.editor.v1.stored.PurgeKind
+import skirout.editor.v1.stored.StoredKeyValue
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredOutcome
-import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
+import skirout.editor.v1.stored.SubmittedCall
 import skirout.editor.v1.type_catalog.DataValue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Logger
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.seconds
 
 /** Delivery enters the same serialized update as claims, publications and provider changes. */
@@ -79,13 +88,23 @@ private class StoredTarget(
     ) = advance { graph.followStored(view, queries, install) }
 }
 
-/** Injectable stored access stays stable while each activation owns the durable file and its workers. */
+/**
+ * Injectable stored access stays stable while each activation owns the durable file and its workers.
+ *
+ * The workers run in [scope], the deployment's, until the activation that owns them ended all its other work. So whoever
+ * stores something in an activation is stopped before what it waits for, and never takes that stop for a failure.
+ */
 class EngineStoredData(
     private val context: HostedDeploymentContext,
+    private val scope: CoroutineScope,
     private val holding: Holding,
     private val identities: StoredCodec,
 ) : Submissions,
     RuntimeRegistrar {
+    /**
+     * Held while a change of [graph], [published] or [queries] is told to [active], and while a new activation gets them.
+     * So an activation hears each change in order, and never something older after it.
+     */
     private val lock = Any()
     private val active = MutableStateFlow<StoredActivation?>(null)
     private val current = MutableStateFlow(StoredView(emptyMap(), emptyMap(), 0, false))
@@ -93,30 +112,36 @@ class EngineStoredData(
     private var graph: StoredTarget? = null
     private var published: PublishedValues? = null
     private val queries = linkedSetOf<StoredRows>()
+    private val starts = MutableStateFlow<ServerStarts?>(null)
 
     internal fun ownerKey(owner: Identity) = identities.encode(owner)
 
     context(runtime: RuntimeScope)
     override suspend fun register() {
         check(active.value == null) { "Stored data is already active" }
-        val next = withContext(context.host.work.storedIO()) { StoredActivation(context, runtime.coroutineScope, holding, identities) }
-        runtime.own {
-            active.compareAndSet(next, null)
-            try {
-                next.stop()
-            } finally {
-                pending()
+        val next =
+            withContext(context.host.work.storedIO()) {
+                // The activation owns it before anything can cancel this, since its scope does not end the workers.
+                StoredActivation(context, scope, holding, identities).also { started -> runtime.own { end(started) } }
             }
+        synchronized(lock) {
+            active.value = next
+            graph?.let(next::attach)
+            next.publish(published)
+            next.demandChanged(queries.toSet(), emptySet())
         }
-        val attached =
-            synchronized(lock) {
-                active.value = next
-                Triple(graph, published, queries.toSet())
-            }
-        attached.first?.let(next::attach)
-        next.publish(attached.second)
-        next.demandChanged(attached.third, emptySet())
         runtime.coroutineScope.launch { next.values.collect { current.value = it } }
+        // It ends with this activation and looks again at what waits with the next one.
+        runtime.coroutineScope.launch { starts.collectLatest { it?.follow() } }
+    }
+
+    private suspend fun end(activation: StoredActivation) {
+        active.compareAndSet(activation, null)
+        try {
+            activation.stop()
+        } finally {
+            pending()
+        }
     }
 
     fun attach(
@@ -124,13 +149,17 @@ class EngineStoredData(
         advance: (() -> Unit) -> Unit = { it() },
     ) {
         val target = StoredTarget(graph, advance)
-        synchronized(lock) { this.graph = target }
-        active.value?.attach(target)
+        synchronized(lock) {
+            this.graph = target
+            active.value?.attach(target)
+        }
     }
 
     fun publish(published: PublishedValues?) {
-        synchronized(lock) { this.published = published }
-        active.value?.publish(published)
+        synchronized(lock) {
+            this.published = published
+            active.value?.publish(published)
+        }
     }
 
     internal fun demandChanged(
@@ -140,8 +169,8 @@ class EngineStoredData(
         synchronized(lock) {
             queries += opened
             queries -= closing
+            active.value?.demandChanged(opened, closing)
         }
-        active.value?.demandChanged(opened, closing)
     }
 
     suspend fun rows(query: StoredPlace): Map<StoredPlace, DataValue> =
@@ -156,6 +185,20 @@ class EngineStoredData(
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     internal fun confirmed(places: (PublishedValues) -> Set<Place>) = active.flatMapLatest { it?.confirmed(places) ?: emptyFlow() }
+
+    /** The starts that belong to no server, as the realm confirmed them, once it did and after each change. */
+    private val waiting: Flow<WaitingStarts> =
+        confirmed { setOf(waitingStarts().place) }
+            .mapNotNull { (codec, places, view) ->
+                if (!view.canPredict(StoredDemand(places = places))) return@mapNotNull null
+                view.values[places.single()]?.let { codec.record(it) as WaitingStarts } ?: WaitingStarts.NONE
+            }.distinctUntilChanged()
+
+    /** Takes the starts that belong to no server for this one, or null on an engine that is none, such as the panel's. */
+    internal fun starts(published: (ResourceIdentity<Entry>) -> Entry?): ServerStarts? {
+        if (context.identity.placement != RuntimePlacement.PRIMARY_ENGINE) return null
+        return ServerStarts(holding.engine, waiting, this, context.host.work, published).also { starts.value = it }
+    }
 
     /** What the realm made of changes of variables. Reads already see what each of them wrote. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -172,9 +215,17 @@ class EngineStoredData(
         return values.map { it.lifetimes[key] }.distinctUntilChanged()
     }
 
+    /** Waits until the realm decided all that was stored here so far, and gives the last change this engine knows by then. */
+    internal suspend fun settled(): Long = active.value?.settled() ?: values.value.seen
+
+    /** Waits until reads see [change] of the realm. */
+    internal suspend fun awaitSeen(change: Long) {
+        values.first { it.seen >= change }
+    }
+
     suspend fun purge(
         owner: Identity,
-        kind: PurgeKind = PurgeKind.RESET,
+        kind: PurgeKind,
     ): Decision = active.value?.purge(owner, kind) ?: Refused("The engine is not active")
 
     override suspend fun submit(write: Write): Attempt = active.value?.submit(write) ?: Refused("The engine is not active")
@@ -268,7 +319,8 @@ private class StoredActivation(
                     context.host.messaging
                         .filterNotNull()
                         .first()
-                transport(session).commit(id, payload)
+                val subjects = submittedWork[id]?.subjects?.let(::WorkSubjects) ?: EmptyCoroutineContext
+                withContext(subjects) { transport(session).commit(id, payload) }
             },
             changed = ::changed,
             awaitVisible = { id -> visible.first { it >= id.sequence } },
@@ -361,6 +413,12 @@ private class StoredActivation(
             }
         }
 
+    /** As [EngineStoredData.settled]. What is admitted after this began is not waited for. */
+    suspend fun settled(): Long {
+        val admitted = outbox.admittedThrough
+        return authoritative.first { it.through >= admitted }.seen
+    }
+
     private fun transport(session: HostedMessagingSession) =
         NatsStoredTransport(
             session.communicator,
@@ -388,9 +446,9 @@ private class StoredActivation(
                 current
                     .first {
                         it.ready && it.demand.places.any { covered -> covers(covered, query) } &&
-                            it.pending.none { pending -> covers(query, pending) || covers(pending, query) }
+                            it.pending.none { pending -> reaches(query, pending) || reaches(pending, query) }
                     }.values
-                    .filterKeys { covers(query, it) }
+                    .found(query)
             } finally {
                 retained.close()
             }
@@ -418,7 +476,10 @@ private class StoredActivation(
             }
         }
 
-    /** A call that can be refused waits for the realm, also when only a branch it did not take could refuse it. */
+    /**
+     * A call that can be refused waits for the realm, also when only a branch it did not take could refuse it, and so does
+     * one whose maker needs what its changes keep.
+     */
     private suspend fun capture(
         requires: Boolean,
         call: (StoredCodec) -> DataValue,
@@ -426,7 +487,8 @@ private class StoredActivation(
         val publication = publicationFor(requires, call)
         val codec = publication?.let { StoredCodec(it.catalog, it.bindings) } ?: identities
         val encoded = call(codec)
-        val guarded = requires || publication?.execution?.canRefuse(codec.inputs(encoded)) == true
+        val inputs = codec.inputs(encoded)
+        val guarded = requires || inputs.changes.any { it.keeps.isNotEmpty() } || publication?.execution?.canRefuse(inputs) == true
         val inputOwners = codec.identities(encoded)
         // Its id stays with the write. Its time only finds which rows the write reads; each prediction runs at the time
         // the outbox admits it.
@@ -441,7 +503,7 @@ private class StoredActivation(
                 // What this server says of itself replaces what it said before unread, so the realm need not send that here.
                 val reports = probed.changes.filterValues { it is ServerReport }.keys
                 val read = queries - reports.mapTo(hashSetOf(), codec::wire)
-                val wanted = StoredDemand(read, inputOwners + queries.flatMapTo(linkedSetOf(), ::owners))
+                val wanted = StoredDemand(read, inputOwners + queries.flatMapTo(linkedSetOf()) { it.owners })
                 held.update(wanted)
                 if (view.canPredict(wanted)) {
                     val result = codec.capture(encoded, view, guarded, run, publication).copy(retained = held)
@@ -493,7 +555,7 @@ private class StoredActivation(
             }
         return synchronized(lock) {
             val allPlaces = graphQueries + places + retained.values.flatMap { it.places }
-            val allOwners = owners + retained.values.flatMap { it.owners } + allPlaces.flatMap(::owners) + knownHeld(identities)
+            val allOwners = owners + retained.values.flatMap { it.owners } + allPlaces.flatMap { it.owners } + knownHeld(identities)
             StoredDemand(allPlaces, allOwners)
         }
     }
@@ -547,16 +609,25 @@ private class StoredActivation(
         submittedWork.computeIfAbsent(entry.id) {
             val publication = publications.value
             val codec = publication?.let { StoredCodec(it.catalog, it.bindings) }
+            val call = StoredSubmission.serializer.fromBytes(entry.payload.toByteString())
             val subjects =
-                if (codec == null) {
-                    null
-                } else {
-                    val call = StoredSubmission.serializer.fromBytes(entry.payload.toByteString())
-                    val identities = call.lifetimes.map { codec.identity(it.owner).workSubjects }
-                    if (identities.isEmpty() || identities.any { it == null }) {
+                when {
+                    // Only a report of this server is kept apart, and that is for no player.
+                    call.call is SubmittedCall.KeptWrapper -> {
+                        emptySet()
+                    }
+
+                    codec == null -> {
                         null
-                    } else {
-                        identities.flatMapTo(linkedSetOf()) { it.orEmpty() }
+                    }
+
+                    else -> {
+                        val identities = call.lifetimes.map { codec.identity(it.owner).workSubjects }
+                        if (identities.isEmpty() || identities.any { it == null }) {
+                            null
+                        } else {
+                            identities.flatMapTo(linkedSetOf()) { it.orEmpty() }
+                        }
                     }
                 }
             context.host.work.begin("stored submission ${entry.id.sequence}", subjects)
@@ -623,29 +694,31 @@ internal class CaptureRefused(
     message: String,
 ) : Exception(message)
 
+/** Whether [query] asks for every row [other] asks for. */
 internal fun covers(
+    query: StoredPlace,
+    other: StoredPlace,
+): Boolean = reaches(query, other) && (query.holding == null || query.holding == other.holding)
+
+/** The rows among these that [query] asks for. */
+internal fun Map<StoredPlace, DataValue>.found(query: StoredPlace): Map<StoredPlace, DataValue> =
+    filter { (row, value) -> reaches(query, row) && (query.holding == null || query.holding == value) }
+
+/** Whether [query] can ask for [row], which depends on what that holds when the query says a value. */
+internal fun reaches(
     query: StoredPlace,
     row: StoredPlace,
 ): Boolean =
     query.declaration == row.declaration && row.path.segments.take(query.path.segments.size) == query.path.segments &&
         query.keys.all { expected ->
-            val owner = expected.owner
+            val value = expected.value
             if (expected in row.keys) return@all true
-            owner is StoredOwner.OneWrapper &&
+            value is StoredKeyValue.OneWrapper &&
                 row.keys.any { key ->
-                    val group = key.owner
-                    key.role == expected.role && group is StoredOwner.GroupWrapper && owner.value in group.value
+                    val group = key.value
+                    key.role == expected.role && group is StoredKeyValue.GroupWrapper && value.value in group.value
                 }
         }
-
-private fun owners(place: StoredPlace): List<DataValue> =
-    place.keys.flatMap { key ->
-        when (val owner = key.owner) {
-            is StoredOwner.OneWrapper -> listOf(owner.value)
-            is StoredOwner.GroupWrapper -> owner.value
-            is StoredOwner.Unknown -> error("Unknown stored owner")
-        }
-    }
 
 internal fun StoredView.observedPurge(
     previous: StoredLifetime,
@@ -654,7 +727,7 @@ internal fun StoredView.observedPurge(
     if (!ready || previous.owner !in demand.owners) return false
     val token = lifetimes[previous.owner]
     return when (kind) {
-        PurgeKind.RESET -> token != null && token != previous.token
+        is PurgeKind.ResetWrapper, PurgeKind.WIPE -> token != null && token != previous.token
         PurgeKind.FORGET -> token == null
         else -> error("Unknown purge kind")
     }
@@ -664,7 +737,7 @@ internal fun StoredView.observedPurge(
 internal fun StoredView.canPredict(wanted: StoredDemand): Boolean =
     ready && lifetimes.keys.containsAll(wanted.owners) &&
         wanted.places.all { query ->
-            demand.places.any { covers(it, query) } && pending.none { covers(query, it) || covers(it, query) }
+            demand.places.any { covers(it, query) } && pending.none { reaches(query, it) || reaches(it, query) }
         }
 
 internal suspend fun Flow<StoredView>.awaitAdmission(owner: DataValue): StoredView =

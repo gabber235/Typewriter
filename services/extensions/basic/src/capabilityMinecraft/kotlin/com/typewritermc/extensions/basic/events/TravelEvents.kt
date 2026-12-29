@@ -13,7 +13,7 @@ import com.typewritermc.types.TypewriterType
 // world is a ChangeWorld beside the Teleport or PlayerRespawn that does it.
 
 /**
- * [player] moved on their own, by walking, falling or riding, [from] one point [to] another; only looking around is no
+ * [protagonist] moved on their own, by walking, falling or riding, [from] one point [to] another; only looking around is no
  * move. [ground] is the block right under their feet at [to]: air during a jump, and null where the world is not loaded.
  * Denying it puts the player back. It happens many times a second for everyone who moves.
  */
@@ -25,7 +25,7 @@ import com.typewritermc.types.TypewriterType
     color = Color.Hex.YELLOW,
 )
 data class PlayerMove(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val from: Position,
     val to: Position,
     val ground: BlockState?,
@@ -48,7 +48,7 @@ enum class TeleportCause {
 }
 
 /**
- * [player] teleported [from] one place [to] another, in the same world or not, because of [cause]; denying it keeps them
+ * [protagonist] teleported [from] one place [to] another, in the same world or not, because of [cause]; denying it keeps them
  * where they are.
  */
 @TypewriterType(id = TELEPORT_TYPE_ID)
@@ -59,14 +59,14 @@ enum class TeleportCause {
     color = Color.Hex.YELLOW,
 )
 data class Teleport(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val from: Position,
     val to: Position,
     val cause: TeleportCause,
 ) : CancelableEvent
 
 /**
- * [player] went to another world, by a teleport or by a respawn. Denying a teleport keeps them where they are. A respawn
+ * [protagonist] went to another world, by a teleport or by a respawn. Denying a teleport keeps them where they are. A respawn
  * cannot be stopped, so denying one respawns them at the spawn of the world they were in.
  */
 @TypewriterType(id = CHANGE_WORLD_TYPE_ID)
@@ -77,7 +77,7 @@ data class Teleport(
     color = Color.Hex.YELLOW,
 )
 data class ChangeWorld(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val from: Position,
     val to: Position,
 ) : CancelableEvent
@@ -90,7 +90,7 @@ enum class RespawnReason { Death, EndPortal, Plugin }
 @TypewriterType(id = RESPAWN_PLACE_TYPE_ID)
 enum class RespawnPlace { Bed, Anchor, WorldSpawn }
 
-/** [player] respawns for [reason] at [to], which their [place] gave, after they were at [from]. */
+/** [protagonist] respawns for [reason] at [to], which their [place] gave, after they were at [from]. */
 @TypewriterType(id = PLAYER_RESPAWN_TYPE_ID)
 @TypewriterDisplay(
     name = "On respawn",
@@ -99,7 +99,7 @@ enum class RespawnPlace { Bed, Anchor, WorldSpawn }
     color = Color.Hex.YELLOW,
 )
 data class PlayerRespawn(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val from: Position,
     val to: Position,
     val reason: RespawnReason,

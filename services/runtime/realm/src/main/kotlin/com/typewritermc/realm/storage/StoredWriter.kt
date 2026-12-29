@@ -1,5 +1,6 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
 import kotlinx.coroutines.CancellationException
@@ -13,6 +14,8 @@ import kotlinx.serialization.json.JsonElement
 internal data class StoredOperation(
     val submission: StoredSubmission,
     val owners: Map<String, String>,
+    /** The last change the engine had seen when it made this. */
+    val seen: Long = 0,
     val evaluate: suspend StoredView.() -> Unit,
 )
 
@@ -27,7 +30,7 @@ internal class StoredWriter(
         val attempts: Int,
     ) {
         // Null releases this caller to retry after an invalid ancestor, pending input or cancelled worker.
-        val result = CompletableDeferred<Decision?>()
+        val result = CompletableDeferred<Attempt?>()
     }
 
     private val waiting = linkedSetOf<Retry>()
@@ -56,7 +59,7 @@ internal class StoredWriter(
         )
     }
 
-    private suspend fun retry(request: Retry): Decision? {
+    private suspend fun retry(request: Retry): Attempt? {
         synchronized(waiting) { waiting += request }
         try {
             yield()
@@ -84,7 +87,7 @@ internal class StoredWriter(
             request.result.complete(it)
             return null
         }
-        val view = repository.view(publication, operation.owners, proposed)
+        val view = repository.view(publication, operation.owners, proposed, operation.seen)
         try {
             operation.evaluate(view)
             return view.result().takeIf { it.pending.isEmpty() }
@@ -106,22 +109,24 @@ internal class StoredWriter(
         for (request in chain) {
             val evaluation = proposal(request, publication, proposed) ?: break
             evaluations += request to evaluation
+            // What rows read as after something ended is known once that is stored.
+            if (evaluation.ended.isNotEmpty()) break
             proposed.putAll(evaluation.changes)
         }
         for ((request, evaluation) in evaluations) {
             currentCoroutineContext().ensureActive()
             val commit = repository.commit(request.operation.submission, evaluation) as? StoredCommit.Decided ?: break
             request.result.complete(commit.decision)
-            if (commit.decision != (evaluation.refusal ?: Committed)) break
+            if (commit.decision != evaluation.decision) break
         }
     }
 
     suspend fun submitBatch(
         operations: List<StoredOperation>,
         maxChain: Int = MAX_CHAIN,
-    ): List<Decision> {
+    ): List<Attempt> {
         require(maxChain in 1..MAX_CHAIN)
-        val decisions = mutableListOf<Decision>()
+        val decisions = mutableListOf<Attempt>()
         while (decisions.size < operations.size) {
             val first = decisions.size
             val chain =
@@ -142,9 +147,10 @@ internal class StoredWriter(
         submission: StoredSubmission,
         publication: String?,
         owners: Map<String, String>,
+        seen: Long = 0,
         evaluate: suspend StoredView.() -> Unit,
-    ): Decision {
-        val operation = StoredOperation(submission, owners, evaluate)
+    ): Attempt {
+        val operation = StoredOperation(submission, owners, seen, evaluate)
         val age = synchronized(waiting) { nextAge++ }
         var attempts = 0
         while (true) {
@@ -154,7 +160,7 @@ internal class StoredWriter(
                 delay(1)
                 continue
             }
-            val view = repository.view(repository.publication() ?: publication, owners)
+            val view = repository.view(repository.publication() ?: publication, owners, seen = seen)
             try {
                 view.evaluate()
             } catch (_: StoredPending) {

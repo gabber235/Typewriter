@@ -330,6 +330,9 @@ class AuthoringSession extends _$AuthoringSession {
     skir.ReadCollectionRequest request,
   ) => _repository.readCollection(request);
 
+  Future<skir.OfferTypesResponse> offerTypes(skir.OfferTypesRequest request) =>
+      _repository.offerTypes(request);
+
   Future<skir.CompleteFormulaResponse> completeFormula(
     skir.CompleteFormulaRequest request,
   ) => _repository.completeFormula(request);
@@ -341,6 +344,10 @@ class AuthoringSession extends _$AuthoringSession {
   Future<skir.ExplainFormulaResponse> explainFormula(
     skir.ExplainFormulaRequest request,
   ) => _repository.explainFormula(request);
+
+  Future<skir.PrepareInputFixesResponse> prepareInputFixes(
+    skir.PrepareInputFixesRequest request,
+  ) => _repository.prepareInputFixes(request);
 
   Future<skir.CommandResult> invokeCommand({
     required skir.CapabilityId capabilityId,

@@ -31,6 +31,18 @@ Widget resourceOperationButtonStory(BuildContext context) {
     },
   );
   final destructive = context.knobs.boolean(label: "Destructive");
+  final hold = switch (context.knobs.object.dropdown(
+    label: "Asks to hold",
+    options: const ["No", "Shortly", "Long"],
+    initialOption: "No",
+  )) {
+    "Shortly" => const ButtonHold.light("You can undo this.", about: "HELLO"),
+    "Long" => const ButtonHold.permanent(
+      "Every player starts over. This cannot be undone.",
+      about: "HELLO",
+    ),
+    _ => null,
+  };
   return Story(
     const [],
     at: PanelLocation.component(
@@ -54,9 +66,9 @@ Widget resourceOperationButtonStory(BuildContext context) {
                 ? skir.OperationGroup.destructive
                 : skir.OperationGroup.organize,
             order: 0,
-            confirmation: null,
           ),
           disabledReason: enabled ? null : "The inverse reference is full",
+          hold: hold,
           onInvoke: () {},
         ),
       ),

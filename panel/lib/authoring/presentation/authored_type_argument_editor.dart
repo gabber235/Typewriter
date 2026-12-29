@@ -20,6 +20,7 @@ final class AuthoredTypeArgumentEditor extends StatefulWidget {
     required this.catalog,
     required this.preview,
     required this.commit,
+    this.creatorTypes,
     this.enabled = true,
     this.disabledMessage,
     this.onStatus,
@@ -30,6 +31,7 @@ final class AuthoredTypeArgumentEditor extends StatefulWidget {
   final CheckedEditorCatalog catalog;
   final AuthoredTypePreview preview;
   final AuthoredTypeCommit commit;
+  final CreatorTypes? creatorTypes;
   final bool enabled;
   final String? disabledMessage;
   final ValueChanged<String>? onStatus;
@@ -151,54 +153,20 @@ final class _AuthoredTypeArgumentEditorState
     required skir.TypeUse? argument,
   }) {
     final available = !_working && widget.enabled;
+    String name(skir.TypeUse type) =>
+        widget.catalog.typeUseName(type, nameOf: widget.creatorTypes?.nameOf);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space1,
       children: [
         Text(label, style: context.theme.textTheme.labelMedium),
-        Well(
-          enabled: available,
-          child: Row(
-            children: [
-              Expanded(
-                child: Pressable(
-                  radius: Well.radius,
-                  label: argument == null
-                      ? "$label: choose"
-                      : "$label: ${widget.catalog.typeUseName(argument)}",
-                  onPressed: available ? () => _choose(index, label) : null,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: controlHeight),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: context.spacing.space3,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              argument == null
-                                  ? "Choose"
-                                  : widget.catalog.typeUseName(argument),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.theme.textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: argument == null
-                                        ? Surface.secondaryForegroundOf(context)
-                                        : null,
-                                  ),
-                            ),
-                          ),
-                          const Icon(Icons.unfold_more_rounded, size: 18),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (argument != null)
-                Button.icon(
+        ChoiceWell(
+          label: label,
+          value: argument == null ? null : name(argument),
+          onPressed: available ? () => _choose(index, label) : null,
+          trailing: argument == null
+              ? null
+              : Button.icon(
                   label: "Empty $label",
                   size: ButtonSize.small,
                   icon: const Icon(Icons.close_rounded),
@@ -212,18 +180,17 @@ final class _AuthoredTypeArgumentEditorState
                         })
                       : null,
                 ),
-            ],
-          ),
         ),
       ],
     );
   }
 
   Future<void> _choose(int index, String name) async {
-    final chosen = await showAuthoredTypeUsePicker(
+    final chosen = await showTypeUsePicker(
       context,
       title: "Search ${name.toLowerCase()}",
       catalog: widget.catalog,
+      creatorTypes: widget.creatorTypes,
     );
     if (chosen == null || !mounted) return;
     switch (widget.catalog.chooseArgument(_selection, index, chosen)) {
@@ -351,22 +318,4 @@ final class _TypeRepairReview extends StatelessWidget {
       ],
     );
   }
-}
-
-extension TypeParameterInWords on skir.TypeParameter {
-  /// What a creator chooses here. Definitions often name a parameter by one
-  /// letter, which tells nobody anything.
-  ///
-  /// The only choice of a type tells which kind of it this is, so it is called
-  /// after what the type is [of], such as an event.
-  String inWords({required bool alone, String? of}) => switch (name) {
-    _ when alone && of != null && name.length == 1 =>
-      "Kind of ${of.toLowerCase()}",
-    "K" => "Kind of key",
-    "V" => "Kind of value",
-    "E" => "Kind of item",
-    _ when name.length == 1 =>
-      alone ? "Kind of value" : "Kind of value ($name)",
-    _ => name.sentenceCase(),
-  };
 }

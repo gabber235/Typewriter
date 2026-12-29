@@ -1,7 +1,7 @@
 # Query graph
 
 `TrackedGraph` (`services/runtime/formula`, package `formula.graph`) is the incremental core the realm runs checks,
-names and `dynamic()` on, and each engine deployment will run its value reads and the demand of its sources on
+names and `dynamic()` on, and each engine deployment runs its value reads and the demand of its sources on
 ([live-data.md](live-data.md)). Its contract:
 whatever the graph reused, it answers what a graph that has seen nothing else would answer. This record describes the
 graph as built; [formula-language.md](formula-language.md#query-graph) describes what the realm computes on it.
@@ -184,5 +184,4 @@ publishes from the watch report (`watch.poll` in the check pass).
   is measured by `cargo xtask check realm-scale`.
 - A cycle candidate index, so a link that closes no cycle reruns no cycle check below it, for when a deep acyclic
   relation appears.
-- The engine's use for stored values and mirrors: one recheck per tick as an advance plus its watches.
 - Demand at engine scale: the cost of counting demand and of the grace queue with many players' keys.

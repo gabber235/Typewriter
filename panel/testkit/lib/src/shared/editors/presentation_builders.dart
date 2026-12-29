@@ -261,7 +261,7 @@ skir.HeaderItem headerButton(
   visibleIf: null,
   enabledIf: null,
   tone: skir.HeaderActionTone.neutral,
-  confirmation: null,
+  consequence: null,
   placement: skir.HeaderActionPlacement.end,
 );
 

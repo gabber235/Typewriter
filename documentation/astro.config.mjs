@@ -1,7 +1,7 @@
 // @ts-check
 
+import { unified } from "@astrojs/markdown-remark";
 import starlight from "@astrojs/starlight";
-import starlightDocSearch from "@astrojs/starlight-docsearch";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
 import remarkDirective from "remark-directive";
@@ -18,6 +18,8 @@ export default defineConfig({
 	site: "https://docs.typewritermc.com",
 	base: BASE_PATH,
 	output: "static",
+	// The components were written against styles scoped with `:where()`, which add no specificity.
+	scopedStyleStrategy: "where",
 	prefetch: {
 		prefetchAll: true,
 		defaultStrategy: "viewport",
@@ -102,25 +104,20 @@ export default defineConfig({
 	],
 
 	markdown: {
-		remarkPlugins: [remarkDirective, remarkAside],
-		// mode: "all" | "first-per-page" | "first-per-section"
-		// "first-per-page" links each term only once per page — with a growing
-		// glossary, linking every occurrence turned term-dense pages into a wall
-		// of underlines.
-		rehypePlugins: [
-			[rehypeGlossary, { mode: "first-per-page" }],
-			rehypeBaseLinks,
-		],
+		processor: unified({
+			remarkPlugins: [remarkDirective, remarkAside],
+			// mode: "all" | "first-per-page" | "first-per-section"
+			// "first-per-page" links each term only once per page. With a growing
+			// glossary, linking every occurrence turned term-dense pages into a wall
+			// of underlines.
+			rehypePlugins: [
+				[rehypeGlossary, { mode: "first-per-page" }],
+				rehypeBaseLinks,
+			],
+		}),
 	},
 
 	vite: {
-		plugins: [
-			tailwindcss(),
-			starlightDocSearch({
-				appId: "GE6F02MN59",
-				apiKey: "57ae467d6c3f66ac2cae2c98e4275f49",
-				indexName: "typewriter",
-			}),
-		],
+		plugins: [tailwindcss()],
 	},
 });

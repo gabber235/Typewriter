@@ -9,6 +9,7 @@ const _selectors = {
   "authoring/presentation/authored_resource_items.dart":
       "the lists, grids and trees of resources order them",
   "features/services/presentation/services_graph.dart": "a graph has no order",
+  "authoring/presentation/authored_graph_link.dart": "a graph has no order",
   "shared/editors/presentation/timeline/presentation/timeline_cue.dart":
       "a timeline has no order",
 };

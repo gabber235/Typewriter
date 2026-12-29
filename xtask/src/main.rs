@@ -2,6 +2,7 @@
 //! task graph, the build lock and the deploy steps are Rust instead of task wiring. devenv only
 //! provides the tools these commands call.
 
+mod boat;
 mod branch;
 mod cargo_build;
 #[cfg(test)]
@@ -15,6 +16,7 @@ mod docs;
 mod doctor;
 mod e2e;
 mod evidence;
+mod focused;
 mod generate;
 mod gitops;
 mod graph;
@@ -24,13 +26,18 @@ mod junit;
 mod lock;
 mod panel;
 mod process;
+mod proof;
+mod report;
 mod results;
 mod review;
 mod secrets;
+mod services;
+mod shared_sources;
 mod skirout;
 mod stack;
 #[cfg(test)]
 mod test_support;
+mod tooling;
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -67,7 +74,34 @@ enum Cli {
         /// working tree affects; empty when it touches only Markdown outside the documentation site.
         #[arg(long, requires = "list")]
         base: Option<String>,
+        /// Runs every step, also one that already passed on this machine with the same files.
+        #[arg(long)]
+        rerun: bool,
+        /// Checks on the Boat sandbox `BOAT_ID` names instead of on this machine (tools/boat.md). The
+        /// results count here like local ones.
+        #[arg(long, requires = "areas", conflicts_with_all = ["list", "print", "rerun"])]
+        on_boat: bool,
+        /// With `--on-boat`, sends new files too. Review them first.
+        #[arg(long, requires = "on_boat")]
+        include_untracked: bool,
+        /// Prints each result as a line `tools/boat-check` brings back to the machine that asked.
+        #[arg(long, hide = true)]
+        emit_proofs: bool,
     },
+    /// Runs only the tests in the given files, with the sources they read brought up to date and under
+    /// the heavy build lock: `cargo xtask test panel/test/a_test.dart services/sdk/x/src/test/kotlin/ATest.kt`.
+    Test(focused::TestArgs),
+    /// Says for every check the change affects whether it passed with the files as they are now.
+    /// Fails unless all did. Needs no turn on the machine.
+    Status {
+        /// The ref the change is compared with, through its merge base with HEAD. Defaults to the
+        /// base CI uses.
+        #[arg(long)]
+        base: Option<String>,
+    },
+    /// Reports a problem of the harness itself as a public GitHub issue. Nothing about this machine is
+    /// sent but its operating system.
+    Report(report::ReportArgs),
     /// Runs the component test suite, or one fixture of it; `check components` runs it all.
     Components(components::ComponentTestArgs),
     /// Builds and pushes components and the database image, then restarts workloads.
@@ -123,11 +157,15 @@ fn main() -> ExitCode {
             suites,
             print,
             base,
+            rerun,
+            on_boat,
+            include_untracked,
+            emit_proofs,
         } => {
             let steps = graph::select(&areas);
             if suites {
                 match base {
-                    Some(base) => review::changed_paths(&context, &base)
+                    Some(base) => review::changed_paths(&context, Some(&base))
                         .map(|paths| graph::list_suites(&graph::affected_suites(&paths))),
                     None => {
                         graph::list_suites(&graph::suites());
@@ -136,7 +174,7 @@ fn main() -> ExitCode {
                 }
             } else if list {
                 match base {
-                    Some(base) => review::changed_paths(&context, &base)
+                    Some(base) => review::changed_paths(&context, Some(&base))
                         .map(|paths| graph::list(&graph::affected(steps, &paths))),
                     None => {
                         graph::list(&steps);
@@ -147,10 +185,19 @@ fn main() -> ExitCode {
                 graph::advice(&context, &steps);
                 graph::print(&context, &steps);
                 Ok(())
+            } else if on_boat {
+                boat::check(&context, &areas, &steps, include_untracked)
             } else {
-                graph::run(&context, &steps)
+                let reuse = graph::Reuse {
+                    rerun,
+                    emit: emit_proofs,
+                };
+                graph::run(&context, &steps, reuse)
             }
         }
+        Cli::Test(args) => focused::run(&context, &args),
+        Cli::Status { base } => graph::status(&context, base.as_deref()),
+        Cli::Report(args) => report::run(&context, &args),
         Cli::Components(args) => lock::HeavyLock::acquire("components")
             .and_then(|_lock| components::run(&context, &args, None)),
         Cli::Deploy { cluster } => deploy::deploy(&context, cluster),
@@ -180,6 +227,20 @@ fn failed(error: anyhow::Error) -> ExitCode {
 /// Where the repository is. Every path a command touches is resolved against `root`.
 pub struct Context {
     pub root: PathBuf,
+    /// The folder where the worktrees of this machine share what they generated and proved. Its
+    /// contents can be deleted at any time. None in CI, whose jobs start on an empty machine.
+    pub shared: Option<PathBuf>,
+}
+
+fn shared_folder() -> Option<PathBuf> {
+    if std::env::var_os("CI").is_some() {
+        return None;
+    }
+    let cache = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|cache| cache.is_absolute())
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".cache")))?;
+    Some(cache.join("typewriter"))
 }
 
 impl Context {
@@ -190,6 +251,7 @@ impl Context {
                 .parent()
                 .expect("xtask lives inside the repository")
                 .to_path_buf(),
+            shared: shared_folder(),
         }
     }
 

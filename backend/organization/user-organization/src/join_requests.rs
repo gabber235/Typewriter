@@ -235,7 +235,7 @@ async fn publish_request_made(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::UserJoinRequestsWatchRoute::delivery(
-        &wasmcloud_utils::transport::UserScope::try_from(user_key)?,
+        &wasmcloud_utils::transport::UserScope::from_tokens(user_key)?,
     )
     .persist(user_event.clone())
     .await?;
@@ -247,7 +247,7 @@ async fn publish_request_made(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::OrganizationJoinRequestsWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(organization_id)?,
     )
     .persist(organization_event)
     .await?;
@@ -277,7 +277,7 @@ async fn publish_auto_accepted(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::UserOrganizationsWatchRoute::delivery(
-        &wasmcloud_utils::transport::UserScope::try_from(user_key)?,
+        &wasmcloud_utils::transport::UserScope::from_tokens(user_key)?,
     )
     .persist(user_event.clone())
     .await?;
@@ -289,7 +289,7 @@ async fn publish_auto_accepted(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::OrganizationMembersWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(organization_id)?,
     )
     .persist(member_event)
     .await?;
@@ -313,7 +313,7 @@ async fn publish_code_use(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::OrganizationJoinCodesWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(organization_id)?,
     )
     .persist(event)
     .await
@@ -390,7 +390,7 @@ pub async fn handle_cancel(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::UserJoinRequestsWatchRoute::delivery(
-        &wasmcloud_utils::transport::UserScope::try_from(user_key)?,
+        &wasmcloud_utils::transport::UserScope::from_tokens(user_key)?,
     )
     .persist(event.clone())
     .await?;
@@ -402,7 +402,7 @@ pub async fn handle_cancel(
     };
     let organization_id = join_request.request.organization.id.key.raw_identity()?;
     wasmcloud_utils::transport_routes::OrganizationJoinRequestsWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(organization_id)?,
     )
     .persist(organization_event)
     .await?;

@@ -1135,6 +1135,69 @@ void main() {
     );
   });
 
+  test(
+    "deleting what a line is about removes the line and keeps the other",
+    () {
+      final fixture = RelationEditFixture(
+        secondDelete: skir.RelationDeletePolicy.removeItem,
+        includeOppositeLocation: false,
+      );
+      final items = valueAt(fixture.occurrence.source, ["items"]);
+      skir.ListItem line(String id) => skir.ListItem(
+        id: skir.ItemId(value: id),
+        value: skir.DataValue.createRecord(
+          fields: [
+            skir.FieldValue(
+              name: "about",
+              value: skir.DataValue.createNamed(
+                actualType: typeUse("Reference"),
+                payload: skir.DataValue.unfilled,
+              ),
+            ),
+            skir.FieldValue(name: "name", value: textValue(id)),
+          ],
+        ),
+      );
+      final branch = fixture.draft.fork()
+        ..set(
+          items,
+          skir.DataValue.createListValue(items: [line("gone"), line("kept")]),
+        )
+        ..connect(
+          skir.LinkOccurrence(
+            id: skir.LinkOccurrenceId(
+              endpoint: fixture.occurrence.id.endpoint,
+              location: skir.ValueLocation(
+                resource: items.resource,
+                path: skir.ValuePath(
+                  segments: [
+                    ...items.path.segments,
+                    skir.PathSegment.createItem(id: skir.ItemId(value: "gone")),
+                    skir.PathSegment.createField(name: "about"),
+                  ],
+                ),
+              ),
+            ),
+            source: items.resource,
+            target: skir.LinkTarget(
+              resource: fixture.newTarget,
+              opposite: null,
+            ),
+          ),
+          fixture.newTarget,
+        )
+        ..delete(fixture.newTarget);
+
+      final left = (branch.read(
+        items,
+      ) as PortablePathValue<skir.DataValue>).value.authoredItems!;
+      expect(left.map((item) => item.id.value), ["kept"]);
+      expect(branch.links.map((link) => link.second), [
+        fixture.occurrence.target.resource,
+      ]);
+    },
+  );
+
   test("retarget clears an earlier opposite in the same target", () {
     final fixture = RelationEditFixture();
     final branch = fixture.draft.fork()

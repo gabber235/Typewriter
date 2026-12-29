@@ -161,7 +161,12 @@ void main() {
           "a.b +",
           realm: [
             for (final code in ["formula_syntax", "formula_nullable_read"])
-              skir.FormulaTextProblem(span: span, code: code, message: code),
+              skir.FormulaTextProblem(
+                span: span,
+                code: code,
+                message: code,
+                needsInput: false,
+              ),
           ],
         );
         expect(found.map((it) => it.code), ["formula_nullable_read", null]);

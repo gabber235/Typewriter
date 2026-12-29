@@ -53,9 +53,12 @@ extension LinkWords on CheckedEditorCatalog {
   ];
 
   Map<String, LinkWord> _findLinkWords() {
-    final owning = {
+    final unlinked = {
       for (final relation in snapshot.relations)
-        if (relation.ownsResources) ...{relation.first.id, relation.second.id},
+        if (!relation.linksResources) ...{
+          relation.first.id,
+          relation.second.id,
+        },
     };
     final places = {...ownerFilters.keys, ...reservedFilterKeys};
     final words = <String, LinkWord>{};
@@ -64,7 +67,8 @@ extension LinkWords on CheckedEditorCatalog {
       for (final binding in endpointBindings(beginSelection(type))) {
         final end = binding.template.endpoint;
         final target = binding.template.target.definition;
-        if (target == null || owning.contains(end) || !_marks(target)) continue;
+        if (target == null || unlinked.contains(end) || !_marks(target))
+          continue;
         final key = published(target)?.searchKey;
         if (key == null || places.contains(key)) continue;
         words[key] = LinkWord(
@@ -98,7 +102,7 @@ extension LinkWords on CheckedEditorCatalog {
     return {
       for (final relation in snapshot.relations)
         if (relation.families.contains(skir.acyclicRelationFamily) &&
-            !relation.ownsResources &&
+            relation.linksResources &&
             endpointAdmits(relation.first, type.definition) &&
             endpointAdmits(relation.second, type.definition) &&
             held.contains(relation.first.id) !=

@@ -31,7 +31,8 @@ fun DataValue.storedReference(): StoredReference? {
     val start = (span.field("start") as? DataValue.IntegerWrapper)?.bigInteger?.toInt() ?: return null
     val end = (span.field("end") as? DataValue.IntegerWrapper)?.bigInteger?.toInt() ?: return null
     val output = (reference.field("output") as? DataValue.StringValueWrapper)?.value
-    return StoredReference(TextSpan(start, end), reference.referenceTarget()?.toResourceId(), output)
+    val key = (reference.field("key") as? DataValue.StringValueWrapper)?.value
+    return StoredReference(TextSpan(start, end), reference.referenceTarget()?.toResourceId(), output, key)
 }
 
 /** The resource a stored formula reference points at, or null when a delete emptied it. */

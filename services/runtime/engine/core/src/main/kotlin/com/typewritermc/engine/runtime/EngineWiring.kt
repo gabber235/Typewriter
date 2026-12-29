@@ -178,7 +178,7 @@ private fun engineCoreModule(
             openTelemetry = context.host.openTelemetry,
         )
     } onClose { it?.close() } bind Observations::class
-    single(createdAtStart = true) { EngineStoredData(context, get(), codec) }
+    single(createdAtStart = true) { EngineStoredData(context, scope, get(), codec) }
     single {
         val engine = get<Engine>()
         val stored = get<EngineStoredData>()

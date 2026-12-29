@@ -19,7 +19,7 @@ enum OperationOutcome {
 /// The inspector operations of the selected resources, each offering the
 /// capability the Operation knob chose, around the outcome of the other.
 ///
-/// The resources start selected, so the inspector buttons, confirmations
+/// The resources start selected, so the inspector buttons, held actions
 /// and failure messages are the production ones.
 @widgetbook.UseCase(
   name: "Selection buttons",

@@ -148,6 +148,84 @@ void main() {
       }
     });
 
+    test(
+      "places the edges between the same two elements beside each other",
+      () {
+        GraphEdge edge(String id, {WidgetBuilder? handle}) => GraphEdge(
+          id: id,
+          source: const GraphIdentifier("source"),
+          target: const GraphIdentifier("target"),
+          color: Colors.red,
+          handle: handle,
+        );
+        List<GraphPlacedEdge> placed(int height, List<GraphEdge> edges) =>
+            const GraphLayoutEngine()
+                .build(
+                  data: GraphData(
+                    cellSize: 10,
+                    elements: [
+                      graphElement("source", height: height),
+                      graphElement("target", x: 20, height: height),
+                    ],
+                    edges: edges,
+                  ),
+                )
+                .edgesFor([const GraphIdentifier("source")]);
+        List<double> heights(List<GraphPlacedEdge> edges) => [
+          for (final edge in edges) edge.sourcePoint.dy,
+        ];
+
+        expect(heights(placed(10, [edge("one")])), [50]);
+        final beside = placed(10, [edge("one"), edge("two"), edge("three")]);
+        expect(heights(beside), [30, 50, 70]);
+        expect([for (final edge in beside) edge.targetPoint.dy], [30, 50, 70]);
+        for (final (first, second) in [
+          (beside[0], beside[1]),
+          (beside[1], beside[2]),
+        ]) {
+          expect(first.handleBounds.overlaps(second.handleBounds), isFalse);
+        }
+        // Too short a side still keeps every edge on it.
+        expect(heights(placed(2, [edge("one"), edge("two")])), [5, 15]);
+      },
+    );
+
+    test("shows the handles inside the viewport and the retained ones", () {
+      GraphEdge edge(String id, String target, {bool handle = true}) =>
+          GraphEdge(
+            id: id,
+            source: const GraphIdentifier("source"),
+            target: GraphIdentifier(target),
+            color: Colors.red,
+            handle: handle ? (_) => const SizedBox() : null,
+          );
+      final layout = const GraphLayoutEngine().build(
+        data: GraphData(
+          cellSize: 10,
+          elements: [
+            graphElement("source"),
+            graphElement("near", x: 5),
+            graphElement("far", y: 100),
+          ],
+          edges: [
+            edge("near", "near"),
+            edge("plain", "near", handle: false),
+            edge("far", "far"),
+          ],
+        ),
+      );
+      Set<String> shown([Set<String> retained = const {}]) => {
+        for (final placed in layout.visibleHandles(
+          const Rect.fromLTWH(0, 0, 100, 100),
+          retainedIds: retained,
+        ))
+          placed.edge.id,
+      };
+
+      expect(shown(), {"near"});
+      expect(shown({"far"}), {"near", "far"});
+    });
+
     test("replaces and removes edges without retaining stale state", () {
       final elements = [
         graphElement("source", x: 0, y: 0),

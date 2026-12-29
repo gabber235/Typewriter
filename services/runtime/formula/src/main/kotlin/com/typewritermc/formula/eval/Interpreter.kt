@@ -18,8 +18,10 @@ import com.typewritermc.formula.check.CheckedPattern
 import com.typewritermc.formula.check.Compare
 import com.typewritermc.formula.check.Constant
 import com.typewritermc.formula.check.Construct
+import com.typewritermc.formula.check.Drop
 import com.typewritermc.formula.check.Elvis
 import com.typewritermc.formula.check.Equals
+import com.typewritermc.formula.check.EveryRow
 import com.typewritermc.formula.check.ExpressionLine
 import com.typewritermc.formula.check.FieldRead
 import com.typewritermc.formula.check.FunctionCall
@@ -35,12 +37,16 @@ import com.typewritermc.formula.check.LetLine
 import com.typewritermc.formula.check.ListOf
 import com.typewritermc.formula.check.LocalRead
 import com.typewritermc.formula.check.Logic
+import com.typewritermc.formula.check.Make
 import com.typewritermc.formula.check.MapOf
 import com.typewritermc.formula.check.Not
 import com.typewritermc.formula.check.ResourceRead
 import com.typewritermc.formula.check.SafeCast
+import com.typewritermc.formula.check.ThingRead
 import com.typewritermc.formula.check.TypeTest
 import com.typewritermc.formula.check.When
+import com.typewritermc.formula.check.rowKey
+import com.typewritermc.formula.check.rowThing
 import com.typewritermc.formula.graph.DeepStacks
 import com.typewritermc.formula.syntax.BinaryOperator
 import com.typewritermc.identity.Engine
@@ -74,6 +80,18 @@ fun CheckedExpression.evaluate(
     at: ValueLocation,
     limits: EvaluationLimits = EvaluationLimits(),
 ): Evaluation<Any?> = Interpreter(environment, at, limits).outcome { evaluate(this@evaluate, locals) }
+
+/** Evaluates this checked tree as [evaluate] does, and gives every local its top level knew where it ended. */
+context(environment: EvaluationEnvironment)
+internal fun CheckedExpression.evaluateLocals(
+    locals: Map<String, Any?>,
+    at: ValueLocation,
+): Evaluation<Map<String, Any?>> =
+    Interpreter(environment, at, EvaluationLimits()).outcome {
+        val scope = HashMap(locals)
+        if (this@evaluateLocals is Block) block(this@evaluateLocals, scope) else evaluate(this@evaluateLocals, scope)
+        scope
+    }
 
 /** Calls this function value with [arguments], context first, as its own evaluation. */
 context(environment: EvaluationEnvironment)
@@ -113,11 +131,19 @@ private class Interpreter(
             }
 
             is ResourceRead -> {
-                environment.resolve(environment.exported(node.id))
+                resourceRead(node, locals)
             }
 
             is FieldRead -> {
                 fieldRead(node, locals)
+            }
+
+            is ThingRead -> {
+                thingRead(node, locals)
+            }
+
+            is EveryRow -> {
+                everyRow(node, locals)
             }
 
             is FunctionCall -> {
@@ -164,7 +190,7 @@ private class Interpreter(
     ): Any? =
         when (node) {
             is Assign -> {
-                (environment as ChangeEnvironment).assign(node) { evaluate(node.value, locals) }
+                assign(node, locals)
             }
 
             is Guard -> {
@@ -173,12 +199,20 @@ private class Interpreter(
                 }
             }
 
+            is Make -> {
+                make(node, locals)
+            }
+
+            is Drop -> {
+                evaluate(node.target, locals)?.let { (environment as ChangeEnvironment).drop(node.variable, it) }
+            }
+
             is Lambda -> {
                 lambda(node, locals)
             }
 
             is Block -> {
-                block(node, locals)
+                block(node, HashMap(locals))
             }
 
             else -> {
@@ -278,12 +312,103 @@ private class Interpreter(
         return evaluate(function.tree, locals)
     }
 
+    private fun resourceRead(
+        node: ResourceRead,
+        locals: Map<String, Any?>,
+    ): Any? {
+        val keys = keysOf(node, locals)
+        if (node.safe && keys.containsValue(null)) return null
+        return environment.resolve(environment.exported(node.id, keys))
+    }
+
+    private fun keysOf(
+        node: ResourceRead,
+        locals: Map<String, Any?>,
+    ): Map<String, Any?> =
+        if (node.keys.isEmpty()) {
+            emptyMap()
+        } else {
+            node.keys.mapValues { (_, key) ->
+                environment.force(evaluate(key, locals))
+            }
+        }
+
     private fun fieldRead(
         node: FieldRead,
         locals: Map<String, Any?>,
     ): Any? {
         val target = evaluate(node.target, locals) ?: return nullTarget(node.safe)
         return readField(target, node.field)
+    }
+
+    private fun thingRead(
+        node: ThingRead,
+        locals: Map<String, Any?>,
+    ): Any? {
+        val thing = evaluate(node.target, locals) ?: return nullTarget(node.safe)
+        return environment.resolve(environment.partOf(node.variable, thing, node.name))
+    }
+
+    /**
+     * The rows of [node], which are asked for before the filter runs that asks for less. When what it compares with fails, it is
+     * given every row, and fails itself only if it gets to that. An answer that is not there yet is no failure.
+     */
+    private fun everyRow(
+        node: EveryRow,
+        locals: Map<String, Any?>,
+    ): List<Any?> =
+        try {
+            askedRows(node, locals)
+        } catch (failed: FailedEvaluation) {
+            if (node.parts.isEmpty()) throw failed
+            environment.everyRow(node.variable, emptyMap(), null)
+        }
+
+    /** No row holds null, so one that is asked for by a null is not there. */
+    private fun askedRows(
+        node: EveryRow,
+        locals: Map<String, Any?>,
+    ): List<Any?> {
+        val keys = node.keys.mapValues { (_, key) -> environment.force(evaluate(key, locals)) }
+        val value = node.value?.let { environment.force(evaluate(it, locals)) }
+        if (keys.containsValue(null) || (node.value != null && value == null)) return emptyList()
+        return environment.everyRow(node.variable, keys, value)
+    }
+
+    private fun make(
+        node: Make,
+        locals: Map<String, Any?>,
+    ): Any? {
+        val keys = node.keys.mapValues { (_, key) -> environment.force(evaluate(key, locals)) }
+        if (node.safe && keys.containsValue(null)) return null
+        val fields = node.fields.mapValues { (_, field) -> environment.force(evaluate(field, locals)) }
+        val origin = ValueLocation.serializer.toJsonCode(at) + node.span.start
+        return environment.resolve((environment as ChangeEnvironment).make(node.variable, keys, fields, origin))
+    }
+
+    private fun assign(
+        node: Assign,
+        locals: Map<String, Any?>,
+    ) {
+        val changes = environment as ChangeEnvironment
+        when (val target = node.target) {
+            is ResourceRead -> {
+                val keys = keysOf(target, locals)
+                val within = locals + keys.mapKeys { (key, _) -> rowKey(key) }
+                changes.assign(target.id, keys, node.onlyIfAbsent) { evaluate(node.value, within) }
+            }
+
+            is ThingRead -> {
+                val thing = checkNotNull(evaluate(target.target, locals)) { "The checker allows a change only of a thing that is there." }
+                changes.assign(target.variable, thing, target.name, node.onlyIfAbsent) {
+                    evaluate(node.value, locals + (rowThing to thing))
+                }
+            }
+
+            else -> {
+                error("The checker allows a change only of a variable.")
+            }
+        }
     }
 
     private fun nullTarget(safe: Boolean): Any? =
@@ -356,6 +481,7 @@ private class Interpreter(
     ): Any? {
         val function = evaluate(node.function, locals) ?: return nullTarget(node.safe)
         val arguments = node.arguments.map { evaluate(it, locals) }
+        if (node.safe && node.isDotted && arguments.first() == null) return null
         return enter(function as FunctionValue, arguments)
     }
 
@@ -367,11 +493,11 @@ private class Interpreter(
         return boundary { environment.construct(node.type, fields) }
     }
 
-    private fun block(
+    /** Runs [node] with what is in [scope], which each of its lines adds to. */
+    fun block(
         node: Block,
-        locals: Map<String, Any?>,
+        scope: HashMap<String, Any?>,
     ): Any? {
-        val scope = HashMap(locals)
         for (line in node.lines) {
             when (line) {
                 is LetLine -> {

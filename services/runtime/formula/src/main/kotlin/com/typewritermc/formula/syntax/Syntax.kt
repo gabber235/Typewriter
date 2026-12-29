@@ -23,11 +23,19 @@ sealed interface Expression :
     Line,
     Condition
 
-/** A name as written. A backticked name holds its text without the backticks; the span covers them. */
+/**
+ * A name as written. A backticked name holds its text without the backticks; the span covers them. The parser reads
+ * `party.coins` as a member. Where `party` turns out to be an imported book, the checker reads it as one name behind that
+ * [book], and the span covers both.
+ */
 data class Name(
     val text: String,
     override val span: TextSpan,
-) : Expression
+    val book: String? = null,
+) : Expression {
+    /** What tells this name from the others of a formula. */
+    val path: String get() = if (book == null) text else "$book.$text"
+}
 
 data class Literal(
     val value: LiteralValue,
@@ -104,9 +112,10 @@ data class Argument(
     override val span: TextSpan,
 ) : FormulaNode
 
-/** One assignment in a changes field. Compound operations use the existing typed binary operators. */
+/** One assignment in a changes field. With an [operation], as in `+=`, it writes what that makes of the row and [value]. */
 data class Assignment(
     val target: Expression,
+    val operation: BinaryOperator?,
     val value: Expression,
     val onlyIfAbsent: Boolean,
     override val span: TextSpan,

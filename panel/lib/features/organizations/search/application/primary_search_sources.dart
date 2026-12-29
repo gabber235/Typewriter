@@ -68,17 +68,11 @@ SearchContribution<void> _contribution(Ref ref, CreationAim? aim) {
     openOrganizationCommand(),
     createOrganizationCommand(),
   ];
-  sources.add(
-    [
-      OrganizationsSearchSource(ref.valued(organizationsProvider))
-          .offering(openAction),
-      CreateOrganizationSearchSource().offering(createAction),
-    ].merged().inSection(id: "organizations", title: (_) => "Organizations"),
-  );
+  sources.add(organizationsSearchSource(ref.valued(organizationsProvider)));
 
   if (organizationId != null) {
     final realms = ref.valued(realmsProvider);
-    sources.add(RealmsSearchSource(realms).offering(openAction));
+    sources.add(realmsSearchSource(realms).offering(openAction));
     commands.add(
       openRealmCommand(
         organizationId: organizationId,

@@ -80,6 +80,13 @@ abstract class GraphPlacedEdge with _$GraphPlacedEdge {
 
   const GraphPlacedEdge._();
 
+  /// Width and height of the space for a handle, in scene pixels.
+  static const double handleSize = 20;
+
+  /// The space for the edge's handle, on the part that is only its own.
+  Rect get handleBounds =>
+      Rect.fromCenter(center: ownMiddle, width: handleSize, height: handleSize);
+
   Rect get bounds {
     if (path.isEmpty) return Rect.zero;
     var area = Rect.fromPoints(path.first, path.first);
@@ -304,6 +311,18 @@ class GraphLayoutResult {
           placed,
     ];
   }
+
+  /// The edges with a handle in [area], and the [retained] ones wherever they
+  /// are.
+  Iterable<GraphPlacedEdge> visibleHandles(
+    Rect area, {
+    Set<String> retainedIds = const {},
+  }) => _allEdges.where(
+    (placed) =>
+        placed.edge.handle != null &&
+        (retainedIds.contains(placed.edge.id) ||
+            placed.handleBounds.overlaps(area)),
+  );
 
   late final List<GraphPlacedEdge> _placedEdges = switch (_held) {
     final held? => _routes.follow(this, held._placedEdges),

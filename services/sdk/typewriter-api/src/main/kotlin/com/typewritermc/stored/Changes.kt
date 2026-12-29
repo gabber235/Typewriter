@@ -3,13 +3,17 @@ package com.typewritermc.stored
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.types.TypewriterType
 
-/** A field address and typed portable context values. The realm resolves the field in its current publication. */
+/**
+ * A field address and typed portable context values. The realm resolves the field in its current publication. Whoever makes
+ * them is given what the `let`s named in [keeps] were, so it waits until the realm made them.
+ */
 @TypewriterType(id = "f0700a76e77d403e89e986445f22dcfb")
 data class Changes(
     val resource: String,
     val path: String,
     val inputs: Map<String, String>,
     val instance: InstancePath = InstancePath(),
+    val keeps: Set<String> = emptySet(),
 ) : Write {
     override fun WriteContext.run() {
         if (this@Changes != NONE) (this as ChangeScope).applyChanges(this@Changes)

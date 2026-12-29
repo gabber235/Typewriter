@@ -12,7 +12,10 @@ import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.engine.stored.covers
+import com.typewritermc.engine.stored.found
+import com.typewritermc.engine.stored.reaches
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
@@ -85,9 +88,9 @@ internal data class StoredRows(
 ) : InputKey<EngineState, Map<StoredPlace, DataValue>> {
     internal fun answer(environment: EngineState): Map<StoredPlace, DataValue>? =
         if (environment.stored.ready && environment.storedQueries.any { covers(it, query) } &&
-            environment.stored.pending.none { covers(query, it) }
+            environment.stored.pending.none { reaches(query, it) }
         ) {
-            environment.stored.values.filterKeys { covers(query, it) }
+            environment.stored.values.found(query)
         } else {
             null
         }
@@ -185,15 +188,15 @@ internal data object ChainsPublished : InputKey<EngineState, PublishedOutputs?> 
 }
 
 /**
- * What a formula of [entry] can read of the entries before it. Its answer cuts off, so a publication that changes nothing
+ * What a formula at [place] of [entry] can read of the entries a chain passes. Its answer cuts off, so a publication that changes nothing
  * here checks no formula of the entry again.
  */
 private data class OutputsAt(
     val entry: ResourceId,
-    val changes: Boolean,
+    val place: FormulaPlace,
 ) : Query<EngineState, List<FormulaOutput>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): List<FormulaOutput> = reads.read(ChainsPublished)?.readable(entry, changes).orEmpty()
+    override fun compute(): List<FormulaOutput> = reads.read(ChainsPublished)?.readable(entry, place).orEmpty()
 }
 
 /** The name of every output [entry] declares, which cuts off as [OutputsAt] does. */
@@ -257,7 +260,9 @@ private class EngineValueReads(
 
     override fun <T : Live> liveAll(declaration: String): List<T> = reads.read(LiveAll(LiveQuery<T>(declaration))).map { it.value }
 
-    override fun storedRow(query: StoredPlace): DataValue? = reads.read(StoredRows(query))[query]
+    override fun storedRow(query: StoredPlace): DataValue? = storedRows(query)[query]
+
+    override fun storedRows(query: StoredPlace): Map<StoredPlace, DataValue> = reads.read(StoredRows(query))
 
     override fun value(at: ValueLocation): Availability<DataValue> {
         reads.follow(RecordValues, at.valuePrefix)
@@ -278,8 +283,8 @@ private class EngineValueReads(
 
     override fun outputs(
         entry: ResourceId,
-        changes: Boolean,
-    ): List<FormulaOutput> = reads.read(OutputsAt(entry, changes))
+        place: FormulaPlace,
+    ): List<FormulaOutput> = reads.read(OutputsAt(entry, place))
 
     override fun outputNames(entry: ResourceId): Set<String> = reads.read(OutputNamesOf(entry))
 

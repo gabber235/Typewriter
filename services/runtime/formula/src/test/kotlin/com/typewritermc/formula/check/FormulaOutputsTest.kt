@@ -19,7 +19,9 @@ import com.typewritermc.formula.testing.shouldAnswer
 import com.typewritermc.formula.testing.smithType
 import com.typewritermc.formula.testing.string
 import com.typewritermc.formula.testing.type
+import com.typewritermc.identity.IdDefinition
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
@@ -58,11 +60,43 @@ val FormulaOutputsTest by testSuite {
         }
     }
 
-    test("an output that only some ways bring along may be null, however it is written") {
-        check("crossing.refusal?.is_ok", nullable(boolean), world) shouldAnswer type(nullable(boolean))
-        check("is_ok", nullable(boolean), world) shouldAnswer type(nullable(boolean))
-        check("is_ok", boolean, world) shouldAnswer problem("formula_type_mismatch")
-        check("crossing.refusal.is_ok", boolean, world) shouldAnswer problem("formula_nullable_read")
+    test("an output that only some ways bring along is a problem, however it is written, and has its own type") {
+        listOf("refusal.is_ok" to 0..7, "crossing.refusal.is_ok" to 9..16, "is_ok" to 0..5).forEach { (source, at) ->
+            withClue(source) { check(source, boolean, world) shouldAnswer problem("formula_output_sometimes", at = at) }
+        }
+    }
+
+    test("an output that may be empty is there on every way, and is read as what may be null") {
+        val empty = passing(output(crossing, "refusal", nullable(item)))
+
+        check("crossing.refusal?.is_ok", nullable(boolean), empty) shouldAnswer type(nullable(boolean))
+        check("is_ok", nullable(boolean), empty) shouldAnswer type(nullable(boolean))
+        check("is_ok", boolean, empty) shouldAnswer problem("formula_type_mismatch")
+        check("crossing.refusal.is_ok", boolean, empty) shouldAnswer problem("formula_nullable_read")
+    }
+
+    test("what was dropped on every way is gone, and what some way dropped may be empty, unless it starts again") {
+        val things =
+            listOf(
+                WorldResource("Party", npc, keys = mapOf("id" to IdDefinition.id.use()), fields = mapOf("bank" to int)),
+                WorldResource("stats", shop, keys = mapOf("title" to string), fields = mapOf("kills" to int)),
+                WorldResource("Disband", refType(smithType), id = guard),
+            )
+
+        fun after(
+            name: String,
+            type: TypeUse,
+            certain: Boolean,
+        ) = object : FormulaEnvironment by CheckerWorld(checkerResources + things) {
+            override fun outputs() = listOf(output(chat, name, type).copy(loss = OutputLoss(setOf(guard), certain)))
+        }
+        val gone = check("club.bank", int, after("club", npc, certain = true))
+        gone shouldAnswer problem("formula_dropped", at = 0..4)
+        gone.problems.single().message shouldBe "`club` was dropped in `Disband`"
+        val perhaps = after("club", npc, certain = false)
+        check("club.bank", int, perhaps) shouldAnswer problem("formula_nullable_read")
+        check("club?.bank ?: 0", int, perhaps) shouldAnswer type(int)
+        check("mine.kills", int, after("mine", shop, certain = true)) shouldAnswer type(int)
     }
 
     test("a name two entries give has to say which entry it means") {
@@ -135,19 +169,19 @@ val FormulaOutputsTest by testSuite {
         check("chat.event(3)", int, world) shouldAnswer problem("formula_not_callable")
     }
 
-    test("a function that only some ways bring along is called through a safe read") {
-        val sometimes = passing(output(chat, "price", function("level" to int, result = int), always = false))
+    test("an output that may hold no function is called through a safe read") {
+        val empty = passing(output(chat, "price", nullable(function("level" to int, result = int))))
 
-        check("chat.price(3)", int, sometimes) shouldAnswer problem("formula_nullable_read", at = 5..10)
-        check("price(3)", int, sometimes) shouldAnswer problem("formula_nullable_read", at = 0..5)
-        check("chat?.price(3)", nullable(int), sometimes) shouldAnswer type(nullable(int))
+        check("chat.price(3)", int, empty) shouldAnswer problem("formula_nullable_read", at = 5..10)
+        check("price(3)", int, empty) shouldAnswer problem("formula_nullable_read", at = 0..5)
+        check("chat?.price(3)", nullable(int), empty) shouldAnswer type(nullable(int))
     }
 
     test("a function in a field of what may be null is called through a safe read") {
-        val sometimes = passing(output(chat, "shop", shop, always = false))
+        val empty = passing(output(chat, "shop", nullable(shop)))
 
-        check("chat.shop.price(3)", int, sometimes) shouldAnswer problem("formula_nullable_read", at = 5..9)
-        check("chat.shop?.price(3)", nullable(int), sometimes) shouldAnswer type(nullable(int))
+        check("chat.shop.price(3)", int, empty) shouldAnswer problem("formula_nullable_read", at = 5..9)
+        check("chat.shop?.price(3)", nullable(int), empty) shouldAnswer type(nullable(int))
         check("chat.shop.price(3)", int, passing(output(chat, "shop", shop))) shouldAnswer type(int)
     }
 

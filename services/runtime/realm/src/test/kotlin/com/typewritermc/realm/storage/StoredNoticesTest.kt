@@ -11,13 +11,13 @@ private val BLAKE = DataValue.StringValueWrapper("blake")
 
 /** What an engine is told about the events of the players it holds. */
 val StoredNoticesTest by testSuite {
-    test("a player hears of their own changes, and everyone hears of a shared one") {
+    test("each player hears of their own changes, and nobody of those of a player elsewhere") {
         val notices = StoredNotices(keys(ALEX, BLAKE), sequence = 4)
         notices.offer(outcome(5, ALEX, refusal = "No coins"))
-        notices.offer(outcome(6, owner = null))
+        notices.offer(outcome(6, BLAKE))
         notices.offer(outcome(7, DataValue.StringValueWrapper("elsewhere")))
 
-        notices.told() shouldBe listOf(5L to listOf(ALEX), 6L to listOf(ALEX, BLAKE))
+        notices.told() shouldBe listOf(5L to ALEX, 6L to BLAKE)
         notices.told().shouldBeEmpty()
     }
 
@@ -26,10 +26,12 @@ val StoredNoticesTest by testSuite {
         first.offer(outcome(4, ALEX))
         first.offer(outcome(5, ALEX))
         val renewed = first.renew(keys(ALEX, BLAKE), sequence = 8)
-        renewed.offer(outcome(7, owner = null))
-        renewed.offer(outcome(9, owner = null))
+        for (change in listOf(7L, 9L)) {
+            renewed.offer(outcome(change, ALEX))
+            renewed.offer(outcome(change, BLAKE))
+        }
 
-        renewed.told() shouldBe listOf(5L to listOf(ALEX), 7L to listOf(ALEX), 9L to listOf(ALEX, BLAKE))
+        renewed.told() shouldBe listOf(5L to ALEX, 7L to ALEX, 9L to ALEX, 9L to BLAKE)
     }
 }
 
@@ -37,8 +39,8 @@ private fun keys(vararg owners: DataValue) = owners.mapTo(linkedSetOf()) { it.ow
 
 private fun outcome(
     change: Long,
-    owner: DataValue?,
+    owner: DataValue,
     refusal: String? = null,
-) = StoredOutcome(change, StoredEvent("entry", owner?.ownerKey()), refusal)
+) = StoredOutcome(change, StoredEvent.ForPlayer("entry", owner.ownerKey()), refusal)
 
-private fun StoredNotices.told() = drain().map { notice: WireOutcome -> notice.change to notice.owners }
+private fun StoredNotices.told() = drain().map { notice: WireOutcome -> notice.change to notice.owner }

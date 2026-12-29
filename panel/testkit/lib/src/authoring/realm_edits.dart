@@ -177,17 +177,8 @@ extension RealmDestinations on AuthoringDocument {
     Iterable<skir.ResourceId>? among,
   ]) => switch (linkPlans(
     catalog: catalog,
-    source: isLinkCollection(field)
-        ? skir.ValueLocation(
-            resource: field.resource,
-            path: skir.ValuePath(
-              segments: [
-                ...field.path.segments,
-                skir.PathSegment.createItem(id: skir.ItemId(value: "new")),
-              ],
-            ),
-          )
-        : field,
+    source:
+        linkItemsAt(field)?.linkIn(field, skir.ItemId(value: "new")) ?? field,
     among: among,
   )) {
     PortableLinkPlanReady(:final plans) => {

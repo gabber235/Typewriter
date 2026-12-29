@@ -1083,7 +1083,10 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
       if (operations.answering(ItemCommands.delete) case final deletion?)
         ActionShortcut(
           command: ItemCommands.delete,
+          label: deletion.name,
           priority: 20,
+          hold: deletion.hold,
+          destructive: true,
           onInvoke: (_) => unawaited(_delete(current, deletion)),
         ),
       ActionShortcut(
@@ -1166,6 +1169,7 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
           icon: const Icon(Icons.delete_outline_rounded),
           color: context.colors.contentDanger,
           command: ItemCommands.delete,
+          hold: deletion.hold,
           onPressed: () => unawaited(_delete(item, deletion)),
         ),
       ],

@@ -2155,61 +2155,70 @@
                 "value": {
                   "cases": [
                     {
-                      "definition": {
-                        "type_id": {
-                          "kind": "member",
-                          "value": {
-                            "owner": {
-                              "kind": "qualified",
-                              "value": {
-                                "namespace": "fixture",
-                                "name": "Color"
-                              }
-                            },
-                            "name": "Red"
-                          }
+                      "type": {
+                        "definition": {
+                          "type_id": {
+                            "kind": "member",
+                            "value": {
+                              "owner": {
+                                "kind": "qualified",
+                                "value": {
+                                  "namespace": "fixture",
+                                  "name": "Color"
+                                }
+                              },
+                              "name": "Red"
+                            }
+                          },
+                          "revision": 1
                         },
-                        "revision": 1
+                        "arguments": []
                       },
-                      "arguments": []
+                      "name": null
                     },
                     {
-                      "definition": {
-                        "type_id": {
-                          "kind": "member",
-                          "value": {
-                            "owner": {
-                              "kind": "qualified",
-                              "value": {
-                                "namespace": "fixture",
-                                "name": "Color"
-                              }
-                            },
-                            "name": "Green"
-                          }
+                      "type": {
+                        "definition": {
+                          "type_id": {
+                            "kind": "member",
+                            "value": {
+                              "owner": {
+                                "kind": "qualified",
+                                "value": {
+                                  "namespace": "fixture",
+                                  "name": "Color"
+                                }
+                              },
+                              "name": "Green"
+                            }
+                          },
+                          "revision": 1
                         },
-                        "revision": 1
+                        "arguments": []
                       },
-                      "arguments": []
+                      "name": null
                     },
                     {
-                      "definition": {
-                        "type_id": {
-                          "kind": "member",
-                          "value": {
-                            "owner": {
-                              "kind": "qualified",
-                              "value": {
-                                "namespace": "fixture",
-                                "name": "Color"
-                              }
-                            },
-                            "name": "Blue"
-                          }
+                      "type": {
+                        "definition": {
+                          "type_id": {
+                            "kind": "member",
+                            "value": {
+                              "owner": {
+                                "kind": "qualified",
+                                "value": {
+                                  "namespace": "fixture",
+                                  "name": "Color"
+                                }
+                              },
+                              "name": "Blue"
+                            }
+                          },
+                          "revision": 1
                         },
-                        "revision": 1
+                        "arguments": []
                       },
-                      "arguments": []
+                      "name": null
                     }
                   ]
                 }

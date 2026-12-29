@@ -22,6 +22,7 @@ import com.typewritermc.types.TypewriterType
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.kernel.v1.resource_id.ResourceId
 import java.nio.file.Path
 import kotlin.reflect.KClass
@@ -70,7 +71,20 @@ class ExportRecordingDynamics : Dynamics {
         outputs: OutputsBuilder.() -> Unit,
     ) = Unit
 
-    override fun refuses(links: FieldPath) = Unit
+    override fun afterChanges(links: FieldPath) = Unit
+
+    override fun keeps(
+        changes: FieldPath,
+        except: FieldPath,
+    ) = Unit
+
+    override fun takes(inputs: FieldPath) = Unit
+
+    override fun takes(
+        definition: TypeDefinitionId,
+        name: String,
+        type: TypeUse,
+    ) = Unit
 
     override fun reported(reported: Reported<*, *, *>) = Unit
 

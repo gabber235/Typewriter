@@ -27,6 +27,7 @@ void main() {
           appearance: null,
           icon: null,
           secondary: const [],
+          consequence: null,
         ),
       );
       final fixture = authoredListInput(
@@ -1729,7 +1730,9 @@ void main() {
         control: fixture.control,
         presentationId: null,
       ),
-      catalog: authoredCatalog(declaredEnum("Door", ["Shut", "Open", "Ajar"])),
+      catalog: authoredCatalog(
+        declaredEnum("Door", ["Shut", "Open", "k3"], called: {"k3": "Ajar"}),
+      ),
     );
     bool chosen(String name) => semanticsLabeled(name).any(
       (node) =>
@@ -2718,6 +2721,7 @@ final _actionNode = presentationNode(
               appearance: null,
               icon: null,
               secondary: const [],
+              consequence: null,
             ),
           ),
         ),
@@ -2816,7 +2820,7 @@ final _overflowHeaderNode = skir.PresentationNode(
           visibleIf: null,
           enabledIf: null,
           tone: skir.HeaderActionTone.neutral,
-          confirmation: null,
+          consequence: null,
           placement: skir.HeaderActionPlacement.end,
         ),
     ],

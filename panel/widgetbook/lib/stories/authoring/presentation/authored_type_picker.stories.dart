@@ -3,6 +3,7 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/authoring/showcase.dart";
+import "package:widgetbook_workspace/stories/authoring/presentation/authored_resource_editor.stories.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
@@ -39,3 +40,34 @@ Widget authoredTypePickerUseCase(BuildContext context) => Story(
     ),
   ),
 );
+
+/// Choosing any type, the way the type of an input is chosen.
+@widgetbook.UseCase(
+  name: "Any type picker",
+  type: PaletteContent,
+  path: "Search/Pickers",
+)
+Widget typeUsePickerUseCase(BuildContext context) =>
+    Story(const [], at: PanelLocation.component(const _AnyTypePicker()));
+
+class _AnyTypePicker extends HookWidget {
+  const _AnyTypePicker();
+
+  @override
+  Widget build(BuildContext context) {
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        unawaited(
+          showTypeUsePicker(
+            context,
+            title: "Choose a type",
+            catalog: messageFixture().draft.toDocument().catalog,
+          ),
+        );
+      });
+      return null;
+    }, const []);
+    return const SizedBox.shrink();
+  }
+}

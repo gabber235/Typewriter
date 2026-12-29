@@ -139,6 +139,7 @@ class FormulaField extends HookWidget {
           ),
         ),
         FormulaStatus(session: session, wanted: wanted, findings: findings),
+        FormulaFixes(session: session, onFixed: field.requestInputFocus),
       ],
     );
   }

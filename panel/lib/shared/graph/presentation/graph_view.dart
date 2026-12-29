@@ -867,6 +867,15 @@ class _GraphView extends HookConsumerWidget {
               from: standsOn,
               onGo: go,
             ),
+          GraphEdgeHandles(
+            // What stands before it goes while something is dragged. A handle
+            // that begins anew then would lose what is held over it.
+            key: const ValueKey("handles"),
+            viewport: viewport,
+            layout: layout,
+            hold: hold,
+            onPoint: (line) => pointAtLine(line?.edge.id, at: line?.ownMiddle),
+          ),
           if (linking != null)
             GraphLinkTools(
               viewport: viewport,

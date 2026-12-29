@@ -10,11 +10,12 @@ import com.typewritermc.formula.syntax.parseChanges
 import com.typewritermc.formula.syntax.parseExpression
 import com.typewritermc.formula.syntax.writtenName
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.called
 import com.typewritermc.types.catalog.Resolution
-import com.typewritermc.types.closedCases
 import com.typewritermc.types.function
 import com.typewritermc.types.isInstantiable
-import com.typewritermc.types.memberName
+import com.typewritermc.types.listedCases
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.FunctionParameterTemplate
 import skirout.editor.v1.type_catalog.FunctionParameterUse
@@ -35,6 +36,12 @@ private const val MAX_COMPLETIONS = 100
 interface FormulaNames {
     /** Every name scope holds at any level, whatever it means there. */
     fun scopeNames(): Set<String>
+
+    /** What every imported book goes by. */
+    fun bookNames(): Set<String> = emptySet()
+
+    /** Every name of the imported book that goes by [book]. */
+    fun namesIn(book: String): Set<String> = emptySet()
 
     fun functionNames(): Set<String>
 
@@ -80,7 +87,7 @@ fun StoredFormula.completions(
     writable: Set<ResourceId>? = null,
 ): List<FormulaCompletion> {
     val caret = Caret(point.at, names.literals.domains)
-    val checker = Checker(environment, references, context, parameters, writable, caret)
+    val checker = Checker(environment, this, context, parameters, writable, caret)
     if (writable == null) checker.run(parseExpression(source), result) else checker.run(parseChanges(source), CHANGE_UNIT)
     val offers = with(checker) { offersAt(caret.place ?: return emptyList(), caret.expected, names, point.inShortHole) }
     return offers
@@ -141,6 +148,7 @@ private fun Checker.offersAt(
     when (place) {
         is CaretPlace.Value -> ValueOffers(this, place.scope, expected, names).all(keywords = !inShortHole)
         is CaretPlace.Member -> memberOffers(place, names)
+        is CaretPlace.InBook -> bookOffers(place, names)
         is CaretPlace.Written -> writtenOffers(place, names)
         is CaretPlace.Type -> typeOffers(place.cases, names)
         is CaretPlace.QualifiedType -> qualifiedTypeOffers(place.qualifier, names)
@@ -156,19 +164,28 @@ private class ValueOffers(
     private val environment = checker.environment
     private val locals = scope.names - SUBJECT
     private val cases = expected.flatMap { checker.caseOffers(it) }.distinct()
-    private val taken = locals + cases.map { it.label }
+    private val eventFields =
+        scope
+            .find(EVENT_SLOT)
+            ?.takeIf { it.isContext }
+            ?.type
+            ?.let(checker::eventFields)
+            .orEmpty() - locals
+    private val taken = locals + eventFields.keys + cases.map { it.label }
 
     fun all(keywords: Boolean): List<Offer> =
-        localOffers() + cases + resourceOffers() + outputOffers() + engineOffers() + functionOffers() + constructorOffers() +
+        localOffers() + eventFieldOffers() + cases + resourceOffers() + bookOffers() + outputOffers() + engineOffers() + functionOffers() +
+            constructorOffers() +
             familyOffers() + if (keywords) keywordOffers() else emptyList()
 
     private fun localOffers(): List<Offer> =
         locals.mapNotNull { name ->
-            val found = scope.find(name)
-            val bound = found.bound ?: return@mapNotNull null
-            val type = found.narrowed ?: bound.type
+            val bound = scope.find(name) ?: return@mapNotNull null
+            val type = scope.known(ReadPart.given(name)) ?: bound.type
             Offer(name, if (bound.meaning == NameMeaning.Local) CompletionKind.Local else CompletionKind.Value, type)
         }
+
+    private fun eventFieldOffers(): List<Offer> = eventFields.map { (name, type) -> Offer(name, CompletionKind.Value, type) }
 
     /** How many things a commit could bind [name] to. It binds only where there is one, which then wins from a function. */
     private fun bindings(name: String): Int = environment.inScope(name).size + checker.outputsNamed(name).size
@@ -178,13 +195,33 @@ private class ValueOffers(
             environment.inScope(name).singleOrNull()?.let { checker.resourceOffer(name, it) }
         }
 
+    /** Each imported book by its name, and behind it what several books have under one name. */
+    private fun bookOffers(): List<Offer> {
+        val shared = (names.scopeNames() - taken).filter { environment.inScope(it).size > 1 }
+        return names.bookNames().filter(::isFree).flatMap { book ->
+            val written = writtenName(book)
+            listOf(Offer(book, CompletionKind.Value, type = null, detail = "Book")) +
+                shared.mapNotNull { name ->
+                    val target = environment.inBook(book, name)?.singleOrNull() ?: return@mapNotNull null
+                    checker.resourceOffer(name, target)?.copy(
+                        label = "$book.$name",
+                        written = "$written.${writtenName(name)}",
+                        words = listOf(book, name),
+                    )
+                }
+        }
+    }
+
     /** Each output by its name where that means one thing, and after its entry elsewhere. */
     private fun outputOffers(): List<Offer> =
-        checker.outputs.filterNot { it.isConflicting }.mapNotNull { output ->
-            val name = output.name.output
-            val type = checker.normalize(output.slot.type)
-            if (name !in taken && bindings(name) == 1) return@mapNotNull Offer(name, CompletionKind.Value, type)
-            val entry = entryNamed(output.name) ?: return@mapNotNull null
+        checker.outputs.filter { it.isReadable }.mapNotNull { output ->
+            val name = output.called
+            val typed = checker.typed(output)
+            if (typed.loss != null) return@mapNotNull null
+            val type = checker.normalize(typed.type)
+            if (output.isKept && type.nonNull() is TypeUse.FunctionWrapper) return@mapNotNull null
+            if (!output.isCovered && name !in taken && bindings(name) == 1) return@mapNotNull Offer(name, CompletionKind.Value, type)
+            val entry = entryNamed(output) ?: return@mapNotNull null
             Offer(
                 label = "$entry.$name",
                 kind = CompletionKind.Value,
@@ -195,11 +232,12 @@ private class ValueOffers(
         }
 
     /** The name that reaches the entry giving [output], or null when none does or a field of the entry hides the output. */
-    private fun entryNamed(output: OutputName): String? {
-        val entry = names.nameOf(output.producer) ?: return null
-        val reached = entry !in taken && bindings(entry) == 1 && environment.inScope(entry) == listOf(output.producer)
-        val fields = environment.reference(output.producer)?.let { checker.fieldsOf(it.type) }.orEmpty()
-        return entry.takeIf { reached && output.output !in fields }
+    private fun entryNamed(output: FormulaOutput): String? {
+        val producer = output.name.producer
+        val entry = names.nameOf(producer) ?: return null
+        val reached = entry !in taken && bindings(entry) == 1 && environment.inScope(entry) == listOf(producer)
+        val fields = environment.reference(producer)?.let { checker.fieldsOf(it.type) }.orEmpty()
+        return entry.takeIf { reached && output.called !in fields }
     }
 
     private fun isFree(name: String): Boolean = name !in taken && !checker.isNamed(name, scope)
@@ -220,10 +258,12 @@ private class ValueOffers(
             checker.functionOffer(name, function, emptyMap())
         }
 
-    /** Whether a call that says nothing about this [slot] fills it: one value of its type at the nearest level with any. */
+    /** Whether a call that says nothing about this [slot] fills it with what is called like it here. */
     private fun fillsFromScope(slot: FunctionParameterTemplate): Boolean {
         val type = slot.type.applied(emptyMap()) ?: return false
-        return with(checker) { scope.levelsMatching { fits(it, type) } }.firstOrNull()?.size == 1
+        val span = TextSpan(0, 0)
+        val asked = checker.forked { checker.keyHere(Name(slot.name, span), type, Name(slot.name, span), scope) }
+        return asked.problems.isEmpty() || asked.names.any { it.binding != null }
     }
 
     /** The types a value of which is built by calling them, and every type where a type is itself the value wanted. */
@@ -250,6 +290,16 @@ private class ValueOffers(
     ) = Offer(word, CompletionKind.Keyword, type, detail = null, written = word)
 }
 
+/** What the book before the dot holds under a name of its own. */
+private fun Checker.bookOffers(
+    place: CaretPlace.InBook,
+    names: FormulaNames,
+): List<Offer> =
+    names
+        .namesIn(place.book)
+        .mapNotNull { name -> environment.inBook(place.book, name)?.singleOrNull()?.let { resourceOffer(name, it) } }
+        .filter { !place.wantsType || it.kind == CompletionKind.Type }
+
 private fun Checker.resourceOffer(
     name: String,
     target: ResourceId,
@@ -274,8 +324,8 @@ private fun typeOffer(name: String) = Offer(name, CompletionKind.Type, TYPE_VALU
 private fun Checker.caseOffers(type: TypeUse): List<Offer> {
     val owner = type.nonNull()
     if (owner == ERROR) return emptyList()
-    return schema(owner)?.representation?.closedCases().orEmpty().mapNotNull { case ->
-        case.definition.memberName?.let { Offer(it, CompletionKind.Value, case.use, detail = shown(owner)) }
+    return schema(owner)?.representation?.listedCases().orEmpty().mapNotNull { case ->
+        case.called?.let { Offer(it, CompletionKind.Value, case.type.use, detail = shown(owner)) }
     }
 }
 
@@ -312,18 +362,25 @@ private fun Checker.functionOffer(
     name: String,
     function: FormulaFunction,
     solved: Map<ParameterKey, TypeUse>,
+    isDotted: Boolean = false,
 ): Offer {
     val result = function.signature.result.applied(solved)
+    // A dot gives the first of all it takes, which is a context slot when there is one.
+    val given = if (isDotted && function.signature.context.isEmpty()) 1 else 0
+    val asked = function.signature.parameters.drop(given)
     val parameters =
-        function.signature.parameters.joinToString { slot ->
+        asked.joinToString { slot ->
             slot.type.applied(solved)?.let { "${slot.name}: ${shown(it)}" } ?: slot.name
         }
-    val given = result?.let(::shown)
-    val detail = if (function.signature.parameters.isEmpty()) given else listOfNotNull("($parameters)", given).joinToString(" -> ")
+    val type = result?.let(::shown)
+    val detail = if (asked.isEmpty()) type else listOfNotNull("($parameters)", type).joinToString(" -> ")
     return Offer(name, CompletionKind.Function, result, detail, about = function.about)
 }
 
-/** The fields of what stands before the dot, what it gives a chain when it is an entry, and the functions that take it. */
+/**
+ * The fields of what stands before the dot, what it gives a chain when it is an entry, the variables kept for it and the
+ * functions that take it.
+ */
 private fun Checker.memberOffers(
     place: CaretPlace.Member,
     names: FormulaNames,
@@ -338,17 +395,37 @@ private fun Checker.memberOffers(
     val known = fields.mapTo(hashSetOf()) { it.label }
     val given =
         (target as? ResourceRead)
-            ?.let { entry -> outputs.filter { it.name.producer == entry.id && !it.isConflicting && it.name.output !in known } }
+            ?.let { entry -> outputs.filter { it.name.producer == entry.id && it.isReadable && it.called !in known } }
             .orEmpty()
-            .map { Offer(it.name.output, CompletionKind.Value, normalize(it.slot.type)) }
+            .map { Offer(it.called, CompletionKind.Value, normalize(it.slot.type)) }
     known += given.map { it.label }
     val engine =
         engineMember(target, Name(ENGINE_NAME, target.span), place.scope, target.span)
             ?.takeIf { ENGINE_NAME !in known }
             ?.let { Offer(ENGINE_NAME, CompletionKind.Value, it.type) }
     if (engine != null) known += ENGINE_NAME
+    val kept = (names.scopeNames() - known).mapNotNull { name -> keptOffer(name, receiver) }
+    known += kept.map { it.label }
+    val rows = everyRowOffer(target)?.takeIf { ALL !in known }
     val functions = (names.functionNames() - known).mapNotNull { name -> takingOffer(name, receiver) }
-    return (fields + given + listOfNotNull(engine) + functions).map { it.copy(throughNull = throughNull) }
+    return (fields + given + listOfNotNull(engine) + kept + functions).map { it.copy(throughNull = throughNull) } + listOfNotNull(rows)
+}
+
+/** The one variable or Definition called [name] that takes a [receiver] before its dot. */
+private fun Checker.keptOffer(
+    name: String,
+    receiver: TypeUse,
+): Offer? =
+    environment
+        .inScope(name)
+        .filter { takesFirst(it, receiver) }
+        .singleOrNull()
+        ?.let { resourceOffer(name, it) }
+
+/** Every stored row of [target] when that is a variable. */
+private fun Checker.everyRowOffer(target: CheckedExpression): Offer? {
+    val row = (target as? ResourceRead)?.let { environment.reference(it.id)?.row } ?: return null
+    return Offer(ALL, CompletionKind.Value, StandardTypes.list.use(listOf(normalize(row))))
 }
 
 /** The first function called [name] that takes a [receiver] before its dot. */
@@ -357,20 +434,29 @@ private fun Checker.takingOffer(
     receiver: TypeUse,
 ): Offer? =
     usable(name).firstNotNullOfOrNull { function ->
-        val slot = function.signature.context.firstOrNull() ?: return@firstNotNullOfOrNull null
-        val solved = mutableMapOf<ParameterKey, TypeUse>()
-        val takes =
-            unify(slot.type, receiver, solved) &&
-                function.typeParameters.all { parameter ->
-                    solved[parameter.key]?.let { actual -> parameter.bounds.all { meets(actual, it, solved) } } ?: true
-                }
-        if (takes) functionOffer(name, function, solved) else null
+        solvedBefore(function, receiver)?.let { functionOffer(name, function, it, isDotted = true) }
     }
+
+/** What a [receiver] before the dot makes of the type parameters of [function], or null when it does not take one. */
+internal fun Checker.solvedBefore(
+    function: FormulaFunction,
+    receiver: TypeUse,
+): Map<ParameterKey, TypeUse>? {
+    val slot = function.callSignature.slots.firstOrNull() ?: return null
+    val solved = mutableMapOf<ParameterKey, TypeUse>()
+    val takes =
+        unify(slot.type, receiver, solved) &&
+            function.typeParameters.all { parameter ->
+                solved[parameter.key]?.let { actual -> parameter.bounds.all { meets(actual, it, solved) } } ?: true
+            }
+    return solved.takeIf { takes }
+}
 
 /** Every field a formula reads of a value of [type], through references, by name. */
 private fun Checker.fieldsOf(type: TypeUse): Map<String, TypeUse> {
     val record = recordBehind(normalize(type))
     if (record == ERROR) return emptyMap()
+    thingParts(record)?.let { parts -> return parts.mapValues { (_, part) -> part.type } }
     val open = definitionBehind(record)
     val fields =
         if (open == null) {
@@ -381,6 +467,26 @@ private fun Checker.fieldsOf(type: TypeUse): Map<String, TypeUse> {
     return fields.associate { it.key to normalize(readType(it.type)) }
 }
 
+/** A type that the [resource] called [name] holds: that of a [thing] when it is a variable with fields, else the one that is its value. */
+data class HeldType(
+    val name: String,
+    val resource: ResourceId,
+    val thing: TypeUse?,
+)
+
+/** The types resources hold, each under a name that means one of them alone. */
+context(environment: FormulaEnvironment, names: FormulaNames)
+fun heldTypes(): List<HeldType> =
+    names.scopeNames().mapNotNull { name ->
+        val target = environment.inScope(name).singleOrNull() ?: return@mapNotNull null
+        val value = environment.reference(target) ?: return@mapNotNull null
+        when {
+            value.fields != null -> HeldType(name, target, value.type)
+            value.type == TYPE_VALUE && environment.typeValue(target) != null -> HeldType(name, target, thing = null)
+            else -> null
+        }
+    }
+
 /** What a written type can name: a case of [cases], a type every formula knows, a code type or one a resource holds. */
 private fun Checker.typeOffers(
     cases: TypeUse?,
@@ -388,9 +494,8 @@ private fun Checker.typeOffers(
 ): List<Offer> {
     val own = cases?.let { caseOffers(it) }.orEmpty().map { it.copy(kind = CompletionKind.Type) }
     val held =
-        names.scopeNames().mapNotNull { name ->
-            val target = environment.inScope(name).singleOrNull() ?: return@mapNotNull null
-            if (environment.reference(target)?.type == TYPE_VALUE) heldTypeOffer(name, target) else null
+        context(environment, names) { heldTypes() }.mapNotNull { (name, target, thing) ->
+            if (thing == null) heldTypeOffer(name, target) else Offer(name, CompletionKind.Type, normalize(thing), detail = null)
         }
     val named = (own + held).mapTo(hashSetOf()) { it.label }
     val written = (writtenTypes - named).map(::typeOffer)

@@ -90,6 +90,24 @@ final class FormulaSession extends ChangeNotifier {
   int get jumps => _jumps;
   var _jumps = 0;
 
+  /// The text of the last answer, and which answer it was.
+  ({String source, int turn})? _answer;
+
+  /// The last question before a person first turned to the formula. Nobody
+  /// looks for a fix before that, since many formulas can show at once.
+  int? _attendedAfter;
+
+  /// Tells the answer about the text as it is now from every other, when
+  /// something in it is wrong that a [FormulaFix] may take away. Null otherwise.
+  int? get fixable => switch (_answer) {
+    (:final source, :final turn)
+        when source == text.text &&
+            turn > (_attendedAfter ?? turn) &&
+            _problems.any((it) => it.needsInput) =>
+      turn,
+    _ => null,
+  };
+
   /// What the Realm says about the parts of the text.
   List<skir.FormulaTextPart> get parts => _parts;
 
@@ -142,7 +160,11 @@ final class FormulaSession extends ChangeNotifier {
     if (meant == null) return advice;
     final name = _names.firstWhere((name) => name.label == meant);
     return advice.fixedBy(
-      FormulaFix("Change it to $meant", at: advice.at, insert: name.insert),
+      FormulaCorrection(
+        "Change it to $meant",
+        at: advice.at,
+        insert: name.insert,
+      ),
     );
   }
 
@@ -166,6 +188,7 @@ final class FormulaSession extends ChangeNotifier {
             span: _spanOf(at),
             code: problem.code,
             message: problem.message,
+            needsInput: problem.needsInput,
           ),
     ];
     _parts = [
@@ -303,7 +326,7 @@ final class FormulaSession extends ChangeNotifier {
     );
   }
 
-  void take(FormulaFix fix) => replace(fix.at, fix.insert);
+  void take(FormulaCorrection fix) => replace(fix.at, fix.insert);
 
   bool get canUndo => canWrite && history.canUndo;
   bool get canRedo => canWrite && history.canRedo;
@@ -345,6 +368,7 @@ final class FormulaSession extends ChangeNotifier {
   /// A person turned to the formula. What its names mean can have changed since
   /// the last answer.
   void attend() {
+    _attendedAfter ??= _turn;
     _asked = null;
     ask();
     unawaited(_readNames());
@@ -366,6 +390,17 @@ final class FormulaSession extends ChangeNotifier {
     }
   }
 
+  /// Asks again after the formula came to mean something else, which its text
+  /// need not show.
+  void refresh() {
+    _answer = null;
+    _asked = null;
+    _problems = const [];
+    _advise();
+    ask(after: Duration.zero);
+    notifyListeners();
+  }
+
   /// Asks what the text means now, after [after].
   void ask({Duration after = _pause}) {
     if (help.explain == null || _asked == text.text) return;
@@ -382,6 +417,7 @@ final class FormulaSession extends ChangeNotifier {
       if (turn != _turn || _disposed || answer == null) return;
       _problems = answer.problems.toList();
       _parts = answer.parts.toList();
+      _answer = (source: source, turn: turn);
     } on Object {
       // The formula is checked without it once it is saved.
       if (turn == _turn) _asked = null;

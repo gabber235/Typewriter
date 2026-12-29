@@ -33,6 +33,7 @@ import com.typewritermc.types.TypewriterGeneratedEndpoint
 import com.typewritermc.types.TypewriterKotlinOnly
 import com.typewritermc.types.TypewriterString
 import com.typewritermc.types.TypewriterType
+import com.typewritermc.types.asCase
 import com.typewritermc.types.functionTemplate
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.member
@@ -712,7 +713,7 @@ private fun KSTypeArgument.parameterName(): String? =
         ?.firstOrNull()
         ?.value as? String
 
-private fun closedForm(cases: List<NamedTypeTemplate>): RecordForm = RecordForm.createClosed(cases = cases)
+private fun closedForm(cases: List<NamedTypeTemplate>): RecordForm = RecordForm.createClosed(cases = cases.map { it.asCase() })
 
 private fun TypewriterType.identity(): TypeDefinitionId? {
     val declared = runCatching { DeclaredTypeId.parse(id) }.getOrNull() ?: return null

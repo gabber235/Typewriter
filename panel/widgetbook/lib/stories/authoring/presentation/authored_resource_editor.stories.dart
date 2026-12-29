@@ -65,6 +65,7 @@ Widget authoredResourceEditorUseCase(BuildContext context) {
   );
   final checked = CheckedEditorCatalog(
     skir.EditorCatalog(
+      chainInputs: skir.ChainInputs.defaultInstance,
       resourceDisplays: const [],
       resourceOperations: const [],
       generation: generation,

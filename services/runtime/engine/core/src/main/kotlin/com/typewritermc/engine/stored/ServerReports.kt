@@ -3,6 +3,7 @@ package com.typewritermc.engine.stored
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.identity.Engine
+import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.stored.BeginEngineRun
 import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.Refused
@@ -36,7 +37,8 @@ internal class ReportRealm(
 /**
  * Stores what every [Reporter] of this engine says, as this [run] of the engine. It starts once the realm admitted the
  * engine, and starts over when the realm gives the engine a new lifetime, because the old one's reports ended with it.
- * While the realm is away only the newest report of each reporter waits.
+ * While the realm is away only the newest report of each reporter waits. A report is work for no player, so nobody waits
+ * for a large one, while the host still does before a reload.
  *
  * Each activation looks once which run it takes over from, and never again. A run that is refused because another began
  * since then stays silent, because looking again would let an old run push out the newer one it lost to.
@@ -50,7 +52,7 @@ internal class ServerReports(
     context(scope: RuntimeScope)
     override suspend fun register() {
         if (reporters.isEmpty()) return
-        scope.coroutineScope.launch {
+        scope.coroutineScope.launch(WorkSubjects(emptySet())) {
             var found: Predecessor? = null
             realm.lifetimes.collectLatest { lifetime ->
                 if (lifetime == null) return@collectLatest

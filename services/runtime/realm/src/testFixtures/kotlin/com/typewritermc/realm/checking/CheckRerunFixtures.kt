@@ -416,7 +416,7 @@ internal fun nameFinding(
                     ),
                 catalog = catalog,
             ),
-        evidence = listOf(CheckEvidence.createScope(at = at, name = "looked_up_by_no_check", expected = emptyList())),
+        evidence = listOf(CheckEvidence.createScope(at = at, name = "looked_up_by_no_check", expected = emptyList(), book = null)),
         outcome = CheckOutcome.FINISHED,
         findings = emptyList(),
         status = FindingStatus.CURRENT,

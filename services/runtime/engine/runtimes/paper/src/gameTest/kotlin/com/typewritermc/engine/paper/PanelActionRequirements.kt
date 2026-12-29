@@ -7,7 +7,9 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.root
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.minecraft.item.CustomData
 import com.typewritermc.engine.minecraft.item.CustomName
 import com.typewritermc.engine.minecraft.item.Item
@@ -224,13 +226,12 @@ val PanelActionRequirements by testSuite(compartment = { GameCompartment }) {
                         val issue =
                             elements.giveItemActionEntry("issue") {
                                 name("issue")
-                                triggers = emptySet()
                                 item(Var.Value(FERRY_TICKET))
                             }
                         elements.eventEntry<PlayerChat>("bought", PlayerChatDefinition.id.use()) {
                             name("bought")
                             condition(Var.Computed(Formula("event.message == \"ticket\"")))
-                            triggers = setOf(issue)
+                            triggers(listOf(linkTo(issue)))
                         }
                     }
                 },

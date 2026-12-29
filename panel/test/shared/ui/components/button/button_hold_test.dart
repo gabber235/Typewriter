@@ -156,11 +156,38 @@ void main() {
     final runs = await show(tester, onRowTap: () => rowTaps++);
     await tester.tap(button);
     await wait(tester, 300);
-    expect(find.text("Hold to discard"), findsOneWidget);
+    expect(find.text("Keep holding to discard"), findsOneWidget);
     expect(find.text("The draft is gone for good."), findsOneWidget);
     await wait(tester, 2500);
+    expect(find.text("Keep holding to discard"), findsNothing);
     expect(runs, isEmpty);
     expect(rowTaps, 0, reason: "the row around it stays as it was");
+  });
+
+  test("a hold away from its button names what it is about", () {
+    const hold = ButtonHold.light("You can undo this.", about: "HELLO");
+    expect(hold.ask("Delete"), "Hold to delete HELLO");
+    expect(hold.ask("Delete", slipped: true), "Keep holding to delete HELLO");
+    expect(hold.spoken("Delete"), "Hold to delete HELLO. You can undo this.");
+    expect(const ButtonHold.light("").spoken("Delete"), "Hold to delete");
+  });
+
+  testWidgets("what takes time gets ready as a hold begins", (tester) async {
+    final happened = <String>[];
+    await tester.showComponent(
+      Center(
+        child: Button(
+          label: "Discard",
+          hold: ButtonHold.light("", onStart: () => happened.add("ready")),
+          onPressed: () => happened.add("discard"),
+        ),
+      ),
+    );
+
+    await tester.hold(button, weight: HoldWeight.light);
+    await wait(tester, 2500);
+
+    expect(happened, ["ready", "discard"]);
   });
 
   testWidgets("holding again goes on from where a person let go", (

@@ -6,8 +6,8 @@ import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.owners
 import skirout.editor.v1.stored.StoredDeclaration
-import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import java.nio.file.Files
@@ -29,8 +29,8 @@ class StoredBooleanLog(
         for (place in last.keys.toSet() + view.values.keys) {
             if (place in view.pending) continue
             val declaration = place.declaration as? StoredDeclaration.ContentWrapper ?: continue
-            if (declaration.value.path != VariableFields.default.path) continue
-            val owner = (place.keys.singleOrNull { it.role == "protagonist" }?.owner as? StoredOwner.OneWrapper)?.value ?: continue
+            if (declaration.value.path != VariableFields.holds.path) continue
+            val owner = place.owners.singleOrNull() ?: continue
             val player = codec.identity(owner) as? Protagonist ?: continue
             if (player.principal.kind != PrincipalId.MINECRAFT) continue
             val token = view.lifetimes[owner] ?: continue

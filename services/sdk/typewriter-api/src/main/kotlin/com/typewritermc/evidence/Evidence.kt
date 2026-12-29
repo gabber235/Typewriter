@@ -4,6 +4,7 @@ import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.types.ResourceId
 import skirout.editor.v1.evidence.EvidenceCursor
+import skirout.editor.v1.type_catalog.ValueLocation
 import java.time.Instant
 
 /** Who raised an occurrence, as the broker proved it to every engine it reached. */
@@ -101,6 +102,8 @@ data class EvidenceRecord(
     /** The other engine a sent occurrence went to. */
     val engine: EngineId?,
     val publication: String?,
+    /** The link it is about, by where that link is stored. [entry] is what the link leads to. */
+    val link: ValueLocation? = null,
 )
 
 /** How often one thing happened and when it last did. It is counted whether or not anybody inspects. */
@@ -112,6 +115,7 @@ data class EvidenceCount(
     val reason: String?,
     val times: Long,
     val last: Instant,
+    val link: ValueLocation? = null,
 )
 
 /** The codes the runtime itself gives as a reason. */
@@ -133,6 +137,21 @@ object EvidenceReasons {
 
     /** The publication has no entry the rule could run for. */
     const val NO_ENTRY: String = "no_entry"
+
+    /** The condition of the link to the entry was not met, so the chain did not go that way. */
+    const val LINK_CONDITION_NOT_MET: String = "link_condition_not_met"
+
+    /** A link left out a value the entry it leads to needs, or worked out none for it. */
+    const val INPUT_NOT_FILLED_IN: String = "input_not_filled_in"
+
+    /** The condition of the entry was not met, so it did not run and nothing behind it did. */
+    const val CONDITION_NOT_MET: String = "condition_not_met"
+
+    /** Something the entry or the link needs was dropped while the chain was on its way. */
+    const val THING_DROPPED: String = "thing_dropped"
+
+    /** What the chain stored did not reach the server the entry goes on in time. */
+    const val DATA_BEHIND: String = "data_behind"
 
     /** The entry is not in the publication. */
     const val ENTRY_NOT_PUBLISHED: String = "entry_not_published"

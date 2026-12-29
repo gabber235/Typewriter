@@ -33,9 +33,13 @@ AuthoredResourceCommands authoredResourceCommands(
     compute: session.compute,
     watchSearch: session.watchPresentationSearch,
     readCollection: session.readCollection,
-    completeFormula: session.completeFormula,
-    displayFormula: session.displayFormula,
-    explainFormula: session.explainFormula,
+    formulas: AuthoredFormulas(
+      complete: session.completeFormula,
+      display: session.displayFormula,
+      explain: session.explainFormula,
+      prepareFixes: session.prepareInputFixes,
+    ),
+    offerTypes: session.offerTypes,
     reload: () => ref.read(realmEditingProvider(scope)).refreshConfirmed(),
   );
 }
@@ -50,9 +54,8 @@ final class AuthoredResourceCommands {
     required this.compute,
     required this.watchSearch,
     required this.readCollection,
-    required this.completeFormula,
-    required this.displayFormula,
-    required this.explainFormula,
+    required this.formulas,
+    required this.offerTypes,
     required this.reload,
     required this.inspectResource,
     this.resolveResourceOperations = _operationsUnavailable,
@@ -101,26 +104,13 @@ final class AuthoredResourceCommands {
   )
   readCollection;
 
-  /// Asks what can be written at the caret of a formula, as the sent working
-  /// context holds it.
-  final Future<skir.CompleteFormulaResponse> Function(
-    skir.CompleteFormulaRequest request,
-  )
-  completeFormula;
+  /// Asks which types that creators made can be chosen at a place, as the sent
+  /// working context holds them.
+  final Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)
+  offerTypes;
 
-  /// Asks how a formula reads now that the things it names may have other
-  /// names, as the sent working context holds them.
-  final Future<skir.DisplayFormulaResponse> Function(
-    skir.DisplayFormulaRequest request,
-  )
-  displayFormula;
-
-  /// Asks what the text of a formula means, as the sent working context would
-  /// save it.
-  final Future<skir.ExplainFormulaResponse> Function(
-    skir.ExplainFormulaRequest request,
-  )
-  explainFormula;
+  /// Answers for formulas as the sent working context holds them.
+  final AuthoredFormulas formulas;
   final Future<skir.InspectResourceResult> Function(
     skir.InspectResourceRequest request,
   )

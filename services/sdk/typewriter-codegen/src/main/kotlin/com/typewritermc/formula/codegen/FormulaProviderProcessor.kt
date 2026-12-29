@@ -47,6 +47,8 @@ import com.typewritermc.formula.EvaluationRandom
 import com.typewritermc.formula.EvaluationTime
 import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
+import com.typewritermc.live.codegen.isIdentity
+import com.typewritermc.live.codegen.spokenName
 import com.typewritermc.types.catalog.referencedDefinitions
 import com.typewritermc.types.codegen.DefinitionOwners
 import com.typewritermc.types.codegen.SdkNames
@@ -65,7 +67,7 @@ import com.typewritermc.codegen.TypewriterApi as Api
  * Emits one `GeneratedFormulaProvider` for each `@TypewriterFormulaProvider` object, listing a `FormulaFunction` for
  * each of its visible functions and properties.
  *
- * A signature is written in the catalog's type forms: a receiver is the first context slot, named `this`, then come
+ * A signature is written in the catalog's type forms: a receiver is the first context slot, then come
  * the parameters and the result. A function's type parameters are owned by the synthetic id
  * `qualified("formula", "<object>.<function>")`, with `#<n>` added when the object declares that Kotlin name more than
  * once. The generated invoke converts each argument with `intoKotlin` at its declared template and the result with
@@ -240,6 +242,14 @@ private class ProviderMember(
                 ?.asString()
         }
     private val live = contexts == listOf(Api.FormulaCall.canonicalName)
+
+    /** The receiver has no name of its own. One that says whose something is gets that of its type, so a chain can fill it in. */
+    private val receiverName: String
+        get() =
+            receiver
+                ?.resolve()
+                ?.takeIf { it.declaration is KSClassDeclaration && it.isIdentity() }
+                ?.spokenName() ?: RECEIVER
     private val result: KSTypeReference = function?.returnType ?: requireNotNull(property).type
 
     /** The receiver, then the parameters, then the result. */
@@ -271,11 +281,11 @@ private class ProviderMember(
         (declaration.annotation<TypewriterFormulaName>()?.name ?: kotlinName) == "compareTo" &&
             parameters.singleOrNull()?.type?.resolve() == receiver?.resolve()
 
-    /** The signature in catalog forms: the receiver as the context slot `this`, then the parameters, then the result. */
+    /** The signature in catalog forms: the receiver as the one context slot, then the parameters, then the result. */
     fun signature(conversion: KspSignatureConversion): FunctionTypeTemplate {
         val offset = if (receiver == null) 0 else 1
         return FunctionTypeTemplate(
-            context = listOfNotNull(receiver).map { FunctionParameterTemplate(name = RECEIVER, type = conversion.positions.first()) },
+            context = listOfNotNull(receiver).map { FunctionParameterTemplate(name = receiverName, type = conversion.positions.first()) },
             parameters =
                 parameters.mapIndexed { position, parameter ->
                     FunctionParameterTemplate(name = parameter.name!!.asString(), type = conversion.positions[position + offset])

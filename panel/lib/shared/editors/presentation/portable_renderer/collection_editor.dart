@@ -133,6 +133,7 @@ extension CollectionEditorShape on ReadyEditorSelection {
       skir.PresentationElement_durationInputWrapper() ||
       skir.PresentationElement_colorInputWrapper() ||
       skir.PresentationElement_bytesInputWrapper() ||
+      skir.PresentationElement_typeInputWrapper() ||
       skir.PresentationElement_enumInputWrapper() => true,
       _ => false,
     };

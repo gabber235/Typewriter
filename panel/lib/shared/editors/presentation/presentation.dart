@@ -1,5 +1,6 @@
 library;
 
+export "action_consequence.dart";
 export "components/components.dart";
 export "connections/portable_connections.dart";
 export "field_stand_ins.dart";
@@ -17,3 +18,4 @@ export "reference_picker.dart";
 export "reported_value_row.dart";
 export "timeline/timeline.dart";
 export "type_search.dart";
+export "type_use_picker.dart";

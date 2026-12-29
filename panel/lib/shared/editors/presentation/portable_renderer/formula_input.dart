@@ -47,7 +47,7 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
       scope: scope,
       reference: control.binding,
       position: position,
-      label: association.label,
+      label: association.semanticLabel ?? association.label,
       child: editor,
     );
     if (position.holdsFormula) {
@@ -239,6 +239,7 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
               complete: _formulaCompleter(scope, source),
               explain: _formulaExplainer(scope, source),
               watch: _formulaWatcher(scope, source),
+              fix: _formulaFixer(scope, source),
             ),
             wanted: switch (scope.catalog) {
               final catalog? when wanted != null => formulaTypeName(
@@ -306,6 +307,18 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
   ) => switch ((scope.host, _formulaAt(scope, source))) {
     (final PortableFormulaExplanationHost host, final formula?) =>
       host.formulaExplainer(formula),
+    _ => null,
+  };
+
+  /// What fixes the formula whose text is at [source], or null where this
+  /// presentation cannot change it.
+  FormulaFixer? _formulaFixer(
+    PortablePresentationScope scope,
+    skir.BindingRef source,
+  ) => switch ((scope.host, _formulaAt(scope, source))) {
+    (final PortableFormulaFixHost host, final formula?)
+        when scope.canExecuteAction =>
+      host.formulaFixer(formula),
     _ => null,
   };
 

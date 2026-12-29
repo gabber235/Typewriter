@@ -102,8 +102,8 @@ class _Problem extends StatelessWidget {
 
   final String message;
   final int more;
-  final FormulaFix? fix;
-  final ValueChanged<FormulaFix> onFix;
+  final FormulaCorrection? fix;
+  final ValueChanged<FormulaCorrection> onFix;
 
   @override
   Widget build(BuildContext context) {

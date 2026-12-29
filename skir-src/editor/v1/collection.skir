@@ -115,7 +115,8 @@ struct ProjectedCollection(84090009) {
 
 /// The values of the code type `type` that the realm's game servers report, such as every world. A value appears once,
 /// however many servers have it. `only` keeps exactly those values, beside the search: without it nothing is left out, and
-/// an empty list finds nothing. The Realm refuses more than 200. Unlike the other sources these rows are no resources, so
+/// an empty list finds nothing. The Realm refuses more than 200. For the type of a game server the rows are the servers of
+/// the realm themselves, with nothing said about each. Unlike the other sources these rows are no resources, so
 /// the read answers with reported rows and refuses `among` and `filter`.
 struct ReportedCollection(84090010) {
   type: TypeDefinitionId = 0;

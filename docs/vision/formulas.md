@@ -28,7 +28,7 @@ All types and functions can be built **dynamically** from these.
 ### Core properties
 
 - **Side effect free.** A formula never changes state. An update field's formula **returns changes** (`coins += 50`); the entry applies them. World actions (giving items) stay explicit entries.
-- **Typed values.** Example: `protagonist.health` returns an integer.
+- **Typed values.** Example: `protagonist.health` returns a `Double`.
 - **Everywhere.** Most entry fields can be a formula. Organizational units (books, chapters, pages, tags) can use formulas too.
 
 ### Context
@@ -37,10 +37,10 @@ A formula's context is **everything it can use**: the protagonist, the book, `mi
 
 | Context | Example |
 | --- | --- |
-| Who the content runs for | A protagonist or a group |
-| What happened | The start: `block.type == diamond_ore` when a block is broken |
-| Interaction context | This entry, previous entries in the sequence, data from other entries (which can contain more) |
-| The book instance | `book.reward` |
+| Who the content runs for | A protagonist, when a link gives one |
+| What happened | The start: `event.block.type == minecraft.block.diamond_ore` when a block is broken |
+| Interaction context | The inputs of this entry, and what the entries before it gave |
+| What a use of a reusable book fills in | `reward` |
 | Game data | `minecraft.block.diamond_ore` (only where the Minecraft capability is present) |
 
 Data can still be **passed from one entry to the next** in a sequence. A formula reads it **through the entry that produced it**:
@@ -49,42 +49,42 @@ Data can still be **passed from one entry to the next** in a sequence. A formula
 [on block break] --> [spawn guard] --> [send message]
 
 send message text:
-  "A guard appeared at ${on_block_break.block?.location}. Talk to ${spawn_guard.npc.name}."
+  "A guard appeared at ${on_block_break.location}. Talk to ${spawn_guard.npc.name}."
 ```
 
 | Formula | Kind | Nullable? |
 | --- | --- | --- |
-| `on_block_break.block` | **Produced** data: exists only when that entry ran earlier in this chain | Yes, always |
+| `on_block_break.block` | **Produced** data: what that entry gave earlier in this chain | No, unless its own type may be empty, such as `Item?` |
 | `spawn_guard.npc` | A **field** on the entry: a reference to another entry, followed automatically | No, if the field is mandatory |
 | `spawn_guard.npc.name` | A field on the referenced entry | No, if `npc` is mandatory |
 
-Produced data being nullable also covers branches that join: a path that did not pass the producing entry simply has no value.
+When only some of the ways into an entry bring a value, reading it there is an error and not an empty value. The fix adds an input where the ways come together, and every link fills it in.
 
-- **Produced data is declared by extensions**, always.
+- **An extension declares what its entries give.** A creator adds to it with an input on an entry, or with a `let` in its changes, which goes on to the links.
 - **It lives as long as the chain.** When a running interaction follows a protagonist to another server, its chain's produced data moves with it. Once the chain has finished its last task, the data is gone. To keep it longer, an entry writes it to stored data (see [data-storage.md](data-storage.md)), which is a different thing.
 - This is the role of the legacy **interaction context** (`InteractionContext` in `legacy/engine/engine-core`: values keyed by entry and key, plus global keys such as the random seed). The idea stays; the execution should be better.
 
-Formula context and the context that flows along links between entries are **the same concept** (see [content-model.md](content-model.md)). Extensions can add their own context kinds.
+Formula context and the context that flows along links between entries are **the same concept** (see [content-model.md](content-model.md)). Extensions decide what their entries give and ask for.
 
 ### Functions are dynamic
 
 While the available context is fixed, the **functions** on things are determined dynamically:
 
-- Identities (book instances, NPCs, other identities) get functions declared on them. Example: an NPC instance entry gives position data.
+- Identities (uses of a book, NPCs, other identities) get functions declared on them. Example: an NPC instance entry gives position data.
 - An entry can declare "if you have this, you can call this function". A function with no other parameters reads like a property.
 - **Functions can come from an entry's field values.** Example: an entry defines a map of quest stages; the system then offers each stage, so a creator can ask "is this stored value at this quest stage?"
-- Stored data (see [data-storage.md](data-storage.md)) is read **directly**, as `entry.variable(identity)`: the entry name, a dot, and the name of the stored variable on that entry. Entry types can get generated shortcuts: a protagonist variable entry reads as `my_entry.value(my_group)`, as `my_entry(my_group)`, or with receiver sugar as `my_group.my_entry`. Only extensions define stored value blueprints (never creators); instances come from creators or extension code. The entry's own fields (with generated members) are separate:
+- Stored data (see [data-storage.md](data-storage.md)) is read **directly**, as `entry.variable(identity)`: the entry name, a dot, and the name of the stored variable on that entry. Entry types can get generated shortcuts: a variable reads as `coins(alice)` or, with the dot, as `alice.coins`. An extension declares its stored values in code. A creator makes them with a Variable, and decides its keys and what it holds. The entry's own fields (with generated members) are separate:
 
   ```
-  dragon_quest.stage(group) == dragon_quest.stages.forge_sword
+  dragon_quest.stage(protagonist) == dragon_quest.stages.forge_sword
   ```
 
   | Part | Meaning |
   | --- | --- |
-  | `dragon_quest.stage(group)` | Stored value, synchronized by the realm, for this group |
+  | `dragon_quest.stage(protagonist)` | Stored value, synchronized by the realm, for this protagonist |
   | `dragon_quest.stages.forge_sword` | A field on the entry; its members are generated from the values the creator entered |
 
-  A formula can only use identities in its context: with only a protagonist in context, `group` is an error.
+  A formula can only use what is in its context: in a chain without a protagonist, `protagonist` is an error.
 - Extensions, capabilities, the realm, and engines also contribute functions, even while the realm runs and content is being edited.
 
 ### One field type: the value type decides
@@ -96,9 +96,9 @@ Every formula field is `Var<T, CONTEXT>`: `T` is the value type, `CONTEXT` is wh
 | `T` | Text | Example |
 | --- | --- | --- |
 | A plain type | An expression | `protagonist.level * 10` |
-| A function type | The **body**; parameters are in scope. A constant ignores them | `reward: context(protagonist: Player) () -> Int`: Riverside `50`, Hilltop `protagonist.level * 10` |
+| A function type | The **body**; parameters are in scope. A constant ignores them | `reward: context(protagonist: Protagonist) () -> Int`: one use `50`, another `protagonist.level * 10` |
 | `Changes` | Several lines of changes, run in order | `quest.coins += 50` then `if (quest.coins > 100) quest.rank = gold` |
-| `Type` | A type | `(protagonist: Player, town: Town) -> Int` |
+| `Type` | A type | `(protagonist: Protagonist, town: Town) -> Int` |
 
 A formula that does not fit `T` is an error in the panel (`"fifty"` where an integer is expected).
 
@@ -108,37 +108,37 @@ A formula that does not fit `T` is an error in the panel (`"fifty"` where an int
 
 Typewriter only guarantees that each field gets the correct context. What an entry does with it is up to the **extension developer** who declared the entry. The entry's context and its fields' contexts can differ.
 
-Example: a "give money" action triggered for a group. `amount` is a normal field, so it uses `Var`, with the context the extension chose:
+Example: a "give money" action. `amount` is a normal field, so it uses `Var`, with the context the extension chose:
 
 ```kotlin
 class GiveMoneyActionEntry(
     // ... default needed fields
-    val amount: Var<Int, MemberContext>,
+    val amount: Var<Int, PlayerContext>,
 ) : ActionEntry
 ```
 
 ```
-amount: Var<Int, MemberContext>
+amount: Var<Int, PlayerContext>
   amount = 50                       plain value
-  amount = book.reward              formula, protagonist in context
-  the extension iterates the group's members and evaluates amount per protagonist
+  amount = reward              formula, protagonist in context
+  the extension evaluates amount for the protagonist it gives the money to
 
 amount: Var<Int, InteractionContext>
-  amount = group.members.sumOf { book.reward }
-  the extension decides what one amount for a group means
+  amount = club.members.size * 10
+  one amount, such as for the bank of a party, with or without a protagonist
 ```
 
 ### Implicit context arguments
 
-A function parameter can be filled **implicitly from context**, or passed explicitly. Example: `book.reward` and `book.reward(protagonist)` are the same when a protagonist is in context. With a group in context there is no single protagonist, so it must be explicit, or used inside something that brings a protagonist into context, like `group.map { book.reward }`.
+A **context parameter** of a function is filled in **from context, by name and type**, or passed explicitly. A normal parameter is always passed. Example: `reward` and `reward(protagonist)` are the same when a protagonist is in context. Without one it must be explicit, as in `club.members.map { reward(it) }`.
 
 ### Lists and lambdas
 
 Formulas work with lists and maps, including small inline functions:
 
 ```
-group.members.all { it.health > 5 }
-quest.stages.count
+club.members.all { it.coins >= 5 }
+quest.stages.size
 ```
 
 ### Functions as values
@@ -146,10 +146,10 @@ quest.stages.count
 Functions are values. A function can take functions as parameters and return them, and creators can write lambdas anywhere a function is expected. This is needed for most real use.
 
 ```
-group.members.filter { it.isVeteran }
+club.members.filter { it.isVeteran }
 ```
 
-**Receiver sugar** applies here: `isVeteran(it)` is written `it.isVeteran`, and inside `sumOf { book.reward }` the call `book.reward(it)` is written `book.reward`, because the lambda's parameter fills the first parameter.
+**Receiver sugar** applies here: `isVeteran(it)` is written `it.isVeteran`, because the dot fills the first parameter.
 
 ### Borrow the best syntax
 
@@ -160,26 +160,24 @@ The language should take the best syntactic sugar and general features from main
 A **definition** is a static entry with a name, a type, and a value, shared by everything in the book. A function is a definition whose type is a function type:
 
 ```
-Definition "is_veteran"   type: (protagonist: Player) -> Boolean
+Definition "is_veteran"   type: context(protagonist: Protagonist) () -> Boolean
   value: protagonist.playtime > 100.hours
 
-amount = group.members.filter { it.is_veteran }.sumOf { book.reward }
+amount = club.members.filter { it.is_veteran }.sumOf { reward(it) }
 ```
 
-Book variables have the same shape, but **each instance fills them in** (see [content-model.md](content-model.md)). Use a definition for logic that is the same everywhere, a book variable for what differs per instance.
+In a [reusable book](content-model.md#reusable-books), a definition can also be **filled in by each use**. Use an ordinary one for logic that is the same everywhere.
 
-**Imports.** A book imports other books it wants to use, so pickers and suggestions stay small. An import may get a short local name. Everything a book exports is usable by importers (no visibility levels for now).
+**Imports.** A book imports other books it wants to use, by name or by tag, so pickers and suggestions stay small. Nothing from another book can be used without importing it, in formulas, links and pickers alike. An import may get a short local name. An ordinary book shows everything to its importers, and a reusable book only what it chooses.
 
 ```
 Book: Utilities       Definition is_veteran
-Book: Bounty board    instances riverside, hilltop
-Book: Dragon quest    imports Utilities, Bounty board as bounty
-  -> `Utilities`.is_veteran(protagonist), bounty.riverside.reward, and a "Bounty board" entry are available here
+Book: City            north_gate, a use of Gate
+Book: Dragon quest    imports Utilities, City, Gate
+  -> is_veteran(protagonist) and north_gate.open are available here
 ```
 
-When the imported book has several instances, the caller **picks the instance like a field**: `bounty.riverside.reward`. With one instance it is left out.
-
-**Names** can be anything. Names that look like identifiers (Unicode letters included) are written bare; others go in backticks: `` `Dragon Quest`.stage ``. Renaming something rewrites the formulas that use it.
+**Names** can be anything. Names that look like identifiers (Unicode letters included) are written bare; others go in backticks: `` `Dragon Quest`.stage ``. Renaming something changes no formula: a formula remembers what it points at and shows the current name.
 
 ### Unions, errors, and exceptions
 
@@ -189,7 +187,7 @@ There is no special error mechanism. A value that can be one of several things i
 blacksmith.location      Spawned(position) or NotSpawned(npc)
 
 when (let loc = blacksmith.location) {
-  is Spawned    -> loc.position.distance(protagonist.location) < 20
+  is Spawned    -> (loc.position.distance(protagonist.position) ?: 99.0) < 20
   is NotSpawned -> false
 }
 ```
@@ -197,7 +195,7 @@ when (let loc = blacksmith.location) {
 - Extensions declare unions in code; creators declare them with type definitions.
 - The panel makes the creator handle every kind; a kind added later shows up as an error where it is not handled.
 - `null` stays for "absent": `protagonist.title ?: "Stranger"`.
-- Rust style `if let` and `let else` are wished for with the syntax decision.
+- `if let` and `let else` read a value that may be absent.
 
 **Exceptions** are rare (broken extension code, recursion limit). They fail one evaluation: text shows a fallback, conditions count as not met, and changes are not applied.
 
@@ -206,9 +204,9 @@ when (let loc = blacksmith.location) {
 Formulas read **Kotlin-like**:
 
 ```
-protagonist.health < 5 && dragon_quest.stage(protagonist.group) >= 3
+protagonist.health < 5 && dragon_quest.stage(protagonist) == dragon_quest.stages.forge_sword
 
-group.members.all { it.health > 5 }
+club.members.all { it.coins >= 5 }
 
 when (protagonist.level) {
   in 0..9   -> "Novice"
@@ -222,7 +220,7 @@ protagonist.title ?: "Stranger"
 **Multi line formulas with local names** are allowed; the last expression is the result of the field. `when` works as an expression and replaces long if else chains:
 
 ```
-let scales = dragon_quest.scales_found(protagonist.group)
+let scales = dragon_quest.scales_found(protagonist)
 let needed = 5 - scales
 if (needed <= 0) "Go to the dragon!" else "Find $needed more scales."
 ```
@@ -236,7 +234,7 @@ if (needed <= 0) "Go to the dragon!" else "Find $needed more scales."
 | Items, blocks, sounds | A `minecraft` root in context, whose ids come from what engines report. Ordinary context: present in fields under the Minecraft capability, absent elsewhere (for example a future Hytale engine) | For example `minecraft.block.diamond_ore` |
 | Entry references | Data driven members, like everything else | |
 
-Members are defined by the core engine, extensions, or engine capabilities. The realm runs the type information and linting, so the panel knows what is possible, what each formula produces, and what will error. Values are computed on the engine during execution.
+Members are defined by the core engine, extensions, or engine capabilities. The realm runs the type information and linting, so the panel knows what is possible, what each formula produces, and what will error. Values are computed where the formula runs: on an engine, or on the realm for changes, requirements and what is worked out at publish.
 
 **String interpolation** works in formula mode: `"Find $needed more scales."`, `"Hello ${protagonist.name}"`.
 
@@ -255,7 +253,7 @@ Kotlin is the base, with additions that make content formulas short and safe:
 ```
 protagonist.level > 10 ? "Hero" : "Novice"                    ternary; if and when are expressions too
 if let quest = protagonist.active_quest { quest.name } else { "No quest" }
-when (reward) { is Money(amount) if amount > 100 -> "Big payday"; is Item(item) -> item.name }
+when (reward) { is Money(amount) if amount > 100 -> "Big payday"; is Item(item) -> item.name; else -> "A little something" }
 members.filter(.is_veteran).sumOf(.coins)                      member shorthand
 town in [riverside, hilltop]                                   collection literals
 give(sword, amount = 3)                                        named and default arguments
@@ -303,7 +301,7 @@ Recursion is allowed, with a **recursion limit**.
 
 ### Creator defined types
 
-Creators define their own types with a definition whose type is `Type`: `Definition "Energy" type: Type value: record { amount: Int, since: Instant }`. The type then appears in every type picker in the book and gets a constructor: `Energy(amount = 3, since = now)`.
+A variable with fields is also a type: `party` can hold a `Party?` (see [data-storage.md](data-storage.md)). For a type that stores nothing by itself, creators use a definition whose type is `Type`: `Definition "Energy" type: Type value: record { amount: Int, since: Instant }`. The type then appears in every type picker in the book and gets a constructor: `Energy(amount = 3, since = now)`.
 
 ### Live formula values
 
@@ -323,7 +321,7 @@ The variable system is complex and unpleasant to use. One expressive language bu
 
 | Item | Horizon | Maturity |
 | --- | --- | --- |
-| Replaces criteria, variables, read only facts, interaction context (required) | closed beta | shaped |
+| Replaces criteria, dynamic variables, read only facts, interaction context (required) | closed beta | shaped |
 | Typed text authoring | closed beta | settled |
 | Types, context, functions as the only primitives | closed beta | shaped |
 | Side effect free | closed beta | settled |
@@ -340,7 +338,7 @@ The variable system is complex and unpleasant to use. One expressive language bu
 | Functions as values (higher order functions) | closed beta | shaped |
 | Best of breed syntactic sugar | closed beta? | sketch |
 | Creator definitions (shared values and functions) | closed beta | shaped |
-| Imports with optional local names; no visibility levels for now | closed beta? | shaped |
+| Imports of books and tags, with optional local names | closed beta? | shaped |
 | Unions (errors are one kind), rare exceptions | closed beta | shaped |
 | Compiled or JIT formulas | someday | wish |
 | Kotlin-like look and feel | closed beta | shaped |
@@ -354,5 +352,5 @@ The variable system is complex and unpleasant to use. One expressive language bu
 
 ## Open questions
 
-- This area needs much more detail later; much of it is still loose.
+- What is still open is listed in the [design record](../design/formula-language.md#open).
 

@@ -72,6 +72,7 @@ void main() {
                   appearance: null,
                   action: action ?? copyName,
                   secondary: const [],
+                  consequence: null,
                 ),
               ),
             ),

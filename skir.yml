@@ -2,9 +2,6 @@ generators:
   - mod: skir-dart-gen
     outDir: ./panel/lib/infrastructure/protocols/skir/skirout
     config: {}
-  # A fork revision (package.json pins it and overrides skir's own copy with it): the npm release
-  # writes `pub mod` lines in Skir's file walk order, which changes between runs. Return to the npm
-  # release once one sorts the modules by path (gepheum/skir-rust-gen, fix/deterministic-module-order).
   - mod: skir-rust-gen
     outDir: ./backend/wasmcloud-utils/src/skirout
     config: {}

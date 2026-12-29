@@ -13,6 +13,7 @@ import com.typewritermc.formula.testing.function
 import com.typewritermc.formula.testing.int
 import com.typewritermc.formula.testing.item
 import com.typewritermc.formula.testing.npc
+import com.typewritermc.formula.testing.nullable
 import com.typewritermc.formula.testing.player
 import com.typewritermc.formula.testing.refType
 import com.typewritermc.formula.testing.reward
@@ -49,7 +50,7 @@ val FormulaCompletionsTest by testSuite {
     }
 
     val event = output(chat, "event", reward)
-    val refusal = output(crossing, "refusal", item, always = false)
+    val refusal = output(crossing, "refusal", nullable(item))
     val world = passing(event, refusal)
 
     fun offered(
@@ -110,12 +111,31 @@ val FormulaCompletionsTest by testSuite {
         labels("npc.|") shouldNotContain "needsPlayer"
         labels("npc.|") shouldNotContain "level"
         labels("npc.dist|(npc)") shouldBe listOf("distanceTo")
+        offered("level.dou|").single().detail shouldBe "Int"
         labels("nowhere.|").shouldBeEmpty()
     }
 
     test("a function says what it gives where its author wrote that down") {
         offered("items.firstO|").single().about shouldBe "The first item, or null when there is none."
         offered("doub|").single { it.label == "double" }.about shouldBe null
+    }
+
+    test("a member completes to the variables kept for what stands before it") {
+        val coins = WorldResource("coins", int, keys = mapOf("protagonist" to player))
+        val friendship = WorldResource("friendship", int, keys = mapOf("from" to player, "to" to player))
+        val rank = WorldResource("rank", int, keys = mapOf("npc" to npc, "protagonist" to player))
+        val kept = CompletionWorld(CheckerWorld(checkerResources + coins + friendship + rank), emptyList())
+        val running = function(context = listOf("victim" to player), result = int)
+
+        offered("victim.co|", running, kept).single() shouldBe
+            FormulaCompletion("coins", CompletionKind.Value, "Int", "coins", TextSpan(7, 9))
+        labels("victim.fri|", running, kept) shouldBe listOf("friendship")
+        labels("victim.ra|", running, kept) shouldNotContain "rank"
+        labels("npc.ra|", running, kept) shouldContain "rank"
+        labels("npc.co|", running, kept) shouldNotContain "coins"
+        for (names in listOf("victim", "protagonist")) {
+            labels("coins.al|", function(context = listOf(names to player), result = int), kept) shouldBe listOf("all")
+        }
     }
 
     test("an output completes by its name, after its entry, and to its fields") {
@@ -245,13 +265,15 @@ val FormulaCompletionsTest by testSuite {
 
 /** What the checker asks of [world] and what completion lists of it, with [outputs] of the entries the chain passed. */
 private class CompletionWorld(
-    world: CheckerWorld,
+    private val world: CheckerWorld,
     private val outputs: List<FormulaOutput>,
     override val literals: LiteralNames = LiteralNames.NONE,
     private val values: (LiteralName) -> List<String> = { emptyList() },
 ) : FormulaEnvironment by world,
     FormulaNames by world {
     override fun outputs(): List<FormulaOutput> = outputs
+
+    override fun nameOf(resource: ResourceId): String? = world.nameOf(resource)
 
     override fun literal(
         domain: String,

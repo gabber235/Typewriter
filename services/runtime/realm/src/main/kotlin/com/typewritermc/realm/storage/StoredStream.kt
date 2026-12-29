@@ -58,5 +58,6 @@ internal class StoredStream(
                 StoredLifetime(owner = DataValue.serializer.fromJsonCode(owner), token = token)
             },
         outcomes = outcomes,
+        seen = current.sequence,
     )
 }

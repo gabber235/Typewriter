@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -55,6 +56,7 @@ pub fn game() -> StackSpec {
     with_realm_host(backend(), RealmHost::GAME)
         .with(Author)
         .with(BindEngine)
+        .storing_in_memory()
 }
 
 /// The panel stack, with a Realm host that also deploys the extension that checks the oldest
@@ -536,6 +538,14 @@ impl Service for RealmHost {
         let work_dir = realm_host_dir(ctx.ctx);
         fs::create_dir_all(&work_dir)
             .with_context(|| format!("cannot create {}", work_dir.display()))?;
+        if let Some(memory) = &ctx.memory {
+            // What its runtimes store, the Realm's database among it; its artifacts stay on disk.
+            let runtime = memory.join("realm-host");
+            fs::create_dir(&runtime)
+                .with_context(|| format!("cannot create {}", runtime.display()))?;
+            symlink(&runtime, work_dir.join("runtime"))
+                .with_context(|| format!("cannot link {}", runtime.display()))?;
+        }
         let mut command = Command::new(built.get(self.build)?);
         command
             .arg(&work_dir)
@@ -687,6 +697,10 @@ impl Service for BindEngine {
             "STACK_GAME_ENGINE".into(),
             game_engine_dir(ctx).display().to_string(),
         );
+        out.values.insert(
+            "STACK_GAME_RUNTIME".into(),
+            game_runtime_dir(ctx).display().to_string(),
+        );
         Ok(())
     }
 }
@@ -695,6 +709,15 @@ impl Service for BindEngine {
 /// active.
 fn game_engine_dir(ctx: &StackContext) -> PathBuf {
     ctx.state().join("game-engine")
+}
+
+/// Where the game Paper's loader keeps what its engine stores, such as the outbox: in the run's
+/// memory if it has any.
+fn game_runtime_dir(ctx: &StackContext) -> PathBuf {
+    match &ctx.memory {
+        Some(memory) => memory.join("game-paper"),
+        None => game_engine_dir(ctx).join("runtime"),
+    }
 }
 
 /// The work directory of the standalone Realm host, cleared with the rest of the run's state.
@@ -830,6 +853,62 @@ mod tests {
         assert_eq!(asks(&OLDEST_PAPER_REALM_HOST_BUILD), (true, true));
         assert_eq!(asks(&GAME_REALM_HOST_BUILD), (false, false));
         assert_eq!(asks(&REALM_HOST_BUILD), (false, false));
+    }
+
+    #[test]
+    fn only_the_game_stack_stores_in_memory() {
+        assert!(game().stores_in_memory());
+        for spec in [
+            backend(),
+            panel(),
+            oldest_paper(),
+            ci_cluster_panel(&ci_cluster()),
+        ] {
+            assert!(!spec.stores_in_memory());
+        }
+    }
+
+    #[test]
+    fn a_run_with_memory_keeps_what_the_realm_host_and_the_game_paper_store_there() {
+        let root = TempRoot::new();
+        let memory = tempfile::tempdir().unwrap();
+        let mut ctx = stack_context(&root);
+        ctx.memory = Some(memory.path().to_owned());
+        let host = realm_host_dir(ctx.ctx);
+
+        start_realm_host(&ctx);
+        fs::create_dir_all(host.join("runtime/realm/state")).unwrap();
+        fs::write(host.join("runtime/realm/state/database"), "stored").unwrap();
+
+        assert!(
+            memory
+                .path()
+                .join("realm-host/realm/state/database")
+                .exists()
+        );
+        assert!(published_game_runtime(&ctx).starts_with(memory.path()));
+    }
+
+    #[test]
+    fn a_run_without_memory_keeps_everything_in_the_stack_s_state() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+
+        start_realm_host(&ctx);
+
+        assert!(!realm_host_dir(ctx.ctx).join("runtime").is_symlink());
+        assert!(published_game_runtime(&ctx).starts_with(ctx.state()));
+    }
+
+    fn start_realm_host(ctx: &StackContext) {
+        let built = Built::of(&GAME_REALM_HOST_BUILD, ctx.root().join("loader-standalone"));
+        RealmHost::GAME.command(ctx, &built).unwrap();
+    }
+
+    fn published_game_runtime(ctx: &StackContext) -> PathBuf {
+        let mut published = Published::default();
+        BindEngine.publish(ctx, &mut published).unwrap();
+        published.values["STACK_GAME_RUNTIME"].clone().into()
     }
 
     #[test]

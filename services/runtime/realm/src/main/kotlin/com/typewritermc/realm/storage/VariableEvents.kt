@@ -3,13 +3,20 @@ package com.typewritermc.realm.storage
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.FollowedValues
+import com.typewritermc.formula.execution.RowReader
+import com.typewritermc.formula.execution.encodeRow
+import com.typewritermc.formula.execution.mentions
+import com.typewritermc.formula.execution.without
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.Place
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.toResourceId
+import com.typewritermc.types.toSkir
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -38,9 +45,11 @@ internal class VariableEvents(
         event.subscribers.flatMap { (address, subscription) ->
             val owners = event.lifetimes.filterKeys(address.owners::contains)
             if (owners.size != address.owners.size) return@flatMap emptyList()
-            val before = mapOf(address to (event.before[address] ?: subscription.default))
-            val after = mapOf(address to (event.changes[address] ?: subscription.default))
-            subscription.entries.map { StoredDependent(key(it, event, address), owners, after = after, before = before) }
+            val before = mapOf(address to (subscription.before ?: event.before[address]))
+            val after = mapOf(address to (subscription.after ?: event.changes[address]))
+            subscription.entries.map { entry ->
+                StoredDependent(key(entry, event, address), owners, after = after, before = before, asksWhatEnded = true)
+            }
         }
 
     private fun key(
@@ -64,51 +73,54 @@ internal class VariableEvents(
             )
         val published = load(view.publication, catalog)
         val address = work.after.keys.single()
-        val variable = (StoredDeclaration.serializer.fromJsonCode(address.declaration) as StoredDeclaration.ContentWrapper).value
-        if (entry !in published.subscribers[variable.resource].orEmpty()) return
+        val variable = (address.wire().declaration as StoredDeclaration.ContentWrapper).value.resource
+        if (entry !in published.subscribers[variable].orEmpty()) return
         val run = WriteRun(work.key, clock.instant())
         val now = clock.evaluationTime()
         // The book is asked about the player, while the entry rolls for this change.
         val asked = published.seenBy(view, now)
         val execution = published.seenBy(view, now, FormulaRun.Of(work.key))
-        val change = Change(variable, address, work)
-        val changes =
+        val (given, changes) =
             view.answered {
-                val inputs = execution.inputs(change)
-                val applies = "protagonist" !in inputs || StoredFieldReads(asked, view).bookApplies(entry, inputs)
-                if (applies && execution.field(entry, VariableSubscriberFields.condition.path, inputs) == true) {
-                    execution.field(entry, VariableSubscriberFields.changes.path, inputs) as? Changes ?: Changes.NONE
-                } else {
-                    null
-                }
+                val place = codec.place(address.wire())
+                val declaration = place.declaration as Declaration.Content
+                val (before, after) =
+                    listOf(work.before, work.after).map { view.left(published, execution, place, work, it[address]) }
+                val given = execution.changed(place, published.decode(declaration, before), published.decode(declaration, after))
+                val applies = given.protagonist == null || StoredFieldReads(asked, view).bookApplies(entry, given.reads)
+                if (!applies) return@answered null
+                // The condition is about this change, so a thing has the fields it had then. The changes find what is there now.
+                val then = published.seenBy(view, now, FormulaRun.Of(work.key), RowsWithOneAsItWas(view.fieldRows, address, after))
+                if (then.field(entry, VariableSubscriberFields.condition.path, given.reads) != true) return@answered null
+                given to (execution.field(entry, VariableSubscriberFields.changes.path, given.reads) as? Changes ?: Changes.NONE)
             } ?: return
-        view.follow(StoredEvent(entry.value, address.owners.singleOrNull()))
+        view.followed(entry, given, run, published)
         view.make(changes, run, published)
     }
 
-    private class Change(
-        val variable: ValueLocation,
-        val address: StoredAddress,
-        val work: StoredWork,
-    )
-
-    /** What the fields of an entry read about [change]. */
-    private fun ExecutionValues.inputs(change: Change): Map<String, Any?> {
-        val declaration = Declaration.Content(change.variable.resource.toResourceId(), change.variable.path)
-
-        fun side(values: Map<StoredAddress, JsonElement?>) =
-            decode(
-                declaration,
-                DataValue.serializer.fromJson(checkNotNull(values[change.address]) { "The default of the variable cannot be read" }),
-            )
-        return buildMap {
-            put("value", side(change.work.after))
-            put("previous", side(change.work.before))
-            change.address.protagonist(codec)?.let { put("protagonist", it) }
-        }
+    /**
+     * The [row] that the change [work] is about found or left at [place], as it reads by now. Like a stored row, it is without
+     * whatever ended since, and has the default as [execution] reads it for what that empties.
+     */
+    private fun StoredView.left(
+        published: ExecutionValues,
+        execution: ExecutionValues,
+        place: Place,
+        work: StoredWork,
+        row: JsonElement?,
+    ): DataValue {
+        val codec = StoredCodec(published.catalog, published.bindings)
+        val then = DataValue.serializer.fromJson(checkNotNull(row) { NO_DEFAULT })
+        val mentions = codec.mentions(published, place, then)
+        val gone = endedSince(work.earliest, mentions.flatMapTo(linkedSetOf()) { it.foundBy })
+        if (gone.isEmpty()) return then
+        val declaration = place.declaration as Declaration.Content
+        val left = then.without(mentions, gone)?.let { published.decode(declaration, it) }
+        return execution.filled(declaration.resource.toSkir(), left)?.let { codec.encodeRow(published, place, it) } ?: DataValue.NULL
     }
 
     private companion object {
         const val PREFIX = "variable-event:"
+        const val NO_DEFAULT = "The default of the variable cannot be read"
     }
 }

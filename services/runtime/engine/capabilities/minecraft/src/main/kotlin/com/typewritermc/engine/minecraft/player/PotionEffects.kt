@@ -3,6 +3,7 @@ package com.typewritermc.engine.minecraft.player
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.minecraft.key.PotionEffectType
+import com.typewritermc.events.OfProtagonist
 import com.typewritermc.types.TypewriterType
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -54,7 +55,7 @@ object PotionEffectAuthoring : Authoring {
 }
 
 /** A live player that can have potion effects. */
-interface HasPotionEffects {
+interface HasPotionEffects : OfProtagonist {
     /**
      * Gives the player [effect], in place of a weaker or shorter one of its type. It is also done when they already have
      * it at that level for at least as long. It is refused when they have a stronger one, or when [effect] has a [problem].

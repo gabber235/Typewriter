@@ -89,6 +89,15 @@ final class RealmEditing implements Listenable {
         alsoIn: resources.skip(1).toList(growable: false),
       );
 
+  /// Whether an edit has a document to change that is the saved one's kind.
+  bool get canChange =>
+      workspace.state.working != null &&
+      workspace.state.confirmed != null &&
+      workspace.model.sameContract(
+        workspace.state.confirmed!,
+        workspace.state.working!,
+      );
+
   EditStageResult edit({
     required String label,
     required void Function(AuthoringEdit edit) apply,

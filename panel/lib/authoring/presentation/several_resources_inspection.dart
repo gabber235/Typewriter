@@ -109,11 +109,9 @@ class _SeveralResourcesInspectionState
                   maxSteps: 10000,
                   maxCollectionItems: 10000,
                 ),
-                watchSearch: widget.commands.watchSearch,
-                reload: widget.commands.reload,
                 onStatus: _binding.reportStatus,
                 openResource: widget.openResource,
-                prepareValue: widget.commands.prepareValue,
+                commands: widget.commands,
                 readOnly: !_binding.control.canEdit,
               ),
               if (_binding.status case final message?)

@@ -1,7 +1,9 @@
 package com.typewritermc.engine.runtime
 
 import com.typewritermc.engine.runtime.testing.elementOf
+import com.typewritermc.engine.runtime.testing.excluding
 import com.typewritermc.engine.runtime.testing.gatewayWithoutFixtureEvents
+import com.typewritermc.engine.runtime.testing.importing
 import com.typewritermc.engine.runtime.testing.pageOf
 import com.typewritermc.engine.runtime.testing.publicationOf
 import com.typewritermc.engine.runtime.testing.reading
@@ -112,6 +114,23 @@ val ContentSupportTest by testSuite {
             admitted.resources() shouldContainExactlyInAnyOrder listOf("welcome", "welcome page", "welcome text")
             admitted.graph.edges shouldContainExactlyInAnyOrder
                 listOf(pageOf("welcome", "welcome page"), elementOf("welcome page", "welcome text"))
+        }
+    }
+
+    test("a book that imports or excludes a left out book, and uses nothing of it, still runs") {
+        runTest {
+            val imports = importing("welcome", "fight")
+            val excludes = excluding("tour", "fight")
+            val admitted =
+                admitted(
+                    *fightBook(imports, excludes),
+                    *plainBook("welcome", imports),
+                    *plainBook("tour", excludes),
+                )
+
+            admitted.leftOut.map { it.name } shouldContainExactly listOf("\"fight\" (fight)")
+            admitted.resources() shouldContainExactlyInAnyOrder
+                listOf("welcome", "welcome page", "welcome text", "tour", "tour page", "tour text")
         }
     }
 

@@ -249,6 +249,14 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                       null => null,
                     },
                   },
+                  handle: switch (interactions?.edgeBuilder) {
+                    final edgeBuilder? => (context) => edgeBuilder(
+                      context,
+                      view,
+                      edge,
+                    ),
+                    null => null,
+                  },
                 ),
             ],
           ),
@@ -1161,6 +1169,7 @@ class _ResourceTreeGroupHeader extends StatelessWidget {
                   semanticLabel: value.label,
                   action: value.action,
                   appearance: null,
+                  consequence: value.consequence,
                 ))
               .toFrozen(),
         _ => node,

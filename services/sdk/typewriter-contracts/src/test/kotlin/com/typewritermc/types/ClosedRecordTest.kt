@@ -65,7 +65,11 @@ val ClosedRecordTest by testSuite {
                             fields = emptyList(),
                             form =
                                 RecordForm.createClosed(
-                                    cases = listOf(ok.namedTemplate(listOf(resultParameter.template)), count.namedTemplate()),
+                                    cases =
+                                        listOf(
+                                            ok.namedTemplate(listOf(resultParameter.template)).asCase(),
+                                            count.namedTemplate().asCase(),
+                                        ),
                                 ),
                         ),
                 ),

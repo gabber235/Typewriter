@@ -122,4 +122,161 @@ void main() {
       expect(find.text("Move"), findsNothing);
     });
   });
+
+  group("keys that must be held", () {
+    const hold = ButtonHold.heavy("You can undo this.", about: "HELLO");
+    final runs = <String>[];
+    setUp(runs.clear);
+
+    ActionShortcut delete({ButtonHold? as, bool show = true}) => ActionShortcut(
+      command: ItemCommands.delete,
+      label: "Delete",
+      priority: 1,
+      hold: as ?? hold,
+      show: show,
+      onInvoke: (_) => runs.add("delete"),
+    );
+
+    Future<PanelDriver> show(
+      WidgetTester tester,
+      List<ActionShortcut> actions, {
+      double? rowWidth,
+    }) => tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(ActionSurface(actions, rowWidth: rowWidth)),
+    );
+
+    Future<void> wait(WidgetTester tester, int milliseconds) async {
+      for (var spent = 0; spent < milliseconds; spent += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    testWidgets("run the action once they were down long enough", (
+      tester,
+    ) async {
+      await show(tester, [delete()]);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 800);
+      expect(runs, isEmpty);
+      expect(find.text("Hold to delete HELLO"), findsOneWidget);
+      expect(find.text("You can undo this."), findsOneWidget);
+      await wait(tester, 800);
+      expect(runs, ["delete"]);
+
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 1600);
+      expect(runs, hasLength(1), reason: "until the key was let go");
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+      expect(find.text("Hold to delete HELLO"), findsNothing);
+    });
+
+    testWidgets("say to go on when they came up too soon", (tester) async {
+      await show(tester, [delete()]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 300);
+      expect(find.text("Keep holding to delete HELLO"), findsOneWidget);
+      await wait(tester, 2500);
+      expect(find.text("Keep holding to delete HELLO"), findsNothing);
+      expect(runs, isEmpty);
+    });
+
+    testWidgets("show their action also where the row leaves it out", (
+      tester,
+    ) async {
+      await show(tester, [delete(show: false)], rowWidth: 200);
+      expect(find.text("Delete"), findsNothing);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 300);
+      expect(find.text("Delete"), findsOneWidget);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 3000);
+      expect(find.text("Delete"), findsNothing);
+    });
+
+    testWidgets("let go when the action is about something else", (
+      tester,
+    ) async {
+      final shown = ValueNotifier(hold);
+      addTearDown(shown.dispose);
+      await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (context, hold, _) => ActionSurface([delete(as: hold)]),
+          ),
+        ),
+      );
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 600);
+      shown.value = const ButtonHold.heavy(
+        "You can undo this.",
+        about: "GOODBYE",
+      );
+      await wait(tester, 2000);
+      expect(runs, isEmpty);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets("end when their action goes away", (tester) async {
+      final there = ValueNotifier(true);
+      addTearDown(there.dispose);
+      await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          ValueListenableBuilder(
+            valueListenable: there,
+            builder: (context, there, _) =>
+                there ? ActionSurface([delete()]) : const ActionRow(),
+          ),
+        ),
+      );
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 600);
+      there.value = false;
+      await wait(tester, 2000);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+      expect(runs, isEmpty);
+      expect(find.text("Delete"), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("are not needed for a pointer, which holds the row itself", (
+      tester,
+    ) async {
+      await show(tester, [delete()]);
+
+      await tester.tap(find.text("Delete"));
+      await wait(tester, 300);
+      expect(runs, isEmpty);
+      await tester.hold(find.text("Delete"));
+
+      expect(runs, ["delete"]);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets("are not needed for a screen reader either", (tester) async {
+      await show(tester, [delete()]);
+      final chip = find.semantics.byPredicate(
+        (node) => node.isButton && node.spoken.startsWith("Delete"),
+      );
+      expect(
+        chip.evaluate().single.getSemanticsData().hint,
+        "Hold to delete HELLO. You can undo this.",
+      );
+
+      tester.semantics.tap(chip);
+      await tester.pumpAndSettle();
+      expect(runs, ["delete"]);
+    });
+  });
 }

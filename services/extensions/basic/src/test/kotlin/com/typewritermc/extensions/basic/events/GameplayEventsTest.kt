@@ -27,15 +27,13 @@ import com.typewritermc.engine.minecraft.space.World
 import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
-import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.eventEntry
 import com.typewritermc.engine.values.testing.formula
-import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.EnginePartDependencies
 import com.typewritermc.events.EnginePartProvider
 import com.typewritermc.events.Event
-import com.typewritermc.events.EventContext
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.Outcome
 import com.typewritermc.formula.Var
@@ -85,7 +83,7 @@ private class Case<E : Event>(
         val reached = StepsReached()
         EventHarness(source, shapeOf(event), Event_startHandler(), reached.handler, held = setOf(alex)).use { events ->
             source.open shouldBe false
-            events.publish(FormulaPublication(entry(), saidEntry("reward", never), catalog = minecraft).content())
+            events.publish(FormulaPublication(entry(), stepEntry("reward"), catalog = minecraft).content())
             source.keys.map { it.subject } shouldContainExactly listOf(alex)
 
             others.forEach { other ->
@@ -128,8 +126,6 @@ private class Case<E : Event>(
             ),
         )
 }
-
-private val never = Var.Value<Boolean, EventContext<Said>>(false)
 
 private val CASES: List<Case<*>> =
     listOf(

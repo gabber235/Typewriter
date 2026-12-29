@@ -46,9 +46,12 @@ fun <T> samples(descriptor: TypeDescriptor.Reflective<T>): List<T> =
             structs(descriptor as StructDescriptor.Reflective<T, Any?>)
         }
 
-        // Kotlin's generated types describe optionals as nullable values, never as Java's Optional.
-        is OptionalDescriptor.JavaReflective<*> -> {
-            error("the wire's types describe no Java optional")
+        // Kotlin's generated types describe optionals as nullable values and arrays as Kotlin lists.
+        is OptionalDescriptor.JavaReflective<*>,
+        is OptionalDescriptor.AdaptedReflective<*, *>,
+        is ArrayDescriptor.AdaptedReflective<*, *>,
+        -> {
+            error("the wire's types describe no optional or array of another language")
         }
     }
 

@@ -8,7 +8,9 @@ import com.typewritermc.engine.audiences.name
 import com.typewritermc.engine.audiences.onEnter
 import com.typewritermc.engine.audiences.onExit
 import com.typewritermc.engine.audiences.triggerAudienceEntry
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.events.linkTo
+import com.typewritermc.engine.pages.holds
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -19,6 +21,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
@@ -29,6 +32,8 @@ import com.typewritermc.playtest.Position
 import com.typewritermc.playtest.chat
 import com.typewritermc.playtest.requirement
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.realm.testing.perPlayer
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -53,8 +58,9 @@ val AudienceRequirements by testSuite(compartment = { GameCompartment }) {
                                         ProtagonistDefinition.id.use(),
                                         integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
                                     ) {
+                                        keys(perPlayer)
                                         name(counter)
-                                        default(Var.Value(0))
+                                        holds(oneValue(integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, Var.Value(0)))
                                     }.id
                                     .toSkir()
                             }
@@ -65,14 +71,13 @@ val AudienceRequirements by testSuite(compartment = { GameCompartment }) {
                             val count =
                                 elements.simpleMessageActionEntry("count") {
                                     name("count")
-                                    triggers = emptySet()
                                     message(Var.Computed(boundFormula("\"In \${entered} out \${left}\"", names)))
                                 }
                             listOf("entered", "left").map { counter ->
                                 elements.simpleActionEntry(counter) {
                                     name(counter)
                                     changes(Var.Computed(boundFormula("$counter += 1", names)))
-                                    triggers = setOf(count)
+                                    triggers(listOf(linkTo(count)))
                                 }
                             }
                         }
@@ -81,8 +86,8 @@ val AudienceRequirements by testSuite(compartment = { GameCompartment }) {
                             elements.triggerAudienceEntry("reaction") {
                                 name("reaction")
                                 children = emptySet()
-                                onEnter = setOf(enter)
-                                onExit = setOf(leave)
+                                onEnter(listOf(linkTo(enter)))
+                                onExit(listOf(linkTo(leave)))
                                 fireOnJoin(false)
                             }
                         elements.formulaAudienceEntry("wounded") {

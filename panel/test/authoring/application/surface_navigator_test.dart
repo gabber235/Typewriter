@@ -86,11 +86,11 @@ void main() {
       // person selected, so only the page may go.
       await panel.resources.row("Intro").select();
       await panel.resources.selectOnly([story.bookId]);
-      await panel.press(LogicalKeyboardKey.delete);
-      const question = "Delete the selected resources?";
-      expect(panel.dialog.tells("Intro", message: question), isTrue);
-      expect(panel.dialog.tells("Story", message: question), isFalse);
-      await panel.dialog.choose("Delete", message: question);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+      await tester.watchFor(const Duration(milliseconds: 300));
+      expect(find.text("Hold to delete Intro"), findsOneWidget);
+      await tester.watchFor(const Duration(milliseconds: 400));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
 
       await panel.eventually(
         () => expect(panel.path, "$realmPath/resource/${story.bookId.value}"),

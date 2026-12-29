@@ -2,7 +2,9 @@ package com.typewritermc.engine.paper
 
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.minecraft.item.CustomData
 import com.typewritermc.engine.minecraft.item.ItemComponents
 import com.typewritermc.engine.minecraft.item.MaxStackSize
@@ -27,6 +29,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.removeItemActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.extensions.basic.events.PlayerChat
 import com.typewritermc.extensions.basic.events.PlayerChatDefinition
 import com.typewritermc.formula.Formula
@@ -76,20 +79,19 @@ val InventoryRequirements by testSuite(compartment = { GameCompartment }) {
                         val redeemed =
                             elements.simpleMessageActionEntry("redeemed") {
                                 name("redeemed")
-                                triggers = emptySet()
                                 message(Var.Value("Five sticks redeemed"))
                             }
                         val payment =
                             elements.removeItemActionEntry("payment") {
                                 name("payment")
-                                triggers = setOf(redeemed)
+                                triggers(listOf(linkTo(redeemed)))
                                 matches(Formula("item.stack.type == minecraft.item.stick"))
                                 amount(Var.Value(5))
                             }
                         elements.eventEntry<PlayerChat>("asked", PlayerChatDefinition.id.use()) {
                             name("asked")
                             condition(Var.Computed(Formula("event.message == \"redeem\"")))
-                            triggers = setOf(payment)
+                            triggers(listOf(linkTo(payment)))
                         }
                     }
                 },
@@ -124,24 +126,22 @@ val InventoryRequirements by testSuite(compartment = { GameCompartment }) {
                         val reward =
                             elements.giveItemActionEntry("reward") {
                                 name("reward")
-                                triggers = emptySet()
                                 item(Var.Value(MinecraftItem(ItemType.of("diamond"))))
                             }
                         val admired =
                             elements.simpleMessageActionEntry("admired") {
                                 name("admired")
-                                triggers = emptySet()
                                 message(Var.Value("What a diamond"))
                             }
                         elements.eventEntry<PlayerChat>("asked", PlayerChatDefinition.id.use()) {
                             name("asked")
                             condition(Var.Computed(Formula("event.message == \"reward\"")))
-                            triggers = setOf(reward)
+                            triggers(listOf(linkTo(reward)))
                         }
                         elements.eventEntry<PlayerChat>("shown", PlayerChatDefinition.id.use()) {
                             name("shown")
                             condition(Var.Computed(Formula("event.message == \"look\" and hands.main?.$IS_DIAMOND")))
-                            triggers = setOf(admired)
+                            triggers(listOf(linkTo(admired)))
                         }
                     }
                 },
@@ -172,37 +172,35 @@ val InventoryRequirements by testSuite(compartment = { GameCompartment }) {
                         val issued =
                             elements.simpleMessageActionEntry("issued") {
                                 name("issued")
-                                triggers = emptySet()
                                 message(Var.Value("Ticket issued"))
                             }
                         val aboard =
                             elements.simpleMessageActionEntry("aboard") {
                                 name("aboard")
-                                triggers = emptySet()
                                 message(Var.Value("Welcome aboard"))
                             }
                         val issue =
                             elements.giveItemActionEntry("issue") {
                                 name("issue")
-                                triggers = setOf(issued)
+                                triggers(listOf(linkTo(issued)))
                                 item(Var.Value(TICKET))
                             }
                         val redeem =
                             elements.removeItemActionEntry("redeem") {
                                 name("redeem")
-                                triggers = setOf(aboard)
+                                triggers(listOf(linkTo(aboard)))
                                 matches(boundFormula("item.isLike(ticket)", mapOf("ticket" to ticket.id.toSkir())))
                                 amount(Var.Value(1))
                             }
                         elements.eventEntry<PlayerChat>("bought", PlayerChatDefinition.id.use()) {
                             name("bought")
                             condition(Var.Computed(Formula("event.message == \"buy\"")))
-                            triggers = setOf(issue)
+                            triggers(listOf(linkTo(issue)))
                         }
                         elements.eventEntry<PlayerChat>("boarded", PlayerChatDefinition.id.use()) {
                             name("boarded")
                             condition(Var.Computed(Formula("event.message == \"board\"")))
-                            triggers = setOf(redeem)
+                            triggers(listOf(linkTo(redeem)))
                         }
                     }
                 },

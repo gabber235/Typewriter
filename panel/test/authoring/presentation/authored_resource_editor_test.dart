@@ -942,73 +942,15 @@ void main() {
   testWidgets(
     "a control listing no kinds offers every kind the catalog knows",
     (tester) async {
-      final event = typeUse("Event");
-      final resource = skir.ResourceId(value: "event");
-      final descriptor = inspectorDescriptor("event", event.definition);
-      final types = [
-        declaredRecord(
-          "Event",
-          fields: {"note": skir.ScalarKind.text, "schedule": "Schedule"},
-        ),
-        declaredRecord("Schedule", open: true),
+      final saved = namedRecordOf(typeUse("Daily"), {"at": textValue("nine")});
+      final (panel, workspace, field) = await _openKinds(tester, "Schedule", {
         for (final kind in ["Daily", "Hourly", "Moonrise", "Sunset"])
-          declaredRecord(
+          kind: declaredRecord(
             kind,
             fields: {"at": skir.ScalarKind.text},
             parents: ["Schedule"],
           ),
-        declaredRecord("Unrelated"),
-      ];
-      final catalog = CheckedEditorCatalog(
-        (authoredCatalog(types).snapshot.toMutable()
-              ..presentations = [descriptor]
-              ..presentationMaterials = [
-                inspectorMaterial(descriptor, [
-                  presentationNode(
-                    "schedule",
-                    skir.PresentationElement.wrapPolymorphicInput(
-                      (skir.PolymorphicControl.mutable()
-                            ..control = fieldControl("schedule"))
-                          .toFrozen(),
-                    ),
-                  ),
-                  presentationNode(
-                    "remaining",
-                    skir.PresentationElement.wrapRemainingFields(
-                      skir.RemainingFieldsElement.defaultInstance,
-                    ),
-                  ),
-                ]),
-              ])
-            .toFrozen(),
-      );
-      final saved = namedRecordOf(typeUse("Daily"), {"at": textValue("nine")});
-      final panel = await tester.pumpPanel(
-        adaServing(
-          authoredDoc([
-            authoredRecord(resource, {
-              "note": textValue("Keep me"),
-              "schedule": saved,
-            }, type: event),
-          ], catalog: catalog).document,
-        ),
-      );
-      final workspace = await panel.openEditing();
-      await panel.showAbove(
-        Scaffold(
-          body: SingleChildScrollView(
-            child: AuthoredResourceInspection(
-              resource: resource,
-              workspace: workspace,
-              commands: panel.world.requireRealm.commands,
-              commitPolicy: EditorCommitPolicy.applyResource,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      skir.DataValue? field(String name) =>
-          workspace.document.resource(resource)!.authoredField(name);
+      }, saved: saved);
 
       await panel.tapOn(find.text("Daily"));
       for (final kind in ["Daily", "Hourly", "Moonrise", "Sunset"]) {
@@ -1018,7 +960,7 @@ void main() {
       await panel.press(LogicalKeyboardKey.escape);
       await panel.press(LogicalKeyboardKey.escape);
       expect(panel.search.result("Hourly").isShown, isFalse);
-      expect(field("schedule"), saved);
+      expect(field("kind"), saved);
       expect(workspace.hasPendingWork, isFalse);
 
       await panel.tapOn(find.text("Daily"));
@@ -1026,12 +968,56 @@ void main() {
       await panel.field("At").submit("full moon");
 
       expect(
-        field("schedule"),
+        field("kind"),
         namedRecordOf(typeUse("Moonrise"), {"at": textValue("full moon")}),
       );
       expect(field("note"), textValue("Keep me"));
     },
   );
+
+  testWidgets("a kind that needs a type asks for it, and changing that type "
+      "keeps what does not depend on it", (tester) async {
+    final (panel, workspace, field) = await _openKinds(tester, "Holds", {
+      "OneValue": declaredRecord(
+        "OneValue",
+        fields: {
+          "label": skir.ScalarKind.text,
+          "start": skir.TypeTemplate.createParameter(
+            owner: testTypeId("OneValue"),
+            index: 0,
+          ),
+        },
+        parameters: {"T": []},
+        parents: ["Holds"],
+      ),
+      "Fields": declaredRecord(
+        "Fields",
+        fields: {"at": skir.ScalarKind.text},
+        parents: ["Holds"],
+      ),
+    });
+
+    await panel.tapOn(find.text("OneValue"));
+    await panel.press(LogicalKeyboardKey.escape);
+    await panel.press(LogicalKeyboardKey.escape);
+    expect(workspace.hasPendingWork, isFalse);
+
+    skir.TypeUse? chosen() =>
+        field("kind")?.authoredActualType?.arguments.singleOrNull;
+    await panel.tapOn(find.text("OneValue"));
+    await TypeChooserDriver(tester).search("Text");
+    await panel.search.result("Text").tap();
+    expect(chosen(), skir.TypeUse.wrapScalar(skir.ScalarKind.text));
+    await panel.field("Label").submit("Bank");
+    await panel.field("Start").submit("Empty");
+
+    await panel.tapOn(find.text("Text"));
+    await TypeChooserDriver(tester).search("Yes or no");
+    await panel.search.result("Yes or no").tap();
+    expect(chosen(), skir.TypeUse.wrapScalar(skir.ScalarKind.boolean));
+    expect(field("kind")?.authoredField("label"), textValue("Bank"));
+    expect(field("kind")?.authoredField("start"), isNot(textValue("Empty")));
+  });
 
   for (final showTitleEditor in [true, false]) {
     testWidgets(
@@ -1110,3 +1096,78 @@ final _chapterTextType = skir.NamedTypeUse(
   ),
   arguments: const [],
 );
+
+/// The editor of an event whose field "kind" holds one of the [kinds] of the
+/// open type [open], or [saved], with what is saved in each field.
+Future<(PanelDriver, RealmEditing, skir.DataValue? Function(String field))>
+_openKinds(
+  WidgetTester tester,
+  String open,
+  Map<String, skir.PublishedType> kinds, {
+  skir.DataValue? saved,
+}) async {
+  final event = typeUse("Event");
+  final resource = skir.ResourceId(value: "event");
+  final descriptor = inspectorDescriptor("event", event.definition);
+  final types = [
+    declaredRecord(
+      "Event",
+      fields: {"note": skir.ScalarKind.text, "kind": open},
+    ),
+    declaredRecord(open, open: true),
+    ...kinds.values,
+    declaredRecord("Unrelated"),
+  ];
+  final catalog = CheckedEditorCatalog(
+    (authoredCatalog(types).snapshot.toMutable()
+          ..presentations = [descriptor]
+          ..presentationMaterials = [
+            inspectorMaterial(descriptor, [
+              presentationNode(
+                "kind",
+                skir.PresentationElement.wrapPolymorphicInput(
+                  (skir.PolymorphicControl.mutable()
+                        ..control = fieldControl("kind"))
+                      .toFrozen(),
+                ),
+              ),
+              presentationNode(
+                "remaining",
+                skir.PresentationElement.wrapRemainingFields(
+                  skir.RemainingFieldsElement.defaultInstance,
+                ),
+              ),
+            ]),
+          ])
+        .toFrozen(),
+  );
+  final panel = await tester.pumpPanel(
+    adaServing(
+      authoredDoc([
+        authoredRecord(resource, {
+          "note": textValue("Keep me"),
+          "kind": saved ?? skir.DataValue.unfilled,
+        }, type: event),
+      ], catalog: catalog).document,
+    ),
+  );
+  final workspace = await panel.openEditing();
+  await panel.showAbove(
+    Scaffold(
+      body: SingleChildScrollView(
+        child: AuthoredResourceInspection(
+          resource: resource,
+          workspace: workspace,
+          commands: panel.world.requireRealm.commands,
+          commitPolicy: EditorCommitPolicy.applyResource,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (
+    panel,
+    workspace,
+    (String name) => workspace.document.resource(resource)!.authoredField(name),
+  );
+}

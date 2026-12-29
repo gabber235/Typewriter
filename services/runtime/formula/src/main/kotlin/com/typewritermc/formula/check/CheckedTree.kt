@@ -38,13 +38,18 @@ data class LocalRead(
     override val parts: List<CheckedExpression> get() = emptyList()
 }
 
-/** What naming the resource [id] gives. */
+/**
+ * What naming the resource [id] gives. A variable gives what is kept for its [keys], by the name of each key, and takes a
+ * key that is not among them from where the formula runs. With [safe], a null key gives null.
+ */
 data class ResourceRead(
     val id: ResourceId,
     override val type: TypeUse,
     override val span: TextSpan,
+    val keys: Map<String, CheckedExpression> = emptyMap(),
+    val safe: Boolean = false,
 ) : CheckedExpression {
-    override val parts: List<CheckedExpression> get() = emptyList()
+    override val parts: List<CheckedExpression> get() = keys.values.toList()
 }
 
 /**
@@ -54,6 +59,22 @@ data class ResourceRead(
 data class FieldRead(
     val target: CheckedExpression,
     val field: String,
+    val safe: Boolean,
+    override val type: TypeUse,
+    override val span: TextSpan,
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(target)
+}
+
+/**
+ * What the thing [target] has stored in its field [name] or, with [isKey], what that key of it says. It is a thing of
+ * [variable]. With [safe], no thing gives null.
+ */
+data class ThingRead(
+    val target: CheckedExpression,
+    val variable: ResourceId,
+    val name: String,
+    val isKey: Boolean,
     val safe: Boolean,
     override val type: TypeUse,
     override val span: TextSpan,
@@ -88,13 +109,17 @@ data class FunctionReference(
     override val parts: List<CheckedExpression> get() = emptyList()
 }
 
-/** A call of a function value, with one argument per context slot and parameter of its type, context first. */
+/**
+ * A call of a function value, with one argument per context slot and parameter of its type, context first. A [safe] one is
+ * null when what stands before its dot is: the function itself, or its first argument when it [isDotted].
+ */
 data class Invoke(
     val function: CheckedExpression,
     val arguments: List<CheckedExpression>,
     val safe: Boolean,
     override val type: TypeUse,
     override val span: TextSpan,
+    val isDotted: Boolean = false,
 ) : CheckedExpression {
     override val parts: List<CheckedExpression> get() = listOf(function) + arguments
 }

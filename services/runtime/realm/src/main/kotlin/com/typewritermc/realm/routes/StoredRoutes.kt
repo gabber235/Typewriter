@@ -9,6 +9,9 @@ import com.typewritermc.protocol.transport.generated.storedFollow
 import com.typewritermc.protocol.transport.generated.storedPurge
 import com.typewritermc.realm.session.EngineOwners
 import com.typewritermc.realm.session.Sender
+import com.typewritermc.realm.storage.PublishedReader
+import com.typewritermc.realm.storage.ResetOutcome
+import com.typewritermc.realm.storage.StoredAddress
 import com.typewritermc.realm.storage.StoredNotices
 import com.typewritermc.realm.storage.StoredQuery
 import com.typewritermc.realm.storage.StoredRepository
@@ -18,10 +21,15 @@ import com.typewritermc.realm.storage.StoredView
 import com.typewritermc.realm.storage.StoredWriter
 import com.typewritermc.realm.storage.address
 import com.typewritermc.realm.storage.ownerKey
+import com.typewritermc.realm.storage.query
+import com.typewritermc.realm.storage.reset
+import com.typewritermc.realm.storage.wire
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
 import com.typewritermc.services.libs.filetransfer.blob.BlobEndpoint
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Kept
+import com.typewritermc.stored.Local
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.WriteRun
 import kotlinx.coroutines.CoroutineScope
@@ -32,9 +40,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import skirout.editor.v1.event.ChainValue
 import skirout.editor.v1.stored.CommitStoredResponse
 import skirout.editor.v1.stored.FollowStoredRequest
 import skirout.editor.v1.stored.FollowStoredResponse
+import skirout.editor.v1.stored.KeptByReset
 import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.PurgeStoredResponse
 import skirout.editor.v1.stored.StoredDecision
@@ -76,6 +86,7 @@ internal class StoredRoutes(
     scope: CoroutineScope,
     private val owners: EngineOwners,
     storage: BlobEndpoint,
+    private val published: PublishedReader,
     private val clock: Clock = Clock.systemUTC(),
     private val evaluate: suspend StoredView.(DataValue, WriteRun, reporter: Engine?) -> Unit,
 ) {
@@ -101,10 +112,7 @@ internal class StoredRoutes(
         val origin = origin(engine, request.epoch)
         val owners = request.owners.map { it.ownerKey() }.toSet()
         val queries =
-            request.demand.map { place ->
-                val key = place.address()
-                StoredQuery(key.declaration, key.keys, key.path)
-            }
+            request.demand.map { it.query() }
 
         fun read() = repository.follow(origin, queries, owners)
 
@@ -167,7 +175,7 @@ internal class StoredRoutes(
                 require(lifetimes.size == input.lifetimes.size)
                 var asked: ReadCall? = null
                 val decision =
-                    writer.submit(submission, repository.publication(), lifetimes) {
+                    writer.submit(submission, repository.publication(), lifetimes, input.seen) {
                         // Only a write that is still open reads its call, so a decision outlives the bytes of its report.
                         val write =
                             when (val read = asked ?: calls.read(input.call, reporter).also { asked = it }) {
@@ -182,21 +190,56 @@ internal class StoredRoutes(
                     when (decision) {
                         Committed -> StoredDecision.COMMITTED
                         is Refused -> StoredDecision.RefusedWrapper(decision.message)
+                        is Kept -> StoredDecision.KeptWrapper(decision.values.map { ChainValue(name = it.key, value = it.value) })
+                        is Local -> error("The realm decides every write itself.")
                     },
                 )
             }
             unary(address.storedPurge) { call ->
                 val input = call.request
-                val forget = input.kind.forgetsOwner()
                 val owner = input.lifetime.owner.ownerKey()
                 check(!owners.foreign(call.address.serviceId, owner)) { FOREIGN_ENGINE }
-                if (repository.purge(owner, forget, input.lifetime.token)) {
-                    PurgeStoredResponse.PURGED
-                } else {
-                    PurgeStoredResponse.STALE_ERROR
-                }
+                purge(owner, input.lifetime.token, input.kind)
             }
         }
+
+    private suspend fun purge(
+        owner: String,
+        lifetime: String,
+        kind: PurgeKind,
+    ): PurgeStoredResponse {
+        val outcome =
+            when (kind) {
+                is PurgeKind.ResetWrapper -> repository.reset(owner, lifetime, kind.value, WriteRun.first(clock.instant()), published)
+                PurgeKind.FORGET -> purged(repository.purge(owner, forget = true, lifetime))
+                PurgeKind.WIPE -> purged(repository.purge(owner, forget = false, lifetime))
+                else -> error("Unknown purge kind")
+            }
+        return when (outcome) {
+            is ResetOutcome.Done -> {
+                PurgeStoredResponse.PurgedWrapper(outcome.kept.wire())
+            }
+
+            is ResetOutcome.Blocked -> {
+                PurgeStoredResponse.BlockedWrapper(outcome.kept.wire())
+            }
+
+            is ResetOutcome.Impossible -> {
+                PurgeStoredResponse.RefusedWrapper(outcome.message)
+            }
+
+            ResetOutcome.Stale -> {
+                PurgeStoredResponse.STALE_ERROR
+            }
+        }
+    }
+
+    private fun Map<StoredAddress, String>.wire() =
+        map { (row, message) ->
+            KeptByReset(place = row.wire(), message = message)
+        }
+
+    private fun purged(done: Boolean): ResetOutcome = if (done) ResetOutcome.Done(emptyMap()) else ResetOutcome.Stale
 
     private fun origin(
         engine: String,
@@ -206,10 +249,3 @@ internal class StoredRoutes(
         return "${engine.length}:$engine$epoch"
     }
 }
-
-private fun PurgeKind.forgetsOwner(): Boolean =
-    when (this) {
-        PurgeKind.FORGET -> true
-        PurgeKind.RESET -> false
-        else -> error("Unknown purge kind")
-    }

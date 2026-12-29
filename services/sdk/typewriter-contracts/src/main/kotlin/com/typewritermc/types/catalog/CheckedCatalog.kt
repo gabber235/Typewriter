@@ -41,6 +41,7 @@ import skirout.editor.v1.type_catalog.ParameterKey
 import skirout.editor.v1.type_catalog.PartialSchema
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
+import skirout.editor.v1.type_catalog.ResolvedClosedCase
 import skirout.editor.v1.type_catalog.ResolvedField
 import skirout.editor.v1.type_catalog.ResolvedRecordForm
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
@@ -954,9 +955,15 @@ class DefaultCheckedCatalog private constructor(
             is RecordForm.ClosedWrapper -> {
                 val cases =
                     value.cases.map { case ->
-                        when (val applied = case.template.apply(bindings)) {
-                            is Resolution.Invalid -> return applied
-                            is Resolution.Ready -> applied.value.named ?: return invalid(case.definition, "invalid_case")
+                        when (val applied = case.type.template.apply(bindings)) {
+                            is Resolution.Invalid -> {
+                                return applied
+                            }
+
+                            is Resolution.Ready -> {
+                                val type = applied.value.named ?: return invalid(case.type.definition, "invalid_case")
+                                ResolvedClosedCase(type = type, name = case.name)
+                            }
                         }
                     }
                 Resolution.Ready(ResolvedRecordForm.createClosed(cases = cases))
@@ -1512,7 +1519,7 @@ private fun TypeDefinition.mapTemplates(transform: (TypeTemplate) -> TypeTemplat
                 val record = shape.value
                 val form =
                     (record.form as? RecordForm.ClosedWrapper)?.let { closed ->
-                        RecordForm.createClosed(cases = closed.value.cases.map(::named))
+                        RecordForm.createClosed(cases = closed.value.cases.map { it.copy(type = named(it.type)) })
                     } ?: record.form
                 RepresentationTemplate.createRecord(fields = record.fields.map { it.copy(type = transform(it.type)) }, form = form)
             }

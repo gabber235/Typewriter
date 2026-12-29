@@ -2,14 +2,15 @@ package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.Changing
+import com.typewritermc.engine.events.Link
+import com.typewritermc.engine.events.Triggerable
 import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.events.random
-import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
-import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.stdlib.RandomFormulas.anyWeighted
 import com.typewritermc.library.PageElements
@@ -31,7 +32,8 @@ import kotlin.random.Random
         "Continues through links picked by chance, one after another. For each pick, a link with weight 2 has twice the " +
             "chance of one with weight 1, and one with weight 0 has none. Distinct picks each link at most once, so the " +
             "next pick is among the links that are left. Repeated can pick the same link again, and stops after " +
-            "$MAX_REPEATED_PICKS picks when the amount is higher. The changes are made once, however many links are picked.",
+            "$MAX_REPEATED_PICKS picks when the amount is higher. The changes are made once, however many links are picked. " +
+            "A link whose condition is not met is never picked.",
     icon = "mdi:clover",
     color = Color.Hex.PINK,
 )
@@ -39,17 +41,20 @@ class RandomGateEntry(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
+    override val inputs: List<Parameter> = emptyList(),
+    override val condition: Var<Boolean, InteractionContext> = Var.Value(true),
     val links: List<WeightedLink>,
     val draw: LinkDraw = LinkDraw.Distinct,
     val amount: Var<Int, InteractionContext> = Var.Value(1),
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
-    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
-) : Changing
+    override val refused: List<Link> = emptyList(),
+) : Triggerable,
+    Changing
 
 /** One link of a random gate. Its chance in one pick is its [weight] out of that of all links that can still be picked. */
 @TypewriterType(id = "01a20277-8bab-7485-b441-9f09dd15dd3e")
 data class WeightedLink(
-    val link: Ref<SequenceTriggers.Entry, SequenceEntry>,
+    val link: Link,
     val weight: Int = 1,
 )
 
@@ -64,27 +69,29 @@ enum class LinkDraw { Distinct, Repeated }
 const val MAX_REPEATED_PICKS = 512
 
 /**
- * Picks the links of this step and goes on through them once its changes are made. With nothing left to pick, such as
- * when every weight is 0, the changes are still made and the chain ends.
+ * Makes the changes of this step, then picks among the links whose condition is met and goes on through those. With
+ * nothing left to pick, such as when every weight is 0, the changes are still made and the chain ends.
  */
 @Rule
 suspend fun Triggered<RandomGateEntry>.pickLinks() {
-    val links = links().map { WeightedLink(it.link(), it.weight()) }
-    complete(links.picked(draw(), amount(), random()))
+    val weighted = links().associateBy { it.link }
+    val draw = draw()
+    val amount = amount()
+    complete(weighted.keys) { possible -> possible.map { it to weighted.getValue(it).weight() }.picked(draw, amount, random()) }
 }
 
-private fun List<WeightedLink>.picked(
+private fun <T> List<Pair<T, Int>>.picked(
     draw: LinkDraw,
     amount: Int,
     random: Random,
-): List<Ref<SequenceTriggers.Entry, SequenceEntry>> {
+): List<T> {
     val picks = if (draw == LinkDraw.Repeated) amount.coerceAtMost(MAX_REPEATED_PICKS) else amount
     val left = toMutableList()
     return buildList {
         while (size < picks) {
-            val picked = left.anyWeighted({ it.weight }, random)?.link ?: break
-            add(picked)
-            if (draw == LinkDraw.Distinct) left.removeAll { it.link == picked }
+            val picked = left.anyWeighted({ (_, weight) -> weight }, random) ?: break
+            add(picked.first)
+            if (draw == LinkDraw.Distinct) left.remove(picked)
         }
     }
 }

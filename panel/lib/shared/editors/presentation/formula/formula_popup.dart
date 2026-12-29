@@ -428,7 +428,7 @@ class _Remark extends StatelessWidget {
   const _Remark(this.remark, {required this.onFix});
 
   final FormulaRemark remark;
-  final ValueChanged<FormulaFix> onFix;
+  final ValueChanged<FormulaCorrection> onFix;
 
   @override
   Widget build(BuildContext context) {

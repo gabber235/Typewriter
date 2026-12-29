@@ -155,6 +155,8 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
     },
     graphCompanion: (context, view, edges) =>
         _AuthoredResourcesScope.graphOf(context)?.call(edges),
+    edgeBuilder: (context, view, edge) =>
+        AuthoredGraphLink(scope: authoringScope, location: edge.link),
     linkFieldBuilder: (context, location, control) {
       final bound = binding;
       // Only the bound resource's own link fields take drops; a reference

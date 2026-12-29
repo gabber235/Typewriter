@@ -524,6 +524,22 @@ private const val UNCLOSED_HOLE = "This hole is never closed with }"
 private val escapes =
     mapOf('n' to '\n', 't' to '\t', 'r' to '\r', 'b' to '\b', '"' to '"', '\'' to '\'', '\\' to '\\', '$' to '$')
 
+/** The one name [source] writes, on its own or behind that of a book, or null when it writes anything else. */
+fun readName(source: String): Name? =
+    when (val written = parseExpression(source).root) {
+        is Name -> {
+            written
+        }
+
+        is Member -> {
+            (written.target as? Name)?.takeUnless { written.safe }?.let { Name(written.name.text, written.span, it.text) }
+        }
+
+        else -> {
+            null
+        }
+    }
+
 /** [name] as formula source writes it: bare when it reads back as one identifier, between backticks otherwise. */
 fun writtenName(name: String): String {
     val codePoints = name.codePoints().toArray()

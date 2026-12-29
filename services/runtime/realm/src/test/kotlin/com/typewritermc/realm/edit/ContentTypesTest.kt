@@ -69,6 +69,7 @@ import com.typewritermc.realm.testing.viewCatalog
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureTimelinePageDefinition
+import com.typewritermc.types.asCase
 import com.typewritermc.types.catalog.content
 import com.typewritermc.types.catalog.contentField
 import com.typewritermc.types.catalog.contentOwner
@@ -288,6 +289,21 @@ val ContentTypesTest by testSuite {
                     record("child") { parent(id("base")) }
                 }
             commitDefinition("child", declared).reply.shouldBeRejected("declaration_parent")
+        }
+    }
+
+    test("a union whose cases cannot be told apart by name is refused") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            for (second in listOf("Merry", " ")) {
+                val moods =
+                    declares {
+                        union {
+                            case("k1", called = "Merry")
+                            case("k2", called = second)
+                        }
+                    }
+                commitDefinition("mood", moods).reply.shouldBeRejected("declaration_case_name")
+            }
         }
     }
 
@@ -694,7 +710,7 @@ val ContentTypesTest by testSuite {
             val declared =
                 declares {
                     declare(recordDefinition(id("door.Open")))
-                    declare(recordDefinition(id("door"), RecordForm.createClosed(cases = listOf(id("door.Open").namedTemplate()))))
+                    declare(recordDefinition(id("door"), RecordForm.createClosed(cases = listOf(id("door.Open").namedTemplate().asCase()))))
                 }
             commitDefinition("door", declared).reply.shouldBeRejected("case_missing_parent")
         }
@@ -718,8 +734,20 @@ val ContentTypesTest by testSuite {
         withSetup(staticPage, catalog = routeFixtureCatalog) {
             val declared =
                 declares {
-                    declare(recordDefinition(id("a"), RecordForm.createClosed(cases = listOf(id("b").namedTemplate())), parent = id("b")))
-                    declare(recordDefinition(id("b"), RecordForm.createClosed(cases = listOf(id("a").namedTemplate())), parent = id("a")))
+                    declare(
+                        recordDefinition(
+                            id("a"),
+                            RecordForm.createClosed(cases = listOf(id("b").namedTemplate().asCase())),
+                            parent = id("b"),
+                        ),
+                    )
+                    declare(
+                        recordDefinition(
+                            id("b"),
+                            RecordForm.createClosed(cases = listOf(id("a").namedTemplate().asCase())),
+                            parent = id("a"),
+                        ),
+                    )
                 }
             commitDefinition("cycle", declared).reply.shouldBeRejected("inheritance_cycle")
         }

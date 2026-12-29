@@ -74,6 +74,18 @@ val EngineOriginsTest by testSuite {
     val onEvent = function(context = listOf("event" to npc, "protagonist" to player), result = int)
     val inAudience = function(context = listOf("protagonist" to player), result = int)
 
+    test("a formula of a chain can name the server it runs on, which never decides by itself where a value came from") {
+        val inChain = function(context = listOf("engine" to engine), result = int)
+
+        check("Npc(\"guard\").depth", inChain, world()).reads.engines.map { it.name } shouldBe listOf(EngineSlot.Local.slot)
+        val chosen =
+            check("found.depth(engine = engine)", function("found" to npc, context = listOf("engine" to engine), result = int), world())
+        chosen shouldAnswer type(int)
+        chosen.reads.engines.map { it.name } shouldBe listOf(EngineSlot.Local.slot)
+        check("found.depth", function("found" to npc, context = listOf("engine" to engine), result = int), world()) shouldAnswer
+            problem("formula_engine_ambiguous")
+    }
+
     test("a value of the event asks the server the event came from, also through a `let`") {
         listOf(
             "event.depth",
@@ -98,8 +110,8 @@ val EngineOriginsTest by testSuite {
         checked.reads.outputs shouldBe setOf(block)
     }
 
-    test("the server of an output that may not have come along may be missing too") {
-        val block = output("block", always = false)
+    test("the server of an output that may be empty may be missing too") {
+        val block = output("block").let { it.copy(type = nullable(it.type)) }
         val checked = check("scan.block?.depth", function(context = listOf("event" to npc), result = nullable(int)), world(block))
 
         checked shouldAnswer type(nullable(int))

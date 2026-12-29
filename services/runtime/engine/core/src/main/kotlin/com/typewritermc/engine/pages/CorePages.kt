@@ -13,13 +13,16 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 
+/** An entry that can store links a chain goes on through. */
+interface ChainEntry : Entry
+
 /**
  * Marks entries accepted by the core sequence graph page.
  *
  * The marker defines an editor role. Runtime registrars own execution setup, while
  * [com.typewritermc.engine.runtime.ResourceGraphContentGateway] admits compiled artifacts into the engine resource graph.
  */
-interface SequenceEntry : Entry {
+interface SequenceEntry : ChainEntry {
     override val page: Ref<PageElements.Element, SequencePage>
     override val placement: GraphPlacement
 }

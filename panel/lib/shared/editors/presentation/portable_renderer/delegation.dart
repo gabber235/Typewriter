@@ -351,7 +351,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         !catalog.hasKinds(declared.value.definition) ||
         catalog.enumCases(declared.value.definition) != null ||
         nested.isPresentedBy(_kindChoiceId) ||
-        _knownConcreteTypes(reference, scope).isEmpty) {
+        _knownConcreteTypes(reference, scope, null).isEmpty) {
       return null;
     }
     return skir.PresentationNode(
@@ -801,6 +801,9 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       skir.ScalarKind.bytes => skir.PresentationElement.wrapBytesInput(
         (skir.BytesControl.defaultInstance.toMutable()..control = control)
             .toFrozen(),
+      ),
+      skir.ScalarKind.type => skir.PresentationElement.wrapTypeInput(
+        skir.TypeControl(control: control),
       ),
       _ => null,
     };

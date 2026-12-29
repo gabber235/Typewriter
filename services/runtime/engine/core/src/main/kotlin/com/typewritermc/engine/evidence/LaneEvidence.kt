@@ -8,6 +8,7 @@ import com.typewritermc.evidence.EvidenceStep
 import com.typewritermc.identity.EngineId
 import com.typewritermc.types.ResourceId
 import skirout.editor.v1.evidence.EvidenceCursor
+import skirout.editor.v1.type_catalog.ValueLocation
 import java.time.Instant
 import java.util.TreeMap
 import java.util.concurrent.atomic.AtomicLong
@@ -20,6 +21,7 @@ internal data class Observed(
     val rule: String?,
     val reason: String?,
     val engine: EngineId?,
+    val link: ValueLocation? = null,
 )
 
 /** The counts of one lane and, while it is inspected, its records. [EngineEvidence] guards it. */
@@ -64,7 +66,10 @@ internal class LaneEvidence(
         next = next,
         more = more,
         gap = gap,
-        counts = counts.map { (what, it) -> EvidenceCount(what.event, what.step, what.entry, what.rule, what.reason, it.times, it.last) },
+        counts =
+            counts.map { (what, it) ->
+                EvidenceCount(what.event, what.step, what.entry, what.rule, what.reason, it.times, it.last, what.link)
+            },
         forgottenCounts = forgotten,
         expires = expires,
     )

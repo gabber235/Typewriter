@@ -192,7 +192,8 @@ class GraphLinkTools extends StatelessWidget {
     final touched = line?.at;
     if (touched == null ||
         length * viewport.scale < _long && view.contains(shown(middle))) {
-      return (middle, Offset.zero);
+      // A line with a handle of its own stays reachable by it.
+      return (middle, Offset(0, edge.edge.handle == null ? 0 : -_beside));
     }
     final at = shown(touched);
     bool free(double beside) {

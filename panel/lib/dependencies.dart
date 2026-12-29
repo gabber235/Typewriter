@@ -102,6 +102,7 @@ export "package:material_ui/material_ui.dart"
         FilterChip,
         FloatingActionButton,
         IconButton,
+        LoadingIndicator,
         OutlinedButton,
         Page,
         Radio,
@@ -137,7 +138,6 @@ export "package:riverpod/riverpod.dart";
 // ignore: invalid_export_of_internal_element
 export "package:riverpod_annotation/riverpod_annotation.dart";
 export "package:rxdart/rxdart.dart";
-export "package:searchlight/searchlight.dart" hide SearchResult;
 export "package:timezone/data/latest_all.dart" show initializeTimeZones;
 export "package:timezone/timezone.dart"
     show LocationNotFoundException, getLocation;

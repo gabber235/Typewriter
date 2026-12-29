@@ -3,8 +3,8 @@ package com.typewritermc.realm.formula
 import com.typewritermc.engine.audiences.criterion
 import com.typewritermc.engine.audiences.formulaAudienceEntry
 import com.typewritermc.engine.audiences.name
-import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
@@ -15,6 +15,7 @@ import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.library.book
 import com.typewritermc.library.library
+import com.typewritermc.realm.authoring.readNow
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.booleanUse
@@ -22,6 +23,7 @@ import com.typewritermc.realm.testing.computed
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.keyed
 import com.typewritermc.realm.testing.refTo
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.withSetup
@@ -29,6 +31,7 @@ import com.typewritermc.setup.setup
 import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.RequirementScope
 import com.typewritermc.testing.routes.FixtureContextEntryDefinition
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -43,7 +46,7 @@ private fun rule(
     message: Var<String, RequirementScope<Int>> = Var.Value(""),
 ) = listOf(Requirement<Int>(Var.Computed(Formula(condition)), message))
 
-private fun RealmFixture.problems(resource: ResourceId) = errorsOn(resource).map { it.code to it.message }
+private fun RealmFixture.problems(resource: ResourceId) = readNow(ContentFindings(resource)).map { it.code to it.message }
 
 /** What a creator reads about the requirements of a variable while writing them. */
 val RequirementFindingsTest by testSuite {
@@ -65,7 +68,7 @@ val RequirementFindingsTest by testSuite {
         }
     }
 
-    test("what a requirement reads beyond them is found at the rule, also behind a definition") {
+    test("what changes by itself is found at the rule that reads it, and a variable that nothing checks, also behind a definition") {
         val page =
             setup("requirements-live") {
                 formulaPage {
@@ -82,15 +85,76 @@ val RequirementFindingsTest by testSuite {
             }
         withSetup(page, catalog = routeFixtureCatalog) { demo ->
             settle()
-            val cap = listOf("requirement_reads_more" to "A requirement can only read `value` and `previous`, not the variable `cap`.")
-            problems(demo.named("direct")) shouldBe cap
-            problems(demo.named("hidden")) shouldBe cap
-            problems(demo.named("timed")) shouldBe
-                listOf("requirement_reads_more" to "A requirement can only read `value` and `previous`, not the clock.")
+            for (name in listOf("direct", "hidden")) {
+                problems(demo.named(name)) shouldBe
+                    listOf(
+                        "requirement_unguarded" to
+                            "This is checked when this variable changes, not when `cap` does. Add a requirement to `cap` too.",
+                    )
+            }
+            problems(demo.named("timed")) shouldBe listOf("requirement_reads_more" to "A requirement cannot read the clock.")
             for (name in listOf("rolled", "thrown")) {
                 problems(demo.named(name)) shouldBe
-                    listOf("requirement_reads_more" to "A requirement can only read `value` and `previous`, not a random roll.")
+                    listOf("requirement_reads_more" to "A requirement cannot read a random roll.")
             }
+        }
+    }
+
+    test("a variable that a rule reads is guarded once a rule there reads this one in turn, and the own rows need no guard") {
+        val page =
+            setup("requirements-guarded") {
+                formulaPage {
+                    variable("cap", requirements = rule("value >= purse"))
+                    variable("purse", requirements = rule("value <= cap"))
+                    variable("coins", requirements = rule("coins.all.size <= 10"), kept = keyed("protagonist" to player))
+                }
+            }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            settle()
+            for (name in listOf("cap", "purse")) problems(demo.named(name)).shouldBeEmpty()
+            problems(demo.named("coins")).map { it.first } shouldBe listOf("reads_every_row")
+        }
+    }
+
+    test("a rule reads the keys of what it judges by name") {
+        val page =
+            setup("requirements-keys") {
+                formulaPage {
+                    variable("vip", kept = keyed("protagonist" to player))
+                    variable("debt", requirements = rule("value <= 0 or vip(owner) > 0"), kept = keyed("owner" to player))
+                    variable("lost", requirements = rule("value <= 0 or vip(someone) > 0"), kept = keyed("owner" to player))
+                }
+            }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            settle()
+            problems(demo.named("debt")).map { it.first } shouldBe listOf("requirement_unguarded")
+            problems(demo.named("lost")).map { it.first } shouldBe listOf("formula_unknown_name")
+        }
+    }
+
+    test("asking for every row warns, unless a filter asks for less or there is only one") {
+        val page =
+            setup("every-row") {
+                formulaPage {
+                    variable("coins", kept = keyed("protagonist" to player))
+                    variable("prize")
+                    formula("richest", intUse, "coins.all.sortedByDescending { it.value }.take(1).size")
+                    formula("rich", intUse, "coins.all.filter { it.value > 100 }.size")
+                    formula("broke", intUse, "coins.all.filter { it.value == 0 }.size")
+                    formula("prizes", intUse, "prize.all.size")
+                }
+            }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            settle()
+            for (name in listOf("richest", "rich")) {
+                problems(demo.named(name)) shouldBe
+                    listOf(
+                        "reads_every_row" to
+                            "This reads all that is stored of `coins`. " +
+                            "A `filter` with `==` on a key or the value reads only what it needs.",
+                    )
+            }
+            for (name in listOf("broke", "prizes")) problems(demo.named(name)).shouldBeEmpty()
         }
     }
 
@@ -114,7 +178,7 @@ val RequirementFindingsTest by testSuite {
                                 elements
                                     .variable<Unit, Int>(key, ScalarKind.UNIT.use, intUse) {
                                         name(key)
-                                        default(Var.Value(0))
+                                        holds(oneValue(intUse, Var.Value(0)))
                                         requirements(rule(condition))
                                     }.id
                                     .toSkir()
@@ -125,7 +189,7 @@ val RequirementFindingsTest by testSuite {
             }
         withSetup(page, catalog = routeFixtureCatalog) { variables ->
             settle()
-            val live = "A requirement can only read `value` and `previous`, not the live value `members`."
+            val live = "A requirement cannot read the live value `members`."
             variables.map(::problems) shouldBe List(2) { listOf("requirement_reads_more" to live) }
         }
     }
@@ -160,9 +224,12 @@ val RequirementFindingsTest by testSuite {
             problems(demo.named("named")).shouldBeEmpty()
             problems(demo.named("titled")).shouldBeEmpty()
             problems(demo.named("direct")) shouldBe
-                listOf("requirement_reads_more" to "A requirement can only read `value` and `previous`, not the variable `coins`.")
+                listOf(
+                    "requirement_unguarded" to
+                        "This is checked when this variable changes, not when `coins` does. Add a requirement to `coins` too.",
+                )
             problems(demo.named("behind")) shouldBe
-                listOf("requirement_reads_more" to "A requirement can only read `value` and `previous`, not `chained` through a reference.")
+                listOf("requirement_reads_more" to "A requirement cannot read `chained` through a reference.")
         }
     }
 

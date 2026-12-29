@@ -360,7 +360,6 @@ final _document = realmDocument(
                   group: group,
                   order: order,
                   tone: skir.HeaderActionTone.neutral,
-                  confirmation: null,
                   inspector: skir.OperationInspector.hidden,
                   shortcut: null,
                 ),

@@ -1,7 +1,8 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Offers Realm resource operations when every selected item is an authored
-/// resource of one scope, and the [generic] operations otherwise.
+/// resource of one scope, and the [generic] operations otherwise. Links
+/// offer what only they do.
 ///
 /// A selection that mixes authored resources of different scopes offers no
 /// operations. Context menu targets of mixed scopes have no opinion, so the
@@ -20,7 +21,10 @@ final class AuthoringSelectionOperations implements SelectionOperationSource {
     if (selection.isEmpty) return const [];
     final identifiers = [for (final item in selection) item.id];
     if (identifiers.any((id) => id is! AuthoringResourceIdentifier)) {
-      return generic.operationsFor(ref, selection);
+      return [
+        ..._linkOperations(ref, identifiers),
+        ...generic.operationsFor(ref, selection),
+      ];
     }
     final resources = identifiers.cast<AuthoringResourceIdentifier>();
     final scope = resources.first.scope;
@@ -49,5 +53,32 @@ final class AuthoringSelectionOperations implements SelectionOperationSource {
       scope,
       resources.map((id) => id.resourceId),
     );
+  }
+
+  List<SelectionOperation> _linkOperations(
+    WidgetRef ref,
+    List<SelectableIdentifier> selected,
+  ) {
+    final links = selected.whereType<AuthoringLinkIdentifier>().toList();
+    if (links.length < selected.length ||
+        links.any((link) => link.scope != links.first.scope) ||
+        !links.every((link) => _canEdit(ref, link))) {
+      return const [];
+    }
+    return [
+      if (links case [final link] when _isChainLink(ref, link))
+        PutOnLinkOperation(link),
+      DeleteLinksOperation(links),
+    ];
+  }
+
+  bool _canEdit(WidgetRef ref, AuthoringLinkIdentifier link) =>
+      ref.watch(realmEditingProvider(link.scope)).canChange;
+
+  bool _isChainLink(WidgetRef ref, AuthoringLinkIdentifier link) {
+    final document = ref
+        .watch(workingAuthoringDocumentProvider(link.scope))
+        .value;
+    return document?.chainRecordOf(link.location) != null;
   }
 }

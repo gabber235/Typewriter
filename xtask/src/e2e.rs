@@ -1251,6 +1251,7 @@ mod tests {
     fn a_shard_s_drive_hands_the_scenario_runner_its_part_the_suite_s_times_and_its_seed() {
         let ctx = Context {
             root: PathBuf::from("/repo"),
+            shared: None,
         };
         let seconds = r#"{"[CONN-1.E1] resumes":112}"#.to_owned();
         let defines = |shard: &str, seed: Option<u32>| {

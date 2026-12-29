@@ -224,6 +224,10 @@ internal class PresentationBuildState(
      */
     fun action(action: PresentationAction): skirout.editor.v1.action.EditorAction = action.lower(this)
 
+    /** What [action] leads to, for the control that offers it. */
+    fun consequence(action: PresentationAction): skirout.editor.v1.consequence.Consequence? =
+        action.consequence?.wire { lower(it, TEXT_SLOT) }
+
     /** Declares the caller inputs actions read, which the caller supplies whenever it runs an action. */
     fun actionContext() {
         val resource = ResourceIdDefinition.id.template()

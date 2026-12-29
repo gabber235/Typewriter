@@ -170,11 +170,14 @@ extension _ConflictFactDisplay on skir.EditExpectation {
     skir.EditExpectation_configurationWrapper(:final value) =>
       value.expected == null
           ? "Not there"
-          : document.catalog.typeSelectionName(value.expected!),
+          : document.catalog.typeSelectionName(
+              value.expected!,
+              nameOf: document.nameOf,
+            ),
     skir.EditExpectation_resourceWrapper(:final value) =>
       value.expected == null
           ? "Not there"
-          : "${document.catalog.typeSelectionName(value.expected!.configuration)}: ${value.expected!.fields.map((field) => '${field.name}: ${field.value.describe(document)}').join(', ')}",
+          : "${document.catalog.typeSelectionName(value.expected!.configuration, nameOf: document.nameOf)}: ${value.expected!.fields.map((field) => '${field.name}: ${field.value.describe(document)}').join(', ')}",
     skir.EditExpectation_existsWrapper(:final value) =>
       value.expected ? "There" : "Not there",
     skir.EditExpectation_resourceIdsWrapper(:final value) =>

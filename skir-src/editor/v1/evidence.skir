@@ -3,6 +3,7 @@
 // that it did not happen.
 
 import { Session } from "editor/v1/event.skir";
+import { ValueLocation } from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 import { PrincipalId } from "kernel/v1/principal_id.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
@@ -12,7 +13,7 @@ import {
 } from "kernel/v1/session_id.skir";
 
 /// Who raised an occurrence, as the broker proved it to every engine it reached.
-enum OccurrenceSource(84140001) {
+enum OccurrenceSource(84150001) {
   /// The realm's host, for what a panel user asked for.
   realm_host;
   /// An engine of this registered service.
@@ -21,7 +22,7 @@ enum OccurrenceSource(84140001) {
 
 /// One occurrence of an event. It keeps its id on every engine it reaches, so what each of them did
 /// joins by it and never by comparing clocks. Only the source is proven, so compare all three.
-struct OccurrenceRef(84140002) {
+struct OccurrenceRef(84150002) {
   source: OccurrenceSource;
   /// The run of the engine that raised it. Ids are unique within it.
   run: string;
@@ -30,7 +31,7 @@ struct OccurrenceRef(84140002) {
 
 /// What the engine was seen to do. A step with a rule is about that rule, one without is about the
 /// whole occurrence.
-enum EvidenceStep(84140003) {
+enum EvidenceStep(84150003) {
   received;
   queued;
   /// An equal start joined it while it waited, so it has a cause more and still runs once.
@@ -53,7 +54,7 @@ enum EvidenceStep(84140003) {
   answered;
 }
 
-struct EvidenceRecord(84140004) {
+struct EvidenceRecord(84150004) {
   /// Counts up by one per record of a window, so a hole is a lost record.
   sequence: int64;
   at: timestamp;
@@ -71,33 +72,36 @@ struct EvidenceRecord(84140004) {
   /// The other engine a sent occurrence went to.
   engine: EngineId?;
   publication: string?;
+  /// The link it is about, by where that link is stored. `entry` is what the link leads to.
+  link: ValueLocation?;
 }
 
 /// How often one thing happened, counted whether or not anybody inspects.
-struct EvidenceCount(84140005) {
+struct EvidenceCount(84150005) {
   event: string;
   step: EvidenceStep;
   entry: ResourceId?;
   rule: string?;
   reason: string?;
+  link: ValueLocation?;
   times: int64;
   last: timestamp;
 }
 
 /// Whose evidence: a player's own, or what is about no player.
-enum EvidenceLane(84140006) {
+enum EvidenceLane(84150006) {
   engine;
   player: PrincipalId;
 }
 
 /// After which record to go on. A window is one stretch of uninterrupted recording.
-struct EvidenceCursor(84140007) {
+struct EvidenceCursor(84150007) {
   window: string;
   sequence: int64;
 }
 
 /// What is missing between the cursor and the records of a page.
-enum EvidenceGap(84140008) {
+enum EvidenceGap(84150008) {
   none;
   /// This many records made room for others.
   evicted: int64;
@@ -105,7 +109,7 @@ enum EvidenceGap(84140008) {
   restarted;
 }
 
-struct EvidencePage(84140009) {
+struct EvidencePage(84150009) {
   records: [EvidenceRecord];
   next: EvidenceCursor;
   /// Whether records remain after `next`.
@@ -119,7 +123,7 @@ struct EvidencePage(84140009) {
   recorder: string;
 }
 
-enum EvidenceRefusal(84140010) {
+enum EvidenceRefusal(84150010) {
   /// The tab is no open session of the viewer.
   unknown_tab;
   /// The viewer may not read this lane now.
@@ -157,7 +161,7 @@ method ReadEngineEvidence(
   closed;
   refused_error: EvidenceRefusal;
   internal_error: InternalError;
-} = 941401;
+} = 941501;
 
 /// Sent by a panel tab.
 method ReadEvidence(
@@ -176,4 +180,4 @@ method ReadEvidence(
   };
   refused_error: EvidenceRefusal;
   internal_error: InternalError;
-} = 941402;
+} = 941502;

@@ -2,6 +2,10 @@ package com.typewritermc.stored
 
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.root
+import com.typewritermc.identity.Identity
+import com.typewritermc.identity.PlainKey
+import com.typewritermc.identity.Thing
+import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.ValuePath
@@ -101,7 +105,7 @@ val WriteEvaluationTest by testSuite {
         rolled(WriteRun("second", Instant.EPOCH)).intersect(first.toSet()) shouldBe emptySet()
     }
 
-    test("a write is judged once per place, on its final value and in the order it first wrote them") {
+    test("a write is judged once, with every place it wrote, on its final value and in the order it first wrote them") {
         val judged = mutableListOf<StoredWrite>()
         val ledger = WriteEvaluation(load = { 5.takeIf { _ -> it == coins.place } }, accept = { judged += it })
         ledger.evaluate(
@@ -120,12 +124,8 @@ val WriteEvaluationTest by testSuite {
 
     test("a refused final value takes every other change of its write with it") {
         val ledger =
-            WriteEvaluation(load = { null }, accept = {
-                if (it.place ==
-                    coins.place
-                ) {
-                    require((it.value as Int) >= 0, "Insufficient funds")
-                }
+            WriteEvaluation(load = { null }, accept = { written ->
+                written.filter { it.place == coins.place }.forEach { require((it.value as Int) >= 0, "Insufficient funds") }
             })
         val result =
             ledger.evaluate(
@@ -140,4 +140,103 @@ val WriteEvaluationTest by testSuite {
         result.changes shouldBe emptyMap()
         ledger.read(names) shouldBe null
     }
+
+    // Alice and Bob are in the red club, Cas is in the blue one, and the red club has a base.
+    val red = Thing<Any?>(ResourceId("Club"), listOf(PlainKey("key", "red")))
+    val blue = Thing<Any?>(ResourceId("Club"), listOf(PlainKey("key", "blue")))
+
+    fun row(vararg keys: Pair<String, Identity>) =
+        Settable<Any>(
+            Place(Declaration.Declared("row"), keys.associate { (role, of) -> role to Owner.One(of) }, ValuePath.root),
+        ) { row -> keys.associate { (role, of) -> role to Owner.One(of) } }
+
+    fun member(name: String) = row("player" to PlainIdentity(name))
+    val club = Settable<Any>(Place(Declaration.Declared("club"), emptyMap(), ValuePath.root)) { emptyMap() }
+    val base = row("club" to red)
+    val stored =
+        mapOf(
+            club.place to "bank",
+            base.place to "level 3",
+            member("alice").place to listOf(red),
+            member("bob").place to listOf(red, blue),
+            member("cas").place to listOf(blue),
+        )
+    val judged = mutableListOf<StoredWrite>()
+
+    fun ledger(limit: Int = 100) =
+        WriteEvaluation(
+            load = stored::get,
+            run = WriteRun("write", Instant.EPOCH),
+            mentions =
+                object : Mentions {
+                    override fun of(thing: Thing<*>) = stored.filterValues { it is List<*> && thing in it }.keys.take(limit)
+
+                    override fun without(
+                        thing: Thing<*>,
+                        place: Place,
+                        value: Any,
+                    ) = if (value is List<*>) (value - thing).ifEmpty { null } else value
+                },
+            accept = { judged += it },
+        )
+
+    fun things(body: ThingTransaction.() -> Unit) =
+        object : GuardedWrite {
+            override fun GuardedTransaction.run() = (this as ThingTransaction).body()
+        }
+
+    test("ending a thing takes its row and the rows with it as a key, and empties every mention of it") {
+        judged.clear()
+        val evaluation = ledger()
+        val result =
+            evaluation.evaluate(
+                things {
+                    set(base, "level 4")
+                    set(member("cas"), listOf(blue, red))
+                    end(red, club.place)
+                    listOf(club, base).map { read(it) } shouldBe listOf(null, null)
+                    read(member("cas")) shouldBe listOf(blue)
+                },
+            )
+        result.refusal shouldBe null
+        result.ended shouldBe listOf(Ending(red, club.place))
+        result.changes shouldBe
+            mapOf(member("cas").place to listOf(blue), member("alice").place to null, member("bob").place to listOf(blue))
+        result.emptied shouldBe setOf(member("alice").place, member("bob").place)
+        // A rule sees that an emptied value was empty before too.
+        judged.map { it.previous } shouldBe judged.map { it.value }
+        evaluation.read(base) shouldBe null
+        evaluation.read(member("bob")) shouldBe listOf(blue)
+    }
+
+    test("what comes after the end stays, and a mention that was left for later already reads as empty") {
+        judged.clear()
+        val result =
+            ledger(limit = 0).evaluate(
+                things {
+                    end(red, club.place)
+                    read(member("alice")) shouldBe null
+                    set(club, "new")
+                    set(member("bob"), listOf(red))
+                },
+            )
+        result.changes shouldBe mapOf(club.place to "new", member("bob").place to listOf(red))
+        judged shouldBe listOf(StoredWrite(club.place, null, "new"), StoredWrite(member("bob").place, listOf(blue), listOf(red)))
+    }
+
+    test("the same write names what it makes the same everywhere, and each time another name") {
+        fun names(run: String) =
+            buildList {
+                WriteEvaluation(emptyMap(), WriteRun(run, Instant.EPOCH)).evaluate(
+                    things { for (origin in listOf("a", "a", "b")) add(nextId(origin)) },
+                )
+            }
+        names("first").toSet().size shouldBe 3
+        names("first") shouldBe names("first")
+        names("second").intersect(names("first").toSet()) shouldBe emptySet()
+    }
 }
+
+private data class PlainIdentity(
+    val name: String,
+) : Identity

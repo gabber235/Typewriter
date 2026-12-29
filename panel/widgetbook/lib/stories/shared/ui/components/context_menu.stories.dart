@@ -7,7 +7,7 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// A Book's [ContextMenuRegion]: a right click or long press opens its
 /// entries, with shortcuts, a submenu, a divider, a disabled entry
-/// and one that has to be held.
+/// that tells why, and one that has to be held.
 @widgetbook.UseCase(
   name: "Right click menu",
   type: ContextMenuRegion,
@@ -43,12 +43,19 @@ Widget contextMenuRegionUseCase(BuildContext context) {
             ],
           ),
           const MenuItem.divider(),
-          const MenuItem(label: "Publish", icon: Icon(Icons.publish)),
+          const MenuItem(
+            label: "Publish",
+            detail: "Everything is published already",
+            icon: Icon(Icons.publish),
+          ),
           MenuItem(
             label: "Delete",
             icon: const Icon(Icons.delete_outline),
             color: Colors.red,
-            hold: const ButtonHold.heavy("The Lost Village is gone for good."),
+            hold: const ButtonHold.light(
+              "All 12 things inside go too. You can undo this.",
+              about: "The Lost Village",
+            ),
             onPressed: () {},
             command: ItemCommands.delete,
           ),

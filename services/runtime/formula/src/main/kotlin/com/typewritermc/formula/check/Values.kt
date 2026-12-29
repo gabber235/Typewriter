@@ -135,7 +135,7 @@ internal fun Checker.name(
             if (function != null &&
                 wantedFunction == null
             ) {
-                invoke(named.node, function, CallSite(emptyList(), expected, name.span, scope))
+                invoke(named.node, function, CallSite(emptyList(), expected, name.span, scope, name = name))
             } else {
                 named.node
             }
@@ -149,7 +149,7 @@ internal fun Checker.name(
             if (wantedFunction != null) {
                 functionValue(name, named.functions, wantedFunction)
             } else {
-                callFunctions(named.functions, null, CallSite(emptyList(), expected, name.span, scope))
+                callFunctions(named.functions, null, CallSite(emptyList(), expected, name.span, scope, name = name))
             }
         }
 
@@ -174,9 +174,18 @@ internal fun Checker.call(
 ): CheckedExpression {
     val arguments = call.arguments.map(::written) + listOfNotNull(call.trailing?.let(::written))
     return when (val callee = call.callee) {
-        is Name -> callName(callee, arguments, expected, call.span, scope)
-        is Member -> callMember(callee, arguments, expected, call.span, scope)
-        else -> invokeValue(synthOnce(callee, scope), arguments, expected, false, call.span, scope)
+        is Name -> {
+            callName(callee, arguments, expected, call.span, scope)
+        }
+
+        is Member -> {
+            behindBook(callee, scope, expected)?.let { callName(it, arguments, expected, call.span, scope) }
+                ?: callMember(callee, arguments, expected, call.span, scope)
+        }
+
+        else -> {
+            invokeValue(synthOnce(callee, scope), CallSite(arguments, expected, call.span, scope))
+        }
     }
 }
 
@@ -188,13 +197,14 @@ private fun Checker.callName(
     scope: Scope,
 ): CheckedExpression {
     caret?.reach(callee, expected) { CaretPlace.Value(scope) }
+    keyedCall(callee, CallSite(arguments, expected, span, scope, name = callee))?.let { return it }
     val looked = lookup(callee, null, scope)
-    val named = if (looked is Named.Nothing) caseCallee(callee, expected) ?: looked else looked
+    val named = if (looked is Named.Nothing && callee.book == null) caseCallee(callee, expected) ?: looked else looked
     return when (named) {
-        is Named.Value -> invokeValue(named.node, arguments, expected, false, span, scope)
+        is Named.Value -> invokeValue(named.node, CallSite(arguments, expected, span, scope, name = callee))
         is Named.Case -> construct(named.type, arguments, span, scope)
         is Named.Type -> construct(named.type, arguments, span, scope)
-        is Named.Functions -> callFunctions(named.functions, null, CallSite(arguments, expected, span, scope))
+        is Named.Functions -> callFunctions(named.functions, null, CallSite(arguments, expected, span, scope, name = callee))
         Named.Nothing -> construct(ERROR, arguments, span, scope)
     }
 }
@@ -210,6 +220,8 @@ private fun Checker.callMember(
     val target = synthOnce(callee.target, scope)
     caret?.reach(callee.name, expected) { CaretPlace.Member(target, callee.safe, scope) }
     if (target.type == ERROR) return construct(ERROR, arguments, span, scope)
+    val site = CallSite(arguments, expected, span, scope, callee.safe, callee.name)
+    boundKeyedRead(target, callee.name, site)?.let { return it }
     val field = fieldType(target.type.nonNull(), callee.name.text, callee.name.span)
     val read =
         if (field != null) {
@@ -220,9 +232,10 @@ private fun Checker.callMember(
             FieldRead(target, callee.name.text, callee.safe, field, callee.span)
         } else {
             (target as? ResourceRead)?.let { entry -> outputMember(entry.id, callee.name) }
-                ?: return callNamed(callee.name.text, target, CallSite(arguments, expected, span, scope, callee.safe), callee.name)
+                ?: return offeredKeyedRead(target, callee.name, environment.functions(callee.name.text), span, arguments)
+                    ?: callNamed(callee.name.text, target, site, callee.name)
         }
-    return invokeValue(read, arguments, expected, callee.safe, span, scope)
+    return invokeValue(read, site)
 }
 
 /** A case name the lookup did not know because a callee has no expected type of its own: the expected union's case. */
@@ -239,12 +252,9 @@ private fun Checker.caseCallee(
 
 private fun Checker.invokeValue(
     callee: CheckedExpression,
-    arguments: List<CallArgument>,
-    expected: TypeUse?,
-    safe: Boolean,
-    span: TextSpan,
-    scope: Scope,
+    call: CallSite,
 ): CheckedExpression {
+    val (arguments, _, span, scope, safe) = call
     if (callee.type == ERROR) return construct(ERROR, arguments, span, scope)
     val function = callee.type.nonNull().function
     if (function == null) {
@@ -255,7 +265,7 @@ private fun Checker.invokeValue(
         readsNull(callee)
         return construct(ERROR, arguments, span, scope)
     }
-    return invoke(callee, function, CallSite(arguments, expected, span, scope, safe))
+    return invoke(callee, function, call)
 }
 
 /**

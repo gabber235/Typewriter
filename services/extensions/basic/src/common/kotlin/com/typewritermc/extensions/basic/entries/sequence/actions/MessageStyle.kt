@@ -3,7 +3,7 @@ package com.typewritermc.extensions.basic.entries.sequence.actions
 import com.typewritermc.configuration.default
 import com.typewritermc.configurations.configured
 import com.typewritermc.discovery.Authoring
-import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.PlayerContext
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.types.TypewriterDisplay
@@ -13,7 +13,7 @@ import kotlinx.serialization.Contextual
 @TypewriterType(id = "08378f14dfbf4d5ba5121ccd462deea0")
 @TypewriterDisplay(name = "Message style", description = "How simple messages appear in chat.", icon = "flowbite:message-dots-solid")
 data class MessageStyle(
-    val prefix: Var<String, InteractionContext>,
+    val prefix: Var<String, PlayerContext>,
     @Contextual val format: (prefix: String, message: String) -> String,
 )
 

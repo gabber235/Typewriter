@@ -22,6 +22,10 @@ abstract class LinkOutletField with _$LinkOutletField {
 
   skir.ValuePath get path => editorRootPath.field(name);
 
+  /// Where it is on [resource].
+  skir.ValueLocation of(skir.ResourceId resource) =>
+      skir.ValueLocation(resource: resource, path: path);
+
   /// Where one link of it is, in [item] of the collection.
   skir.ValuePath linkIn(skir.ItemId item) => skir.ValuePath(
     segments: [
@@ -34,20 +38,23 @@ abstract class LinkOutletField with _$LinkOutletField {
 
 extension LinkOutletFields on AuthoringDocument {
   /// The fields of [resource] that lead to what follows it, in the order its
-  /// type writes them. The link to its owner is not one of them: that is where
-  /// it lives.
+  /// type writes them. The link to its owner is not one of them, since that is
+  /// where it lives, and neither is what its formulas name.
   List<LinkOutletField> linkOutletsOf(skir.ResourceId resource) {
     final record = this.resource(resource);
     if (record == null) return const [];
-    final owning = {
+    final unlinked = {
       for (final relation in catalog.snapshot.relations)
-        if (relation.ownsResources) ...[relation.first.id, relation.second.id],
+        if (!relation.linksResources) ...[
+          relation.first.id,
+          relation.second.id,
+        ],
     };
     ({skir.EndpointId endpoint, skir.ResourceMatch target})? at(
       skir.ValuePath path,
     ) {
       final found = catalog.referenceTypeAt(record, path);
-      return found == null || owning.contains(found.endpoint) ? null : found;
+      return found == null || unlinked.contains(found.endpoint) ? null : found;
     }
 
     final probe = skir.ItemId(value: "panel:outlet:probe");
@@ -73,7 +80,7 @@ extension LinkOutletFields on AuthoringDocument {
       if (use == null) continue;
       for (final part in catalog.fields(selectionOfUse(use))) {
         final link = catalog.referenceOf(part.type);
-        if (link == null || owning.contains(link.endpoint)) continue;
+        if (link == null || unlinked.contains(link.endpoint)) continue;
         outlets.add(
           each.copyWith(
             target: link.target,
@@ -104,24 +111,25 @@ extension LinkOutletFields on AuthoringDocument {
   }
 
   /// The resources of [among] that a new link of [outlet] at [resource] can
-  /// lead to without another question.
+  /// lead to without another question. Only a way that says more than where it
+  /// leads can lead to the same one twice.
   Set<skir.ResourceId> outletTargets(
     skir.ResourceId resource,
     LinkOutletField outlet,
     Iterable<skir.ResourceId> among,
-  ) => {
-    for (final id in among)
-      if (id != resource)
-        if (this.resource(id) case final record?
-            when catalog.fits(record.configuration, outlet.target) ==
-                ResourceFit.yes)
-          id,
-  }.difference(outlet.collection ? linkedAt(_whole(resource, outlet)) : {});
-
-  static skir.ValueLocation _whole(
-    skir.ResourceId resource,
-    LinkOutletField outlet,
-  ) => skir.ValueLocation(resource: resource, path: outlet.path);
+  ) =>
+      {
+        for (final id in among)
+          if (id != resource)
+            if (this.resource(id) case final record?
+                when catalog.fits(record.configuration, outlet.target) ==
+                    ResourceFit.yes)
+              id,
+      }.difference(
+        outlet.collection && outlet.item == null
+            ? linkedAt(outlet.of(resource))
+            : {},
+      );
 }
 
 extension GraphLinkEdits on AuthoringEdit {
@@ -132,9 +140,12 @@ extension GraphLinkEdits on AuthoringEdit {
     LinkOutletField outlet,
     skir.ResourceId target,
   ) {
-    final whole = skir.ValueLocation(resource: resource, path: outlet.path);
+    final whole = outlet.of(resource);
     final item = outlet.item;
-    if (item == null) return linkDropped(whole, [target]);
+    if (item == null) {
+      linkDropped(whole, [target]);
+      return;
+    }
     final id = skir.ItemId(value: "panel:link:${const Uuid().v4()}");
     final last = switch (this.resource(resource)?.readAt(outlet.path)) {
       PortablePathValue(:final value) => value.authoredItems?.lastOrNull,

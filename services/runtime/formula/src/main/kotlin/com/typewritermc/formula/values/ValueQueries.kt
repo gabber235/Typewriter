@@ -1,9 +1,13 @@
 package com.typewritermc.formula.values
 
+import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
+import com.typewritermc.events.KEPT_VALUE
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.InputValueDefinition
+import com.typewritermc.formula.LINK_CONDITION
 import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.check.CaretPoint
@@ -12,19 +16,27 @@ import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.FormulaCompletion
 import com.typewritermc.formula.check.FormulaNames
 import com.typewritermc.formula.check.FormulaReads
+import com.typewritermc.formula.check.ReadPart
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.check
 import com.typewritermc.formula.check.checkChanges
 import com.typewritermc.formula.check.completions
+import com.typewritermc.formula.check.kept
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.FunctionValue
 import com.typewritermc.formula.eval.evaluate
+import com.typewritermc.formula.execution.HoldsOf
+import com.typewritermc.formula.execution.VariableHolds
+import com.typewritermc.formula.execution.aboutVariable
+import com.typewritermc.formula.execution.thingType
+import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.field
 import com.typewritermc.types.named
+import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
@@ -32,6 +44,7 @@ import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -72,8 +85,32 @@ data class FormulasOf(
     override fun compute(): List<FormulaSite> {
         val values = valuesOf(reads)
         val record = values.input(resource, defaultsOf) ?: return emptyList()
-        return record.formulaSites(resource, values.catalog)
+        val sites = record.formulaSites(resource, values.catalog)
+        val about = values.aboutVariable(resource, record.configuration.definition) ?: return sites
+        return sites.map { site ->
+            val follows =
+                about.fields.any { field ->
+                    site.at.path.segments
+                        .startsWith(field.segments)
+                }
+            if (follows) values.about(about.variable, site) else site
+        }
     }
+}
+
+/**
+ * This formula of a requirement or an event about [variable], which also reads the keys of that by name. With fields its
+ * value is a thing, which has a name of its own, so `value` can be compared and what is asked of a thing can be asked of it.
+ */
+context(reads: QueryReads<ValueSource>)
+private fun ValueReads.about(
+    variable: ResourceId,
+    site: FormulaSite,
+): FormulaSite {
+    val isThing = reads.read(HoldsOf(variable)) is VariableHolds.Things
+    val own = site.expected.context.map { if (isThing && it.name == KEPT_VALUE) it.copy(type = thingType(variable)) else it }
+    val keys = variableKeys(variable.toResourceId()).map { FunctionParameterUse(name = it.name, type = it.type) }
+    return site.copy(expected = site.expected.copy(context = own + keys.filter { key -> own.none { it.name == key.name } }))
 }
 
 /**
@@ -123,6 +160,45 @@ data class CheckFormula(
     }
 }
 
+/** The type of each value the changes of [resource] keep for the entries after it, by name. */
+data class KeptTypes(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    Query<ValueSource, Map<String, TypeUse>> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): Map<String, TypeUse> {
+        val site = reads.read(FormulasOf(resource)).singleOrNull { it.changes && it.holder.path.segments.size == 1 } ?: return emptyMap()
+        return reads.read(CheckFormula(site.at))?.kept().orEmpty()
+    }
+}
+
+/**
+ * What is known where the formula at [at] runs. What a link fills in is only worked out once the condition of that link is
+ * met, so it knows what that condition found out.
+ */
+data class KnownAt(
+    val at: ValueLocation,
+) : Query<ValueSource, Map<ReadPart, TypeUse>> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): Map<ReadPart, TypeUse> {
+        val link = valuesOf(reads).linkFilledAt(at) ?: return emptyMap()
+        val condition = reads.read(FormulasIn(link.copy(path = link.path.field(LINK_CONDITION)))).singleOrNull() ?: return emptyMap()
+        return reads.read(CheckFormula(condition.at))?.known.orEmpty()
+    }
+}
+
+/** The link that fills in an input with what [at] is part of, or null when it is part of no such thing. */
+private fun ValueReads.linkFilledAt(at: ValueLocation): ValueLocation? {
+    val segments = at.path.segments
+    return segments.indices.reversed().firstNotNullOfOrNull { index ->
+        // A link lists what it fills in, so an item of that list is two steps below the link.
+        if (index < 2 || segments[index] !is PathSegment.ItemWrapper) return@firstNotNullOfOrNull null
+        val filled = value(at.copy(path = ValuePath(segments = segments.take(index + 1)))) as? Availability.Available
+        val type = (filled?.value as? DataValue.NamedWrapper)?.value?.actualType
+        if (type?.definition == InputValueDefinition.id) at.copy(path = ValuePath(segments = segments.take(index - 1))) else null
+    }
+}
+
 /**
  * Checks [formula], the stored one unless given, the way this position reads it: as changes where it holds changes,
  * and as a value elsewhere. Names resolve from [place].
@@ -132,7 +208,7 @@ fun FormulaSite.checked(
     place: ValueLocation?,
     formula: StoredFormula = this.formula,
 ): CheckedFormula =
-    with(SourceFormulaEnvironment(place, reads, changes = changes)) {
+    with(SourceFormulaEnvironment(place, reads, place = this.place)) {
         if (changes) {
             formula.checkChanges(formula.writable(), expected.context).formula
         } else {
@@ -148,7 +224,7 @@ fun FormulaSite.completions(
     point: CaretPoint,
     names: FormulaNames,
 ): List<FormulaCompletion> =
-    context(SourceFormulaEnvironment(place, reads, changes = changes), names) {
+    context(SourceFormulaEnvironment(place, reads, place = this.place), names) {
         val writable = if (changes) formula.writable() else null
         formula.completions(point, expected.context, expected.parameters, expected.result, writable)
     }
@@ -193,7 +269,7 @@ data class Evaluate(
         if (checked.problems.isNotEmpty()) return Evaluation.NotEvaluated
         if (!valuesOf(reads).canAnswer(checked.reads)) return Evaluation.NotEvaluated
         // Each read must have an input. An unused slot does not require the capability on this host.
-        val slots = site.expected.context + checked.reads.undeclaredSlots
+        val slots = site.given + checked.reads.undeclaredSlots
         if (checked.reads.context.any { it !in context }) return Evaluation.NotEvaluated
         val locals = slots.filter { it.name in context }.associate { it.name to context[it.name] }
         if (site.body) {
@@ -282,7 +358,7 @@ data class ConfigurationRequirements(
         var inherits = false
         for (site in reads.read(FormulasIn(at, defaultsOf)).readAt(at, projection)) {
             val used = reads.read(CheckFormula(site.at, defaultsOf))?.reads ?: continue
-            for (slot in site.expected.context) {
+            for (slot in site.given) {
                 if (site.inherits && slot.name == "inherited") continue
                 if (used.needs(slot)) add(slot)
             }

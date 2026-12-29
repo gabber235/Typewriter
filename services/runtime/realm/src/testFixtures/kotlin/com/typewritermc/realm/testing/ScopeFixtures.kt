@@ -14,6 +14,8 @@ import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.VarDefinition
 import com.typewritermc.formula.values.NamedAs
+import com.typewritermc.library.Imports
+import com.typewritermc.library.ImportsDefinition
 import com.typewritermc.library.PageDraftType
 import com.typewritermc.library.PageFields
 import com.typewritermc.realm.authoring.readNow
@@ -172,7 +174,17 @@ fun hookCatalog(vararg providers: DynamicProvider): RealmCatalog = routeFixtureC
 fun RealmFixture.meaningOf(
     resource: ResourceId,
     name: String,
-): List<ResourceId> = readNow(NameAt(ValueLocation.of(resource, ValuePath.root.field("value")), name))
+): List<ResourceId> = readNow(NameAt(ValueLocation.of(resource, ValuePath.root.field("value")), name)).orEmpty()
+
+/** The edit that makes [imports] the whole import list of the book or configuration set [importer]. */
+fun RealmFixture.imports(
+    importer: ResourceId,
+    imports: Imports,
+): EditIntent =
+    EditIntent.createSetValue(
+        at = ValueLocation.of(importer).field("imports"),
+        value = encoder.encode(ImportsDefinition.id.use(), imports),
+    )
 
 /** How often the hooks of [resource] ran so far, in a check pass or in a commit's binding. */
 internal fun RealmFixture.hookRuns(resource: ResourceId): Long = graphRuns.runsOf(DynamicOf(resource))

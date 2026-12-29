@@ -130,20 +130,29 @@ final class CheckedEditorCatalog {
     };
   }
 
-  String typeUseName(skir.TypeUse type) => switch (type) {
-    skir.TypeUse_namedWrapper(:final value) => _namedTypeName(value),
+  /// The name of [type]. A type that a resource holds is called what [nameOf]
+  /// calls that resource, so it follows a rename.
+  String typeUseName(
+    skir.TypeUse type, {
+    String Function(skir.ResourceId resource)? nameOf,
+  }) => switch (type) {
+    skir.TypeUse_namedWrapper(:final value) => _namedTypeName(value, nameOf),
     skir.TypeUse_nullableWrapper(:final value) =>
-      "${typeUseName(value.value)}?",
+      "${typeUseName(value.value, nameOf: nameOf)}?",
     skir.TypeUse_scalarWrapper(:final value) => _scalarName(value),
     skir.TypeUse_functionWrapper(:final value) =>
-      "(${value.parameters.map((parameter) => "${parameter.name}: ${typeUseName(parameter.type)}").join(", ")}) -> ${typeUseName(value.result)}",
+      "(${value.parameters.map((parameter) => "${parameter.name}: ${typeUseName(parameter.type, nameOf: nameOf)}").join(", ")}) -> ${typeUseName(value.result, nameOf: nameOf)}",
     _ => "Unknown type",
   };
 
-  String typeSelectionName(skir.TypeSelection selection) {
+  /// The name of what [selection] chooses, as [typeUseName] calls a type.
+  String typeSelectionName(
+    skir.TypeSelection selection, {
+    String Function(skir.ResourceId resource)? nameOf,
+  }) {
     final complete = completeUse(selection);
-    if (complete != null) return _namedTypeName(complete);
-    return _pendingTypeName(selection);
+    if (complete != null) return _namedTypeName(complete, nameOf);
+    return _pendingTypeName(selection, nameOf);
   }
 
   /// Whether a creator has chosen everything [selection] needs: an argument
@@ -156,24 +165,37 @@ final class CheckedEditorCatalog {
   skir.NamedTypeUse? completeUse(skir.TypeSelection selection) =>
       selection.completeUseIn(selected(selection));
 
-  String _namedTypeName(skir.NamedTypeUse type) {
-    final name = typeDefinitionName(type.definition);
+  String _namedTypeName(
+    skir.NamedTypeUse type,
+    String Function(skir.ResourceId resource)? nameOf,
+  ) {
+    if (type.definition.typeId case skir.TypeId_contentWrapper(:final value)
+        when nameOf != null) {
+      return nameOf(value.resource);
+    }
     final arguments = type.arguments.toList(growable: false);
+    if (type.definition == thingDefinition && arguments.length == 1) {
+      return typeUseName(arguments.single, nameOf: nameOf);
+    }
+    final name = typeDefinitionName(type.definition);
     if (arguments.isEmpty) return name;
-    return "$name<${arguments.map(typeUseName).join(", ")}>";
+    return "$name<${arguments.map((argument) => typeUseName(argument, nameOf: nameOf)).join(", ")}>";
   }
 
   /// The name of [type] with the arguments a creator chooses, each chosen
   /// one by name and each missing one as Unfilled. Derived parameters are not
   /// chosen, so they are not shown.
-  String _pendingTypeName(skir.TypeSelection type) {
+  String _pendingTypeName(
+    skir.TypeSelection type,
+    String Function(skir.ResourceId resource)? nameOf,
+  ) {
     final name = typeDefinitionName(type.definition);
     final chosen = [
       for (final (index, parameter)
           in (type.parametersIn(selected(type)) ?? const []).indexed)
         if (!parameter.derived)
           switch (type.chosenAt(index)) {
-            final value? => typeUseName(value),
+            final value? => typeUseName(value, nameOf: nameOf),
             null => "not chosen",
           },
     ];
@@ -937,6 +959,9 @@ final class CheckedEditorCatalog {
   bool isReadableAs(skir.TypeUse actual, skir.TypeUse expected) =>
       _isReadableAs(actual, expected, 0);
 
+  /// Whether [type] is the same type whatever arguments its owner is given.
+  bool isFixed(skir.TypeTemplate type) => _apply(type, const {}) != null;
+
   bool isReadyApplication(skir.NamedTypeUse application) =>
       _isReadyApplication(application, 0);
 
@@ -1295,6 +1320,11 @@ final class CheckedEditorCatalog {
       published(id)?.definition
           .enumCases((caseId) => published(caseId)?.definition);
 
+  /// What a creator reads for the case [name] of the enum [id].
+  String enumCaseLabel(skir.TypeDefinitionId id, String name) =>
+      published(id)?.definition.representation.givenCaseName(id.member(name)) ??
+      name.sentenceCase();
+
   skir.RepresentationKind? _representationKind(
     skir.TypeDefinition? definition,
   ) => definition != null && enumCases(definition.id) != null
@@ -1328,6 +1358,7 @@ final class CheckedEditorCatalog {
         skir.ScalarKind.decimal => skir.RepresentationKind.decimal,
         skir.ScalarKind.timestamp => skir.RepresentationKind.timestamp,
         skir.ScalarKind.duration => skir.RepresentationKind.duration,
+        skir.ScalarKind.type => skir.RepresentationKind.type,
         _ => null,
       };
 
