@@ -52,7 +52,7 @@ class SearchCommandInfo extends HookConsumerWidget {
                 size: ButtonSize.small,
                 strength: ButtonStrength.plain,
                 onPressed: () =>
-                    ref.copySupportDetails(context, problem: details),
+                    Actions.invoke(context, CopySupportDetailsIntent(details)),
               ),
           ],
         ),

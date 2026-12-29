@@ -38,3 +38,22 @@ extension SupportDetails on WidgetRef {
     }
   }
 }
+
+/// Copies the support details for whatever below asks with a
+/// [CopySupportDetailsIntent], such as a failed search command.
+class OffersSupportDetails extends ConsumerWidget {
+  const OffersSupportDetails({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Actions(
+    actions: {
+      CopySupportDetailsIntent: CallbackAction<CopySupportDetailsIntent>(
+        onInvoke: (intent) =>
+            ref.copySupportDetails(context, problem: intent.details),
+      ),
+    },
+    child: child,
+  );
+}

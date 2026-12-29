@@ -198,7 +198,22 @@ void main() {
     expect(find.textContaining("could not be created"), findsOne);
     expect(find.textContaining("ValuePath"), findsNothing);
     expect(find.textContaining("Bad state"), findsNothing);
-    expect(find.text("Copy support details"), findsOne);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == "Clipboard.setData") {
+          copied = (call.arguments as Map)["text"] as String;
+        }
+        return null;
+      },
+    );
+    await panel.tapOn(find.text("Copy support details"));
+    expect(
+      copied,
+      allOf(contains("Reason: StateError"), isNot(contains("ValuePath"))),
+    );
+    expect(panel.shows("Support details copied"), isTrue);
   });
 
   testWidgets(
