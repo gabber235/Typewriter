@@ -99,7 +99,9 @@ class BoundResourceOperation internal constructor(
 
     /** Searches over the declared candidates of each resource identity field. */
     val candidateSearches: List<CandidateSearch> =
-        collected.input.fields.filter { it.hasCandidates && it.path in resourceFields }.map { CandidateSearch(this, it) }
+        collected.input.fields
+            .filter { it.hasCandidates && it.path in resourceFields }
+            .map { CandidateSearch(this, it) }
 
     fun availability(
         subjects: List<com.typewritermc.types.ResourceId>,

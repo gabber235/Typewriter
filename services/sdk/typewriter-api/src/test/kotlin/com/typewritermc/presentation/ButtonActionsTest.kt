@@ -183,11 +183,13 @@ val ButtonActionsTest by testSuite {
     }
 
     test("everything that can be pressed tells the consequence its action carries") {
+        val binding = PresentationBuildBinding(catalog.ready(GREETING.use()).presentationTemplate(), PresentationRole.INSPECTOR)
+        val consequence = forGood("Every player starts over.") afterReading "Read this"
         val nodes =
             DefaultPresentationRuntime()
-                .build(PresentationBuildBinding(catalog.ready(GREETING.use()).presentationTemplate(), PresentationRole.INSPECTOR)) { scope ->
+                .build(binding) { scope ->
                     val title: PresentedField<String, TextControl> = scope.field("title", TextControl::class)
-                    val wipe = emit(AskedAction(title.input.boundPath())) withConsequence (forGood("Every player starts over.") afterReading "Read this")
+                    val wipe = emit(AskedAction(title.input.boundPath())) withConsequence consequence
                     val header: HeaderScope.() -> Unit = {
                         button(HeaderItemId("wipe")) {
                             icon(literal("lucide:x"))
@@ -217,10 +219,21 @@ val ButtonActionsTest by testSuite {
                     }
                 } +
                     when (val element = node.element) {
-                        is PresentationElement.ButtonWrapper -> listOf(element.value.consequence) + element.value.secondary.map { it.consequence }
-                        is PresentationElement.IconButtonWrapper -> listOf(element.value.consequence)
-                        is PresentationElement.MenuWrapper -> element.value.items.map { it.consequence }
-                        else -> emptyList()
+                        is PresentationElement.ButtonWrapper -> {
+                            listOf(element.value.consequence) + element.value.secondary.map { it.consequence }
+                        }
+
+                        is PresentationElement.IconButtonWrapper -> {
+                            listOf(element.value.consequence)
+                        }
+
+                        is PresentationElement.MenuWrapper -> {
+                            element.value.items.map { it.consequence }
+                        }
+
+                        else -> {
+                            emptyList()
+                        }
                     }
             }
 
