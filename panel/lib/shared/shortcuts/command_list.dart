@@ -30,6 +30,11 @@ const commandGroups = [
         PlaceCommands.recent,
       ], title: "Between books and pages"),
       CommandSection([
+        PlaceCommands.pin,
+        PlaceCommands.board,
+        ...PlaceCommands.numbers,
+      ], title: "Pinned places"),
+      CommandSection([
         NavigationCommands.openOrganization,
       ], title: "Your organizations"),
       CommandSection([
@@ -402,6 +407,108 @@ abstract final class PlaceCommands {
     repeats: false,
     reach: CommandReach.page,
   );
+
+  static const pin = ItemCommand(
+    id: "place_pin",
+    label: "Pin or unpin this place",
+    description: "Give what you have open or selected a key of its own.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyB)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+  static const board = ItemCommand(
+    id: "place_board",
+    label: "Show pinned places",
+    description: "See all places you pinned and choose the key of each.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyB, shift: true)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+
+  /// Goes to a pinned place at once, one command for each.
+  static const numbers = [
+    ItemCommand(
+      id: "place_1",
+      label: "Go to pinned place 1",
+      description: "Open your first place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit1)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_2",
+      label: "Go to pinned place 2",
+      description: "Open your second place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit2)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_3",
+      label: "Go to pinned place 3",
+      description: "Open your third place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit3)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_4",
+      label: "Go to pinned place 4",
+      description: "Open your fourth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit4)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_5",
+      label: "Go to pinned place 5",
+      description: "Open your fifth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit5)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_6",
+      label: "Go to pinned place 6",
+      description: "Open your sixth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit6)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_7",
+      label: "Go to pinned place 7",
+      description: "Open your seventh place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit7)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_8",
+      label: "Go to pinned place 8",
+      description: "Open your eighth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit8)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_9",
+      label: "Go to pinned place 9",
+      description: "Open your ninth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit9)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+  ];
 }
 
 /// Commands for the tree of a book in the sidebar.

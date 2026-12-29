@@ -475,6 +475,8 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
           context,
           view.members,
           GridView.builder(
+            // A page opens where it was left.
+            key: bounded ? const PageStorageKey("members") : null,
             shrinkWrap: !bounded,
             physics: bounded ? null : const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.all(spacing).copyWith(

@@ -376,6 +376,14 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
+  /// Shows what [look] shows, at once.
+  void show(TimelineLook look) {
+    _horizontalOffset.value = look.horizontalOffset;
+    _verticalOffset.value = look.verticalOffset;
+    _pixelsPerFrame.value = look.pixelsPerFrame;
+    notifyListeners();
+  }
+
   /// Fits nonempty timeline content into ready viewport geometry.
   ///
   /// Returns whether the fit was applied. A false result means content or
@@ -585,6 +593,29 @@ class TimelineController extends ChangeNotifier {
     pointedEdge.dispose();
     super.dispose();
   }
+}
+
+/// How a person left a timeline: where it was scrolled and zoomed. It lives in
+/// the [PageStorage] around it, beside the scroll offsets Flutter keeps there.
+@immutable
+class TimelineLook {
+  TimelineLook.of(TimelineController controller)
+    : horizontalOffset = controller._horizontalOffset.target,
+      verticalOffset = controller._verticalOffset.target,
+      pixelsPerFrame = controller._pixelsPerFrame.target;
+
+  static const _key = "timeline look";
+
+  static TimelineLook? leftAt(BuildContext context) =>
+      PageStorage.maybeOf(context)?.readState(context, identifier: _key)
+          as TimelineLook?;
+
+  final double horizontalOffset;
+  final double verticalOffset;
+  final double pixelsPerFrame;
+
+  void leave(BuildContext context) =>
+      PageStorage.maybeOf(context)?.writeState(context, this, identifier: _key);
 }
 
 /// Creates and disposes a controller with the widget's ticker lifecycle.

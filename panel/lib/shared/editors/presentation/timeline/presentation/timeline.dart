@@ -123,6 +123,17 @@ class Timeline extends HookConsumerWidget {
                 )
                 ..guide(controller.guides, animate: moves);
               final didApplyInitialZoom = useRef(false);
+              final left = useMemoized(() => TimelineLook.leftAt(context));
+              useEffect(() {
+                void remember() {
+                  if (didApplyInitialZoom.value) {
+                    TimelineLook.of(controller).leave(context);
+                  }
+                }
+
+                controller.addListener(remember);
+                return () => controller.removeListener(remember);
+              }, [controller]);
               final canApplyInitialZoom =
                   viewport.planeWidth.isFinite &&
                   viewport.planeWidth > 0 &&
@@ -141,6 +152,11 @@ class Timeline extends HookConsumerWidget {
 
               useDelayedExecution(() {
                 if (didApplyInitialZoom.value || !canApplyInitialZoom) {
+                  return null;
+                }
+                if (left != null) {
+                  controller.show(left);
+                  didApplyInitialZoom.value = true;
                   return null;
                 }
 
