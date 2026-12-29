@@ -5,6 +5,9 @@ import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.execution.FollowedValues
 import com.typewritermc.formula.execution.RowReader
+import com.typewritermc.formula.execution.encodeRow
+import com.typewritermc.formula.execution.mentions
+import com.typewritermc.formula.execution.without
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
@@ -69,7 +72,8 @@ internal class VariableEvents(
         val published = load(view.publication, catalog)
         val address = work.after.keys.single()
         val place = codec.place(address.wire())
-        if (entry !in published.subscribers[(place.declaration as Declaration.Content).resource.toSkir()].orEmpty()) return
+        val declaration = place.declaration as Declaration.Content
+        if (entry !in published.subscribers[declaration.resource.toSkir()].orEmpty()) return
         val run = WriteRun(work.key, clock.instant())
         val now = clock.evaluationTime()
         // The book is asked about the player, while the entry rolls for this change.
@@ -77,11 +81,13 @@ internal class VariableEvents(
         val execution = published.seenBy(view, now, FormulaRun.Of(work.key))
         val (given, changes) =
             view.answered {
-                val given = execution.change(place, work)
+                val (before, after) =
+                    listOf(work.before, work.after).map { view.left(published, execution, place, work, it[address]) }
+                val given = execution.changed(place, published.decode(declaration, before), published.decode(declaration, after))
                 val applies = given.protagonist == null || StoredFieldReads(asked, view).bookApplies(entry, given.reads)
                 if (!applies) return@answered null
                 // The condition is about this change, so a thing has the fields it had then. The changes find what is there now.
-                val then = published.seenBy(view, now, FormulaRun.Of(work.key), view.rowsAfter(work))
+                val then = published.seenBy(view, now, FormulaRun.Of(work.key), RowsWithOneAsItWas(view.fieldRows, address, after))
                 if (then.field(entry, VariableSubscriberFields.condition.path, given.reads) != true) return@answered null
                 given to (execution.field(entry, VariableSubscriberFields.changes.path, given.reads) as? Changes ?: Changes.NONE)
             } ?: return
@@ -89,24 +95,25 @@ internal class VariableEvents(
         view.make(changes, run, published)
     }
 
-    /** What is stored now, except that the row [work] is about holds what its change left in it. */
-    private fun StoredView.rowsAfter(work: StoredWork): RowReader {
-        val (address, row) = work.after.entries.single()
-        return RowsWithOneAsItWas(fieldRows, address, DataValue.serializer.fromJson(checkNotNull(row) { NO_DEFAULT }))
-    }
-
-    /** What the change of the row at [place] that [work] is about gives an entry that follows it. */
-    private fun ExecutionValues.change(
+    /**
+     * The [row] that the change [work] is about found or left at [place], as it reads by now. Like a stored row, it is without
+     * whatever ended since, and has the default as [execution] reads it for what that empties.
+     */
+    private fun StoredView.left(
+        published: ExecutionValues,
+        execution: ExecutionValues,
         place: Place,
         work: StoredWork,
-    ): FollowedValues {
-        val address = work.after.keys.single()
-
-        fun side(values: Map<StoredAddress, JsonElement?>): Any? {
-            val row = checkNotNull(values[address]) { NO_DEFAULT }
-            return decode(place.declaration as Declaration.Content, DataValue.serializer.fromJson(row))
-        }
-        return changed(place, before = side(work.before), after = side(work.after))
+        row: JsonElement?,
+    ): DataValue {
+        val codec = StoredCodec(published.catalog, published.bindings)
+        val then = DataValue.serializer.fromJson(checkNotNull(row) { NO_DEFAULT })
+        val mentions = codec.mentions(published, place, then)
+        val gone = endedSince(work.earliest, mentions.flatMapTo(linkedSetOf()) { it.foundBy })
+        if (gone.isEmpty()) return then
+        val declaration = place.declaration as Declaration.Content
+        val left = then.without(mentions, gone)?.let { published.decode(declaration, it) }
+        return execution.filled(declaration.resource.toSkir(), left)?.let { codec.encodeRow(published, place, it) } ?: DataValue.NULL
     }
 
     private companion object {

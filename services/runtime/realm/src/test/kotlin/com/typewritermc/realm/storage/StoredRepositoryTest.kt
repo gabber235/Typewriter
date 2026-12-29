@@ -388,6 +388,78 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
+    test("what a change points to is known to have ended for as long as its event waits, and no longer") {
+        storedDatabase { store ->
+            store.admit("player")
+            store.acknowledge(store.invalidations(1).single().id)
+            val source = StoredAddress("source")
+            val change = store.view("publication", emptyMap())
+            change.set(source, JsonPrimitive(1))
+            store.commit(StoredSubmission("engine", 1), change.result()) shouldBe StoredCommit.Decided(Committed)
+            val event = store.invalidations(1).single()
+
+            fun ended() = store.view("publication", emptyMap()).endedSince(event.id, setOf("player", "other"))
+            ended() shouldBe emptySet()
+            store.purge("player", forget = true) shouldBe true
+
+            // Nothing is left to clean up, so what is still known holds up nothing.
+            fun cleaned() = store.outdated() shouldBe null
+            cleaned()
+            ended() shouldBe setOf("player")
+            store.advanceInvalidation(
+                event,
+                store.dependencyPage(event, 10),
+                listOf(StoredDependent("event", emptyMap(), after = event.changes)),
+            ) shouldBe true
+            store.invalidations(10).forEach { store.acknowledge(it.id) }
+            cleaned()
+            ended() shouldBe setOf("player")
+
+            val work = store.work(1).single()
+            store.complete(work, store.view("publication", emptyMap()).result()) shouldBe true
+            cleaned()
+            ended() shouldBe emptySet()
+        }
+    }
+
+    test("an event is evaluated again when what its change points to ends before it is stored") {
+        val ends =
+            mapOf<String, (StoredRepository) -> Unit>(
+                "player" to { store -> store.purge("player", forget = true) shouldBe true },
+                "thing" to { store ->
+                    val row = StoredAddress("thing")
+                    val drop = store.view("publication", emptyMap())
+                    drop.mentioning("thing", emptySet())
+                    drop.stored(row)
+                    drop.end("thing", row, emptySet())
+                    store.commit(StoredSubmission("engine", 2), drop.result()) shouldBe StoredCommit.Decided(Committed)
+                },
+            )
+        for ((what, end) in ends) {
+            storedDatabase { store ->
+                store.admit("player")
+                store.acknowledge(store.invalidations(1).single().id)
+                val change = store.view("publication", emptyMap())
+                change.set(StoredAddress("source"), JsonPrimitive(1))
+                store.commit(StoredSubmission("engine", 1), change.result()) shouldBe StoredCommit.Decided(Committed)
+                val event = store.invalidations(1).single()
+                val seed = StoredDependent("event", emptyMap(), after = event.changes)
+                store.advanceInvalidation(event, store.dependencyPage(event, 10), listOf(seed)) shouldBe true
+                val work = store.work(1).single()
+
+                fun evaluated(gone: Set<String>): StoredEvaluation {
+                    val view = store.view("publication", work.owners)
+                    view.endedSince(work.earliest, setOf(what)) shouldBe gone
+                    return view.result()
+                }
+                val early = evaluated(gone = emptySet())
+                end(store)
+                store.complete(work, early) shouldBe false
+                store.complete(work, evaluated(gone = setOf(what))) shouldBe true
+            }
+        }
+    }
+
     test("a delayed occurrence cannot write to a recipient reset since the event") {
         storedDatabase { store ->
             store.admit("recipient")

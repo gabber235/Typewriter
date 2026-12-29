@@ -83,16 +83,45 @@ private fun Transaction.ended(): Map<String, Long> =
 internal fun Transaction.endMentions(
     finds: Set<String>,
     at: Long,
-): Set<String> =
-    finds.flatMapTo(linkedSetOf()) { find ->
+): Set<String> {
+    val waits = carriedSince(at)
+    return finds.flatMapTo(linkedSetOf()) { find ->
         val left =
             rows(
                 "SELECT VALUE declaration FROM stored_value WHERE mentions CONTAINS \$mention AND at <= \$at GROUP BY declaration;",
                 mapOf("mention" to find, "at" to at),
             ).map { it.getString() }
-        if (left.isNotEmpty()) put(TABLE, find, mapOf("mention" to find, "at" to at))
+        if (left.isNotEmpty() || waits) put(TABLE, find, mapOf("mention" to find, "at" to at))
         left
     }
+}
+
+/** Those of [finds] that find something which ended since the change numbered [change] was made. */
+internal fun Transaction.endedSince(
+    change: Long,
+    finds: Set<String>,
+): Set<String> =
+    if (finds.isEmpty()) {
+        emptySet()
+    } else {
+        rows("SELECT * FROM \$records;", mapOf("records" to finds.map { RecordId(TABLE, it) }))
+            .filter { change <= checkNotNull(it.long("at")) }
+            .mapTo(linkedSetOf()) { checkNotNull(it.string("mention")) }
+    }
+
+/** Ask for the oldest change that waits, and for the oldest one whose values waiting work carries. */
+internal const val OLDEST_CHANGE =
+    "SELECT VALUE sequence FROM stored_invalidation WITH INDEX stored_invalidation_order WHERE sequence > 0 ORDER BY sequence LIMIT 1"
+internal const val OLDEST_CARRIED =
+    "SELECT VALUE carried FROM stored_work WITH INDEX stored_work_carried WHERE carried > 0 ORDER BY carried LIMIT 1"
+
+/**
+ * Whether an event is still to read the values that a change up to the one numbered [at] had. Those are kept as they were,
+ * so what ended since has to be known until then. A deadline waits with its moment alone, and what runs for it reads the row
+ * as it is by then.
+ */
+private fun Transaction.carriedSince(at: Long): Boolean =
+    listOf(OLDEST_CHANGE, OLDEST_CARRIED).any { question -> rows("$question;").any { it.getLong() <= at } }
 
 /** At most [limit] rows that something which ended is still stored in, or null when there is none left anywhere. */
 internal fun Transaction.outdated(limit: Int): List<Value>? {
@@ -103,7 +132,7 @@ internal fun Transaction.outdated(limit: Int): List<Value>? {
                 mapOf("mention" to find, "at" to at, "limit" to limit),
             )
         if (left.isNotEmpty()) return left
-        delete(TABLE, find)
+        if (!carriedSince(at)) delete(TABLE, find)
     }
     return null
 }

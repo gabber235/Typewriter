@@ -122,6 +122,13 @@ internal data class StoredSubmission(
     val encoded get() = JsonArray(listOf(JsonPrimitive(engine), JsonPrimitive(sequence))).toString()
 }
 
+/** What was read of the values that the change numbered [change] had: those of [finds] that found something [gone] by then. */
+internal data class StoredCarried(
+    val change: Long,
+    val finds: Set<String>,
+    val gone: Set<String>,
+)
+
 internal data class StoredEvaluation(
     /** The publication it was evaluated in, or null in a realm that has none yet. */
     val publication: String?,
@@ -156,6 +163,8 @@ internal data class StoredEvaluation(
     val submitted: Set<String> = owners.keys,
     /** The changed rows that only lost what this ended, whoever they belong to. */
     val emptied: Set<StoredAddress> = emptySet(),
+    /** The values of earlier changes it read. */
+    val carried: Set<StoredCarried> = emptySet(),
 ) {
     /** What whoever made it is told once it is stored. */
     val decision: Attempt get() = refusal ?: if (kept.isEmpty()) Committed else Kept(kept)
@@ -297,6 +306,7 @@ internal class StoredView(
     private val guards = mutableMapOf<String, Set<StoredAddress>>()
     private val ended = mutableListOf<StoredEnding>()
     private val previous = linkedMapOf<StoredAddress, JsonElement?>()
+    private val carried = linkedSetOf<StoredCarried>()
     private var event: StoredEvent? = null
 
     /** What the changes made here keep for whoever made them. */
@@ -449,6 +459,13 @@ internal class StoredView(
         guards[identity] = refusing
         return refusing + others
     }
+
+    /** Those of [finds] that find something which ended since the change numbered [change], whose values are read here. */
+    @Synchronized
+    fun endedSince(
+        change: Long,
+        finds: Set<String>,
+    ): Set<String> = repository.endedSince(change, finds).also { carried += StoredCarried(change, finds, it) }
 
     /** Ends the thing [identity] with its row at [row], given the [guarded] declarations it was asked about before. */
     @Synchronized
@@ -623,6 +640,7 @@ internal class StoredView(
             kept,
             submittedOwners,
             emptied,
+            carried.toSet(),
         )
 }
 

@@ -7,6 +7,7 @@ import com.typewritermc.formula.execution.thingType
 import com.typewritermc.identity.IdDefinition
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
+import com.typewritermc.realm.testing.listType
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.textUse
@@ -55,6 +56,10 @@ private val town = { id: (String) -> ResourceId ->
         "worth" to KeptVariable(keyed("from" to player)),
         "visits" to KeptVariable(keyed("place" to textUse)),
         "member" to KeptVariable(keyed("protagonist" to player), oneValue(thingType(id("Party")).nullable(), nothing)),
+        "leader" to KeptVariable(emptyList(), oneValue(player.nullable(), nothing)),
+        "former" to KeptVariable(emptyList(), oneValue(player.nullable(), nothing)),
+        "past" to KeptVariable(emptyList(), oneValue(thingType(id("Party")).nullable(), nothing)),
+        "roster" to KeptVariable(emptyList(), oneValue(listType(player), Var.Value(emptyList<Any>()))),
         "meal" to KeptVariable(keyed("place" to textUse), oneValue(moment.nullable(), nothing)),
         "seen" to KeptVariable(),
         "paid" to KeptVariable(),
@@ -142,6 +147,49 @@ val FollowedVariablesTest by testSuite {
             kept.act("join", BOB) shouldBe Committed
             kept.drain()
             for (name in listOf("Party", "member")) kept.rows(name) shouldBe 0
+            kept.refusals.shouldBeEmpty()
+        }
+    }
+
+    test("an event that runs late reads whatever ended since its change as empty") {
+        val acts =
+            mapOf(
+                "lead" to "leader = protagonist",
+                "sign" to "if let first = leader { roster = [first, protagonist] }",
+                "make" to "latest = Party()",
+                "join" to "member = latest",
+                "leave" to "member?.drop()",
+            )
+        val follows = { _: (String) -> ResourceId ->
+            mapOf(
+                "succeed" to Followed("leader", "former = previous"),
+                "replace" to Followed("latest", "past = previous"),
+                "count" to Followed("roster", "seen += value.size"),
+            )
+        }
+        keeping("followed-ended", town, acts, beside = KeptBeside(follows = follows)) { kept ->
+            for (end in listOf(kept::delete, kept::wipe)) {
+                kept.act("lead") shouldBe Committed
+                kept.drain()
+                kept.act("lead", BOB) shouldBe Committed
+                end(ALICE)
+                kept.drain()
+                kept.held("former") shouldBe null
+            }
+
+            for (act in listOf("make", "join")) kept.act(act) shouldBe Committed
+            kept.drain()
+            for (act in listOf("make", "leave")) kept.act(act) shouldBe Committed
+            kept.drain()
+            kept.rows("Party") shouldBe 1
+            kept.held("past") shouldBe null
+
+            kept.act("lead") shouldBe Committed
+            kept.act("sign", BOB) shouldBe Committed
+            kept.delete(ALICE)
+            kept.drain()
+            // The change left one of the two, and that the other went is a change of its own.
+            kept.held("seen") shouldBe 2
             kept.refusals.shouldBeEmpty()
         }
     }

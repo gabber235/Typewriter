@@ -529,6 +529,12 @@ internal class StoredRepository(
     /** Every row that one of [finds] finds. */
     fun pointing(finds: Set<String>): Set<StoredAddress> = database.inPreviewTransaction { it.mentioning(finds) }
 
+    /** Those of [finds] that find something which ended since the change numbered [change] was made. */
+    fun endedSince(
+        change: Long,
+        finds: Set<String>,
+    ): Set<String> = database.inPreviewTransaction { it.endedSince(change, finds) }
+
     /** Those of [addresses] that no rule keeps up to date. */
     fun unmaintained(addresses: Set<StoredAddress>): Set<StoredAddress> = database.inPreviewTransaction { it.unmaintained(addresses) }
 
@@ -1431,6 +1437,7 @@ internal class StoredRepository(
         if (admission != StoredAdmission.ADMITTED) return admission
         val previous = record("stored_work", key)
         val earliest = previous.long("earliest") ?: invalidation
+        val lastAfter = (previous.string("after")?.let(::decodeChanges) ?: emptyMap()) + after
         val firstBefore = before + (previous.string("before")?.let(::decodeChanges) ?: emptyMap())
         put(
             "stored_work",
@@ -1441,8 +1448,9 @@ internal class StoredRepository(
                 "owners" to encodeOwners(owners),
                 "owner_keys" to (owners.keys + after.keys.flatMap { it.within } + deadline?.address?.within.orEmpty()).toList(),
                 "earliest" to minOf(earliest, invalidation),
+                "carried" to minOf(earliest, invalidation).takeIf { lastAfter.isNotEmpty() },
                 "before" to encodeChanges(firstBefore),
-                "after" to encodeChanges((previous.string("after")?.let(::decodeChanges) ?: emptyMap()) + after),
+                "after" to encodeChanges(lastAfter),
                 "deadline" to deadline?.encoded,
                 "subscription" to deadline?.subscription,
                 "led" to encodeTrail(led),
@@ -1453,18 +1461,23 @@ internal class StoredRepository(
         return StoredAdmission.ADMITTED
     }
 
+    /** Whether whatever [evaluation] found alive or gone still is, and whatever can refuse what it ends is still the same. */
+    private fun Transaction.endingsHold(evaluation: StoredEvaluation): Boolean =
+        lifetimesHold(evaluation.owners) &&
+            evaluation.absentOwners.none { record("stored_owner", it).string("lifetime") != null } &&
+            evaluation.ended.all { guards(it.finds, it.guarded) == it.guards } &&
+            evaluation.carried.all { endedSince(it.change, it.finds) == it.gone }
+
     private fun Transaction.valid(evaluation: StoredEvaluation): Boolean {
         if (evaluation.executable != record("stored_state", "executable").string("value")) return false
         if (evaluation.pending.isNotEmpty() || evaluation.pendingProvider) return false
         if (!providersCurrent(evaluation.providers)) return false
         check(evaluation.expected.keys.containsAll(evaluation.changes.keys)) { "Every mutation must validate its target" }
         if (record("stored_state", "publication").string("value") != evaluation.publication) return false
-        if (!lifetimesHold(evaluation.owners)) return false
-        if (evaluation.absentOwners.any { record("stored_owner", it).string("lifetime") != null }) return false
+        if (!endingsHold(evaluation)) return false
         val readiness = mutableMapOf<StoredAddress, Boolean>()
         if (evaluation.reads.any { pending(it, emptySet(), readiness) }) return false
         if (evaluation.membership.keys.any { pendingQuery(it, emptySet(), readiness).isNotEmpty() }) return false
-        if (evaluation.ended.any { guards(it.finds, it.guarded) != it.guards }) return false
         val current = stored(evaluation.expected.keys).present()
         return evaluation.expected.all { (address, expected) -> current[address] == expected } &&
             evaluation.membership.all { (query, expected) -> queryRows(query).keys == expected }

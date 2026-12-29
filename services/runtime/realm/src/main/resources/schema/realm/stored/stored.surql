@@ -59,6 +59,8 @@ DEFINE FIELD OVERWRITE token ON stored_work TYPE string;
 DEFINE FIELD OVERWRITE owners ON stored_work TYPE string;
 DEFINE FIELD OVERWRITE owner_keys ON stored_work TYPE array<string>;
 DEFINE FIELD OVERWRITE earliest ON stored_work TYPE int;
+DEFINE FIELD OVERWRITE carried ON stored_work TYPE option<int>;
+DEFINE INDEX OVERWRITE stored_work_carried ON stored_work FIELDS carried;
 DEFINE FIELD OVERWRITE before ON stored_work TYPE string;
 DEFINE FIELD OVERWRITE after ON stored_work TYPE string;
 DEFINE FIELD OVERWRITE deadline ON stored_work TYPE option<string>;
