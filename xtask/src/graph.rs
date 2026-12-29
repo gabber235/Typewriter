@@ -7,7 +7,9 @@
 //! process in its own group, native steps as `xtask step <name>`, so an interrupt stops everything
 //! the step started. Every step writes its output to `.xtask/logs/<step>.log` and its `TestRun` to
 //! `.xtask/results/steps/<step>.json`. A step has no time budget of its own: a slow machine is no
-//! failure, and CI gives each job one timeout. On failure the terminal shows only the step, why it
+//! failure, and CI gives each job one timeout. A result is kept with a fingerprint of the files the
+//! step read ([`crate::proof`]), so the same files are not checked twice on one machine, and a step
+//! whose files changed while it ran proves nothing and fails. On failure the terminal shows only the step, why it
 //! failed and the last lines of its log.
 
 use std::fs::{self, File};
@@ -26,14 +28,28 @@ use crate::e2e::{Shard, Suite};
 use crate::junit;
 use crate::lock::{HeavyLock, study};
 use crate::process::{self, Group};
+use crate::proof::{self, Inputs, Proof, Proofs};
 use crate::results::{self, Attempt, AttemptPolicy, Failure, Outcome, RunEnd, TestCase, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::{
-    CommandExt as _, Context, components, database, display, docs, generate, gitops, panel, review,
+    CommandExt as _, Context, components, database, display, docs, generate, gitops, panel, report,
+    review, services, tooling,
 };
 
 /// How many trailing log lines a failure prints.
-const FAILURE_TAIL: usize = 20;
+pub const FAILURE_TAIL: usize = 20;
+
+/// How many logs of earlier runs of a step a worktree keeps beside the last one.
+const KEPT_LOGS: usize = 8;
+
+/// What a check does with results this machine already has.
+#[derive(Clone, Copy, Default)]
+pub struct Reuse {
+    /// Runs a step again although it passed with the same files.
+    pub rerun: bool,
+    /// Prints each result for another machine to read ([`Proof::received`]).
+    pub emit: bool,
+}
 
 /// A part of the gate that CI runs as one job.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -64,7 +80,7 @@ pub enum Area {
 }
 
 impl Area {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Services => "services",
             Self::RealmScale => "realm-scale",
@@ -162,6 +178,20 @@ impl Area {
     }
 }
 
+impl Area {
+    /// The path prefixes its steps read beyond [`Area::paths`], although a change there does not
+    /// select the area.
+    fn also_reads(self) -> &'static [&'static str] {
+        match self {
+            Self::RealmScale => &["services/"],
+            // The harness's tests compare its lists with the build scripts, packages and measured
+            // times of the other areas, and it compiles in what the secrets are.
+            Self::Xtask => &["services/", "backend/", "panel/", "secretspec.toml"],
+            _ => &[],
+        }
+    }
+}
+
 /// The documentation site, whose Markdown is its source rather than documentation of the code.
 const DOCS_SITE: &str = "documentation/";
 
@@ -219,7 +249,7 @@ const PANEL_SOURCES: &[&str] = &["panel/widgetbook"];
 const PANEL_APP_SOURCES: &[&str] = &["panel/testkit", "frame-vectors"];
 /// How many test files the Flutter suites run at once: one per core of a CI runner. With two, the
 /// app's tests alone took 13 minutes there.
-const PANEL_TEST_CONCURRENCY: &str = "--concurrency=4";
+pub const PANEL_TEST_CONCURRENCY: &str = "--concurrency=4";
 
 /// One program invocation in the graph.
 pub struct Step {
@@ -232,6 +262,9 @@ pub struct Step {
     /// The folder, relative to the repository root, below which the step's test tasks write
     /// JUnit XML; its tests become the cases of a second run next to the step's.
     pub junit: Option<&'static str>,
+    /// The step that must pass before this one is worth its time: tests of code that does not
+    /// compile fail one file at a time. It comes earlier in [`CHECKS`] and is as heavy.
+    pub after: Option<&'static str>,
 }
 
 pub enum Run {
@@ -264,6 +297,7 @@ const fn program(
         heavy: false,
         generates: &[],
         junit: None,
+        after: None,
     }
 }
 
@@ -279,10 +313,38 @@ impl Step {
         self
     }
 
+    const fn after(mut self, step: &'static str) -> Self {
+        self.after = Some(step);
+        self
+    }
+
     const fn reads(mut self, generates: &'static [&'static str]) -> Self {
         self.generates = generates;
         self
     }
+
+    /// Whether what the step finds can depend on the file `path`: the files whose changes select its
+    /// area, and those its area only reads.
+    pub fn reads_file(&self, path: &str) -> bool {
+        // The project rules scan every source, Markdown too.
+        self.area == Area::Quality
+            || (!documents(path)
+                && EVERY_AREA
+                    .iter()
+                    .chain(self.area.paths())
+                    .chain(self.area.also_reads())
+                    .any(|prefix| path.starts_with(prefix)))
+    }
+
+    /// Whether it judges the change since the base commit rather than the files alone.
+    pub fn compares_with_base(&self) -> bool {
+        self.area == Area::Quality
+    }
+}
+
+/// Whether `path` is Markdown that documents the code, which no area but the project rules reads.
+fn documents(path: &str) -> bool {
+    path.ends_with(".md") && !path.starts_with(DOCS_SITE)
 }
 
 /// Brings the generated sources `generators` read up to date. Heavy; the graph skips it when
@@ -295,6 +357,7 @@ fn generate_step(generators: Vec<&'static str>) -> Step {
         heavy: true,
         generates: &[],
         junit: None,
+        after: None,
     }
 }
 
@@ -302,17 +365,19 @@ fn generate_step(generators: Vec<&'static str>) -> Step {
 const GENERATE: &str = "generate";
 
 pub const CHECKS: &[Step] = &[
-    // The root `check` includes the imprint build and every project's ktlintCheck.
-    program(
-        "services",
-        Area::Services,
-        "services",
-        "./gradlew",
-        &["check"],
-    )
-    .heavy()
-    .reads(SERVICES_SOURCES)
-    .junit("services"),
+    // The root `check` includes the imprint build.
+    Step {
+        name: "services",
+        area: Area::Services,
+        run: Run::Native {
+            describe: services::DESCRIBE,
+            run: services::check,
+        },
+        heavy: true,
+        generates: SERVICES_SOURCES,
+        junit: Some("services"),
+        after: None,
+    },
     // `:realm:test` leaves the realm measurements out, so they run here alone.
     program(
         "realm-scale",
@@ -380,6 +445,7 @@ pub const CHECKS: &[Step] = &[
         heavy: false,
         generates: &[],
         junit: None,
+        after: None,
     },
     Step {
         name: "components",
@@ -391,6 +457,7 @@ pub const CHECKS: &[Step] = &[
         heavy: true,
         generates: &["protocol"],
         junit: None,
+        after: None,
     },
     program(
         "protocol",
@@ -412,6 +479,7 @@ pub const CHECKS: &[Step] = &[
         heavy: true,
         generates: PANEL_SOURCES,
         junit: None,
+        after: None,
     },
     program(
         "panel:app",
@@ -421,7 +489,8 @@ pub const CHECKS: &[Step] = &[
         &["test", PANEL_TEST_CONCURRENCY],
     )
     .heavy()
-    .reads(PANEL_APP_SOURCES),
+    .reads(PANEL_APP_SOURCES)
+    .after("panel:analyze"),
     program(
         "panel:testkit",
         Area::Panel,
@@ -430,7 +499,8 @@ pub const CHECKS: &[Step] = &[
         &["test", PANEL_TEST_CONCURRENCY],
     )
     .heavy()
-    .reads(PANEL_SOURCES),
+    .reads(PANEL_SOURCES)
+    .after("panel:analyze"),
     program(
         "panel:widgetbook",
         Area::Panel,
@@ -439,7 +509,8 @@ pub const CHECKS: &[Step] = &[
         &["test", PANEL_TEST_CONCURRENCY],
     )
     .heavy()
-    .reads(PANEL_SOURCES),
+    .reads(PANEL_SOURCES)
+    .after("panel:analyze"),
     Step {
         name: "gitops",
         area: Area::Gitops,
@@ -451,6 +522,7 @@ pub const CHECKS: &[Step] = &[
         // The subscription ConfigMaps it validates are tracked deployment manifests.
         generates: &[],
         junit: None,
+        after: None,
     },
     // One native step: the install must finish before validate and build, and steps run in
     // parallel.
@@ -465,6 +537,7 @@ pub const CHECKS: &[Step] = &[
         // The site reads only its own sources.
         generates: &[],
         junit: None,
+        after: None,
     },
     Step {
         name: "quality",
@@ -477,6 +550,7 @@ pub const CHECKS: &[Step] = &[
         // The rules read tracked sources only; generated output is ignored.
         generates: &[],
         junit: None,
+        after: None,
     },
     // Building the harness already needs its own generated types, so these never wait for
     // generate.
@@ -743,7 +817,7 @@ fn generators(steps: &[&Step]) -> Vec<&'static str> {
     generators
 }
 
-fn sources(areas: &[Area]) -> Vec<&'static str> {
+pub fn sources(areas: &[Area]) -> Vec<&'static str> {
     if areas.is_empty() {
         generate::ALL.to_vec()
     } else {
@@ -762,6 +836,7 @@ pub fn generate(ctx: &Context, areas: &[Area]) -> Result<()> {
         );
         return Ok(());
     }
+    tooling::warn(ctx);
     generate::generate(ctx, &sources)
 }
 
@@ -838,7 +913,7 @@ pub fn advice(ctx: &Context, steps: &[&Step]) {
     if std::env::var_os("CI").is_some() || !steps.iter().any(|s| s.heavy) {
         return;
     }
-    if let Ok(paths) = review::changed_paths(ctx, "HEAD")
+    if let Ok(paths) = review::changed_paths(ctx, Some("HEAD"))
         && let Some(hint) = focus(steps, &paths)
     {
         eprintln!(
@@ -849,8 +924,9 @@ pub fn advice(ctx: &Context, steps: &[&Step]) {
 
 /// Runs `steps`, printing one line per finished step and a short summary for each failure. An
 /// interrupt stops every running step and every step still waiting for the heavy lock.
-pub fn run(ctx: &Context, steps: &[&'static Step]) -> Result<()> {
+pub fn run(ctx: &Context, steps: &[&'static Step], reuse: Reuse) -> Result<()> {
     process::install_interrupt_handler();
+    tooling::warn(ctx);
     advice(ctx, steps);
     let started = Instant::now();
     let counters = std::sync::Mutex::new(study::Check {
@@ -861,7 +937,7 @@ pub fn run(ctx: &Context, steps: &[&'static Step]) -> Result<()> {
         passed: false,
         steps: Vec::new(),
     });
-    let outcome = run_graph(ctx, steps, &counters);
+    let outcome = run_graph(ctx, steps, &counters, reuse);
     if let Ok(mut check) = counters.into_inner() {
         check.elapsed_ms = crate::lock::millis(started.elapsed());
         check.passed = outcome.is_ok();
@@ -876,6 +952,7 @@ fn run_graph(
     ctx: &Context,
     steps: &[&'static Step],
     counters: &std::sync::Mutex<study::Check>,
+    reuse: Reuse,
 ) -> Result<()> {
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs).with_context(|| format!("cannot create {}", logs.display()))?;
@@ -884,9 +961,10 @@ fn run_graph(
         .output_text()?
         .trim()
         .to_owned();
+    let proofs = Proofs::of(ctx);
     let run = |step: &Step| {
         let start = Instant::now();
-        let passed = run_step(ctx, step, &logs, &commit);
+        let passed = run_step(ctx, step, &logs, &commit, proofs.as_ref(), reuse);
         if let Ok(mut check) = counters.lock() {
             let elapsed = crate::lock::millis(start.elapsed());
             if step.heavy {
@@ -915,13 +993,7 @@ fn run_graph(
             .chain([heavy])
             .map(|steps| {
                 let names: Vec<_> = steps.iter().map(|step| step.name).collect();
-                let failed = scope.spawn(|| {
-                    steps
-                        .into_iter()
-                        .filter(|step| !run(step))
-                        .map(|step| step.name)
-                        .collect::<Vec<_>>()
-                });
+                let failed = scope.spawn(|| failures_in_order(steps, &run));
                 (names, failed)
             })
             .collect::<Vec<_>>();
@@ -946,10 +1018,72 @@ fn run_graph(
     Ok(())
 }
 
+/// Runs `steps` one after another and names those that failed. A step whose `after` step failed is
+/// not run and counts as failed, since nothing is known about it.
+fn failures_in_order(steps: Vec<&Step>, run: &dyn Fn(&Step) -> bool) -> Vec<&'static str> {
+    let mut failed: Vec<&'static str> = Vec::new();
+    for step in steps {
+        match step.after.filter(|earlier| failed.contains(earlier)) {
+            Some(earlier) => {
+                eprintln!("{:<26} NOT RUN: {earlier} failed", step.name);
+                failed.push(step.name);
+            }
+            None if run(step) => {}
+            None => failed.push(step.name),
+        }
+    }
+    failed
+}
+
+/// The passing result `step` already has for its files as they are now, and those files. A
+/// generate step has none: its generators have stamps of their own.
+fn known(
+    ctx: &Context,
+    step: &Step,
+    proofs: Option<&Proofs>,
+    reuse: Reuse,
+) -> Result<Option<(Inputs, Option<Proof>)>> {
+    let Some(proofs) = proofs.filter(|_| !matches!(step.run, Run::Generate(_))) else {
+        return Ok(None);
+    };
+    let inputs = Inputs::of(ctx, step)
+        .with_context(|| format!("cannot tell which files {} reads", step.name))?;
+    let proof = proofs
+        .find(step.name, &inputs.fingerprint())
+        .filter(|proof| proof.passed && !reuse.rerun);
+    Ok(Some((inputs, proof)))
+}
+
+/// Says that `step` needs no run, because it passed with the same files.
+fn report_known(step: &Step, proof: &Proof, reuse: Reuse) -> bool {
+    println!("{:<26} ok     already passed {}", step.name, proof.when());
+    emit(proof, reuse);
+    true
+}
+
+fn emit(proof: &Proof, reuse: Reuse) {
+    if reuse.emit
+        && let Ok(line) = proof.emitted()
+    {
+        println!("{line}");
+    }
+}
+
 /// Runs one step, records its `TestRun` and reports it; returns whether it passed.
-fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
+fn run_step(
+    ctx: &Context,
+    step: &Step,
+    logs: &Path,
+    commit: &str,
+    proofs: Option<&Proofs>,
+    reuse: Reuse,
+) -> bool {
     let name = step.name.replace(':', "-");
     let log = logs.join(format!("{name}.log"));
+    // Asked before joining the line, which can take longer than the step.
+    if let Ok(Some((_, Some(proof)))) = known(ctx, step, proofs, reuse) {
+        return report_known(step, &proof, reuse);
+    }
     let lock = step
         .heavy
         .then(|| HeavyLock::acquire(step.name))
@@ -958,10 +1092,43 @@ fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
         Ok(Some(lock)) => lock.queued(),
         _ => Duration::ZERO,
     };
+    // The files as they are when the step starts, not when it joined the line: an edit made while it
+    // waited can need new generated sources, and another worktree may have proven the same files.
+    let settled = match &lock {
+        Ok(Some(_)) if !step.generates.is_empty() => generate::step(ctx, None, step.generates),
+        _ => Ok(()),
+    };
+    let before = match settled.and_then(|()| known(ctx, step, proofs, reuse)) {
+        Ok(Some((_, Some(proof)))) => {
+            if let Ok(Some(mut lock)) = lock {
+                lock.record_outcome(true);
+            }
+            return report_known(step, &proof, reuse);
+        }
+        Ok(before) => Ok(before.map(|(inputs, _)| inputs)),
+        Err(error) => Err(error),
+    };
     let started_at = SystemTime::now();
     let started = Instant::now();
     let outcome = lock.and_then(|mut lock| {
-        let outcome = execute(ctx, step, &log);
+        let outcome = before
+            .map(|before| (execute(ctx, step, &log), before))
+            .and_then(|(outcome, before)| {
+                let kept = keep_log(&log, started_at);
+                let Some((proofs, before)) = proofs.zip(before) else {
+                    return outcome;
+                };
+                let result = Finished {
+                    step,
+                    passed: outcome.is_ok(),
+                    took: started.elapsed(),
+                    log: kept,
+                };
+                match (outcome, record_proof(ctx, proofs, &before, result, reuse)) {
+                    (Err(failed), Err(changed)) => Err(failed.context(format!("{changed:#}"))),
+                    (outcome, recorded) => outcome.and(recorded),
+                }
+            });
         if let Some(lock) = &mut lock {
             lock.record_outcome(outcome.is_ok());
             if let Ok(text) = fs::read_to_string(&log) {
@@ -1009,7 +1176,137 @@ fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
         )
     });
     let outcome = outcome.and(written).and(tests);
-    report(step, outcome, queued, elapsed, &log)
+    let passed = report(step, outcome, queued, elapsed, &log);
+    if !passed {
+        report::known_problems(ctx, &log);
+    }
+    passed
+}
+
+/// A step that ran to its end.
+struct Finished<'a> {
+    step: &'a Step,
+    passed: bool,
+    took: Duration,
+    log: Option<std::path::PathBuf>,
+}
+
+/// Records what the step found about the files `before` it ran. Fails without recording when they
+/// changed while it ran: it then read some files as they were and some as they are.
+fn record_proof(
+    ctx: &Context,
+    proofs: &Proofs,
+    before: &Inputs,
+    finished: Finished,
+    reuse: Reuse,
+) -> Result<()> {
+    // An interrupted step was stopped, so it found nothing.
+    if process::interrupted() {
+        return Ok(());
+    }
+    let after = Inputs::of(ctx, finished.step)?;
+    let changed = after.changed_since(before);
+    if let Some(first) = changed.first() {
+        bail!(
+            "{first}{} changed while it ran, so the result proves nothing; run it again",
+            match changed.len() - 1 {
+                0 => String::new(),
+                more => format!(" and {more} more files"),
+            }
+        );
+    }
+    let proof = Proof {
+        step: finished.step.name.to_owned(),
+        fingerprint: before.fingerprint(),
+        passed: finished.passed,
+        finished_at_secs: proof::now_secs(),
+        took_millis: crate::lock::millis(finished.took),
+        ran_in: proof::worktree_name(&ctx.root),
+        log: finished.log,
+    };
+    // Without a record the step still found what it found.
+    if let Err(error) = proofs.save(&proof) {
+        eprintln!("{}: its result is not kept: {error:#}", proof.step);
+    }
+    emit(&proof, reuse);
+    Ok(())
+}
+
+/// Copies a finished run's log to where the next run does not overwrite it, and forgets the oldest.
+/// None when it cannot, since the log only helps a reader.
+pub fn keep_log(log: &Path, started_at: SystemTime) -> Option<std::path::PathBuf> {
+    let name = log.file_stem()?.to_str()?;
+    let folder = log.parent()?.join("earlier").join(name);
+    fs::create_dir_all(&folder).ok()?;
+    let kept = folder.join(format!("{}.log", millis(started_at)));
+    fs::copy(log, &kept).ok()?;
+    let mut logs: Vec<_> = fs::read_dir(&folder)
+        .ok()?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .collect();
+    // Named after their start, in as many digits, so by name is by age.
+    logs.sort();
+    for old in logs.iter().rev().skip(KEPT_LOGS) {
+        let _ = fs::remove_file(old);
+    }
+    Some(kept)
+}
+
+/// Prints what is proven about the files as they are now, for every step the change since `base`
+/// affects. Fails unless all of them passed.
+pub fn status(ctx: &Context, base: Option<&str>) -> Result<()> {
+    let Some(proofs) = Proofs::of(ctx) else {
+        bail!("no results are kept in CI; its jobs are the results");
+    };
+    let paths = review::changed_paths(ctx, base)?;
+    let steps: Vec<&Step> = affected(select(&[]), &paths)
+        .into_iter()
+        .filter(|step| step.area.job().is_some() && step.area != Area::Quality)
+        .chain(select(&[Area::Quality]))
+        .collect();
+    let read: Vec<&str> = steps
+        .iter()
+        .flat_map(|step| step.generates)
+        .copied()
+        .collect();
+    let stale = generate::stale(ctx, &read)?;
+    let mut open: Vec<&str> = Vec::new();
+    for step in steps {
+        let state = if step.generates.iter().any(|name| stale.contains(name)) {
+            Err("not checked: its generated sources are stale".to_owned())
+        } else {
+            match proofs.find(step.name, &Inputs::against(ctx, step, base)?.fingerprint()) {
+                Some(proof) if proof.passed => Ok(proof.when()),
+                Some(proof) => Err(format!(
+                    "FAILED {}{}",
+                    proof.when(),
+                    proof
+                        .log
+                        .map_or_else(String::new, |log| format!(": {}", log.display()))
+                )),
+                None => Err("not checked with these files".to_owned()),
+            }
+        };
+        match state {
+            Ok(when) => println!("{:<26} passed {when}", step.name),
+            Err(why) => {
+                println!("{:<26} {why}", step.name);
+                if !open.contains(&step.area.name()) {
+                    open.push(step.area.name());
+                }
+            }
+        }
+    }
+    if !open.is_empty() {
+        // The project rules compare with the base their run finds by itself, so name another one.
+        let base = base.map_or_else(String::new, |base| format!("XTASK_BASE={base} "));
+        bail!(
+            "not proven yet; run `{base}cargo xtask check {}`",
+            open.join(" ")
+        );
+    }
+    println!("every check this change affects passed with these files");
+    Ok(())
 }
 
 /// Runs the step as a process in its own group and stops the whole group when the step exits or
@@ -1442,6 +1739,8 @@ mod tests {
             &shell("test:fails", "exit 3"),
             &root.dir("logs"),
             "commit",
+            None,
+            Reuse::default(),
         );
         let run = results::read(&root.path(".xtask/results/steps/test-fails.json")).unwrap();
         assert!(!passed);
@@ -1457,10 +1756,181 @@ mod tests {
             &shell("test:passes", "true"),
             &root.dir("logs"),
             "commit",
+            None,
+            Reuse::default(),
         );
         let run = results::read(&root.path(".xtask/results/steps/test-passes.json")).unwrap();
         assert!(passed);
         assert_eq!(run.cases[0].attempts[0].outcome, Outcome::Passed);
+    }
+
+    /// A repository with a panel file, whose runs of a step append to `runs`.
+    fn proving() -> TempRoot {
+        let mut root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        root.write(".gitignore", "/logs\n/shared\n/runs\n/.xtask\n");
+        root.write("panel/a.dart", "a");
+        root.ctx.shared = Some(root.path("shared"));
+        root
+    }
+
+    fn check(root: &TempRoot, script: &'static str, reuse: Reuse) -> bool {
+        let step = Step {
+            area: Area::Panel,
+            ..shell("test:proven", script)
+        };
+        let proofs = Proofs::of(&root.ctx);
+        run_step(
+            &root.ctx,
+            &step,
+            &root.dir("logs"),
+            "commit",
+            proofs.as_ref(),
+            reuse,
+        )
+    }
+
+    #[test]
+    fn the_status_is_proven_once_every_affected_check_passed_against_that_base() {
+        let mut root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        root.write(".gitignore", "/shared\n");
+        root.ctx.shared = Some(root.path("shared"));
+        root.commit("feat: start");
+        root.git(&["add", "."]);
+        root.commit("feat: more");
+        root.write("commit-scopes.json", "{}");
+        let open = |base| status(&root.ctx, Some(base)).map_err(|error| error.to_string());
+        assert_eq!(
+            open("HEAD").unwrap_err(),
+            "not proven yet; run `XTASK_BASE=HEAD cargo xtask check xtask quality`"
+        );
+
+        let proofs = Proofs::of(&root.ctx).unwrap();
+        for step in select(&[Area::Xtask, Area::Quality]) {
+            let inputs = Inputs::against(&root.ctx, step, Some("HEAD")).unwrap();
+            let proof = Proof {
+                step: step.name.to_owned(),
+                fingerprint: inputs.fingerprint(),
+                passed: true,
+                finished_at_secs: proof::now_secs(),
+                took_millis: 1,
+                ran_in: "work".to_owned(),
+                log: None,
+            };
+            proofs.save(&proof).unwrap();
+        }
+        assert_eq!(open("HEAD"), Ok(()));
+        assert_eq!(
+            open("HEAD~1").unwrap_err(),
+            "not proven yet; run `XTASK_BASE=HEAD~1 cargo xtask check quality`",
+            "the project rules judged another change"
+        );
+    }
+
+    #[test]
+    fn a_harness_result_depends_on_every_file_its_tests_open() {
+        for path in [
+            "xtask/src/graph.rs",
+            "commit-scopes.json",
+            "secretspec.toml",
+            "services/settings.gradle.kts",
+            "backend/Cargo.toml",
+            "panel/pubspec.yaml",
+            "panel/integration_test/scenario_times.toml",
+            ".github/workflows/ci.yml",
+        ] {
+            assert!(shell("xtask:test", "true").reads_file(path), "{path}");
+        }
+    }
+
+    fn runs(root: &TempRoot) -> usize {
+        fs::read_to_string(root.path("runs")).map_or(0, |runs| runs.lines().count())
+    }
+
+    #[test]
+    fn a_step_runs_again_only_for_other_files_or_when_asked() {
+        const PASS: &str = "echo run >> runs";
+        let root = proving();
+        assert!(check(&root, PASS, Reuse::default()));
+        assert!(check(&root, PASS, Reuse::default()));
+        assert_eq!(runs(&root), 1);
+
+        root.write("panel/a.dart", "b");
+        assert!(check(&root, PASS, Reuse::default()));
+        assert_eq!(runs(&root), 2);
+
+        let again = Reuse {
+            rerun: true,
+            ..Reuse::default()
+        };
+        assert!(check(&root, PASS, again));
+        assert_eq!(runs(&root), 3);
+    }
+
+    #[test]
+    fn a_failure_is_never_reused() {
+        const FAIL: &str = "echo run >> runs; exit 1";
+        let root = proving();
+        assert!(!check(&root, FAIL, Reuse::default()));
+        assert!(!check(&root, FAIL, Reuse::default()));
+        assert_eq!(runs(&root), 2);
+    }
+
+    #[test]
+    fn a_step_whose_files_change_while_it_runs_proves_nothing() {
+        let root = proving();
+        assert!(!check(&root, "echo b > panel/a.dart", Reuse::default()));
+        // The files are what the first run left, which no run has seen whole.
+        assert!(check(&root, "echo run >> runs", Reuse::default()));
+        assert_eq!(runs(&root), 1);
+    }
+
+    #[test]
+    fn each_run_keeps_a_log_of_its_own() {
+        let root = proving();
+        check(&root, "echo first; exit 1", Reuse::default());
+        thread::sleep(Duration::from_millis(5));
+        check(&root, "echo second; exit 1", Reuse::default());
+        let logs: Vec<_> = fs::read_dir(root.path("logs/earlier/test-proven"))
+            .unwrap()
+            .map(|log| fs::read_to_string(log.unwrap().path()).unwrap())
+            .collect();
+        assert_eq!(logs.len(), 2);
+        assert!(logs.iter().any(|log| log.contains("first\n")));
+    }
+
+    #[test]
+    fn a_step_waits_for_the_one_it_needs_and_others_still_run() {
+        let steps = [
+            shell("analyze", "false"),
+            Step {
+                after: Some("analyze"),
+                ..shell("tests", "true")
+            },
+            shell("other", "true"),
+        ];
+        let ran = std::cell::RefCell::new(Vec::new());
+        let failed = failures_in_order(steps.iter().collect(), &|step| {
+            ran.borrow_mut().push(step.name);
+            step.name != "analyze"
+        });
+        assert_eq!(failed, ["analyze", "tests"]);
+        assert_eq!(ran.into_inner(), ["analyze", "other"]);
+    }
+
+    #[test]
+    fn a_step_comes_after_one_of_its_weight_listed_before_it() {
+        for (index, step) in CHECKS.iter().enumerate() {
+            if let Some(after) = step.after {
+                let earlier = CHECKS[..index].iter().find(|it| it.name == after);
+                assert!(
+                    earlier.is_some_and(|it| it.heavy == step.heavy),
+                    "{} after {after}",
+                    step.name
+                );
+            }
+        }
     }
 }
 

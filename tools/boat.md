@@ -19,15 +19,18 @@ From the repository root, find `typewriter-v1` in `boat list --all`. If stopped,
 export BOAT_ID=bx_REPLACE_ME
 git status --short --untracked-files=all
 git diff --stat "$(git merge-base HEAD origin/features/v1)"
-time tools/boat-check xtask
+time cargo xtask check xtask --on-boat
 ```
 
 Run `tools/boat-check-test` to test the handoff offline without Boat.
 
-The helper includes quality. It sends a binary Git diff from the merge base with
+The results come back and count here for the files they were found with, so `cargo xtask status` shows them.
+The command fails when the files here are no longer the ones it sent.
+
+The command runs `tools/boat-check`, which includes quality. It sends a binary Git diff from the merge base with
 `origin/features/v1` (override with `XTASK_BASE`) through Boat's file API. This includes
 local commits, staged and unstaged changes. Review their contents for secrets. If there are
-new untracked files, review them too and pass `--include-untracked` before the areas to
+new untracked files, review them too and pass `--include-untracked` to
 include **all** non-ignored files. Keep private changes local. The base must be available
 from origin. No local commit or push is needed.
 
