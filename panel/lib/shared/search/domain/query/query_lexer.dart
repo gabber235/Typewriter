@@ -47,7 +47,7 @@ class QueryLexer {
       builder.primitive(selector.parser());
     }
 
-    builder.group().wrapper(
+    builder.wrapper(
       char("(").trim(),
       char(")").trim(),
       (left, value, right) => value,

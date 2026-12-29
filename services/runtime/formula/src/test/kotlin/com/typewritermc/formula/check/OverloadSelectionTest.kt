@@ -25,6 +25,7 @@ import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.FunctionParameterTemplate
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.ParameterKey
@@ -76,8 +77,11 @@ private val overloads: Map<String, List<FormulaFunction>> =
     listOf(
         overload("greet", parameters = listOf("who" to ENTITY), result = INT_RESULT),
         overload("greet", parameters = listOf("who" to NPC), result = TEXT_RESULT),
+        overload("serve", parameters = listOf("guest" to NPC, "times" to INT_RESULT), result = INT_RESULT),
         overload("meet", parameters = listOf("someone" to ENTITY), result = INT_RESULT),
         overload("meet", parameters = listOf("friend" to NPC), result = TEXT_RESULT),
+        // An npc has a field of this name.
+        overload("name", parameters = listOf("of" to NPC), result = INT_RESULT),
         overload("give", receiver = ENTITY, parameters = listOf("to" to ENTITY), result = INT_RESULT),
         overload("give", receiver = ENTITY, parameters = listOf("to" to NPC), result = TEXT_RESULT),
         overload("pair", parameters = listOf("a" to NPC, "b" to ENTITY), result = INT_RESULT),
@@ -140,6 +144,28 @@ val OverloadSelectionTest by testSuite {
         for ((source, expected, answer) in rows) {
             withClue(source) { check(source, expected, OverloadWorld()) shouldAnswer answer }
         }
+    }
+
+    rows(
+        "a dot fills the first regular parameter as well",
+        row("npc.greet", null, type(string)),
+        row("someone.greet()", null, type(int)),
+        row("npc.pair(someone)", null, type(int)),
+        row("perhaps?.greet", null, type(nullable(string))),
+        row("npc.keep", null, type(string)),
+        row("someone.keep", null, type(int)),
+        row("npc.pick(someone)", null, type(entity)),
+        row("npc.name", null, type(string)),
+        row("name(npc)", null, type(int)),
+        row("npc.pair", null, problem("formula_missing_argument")),
+        row("npc.pair(a = someone)", null, problem("formula_unknown_parameter", at = 9..10)),
+        row("npc.spawned", null, problem("formula_type_mismatch", at = 0..3)),
+    )
+
+    test("a dot whose value is not what the function takes first says where that value goes") {
+        fun said(source: String) = check(source, null, OverloadWorld()).problems.first().message
+        said("level.greet") shouldBe "The dot gives `greet` its first value, `who`, and this is a Int"
+        said("level.serve(npc)") shouldBe "The dot gives `serve` its first value, `guest`, and this is a Int. Write `serve(npc, level)`"
     }
 
     rows(

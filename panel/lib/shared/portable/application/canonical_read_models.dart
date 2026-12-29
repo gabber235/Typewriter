@@ -674,7 +674,9 @@ skir.RecordForm _closed(List<skir.TypeDefinitionId> cases) =>
     skir.RecordForm.createClosed(
       cases: [
         for (final id in cases)
-          skir.NamedTypeTemplate(definition: id, arguments: const []),
+          skir.listedCase(
+            skir.NamedTypeTemplate(definition: id, arguments: const []),
+          ),
       ],
     );
 

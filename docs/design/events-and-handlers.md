@@ -2,7 +2,7 @@
 
 How something that happens (a click, a chat message, a tick, a fired link) reaches code, how that code decides or reacts, and how chains of entries follow from it.
 
-The seven primitives are summarized in [overview.md](overview.md). Stored values, keys, and transactions are in [stored-data.md](stored-data.md); mirrors, demand for mirrors, sessions, and routing between engines are in [live-data.md](live-data.md); holds, steps, interactions, and groups are in [interactions.md](interactions.md); formulas and `Var<T, C>` are in [formula-language.md](formula-language.md). Every term is listed in [glossary.md](glossary.md).
+The seven primitives are summarized in [overview.md](overview.md). Stored values, keys, and transactions are in [stored-data.md](stored-data.md); mirrors, demand for mirrors, sessions, and routing between engines are in [live-data.md](live-data.md); steps and interactions are in [interactions.md](interactions.md); overrides are in [overrides.md](overrides.md); formulas and `Var<T, C>` are in [formula-language.md](formula-language.md). Every term is listed in [glossary.md](glossary.md).
 
 ## Event
 
@@ -11,16 +11,16 @@ An event is a plain Kotlin type that says one thing happened. Extensions declare
 - **One event type per meaning.** What a particular delivery may do (decide, change, which thread it is on) is typed on the source, not on the event.
 - **Meaning decides how many events exist.** A change with a different effect at the packet than at the Paper event is two events: `ClientPosition` is a fake view on the wire, `PlayerMove` really moves the player. The same effect (`ArmSwing`) is one event: the first source starts the occurrence, the others join it. Nothing may rely on the packet arriving before the Paper event.
 - **Raw input becomes intent events.** A raw key press becomes `Confirm` only when it is the key currently offered ([dialogue.md](dialogue.md#6-the-key)), so a raw key is only taken when it is the offered key. Input with one holder, like the hotbar wheel, needs no intent event: its handlers take the raw event.
-- **Subject.** Most events have a subject (usually a protagonist; a widened chain has a group). Events without a subject (`Tick`, world events) turn handler parameters into a query, see [Events without a subject](#events-without-a-subject).
-- **Engine neutral core.** `Tick` is a capability, not core. Core events say protagonist, never player (`ProtagonistJoined`). `Player` is only a Minecraft capability trait or part of a Minecraft event name (`PlayerMove`).
+- **Subject.** Most events have a subject, usually a protagonist. Events without a subject (`Tick`, world events) turn handler parameters into a query, see [Events without a subject](#events-without-a-subject).
+- **Engine neutral core.** `Tick` belongs to the Basic extension, not to core. How another extension declares that it needs Basic is not designed (node 24). Core events say protagonist, never player (`ProtagonistJoined`). `Player` is only a Minecraft capability trait or part of a Minecraft event name (`PlayerMove`).
 
-Lifecycle events are ordinary events with the same handler rules: `Added<T>`, `Removed<T>`, `Changed<T>(old, new)` fire for every stored value ([stored-data.md](stored-data.md)), hold ([interactions.md](interactions.md)), mirror, and watched formula ([live-data.md](live-data.md)). `Due` is in [stored-data.md](stored-data.md).
+Lifecycle events are ordinary events with the same handler rules: `Added<T>`, `Removed<T>`, `Changed<T>(old, new)` fire for every stored value ([stored-data.md](stored-data.md)), mirror, and watched formula ([live-data.md](live-data.md)). `Due` is in [stored-data.md](stored-data.md).
 
 ### Emitting
 
 Events without a source are emitted by handlers. `emit()` queues: the emitted event is decided after the current event finishes. There is no nesting.
 
-The merged runtime dispatches locally for held subjects. Events without a subject stay local. The [delivery plan](live-data.md#routing) adds remote destinations and remote observations of subscribed sources. A source decides inline on its own engine. No network request can delay or amend that verdict.
+An event with a subject runs on every engine that holds that subject, here and through [delivery](live-data.md#routing) elsewhere. Events without a subject stay local. Engines that subscribe to a source of another engine observe what it allowed. A source decides inline on its own engine. No network request can delay or amend that verdict.
 
 ```kotlin
 @Rule
@@ -67,16 +67,16 @@ The Paper engine's `PaperEvents` turns most Paper events into a source with only
 
 ```kotlin
 class BlockBreakSource(paper: PaperEvents, stacks: PaperStacks) : Source<BlockBreak, Unit> by
-    paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) {
+    paper.source(BlockBreakEvent::class, BlockBreak::class, { player }, causedBy = { player }) {
         BlockBreak(player.protagonist, block.blockData.typed, block.place, stacks.heldBy(player))
     }
 ```
 
 - `source` listens, decides, and cancels the Paper event on deny. It skips an event Paper already cancelled, unless `ignoreCancelled = false` leaves that to the conversion, as clicks need because Paper calls every click in the air cancelled. The conversion returns `null` when the event does not apply. A deny on an event Paper cannot cancel logs a warning once, unless the source says with `deny = { ... }` how that event is refused, as `ChangeWorld` does for a respawn.
-- `origin` comes from the event's subject: a Minecraft session id is the UUID, so the protagonist gives the session.
+- `origin` says who actively caused the event. When that is the event's player, their protagonist gives the session, since a Minecraft session id is the UUID. A source says it with `causedBy`, and leaves that out when nobody caused the event, also when a player only undergoes it (decided 2026-12-28, built and not merged; in V1 `PaperEvents.source` always fills in the player).
 - A `change` verdict is applied with `apply = { damage = it.event.damage }`, read from `outcome.event`.
 - `PaperEvents.listen` is the fallback for unusual cases, such as a cause that is not the subject.
-- `PaperEvents.own(player) { ... }` marks a game change as Typewriter's own: a Paper event raised inside the block, for that player, reaches the conversion with `own` true, and a source returns `null` for it. Other plugins still see the Paper event. The block is not suspending, so the mark covers exactly the call that raises the event. The same rule as `wire.send` for packets ([packets.md](packets.md#5-typewriters-own-packets-get-through)); first use is the camera's body follow ([scenes.md](scenes.md#5-typewriters-own-moves)).
+- `PaperEvents.own(player) { ... }` (designed for the camera in node 18b, not built) marks a game change as Typewriter's own: a Paper event raised inside the block, for that player, reaches the conversion with `own` true, and a source returns `null` for it. Other plugins still see the Paper event. The block is not suspending, so the mark covers exactly the call that raises the event. The same rule as `wire.send` for packets ([packets.md](packets.md#5-typewriters-own-packets-get-through)); first use is the camera's body follow ([scenes.md](scenes.md#5-typewriters-own-moves)).
 
 | Detail | Who does it |
 | --- | --- |
@@ -158,22 +158,20 @@ fun Tick<EveryTick>.animate(
 )
 ```
 
-Core resolution is a small fixed set. Extensions add value types, not resolution logic.
+Core resolution is a small fixed set. An extension adds value types, and a `RuleProvider` for a value that comes from outside. Not built: `List<T>`, `All<T>`, and a `Runtime` type.
 
 | Parameter | Resolves to |
 | --- | --- |
-| A `Stored`, `Hold`, `Live`, or `Runtime` type | The value at keys filled from the subject or event fields; free keys iterate (one run per value). |
+| A `Stored`, `Live`, or `Runtime` type | The value at keys filled from the subject or event fields; free keys iterate (one run per value). |
 | An identity (`Protagonist`, `Step`, `Npc`, ...) | The subject, or the event's only field of that kind. |
-| A live capability trait (`HasChat`, `HasInventory`, `HasHealth`) | The engine object for that identity; for a group subject, one per member. |
+| A live capability trait (`HasChat`, `HasInventory`, `HasHealth`) | The engine object for that identity. |
 | `List<T>` | One run with the values that exist at these keys, filled like `T` from a list field or by `@From`; missing keys drop out. |
 | `All<T>` | Every value of type `T`; for a mirror, on every engine ([live-data.md](live-data.md#demand-across-engines)). |
-| `Candidate<E>` | One run per published entry of type `E` whose book applies to the subject ([book-composition.md](book-composition.md#6-conditions)). Each type argument of `E` is `*` or the handler's event (`Candidate<CancelableEventEntry<E>>` finds only entries about the occurring event); any other argument is a build error, since the plan names the entry by its class. |
+| `Candidate<E>` | One run per published entry of type `E` whose book applies to the subject ([book-composition.md](book-composition.md#conditions)). Each type argument of `E` is `*` or the handler's event (`Candidate<CancelableEventEntry<E>>` finds only entries about the occurring event); any other argument is a build error, since the plan names the entry by its class. |
 | `Outcome` | The final outcome; lets an after handler also see denied events. A verdict handler decides the outcome, so taking it there is a build error. |
-| `Origin` | Who caused this occurrence: the session and its `PrincipalId`. Absent for events without a cause (`Tick`), which skips the handler; `Origin?` makes it optional. |
-| A hold's snapshot type (`LeashCenter`) | That hold's stored snapshot at the hold's keys ([interactions.md](interactions.md#snapshot-and-restore)). |
-| `Snapshot<H>` | A hold's stored snapshot, readable and writable ([interactions.md](interactions.md)). |
+| `Origin` | Who actively caused this occurrence: the session and its `PrincipalId`. Its source leaves it out when nobody did, such as for a `Tick` or for something a player undergoes (decided 2026-12-28, built and not merged). Without one the handler is skipped; `Origin?` makes it optional. It also decides whether [equal starts](#tick-pipeline) count once. |
 
-Live capability traits are provided by the engine (`PaperProtagonist : Player, HasChat, ...`). Optional capabilities are plain Kotlin type checks. A trait is any interface that is neither a platform type (a collection) nor an event or entry; any other parameter type is a build error until its kind exists, so `List<T>` keeps its later meaning.
+Live capability traits are provided by the engine (`PaperProtagonist : HasChat, CanMove, CanBurn, ...`). Optional capabilities are plain Kotlin type checks. Every other class or interface is an ordinary value that a `RuleProvider` of the engine gives, such as `PaperPlayerState`. The build accepts it, and a handler whose value nothing provides does not run on that engine.
 
 ### What KSP generates
 
@@ -183,14 +181,15 @@ KSP generates a thin `EnginePart` per handler whose parameters are described as 
 // generated
 class BlockBreak_vaultHandler : VerdictHandler<BlockBreak>, EnginePart {
     override val event = BlockBreak::class
-    override val params = listOf(Param.Candidate(VaultEntry::class))
+    override val params = listOf(Param.Candidate(typeOf<VaultEntry>(), name = "entry"))
+    override val onTimeout = Timeout.Pass
 
-    override fun run(event: BlockBreak, values: List<Any?>) =
+    override suspend fun run(event: BlockBreak, values: List<Any?>): Verdict =
         event.vault(values[0] as Candidate<VaultEntry>)
 }
 ```
 
-The plan is the one source for resolution, demand, and placement, and later for debug output. Later layers add a `Param` kind and its resolver. Layer 4 has `Identity`, `Trait`, `Candidate`, `Triggered`, `Subscription`, `Origin`, and `Outcome`.
+The plan is the one source for resolution, demand, and placement, and later for debug output. Later layers add a `Param` kind and its resolver. The kinds today are `Identity`, `Value` (a trait, a stored or a live value), `Candidate`, `Triggered`, `Subscription`, `Origin`, and `Outcome`.
 
 KSP discovers a top level `@Rule` by its receiver and function name. Overloads with the same plan name are an error. An event or triggered step supplies an occurrence. A verdict decides the occurrence and a Unit result runs after it. A maintained rule on `Values<R>` or a stored record produces an answer for eligible keys. The owner of that answer determines how long to maintain it. Matching an occurrence never depends on the lifetime of a result it might produce.
 
@@ -198,13 +197,19 @@ Providers expose external information. A changing provider publishes an immediat
 
 While resolving prerequisites the engine keeps earlier answers observed. If a gate closes during a cold read, the engine cancels the obsolete resolution. It checks the graph answers and provider tokens together before invoking an action. Once the action starts, a later cold read suspends it in place.
 
-KSP also generates an `EventShape` engine part for every concrete event class or object: the event's subject (its only identity field, or none), the kind of that subject, and every identity field. The runtime reads subjects through it without reflection. An event names one field per identity kind until typed roles arrive; two fields of one kind are a build error.
+KSP also generates an `EventShape` engine part for every concrete event class or object: the event's subject (its only identity field, or none), the kind of that subject, and every identity field. The runtime reads subjects through it without reflection. An event may have two fields of one kind, such as a `killer` and a `victim`. `@EventSubject` picks the one it is about, when there is one. Without it the event has no subject, and each link says for whom it goes on ([`protagonist`](#protagonist-is-an-ordinary-value)). A handler parameter takes the field with its own name, and any other name is a build error. In V1 the links of an event without a subject still go nowhere; the chain pull requests change that.
 
 Live objects come from the engine, which is what keeps handlers engine neutral:
 
 ```kotlin
-interface LiveResolver<I : Identity> : EnginePart {
-    fun live(identity: I): Any?
+interface RuleProvider : EnginePart {
+    val id: String
+    val inputs: List<RuleInput>      // such as protagonist: Protagonist
+    val result: KType                // such as PaperProtagonist
+    val effectful: Boolean           // whether it can act on the game, so a pure rule may not ask for it
+    val sampled: Boolean             // the game as it is now, which a live writer may take
+    fun peek(values: List<Any?>): RuleAnswer<Any?>   // answers at once; a live writer needs it, and by default it is pending
+    suspend fun resolve(values: List<Any?>): Any?
 }
 ```
 
@@ -238,22 +243,15 @@ A formula that fails counts as a failed handler and is logged; for a verdict tha
   ```
 
 - **Every key must resolve.** A stored value is keyed by `@Key` fields ([stored-data.md](stored-data.md)); each key fills from the subject or event fields. Set keys (`Friendship(@Key pair: Set<Protagonist>, level)`) fill from all event fields of that kind.
-- **Typed roles.** When an event has two fields of one kind, the event marks them with `@As(Killer::class)` and handlers pick one with `@From(Killer::class)`. A derive's receiver entry marks its fields the same way (`@As(Parent::class) val parents`).
+- **Two fields of one kind.** When an event has two fields of one kind, such as `killer` and `victim`, a handler picks one by the name of its parameter: `killer: Protagonist`. Any other name is a build error. The annotations `@As` and `@From` are a design for derives and are not built. A derive's receiver entry marks its fields the same way (`@As(Parent::class) val parents`).
 - **Same kind means same identity.** Parameters of the same identity kind refer to the same identity, one parameter per trait, ECS style:
 
   ```kotlin
   fun SwapHands.heal(health: HasHealth, inventory: HasInventory)
   ```
 
-- **Group subjects iterate members.** When the subject is a group, protagonist kind parameters iterate its members, joined per member. A group parameter plus traits gives the group once plus each member:
-
-  ```kotlin
-  fun Triggered<GiveReward>.give(inventory: HasInventory, chat: HasChat)
-  ```
-
-  A member who leaves stops being iterated; `Removed` cancels a suspended run for that member.
 - **Unresolved means not applicable.** If any parameter cannot be resolved, the handler does not run. Zero values skip it; many values run it once per value. While a protagonist is away, its live handlers simply do not apply. The exception is `Elapsed<D>`, whose row would be lost: a missing input [refuses it](stored-data.md#due).
-- **Unresolvable at build time is an error.** KSP rejects a handler whose parameters can never resolve (for example a protagonist trait on an event with neither a protagonist nor a group subject).
+- **Unresolvable at build time is an error.** KSP rejects a handler whose parameters can never resolve (for example a protagonist trait on an event without a protagonist).
 
 Variants (Java chat versus a Bedrock form) are chosen by the step when it starts, by adding a different stored value. There is no "most specific handler wins" rule.
 
@@ -270,12 +268,11 @@ Parameter types decide placement. The realm sees this statically, and the panel 
 | Only stored data | Once, on an engine where the event happened; for realm delivered events (`Changed<T>`, `Due`), on the realm ([stored-data.md](stored-data.md#offline-changes)). |
 | Mirrors, no live trait | On the engine that owns the mirror, without live object access. |
 | A live trait | On the engine where its subject is live. The handler runs on a worker; the engine's trait implementation places each read and effect ([tick pipeline](#tick-pipeline)). |
-| A live trait on a group subject | On each member's engine. |
 
 A handler needs exactly one live anchor. When it would need two, it reads the second through its mirror:
 
 ```kotlin
-fun Trade.check(seller: PaperPlayer, buyerHealth: Health)
+fun Trade.check(seller: PaperProtagonist, buyerHealth: Health)
 ```
 
 Routing an event to that engine is described in [live-data.md](live-data.md); offline behavior in [stored-data.md](stored-data.md).
@@ -306,7 +303,7 @@ Resolution:
 
 1. Pass verdicts drop out.
 2. Changes apply from low to high priority. Each change is a pure function; a higher one sees the lower one's result.
-3. Allow versus deny is won by the highest priority. A tie means deny wins at runtime, and the realm reports the tie as a check warning (`RealmCheckProvider`).
+3. Allow versus deny is won by the highest priority. A tie means deny wins at runtime. A warning in the realm for such a tie is designed and not built.
 4. A foreign deny is never undone.
 
 Priority: a `Candidate<E>` verdict carries that entry's inherited priority. A handler with a stored value from a step uses the step entry's priority. Pure extension handlers get a low default.
@@ -321,12 +318,12 @@ Rule control (cancelling world behavior) is a cancelable event entry, like legac
 
 ```kotlin
 @Rule
-fun <E : CancelableEvent> E.rule(
+suspend fun <E : CancelableEvent> E.rule(
     entry: Candidate<CancelableEventEntry<E>>,
 ): Verdict = when {
-    !entry.condition -> pass()
-    entry.cancel -> deny { entry.complete() }
-    else -> pass { entry.complete() }
+    !entry.condition() -> pass()
+    entry.cancel() -> deny(reason) { entry.fire(produced()) }
+    else -> pass { entry.fire(produced()) }
 }
 ```
 
@@ -338,20 +335,21 @@ The gateway reports one outcome per intended destination. `Done` means a matchin
 
 Keep local verdict merging inside one decision. Across recipients return the individual outcomes, including partial success. An observation can lead to further events, but never changes the original verdict. See [routing](live-data.md#routing).
 
-Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from its player. A client cannot fake it, because the gateway verifies the broker-bound user against the session only engines can deliver to engine inboxes, and only the host of the panel engine can deliver what a user asked for. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
+Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from the player who actively caused it. It is left out when nobody did (decided 2026-12-28, built and not merged). A client cannot fake it, because the gateway verifies the broker-bound user against the session only engines can deliver to engine inboxes, and only the host of the panel engine can deliver what a user asked for. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
 
 ```kotlin
-@TypewriterType(id = CAPTURE_LOCATION_TYPE_ID)
-data class CaptureLocation(@EventSubject val player: Protagonist, val into: BoundPath<Location>, val baseline: EditBaseline) : Event
+@TypewriterType(id = "...")
+data class UseLocation(val protagonist: Protagonist, val into: BoundPath<Location>) : Event   // `player` in V1
 
 @Rule
-suspend fun CaptureLocation.capture(target: PaperPlayer, realm: RealmAuthoring, origin: Origin): EditOutcome<Unit> {
-    val position = target.location.fromPlatform()
-    return realm.edit(reads = baseline.reads(), initiatedBy = origin.principal) { into.set(Var.value(position)) }
-}
+suspend fun UseLocation.giveLocation(player: PaperSample) =
+    when (val found = player.of(NO_PLACE) { position.location }) {   // NO_PLACE is an EventReason of the extension
+        is Sampled.Found -> into.fill(found.value)
+        is Sampled.Missing -> into.unavailable(found.reason)
+    }
 ```
 
-`player` is the explicit subject so a portable field location cannot change routing. The generated handler plan maps the returned edit outcome to the [capture result](capture.md#6-the-result-comes-back) before reporting completion. Common captures use the core `Capture` event. Use a custom event for what a formula cannot do.
+`protagonist` is the subject, so the field the location goes to cannot change where the event is sent. The rule gives the value and saves nothing. The realm saves it as an edit of the user who asked ([capture.md](capture.md)).
 
 Keep `emit(event)` asynchronous. For an explicit action that needs feedback, `send(event)` waits for the addressed outcomes. The runtime binds the origin from the verified context. Resolve destinations once and retry only within the original activation. A timeout does not cancel a running handler.
 
@@ -359,7 +357,7 @@ Keep `emit(event)` asynchronous. For an explicit action that needs feedback, `se
 
 There is no "main thread". Live access runs on the thread that owns the identity (protagonist, entity, region), so Folia style region threads work.
 
-- **Packets are never held.** Verdicts on wire events read only network safe data: stored values, holds, formulas, and `Live` mirrors (last committed value; at most one tick old for a writer, and a derived value can be older while a recheck runs). Live traits are forbidden there.
+- **Packets are never held.** Verdicts on wire events read only network safe data: stored values, formulas, and `Live` mirrors (last committed value; at most one tick old for a writer, and a derived value can be older while a recheck runs). Live traits are forbidden there.
 - **Live access on world events only**, on the owning thread.
 - **Other threads** read the last committed mirror value without a hop.
 - **Codegen rejects violations** at build time.
@@ -370,7 +368,7 @@ Paper waits for a decision within one monotonic deadline for the occurrence and 
 
 Chosen 2026-11-03, after a prototype compared it with waiting per write, chain transactions, and starting each chain at once. Priorities: few context switches, little work on owner threads, and Typewriter out of the way. The prototype simulated the game thread and the realm distance, so the plan checks these numbers on real Paper.
 
-1. **In the event, on the owner thread.** The verdict decides at once. Each chain start joins a queue, without waking a thread. Starts with the same subject, entry, and context in one tick merge into one, so an autoclick does not run a chain three times.
+1. **In the event, on the owner thread.** The verdict decides at once. Each chain start joins a queue, without waking a thread. Equal starts in one tick, with the same subject, entry and context, count once only when they come straight from the links of an event that the same player actively caused, so an autoclicker does not run a chain three times. A player who is only involved is not enough. The `Origin` that the source gives the event tells which it is. Everything else always runs: variable changes, deadlines, calendar moments, ticks, events without a player, and events a player undergoes. The rule is about that one step and never about the chain: what comes behind it is caused by the chain and not by the player, so when the entry that counted once leads to eight equal starts, all eight run. The same holds for an event that a rule raises (decided 2026-12-28, built and not merged).
 2. **At tick end, on the owner thread.** Mirror writers run for demanded keys (decided 2026-11-04). This is the live copy, so it includes the event's own result, and it is the only handler code on an owner thread. One worker wakes for the whole engine.
 3. **On the worker.** One worker rechecks the formula graph once for everything that changed (decided 2026-11-04, [live-data.md](live-data.md#formula-changes)). The tick's chains do not wait for it. A chain reads samples at least as new as its own tick's, also while the worker is still busy with an earlier tick. Only a chain that needs something not worked out for those samples yet, such as who is in an audience, suspends until it is, and holds no worker meanwhile. A handler of a change the recheck finds starts at once instead of at the next tick end. Workers take chains until the queue is empty and run each chain's handlers in one go. A worker stuck in a slow handler holds up only that chain: the next tick's worker takes the rest.
 4. **Effects.** Apart from writers in step 2, handlers never run on an owner thread. An engine's trait implementation chooses where each effect runs, not the shared trait, because this differs between engines. Paper sends chat from the worker and queues a world change for the owner thread; all queued changes of a tick share one visit. An effect sent after a queued change joins that queue, so effects keep their order.
@@ -381,7 +379,7 @@ Accepted costs: a chain starts up to one tick after its event, while the verdict
 
 Open for the plan: the real names and shapes of the worker and the effect queue (the design so far only sketched them, and they must not become magic types); and how a handler's live reads reach step 2: KSP knows its parameters, and `FormulaReads` knows its fields at publish, so writers can run before the chain ([formula-language.md](formula-language.md#what-a-formula-reads)).
 
-Built so far: `Chains` parks every chain start until Paper's `ServerTickEndEvent` (`TickEnds`), merges equal starts with equal context, and runs each chain in its own coroutine on at most four workers of the engine's dispatcher; a chain that starts a chain parks it for the next tick end, so a trigger loop runs one hop per tick. Mirror writers run before that tick's chains start and `Rechecks` is the one recheck worker. The effect queue is not built.
+Built so far: `Chains` parks every chain start until Paper's `ServerTickEndEvent` (`TickEnds`), merges equal starts with equal context (built and not merged: only those straight from an event the player causes, see step 1), and runs each chain in its own coroutine on at most four workers of the engine's dispatcher; a chain that starts a chain parks it for the next tick end, so a trigger loop runs one hop per tick. Mirror writers run before that tick's chains start and `Rechecks` is the one recheck worker. The effect queue is not built.
 
 Folia (decided 2026-11-03): the first version targets Paper's server wide tick end. Picking up queued chain starts stays one small piece of the Paper engine, so the design does not block Folia. Folia later replaces only that piece, with a next tick task per active player, because no per region tick end hook was found. Expected cost there, not measured: one post per active player per tick, and chains start up to one tick later.
 
@@ -401,50 +399,160 @@ After handlers may suspend. A suspended handler is cancelled when any value it r
 
 ## Chain
 
-A chain is how entries lead to entries. Links fire, entries do not: nothing follows links automatically.
+A chain is how entries lead to entries. An entry asks for what it needs, and each link into it fills that in. The core follows the links; nothing else does.
+
+Accepted 2026-12-27. Conditions, link records, inputs, values on a link and chains without a protagonist are built and not merged. In V1 a link is still a plain reference. The state is in [build-graph.md](build-graph.md), and what is not built is under [Chain: not proven](#chain-not-proven).
+
+### Starts and what can be linked to
+
+| Kind | Examples | Can a link lead to it? | What it knows |
+| --- | --- | --- | --- |
+| **Start** | Event, cancelable event, interval, formula event, variable event, deadline event, calendar event, and an audience with `onEnter` and `onExit` | No | Its own fields, and nothing else |
+| **Triggerable** | Every action, a step, the random gate | Yes | Its inputs, and what the entries before it gave |
+
+```kotlin
+/** An entry a link may lead to. */
+interface Triggerable : SequenceEntry {
+    val inputs: List<Parameter>                     // what the creator adds, such as amount: Int
+    val condition: Var<Boolean, InteractionContext>
+}
+
+interface Refusable : SequenceEntry { val refused: List<Link> }
+interface Linking : Refusable { val triggers: List<Link> }
+interface Changing : Refusable { val changes: Var<Changes, InteractionContext> }
+
+/** The normal action: all of them together. */
+interface ActionEntry : Triggerable, Linking, Changing
+
+data class Link(
+    val to: Ref<SequenceTriggers.Entry, Triggerable>,
+    val condition: Var<Boolean, InteractionContext>,
+    val values: List<FilledInput>,                  // at most one per input of `to`, `protagonist` included
+)
+
+/** An input of an entry or a key of a variable. What is stored remembers it by the id of its list item, so a rename changes nothing else. */
+data class Parameter(val name: String, val type: Type)
+
+abstract class FilledInput { abstract val input: String }   // the id of the input it is for
+data class InputValue<T>(override val input: String, val value: Var<T, InteractionContext>) : FilledInput()
+```
+
+- A link is told apart by its place in the list, never by where it leads. So one entry can link to another twice, once with `protagonist = killer` and once with `protagonist = victim`.
+- `RandomGateEntry` is `Triggerable` and `Changing`. Its ways are `WeightedLink(link, weight)`.
+- An event entry is `Linking` and `Changing`, so no link fits it.
+- A link leads to an entry of its own book, or of a book it [imports](book-composition.md#imports). Into a [reusable book](book-composition.md#a-reusable-book) it leads only through a use and one of its [inlets](book-composition.md#inlets-and-outlets). Whether a book has errors never depends on who links into it from outside: at the border only the inputs of an entry count, and nothing from before the border can be read behind it by name. In V1 a link can be made to an entry of any book, which is a mistake that node 13 fixes together with the imports.
+- Deleting an entry removes the whole links that lead to it, and so does unlinking two entries. Clearing only where a link leads keeps the link, so another entry can be chosen. The review of a delete says first which formulas used its values (built and not merged).
+
+### Inputs and values
+
+1. **The type says whether an input is needed.** `Int` must be filled in on every link. `Int?` may stay empty. There is no extra switch.
+2. **The value lives on the link.** It is a value or a formula, and it reads what the entry before the link knows at the moment the chain goes on, so it sees that entry's changes.
+3. **The same name and type is filled in**, visibly, and can be changed. The realm does it when the link is made, not the panel, and an undo does not fill in again. This is also how `protagonist` goes along. There is no other rule for players.
+4. **Nothing is "maybe there".** When only some of the ways into an entry bring a value, reading it is an error. The fix adds an input where the ways come together, and every link fills it in.
+5. **A formula never changes meaning.** It remembers which entry gave the value it reads. Adding or removing an entry gives an error at most; only a fix that a creator presses points it at another entry.
+6. **An entry reads the name of its input**, never the name the link used. It does not know which link was taken.
+7. **A chain cannot read a value of another chain.** That needs a variable.
+
+An input has no name of its own to win with: an input named like a variable in scope, like another input of the entry or like something the entry itself gives is refused, and an input named like a value from further back shadows it only for formulas written afterwards. The older formula keeps its value and shows as `block_break.location`.
+
+What the panel does with it. Built and not merged, except copying a part of a chain, since the panel cannot copy entries yet.
+
+| A creator does | What happens |
+| --- | --- |
+| Draws a link | Its fields open. Fields with the same name and type are filled in, the rest light up |
+| Links into the middle of a chain | The new link warns about what the entries further on read and it does not bring: "`last` uses `amount` of `first`, which this link does not bring." |
+| Adds an input | Every link into the entry gets a field. One table on the entry lists them, and filling down fills only the links that are still open. The names in a copied formula are looked up again on each link |
+| Renames an input | All links and formulas follow |
+| Drops an entry on a link, or picks one for a selected link | The condition stays on the first half, the values move to the second. A moved value that relied on that condition can show an error there, since the second half has no condition of its own |
+| Deletes an entry | They first see which links go with it, and where a formula reads something of it |
+| Copies a part of a chain | What it used from outside becomes an input on the first pasted entry |
+
+### `protagonist` is an ordinary value
+
+An entry has a protagonist only when a link fills one in, or when something before it gave one. It never appears by itself. A chain without one runs its entries as usual. An action that needs a player and gets none is skipped, with the reason in the event history.
+
+| Start | Gives | A link into Simple Message |
+| --- | --- | --- |
+| Block break | `protagonist`, `block`, `location` | `protagonist = protagonist`, filled in |
+| Player killed | `killer`, `victim` | The creator chooses, such as `protagonist = victim` |
+| Furnace finished | `location`, `item`, `viewers` | There is none, so Continue For Each Member comes first |
+
+Block break exists. The other two events are examples. Continue For Each Member is built and not merged.
+
+- An event about one player names that field `protagonist`. In V1 the events still call it `player`; the chain pull requests rename it. One about two players names both for what they did. `Protagonist` is their type, not a value with that name.
+- The input `protagonist` follows from the handler: it is there when a required parameter is a `Protagonist` or a trait that extends `OfProtagonist`, such as `HasChat` or `HasInventory`. `Triggered<SimpleMessageActionEntry>.send(chat: HasChat)` needs someone to talk to, so the entry has the input. Drop Item has it too, since without a place the item falls where that player stands. A Simple Action does not, and a creator can add it there like any other input.
+- `coins` is short for `protagonist.coins`, and an error in a chain without a protagonist. `victim.coins` always works, also to write.
+- `ContinueForEachMember(who: Var<List<Protagonist>, InteractionContext>)` goes on once for each listed player and gives each way its `protagonist`. It replaces the legacy group trigger. Its own changes are made once, before that, and are about whom the chain ran for so far. A player who is listed twice goes on once. Behind it `protagonist` always means the player of that way (built, not merged).
+- When the player on a link is held by another engine, that way goes on there with the values of the chain. When they are on no engine, that way stops and the ways beside it go on, also when the entries behind it only change data (decided 2026-12-27). The editor warns when the list of a `ContinueForEachMember` can hold players who are offline, and names the change that [reaches them](stored-data.md#offline-changes).
+
+### Conditions
+
+A condition on the **link** says whether to go this way. A condition on the **entry** says whether it may run at all, whoever links to it, and can read the inputs.
+
+| Wanted | Put it on | Because |
+| --- | --- | --- |
+| If and else | Two links | Each way has its own condition and values |
+| Never pay twice | The entry | Every link shares it, and a new link cannot forget it |
+| Only this start needs level 10 | That link | The others stay as they are |
+| Use a killer that may be missing | The link | The link fills in the player, so it has to check first |
+
+Both are a yes or a no. False means nothing happens: no action, no changes, and nothing behind it. There is no `otherwise`; the other way is a second link. The order for the links of one entry is:
+
+1. All link conditions, at one moment.
+2. The inputs of the links that are taken. The values of a link that is not taken are never worked out.
+3. All entry conditions, at one moment. The exception is a link to a player on another server: that server reads the book and the condition of the entry when the step arrives there, so an action here can already have run.
+4. Then per entry: its action, its changes, its next links.
+
+So of `coins >= 100` to Buy Sword and `coins < 100` to "Too poor" exactly one runs, however much Buy Sword costs. A link sees the changes of the entry it leaves, so an entry that claims something first and then links on `not claimed` never goes that way: decide first, then change.
+
+The entries behind the links of one entry have no order among each other, on one server or across servers. What has to come later goes behind a link of the entry before it.
+
+A step to a player on another server leaves once the realm decided what this server stored so far, and that server waits until it has seen as much. So it never reads older data than the chain left, or takes a new party for a dropped one. Nothing else waits for it. When this takes longer than a delivery may, the step does not run and the trace says `data_behind`.
+
+- A random gate leaves out a link whose condition is false before it draws.
+- A condition that cannot be read closes only its own way. The history records it, and the ways beside it go on.
+- The engine checks both conditions before a handler is asked, so an extension cannot forget them. The event history says which link or entry was skipped.
+- A condition is checked before the action, a [requirement](stored-data.md#requirements) when the changes are saved. Only the last is certain: coins can be spent elsewhere right after a condition was checked.
 
 ### Firing and `Triggered`
 
-Firing a link emits an ordinary `TriggeredEvent<E>(resource, entry, identity)` event per linked entry, queued like `emit`, with the chain's context beside it the way an origin travels beside an event. The context belongs to the chain, not to one event: a running step keeps adding to it after the event, and the event that started the chain is one of its records, so the event holds only catalog values. Chains merge on the event and its context. A handler's receiver is `Triggered<E>`, the scope the engine builds from that event, the chain's context and its own entry reader when it runs the handler, so a `Triggered<E>` can always read its entry and an engine that receives the event binds its own reader. An `outcome` parameter on such a handler is `Outcome<TriggeredEvent<E>>`. `Triggered<E>` is the scope its handler reads through ([Reading entry values](#reading-entry-values)), so `complete()` and `fire()` take the context from it. Its `identity` field is the identity the chain is for and the event's subject: a protagonist, or a group after widening ([interactions.md](interactions.md#widening)). The field is not named `subject`, since every record's presentation scope has a `subject` member.
+Following a link emits an ordinary `TriggeredEvent<E>(resource, entry, identity)` event, queued like `emit`, with the chain's context beside it the way an origin travels beside an event. The context belongs to the chain, not to one event: a running step keeps adding to it after the event, and the event that started the chain is one of its records, so the event holds only catalog values. Two starts are equal when their event and context are, and equal starts count once only straight behind an event the player causes ([tick pipeline](#tick-pipeline)). A handler's receiver is `Triggered<E>`, the scope the engine builds from that event, the chain's context and its own entry reader when it runs the handler, so a `Triggered<E>` can always read its entry and an engine that receives the event binds its own reader. An `outcome` parameter on such a handler is `Outcome<TriggeredEvent<E>>`. `Triggered<E>` is the scope its handler reads through ([Reading entry values](#reading-entry-values)), so `complete()` takes the context from it. Its `identity: Identity?` field is the protagonist the link filled in, or whoever the chain ran for when the entry has no such input. It is the event's subject, and empty when the chain is about nobody. In V1 it is still always set. The field is not named `subject`, since every record's presentation scope has a `subject` member.
 
-```kotlin
-entry.triggers.fire()
-chosen.link.fire()
-```
-
-Actions, steps, and triggers share this one flow:
-
-- An **action** entry's handler on `Triggered<E>` does its work and fires its links.
-- Firing into a **step** entry starts it; whoever ends the step (`running.complete()`) fires the next links. Steps, interactions, clashes, and rejoin are in [interactions.md](interactions.md).
-- A **trigger** is an ordinary handler on a world event that fires an entry's links:
+- An **action** entry's handler on `Triggered<E>` does its work and calls `complete()`.
+- Linking into a **step** entry starts it; whoever ends the step (`running.complete()`) goes on through the next links. Steps, interactions, clashes, and rejoin are in [interactions.md](interactions.md). None of them is built, and they are designed again as a whole in their own topic, so do not build from what this record says about a step, `Running` or `running.complete()`.
+- A **start** is an ordinary handler on an event that begins a chain from its entry:
 
 ```kotlin
 @Rule
-fun <E : Event> E.fire(entry: Candidate<EventEntry<E>>) {
-    if (entry.condition) entry.complete()
+suspend fun <E : Event> E.start(entry: Candidate<EventEntry<E>>) {
+    if (entry.condition()) entry.fire(produced())   // the event, for the entries behind it
 }
 ```
 
-That shared handler serves most events ([Event entries](#event-entries)); `event.message.contains("hello")` in the condition replaces the legacy chat entry. An extension can write its own trigger the same way. Extra needs are extra parameters (traits, stored values, mirrors). Entries stay plain data; trigger code only says it fired, the core follows the links. Book narrowing happens inside `fire`: a link into an entry whose book does not apply to the subject is skipped ([book-composition.md](book-composition.md#6-conditions)). Firing for a group instead of the current subject (`fire(for = group)`) is described in [interactions.md](interactions.md).
+That shared handler serves most events ([Event entries](#event-entries)); `event.message.contains("hello")` in the condition replaces the legacy chat entry. An extension can write its own start the same way. Extra needs are extra parameters (traits, stored values, mirrors). Entries stay plain data; the handler only says it started, the core follows the links. **The `protagonist` of an entry decides whether its book applies** (decided 2026-12-27): `fire` checks the book of the entry a link leads to for the protagonist that link fills in, and skips the link when it does not apply ([book-composition.md](book-composition.md#conditions)). So when a killer is level 12, the victim level 3, and the book is for level 10 and up, the link with `protagonist = killer` is taken and the one with `protagonist = victim` is not. An entry without an input `protagonist` is asked for whoever the chain runs for, and one that runs for nobody always applies. In V1 the subject of the event still decides for all its links. `@EventSubject` stays, to say whom an event is about.
 
-Forwarding is declared by the trigger type: the extension marks it forwardable.
+Forwarding a start into a running interaction is not built. It belongs to [interactions](interactions.md), which are designed again as a whole.
 
 `Candidate<E>` scans the published entries of type `E`, like legacy `Query<Entry>`.
 
 ### Context
 
-Context is a typed bag of produced records that always passes along the chain. It only grows.
+Context is a typed bag of values that passes along the chain. An entry can add to it, and take away from it.
 
-- **Entry records** are keyed by producing entry plus type (`smith_question.chosen.index`, short form `chosen.index` when only one is reachable). They are add only.
-- **Global records** are keyed by type only and describe the chain as a whole (its [seed](#the-seed-of-a-chain), the interacting entity instance). They may be replaced (newest wins), never removed.
+- **What an entry gave** is keyed by that entry and the name (`smith_question.chosen.index`, short form `chosen.index` when only one is reachable). A second visit to the same entry replaces what it gave before.
+- **Chain wide records** are keyed by type and describe the chain as a whole (its [seed](#the-seed-of-a-chain), the interacting entity instance). The newest wins.
+- **What a link filled in** is kept by the entry it led to and the input, so that entry and all behind it can read it. A later visit to the entry replaces it.
+- **What a drop removed** (built and not merged) is gone for everything behind it, see [What is dropped leaves the chain](stored-data.md#what-is-dropped-leaves-the-chain).
 
-An entry declares what it produces through `produces { }` in its `dynamic()` ([formula-language.md](formula-language.md)); a Kotlin entry gets that call generated from its declaration. `fire` only accepts the declared record types and adds them to the context, and later formulas in the chain read them with checking and autocomplete (`chat.message`). When several paths reach an entry, a record is non null if every path provides it, otherwise nullable (`chat?.message`).
+An entry declares what it gives through `produces { }` in its `dynamic()` ([formula-language.md](formula-language.md)); a Kotlin entry gets that call generated from its declaration. It always gives what it declares. A value that can be missing has a type that says so, such as `Item?`. An extension's entry declares what it takes away beside it.
+
+Every top level `let` in an entry's `changes` goes on to its links too (built, not merged), also from the changes of a start, but not to its `refused` links ([formula-language.md](formula-language.md#changes-fields)).
 
 Steps keep their context on the step (stored, so it survives server moves) and can add to it while running.
 
 ### The seed of a chain
 
-Every event gets an `OccurrenceId` from its `Sink`, or from the runtime when code emits it or a follow up raises it. It is the same id its [evidence](live-gameplay-and-editing.md) is recorded under, whether or not anybody inspects it, and an engine that receives or observes the event keeps it. It travels in the context of that event's handlers, never as an event field, and a chain keeps the one that started it. The first link a candidate fires turns it into the chain's seed: a stable id over the occurrence, the entry and the subject. From there:
+Every event gets an `OccurrenceId` from its `Sink`, or from the runtime when code emits it or a follow up raises it. It is the same id its [evidence](live-gameplay-and-editing.md) is recorded under, whether or not anybody inspects it, and an engine that receives or observes the event keeps it. It travels in the context of that event's handlers, never as an event field, and a chain keeps the one that started it. The first link a candidate fires turns it into the chain's seed: a stable id over the occurrence, the entry and the protagonist, if there is one. A way that goes on for another player gets a seed of its own. From there:
 
 | What | Rolls |
 | --- | --- |
@@ -452,60 +560,45 @@ Every event gets an `OccurrenceId` from its `Sink`, or from the runtime when cod
 | Fields read along one chain, also after a loop | The same |
 | `random()` in a handler, such as the draw of a gate | Again at each step |
 | One link fired several times by one step | Each start apart |
-| Equal starts of two events in one tick | They merge into one chain, which rolls as the first |
+| Equal starts straight from the links of two events in one tick that the same player causes | They count once, and roll as the first |
+| Other equal starts in one tick, such as two variable changes or two ways that meet later in a chain | Each runs, and rolls apart |
 
-The seed takes no part in the merge, so giving chains their own rolls does not split chains that merged before. The realm rolls the condition of a stored event from the key of its work.
+The seed takes no part in whether two starts are equal, so an autoclicker still starts a chain once although every click has a seed of its own. The realm rolls the condition of a stored event from the key of its work.
 
-### `Triggerable` and `complete`
-
-Entries that apply changes and fire links implement the core trait:
-
-```kotlin
-interface Refusable {
-    val refused: ...
-}
-
-interface Linking : Refusable {
-    val triggers: ...
-}
-
-interface Changing : Refusable {
-    val changes: Var<Changes, InteractionContext>
-}
-
-interface Triggerable : Linking, Changing
-```
+### Changes and `complete`
 
 `Linking` alone is an entry whose changes something else makes, such as a [variable event](stored-data.md#reacting-to-a-variable), a [deadline event](stored-data.md#waiting-for-a-moment-in-a-variable) or a [calendar event](stored-data.md#running-on-a-schedule) on the realm. It starts its links from the result it is told: `entry.follow(result)`.
 
-`Changing` alone is an entry that picks where the chain goes, so it has no plain triggers. It hands over its pick: `complete(selected)` makes the changes and then starts what was selected, once for each time a link is in there. The random gate is one:
+`Changing` without `Linking` is an entry that picks where the chain goes, so it has no plain triggers. It hands over its pick: `complete(ways) { possible -> ... }` makes the changes and then goes on through what was picked, once for each time a link is in there. The random gate is one:
 
 | Random gate | Does |
 | --- | --- |
-| `links` | Each link with its weight. For each pick, the chance of a link is its weight out of the total weight of the links that can still be picked. A weight of 0 or less is never picked. |
+| `links` | Each link with its weight. After the changes of the gate, a link whose condition is false is left out, and then the weights of the others are read. Two links to one entry count as two. For each pick, the chance of a link is its weight out of the total weight of the links that can still be picked. A weight of 0 or less is never picked. |
 | `draw` | `Distinct` picks each link at most once, so each next pick is among the links that are left. `Repeated` picks among all of them each time, and starts a link once for each time it is picked. |
 | `amount` | How many it picks. Fewer when nothing is left to pick. A `Repeated` draw picks at most 512 (`MAX_REPEATED_PICKS`), which bounds the work when a formula gives a runaway amount. Asking for more is not refused. |
 
 The changes are made once for each time the gate runs, however many links it picks. With nothing to pick, they are still made and the chain ends. The gate picks with the same `weightedRandomOrNull` that formulas use, so there is one implementation of a weighted choice.
 
-`changes` replaces legacy modifiers. `refused` links fire when the changes are refused; the triggers do not fire then, and the event result is `Failed(reason)` ([stored-data.md](stored-data.md#which-fields-are-guarded)). Two styles:
+`changes` replaces legacy modifiers. The chain goes on through `refused` when the changes are refused, and also when the action itself refuses, such as Give Item with too little room. Such an action makes no changes. `triggers` are not followed in either case. The action runs before the changes of its own entry, so to pay first, put the guarded payment on a Simple Action in front and give the money back behind the `refused` links of the action ([node-10.md](node-10.md#chain-outputs-and-refusals)). An entry without refused links tells the player why. When it has some and their conditions are all false, it stays silent. In both cases the chain ends there and the event history records the refusal. The event result stays `Done`, since the entry did run. `complete()` applies the changes and then follows the links, as legacy did, so the next entry sees the changes.
 
-```kotlin
-// Shortcut: apply changes, then fire triggers (legacy order; the next entry sees the changes).
-entry.complete()
+Extra update fields (dialogue options) are applied the same way: `option.changes.attempt()`, then the option's links unless refused. What `attempt()` commits and how the realm handles conflicts is in [stored-data.md](stored-data.md).
 
-// Manual, when an entry needs another order or timing.
-entry.changes.attempt()
-entry.triggers.fire()
-```
+### Chain: not proven
 
-Extra update fields (dialogue options) are applied the same way: `option.changes.attempt()`, then `option.triggers.fire()` unless refused. What `attempt()` commits and how the realm handles conflicts is in [stored-data.md](stored-data.md).
+- **Built and not merged:** conditions, link records, inputs, values on a link, a player per link and chains without a protagonist. See [build-graph.md](build-graph.md) for the state.
+- **Not built:** copying a part of a chain, and an extension's entry that takes values away.
+- **What reads as nullable in V1.** There an output that only some ways bring reads as nullable. The chain pull requests make that an error, with an input as its fix. An output that an entry can leave out has a type that may be null.
+- **An event about two players.** The link chooses the player in the chain pull requests. No built event has two players yet, so it is proven with test entries only. What such an event entry does by itself is open, see the end of this record.
+- **A condition proves something for its own link** (built, not merged). With `killer != null` on a link, the values of that link may use `killer`. It proves nothing for another link or for the entry behind it, and nothing about a stored variable, which can change before the values are worked out. The condition of an entry proves nothing yet for the fields of that entry.
+- **A way that goes on at another engine** takes the values of the chain along (built, not merged). It goes to one engine that holds the player, and to the next only when that one did not handle it. Which engine is asked first is provisional, and has to be decided again with account linking.
+- **Running twice.** When an entry links to two entries that both link to a third, the third runs twice. The panel should warn.
+- **No signal when the player of a link is gone.** That way stops and the graph cannot react to it.
 
 ## Event entries
 
 One shared entry serves almost every event (decided 2026-11-04 in the layer 10 rough design). An extension writes the event and its source; the entry, its editor, the filter, cancel, and the chain record come along. The filter is one boolean formula over the event, which is what the vision asks in place of criteria and how [items are already recognized](minecraft-types.md#recognizing-items). Filter fields generated from an event's fields do not work: only 13 of the 30 legacy events have no filter or a plain equal.
 
-`EventEntry` and `CancelableEventEntry` run on the engine, over `PlayerJoin`, `PlayerChat` and `BlockBreak` from the basic extension, with its `IntervalEventEntry` on `Tick` and its `SimpleMessageActionEntry`, `SimpleActionEntry` and `RandomGateEntry`; what is not built yet is in [Event entries not proven](#event-entries-not-proven).
+`EventEntry` and `CancelableEventEntry` run on the engine, over `PlayerJoin`, `PlayerChat`, `BlockBreak` and every event of layer 10 in the [table below](#legacy-events-and-actions-by-layer). The basic extension also has `IntervalEventEntry` on `Tick`, `SimpleActionEntry`, `SimpleMessageActionEntry`, `RichMessageActionEntry`, `RandomGateEntry` and the actions of layer 10; what is not built yet is in [Event entries not proven](#event-entries-not-proven).
 
 ### End to end
 
@@ -522,7 +615,7 @@ A player breaks diamond ore with an iron pickaxe. The break is cancelled, and a 
     color = Color.Hex.YELLOW,
 )
 data class BlockBreak(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val block: BlockState,
     val location: BlockLocation,
     val hands: Hands?,
@@ -542,31 +635,33 @@ interface EventContext<E : Event> : InteractionContext { val event: E }
 class EventEntry<E : Event>(
     // page, name, placement, triggers, refused, changes
     val condition: Var<Boolean, EventContext<E>>,
-) : SequenceEntry, Triggerable
+) : Linking, Changing
 
 @TypewriterType(id = CANCELABLE_EVENT_ENTRY_TYPE_ID)
 class CancelableEventEntry<E : CancelableEvent>(
     // page, name, placement, triggers, refused, changes
     val condition: Var<Boolean, EventContext<E>>,
     val cancel: Var<Boolean, EventContext<E>>,
-) : SequenceEntry, Triggerable
+) : Linking, Changing
 ```
+
+Their `condition` is their own field, because it reads `event`. It is not the condition of a `Triggerable`, since no link leads to an event.
 
 **The handlers, in core.**
 
 ```kotlin
 @Rule
-fun <E : CancelableEvent> E.rule(
+suspend fun <E : CancelableEvent> E.rule(
     entry: Candidate<CancelableEventEntry<E>>,
 ): Verdict = when {
-    !entry.condition -> pass()
-    entry.cancel -> deny { entry.complete() }
-    else -> pass { entry.complete() }
+    !entry.condition() -> pass()
+    entry.cancel() -> deny(reason) { entry.fire(produced()) }
+    else -> pass { entry.fire(produced()) }
 }
 
 @Rule
-fun <E : Event> E.fire(entry: Candidate<EventEntry<E>>) {
-    if (entry.condition) entry.complete()
+suspend fun <E : Event> E.start(entry: Candidate<EventEntry<E>>) {
+    if (entry.condition()) entry.fire(produced())   // the event, for the entries behind it
 }
 ```
 
@@ -576,11 +671,11 @@ fun <E : Event> E.fire(entry: Candidate<EventEntry<E>>) {
 event.block.type == minecraft.block.diamond_ore and event.hands?.main?.stack?.type == minecraft.item.iron_pickaxe
 ```
 
-**The next entry reads the event.** The event itself is the chain record, which replaces the 14 legacy `ContextKeys` enums.
+**The next entry reads the event.** The entry gives the event as one value named `event`, and its fields can be read straight from the entry's name, which replaces the 14 legacy `ContextKeys` enums. The link into a message fills in its `protagonist` from the event's.
 
 ```kotlin
-// Generated default on the entry, once, from E.
-produces { use(E) }
+// In core's SequenceChains, for the triggers and the refused links of both event entries.
+produces(links) { field("event", EventEntryBind.E) }
 ```
 
 ```
@@ -610,28 +705,36 @@ A type whose parameters have no bound, such as `Definition<T>`, still shows as u
 
 ### Own entries stay
 
-Any extension can write its own entry and handler on any event, next to the shared one; both run. Write one when the shared entry's shape is not enough, such as a second link set:
+Any extension can write its own entry and handler on any event, next to the shared one; both run. Write one when the shared entry's shape is not enough, such as fields of its own. An interval says how often:
 
 ```kotlin
-class PlayerKillPlayerEventEntry(
+class IntervalEventEntry(
     // page, name, placement, triggers, refused, changes
-    val condition: Var<Boolean, EventContext<PlayerKillPlayer>>,
-    val killedTriggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>,
-) : SequenceEntry, Triggerable
+    override val interval: Int,
+) : Linking, Changing, TickSubscription
 
 @Rule
-fun PlayerKillPlayer.fire(entry: Candidate<PlayerKillPlayerEventEntry>) {
-    if (!entry.condition) return
-    entry.complete()
-    entry.killedTriggers.fire(for = killed)
+suspend fun Tick<IntervalEventEntry>.start(protagonist: Protagonist, entry: Candidate<IntervalEventEntry>) {
+    entry.fire(protagonistOutput.of(protagonist))
+}
+
+@TypewriterDynamicProvider
+object IntervalChains : DynamicProvider {
+    override fun Dynamics.register() {
+        begins(IntervalEventEntryDefinition.id)              // no link may lead to it
+        runsForPlayer(IntervalEventEntryFields.triggers)     // its links give `protagonist`
+        runsForPlayer(IntervalEventEntryFields.refused)
+    }
 }
 ```
+
+An event about two players needs no entry of its own. It gives both, and each link says for whom it goes on.
 
 ### When things go differently
 
 | Case | What happens |
 | --- | --- |
-| Condition reads a mirror | `protagonist.heldItem` misses on the first read, so it counts as not met and posts a demand. This is why filter facts sit on the event. |
+| Condition reads a mirror | When `protagonist.hands` is not known yet, the decision waits for it within the [budget of the tick](#threads). When that runs out, the entry passes and starts nothing. This is why the facts for a filter sit on the event. |
 | Condition fails at run time | Counts as not met: `pass`, no links fire, logged. |
 | Event field renamed in code | The formula gets a check error at publish. |
 | Cancel on a non cancelable event | Refused by the bound on the type argument. |
@@ -639,23 +742,23 @@ fun PlayerKillPlayer.fire(entry: Candidate<PlayerKillPlayerEventEntry>) {
 
 ### Legacy events and actions by layer
 
-Of the 30 legacy events, 24 use the shared entry. `PlayerDamaged`, `PlayerKillPlayer`, and `PlayerProjectileHitEntity` have a second link set for the other player, so they get their own entry. `StandOnBlock` and `PlayerNearLocation` are one `PlayerMove` event with a condition, so they need no fields of their own and can still cancel (decided 2026-11-05). `FactChange` becomes a `FormulaEventEntry` on `Changed<Watched<Boolean>>` ([live-data.md](live-data.md)). `RunCommand` and `FireTrigger` are commands.
+Of the 30 legacy events, 27 use the shared entry. That includes `PlayerDamaged`, `PlayerKillPlayer`, and `PlayerProjectileHitEntity`: legacy gave them a second link set for the other player, and now a link fills in which player it is for. `StandOnBlock` and `PlayerNearLocation` are one `PlayerMove` event with a condition, so they need no fields of their own and can still cancel (decided 2026-11-05). `FactChange` becomes a `FormulaEventEntry` on `Changed<Watched<Boolean>>` ([live-data.md](live-data.md)). `RunCommand` and `FireTrigger` are commands.
 
 | Layer | Events | Actions |
 | --- | --- | --- |
-| 4 Events | `PlayerJoin`, `PlayerQuit`, `PlayerChat` (legacy `ChatContainsText` is its entry with a condition on `event.message`), `BlockBreak` | `Simple`, `SimpleMessage`, `GroupTrigger`, `RandomGate` (legacy `RandomTriggerGate` and `WeightedRandomTriggerGate`) |
+| 4 Events | `PlayerJoin`, `PlayerQuit` (not built; code can use the core event `ProtagonistLeft`, which the panel does not offer), `PlayerChat` (legacy `ChatContainsText` is its entry with a condition on `event.message`), `BlockBreak` | `Simple`, `SimpleMessage`, `ContinueForEachMember` (legacy `GroupTrigger`; built, not merged), `RandomGate` (legacy `RandomTriggerGate` and `WeightedRandomTriggerGate`) |
 | 5 Commands | `RunCommand`, `FireTrigger`, `DetectCommandRan` | `ConsoleCommand`, `PlayerCommand` |
-| 6 Stored data | | `BulkFactsReset`, `FactsPreset` |
-| 7 Time | | `Delayed`, `Repeat` |
+| 6 Stored data | | `BulkFactsReset`, `FactsPreset` (both not built) |
+| 7 Time | | `Delayed`, `Repeat` (both not built) |
 | 8 Mirrors | `FactChange` | |
 | 10 Minecraft types | `BlockPlace`, `ConsumeItem`, `CraftItem`, `DropItem`, `PickupItem`, `Fish`, `Interact`, `InteractBlock`, `ChangeWorld`, `Teleport`, `PlayerRespawn`, `PlayerMove`; `BlockBreak` gains its fields | `GiveItem`, `RemoveItem`, `RemoveItemFromSlot`, `SetItem`, `DropItem`, `Teleport`, `ApplyVelocity`, `BurnPlayer`, `AddPotionEffect`, `RemovePotionEffect`, `SwitchServer` |
 | 16 Dialogue | | `Message`, `ActionBarSimpleMessage`, `ShowTitle`, `SendToast` |
 | 18 Scenes | `PlayerDamaged`, `ClientLoaded` | `PlaySound`, `StopSound`, `SpawnParticle`, `Firework`, `SetBlock`; legacy `Cinematic` becomes the `PlaySceneEntry` step |
 | 20 Assets | `ResourcePack` | |
-| 21 Entities | `LeashEntity`, `PlayerHitEntity`, `PlayerKillEntity`, `PlayerKillPlayer`, `PlayerProjectileHitBlock`, `PlayerProjectileHitEntity` | |
+| 21 Entities | `NpcClicked` (legacy `EntityInteract` of the entity extension, not built; `Interact` covers only the air and blocks), `LeashEntity`, `PlayerHitEntity`, `PlayerKillEntity`, `PlayerKillPlayer`, `PlayerProjectileHitBlock`, `PlayerProjectileHitEntity` | |
 | 22 Regions, rules | `PlayerDeath` | |
 
-`PlayerMove` holds the player, `from`, `to`, and `ground`, the block right under their feet at `to`. Only looking around is no move. A location knows no block types in a formula, so `ground` is a field. A condition covers what legacy needed fields for. The distance to a place in another world is null:
+`PlayerMove` holds the `protagonist`, `from`, `to`, and `ground`, the block right under their feet at `to`. Only looking around is no move. A location knows no block types in a formula, so `ground` is a field. A condition covers what legacy needed fields for. The distance to a place in another world is null:
 
 ```
 event.ground?.type == minecraft.block.gold_block                                   // stand on a block
@@ -667,9 +770,9 @@ event.ground?.type == minecraft.block.gold_block                                
 ### Event entries not proven
 
 - **Generic handlers** run: KSP builds the plan of `fun <E : CancelableEvent> E.rule` with the bound as its event, and the engine reads each published entry's type argument from its compiled resource (`CompiledResourceGraph.typeArguments`), so a `Candidate<CancelableEventEntry<E>>` finds only the entries about the occurring event and a source is served only while such an entry is published (`EventEntriesTest`, `SourceKeysTest`).
-- **Generic context** runs: `EventContext<E>` inside a `Var` evaluates with the occurring event as `event` and the chain's protagonist as `protagonist` (`EngineEvaluationTest`).
+- **Generic context** runs: `EventContext<E>` inside a `Var` evaluates with the occurring event as `event`, whose fields it also reads by their own name, such as `protagonist` or `victim` (`EngineEvaluationTest`). In V1 it still gets the subject of the event as `protagonist`.
 - **Cost.** Both hand items convert on every event while the source is open. Not measured; `Interact` is the frequent one.
-- **Not built yet.** Mirrors and stored data (layers 6 and 8).
+- **Not built yet.** An event about two players, and `PlayerQuit`.
 
 ### Open
 
@@ -678,14 +781,13 @@ event.ground?.type == minecraft.block.gold_block                                
 
 ## Commands
 
-A command is a hold, an event, and data at once; see [commands.md](commands.md).
+A command is something a player has for a while, an event, and data at once; see [commands.md](commands.md).
 
 ## Build time checks
 
-KSP rejects, for handlers: `suspend`, stored writes, and effects in a mirror writer; unresolvable parameters, live access in wire verdicts, non nullable verdict parameters keyed by a field other than the subject, handlers needing two live anchors, and command nodes whose event fields do not match the path arguments. The full check list is in [live-data.md](live-data.md).
+KSP rejects `suspend` and effects in a mirror writer, a parameter named like a field of the entry, and an identity that more than one field of the event could fill. Designed, not built: refusing live access in wire verdicts (14), non nullable verdict parameters keyed by a field other than the subject, handlers needing two live anchors, and command nodes whose event fields do not match the path arguments (5). The full check list is in [live-data.md](live-data.md).
 
 ## Open
 
-- The same occurrence reaching a handler twice through forwarding.
-- What `force` does for `/tw fire`.
-- Event declaration details (how an event names its subject and typed roles in code) are settled when the event core is built.
+- What an event entry does by itself, its `cancel` and its `changes`, when the event names no `protagonist`, such as a kill. The condition of its book is about a protagonist, and there is none until a link fills one in.
+- What `force` does for `/tw fire`, whose inputs are settled in [commands.md](commands.md#other-needs).

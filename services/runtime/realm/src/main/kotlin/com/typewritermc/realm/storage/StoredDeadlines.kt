@@ -118,7 +118,7 @@ private fun Transaction.wait(
         "armed" to true,
         "schedule" to schedule,
         "owners" to encodeOwners(owners),
-        "owner_keys" to deadline.address.owners.toList(),
+        "owner_keys" to deadline.address.within.toList(),
     ),
 )
 
@@ -142,6 +142,19 @@ internal fun Transaction.endless(
 
 private fun Transaction.disarm(deadline: StoredDeadline) {
     for (table in listOf(TABLE, "stored_work", "stored_refusal")) delete(table, deadline.key)
+}
+
+/** Those with a lifetime in [lifetimes] have that one from now on, in what the rows at [addresses] wait for. */
+internal fun Transaction.renewDeadlines(
+    addresses: Collection<StoredAddress>,
+    lifetimes: Map<String, String>,
+) {
+    if (addresses.isEmpty()) return
+    for (row in rows("SELECT * FROM $TABLE WHERE address IN \$addresses;", mapOf("addresses" to addresses.map { it.encoded }))) {
+        val owners = decodeOwners(checkNotNull(row.string("owners"))).mapValues { (owner, held) -> lifetimes[owner] ?: held }
+        val renewed = mapOf("record" to RecordId(TABLE, row.deadline().key), "owners" to encodeOwners(owners))
+        query("UPDATE ONLY \$record SET owners = \$owners;", renewed).take(0)
+    }
 }
 
 /** What the rows at [addresses] wait for or waited for last. */

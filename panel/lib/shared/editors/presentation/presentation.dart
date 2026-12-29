@@ -17,3 +17,4 @@ export "reference_picker.dart";
 export "reported_value_row.dart";
 export "timeline/timeline.dart";
 export "type_search.dart";
+export "type_use_picker.dart";

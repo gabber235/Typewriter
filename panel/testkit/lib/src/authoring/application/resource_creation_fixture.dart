@@ -559,6 +559,7 @@ final class ResourceCreationFixture {
     final realm = _realm();
     final catalog = CheckedEditorCatalog(
       skir.EditorCatalog(
+        chainInputs: skir.ChainInputs.defaultInstance,
         // Resources read their name, so a test tells them apart as their
         // user does.
         resourceDisplays: [

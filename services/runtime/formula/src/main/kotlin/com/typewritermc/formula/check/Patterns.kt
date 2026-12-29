@@ -17,13 +17,14 @@ import com.typewritermc.formula.syntax.WhenArm as WhenArmNode
 /** The local a `when` subject is held in when the source binds no name for it; no source text can name it. */
 internal const val SUBJECT = "\u0000subject"
 
-/** A checked `when` subject: its value, the local the arms read it as, and the name an `is` arm narrows. */
+/** A checked `when` subject: its value, the local the arms read it as, the name an `is` arm narrows, and the part that name reads. */
 private class Subject(
     val value: CheckedExpression?,
     val local: String?,
     val narrowed: String?,
     val scope: Scope,
     val origins: Lazy<Origins> = lazyOf(Origins.UNKNOWN),
+    val part: ReadPart? = null,
 )
 
 /** What the arms so far cover, for exhaustiveness. */
@@ -66,7 +67,8 @@ private fun Checker.subject(
                 Subject(value, null, null, scope)
             } else {
                 val origins = originsOf(value, scope)
-                Subject(value, name, name, bind(written.binding, value.type, scope, origins = origins).second, origins)
+                val inner = bind(written.binding, value.type, scope, origins = origins).second
+                Subject(value, name, name, inner, origins, ReadPart.given(name))
             }
         }
 
@@ -74,7 +76,7 @@ private fun Checker.subject(
             val value = synthOnce(written, scope)
             val origins = originsOf(value, scope)
             val inner = scope.with(Bound(SUBJECT, value.type, NameMeaning.Local, origins = origins))
-            Subject(value, SUBJECT, (written as? Name)?.text, inner, origins)
+            Subject(value, SUBJECT, asName(written, scope)?.path, inner, origins, partOf(value))
         }
     }
 
@@ -111,11 +113,19 @@ private fun Checker.arm(
                 }
             }
         }
+    // Of several patterns nobody knows which one matched.
+    inner = knowing(inner, (patterns.singleOrNull() as? CheckedPattern.Test)?.condition)
     val guard = arm.guard?.let { condition(it, inner) }
-    val body = infer(arm.body, expected, inner)
+    val body = infer(arm.body, expected, knowing(inner, guard))
     if (expected != null) expect(body, expected)
     return WhenArm(patterns, guard, body)
 }
+
+/** [scope] where [condition] holds, which is [scope] itself without one. */
+private fun Checker.knowing(
+    scope: Scope,
+    condition: CheckedExpression?,
+): Scope = if (condition == null) scope else scope.knowing(knownWhen(condition))
 
 /** `is Type` or `is Case(a, b)`: the case's fields bind in order, and a named subject reads as that type in its arm. */
 private fun Checker.isPattern(
@@ -134,7 +144,8 @@ private fun Checker.isPattern(
     if (!comparable(tested, base)) {
         report(pattern.type.span, "formula_pattern_never_matches", "A ${shown(subject)} is never a ${shown(tested)}")
     }
-    val narrowedScope = if (narrowed != null && tested != ERROR) scope.narrowing(narrowed, tested) else scope
+    val told = if (narrowed != null && tested != ERROR) of.part?.let { mapOf(it to tested) } else null
+    val narrowedScope = scope.knowing(told.orEmpty())
     val (bindings, inner) = caseBindings(pattern, tested, narrowedScope, of.origins)
     return CheckedPattern.Is(tested, bindings, narrowed) to inner
 }

@@ -4,7 +4,9 @@ import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.formula
 import com.typewritermc.engine.events.formulaEventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.minecraft.space.Vec3
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.extensions.basic.entries.sequence.actions.applyVelocityActionEntry
@@ -15,6 +17,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.teleportActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.to
+import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.extensions.basic.entries.sequence.actions.velocity
 import com.typewritermc.extensions.basic.events.PlayerChat
 import com.typewritermc.extensions.basic.events.PlayerChatDefinition
@@ -58,19 +61,18 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         val arrived =
                             elements.simpleMessageActionEntry("arrived") {
                                 name("arrived")
-                                triggers = emptySet()
                                 message(Var.Computed(Formula("\"Ashore, facing ${'$'}{rotation.yaw}\"")))
                             }
                         val crossing =
                             elements.teleportActionEntry("crossing") {
                                 name("crossing")
-                                triggers = setOf(arrived)
+                                triggers(listOf(linkTo(arrived)))
                                 to(Var.Computed(Formula("position.add(x = 8.0).withYaw(-90.0)")))
                             }
                         elements.eventEntry<PlayerChat>("board", PlayerChatDefinition.id.use()) {
                             name("board")
                             condition(Var.Computed(Formula("event.message == \"board\"")))
-                            triggers = setOf(crossing)
+                            triggers(listOf(linkTo(crossing)))
                         }
                     }
                 },
@@ -94,19 +96,18 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         val arrived =
                             elements.simpleMessageActionEntry("arrived") {
                                 name("arrived")
-                                triggers = emptySet()
                                 message(Var.Value("Welcome ashore"))
                             }
                         val crossing =
                             elements.teleportActionEntry("crossing") {
                                 name("crossing")
-                                triggers = setOf(arrived)
+                                triggers(listOf(linkTo(arrived)))
                                 to(Var.Computed(Formula("position.inWorld(world(\"example:sunken\"))")))
                             }
                         elements.eventEntry<PlayerChat>("board", PlayerChatDefinition.id.use()) {
                             name("board")
                             condition(Var.Computed(Formula("event.message == \"board\"")))
-                            triggers = setOf(crossing)
+                            triggers(listOf(linkTo(crossing)))
                         }
                     }
                 },
@@ -130,19 +131,18 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         val thrown =
                             elements.simpleMessageActionEntry("thrown") {
                                 name("thrown")
-                                triggers = emptySet()
                                 message(Var.Value("Up it goes"))
                             }
                         val geyser =
                             elements.applyVelocityActionEntry("geyser") {
                                 name("geyser")
-                                triggers = setOf(thrown)
+                                triggers(listOf(linkTo(thrown)))
                                 velocity(Var.Value(Vec3(0.0, 1.0, 0.0)))
                             }
                         elements.eventEntry<PlayerChat>("step", PlayerChatDefinition.id.use()) {
                             name("step")
                             condition(Var.Computed(Formula("event.message == \"step\"")))
-                            triggers = setOf(geyser)
+                            triggers(listOf(linkTo(geyser)))
                         }
                     }
                 },
@@ -166,36 +166,37 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         val lit =
                             elements.simpleMessageActionEntry("lit") {
                                 name("lit")
-                                triggers = emptySet()
                                 message(Var.Value("The stove is hot"))
                             }
                         val stove =
                             elements.burnPlayerActionEntry("stove") {
                                 name("stove")
-                                triggers = setOf(lit)
+                                triggers(listOf(linkTo(lit)))
                                 duration(Var.Value(5.seconds))
                             }
                         elements.eventEntry<PlayerChat>("touch", PlayerChatDefinition.id.use()) {
                             name("touch")
                             condition(Var.Computed(Formula("event.message == \"touch\"")))
-                            triggers = setOf(stove)
+                            triggers(listOf(linkTo(stove)))
                         }
                         val hurt =
                             elements.simpleMessageActionEntry("hurt") {
                                 name("hurt")
-                                triggers = emptySet()
                                 message(Var.Value("That hurts"))
                             }
                         elements.formulaEventEntry("wounded") {
                             name("wounded")
                             formula(Var.Computed(Formula("health < 20")))
-                            triggers = setOf(hurt)
+                            triggers(listOf(linkTo(hurt)))
                         }
                     }
                 },
             ),
     ) {
         standOnFloor()
+        // The peaceful server heals a point every second, as often as fire takes one. When both fall on the same tick, the
+        // player never looks hurt, so they stand where nobody heals.
+        probe.fill(BlockPos(0, 99, 0), BlockPos(0, 99, 0), "netherrack")
         say("touch")
         eventually(10.seconds) {
             player sees chat("The stove is hot")
@@ -213,7 +214,6 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         val seen =
                             elements.simpleMessageActionEntry("seen") {
                                 name("seen")
-                                triggers = emptySet()
                                 message(
                                     Var.Computed(
                                         Formula(
@@ -225,7 +225,7 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         elements.eventEntry<PlayerChat>("look", PlayerChatDefinition.id.use()) {
                             name("look")
                             condition(Var.Computed(Formula("event.message == \"look\"")))
-                            triggers = setOf(seen)
+                            triggers(listOf(linkTo(seen)))
                         }
                     }
                 },
@@ -248,19 +248,18 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         val up =
                             elements.simpleMessageActionEntry("up") {
                                 name("up")
-                                triggers = emptySet()
                                 message(Var.Computed(Formula("\"Up here, facing ${'$'}{rotation.yaw}\"")))
                             }
                         val lift =
                             elements.teleportActionEntry("lift") {
                                 name("lift")
-                                triggers = setOf(up)
+                                triggers(listOf(linkTo(up)))
                                 to(Var.Computed(Formula("position.location.add(x = 8.0)")))
                             }
                         elements.eventEntry<PlayerChat>("ride", PlayerChatDefinition.id.use()) {
                             name("ride")
                             condition(Var.Computed(Formula("event.message == \"ride\"")))
-                            triggers = setOf(lift)
+                            triggers(listOf(linkTo(lift)))
                         }
                     }
                 },
@@ -285,19 +284,18 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         val landed =
                             elements.simpleMessageActionEntry("landed") {
                                 name("landed")
-                                triggers = emptySet()
                                 message(Var.Value("Solid ground"))
                             }
                         val shaft =
                             elements.teleportActionEntry("shaft") {
                                 name("shaft")
-                                triggers = setOf(landed)
+                                triggers(listOf(linkTo(landed)))
                                 to(Var.Computed(Formula("position.withY(position.y - 2000.0)")))
                             }
                         elements.eventEntry<PlayerChat>("dig", PlayerChatDefinition.id.use()) {
                             name("dig")
                             condition(Var.Computed(Formula("event.message == \"dig\"")))
-                            triggers = setOf(shaft)
+                            triggers(listOf(linkTo(shaft)))
                         }
                     }
                 },
@@ -321,19 +319,18 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         val inside =
                             elements.simpleMessageActionEntry("inside") {
                                 name("inside")
-                                triggers = emptySet()
                                 message(Var.Value("Inside the vault"))
                             }
                         val vault =
                             elements.teleportActionEntry("vault") {
                                 name("vault")
-                                triggers = setOf(inside)
+                                triggers(listOf(linkTo(inside)))
                                 to(Var.Computed(Formula("position.add(x = 8.0)")))
                             }
                         elements.eventEntry<PlayerChat>("enter", PlayerChatDefinition.id.use()) {
                             name("enter")
                             condition(Var.Computed(Formula("event.message == \"enter\"")))
-                            triggers = setOf(vault)
+                            triggers(listOf(linkTo(vault)))
                         }
                     }
                 },
@@ -358,19 +355,18 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         val blown =
                             elements.simpleMessageActionEntry("blown") {
                                 name("blown")
-                                triggers = emptySet()
                                 message(Var.Value("Off you go"))
                             }
                         val fan =
                             elements.applyVelocityActionEntry("fan") {
                                 name("fan")
-                                triggers = setOf(blown)
+                                triggers(listOf(linkTo(blown)))
                                 velocity(Var.Value(Vec3(0.0, 1.0, 0.0)))
                             }
                         elements.eventEntry<PlayerChat>("blow", PlayerChatDefinition.id.use()) {
                             name("blow")
                             condition(Var.Computed(Formula("event.message == \"blow\"")))
-                            triggers = setOf(fan)
+                            triggers(listOf(linkTo(fan)))
                         }
                     }
                 },
@@ -395,24 +391,22 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
                         val found =
                             elements.simpleMessageActionEntry("found") {
                                 name("found")
-                                triggers = emptySet()
                                 message(Var.Value("In sight"))
                             }
                         val lost =
                             elements.simpleMessageActionEntry("lost") {
                                 name("lost")
-                                triggers = emptySet()
                                 message(Var.Value("Out of sight"))
                             }
                         elements.formulaEventEntry("spots") {
                             name("spots")
                             formula(Var.Computed(Formula("targetBlock.orNull?.block?.y == 101")))
-                            triggers = setOf(found)
+                            triggers(listOf(linkTo(found)))
                         }
                         elements.formulaEventEntry("loses") {
                             name("loses")
                             formula(Var.Computed(Formula("targetBlock.orNull == null")))
-                            triggers = setOf(lost)
+                            triggers(listOf(linkTo(lost)))
                         }
                     }
                 },

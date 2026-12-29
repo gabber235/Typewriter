@@ -12,11 +12,12 @@ import com.typewritermc.engine.events.ValueParts
 import com.typewritermc.engine.evidence.EngineEvidence
 import com.typewritermc.engine.evidence.EvidenceLimits
 import com.typewritermc.engine.live.ComputedLive
-import com.typewritermc.engine.runtime.testing.deploymentContext
+import com.typewritermc.engine.runtime.testing.wiredDeploymentContext
 import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.stored.EngineStoredData
+import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.ComputedRules
@@ -53,7 +54,6 @@ import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
 import com.typewritermc.live.LiveShape
-import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.services.libs.communicator.kv.LeaseClaim
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
@@ -66,6 +66,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
+import skirout.editor.v1.stored.StoredPlace
+import skirout.editor.v1.type_catalog.DataValue
 import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
@@ -142,7 +144,7 @@ class EventHarness(
             chains.scope,
             DemandGrace(GRACE, time),
             chains.ticks,
-            stored?.let { EngineStoredData(deploymentContext(RuntimePlacement.PRIMARY_ENGINE, null), holding, it) },
+            stored?.let { EngineStoredData(wiredDeploymentContext(), chains.scope, holding, it) },
             answerWithin,
             evidence = evidence,
             clock = clock,
@@ -152,6 +154,12 @@ class EventHarness(
 
     /** Makes [content] the applied publication, such as a compiled one with stored values. */
     fun publish(content: EngineContent) = runtime.publish(content)
+
+    /** The realm answers that what is stored at [asked] is [rows], and nothing beside them. */
+    fun stored(
+        asked: Set<StoredPlace>,
+        rows: Map<StoredPlace, DataValue>,
+    ) = runtime.graph.followStored(StoredView(rows, emptyMap(), 0, ready = true), asked)
 
     /** Emits [event] as an after handler would. */
     fun emit(event: Event) = runtime.emit(event)
@@ -227,6 +235,9 @@ private val GRACE = 10.seconds
 
 /** The one session the harness gives [protagonist]. */
 fun sessionOf(protagonist: Protagonist): Session = Session(protagonist, SessionId("game"))
+
+/** The origin of what [protagonist] does in the game. */
+fun originOf(protagonist: Protagonist): Origin = Origin(sessionOf(protagonist), protagonist.principal)
 
 /**
  * The sessions bucket of a harness engine without a broker. Each session it holds was claimed, under an id of its own each

@@ -14,8 +14,8 @@ import com.typewritermc.realm.testing.publishToEngine
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
+import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
-import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Requirement
@@ -55,7 +55,7 @@ private class Shop(
     suspend fun buy(
         engine: String,
         beforeCommit: suspend () -> Unit = {},
-    ): Decision {
+    ): Attempt {
         var first = true
         return writer.submit(StoredSubmission(engine, 1), "first", emptyMap()) {
             val values = published

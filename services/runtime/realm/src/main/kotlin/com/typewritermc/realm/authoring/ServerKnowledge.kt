@@ -41,6 +41,10 @@ private data object ListedServers : InputKey<RealmEnvironment, List<Pair<String,
 private fun ServerKnowledge.listed(): List<Pair<String, String>>? =
     servers?.map { (engine, server) -> engine to server.name }?.sortedWith(compareBy({ it.second }, { it.first }))
 
+/** The servers of the realm, each engine id with its name, in the order creators read them. Null while unknown. */
+context(reads: RealmReads)
+internal fun realmServers(): List<Pair<String, String>>? = reads.read(ListedServers)
+
 /** Whether the server that runs [engine] is connected, apart from the list, so one that drops reruns only who asked. */
 private data class ServerConnected(
     val engine: String,

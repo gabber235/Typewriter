@@ -249,6 +249,14 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                       null => null,
                     },
                   },
+                  handle: switch (interactions?.edgeBuilder) {
+                    final edgeBuilder? => (context) => edgeBuilder(
+                      context,
+                      view,
+                      edge,
+                    ),
+                    null => null,
+                  },
                 ),
             ],
           ),

@@ -15,8 +15,20 @@ final class AuthoredFormulas {
     this.complete,
     this.display,
     this.explain,
+    this.prepareFixes,
     this.values,
   });
+
+  /// The same answers, with [values] for what the formulas gave.
+  AuthoredFormulas withValues(
+    FormulaWatcher? Function(skir.ResourceId resource) values,
+  ) => AuthoredFormulas(
+    complete: complete,
+    display: display,
+    explain: explain,
+    prepareFixes: prepareFixes,
+    values: values,
+  );
 
   /// Asks the Realm what a formula can read.
   final Future<skir.CompleteFormulaResponse> Function(
@@ -35,6 +47,12 @@ final class AuthoredFormulas {
     skir.ExplainFormulaRequest request,
   )?
   explain;
+
+  /// Asks the Realm for inputs that let a formula have its values for certain.
+  final Future<skir.PrepareInputFixesResponse> Function(
+    skir.PrepareInputFixesRequest request,
+  )?
+  prepareFixes;
 
   /// Finds what says what the formulas of a resource gave the player who is
   /// followed, or null when it did not run for them.
@@ -63,6 +81,8 @@ final class AuthoredPresentationHost extends ChangeNotifier
         PortableFormulaDisplayHost,
         PortableFormulaExplanationHost,
         PortableFormulaValuesHost,
+        PortableFormulaFixHost,
+        PortableCreatorTypesHost,
         PortableResourcesHost {
   AuthoredPresentationHost({
     required this.resource,
@@ -102,6 +122,11 @@ final class AuthoredPresentationHost extends ChangeNotifier
 
   /// Who answers for the formulas of this resource.
   AuthoredFormulas formulas;
+
+  /// Asks the Realm which types that creators made can be chosen; null where no
+  /// Realm answers. Comes with [update].
+  Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)?
+  offerTypes;
   final RealmEditingBinding? edit;
   ResourceIssues? issues;
   var _disposed = false;
@@ -118,6 +143,8 @@ final class AuthoredPresentationHost extends ChangeNotifier
     Future<skir.ReadCollectionResponse> Function(skir.ReadCollectionRequest)?
     readCollection,
     AuthoredFormulas formulas = const AuthoredFormulas(),
+    Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest)?
+    offerTypes,
   }) {
     _source = source;
     this.issues = issues;
@@ -127,6 +154,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.prepareValue = prepareValue;
     this.readCollection = readCollection;
     this.formulas = formulas;
+    this.offerTypes = offerTypes;
   }
 
   @override
@@ -372,6 +400,12 @@ final class AuthoredPresentationHost extends ChangeNotifier
   @override
   FormulaWatcher? formulaWatcher(skir.ValueLocation at) =>
       formulas.values?.call(at.resource);
+
+  @override
+  FormulaFixer? formulaFixer(skir.ValueLocation at) => _formulaFixer(at);
+
+  @override
+  CreatorTypes creatorTypes(skir.ValueLocation at) => _creatorTypes(at);
 
   @override
   SavedFormula? savedFormula(skir.ValueLocation at) => _savedFormula(at);

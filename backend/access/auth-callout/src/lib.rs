@@ -11,6 +11,10 @@
 //! external claims until the JWT has passed signature, issuer, audience, and time checks. The
 //! permission service owns publish and subscribe policy. Any permission resolution or signing
 //! failure fails the callout rather than granting an identity.
+//!
+//! Requests carry the user's token and responses carry a signed one, and an error message ends in
+//! the trace of its request. Spans therefore skip all arguments and name the fields they record,
+//! and error messages never quote a token, a key, or content that failed to parse.
 
 wit_bindgen::generate!({
     with: {
@@ -145,7 +149,7 @@ async fn handle_message_async(msg: types::NatsMessage) -> Result<(), otel_wasi::
     Ok(())
 }
 
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 fn get_nats_issuer_keypair() -> Result<KeyPair, otel_wasi::Error> {
     let seed = std::env::var("NATS_ISSUER_SEED").map_err(|_| {
         wasi_error!(
@@ -157,14 +161,14 @@ fn get_nats_issuer_keypair() -> Result<KeyPair, otel_wasi::Error> {
     KeyPair::from_seed(&seed).error_with_slug("auth-callout-keypair-load-failed")
 }
 
-#[tracing::instrument]
+#[tracing::instrument(skip_all, fields(user_nkey = user_nkey, server_id = server_id))]
 fn create_auth_response(user_nkey: String, server_id: String) -> Claims<AuthResponse> {
     let mut response = AuthResponse::generic_claim(user_nkey);
     response.aud = Some(server_id);
     response
 }
 
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 async fn process_user_jwt(
     request: &Claims<AuthRequest>,
 ) -> Result<Option<String>, otel_wasi::Error> {
@@ -179,7 +183,7 @@ async fn process_user_jwt(
     main_attribute!("auth.issuer_config.count" = configs.len() as i64);
 
     let clock = jwt::SystemValidationClock;
-    let (jwt, issuer) = match validate_user_jwt(&raw_jwt, &configs, request, &clock)? {
+    let (jwt, issuer) = match validate_user_jwt(&raw_jwt, &configs, &clock)? {
         Some(result) => {
             main_attribute!(
                 "auth.jwt.validation.success" = true,
@@ -188,9 +192,11 @@ async fn process_user_jwt(
             result
         }
         None => {
+            let username = request.payload().connect_opts.user.clone();
             main_attribute!(
                 "auth.jwt.validation.success" = false,
                 "auth.outcome" = "denied",
+                "auth.request.connect.user" = username.unwrap_or_else(|| "Unknown".to_string()),
             );
             return Ok(None);
         }
@@ -215,7 +221,12 @@ async fn process_user_jwt(
 
     let qualifier = EntityPermissionQualifier::serializer()
         .from_bytes(&qualifier, Drop)
-        .error_with_slug("auth-callout-connect-opts-nkey-invalid")?;
+        .map_err(|_| {
+            wasi_error!(
+                "auth-callout-connect-opts-nkey-invalid",
+                "connect_opts.nkey does not hold an entity permission qualifier"
+            )
+        })?;
 
     let claims = create_user_claims(&jwt, &request.payload().user_nkey, issuer, qualifier).await?;
     main_attribute!("auth.user_claims.created" = true);
@@ -228,7 +239,7 @@ async fn process_user_jwt(
     Ok(Some(encoded))
 }
 
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 fn load_issuer_configs() -> Result<Vec<IssuerConfig>, otel_wasi::Error> {
     let config_str = std::env::var("ISSUERS").map_err(|_| {
         wasi_error!(
@@ -250,11 +261,10 @@ fn load_issuer_configs() -> Result<Vec<IssuerConfig>, otel_wasi::Error> {
     Ok(configs)
 }
 
-#[tracing::instrument(skip(clock))]
+#[tracing::instrument(skip_all)]
 fn validate_user_jwt<'a>(
     raw_jwt: &str,
     configs: &'a [IssuerConfig],
-    request: &Claims<AuthRequest>,
     clock: &impl jwt::ValidationClock,
 ) -> Result<
     Option<(
@@ -267,32 +277,19 @@ fn validate_user_jwt<'a>(
         "auth.jwt.raw.size" = raw_jwt.len() as i64,
         "auth.jwt.issuer_config.candidate.count" = configs.len() as i64,
     );
-    match jwt::validate_jwt(raw_jwt, configs, clock) {
-        Ok(Some(result)) => Ok(Some(result)),
-        Ok(None) => {
-            let username = request
-                .payload()
-                .connect_opts
-                .user
-                .clone()
-                .unwrap_or_else(|| "Unknown".to_string());
-            main_attribute!(
-                "auth.jwt.validation.success" = false,
-                "auth.request.connect.user" = username.clone(),
-            );
-            Ok(None)
-        }
-        Err(e) => Err(e),
-    }
+    jwt::validate_jwt(raw_jwt, configs, clock)
 }
 
-#[tracing::instrument]
+#[tracing::instrument(skip_all, fields(issuer_id = issuer_id))]
 fn get_signing_keypair(issuer_id: &str) -> Result<KeyPair, otel_wasi::Error> {
-    let signing_keys_json = std::env::var("NATS_SIGNING_KEYS")
-        .error_with_slug("auth-callout-signing-keypair-failed")?;
+    let signing_keys_json = std::env::var("NATS_SIGNING_KEYS").map_err(|_| {
+        wasi_error!(
+            "auth-callout-signing-keypair-failed",
+            "NATS_SIGNING_KEYS not found in environment"
+        )
+    })?;
 
-    let signing_keys: HashMap<String, String> = serde_json::from_str(&signing_keys_json)
-        .error_with_slug("auth-callout-signing-keypair-failed")?;
+    let signing_keys = parse_signing_keys(&signing_keys_json)?;
     attribute!("auth.signing_keypair.config.count" = signing_keys.len() as i64);
 
     let seed = signing_keys.get(issuer_id).ok_or_else(|| {
@@ -306,7 +303,28 @@ fn get_signing_keypair(issuer_id: &str) -> Result<KeyPair, otel_wasi::Error> {
     KeyPair::from_seed(seed).error_with_slug("auth-callout-signing-keypair-failed")
 }
 
-#[tracing::instrument(skip(jwt, qualifier))]
+/// The signing seed of each issuer, by issuer id.
+fn parse_signing_keys(json: &str) -> Result<HashMap<String, String>, otel_wasi::Error> {
+    serde_json::from_str(json).map_err(|error| {
+        wasi_error!(
+            "auth-callout-signing-keypair-failed",
+            "invalid NATS_SIGNING_KEYS: {}",
+            json_failure(&error)
+        )
+    })
+}
+
+/// Where and how JSON failed to parse, without the value `serde_json` quotes in its own message.
+fn json_failure(error: &serde_json::Error) -> String {
+    format!(
+        "{:?} error at line {} column {}",
+        error.classify(),
+        error.line(),
+        error.column()
+    )
+}
+
+#[tracing::instrument(skip_all, fields(user_nkey = user_nkey, issuer_id = issuer.id))]
 async fn create_user_claims(
     jwt: &jose::jwt::Claims<UntypedAdditionalProperties>,
     user_nkey: &str,
@@ -391,7 +409,7 @@ async fn create_user_claims(
     Ok(claims)
 }
 
-#[tracing::instrument(skip(jwt, qualifier))]
+#[tracing::instrument(skip_all, fields(issuer_id = issuer_id))]
 async fn request_permissions(
     jwt: &jose::jwt::Claims<UntypedAdditionalProperties>,
     issuer_id: &str,
@@ -439,8 +457,13 @@ fn decode_auth_request(body: &[u8]) -> Result<Claims<AuthRequest>, otel_wasi::Er
     let jwt = std::str::from_utf8(body).error_with_slug("auth-callout-request-decode-failed")?;
     attribute!("auth.request.jwt.size" = jwt.len() as i64);
 
-    let claims: Claims<FixedAuthRequest> =
-        Claims::decode(jwt).error_with_slug("auth-callout-request-decode-failed")?;
+    let claims: Claims<FixedAuthRequest> = Claims::decode(jwt).map_err(|error| {
+        let reason = error.downcast_ref::<serde_json::Error>().map_or_else(
+            || "invalid header, encoding, or signature".to_string(),
+            json_failure,
+        );
+        wasi_error!("auth-callout-request-decode-failed", "{}", reason)
+    })?;
     let claims: Claims<AuthRequest> = Claims {
         aud: claims.aud,
         exp: claims.exp,
@@ -556,4 +579,56 @@ fn validate_auth_request_claims(claims: &Claims<AuthRequest>) -> Result<(), otel
         "auth.request.audience" = audience.clone(),
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use otel_wasi::WasiError;
+
+    use super::*;
+
+    const SECRET: &str = "recognizable-secret";
+
+    #[test]
+    fn an_undecodable_request_fails_without_quoting_it() {
+        let _main_span = otel_wasi::enter_main_span(tracing::Span::none());
+        let header = serde_json::json!({ "typ": "JWT", "alg": "ed25519-nkey" });
+        let claims = serde_json::json!({
+            "iss": "issuer",
+            "iat": 0,
+            "jti": "",
+            "sub": "",
+            "nats": { "connect_opts": SECRET, "server_id": SECRET }
+        });
+        let request = [header, claims]
+            .map(|part| URL_SAFE_NO_PAD.encode(part.to_string()))
+            .join(".")
+            + ".signature";
+
+        let error = decode_auth_request(request.as_bytes()).expect_err("the request is malformed");
+
+        assert_eq!(error.slug(), "auth-callout-request-decode-failed");
+        assert!(
+            error.message().starts_with("Data error at line 1"),
+            "{}",
+            error.message()
+        );
+        assert!(!error.message().contains(SECRET), "{}", error.message());
+    }
+
+    #[test]
+    fn unreadable_signing_keys_fail_without_quoting_them() {
+        let json = serde_json::json!(SECRET).to_string();
+
+        let error = parse_signing_keys(&json).expect_err("a bare seed is no map of seeds");
+
+        assert_eq!(error.slug(), "auth-callout-signing-keypair-failed");
+        assert!(
+            error.message().contains("Data error at line 1"),
+            "{}",
+            error.message()
+        );
+        assert!(!error.message().contains(SECRET), "{}", error.message());
+    }
 }

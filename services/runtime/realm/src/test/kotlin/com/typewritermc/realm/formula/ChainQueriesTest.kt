@@ -3,14 +3,15 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
-import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.RefusalDefinition
-import com.typewritermc.engine.events.condition
-import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
-import com.typewritermc.engine.pages.SequenceEntry
+import com.typewritermc.engine.events.refused
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.pages.sequencePage
-import com.typewritermc.events.EventContext
+import com.typewritermc.extensions.basic.entries.sequence.actions.condition
+import com.typewritermc.extensions.basic.entries.sequence.actions.name
+import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
@@ -20,7 +21,6 @@ import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.realm.authoring.readNow
-import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.delete
 import com.typewritermc.realm.testing.displayOf
@@ -32,10 +32,7 @@ import com.typewritermc.realm.testing.setFormula
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.withSetup
-import com.typewritermc.setup.SetupHandle
-import com.typewritermc.setup.SetupList
 import com.typewritermc.setup.setup
-import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -57,10 +54,10 @@ val ChainQueriesTest by testSuite {
             library {
                 books.book("harbour") {
                     pages.sequencePage("crossing") {
-                        val end = elements.happening("end")
-                        val refused = elements.happening("refused", next = setOf(end))
-                        val start = elements.happening("start", next = setOf(end), otherwise = setOf(refused))
-                        val alone = elements.happening("alone")
+                        val end = elements.step("end")
+                        val refused = elements.step("refused", next = listOf(linkTo(end)))
+                        val start = elements.happening("start", next = listOf(linkTo(end)), otherwise = listOf(linkTo(refused)))
+                        val alone = elements.step("alone")
                         mapOf("end" to end, "refused" to refused, "start" to start, "alone" to alone)
                             .mapValues { (_, handle) -> handle.id.toSkir() }
                     }
@@ -80,22 +77,15 @@ val ChainQueriesTest by testSuite {
     }
 
     test("an entry can read what the entries on any way to it give, and loses it with the entry that led there") {
-        withSetup(content, catalog = routeFixtureCatalog) { entries ->
-            // Each of these can begin a chain itself, so nothing before one is certain.
+        withSetup(content, catalog = chainCatalog) { entries ->
             found(entries, "start") shouldBe emptyMap()
-            found(entries, "alone") shouldBe emptyMap()
-            found(entries, "refused") shouldBe
-                mapOf(("start" to event) to Presence.Sometimes, ("start" to refusal) to Presence.Sometimes)
-            found(entries, "end") shouldBe
-                mapOf(
-                    ("start" to event) to Presence.Sometimes,
-                    ("start" to refusal) to Presence.Sometimes,
-                    ("refused" to event) to Presence.Sometimes,
-                )
+            found(entries, "alone") shouldBe null
+            found(entries, "refused") shouldBe mapOf(("start" to event) to Presence.Always, ("start" to refusal) to Presence.Always)
+            found(entries, "end") shouldBe mapOf(("start" to event) to Presence.Always, ("start" to refusal) to Presence.Sometimes)
 
             commit(delete(entries.getValue("refused"))).shouldBeCommitted()
 
-            found(entries, "end") shouldBe mapOf(("start" to event) to Presence.Sometimes)
+            found(entries, "end") shouldBe mapOf(("start" to event) to Presence.Always)
         }
     }
 
@@ -107,10 +97,10 @@ val ChainQueriesTest by testSuite {
                         fun reading(
                             key: String,
                             source: String,
-                        ) = elements.happening(key, guard = Var.Computed(Formula(source)))
-                        val short = reading("short", "player == null")
-                        val named = reading("named", "start.event?.player == null")
-                        val start = elements.happening("start", next = setOf(short, named))
+                        ) = elements.step(key, condition = Var.Computed(Formula(source)))
+                        val short = reading("short", "protagonist == null")
+                        val named = reading("named", "start.event.protagonist == null")
+                        val start = elements.happening("start", next = listOf(linkTo(short), linkTo(named)))
                         mapOf("short" to short, "named" to named, "start" to start, "other" to elements.happening("other"))
                             .mapValues { (_, handle) -> handle.id.toSkir() }
                     }
@@ -133,28 +123,28 @@ val ChainQueriesTest by testSuite {
     }
 
     test("saving a formula binds what an earlier entry gives, and a rename of that entry changes only text that names it") {
-        withSetup(formulas, catalog = routeFixtureCatalog) { entries ->
+        withSetup(formulas, catalog = chainCatalog) { entries ->
             val start = entries.getValue("start")
             val short = entries.getValue("short")
             val named = entries.getValue("named")
 
             errorCodesOn(short) shouldBe emptyList()
             errorCodesOn(named) shouldBe emptyList()
-            references(short) shouldBe listOf(TextSpan(0, 6) to start)
+            references(short) shouldBe listOf(TextSpan(0, 11) to start)
             outputOf(short) shouldBe "event"
             references(named) shouldBe listOf(TextSpan(0, 5) to start)
             outputOf(named) shouldBe null
 
             commit(rename(start, "departure")).shouldBeCommitted()
 
-            displayOf(short) shouldBe "player == null"
-            displayOf(named) shouldBe "departure.event?.player == null"
+            displayOf(short) shouldBe "protagonist == null"
+            displayOf(named) shouldBe "departure.event.protagonist == null"
             errorCodesOn(short) shouldBe emptyList()
         }
     }
 
     test("a removed link leaves the name bound to its entry and in error, and the link coming back mends it") {
-        withSetup(formulas, catalog = routeFixtureCatalog) { entries ->
+        withSetup(formulas, catalog = chainCatalog) { entries ->
             val start = entries.getValue("start")
             val short = entries.getValue("short")
             val links = triggersOf(start)
@@ -162,7 +152,7 @@ val ChainQueriesTest by testSuite {
             commit(setTriggers(start, triggersOf(short))).shouldBeCommitted()
 
             errorCodesOn(short) shouldBe listOf("formula_output_unavailable")
-            references(short) shouldBe listOf(TextSpan(0, 6) to start)
+            references(short) shouldBe listOf(TextSpan(0, 11) to start)
 
             commit(setTriggers(start, links)).shouldBeCommitted()
 
@@ -171,7 +161,7 @@ val ChainQueriesTest by testSuite {
     }
 
     test("a removed link also leaves a name after its entry in error, as an output that does not get here") {
-        withSetup(formulas, catalog = routeFixtureCatalog) { entries ->
+        withSetup(formulas, catalog = chainCatalog) { entries ->
             val start = entries.getValue("start")
             val named = entries.getValue("named")
 
@@ -182,60 +172,57 @@ val ChainQueriesTest by testSuite {
         }
     }
 
-    test("a second entry that gives the same leaves a saved name alone, and offers a new one only after its entry") {
-        withSetup(formulas, catalog = routeFixtureCatalog) { entries ->
+    test("a second entry that gives the same leaves a saved name alone, and neither is offered while only some ways bring it") {
+        withSetup(formulas, catalog = chainCatalog) { entries ->
             val start = entries.getValue("start")
             val short = entries.getValue("short")
-            // The event an entry is about is a name of its own condition, so even a single earlier one needs its entry.
-            offeredAt(short) shouldBe listOf("start.event")
-
             commit(setTriggers(entries.getValue("other"), triggersOf(start))).shouldBeCommitted()
 
-            errorCodesOn(short) shouldBe emptyList()
-            references(short) shouldBe listOf(TextSpan(0, 6) to start)
-            offeredAt(short).toSet() shouldBe setOf("start.event", "other.event")
+            errorCodesOn(short) shouldBe listOf("formula_output_sometimes")
+            references(short) shouldBe listOf(TextSpan(0, 11) to start)
+            offeredAt(short) shouldBe emptyList()
 
-            commit(setFormula(short, "player != null")).shouldBeCommitted()
+            commit(setFormula(short, "protagonist != null")).shouldBeCommitted()
 
             // Changing the comparison leaves the bound name untouched. Only a fresh name needs disambiguation.
-            errorCodesOn(short) shouldBe emptyList()
-            references(short) shouldBe listOf(TextSpan(0, 6) to start)
+            errorCodesOn(short) shouldBe listOf("formula_output_sometimes")
+            references(short) shouldBe listOf(TextSpan(0, 11) to start)
             commit(setFormula(short, "false")).shouldBeCommitted()
-            commit(setFormula(short, "player != null")).shouldBeCommitted()
+            commit(setFormula(short, "protagonist != null")).shouldBeCommitted()
             errorCodesOn(short) shouldBe listOf("formula_ambiguous_name")
 
             commit(setTriggers(start, triggersOf(short))).shouldBeCommitted()
 
             errorCodesOn(short) shouldBe emptyList()
-            references(short) shouldBe listOf(TextSpan(0, 6) to entries.getValue("other"))
+            references(short) shouldBe listOf(TextSpan(0, 11) to entries.getValue("other"))
         }
     }
 
     test("deleting the entry a name comes from never hands the name to another entry that gives the same") {
-        withSetup(formulas, catalog = routeFixtureCatalog) { entries ->
+        withSetup(formulas, catalog = chainCatalog) { entries ->
             val start = entries.getValue("start")
             val short = entries.getValue("short")
             commit(setTriggers(entries.getValue("other"), triggersOf(start))).shouldBeCommitted()
             commit(delete(start)).shouldBeCommitted()
 
-            references(short) shouldBe listOf(TextSpan(0, 6) to null)
+            references(short) shouldBe listOf(TextSpan(0, 11) to null)
             outputOf(short) shouldBe "event"
             settle()
             errorsOn(short).single().code shouldBe "formula_deleted_reference"
-            errorsOn(short).single().message shouldContain "The entry that gave `player`"
+            errorsOn(short).single().message shouldContain "The entry that gave `protagonist`"
 
-            commit(setFormula(short, "player != null")).shouldBeCommitted()
-            references(short) shouldBe listOf(TextSpan(0, 6) to null)
+            commit(setFormula(short, "protagonist != null")).shouldBeCommitted()
+            references(short) shouldBe listOf(TextSpan(0, 11) to null)
 
             commit(setFormula(short, "false")).shouldBeCommitted()
-            commit(setFormula(short, "player != null")).shouldBeCommitted()
-            references(short) shouldBe listOf(TextSpan(0, 6) to entries.getValue("other"))
+            commit(setFormula(short, "protagonist != null")).shouldBeCommitted()
+            references(short) shouldBe listOf(TextSpan(0, 11) to entries.getValue("other"))
         }
     }
 }
 
 /** The links [entry] stores, as its record holds them. */
-private fun RealmFixture.triggersOf(entry: ResourceId): DataValue =
+internal fun RealmFixture.triggersOf(entry: ResourceId): DataValue =
     views.capture().use { lease ->
         lease.root.resources
             .getValue(entry)
@@ -244,20 +231,7 @@ private fun RealmFixture.triggersOf(entry: ResourceId): DataValue =
             .value
     }
 
-private fun setTriggers(
+internal fun setTriggers(
     entry: ResourceId,
     links: DataValue,
 ): EditIntent = EditIntent.createSetValue(at = ValueLocation.of(entry, ValuePath.root.field("triggers")), value = links)
-
-private fun SetupList<SequenceEntry>.happening(
-    key: String,
-    next: Set<SetupHandle<SequenceEntry>> = emptySet(),
-    otherwise: Set<SetupHandle<SequenceEntry>> = emptySet(),
-    guard: Var<Boolean, EventContext<FixtureHappening>> = Var.Value(true),
-): SetupHandle<EventEntry<FixtureHappening>> =
-    eventEntry<FixtureHappening>(key, FixtureHappeningDefinition.id.use()) {
-        name(key)
-        triggers = next
-        refused = otherwise
-        condition(guard)
-    }

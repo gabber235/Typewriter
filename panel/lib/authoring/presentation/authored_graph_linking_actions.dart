@@ -81,12 +81,33 @@ final class AuthoredGraphLinking implements GraphLinking {
   void connect(GraphOutlet outlet, GraphIdentifier target) {
     final field = _field(outlet);
     if (field == null) return;
+    final source = _resource(outlet.element);
+    final list = field.of(source);
+    if (_editing.document.isChainList(list)) {
+      unawaited(_connectChain(list, _resource(target)));
+      return;
+    }
     _edit(
       "Connect",
-      (edit) =>
-          edit.linkThrough(_resource(outlet.element), field, _resource(target)),
+      (edit) => edit.linkThrough(source, field, _resource(target)),
     );
   }
+
+  /// A link of a chain starts as the Realm says, and not as the one before it:
+  /// what that one asks for is for another target.
+  Future<void> _connectChain(
+    skir.ValueLocation list,
+    skir.ResourceId target,
+  ) async {
+    final item = await _startOfLink(list);
+    _edit("Connect", (edit) => edit.linkDropped(list, [target], item: item));
+  }
+
+  Future<PreparedLinkItem?> _startOfLink(skir.ValueLocation list) =>
+      _editing.document.startOfLinkItem(
+        list,
+        ref.read(authoredResourceCommandsProvider(scope)).prepareValue,
+      );
 
   @override
   void reroute(GraphEdge line, GraphIdentifier target) {
@@ -101,7 +122,7 @@ final class AuthoredGraphLinking implements GraphLinking {
   void cut(GraphEdge line) {
     final at = edges[line.id]?.at;
     if (at == null) return;
-    _edit("Cut a line", (edit) => edit.disconnect(at));
+    _edit("Cut a line", (edit) => edit.deleteLink(at.id.location));
   }
 
   void _edit(String label, void Function(AuthoringEdit edit) apply) {
@@ -159,14 +180,27 @@ final class AuthoredGraphLinking implements GraphLinking {
   }) async {
     final field = _field(outlet);
     if (field == null || !canMutate()) return;
+    final source = _resource(outlet.element);
     final before = into == null ? null : edges[into.id];
+    final list = field.of(source);
+    final start = _editing.document.isChainList(list)
+        ? await _startOfLink(list)
+        : null;
+    if (!context.mounted) return;
     final aim = _whatFollows(
       field,
       also: (edit, created) {
         edit.placeNear(created, at);
-        final source = _resource(outlet.element);
-        if (before == null) return edit.linkThrough(source, field, created);
-        edit.lead(before.at!.id.location, created);
+        if (before == null) {
+          if (start == null) return edit.linkThrough(source, field, created);
+          edit.linkDropped(list, [created], item: start);
+          return;
+        }
+        final link = before.at!.id.location;
+        if (start != null && edit.toDocument().takesOver(link, created)) {
+          return edit.putOnLink(link, created, start);
+        }
+        edit.lead(link, created);
         final next = edit
             .toDocument()
             .linkOutletsOf(created)

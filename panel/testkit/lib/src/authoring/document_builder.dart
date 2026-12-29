@@ -137,7 +137,12 @@ skir.PublishedType declaredRecord(
       ],
       form: cases != null
           ? skir.RecordForm.createClosed(
-              cases: [for (final case_ in cases) _named(case_)],
+              cases: [
+                for (final case_ in cases)
+                  case_ is skir.ClosedCase
+                      ? case_
+                      : skir.listedCase(_named(case_)),
+              ],
             )
           : open
           ? skir.RecordForm.open
@@ -171,11 +176,22 @@ skir.PublishedType declaredRecord(
 }
 
 /// The enum [type], a test type name or a [skir.TypeDefinitionId]: a closed
-/// record over the unit [cases], followed by one declaration per case.
-List<skir.PublishedType> declaredEnum(Object type, List<String> cases) {
+/// record over the unit [cases], followed by one declaration per case. A case
+/// in [called] has a creator's name beside the one in its id.
+List<skir.PublishedType> declaredEnum(
+  Object type,
+  List<String> cases, {
+  Map<String, String> called = const {},
+}) {
   final id = _id(type);
   return [
-    declaredRecord(id, cases: [for (final name in cases) id.member(name)]),
+    declaredRecord(
+      id,
+      cases: [
+        for (final name in cases)
+          skir.ClosedCase(type: _named(id.member(name)), name: called[name]),
+      ],
+    ),
     for (final name in cases)
       publishedType(
         id.member(name),

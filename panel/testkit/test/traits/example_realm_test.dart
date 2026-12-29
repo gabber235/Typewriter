@@ -258,7 +258,7 @@ void main() {
     }) async {
       final caret = text.indexOf("|");
       final source = text.replaceFirst("|", "");
-      final answer = await double.commands.completeFormula(
+      final answer = await double.commands.formulas.complete!(
         skir.CompleteFormulaRequest(
           generation: double.document.generation,
           context: skir.OperationWorkingContext.defaultInstance,
@@ -301,7 +301,7 @@ void main() {
     });
 
     test("with what a saved text means", () async {
-      final display = await double.commands.displayFormula(
+      final display = await double.commands.formulas.display!(
         skir.DisplayFormulaRequest(
           generation: double.document.generation,
           context: skir.OperationWorkingContext.defaultInstance,
@@ -310,7 +310,7 @@ void main() {
       );
       final text =
           (display as skir.DisplayFormulaResponse_displayWrapper).value.text;
-      final explained = await double.commands.explainFormula(
+      final explained = await double.commands.formulas.explain!(
         skir.ExplainFormulaRequest(
           generation: double.document.generation,
           context: skir.OperationWorkingContext.defaultInstance,

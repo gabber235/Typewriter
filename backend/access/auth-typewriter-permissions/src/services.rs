@@ -67,7 +67,7 @@ pub async fn handle_service(
         "auth.entity.name" = service_name.clone(),
     );
 
-    let service_scope = ServiceScope::try_from(service_id.as_str())?;
+    let service_scope = ServiceScope::from_tokens(service_id.as_str())?;
     let binding = query_service_binding(&service_scope).await?;
     let mut grants = GrantSet::default();
     service_scope.grant(ServiceRole::RegisteredService, &mut grants);
@@ -162,7 +162,7 @@ async fn handle_bound_binding(
 
     tags.push(format!("organization:{org_id}"));
 
-    let scope = query_service_messaging_scope(&ServiceScope::try_from(service_id)?).await?;
+    let scope = query_service_messaging_scope(&ServiceScope::from_tokens(service_id)?).await?;
     if scope.organization_id != org_id {
         return Err(wasi_error!(
             "permissions-service-scope-organization-mismatch",

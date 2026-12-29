@@ -74,6 +74,7 @@ import com.typewritermc.types.NativeBindingException
 import com.typewritermc.types.NativeBindingFactory
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.asCase
 import com.typewritermc.types.catalog.of
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
@@ -763,7 +764,7 @@ val SdkRuntimeConformanceTest by testSuite {
                                     fields = emptyList(),
                                     form =
                                         RecordForm.createClosed(
-                                            cases = listOf("Open", "Closed").map { portableDoorId.member(it).namedTemplate() },
+                                            cases = listOf("Open", "Closed").map { portableDoorId.member(it).namedTemplate().asCase() },
                                         ),
                                 ),
                         ),

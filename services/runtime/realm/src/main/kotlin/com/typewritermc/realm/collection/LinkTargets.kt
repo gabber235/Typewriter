@@ -3,6 +3,7 @@ package com.typewritermc.realm.collection
 import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.edit.matches
 import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.authoring.usableBy
 import com.typewritermc.realm.search.LinkStep
 import com.typewritermc.realm.search.rankedResources
 import com.typewritermc.realm.search.reachedFrom
@@ -46,7 +47,7 @@ internal fun AuthoringView.readLinkTargets(
 /**
  * The resources of [among], or of the whole view when it is null, that fit the slot at [link] and the other end of its
  * relation. Those a link to would close a cycle of an acyclic relation are left out: the ones that already lead to the
- * link's own resource, and that resource itself.
+ * link's own resource, and that resource itself. So is what belongs to a book that is not imported there.
  */
 private fun AuthoringView.legalTargets(
     link: ValueLocation,
@@ -70,9 +71,11 @@ private fun AuthoringView.legalTargets(
         }
     // Many resources share a configuration, so it is judged once.
     val accepted = HashMap<TypeSelection, Boolean>()
-    return resourcesAmong(among)
-        .filter { (id, record) ->
-            id !in closing &&
-                accepted.getOrPut(record.configuration) { record.matches(slot.target, types) && record.matches(otherEnd, types) }
-        }.keys
+    val fitting =
+        resourcesAmong(among)
+            .filter { (id, record) ->
+                id !in closing &&
+                    accepted.getOrPut(record.configuration) { record.matches(slot.target, types) && record.matches(otherEnd, types) }
+            }.keys
+    return usableBy(link.resource, fitting, slot.endpoint)
 }

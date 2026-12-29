@@ -2,7 +2,9 @@ package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.isOf
+import com.typewritermc.events.Context
 import com.typewritermc.events.Delivered
+import com.typewritermc.events.Event
 import com.typewritermc.events.Origin
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.evidence.OccurrenceSource
@@ -16,6 +18,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withTimeoutOrNull
 import skirout.editor.v1.event.DeliverEventRequest
 import skirout.editor.v1.event.DeliverEventResponse
+import skirout.editor.v1.event.DeliveredContent
 import skirout.editor.v1.event.DeliveryRefusal
 import skirout.editor.v1.event.EmitRefusal
 import skirout.editor.v1.event.EventDelivery
@@ -40,6 +43,8 @@ internal class EventInbox(
     private val admission: Admission,
     private val occurrences: Occurrences<OccurrenceId, Delivered>,
 ) {
+    private val steps = StepCodec(codec)
+
     suspend fun handle(
         sender: OccurrenceSource,
         request: DeliverEventRequest,
@@ -61,8 +66,14 @@ internal class EventInbox(
         val id = OccurrenceId(sender, delivery.sender, delivery.occurrence)
         val availability =
             when (val read = read(id, delivery)) {
-                is Read.Ready -> admission.check(read.delivery)
-                is Read.Refused -> if (read.outcome == UNREADABLE) unavailable(EmitRefusal.NOT_EXPOSED) else read.outcome.toAvailability()
+                is Read.Ready -> {
+                    admission.check(read.delivery)
+                }
+
+                is Read.Refused -> {
+                    (read.outcome as? Delivered.Failed)?.takeIf { it != UNREADABLE }?.toAvailability()
+                        ?: unavailable(EmitRefusal.NOT_EXPOSED)
+                }
             }
         return DeliverEventResponse.CheckedWrapper(availability)
     }
@@ -134,7 +145,9 @@ internal class EventInbox(
         id: OccurrenceId,
         delivery: EventDelivery,
     ): Read {
-        val event = delivery.read("the event") { codec.event(this.event) } ?: return Read.Refused(UNREADABLE)
+        val content = delivery.read("the event") { contentOf(id) } ?: return Read.Refused(UNREADABLE)
+        // Nothing runs without the entry of a step, so another engine of its player may still take it.
+        val event = content.event ?: return Read.Refused(Delivered.NotHandled)
         val claims =
             delivery.read("who the event is for") { claims.associate { it.session.toSession() to it.claim } }
                 ?: return Read.Refused(INVALID)
@@ -155,9 +168,17 @@ internal class EventInbox(
                 publication = delivery.publication,
                 deadline = delivery.deadline,
                 everywhere = delivery.destinations.size > 1,
+                brought = content.brought,
             ),
         )
     }
+
+    private fun EventDelivery.contentOf(id: OccurrenceId): Content =
+        when (val content = content) {
+            is DeliveredContent.EventWrapper -> Content(codec.event(content.value))
+            is DeliveredContent.StepWrapper -> steps.decode(content.value, id, target.published).let { Content(it?.event, it?.brought) }
+            else -> error("Unknown content of a delivery.")
+        }
 
     /** What [read] gets from this delivery, or null when another engine wrote something this one cannot take. */
     private fun <T : Any> EventDelivery.read(
@@ -194,9 +215,15 @@ internal class EventInbox(
         ) : Read
 
         class Refused(
-            val outcome: Delivered.Failed,
+            val outcome: Delivered,
         ) : Read
     }
+
+    /** The [event] of a delivery, none for a step this publication has no entry for, and what a chain [brought] for a step. */
+    private class Content(
+        val event: Event?,
+        val brought: Context? = null,
+    )
 
     private companion object {
         val MOST_WAIT = 30.seconds

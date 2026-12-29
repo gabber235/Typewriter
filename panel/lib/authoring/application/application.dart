@@ -11,7 +11,6 @@
 /// application local work driver. That workspace owns working values, grouped
 /// operations, and save lifecycle across Realm views. The Realm service remains
 /// authoritative for durable content.
-
 library;
 
 export "authored_capability_transport.dart";
@@ -25,13 +24,17 @@ export "authoring_relation_index.dart";
 export "authoring_selectable_resource.dart";
 export "authoring_selection_operations.dart";
 export "authoring_session.dart";
+export "chain_links.dart";
 export "chosen_player.dart";
+export "delete_links_operation.dart";
+export "deletion_losses.dart";
 export "engine_events.dart";
 export "engine_view.dart";
 export "engine_view_state.dart";
 export "field_fills.dart";
 export "followed_draft.dart";
 export "kept_places.dart";
+export "link_inputs.dart";
 export "nats_realm_editor_catalog_source.dart";
 export "nats_realm_presentation_search_transport.dart";
 export "nats_realm_publication_source.dart";
@@ -43,6 +46,8 @@ export "page_xray.dart";
 export "player_follow.dart";
 export "player_xray.dart";
 export "portable_link_choices.dart";
+export "put_on_link.dart";
+export "put_on_link_operation.dart";
 export "realm_collection_reader.dart";
 export "realm_edit_model.dart";
 export "realm_edit_persistence.dart";

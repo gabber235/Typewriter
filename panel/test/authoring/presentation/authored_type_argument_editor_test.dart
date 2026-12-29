@@ -114,7 +114,7 @@ void main() {
             label: "Choose payload",
             strength: ButtonStrength.solid,
             onPressed: () async {
-              selected = await showAuthoredTypeUsePicker(
+              selected = await showTypeUsePicker(
                 context,
                 title: "Choose payload type",
                 catalog: catalog,
@@ -307,7 +307,7 @@ void main() {
             builder: (context) => Button(
               label: "Choose payload",
               strength: ButtonStrength.solid,
-              onPressed: () => showAuthoredTypeUsePicker(
+              onPressed: () => showTypeUsePicker(
                 context,
                 title: "Choose payload type",
                 catalog: catalog,

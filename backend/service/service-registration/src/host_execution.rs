@@ -89,7 +89,7 @@ pub async fn publish_desired(service: &RecordId) -> Result<(), otel_wasi::Error>
     let Some(desired) = desired(service).await? else {
         return Ok(());
     };
-    HostExecutionWatchRoute::delivery(&ServiceScope::try_from(service.key.raw_identity()?)?)
+    HostExecutionWatchRoute::delivery(&ServiceScope::from_tokens(service.key.raw_identity()?)?)
         .publish(desired)
         .await
 }
@@ -228,7 +228,7 @@ async fn publish_report(
     };
     let organization_id = organization_id.key.raw_identity()?;
     wasmcloud_utils::transport_routes::OrganizationTopologyWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(organization_id)?,
     )
     .publish(OrganizationTopologyChanged::ObservationsReported(Box::new(
         observation,

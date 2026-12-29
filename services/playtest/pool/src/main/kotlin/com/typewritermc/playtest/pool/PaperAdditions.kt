@@ -12,10 +12,10 @@ import kotlin.io.path.relativeTo
 /**
  * What the build's game modules add to the Paper the pool boots: one folder per module, as its
  * `gamePaper { ... }` declares it. A folder holds [FILES], copied into Paper's folder at the same paths
- * (plugin jars under `plugins/`), [ENV], the environment Paper starts with, and [AWAITS], the files Paper
- * waits for before any player joins it. The pool takes the union of every module's additions, as every
- * module shares the Paper; two modules that disagree on a file, a variable or an awaited file fail before
- * Paper starts.
+ * (plugin jars under `plugins/`), [LINKS], folders from outside that are linked into it, [ENV], the
+ * environment Paper starts with, and [AWAITS], the files Paper waits for before any player joins it. The
+ * pool takes the union of every module's additions, as every module shares the Paper; two modules that
+ * disagree on a file, a link, a variable or an awaited file fail before Paper starts.
  *
  * A value may take a variable of [run], the environment the game suite runs in, as `${NAME}`: the build
  * writes the additions whatever runs around it, and Paper's boot fills them in, so a value only the
@@ -25,12 +25,17 @@ internal class PaperAdditions(
     private val dirs: List<Path>,
     private val run: Map<String, String> = System.getenv(),
 ) {
-    /** Copies every module's files into the Paper folder [paper]. */
+    /** Copies every module's files into the Paper folder [paper] and links every module's folders into it. */
     fun copyInto(paper: Path) {
         files().forEach { (path, source) ->
             val target = paper.resolve(path)
             target.parent.createDirectories()
             Files.copy(source, target)
+        }
+        union(dirs.map { it.resolve(LINKS) }).forEach { (path, folder) ->
+            val link = paper.resolve(path)
+            link.parent.createDirectories()
+            Files.createSymbolicLink(link, Path.of(filledIn(path, folder)).createDirectories())
         }
     }
 
@@ -97,6 +102,9 @@ internal class PaperAdditions(
 
         /** The properties file of an addition that names the files Paper awaits, by what each means. */
         const val AWAITS = "awaits.properties"
+
+        /** The properties file of an addition that names the folders linked into Paper's, by their path in it. */
+        const val LINKS = "links.properties"
 
         /** A variable of the run's environment in a value, as `gamePaper.fromRun` writes it. */
         private val RUN_VARIABLE = Regex("""\$\{([A-Za-z_][A-Za-z0-9_]*)}""")

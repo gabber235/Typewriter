@@ -72,7 +72,7 @@ typewriter {
 
 ## Checker
 
-- An entry type lives in `common`; its behaviour may live in a part that uses a plugin.
+- An entry type lives in `common`; its behaviour may live in a part that uses a plugin. The same goes for what a formula reads: the `Live` type or the alias of a mirror stands in `common`, because the Realm checks formulas and never loads a part that needs a plugin, and only its writer stands in the part that uses the plugin ([live-data.md](live-data.md#generic-mirrors)).
 - Engine coverage is computed by the loader at entry type level (`EngineCoverage`): each entry type no present engine
   runs, with what its handling parts need, from the target deployment's manifests and their handled entries, on every
   rollout pass. An entry type runs when any part that handles it runs on some engine of the Realm: the panel engine on
@@ -93,12 +93,11 @@ typewriter {
 
 The model is proven at the unit and Realm layers: eligibility, the plugin bridge, the plugin snapshot's bookkeeping,
 coverage per entry type, the rollout's plugin aware projections and coverage, the manifest's plugins and handled
-entries, and the `no_engine_runs` warning once coverage enters through admission. No game check covers it, and no
-automated check yet covers the wiring between them: Paper's enable and disable events, the host's presence answer and
+entries, and the `no_engine_runs` warning once coverage enters through admission. The game suite loads one part that
+uses a plugin, the game test bridge, but no game check turns a plugin on or off, and no automated check yet covers the wiring between them: Paper's enable and disable events, the host's presence answer and
 runtime loader, and the Realm following its host's coverage.
 
-No in repository extension uses a plugin yet. The game test bridge keeps writing applied stored values to its file and
-does not use the Playtest plugin; the Playtest plugin and pool stay free of Typewriter code. The first real user is an
+The game test bridge is the only extension in the repository that uses a plugin: its Paper part declares the Playtest plugin with `uses(playtest)`. The Playtest plugin and pool stay free of Typewriter code. The first real user is an
 extension that integrates with a plugin such as Vault.
 
 ## Open
@@ -106,8 +105,8 @@ extension that integrates with a plugin such as Vault.
 - During an outage of every engine of a kind, each entry type handled only by parts of that kind warns, since coverage
   follows present hosts. Whether coverage should follow assigned hosts instead is open. Engine facts
   (panel-engine-communication, 10a and 10c) settle the same question for facts an engine reports: stored per engine,
-  kept while it is offline, with a warning before any engine reported and an error after. Whether coverage moves onto
-  them once stored reads land is open.
+  kept while it is offline, with a warning before any engine reported and an error after. Those reports are
+  built (`ServerReport`). Whether coverage moves onto them is open.
 - Coverage matches an entry type by its exact id. A handler on a supertype of entries (a `Triggered<T>` whose bound is
   a shared interface) names that supertype, which no resource's type matches, so such entries never warn.
 - An entry type is covered when any handling part runs. Parts that are alternatives (Vault or another economy) and

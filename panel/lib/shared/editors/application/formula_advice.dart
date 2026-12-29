@@ -2,9 +2,9 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// A change that takes a problem away, named by what it [does].
-final class FormulaFix {
-  const FormulaFix(this.does, {required this.at, required this.insert});
+/// A change of the text that takes a problem away, named by what it [does].
+final class FormulaCorrection {
+  const FormulaCorrection(this.does, {required this.at, required this.insert});
 
   final String does;
 
@@ -24,12 +24,12 @@ final class FormulaAdvice {
 
   final TextRange at;
   final String message;
-  final FormulaFix? fix;
+  final FormulaCorrection? fix;
 
   /// The Realm's code of the problem, or null for one of the text itself.
   final String? code;
 
-  FormulaAdvice fixedBy(FormulaFix fix) =>
+  FormulaAdvice fixedBy(FormulaCorrection fix) =>
       FormulaAdvice(at: at, message: message, code: code, fix: fix);
 
   /// Everything wrong with the text of [reading], and with what the Realm says
@@ -62,7 +62,7 @@ final class FormulaAdvice {
         FormulaAdvice(
           at: at,
           message: message,
-          fix: FormulaFix(
+          fix: FormulaCorrection(
             "Add $closer",
             at: TextRange.collapsed(from),
             insert: closer,
@@ -120,7 +120,7 @@ final class FormulaAdvice {
       return FormulaAdvice(
         at: at,
         message: "After `?` and its value comes `:` and the other value",
-        fix: FormulaFix(
+        fix: FormulaCorrection(
           "Add the other value",
           at: TextRange.collapsed(end),
           insert: " : ",
@@ -140,7 +140,7 @@ final class FormulaAdvice {
   }
 
   /// Puts brackets around what stands between an `if` and its `{`.
-  static FormulaFix? _bracketed(
+  static FormulaCorrection? _bracketed(
     FormulaReading reading,
     FormulaSyntaxProblem problem,
   ) {
@@ -157,7 +157,7 @@ final class FormulaAdvice {
     final condition = reading.source.substring(word.end, open.start);
     return condition.trim().isEmpty || condition.contains("\n")
         ? null
-        : FormulaFix(
+        : FormulaCorrection(
             "Add the brackets",
             at: TextRange(start: word.end, end: open.start),
             insert: " (${condition.trim()}) ",
@@ -176,7 +176,7 @@ final class FormulaAdvice {
       code: code,
       fix: switch (code) {
         "formula_nullable_read" => _throughNull(reading, at.end),
-        "formula_if_needs_else" => FormulaFix(
+        "formula_if_needs_else" => FormulaCorrection(
           "Add an else",
           at: TextRange.collapsed(at.end),
           insert: " else ",
@@ -187,13 +187,13 @@ final class FormulaAdvice {
   }
 
   /// Reads a member of what may be null with `?.`.
-  static FormulaFix? _throughNull(FormulaReading reading, int end) {
+  static FormulaCorrection? _throughNull(FormulaReading reading, int end) {
     final dot = reading.tokens.firstWhereOrNull(
       (token) => token.start >= end && token.kind == FormulaTokenKind.dot,
     );
     return dot == null || reading.source.substring(end, dot.start).trim() != ""
         ? null
-        : FormulaFix(
+        : FormulaCorrection(
             "Read it with ?.",
             at: TextRange(start: dot.start, end: dot.end),
             insert: "?.",

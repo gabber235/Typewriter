@@ -48,9 +48,7 @@ extension DataValueWords on skir.DataValue {
     skir.DataValue_linkWrapper(:final value) => value.target.resource.label(
       document,
     ),
-    skir.DataValue_typeUseWrapper(:final value) => document.catalog.typeUseName(
-      value,
-    ),
+    skir.DataValue_typeUseWrapper(:final value) => document.typeUseName(value),
     skir.DataValue_valueLocationWrapper(:final value) =>
       "${value.resource.label(document)}${value.path.diagnosticLabel.substring(1)}",
     skir.DataValue_bytesWrapper(:final value) => value.toBase16(),

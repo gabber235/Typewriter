@@ -34,6 +34,7 @@ class ConsumeItemSource(
 ) : Source<ConsumeItem, Unit> by paper.playerSource(
         PlayerItemConsumeEvent::class,
         ConsumeItem::class,
+        causedBy = { player },
         convert = { ConsumeItem(player.protagonist, items.found(item), hand.typed ?: Hand.Main) },
     )
 
@@ -48,6 +49,7 @@ class CraftItemSource(
         CraftItemEvent::class,
         CraftItem::class,
         { whoClicked as? Player },
+        causedBy = { whoClicked as? Player },
         convert = {
             // The recipe of an item such as a firework only has an example of what the grid gives.
             val result = inventory.result?.takeUnless(ItemStack::isEmpty)
@@ -56,7 +58,7 @@ class CraftItemSource(
                 null
             } else {
                 CraftItem(
-                    player = (whoClicked as Player).protagonist,
+                    protagonist = (whoClicked as Player).protagonist,
                     item = items.found(result),
                     amount = amount,
                     recipe = (recipe as? Keyed)?.let { Recipe(it.key.asString()) },
@@ -72,6 +74,7 @@ class DropItemSource(
 ) : Source<DropItem, Unit> by paper.playerSource(
         PlayerDropItemEvent::class,
         DropItem::class,
+        causedBy = { player },
         convert = { DropItem(player.protagonist, items.found(itemDrop.itemStack)) },
     )
 
@@ -94,6 +97,7 @@ class FishSource(
 ) : Source<Fish, Unit> by paper.playerSource(
         PlayerFishEvent::class,
         Fish::class,
+        causedBy = { player },
         convert = {
             (caught as? Item)?.takeIf { state == PlayerFishEvent.State.CAUGHT_FISH }?.let {
                 Fish(player.protagonist, items.found(it.itemStack), hand?.typed, stacks.heldBy(player))

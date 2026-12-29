@@ -1,20 +1,20 @@
 # Commands
 
-A command is three things at once: a [hold](interactions.md#holds) (it exists for a player now, contributed by a derive), an event (it ran, and can be denied), and data (the tree). Every player has one tree of their own, and extensions and creators add to it without knowing about each other. Decided 2026-11-05 in the layer 5 rough design.
+A command is three things at once: something a player has for a while (contributed by a derive), an event (it ran, and can be denied), and data (the tree). Every player has one tree of their own, and extensions and creators add to it without knowing about each other. Decided 2026-11-05 in the layer 5 rough design.
 
-Nothing here is built yet. See [Not proven](#not-proven).
+Nothing here is built yet. See [Not proven](#not-proven). It was written for Holds, which [overrides](overrides.md) replace (node 15). Commands stand side by side, like boss bars: each contribution is a value of its own, with the player and the command as keys, and it is there while its derive returns it. How Kotlin declares such a value is [open there](overrides.md#not-proven), so look at it before building this.
 
 ## End to end in code
 
 Scenario: `/claim <amount>` exists only while a reward waits.
 
-### 1. An event, and a hold with its nodes
+### 1. An event, and a contribution with its nodes
 
 A contribution is a data class whose `nodes` are built with a small data DSL: `literal`, `argument`, `permission`, `runs<Event>()`. A node that can run names a typed event whose fields are filled from the path arguments by name; KSP checks this on every path. A `Protagonist` field with no matching argument is the caller.
 
 ```kotlin
 @TypewriterType(id = "...")
-data class ClaimReward(val who: Protagonist, val amount: Int) : Event
+data class ClaimReward(val protagonist: Protagonist, val amount: Int) : CancelableEvent
 
 data class ClaimCommand(@Key val who: Protagonist) : CommandContribution {
     override val nodes = literal("claim") {
@@ -60,7 +60,7 @@ fun ClaimReward.give(wallet: Coins, reward: PendingReward) = ...
 
 ### 5. The reward is gone
 
-The derive stops, then grace, then `Removed`. `requires` turns false and the client gets a new tree. The node stays in the tree, invisible, so nothing needs removing. Legacy removes commands through reflection (`TypewriterCommandManager.kt`).
+The derive stops, then `Removed`. `requires` turns false and the client gets a new tree. The node stays in the tree, invisible, so nothing needs removing. Legacy removes commands through reflection (`TypewriterCommandManager.kt`).
 
 ## End to end in content
 
@@ -72,19 +72,19 @@ CommandEntry "claim"
   available: protagonist.rewards > 0
   child: ArgumentEntry<Int> "amount"
            choices: [1, 5, 10]
-           triggers: GiveCoins(coins = amount.value)
+           triggers: a link to GiveCoins with amount = amount.value
 ```
 
 - `LiteralEntry` is the third kind, as `LiteralCommandArgument` is in legacy.
 - `available` is a tracked formula. False hides the command, so it replaces permission checks in content and adds commands that depend on state.
 - `choices` is an optional formula, so suggestions can come from state.
-- `amount.value` is a chain record through `produces { field("value", T) }` ([formula-language.md](formula-language.md)), replacing `WordArgumentContextKeys` and its siblings.
+- `amount.value` is what the argument gives the chain, through `produces(links) { field("value", T) }` ([formula-language.md](formula-language.md)), replacing `WordArgumentContextKeys` and its siblings.
 - A type works as `T` when a `CommandArgument<T>` object exists for it, found by supertype. An extension adds its own the same way. The bound on `T` refuses other types.
 
 ```kotlin
 @Rule
-fun CommandEntry.contribute(who: Protagonist, available: Boolean) =
-    if (available) ContentCommand(who, this) else null
+fun Values<CommandEntry>.contribute(who: Protagonist) =
+    if (available()) ContentCommand(who, resource) else null
 ```
 
 A node with triggers runs `ContentCommandRan(node, args)`, whose handler fires the node's triggers with the arguments as context.
@@ -93,7 +93,7 @@ A node with triggers runs `ContentCommandRan(node, args)`, whose handler fires t
 
 | Need | How |
 | --- | --- |
-| `/tw fire <player> <entry>` | Held by `Engine`, so it reaches every player and the console. The target comes first, so suggestions follow it |
+| `/tw fire <player> <entry>` | Held by `Engine`, so it reaches every player and the console. The target comes first, so suggestions follow it, and is the entry's `protagonist`. Its other inputs come behind it by name: `/tw fire Bob give_reward amount=5`. When a needed one is missing, the command is refused and names it, since an entry never runs without its inputs (decided 2026-12-27, not built) |
 | An extension adds `/tw quest` | Its contribution also starts with `literal("tw")`, and the nodes merge. `@TypewriterCommand` and its loader scan go away |
 | `/accept` during a dialogue | Derived from the step's stored value |
 | Detect or cancel another plugin's command | `CancelableEventEntry<CommandLine>`, the [shared event entry](events-and-handlers.md#event-entries), from `PlayerCommandPreprocessEvent`. A condition formula replaces the regex field |
@@ -106,7 +106,7 @@ A node with triggers runs `ContentCommandRan(node, args)`, whose handler fires t
 
 - **One tree per player.** There is no path or branch concept. A root command is just a literal node. Each contribution inserts its nodes where they match existing ones.
 - **What merges.** The same literal, or the same argument name and type.
-- **Two runs at one node.** The highest hold priority runs, which also resolves the same name from two books. A tie is a check warning.
+- **Two runs at one node.** The highest [priority](overrides.md#priority) runs, which also resolves the same name from two books. A tie is a check warning.
 - **Applicability.** Commands from a book that does not apply to a player are hidden for that player.
 
 ## Another plugin has the same command
@@ -126,7 +126,7 @@ A command everyone has therefore replaces theirs, as in legacy, and `/accept` du
 
 | Case | What happens |
 | --- | --- |
-| Run during the grace | The event fires, but `PendingReward` is missing, so the handler does not run. The caller sees `NotHandled` |
+| Run just after it ended | The event can still fire, but `PendingReward` is missing, so the handler does not run. The caller sees `NotHandled` |
 | Target on another server | The event routes to the engine that holds them |
 | Hot publish | Derives rerun. Old nodes stay, invisible |
 | Server move | The new server's derives install them there |
@@ -150,9 +150,9 @@ So the Brigadier commands here answer suggestions through `AsyncTabCompleteEvent
 
 - **Ran, on Brigadier 1.3.10 and the classes in Paper 26.2's jar, with a throwaway test:** one tree where `/claim 5` is an int for one player and a word for another; usage and rejection that differ per player; a node added while running; access removed with no rebuild; and the wrap above, where neither side reaches the other's arguments.
 - **Not run on a server or a real client.** `updateCommands`, keeping the dispatcher after the lifecycle event (legacy does this), and Paper's `BukkitCommandNode` are read from code only. Whether the wrap works over a `BukkitCommandNode` is the first thing to test.
-- **Cost.** One hold per player per content command, so 500 players with 20 commands is 10,000 holds. A command with no `available` could be held by `Engine`.
+- **Cost.** One value per player per content command, so 500 players with 20 commands is 10,000 values. A command with no `available` could be keyed by `Engine`.
 - **Console replies.** The console has no session, so `Origin` needs a way to answer it.
 - **A parent type as a lifecycle parameter.** `Added<CommandContribution>` has no precedent.
 - **`Protagonist` arguments.** A name can reach the whole network through `sessions`, but a selector such as `@a` only sees this server.
 - **Who a content node runs for.** A `runsFor` formula that defaults to the caller is the likely form.
-- **Nodes as hold values.** A hold's value is compared each rerun, so the node data must compare by value.
+- **Nodes as values.** A contribution is compared each rerun, so the node data must compare by value.

@@ -8,21 +8,29 @@ import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.sessionOf
 import com.typewritermc.engine.values.BookApplies
+import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.engine.values.testing.definition
+import com.typewritermc.engine.values.testing.fillingIn
+import com.typewritermc.engine.values.testing.fixtureFormulas
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.pagedBook
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.sequencePage
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.BookContext
+import com.typewritermc.live.liveReader
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.toTemplate
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -30,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import java.util.logging.Handler
 import java.util.logging.LogRecord
 import java.util.logging.Logger
@@ -45,8 +54,16 @@ val BookConditionTest by testSuite {
 
     listOf(
         Triple("an entry runs as a candidate only for the protagonists its book applies to", samOnly, listOf<Identity>(sam)),
-        Triple("an entry of a book with the default condition runs for everyone", Var.Value(true), listOf<Identity>(alex, sam)),
-        Triple("an entry of a book whose condition fails to evaluate runs for nobody", Var.Computed(formula("missing")), emptyList()),
+        Triple(
+            "an entry of a book with the default condition runs for everyone",
+            Var.Value<Boolean, BookContext>(true),
+            listOf<Identity>(alex, sam),
+        ),
+        Triple(
+            "an entry of a book whose condition fails to evaluate runs for nobody",
+            Var.Computed<Boolean, BookContext>(formula("missing")),
+            emptyList(),
+        ),
     ).forEach { (name, condition, expected) ->
         test(name) {
             val said = plainSource(Said::class)
@@ -85,7 +102,7 @@ val BookConditionTest by testSuite {
                     *pagedBook("open", Var.Value(true)),
                     saidEntry("start", page = "open page", next = listOf("gated step")),
                     *pagedBook("gated", samOnly),
-                    saidEntry("gated step", condition = Var.Value(false), page = "gated page"),
+                    stepEntry("gated step", page = "gated page"),
                 ).content(),
             )
 
@@ -96,6 +113,34 @@ val BookConditionTest by testSuite {
             events.tick()
 
             reached.runs shouldContainExactly listOf("gated step" to sam)
+        }
+    }
+
+    test("the protagonist a link fills in is whose the entry runs for, and decides whether its book applies") {
+        val said = plainSource(Said::class)
+        val reached = StepsReached { it.complete() }
+        val player = ProtagonistDefinition.id.use()
+        val signature = FunctionTypeTemplate(context = emptyList(), parameters = emptyList(), result = player.toTemplate())
+        val partner = liveReader("partner", signature) { fromKotlin(sam, signature.result) }
+        EventHarness(said, Event_startHandler(), reached.handler, held = setOf(alex, sam)).use { events ->
+            events.publish(
+                FormulaPublication(
+                    *pagedBook("open", Var.Value(true)),
+                    saidEntry("start", page = "open page", next = listOf("first")),
+                    stepEntry("first", page = "open page", next = listOf("same", "partner")).fillingIn(1, player, "partner()"),
+                    *pagedBook("gated", samOnly),
+                    stepEntry("same", page = "gated page"),
+                    stepEntry("partner", page = "gated page", inputs = mapOf("protagonist" to player), next = listOf("behind")),
+                    stepEntry("behind", page = "open page"),
+                ).content(
+                    EngineFormulas(fixtureFormulas.functions + ("partner" to listOf(partner)), fixtureFormulas.typeNames),
+                ),
+            )
+
+            said.fire(Said(alex, "hello"))
+            repeat(4) { events.tick() }
+
+            reached.runs shouldContainExactly listOf("first" to alex, "partner" to sam, "behind" to sam)
         }
     }
 

@@ -140,7 +140,7 @@ fun RecordForm.requireValid(): RecordForm =
     apply {
         when (this) {
             RecordForm.CONCRETE, RecordForm.OPEN -> Unit
-            is RecordForm.ClosedWrapper -> value.cases.forEach { it.requireValid() }
+            is RecordForm.ClosedWrapper -> value.cases.forEach { it.type.requireValid() }
             else -> throw IllegalArgumentException("Unknown record form.")
         }
     }

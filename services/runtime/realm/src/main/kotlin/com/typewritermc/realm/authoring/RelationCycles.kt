@@ -24,6 +24,28 @@ internal fun linksAtEnd(
     reads.read(Fact(InputIdentity.Incoming(resource, contract, direction))).flatMap { (it as EditExpectation.LinksWrapper).value.expected }
 
 /**
+ * [start] and every resource the judged links of [relations] reach from it in [direction], each once, so links saved in
+ * a loop end too.
+ */
+context(reads: RealmReads)
+internal fun reachedOver(
+    start: Set<ResourceId>,
+    relations: Set<RelationId>,
+    direction: TraversalDirection,
+): Set<ResourceId> {
+    val reached = start.toMutableSet()
+    val pending = ArrayDeque(start)
+    while (pending.isNotEmpty()) {
+        val resource = pending.removeFirst()
+        relations
+            .flatMap { linksAtEnd(resource, it, direction) }
+            .map { if (direction == TraversalDirection.FORWARD) it.second else it.first }
+            .forEach { if (reached.add(it)) pending.addLast(it) }
+    }
+    return reached
+}
+
+/**
  * Whether [resource] sits on a cycle of [contract]'s links. It reads the same query of each resource that links to it,
  * so the queries mirror the links: the graph finds every group of them that read each other, and each member takes
  * [onCycle]'s value, while a resource only downstream of a cycle computes false. Climbing toward predecessors keeps an

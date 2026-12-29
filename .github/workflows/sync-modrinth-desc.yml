@@ -16,12 +16,12 @@ jobs:
   modrinth-desc:
     runs-on: 'ubuntu-latest'
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - uses: ./.github/actions/secrets
       with:
         scope: modrinth
         token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-    - uses: funnyboy-roks/modrinth-auto-desc@v1.6
+    - uses: funnyboy-roks/modrinth-auto-desc@v1.7
       with:
         auth-token: ${{ env.MODRINTH_TOKEN }}
         slug: 'typewriter'

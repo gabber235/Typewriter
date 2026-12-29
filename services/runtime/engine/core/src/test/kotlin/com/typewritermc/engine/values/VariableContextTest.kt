@@ -7,9 +7,12 @@ import com.typewritermc.engine.pages.VariableDefinition
 import com.typewritermc.engine.pages.VariableFields
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
+import com.typewritermc.engine.values.testing.TestRows
 import com.typewritermc.engine.values.testing.book
 import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.variable
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.graph.GraphWork
@@ -22,6 +25,7 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.Type
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -33,12 +37,7 @@ import skirout.editor.v1.type_catalog.ScalarKind
 val VariableContextTest by testSuite {
     test("a global stored variable is not evaluated from the authoring view") {
         val selected =
-            PublishedResource(
-                "selected",
-                VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, ScalarKind.BOOLEAN.use)),
-                Variable<Unit, Boolean>(Ref(ResourceId("page")), GraphPlacement(), "selected", Var.Value(false)),
-                export = VariableFields.default.path,
-            )
+            variable<Boolean>("selected", ScalarKind.BOOLEAN.use, false)
         val values = FormulaPublication(selected, book("audience", Var.Computed(formula("selected", "selected")))).content().values
         val graph = TrackedGraph<ValueSource>(values.execution)
         GraphWork.counted(record = {}) { work ->
@@ -47,7 +46,7 @@ val VariableContextTest by testSuite {
             checkNotNull(reads.read(CheckFormula(audience.at))).problems shouldBe emptyList()
             reads.read(Evaluate(audience.holder)) shouldBe Evaluation.NotEvaluated
         }
-        val runtime = values.execution.withStoredRows(now = null) { null }
+        val runtime = values.execution.withStoredRows(now = null, stored = TestRows())
         runtime.read(
             skirout.editor.v1.type_catalog.ValueLocation(
                 resource = ResourceId("audience").toSkir(),
@@ -58,11 +57,11 @@ val VariableContextTest by testSuite {
 
     test("a player variable requires its key when checked and stays dynamic during authoring") {
         val selected =
-            PublishedResource(
+            variable<Boolean>(
                 "selected",
-                VariableDefinition.id.use(listOf(ProtagonistDefinition.id.use(), ScalarKind.BOOLEAN.use)),
-                Variable<Protagonist, Boolean>(Ref(ResourceId("page")), GraphPlacement(), "selected", Var.Value(false)),
-                export = VariableFields.default.path,
+                ScalarKind.BOOLEAN.use,
+                false,
+                keys = listOf(Parameter("protagonist", Type(ProtagonistDefinition.id.use()))),
             )
         val values =
             FormulaPublication(

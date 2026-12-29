@@ -36,7 +36,7 @@ interface AuthoringGraphFacts {
 
     /**
      * Resources linked with [id] through non owning relations, whichever side holds each link. Content references, which
-     * say where content names a resource, are usages and not links.
+     * say where content names a resource, are usages and not links, and import rules only show in the import list.
      */
     fun linksOf(id: ResourceId): Sequence<ResourceId>
 

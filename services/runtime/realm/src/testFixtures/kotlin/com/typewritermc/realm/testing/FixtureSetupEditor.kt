@@ -16,7 +16,6 @@ import com.typewritermc.types.toSkir
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.type_catalog.AuthoringRecord
-import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 
 /**
@@ -63,13 +62,13 @@ internal class WorkingViewSetupEdit(
     EditContext by context {
     override fun encoder(
         id: ResourceId,
-        types: List<TypeDefinition>,
+        record: AuthoringRecord,
     ): CatalogEncoder {
         val declaring = id.toSkir()
-        val declared = (context.session.resources[declaring] ?: AuthoringRecord.partial()).copy(types = types)
+        val stored = context.session.resources[declaring]?.copy(types = record.types) ?: record
         val catalog =
             context.session.view
-                .next(mapOf(declaring to declared))
+                .next(mapOf(declaring to stored))
                 .catalog
         return CatalogEncoder(catalog.checked, catalog.nativeBindings)
     }

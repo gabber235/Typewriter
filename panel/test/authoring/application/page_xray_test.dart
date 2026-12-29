@@ -38,9 +38,12 @@ PageXRay _page(List<XRayPath> paths, {List<XRayState> states = const []}) =>
     );
 
 PortableResourceEdge _line(String from, String to) => PortableResourceEdge(
-  id: "$from>$to",
   source: _id(from),
   target: _id(to),
+  link: skir.ValueLocation(
+    resource: _id(from),
+    path: editorRootPath.field("triggers").field(to),
+  ),
   outlet: "triggers",
 );
 
@@ -71,8 +74,11 @@ void main() {
       _line("b", "c"),
       _line("c", "d"),
     ]);
-    expect(trail.lines["c>d"], trail.lines["b>c"]);
-    expect(trail.lines["a>c"], lessThan(trail.lines["b>c"]!));
+    expect(trail.lines[_line("c", "d").id], trail.lines[_line("b", "c").id]);
+    expect(
+      trail.lines[_line("a", "c").id],
+      lessThan(trail.lines[_line("b", "c").id]!),
+    );
     expect(
       trail.elements[_card("a")]!.fresh,
       lessThan(trail.elements[_card("c")]!.fresh),
@@ -84,7 +90,7 @@ void main() {
 
     expect(page.visitsOf(_id("b")).single.times, 2);
     final trail = page.trail([_line("a", "b"), _line("b", "a")]);
-    expect(trail.lines.keys, {"a>b", "b>a"});
+    expect(trail.lines.keys, {_line("a", "b").id, _line("b", "a").id});
     expect(trail.ways.single.steps, hasLength(4));
   });
 

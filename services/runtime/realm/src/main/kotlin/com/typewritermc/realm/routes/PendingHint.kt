@@ -14,7 +14,7 @@ internal class PendingHint {
     private var resources = 0
     private var more = false
 
-    fun add(commit: AuthoringCommit) =
+    fun add(commit: AuthoringCommit) {
         synchronized(this) {
             if (commits.size == MOST_COMMITS) {
                 more = true
@@ -26,6 +26,7 @@ internal class PendingHint {
             resources += told.size
             if (told.size < written.size) more = true
         }
+    }
 
     /** Hands over what is pending as a hint for [generation]. */
     fun take(generation: CatalogGeneration): AuthoringChanged =

@@ -10,6 +10,8 @@ import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.catalog.ChainField
+import skirout.editor.v1.catalog.ChainInput
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.ParameterKey
@@ -51,9 +53,11 @@ val ChainRegistrationTest by testSuite {
                     begins(BIND_BOARD)
                     produces(links(BIND_BOARD)) {
                         field("chosen", boardParameter("V"))
-                        field("note", text, optional = true)
+                        field("note", text)
+                        fieldsOf(boardParameter("V"))
                     }
-                    refuses(links(BIND_BOARD, "refused"))
+                    afterChanges(links(BIND_BOARD, "refused"))
+                    keeps(links(BIND_BOARD, "changes"), except = links(BIND_BOARD, "refused"))
                 },
             )
 
@@ -67,12 +71,14 @@ val ChainRegistrationTest by testSuite {
                         BIND_BOARD,
                         "triggers",
                         listOf(
-                            OutputDeclaration("chosen", TypeTemplate.ParameterWrapper(ParameterKey(owner = BIND_BOARD, index = 1)), false),
-                            OutputDeclaration("note", text.toTemplate(), true),
+                            OutputDeclaration("chosen", TypeTemplate.ParameterWrapper(ParameterKey(owner = BIND_BOARD, index = 1))),
+                            OutputDeclaration("note", text.toTemplate()),
                         ),
+                        listOf(TypeTemplate.ParameterWrapper(ParameterKey(owner = BIND_BOARD, index = 1))),
                     ),
                 ),
                 setOf(LinkField(BIND_BOARD, "refused")),
+                keep = setOf(KeepDeclaration(BIND_BOARD, "changes", "refused")),
             )
     }
 
@@ -82,11 +88,12 @@ val ChainRegistrationTest by testSuite {
                 binder(OTHER_ARTIFACT) {
                     begins(BIND_BOARD)
                     produces(links(BIND_BOARD)) { field("note", text) }
-                    refuses(links(BIND_BOARD))
+                    afterChanges(links(BIND_BOARD))
+                    keeps(links(BIND_BOARD, "changes"), except = links(BIND_BOARD, "refused"))
                 },
             )
 
-        assembly.dynamics.failures.map { it.code } shouldBe List(3) { "chain_foreign_type" }
+        assembly.dynamics.failures.map { it.code } shouldBe List(4) { "chain_foreign_type" }
         assembly.dynamics.chains shouldBe ChainDeclarations.NONE
     }
 
@@ -118,5 +125,19 @@ val ChainRegistrationTest by testSuite {
 
         assembly.dynamics.failures.map { it.provider.origin to it.code } shouldBe listOf(broken to "dynamic_registration_failed")
         assembly.dynamics.chains.links shouldBe emptyList()
+    }
+
+    test("editors are told which inputs a type has, those what runs it needs among them") {
+        val assembly =
+            assemble(
+                binder(BOARD_ARTIFACT) { takes(links(BIND_BOARD, "asked")) },
+                binder(OTHER_ARTIFACT) { takes(BIND_BOARD, "protagonist", text) },
+            )
+
+        assembly.editorCatalog.chainInputs.run { lists to fixed } shouldBe
+            (
+                listOf(ChainField(definition = BIND_BOARD, field = "asked")) to
+                    listOf(ChainInput(definition = BIND_BOARD, name = "protagonist", type = text))
+            )
     }
 }

@@ -21,7 +21,7 @@ val SimpleActionEntryTest by testSuite {
             PublishedResource(
                 ChainRun.ACTION,
                 SimpleActionEntryDefinition.id.use(),
-                SimpleActionEntry(Ref(ResourceId("sequence")), ChainRun.ACTION, GraphPlacement(), links(steps)),
+                SimpleActionEntry(Ref(ResourceId("sequence")), ChainRun.ACTION, GraphPlacement(), triggers = links(steps)),
             )
 
         ChainRun(action, steps, basic, TriggeredSimpleActionEntry_proceedHandler()).use { it.run() shouldContainExactlyInAnyOrder steps }

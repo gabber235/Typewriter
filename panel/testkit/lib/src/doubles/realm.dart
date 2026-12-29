@@ -392,6 +392,11 @@ final class FakeRealm {
   )?
   answerCompleteFormula;
 
+  /// The types that creators made, as an ask for them is answered. None by
+  /// default.
+  Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)?
+  answerOfferTypes;
+
   final _formulaCompletions = <skir.CompleteFormulaRequest>[];
 
   /// Every formula completion the Realm was asked for, in order.
@@ -435,6 +440,12 @@ final class FakeRealm {
     skir.ExplainFormulaRequest request,
   )?
   answerExplainFormula;
+
+  /// Answers which inputs would fix a formula; by default none.
+  Future<skir.PrepareInputFixesResponse> Function(
+    skir.PrepareInputFixesRequest request,
+  )?
+  answerPrepareInputFixes;
 
   final _collectionReads = <skir.ReadCollectionRequest>[];
 
@@ -919,33 +930,45 @@ final class FakeRealm {
       return answerReadCollection?.call(request) ??
           _answer(() => readCollection(request));
     },
-    completeFormula: (request) {
-      _formulaCompletions.add(request);
-      return answerCompleteFormula?.call(request) ??
+    formulas: AuthoredFormulas(
+      complete: (request) {
+        _formulaCompletions.add(request);
+        return answerCompleteFormula?.call(request) ??
+            _answer(
+              () =>
+                  answers?.completeFormula(request, document) ??
+                  skir.CompleteFormulaResponse.createCompletions(
+                    items: const [],
+                  ),
+            );
+      },
+      display: (request) {
+        _formulaDisplays.add(request);
+        return answerDisplayFormula?.call(request) ??
+            _answer(
+              () =>
+                  answers?.displayFormula(request.at, document) ??
+                  _storedDisplay(request.at),
+            );
+      },
+      explain: (request) =>
+          answerExplainFormula?.call(request) ??
           _answer(
             () =>
-                answers?.completeFormula(request, document) ??
-                skir.CompleteFormulaResponse.createCompletions(items: const []),
-          );
-    },
-    displayFormula: (request) {
-      _formulaDisplays.add(request);
-      return answerDisplayFormula?.call(request) ??
+                answers?.explainFormula(request) ??
+                skir.ExplainFormulaResponse.wrapExplanation(
+                  skir.FormulaExplanation.defaultInstance,
+                ),
+          ),
+      prepareFixes: (request) =>
+          answerPrepareInputFixes?.call(request) ??
           _answer(
-            () =>
-                answers?.displayFormula(request.at, document) ??
-                _storedDisplay(request.at),
-          );
-    },
-    explainFormula: (request) =>
-        answerExplainFormula?.call(request) ??
-        _answer(
-          () =>
-              answers?.explainFormula(request) ??
-              skir.ExplainFormulaResponse.wrapExplanation(
-                skir.FormulaExplanation.defaultInstance,
-              ),
-        ),
+            () => skir.PrepareInputFixesResponse.createFixes(items: const []),
+          ),
+    ),
+    offerTypes: (request) =>
+        answerOfferTypes?.call(request) ??
+        _answer(() => skir.OfferTypesResponse.createOffered(types: const [])),
     watchSearch: (request) =>
         answerWatchSearch?.call(request) ??
         Stream.error(StateError("The Realm double has no search")),
@@ -1247,7 +1270,10 @@ extension RealmPreparation on AuthoringDocument {
       for (final field in catalog.fields(selection))
         skir.FieldValue(
           name: field.template.key,
-          value: known[field.template.key] ?? defaultValue(field.type),
+          value:
+              known[field.template.key] ??
+              field.fallback?.value ??
+              defaultValue(field.type),
         ),
     ];
   }

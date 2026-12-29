@@ -1,14 +1,15 @@
 package com.typewritermc.expression
 
 import build.skir.JsonFlavor
+import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.of
+import com.typewritermc.presentation.literal
 import com.typewritermc.testkit.repositoryFixture
 import com.typewritermc.types.ColorDefinition
 import com.typewritermc.types.actualType
 import com.typewritermc.types.fields
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.payload
-import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json

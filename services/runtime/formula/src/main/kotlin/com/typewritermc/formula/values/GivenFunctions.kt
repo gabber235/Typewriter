@@ -9,21 +9,25 @@ import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.check
+import com.typewritermc.formula.check.mayBeAbsent
 import com.typewritermc.formula.check.nonNull
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.FunctionValue
+import com.typewritermc.formula.execution.variableOfThing
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.function
+import com.typewritermc.types.toResourceId
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.FunctionTypeUse
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 
 /**
  * [given] for this context slot, as the formulas at [at] read it. A function is given as its stored body, the form in
  * which it is also kept and sent, so here it becomes one a formula can call. It holds nothing of where it was made: its
- * names read what is published where it is called.
+ * names read what is published where it is called. A thing a chain brought that may be empty is empty once it was dropped.
  */
 context(reads: QueryReads<ValueSource>)
 fun FunctionParameterUse.readable(
@@ -33,7 +37,7 @@ fun FunctionParameterUse.readable(
 ): Any? {
     val held = type.nonNull()
     val function = held.function
-    if (function == null || given !is RecordValue) return given
+    if (function == null || given !is RecordValue) return given?.takeUnless { mayBeAbsent && environment.isGone(held, it) }
     val body = environment.binding(held).fromValueAny(given, environment) as Formula
     val checked = reads.read(GivenFunction(body.stored(), function, at))
     val problems = checked.problems.map { it.message }
@@ -46,6 +50,12 @@ fun FunctionParameterUse.readable(
     return FunctionValue(checked.tree, slots, emptyMap(), at)
 }
 
+/** Whether [given], as a [type], is a thing that was dropped. */
+private fun SourceEvaluationEnvironment.isGone(
+    type: TypeUse,
+    given: Any,
+): Boolean = variableOfThing(type)?.let { goneOf(thing(it.toResourceId(), given)) } != null
+
 /** [body], given to the formulas at [at] as a [type], checked there, so one body given many times is checked once. */
 private data class GivenFunction(
     val body: StoredFormula,
@@ -56,4 +66,4 @@ private data class GivenFunction(
     override fun compute(): CheckedFormula = with(SourceFormulaEnvironment(at, reads)) { body.check(type) }
 }
 
-private fun Formula.stored() = StoredFormula(source, references.map { StoredReference(it.at, it.target.target, it.output) })
+private fun Formula.stored() = StoredFormula(source, references.map { StoredReference(it.at, it.target.target, it.output, it.key) })

@@ -4,10 +4,15 @@ import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.IndexTable
 import com.typewritermc.formula.values.OwnerChain
 import com.typewritermc.formula.values.RecordValues
+import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.ValueShape
+import com.typewritermc.realm.authoring.ImportedBookNames
+import com.typewritermc.realm.authoring.ImportedBooks
 import com.typewritermc.realm.authoring.RealmEnvironment
+import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
+import com.typewritermc.realm.authoring.importerOf
 import com.typewritermc.realm.authoring.tracked
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -153,16 +158,81 @@ internal fun hookFailures(resource: ResourceId): List<HookFailure> =
         .flatten()
         .sortedWith(compareBy({ it.message }, { it.origin.toString() }))
 
-/** The levels a formula at [at] looks names up in, nearest first: its own field's scope, then each owner's contents. */
-context(reads: RealmReads)
-internal fun levelsAt(at: ValueLocation): List<LevelKey> {
-    val own = at.path.rootField()?.let { LevelKey(at.resource, ScopeTarget.Field(it)) }
-    return listOfNotNull(own) + reads.read(OwnerChain(at.resource)).map { LevelKey(it, ScopeTarget.Contents) }
+/** The names each level holds directly, each with the resources it means there, for whoever reads whole levels. */
+internal data object NamesOnLevels : IndexTable<RealmEnvironment, ValueLocation, Said, LevelKey, Map<String, Set<ResourceId>>> {
+    override val source = ScopeSaid
+
+    context(reads: RealmReads)
+    override fun entries(
+        key: ValueLocation,
+        row: Said,
+    ): Map<LevelKey, Map<String, Set<ResourceId>>> =
+        row.levels
+            .filterValues { it.names.isNotEmpty() }
+            .entries
+            .associate { (target, level) -> LevelKey(key.resource, target) to level.names }
 }
+
+/**
+ * Where a formula at [at] looks names up before its imports, nearest first: its own field's scope, then each owner's
+ * contents. Each level comes with every level it includes, and the names of all of them count as one level. What holds the
+ * overrides of a resource also sees the book of that resource. A level is only read when it is asked for.
+ */
+context(reads: RealmReads)
+internal fun levelsAt(at: ValueLocation): Sequence<Set<LevelKey>> {
+    val own = at.path.rootField()?.let { LevelKey(at.resource, ScopeTarget.Field(it)) }
+    val owners = reads.read(OwnerChain(at.resource)) + listOfNotNull(importerOf(at.resource))
+    return (
+        listOfNotNull(own) +
+            (owners.toSet() - at.resource).map {
+                LevelKey(it, ScopeTarget.Contents)
+            }
+    ).asSequence().map { withIncludes(it) }
+}
+
+/** What the books imported where [at] sits go by there, each name with the books it means. */
+context(reads: RealmReads)
+internal fun bookNamesAt(at: ValueLocation): Map<String, Set<ResourceId>> =
+    importerOf(at.resource)?.let { reads.read(ImportedBookNames(it)) }.orEmpty()
+
+/** Every name the books imported where [at] sits hold, each with what it means in any of them: the level after all of [levelsAt]. */
+context(reads: RealmReads)
+internal fun importedNamesAt(at: ValueLocation): Map<String, Set<ResourceId>> =
+    importerOf(at.resource)?.let { reads.read(ImportedNames(it)) }.orEmpty()
+
+/** Every name in the contents of the book [resource], with what it means there. */
+internal data class NamesInBook(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<Map<String, Set<ResourceId>>> {
+    context(reads: RealmReads)
+    override fun compute(): Map<String, Set<ResourceId>> =
+        contentsOf(resource).flatMap { reads.read(NamesOnLevels.row(it)).orEmpty().values }.together()
+}
+
+/** Every name in the books [resource] imports. One answer for every formula there, so a lookup does not visit each book. */
+private data class ImportedNames(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<Map<String, Set<ResourceId>>> {
+    context(reads: RealmReads)
+    override fun compute(): Map<String, Set<ResourceId>> =
+        reads.read(ImportedBooks(resource)).map { reads.read(NamesInBook(it)) }.together()
+}
+
+private fun List<Map<String, Set<ResourceId>>>.together(): Map<String, Set<ResourceId>> {
+    val names = hashMapOf<String, MutableSet<ResourceId>>()
+    forEach { held -> held.forEach { (name, ids) -> names.getOrPut(name) { linkedSetOf() } += ids } }
+    return names
+}
+
+/** The contents of [book] as one level, with every level they include. */
+context(reads: RealmReads)
+internal fun contentsOf(book: ResourceId): Set<LevelKey> = withIncludes(LevelKey(book, ScopeTarget.Contents))
 
 /** [level] and every level it includes, also through what those include, each once, so an include loop ends. */
 context(reads: RealmReads)
-internal fun withIncludes(level: LevelKey): Set<LevelKey> {
+private fun withIncludes(level: LevelKey): Set<LevelKey> {
     val seen = linkedSetOf(level)
     val pending = ArrayDeque(listOf(level))
     while (pending.isNotEmpty()) {

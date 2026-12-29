@@ -6,15 +6,21 @@ import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.GuardedWrite
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Write
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.typed_value.PortableValue
 import java.io.IOException
 import java.nio.file.Files
 
@@ -40,7 +46,7 @@ val DurableOutboxTest by testSuite {
                             Committed
                         },
                         changed = {},
-                        io = kotlinx.coroutines.Dispatchers.IO,
+                        io = Dispatchers.IO,
                         awaitVisible = { id ->
                             waiting.complete(id.sequence)
                             installed.await()
@@ -55,6 +61,30 @@ val DurableOutboxTest by testSuite {
                     outbox.pending().size shouldBe 1
                     reply.complete(Unit)
                     attempt.await() shouldBe Committed
+                } finally {
+                    sender.stop()
+                }
+            }
+        }
+    }
+
+    test("changes whose maker waits for the realm come back with what they keep") {
+        coroutineScope {
+            val kept =
+                Kept(
+                    mapOf("gained" to PortableValue(actualType = ScalarKind.TEXT.use, payload = DataValue.StringValueWrapper("gold"))),
+                )
+            DurableOutbox(Files.createTempDirectory("stored-outbox").resolve("writes"), 1).use { outbox ->
+                val codec =
+                    object : StoredCallCodec {
+                        override suspend fun encode(write: Write) = EncodedStoredCall(byteArrayOf(1), true)
+
+                        override suspend fun encode(write: GuardedWrite) = EncodedStoredCall(byteArrayOf(2), true)
+                    }
+                val sender = EngineSubmissions(this, outbox, codec, { _, _ -> kept }, changed = {}, awaitVisible = {}, io = Dispatchers.IO)
+                try {
+                    sender.submit(Changes.NONE) shouldBe kept
+                    kept.await() shouldBe Committed
                 } finally {
                     sender.stop()
                 }

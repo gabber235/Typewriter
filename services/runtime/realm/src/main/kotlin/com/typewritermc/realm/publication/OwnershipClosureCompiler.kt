@@ -1,7 +1,6 @@
 package com.typewritermc.realm.publication
 
 import com.typewritermc.authoring.CompilationUnitDefinition
-import com.typewritermc.authoring.descendants
 import com.typewritermc.authoring.edit.projectionKey
 import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.authoring.of
@@ -12,13 +11,12 @@ import com.typewritermc.engine.RESOURCE_GRAPH_FORMAT_REVISION
 import com.typewritermc.engine.ResourceGraphCompileResult
 import com.typewritermc.engine.Root
 import com.typewritermc.engine.canonicalized
-import com.typewritermc.engine.dataValue
 import com.typewritermc.engine.semanticDigest
+import com.typewritermc.engine.storedTypes
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.judgedLinksAt
 import com.typewritermc.realm.authoring.linksAtEnd
 import com.typewritermc.services.libs.utils.sha256Hex
-import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.catalog.mapTypeUses
@@ -150,15 +148,7 @@ internal class OwnershipClosureCompiler(
                 resources = runtimeResources,
                 edges = projectedEdges,
                 types =
-                    snapshot.catalog.checked.runtimeDefinitions(
-                        runtimeResources.flatMap { resource ->
-                            resource.dataValue
-                                .descendants()
-                                .mapNotNull { located ->
-                                    (located.value as? DataValue.NamedWrapper)?.actualType?.use
-                                }.toList()
-                        },
-                    ),
+                    snapshot.catalog.checked.runtimeDefinitions(runtimeResources.flatMap { it.storedTypes() }),
                 relations =
                     snapshot.catalog.relations
                         .filter { relation -> relation.id in relationIds }

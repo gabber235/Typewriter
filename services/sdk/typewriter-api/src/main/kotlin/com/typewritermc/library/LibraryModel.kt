@@ -89,7 +89,8 @@ data class Book(
     val pages: List<Ref<BookPages.Book, Page>> = emptyList(),
     /** Whom the book's content applies to: an element runs for a protagonist only while this holds for it. */
     val condition: Var<Boolean, BookContext> = Var.Value(true),
-) : CompilationUnit
+    override val imports: Imports = Imports(),
+) : Importer
 
 /** What a book's condition reads: the protagonist it is asked about and the engine asking. */
 interface BookContext {

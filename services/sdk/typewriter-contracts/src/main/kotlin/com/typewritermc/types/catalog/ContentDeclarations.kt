@@ -8,6 +8,7 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.structuralMisfits
 import com.typewritermc.types.closedCases
+import com.typewritermc.types.memberName
 import com.typewritermc.types.use
 import skirout.editor.v1.catalog.DeclarationStatus
 import skirout.editor.v1.diagnostic.ValueProblem
@@ -46,6 +47,7 @@ private val CONTENT_TYPE_PROBLEMS: Set<String> =
         "declaration_key",
         "declaration_parent",
         "declaration_open_form",
+        "declaration_case_name",
         "declaration_field_form",
         "duplicate_definition",
         "duplicate_field",
@@ -126,6 +128,7 @@ fun List<TypeDefinition>.declarationProblems(owner: ResourceId): Map<TypeDefinit
                         // A parent is only a closed union declared on this resource; the shared rules check that it lists this case.
                         if (definition.parents.any { it.definition !in unions }) add("declaration_parent")
                         if (definition.recordForm() == RecordForm.OPEN) add("declaration_open_form")
+                        if (!definition.namesEveryCase()) add("declaration_case_name")
                         if (definition.recordFields().any {
                                 it.overrides.isNotEmpty() || it.fallback != null
                             }
@@ -144,6 +147,17 @@ private fun TypeDefinition.recordFields(): List<FieldDeclaration> =
         ?.value
         ?.fields
         .orEmpty()
+
+/** Whether a formula can tell the cases this closed record lists apart by what they are called. */
+private fun TypeDefinition.namesEveryCase(): Boolean {
+    val names =
+        (recordForm() as? RecordForm.ClosedWrapper)
+            ?.value
+            ?.cases
+            .orEmpty()
+            .map { it.name ?: it.type.definition.memberName }
+    return names.none { it != null && it.isBlank() } && names.filterNotNull().let { it.distinct().size == it.size }
+}
 
 private fun TypeDefinition.recordForm(): RecordForm? = (representation as? RepresentationTemplate.RecordWrapper)?.value?.form
 

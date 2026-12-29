@@ -16,6 +16,7 @@ private fun MutableSet<NamedResource>.collectNamed(from: CheckedExpression) {
     when {
         named != null -> add(NamedResource(named.id, from.field))
         from is ResourceRead -> add(NamedResource(from.id, null))
-        else -> from.parts.forEach { collectNamed(it) }
+        from is EveryRow -> add(NamedResource(from.variable, null))
     }
+    (named ?: from).parts.forEach { collectNamed(it) }
 }

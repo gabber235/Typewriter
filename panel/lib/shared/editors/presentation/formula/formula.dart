@@ -1,5 +1,6 @@
 export "formula_editor_field.dart";
 export "formula_field.dart";
+export "formula_fixes.dart";
 export "formula_inks.dart";
 export "formula_marks.dart";
 export "formula_names.dart";

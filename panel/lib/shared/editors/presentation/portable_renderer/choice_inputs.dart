@@ -490,9 +490,9 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
         for (final value in cases)
           (
             id: value,
-            label: value.sentenceCase(),
+            label: childScope.catalog!.enumCaseLabel(owner!.definition, value),
             value: skir.DataValue.createNamed(
-              actualType: owner!.member(value),
+              actualType: owner.member(value),
               payload: skir.DataValue.unit,
             ),
           ),

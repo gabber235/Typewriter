@@ -18,9 +18,12 @@ abstract interface class PortableFormulaValuesHost {
 /// Everything a formula field can ask while a person writes in it. Anything
 /// that is null cannot be answered there, and the field does without.
 final class FormulaHelp {
-  const FormulaHelp({this.complete, this.explain, this.watch});
+  const FormulaHelp({this.complete, this.explain, this.watch, this.fix});
 
   final FormulaCompleter? complete;
   final FormulaExplainer? explain;
   final FormulaWatcher? watch;
+
+  /// Finds changes elsewhere that let the formula have its values.
+  final FormulaFixer? fix;
 }

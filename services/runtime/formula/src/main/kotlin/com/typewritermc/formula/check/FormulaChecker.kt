@@ -31,11 +31,23 @@ interface FormulaEnvironment {
     /** The resources [name] means at the innermost scope level that has it. Two or more is an ambiguity. */
     fun inScope(name: String): List<ResourceId>
 
+    /** The resources [name] means in the imported book that goes by [book], or null when no imported book does. */
+    fun inBook(
+        book: String,
+        name: String,
+    ): List<ResourceId>? = null
+
+    /** What the imported book that brings [target] in goes by, or null when [target] is in scope without an import. */
+    fun bookOf(target: ResourceId): String? = null
+
     /** Every formula function called [name]: providers and core functions. */
     fun functions(name: String): List<FormulaFunction>
 
     /** What naming [target] gives, or null when it gives no type, which its own finding reports. */
     fun reference(target: ResourceId): ReferencedValue?
+
+    /** Whether a formula gives the value of [target], or the one it starts with, so that it can follow what is stored. */
+    fun isComputed(target: ResourceId): Boolean = false
 
     /** Code types with this source name, each with its extension. A content type's name is a reference to its Definition instead. */
     fun catalogTypeNamed(name: String): List<CatalogType>
@@ -46,6 +58,9 @@ interface FormulaEnvironment {
     /** The type a `Definition<Type>` resource holds, or null when it holds no plain type. */
     fun typeValue(target: ResourceId): TypeUse?
 
+    /** The variable that a value of [type] is a thing of, or null when it is no thing. It never looks at the fields of that thing. */
+    fun thingOf(type: TypeUse): ResourceId? = null
+
     /** Whether [id] is a content type that is gone. The checker treats it as its error type, with no finding of its own. */
     fun isMissing(id: TypeDefinitionId): Boolean
 
@@ -54,6 +69,15 @@ interface FormulaEnvironment {
      * of a field of one, and only once a name needs it.
      */
     fun outputs(): List<FormulaOutput> = emptyList()
+
+    /** What creators call the resource [id], or null when it is gone or has no name. */
+    fun nameOf(id: ResourceId): String? = null
+
+    /** The type of what the changes of an entry keep as [output], or null when they keep nothing by that name. */
+    fun keptType(output: OutputName): TypeUse? = null
+
+    /** What is already known where the formula runs, since the condition it runs behind found it out. */
+    fun known(): Map<ReadPart, TypeUse> = emptyMap()
 
     /** The name of every output [producer] declares, whether or not a chain brings it along to where the formula runs. */
     fun outputNames(producer: ResourceId): Set<String> = emptySet()
@@ -65,18 +89,28 @@ interface FormulaEnvironment {
     ): LiteralName? = null
 }
 
-/** The value an exported resource gives and the execution inputs that reading it requires. */
+/**
+ * The value an exported resource gives and the execution inputs that reading it requires. A variable that holds [fields]
+ * gives the thing they belong to. [row] is what each of its stored rows is, or null when it stores nothing.
+ */
 data class ReferencedValue(
     val type: TypeUse,
     val context: Map<String, TypeUse> = emptyMap(),
-    val stored: Boolean = false,
-)
+    val row: TypeUse? = null,
+    val fields: Map<String, TypeUse>? = null,
+) {
+    val stored: Boolean get() = row != null
+}
 
-/** One problem the checker found, at [span] of the source. */
+/**
+ * One problem the checker found, at [span] of the source. It [needsInput] when it is that only some ways bring a value, which
+ * an input can bring for certain.
+ */
 data class FormulaProblem(
     val span: TextSpan,
     val code: String,
     val message: String,
+    val needsInput: Boolean = false,
 )
 
 /**
@@ -140,10 +174,11 @@ sealed interface NameMeaning {
 }
 
 /**
- * What one name in the source means. [name] is the name as looked up, without the backticks a quoted name is written
- * with. [candidates] are the resources scope offers for a name with no stored target, unbound or emptied, and [outputs]
+ * What one name in the source means. For an unknown one, [member] is what the source reads of it, since the name can still
+ * become that of a book. [name] is the name as looked up, without the backticks a quoted name is written
+ * with, and [book] what the imported book it is written behind goes by. [candidates] are the resources scope offers for a name with no stored target, unbound or emptied, and [outputs]
  * what the entries before it offer for it, which binding reads; both stay empty for a name with a filled reference or a
- * local meaning.
+ * local meaning. With a [key] nobody wrote it: it is what the variable named at [span] takes that key from.
  */
 data class NameAnswer(
     val span: TextSpan,
@@ -151,15 +186,21 @@ data class NameAnswer(
     val meaning: NameMeaning,
     val candidates: List<ResourceId>,
     val outputs: List<OutputName> = emptyList(),
+    val key: String? = null,
+    val book: String? = null,
+    val member: String? = null,
 ) {
     /** The reference that binds this name, or null while nothing or more than one thing is offered for it. */
     val binding: StoredReference?
         get() =
-            (candidates.map { StoredReference(span, it) } + outputs.map { StoredReference(span, it.producer, it.output) })
+            (candidates.map { StoredReference(span, it) } + outputs.map { StoredReference(span, it.producer, it.output, key) })
                 .singleOrNull()
 }
 
-/** A checked formula: the tree the interpreter runs, its type, its problems, what it reads and what its names mean. */
+/**
+ * A checked formula: the tree the interpreter runs, its type, its problems, what it reads and what its names mean. What
+ * is given to it is [known] to be of these types once it was a condition and was met.
+ */
 data class CheckedFormula(
     val tree: CheckedExpression,
     /** Null when the formula has an error. */
@@ -167,6 +208,7 @@ data class CheckedFormula(
     val problems: List<FormulaProblem>,
     val reads: FormulaReads,
     val names: List<NameAnswer>,
+    val known: Map<ReadPart, TypeUse> = emptyMap(),
 )
 
 /**
@@ -189,5 +231,5 @@ fun checkFormula(
     result: TypeUse?,
 ): CheckedFormula {
     val parsed = parseExpression(formula.source)
-    return Checker(environment, formula.references, context, parameters).run(parsed, result)
+    return Checker(environment, formula, context, parameters).run(parsed, result)
 }

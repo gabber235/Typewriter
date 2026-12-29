@@ -77,10 +77,38 @@ interface Dynamics {
     )
 
     /**
-     * The links in the field [links] are followed only when the entry was refused, so its own changes never read what
-     * those links alone give. Only the artifact that declares the type may say this.
+     * What the links in the field [links] give is there only after the changes of the entry are decided: they are followed
+     * when those were refused, or an engine follows them once the realm made those. So its own changes never read what those
+     * links alone give. Only the artifact that declares the type may say this.
      */
-    fun refuses(links: FieldPath)
+    fun afterChanges(links: FieldPath)
+
+    /**
+     * Each top level `let` in the field [changes] goes along every link of the entry, so the entries after it read it by its
+     * name. It does not go along the links in [except], which are followed when those changes were refused. Only the
+     * artifact that declares the type may say this.
+     */
+    fun keeps(
+        changes: FieldPath,
+        except: FieldPath,
+    )
+
+    /**
+     * The field [inputs], a list of [Parameter], says what every link into a resource of the type that field belongs to
+     * fills in. The formulas of that resource and of the entries after it read each input by name. Only the artifact that
+     * declares the type may say this.
+     */
+    fun takes(inputs: FieldPath)
+
+    /**
+     * Every link into a resource of [definition] and its subtypes also fills in [name], a [type], whatever its creator
+     * asks for. Codegen says this for the player a handler of an entry asks for.
+     */
+    fun takes(
+        definition: TypeDefinitionId,
+        name: String,
+        type: TypeUse,
+    )
 
     /**
      * Each value of the key type of [reported] in content must be one the game servers have. A server that lacks it
@@ -149,14 +177,13 @@ interface Dynamics {
     )
 }
 
-/** The outputs of one link field. An output is always given, unless it is optional. */
+/** The outputs of one link field. Every link gives them all. One of a nullable type reads as null when a handler left it out. */
 @TypewriterDsl
 interface OutputsBuilder {
     /** An output called [name] of [type]. */
     fun field(
         name: String,
         type: TypeUse,
-        optional: Boolean = false,
     )
 
     /**
@@ -166,8 +193,13 @@ interface OutputsBuilder {
     fun field(
         name: String,
         type: BindParameter<*>,
-        optional: Boolean = false,
     )
+
+    /**
+     * An output for each field of the record that [type] is for the resource, under the name of that field, so the content
+     * decides which there are. An output that is declared by its own name goes before a field that is called the same.
+     */
+    fun fieldsOf(type: BindParameter<*>)
 }
 
 /**
@@ -180,7 +212,18 @@ class BindParameter<D>
     constructor(
         val key: BindKey,
         internal val draft: DraftType<D>,
-    )
+    ) {
+        /** Whether this is a type the content gives beside its type parameters, and none of those. */
+        internal var isBeside: Boolean = false
+            private set
+
+        /**
+         * Another type the content of a resource gives, which no type parameter means. A bind computes it as it does the
+         * type of a parameter, and formulas that read what the resource stores are given values of it.
+         */
+        @OptIn(GeneratedSdkApi::class)
+        fun beside(name: String): BindParameter<D> = BindParameter(key.copy(name = name), draft).also { it.isBeside = true }
+    }
 
 /**
  * The type one bind block computes for one resource: a record it declares field by field, or a type it answers whole.
@@ -208,18 +251,26 @@ interface BindBuilder : AuthoredReads {
      * when the resource is gone, its type does not resolve, or its creator has not chosen that argument yet.
      */
     fun Ref<*, *>.typeArgument(index: Int): TypeUse
+
+    /**
+     * The type called [name] that the content of the resource this link names gives [beside][BindParameter.beside] its type
+     * parameters. Fails the bind when the resource is gone or its type does not resolve.
+     */
+    fun Ref<*, *>.typeBeside(name: String): TypeUse
 }
 
 /** What one hook says about one resource. It reads authored content through its own receiver. */
 @TypewriterDsl
 interface DynamicBuilder : AuthoredReads {
     /**
-     * Declares a writable export with the key type of the first resource argument. [requirements] is a field holding
-     * the list of [com.typewritermc.stored.Requirement] every written value must meet.
+     * Declares a writable export. [holds] is a field holding the [Holds] that says what is stored and what it reads as
+     * where nothing is. [requirements] is a field holding the list of [com.typewritermc.stored.Requirement] every written
+     * value must meet, and [keys] one holding the list of [Parameter] that say which value is meant. Without keys there is one value.
      */
     fun stored(
-        default: FieldPath,
+        holds: FieldPath,
         requirements: FieldPath? = null,
+        keys: FieldPath? = null,
     )
 
     /** What the formulas of one own field can see. It wins over every container's contents. */

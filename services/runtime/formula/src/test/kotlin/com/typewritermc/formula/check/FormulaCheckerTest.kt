@@ -1,7 +1,6 @@
 package com.typewritermc.formula.check
 
 import com.typewritermc.formula.testing.EvaluationWorld
-import com.typewritermc.formula.testing.awardUse
 import com.typewritermc.formula.testing.boolean
 import com.typewritermc.formula.testing.check
 import com.typewritermc.formula.testing.checkWithEmptied
@@ -27,6 +26,7 @@ import com.typewritermc.formula.testing.shown
 import com.typewritermc.formula.testing.string
 import com.typewritermc.formula.testing.type
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
@@ -192,6 +192,28 @@ val FormulaCheckerTest by testSuite {
     test("is narrows the subject in its arm") {
         check("when (payment) { is Money -> payment.amount\n else -> 0 }", int) shouldAnswer type(int)
         check("when (payment) { is Free -> payment.amount\n else -> 0 }", int) shouldAnswer problem("formula_unknown_member")
+    }
+
+    test("what a condition found out about a value holds wherever it was met") {
+        listOf(
+            "if (maybe != null) maybe + 1 else 0",
+            "if (maybe == null) 0 else maybe + 1",
+            "if (!(maybe == null)) maybe + 1 else 0",
+            "if (flag && maybe != null) maybe + 1 else 0",
+            "if (maybe != null && maybe > 3) 1 else 0",
+            "if (maybe == null || maybe > 3) 1 else 0",
+            "when { maybe != null -> maybe + 1\n else -> 0 }",
+            "if (payment is Money && payment.amount > 3) payment.amount else 0",
+        ).forEach { source -> withClue(source) { check(source, int) shouldAnswer type(int) } }
+    }
+
+    test("what a condition does not tell for certain stays what it was") {
+        listOf(
+            "if (maybe != null || flag) maybe + 1 else 0",
+            "if (maybe != null) 0 else maybe + 1",
+            "if (maybe == null && maybe > 3) 1 else 0",
+            "if (maybe != null) { let maybe: Int? = null\n maybe + 1 } else 0",
+        ).forEach { source -> withClue(source) { check(source, int) shouldAnswer problem("formula_nullable_read") } }
     }
 
     test("is Money(amount) binds amount with its field type") {

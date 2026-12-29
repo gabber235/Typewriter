@@ -6,23 +6,35 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.writeField
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.formula.TextSpan
+import com.typewritermc.formula.Var
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.restating
+import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.formulaComplete
 import com.typewritermc.protocol.transport.generated.formulaDisplay
 import com.typewritermc.protocol.transport.generated.formulaExplain
+import com.typewritermc.protocol.transport.generated.formulaFix
+import com.typewritermc.protocol.transport.generated.formulaTypes
 import com.typewritermc.realm.authoring.readNow
+import com.typewritermc.realm.formula.chain
+import com.typewritermc.realm.formula.chainCatalog
+import com.typewritermc.realm.formula.reading
+import com.typewritermc.realm.formula.step
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.FormulaPage
 import com.typewritermc.realm.testing.OreServer
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.commitDefinition
 import com.typewritermc.realm.testing.delete
+import com.typewritermc.realm.testing.displayOf
+import com.typewritermc.realm.testing.fieldKey
+import com.typewritermc.realm.testing.formulaLibrary
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.plainType
@@ -35,6 +47,8 @@ import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureOreDefinition
+import com.typewritermc.testkit.setup.SetupField
+import com.typewritermc.testkit.setup.fields
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.use
@@ -59,9 +73,15 @@ import skirout.editor.v1.formula.FormulaDisplayName
 import skirout.editor.v1.formula.FormulaExplanation
 import skirout.editor.v1.formula.FormulaTextPart
 import skirout.editor.v1.formula.FormulaTextSpan
+import skirout.editor.v1.formula.OfferTypesRequest
+import skirout.editor.v1.formula.OfferTypesResponse
+import skirout.editor.v1.formula.PrepareInputFixesRequest
+import skirout.editor.v1.formula.PrepareInputFixesResponse
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -278,6 +298,129 @@ val FormulaRoutesTest by testSuite {
         }
     }
 
+    test("a fix comes back as an edit its author can commit, and is asked for as a completion is") {
+        val content =
+            chain("route-fix") {
+                val reward = step("reward", condition = reading("start.amount > 5"))
+                val start = step("start", inputs = mapOf("amount" to intUse), next = listOf(linkTo(reward)))
+                val shortcut = step("shortcut", next = listOf(linkTo(reward)))
+                mapOf("start" to start, "shortcut" to shortcut, "reward" to reward)
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            withFormulaRoutes { wire ->
+                val reward = entries.getValue("reward")
+                val request = fixing(reward)
+
+                val fix =
+                    wire
+                        .fix(request)
+                        .shouldBeInstanceOf<PrepareInputFixesResponse.FixesWrapper>()
+                        .value.items
+                        .single()
+                fix.asked shouldBe listOf(reward)
+                commit(fix.edit).shouldBeCommitted()
+
+                displayOf(reward) shouldBe fix.text
+                wire.fix(request).shouldBeInstanceOf<PrepareInputFixesResponse.StaleObservationErrorWrapper>()
+                wire
+                    .fix(fixing(reward).copy(generation = CatalogGeneration(value = "previous")))
+                    .shouldBeInstanceOf<PrepareInputFixesResponse.CatalogChangedErrorWrapper>()
+                wire
+                    .fix(fixing(reward).copy(at = ValueLocation.of(reward)))
+                    .shouldBeInstanceOf<PrepareInputFixesResponse.InvalidErrorWrapper>()
+            }
+        }
+    }
+
+    test("a fix is of the text its author sees, also before that is saved and after what it names is called something else") {
+        val content =
+            chain("route-fix-typed") {
+                fun formulaOf(
+                    key: String,
+                    source: String,
+                ) = step(key, condition = reading(source))
+                val new = formulaOf("new", "true")
+                val rewritten = formulaOf("rewritten", "amount > 5")
+                val renamed = formulaOf("renamed", "start.amount > 5")
+                val readers = listOf(new, rewritten, renamed)
+                val start = step("start", inputs = mapOf("amount" to intUse), next = readers.map { linkTo(it) })
+                val shortcut = step("shortcut", next = readers.map { linkTo(it) })
+                mapOf("new" to new, "rewritten" to rewritten, "renamed" to renamed, "start" to start, "shortcut" to shortcut)
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            withFormulaRoutes { wire ->
+                val typed = mapOf("new" to "start.amount > 5", "rewritten" to "100000 < amount")
+                val asked =
+                    typed.map { (key, source) -> entries.getValue(key).let { key to fixing(it, source, retyping(it, source)) } }.toMap()
+
+                fun textsOf(response: PrepareInputFixesResponse) =
+                    response
+                        .shouldBeInstanceOf<PrepareInputFixesResponse.FixesWrapper>()
+                        .value.items
+                        .map { it.text }
+
+                asked.mapValues { (_, request) -> textsOf(wire.fix(request)) } shouldBe
+                    mapOf("new" to listOf("amount > 5"), "rewritten" to listOf("100000 < amount"))
+
+                commit(rename(entries.getValue("start"), "opening")).shouldBeCommitted()
+                val renamed = entries.getValue("renamed")
+                displayOf(renamed) shouldBe "opening.amount > 5"
+                textsOf(wire.fix(fixing(renamed))) shouldBe listOf("amount > 5")
+            }
+        }
+    }
+
+    test("an explanation tells which problem an input can take away") {
+        val content =
+            chain("route-needs-input") {
+                val reward = step("reward", condition = reading("start.amount > 5"))
+                val start = step("start", inputs = mapOf("amount" to intUse), next = listOf(linkTo(reward)))
+                val shortcut = step("shortcut", next = listOf(linkTo(reward)))
+                mapOf("start" to start, "shortcut" to shortcut, "reward" to reward)
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            withFormulaRoutes { wire ->
+                val explained = wire.explained(explaining(entries.getValue("reward"), "start.amount > 5 and nobody"))
+
+                explained.problems.map { it.code to it.needsInput } shouldBe
+                    listOf("formula_output_sometimes" to true, "formula_unknown_name" to false)
+            }
+        }
+    }
+
+    test("the types creators made are offered where a formula can name them, each as what its resource holds") {
+        val library =
+            setup("offered-types") {
+                formulaLibrary {
+                    book("near") {
+                        page("near-page") {
+                            holding("Party", fields(SetupField("bank", intUse, Var.Value(0))))
+                            variable("coins")
+                            definition("limit", intUse, 5)
+                            customType("Reward") { field("gold", intUse) }
+                            formula("Computed", ScalarKind.TYPE.use, "Reward")
+                        }
+                    }
+                    book("far") { page("far-page") { holding("Guild", fields()) } }
+                }
+            }
+        withFormulas(library) { demo, wire ->
+            suspend fun offered(name: String): Set<TypeUse> {
+                val request =
+                    OfferTypesRequest(generation = generation, context = readRequest().context, at = ValueLocation.of(demo.named(name)))
+                val answer = wire.call(RealmRouteScope::formulaTypes, request)
+                return answer
+                    .shouldBeInstanceOf<OfferTypesResponse.OfferedWrapper>()
+                    .value.types
+                    .toSet()
+            }
+            val party = thingType(demo.named("Party"))
+            offered("coins") shouldBe setOf(party, fieldKey(demo.named("Reward")))
+            offered("Reward") shouldBe setOf(party)
+            offered("Guild") shouldBe setOf(thingType(demo.named("Guild")))
+        }
+    }
+
     test("a caller that saw an earlier state or another catalog is told the current one") {
         withFormulas(page) { demo, wire ->
             val earlier = asking(demo, "base_")
@@ -323,10 +466,10 @@ val FormulaRoutesTest by testSuite {
 private suspend fun withFormulas(
     page: Setup<FormulaPage>,
     test: suspend RealmFixture.(FormulaPage, RouteFixture) -> Unit,
-) = withSetup(page, catalog = routeFixtureCatalog) { demo ->
-    RouteFixture { address, _ -> communicatorRoutes { FormulaRoutes(views, address).register(this) } }
-        .use { wire -> test(demo, wire) }
-}
+) = withSetup(page, catalog = routeFixtureCatalog) { demo -> withFormulaRoutes { wire -> test(demo, wire) } }
+
+private suspend fun RealmFixture.withFormulaRoutes(test: suspend (RouteFixture) -> Unit) =
+    RouteFixture { address, _ -> communicatorRoutes { FormulaRoutes(views, address).register(this) } }.use { test(it) }
 
 /** Asks for the end of [source], typed in the formula [of] an element, the total unless given, over the unsaved records [edited]. */
 private fun RealmFixture.asking(
@@ -369,6 +512,30 @@ private fun RealmFixture.explaining(
     source = source,
 )
 
+/** Asks for the fixes of [source] as the formula of [resource], over the unsaved records [edited]. */
+private fun RealmFixture.fixing(
+    resource: ResourceId,
+    source: String = displayOf(resource),
+    edited: Map<ResourceId, AuthoringRecord> = emptyMap(),
+) = PrepareInputFixesRequest(
+    generation = generation,
+    context = readRequest(edited = edited).context,
+    at = readNow(FormulasOf(resource)).single().at,
+    source = source,
+)
+
+/** The unsaved record of [resource] once its formula holds [source] beside the references of the text that is saved. */
+private fun RealmFixture.retyping(
+    resource: ResourceId,
+    source: String,
+): Map<ResourceId, AuthoringRecord> {
+    val saved = readNow(FormulasOf(resource)).single()
+    return views.read { view ->
+        val typed = saved.formula.copy(source = source).toDataValue(view.catalog, resource)
+        mapOf(resource to view.resources.getValue(resource).with(saved.at.path, typed))
+    }
+}
+
 /** The unsaved record of [resource] once its formula holds [source], stating that each span of [kept] still means its resource. */
 private fun RealmFixture.restating(
     resource: ResourceId,
@@ -386,6 +553,8 @@ private suspend fun RouteFixture.explain(request: ExplainFormulaRequest) = call(
 
 private suspend fun RouteFixture.explained(request: ExplainFormulaRequest): FormulaExplanation =
     explain(request).shouldBeInstanceOf<ExplainFormulaResponse.ExplanationWrapper>().value
+
+private suspend fun RouteFixture.fix(request: PrepareInputFixesRequest) = call(RealmRouteScope::formulaFix, request)
 
 private suspend fun RouteFixture.display(request: DisplayFormulaRequest) = call(RealmRouteScope::formulaDisplay, request)
 

@@ -61,8 +61,8 @@ fun clearVariable(
     variable: String,
 ) = tx.clear(variableValue(ResourceIdentity<Variable<Protagonist, Int>>(ResourceId(variable)), player))
 
-/** Something happened to [player]. */
+/** Something happened to [protagonist]. */
 @TypewriterType(id = "a0000000000000000000000000000945")
 data class FixtureHappening(
-    val player: Protagonist,
+    val protagonist: Protagonist,
 ) : Event

@@ -38,7 +38,7 @@ fun LinkProjection.chainLink(relations: Set<RelationId>): ChainLink? =
     if (contract in relations) ChainLink(first.chained, firstLocation?.ownField, second.chained) else null
 
 /** The resource's own field this path starts in. A link deeper in it, such as one in a list item, belongs to that field. */
-private val ValuePath.ownField: String? get() = (segments.firstOrNull() as? PathSegment.FieldWrapper)?.value?.name
+val ValuePath.ownField: String? get() = (segments.firstOrNull() as? PathSegment.FieldWrapper)?.value?.name
 
 /** These links split into sequences that no link connects, each under every resource it passes. */
 fun sequencesOf(links: Collection<ChainLink>): Map<ResourceIdentity<*>, Set<ChainLink>> {

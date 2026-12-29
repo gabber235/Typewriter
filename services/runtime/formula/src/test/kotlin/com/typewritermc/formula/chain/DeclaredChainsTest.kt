@@ -4,9 +4,12 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
 import com.typewritermc.discovery.ChainDeclarations
+import com.typewritermc.discovery.KeepDeclaration
 import com.typewritermc.discovery.LinkDeclaration
 import com.typewritermc.discovery.LinkField
 import com.typewritermc.discovery.OutputDeclaration
+import com.typewritermc.formula.check.OutputLoss
+import com.typewritermc.formula.check.OutputName
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.catalog.Resolution
@@ -22,6 +25,8 @@ import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.compiled_content.InstancePath
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.FieldDeclaration
+import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.ParameterKey
@@ -41,6 +46,8 @@ private val REFUSABLE = TypeDefinitionId.qualified("chain", "Refusable")
 private val LISTENER = TypeDefinitionId.qualified("chain", "Listener")
 private val CHOICE = TypeDefinitionId.qualified("chain", "Choice")
 private val STEP = TypeDefinitionId.qualified("chain", "Step")
+private val FOLLOWER = TypeDefinitionId.qualified("chain", "Follower")
+private val CHANGE = TypeDefinitionId.qualified("chain", "Change")
 private val TRIGGERS = RelationId(value = "triggers")
 private val OWNS = RelationId(value = "owns")
 
@@ -71,6 +78,17 @@ val DeclaredChainsTest by testSuite {
                 record(LISTENER, generic = true, parents = arrayOf(REFUSABLE)),
                 record(CHOICE, generic = true, parents = arrayOf(REFUSABLE)),
                 record(STEP, parents = arrayOf(REFUSABLE)),
+                record(FOLLOWER, generic = true, parents = arrayOf(REFUSABLE)),
+                record(CHANGE).copy(
+                    representation =
+                        RepresentationTemplate.createRecord(
+                            fields =
+                                listOf("from" to text, "refusal" to boolean).map { (name, type) ->
+                                    FieldDeclaration.partial(owner = FieldOwner(definition = CHANGE, name = name), type = type.toTemplate())
+                                },
+                            form = RecordForm.CONCRETE,
+                        ),
+                ),
             ),
         )
 
@@ -81,12 +99,15 @@ val DeclaredChainsTest by testSuite {
             beginnings = setOf(LISTENER),
             links =
                 listOf(
-                    LinkDeclaration(REFUSABLE, "refused", listOf(OutputDeclaration("refusal", text.toTemplate(), false))),
-                    LinkDeclaration(LISTENER, "triggers", listOf(OutputDeclaration("event", ofT(LISTENER), false))),
-                    LinkDeclaration(LISTENER, "refused", listOf(OutputDeclaration("event", ofT(LISTENER), false))),
-                    LinkDeclaration(CHOICE, "options", listOf(OutputDeclaration("chosen", ofT(CHOICE), true))),
+                    LinkDeclaration(REFUSABLE, "refused", listOf(OutputDeclaration("refusal", text.toTemplate()))),
+                    LinkDeclaration(LISTENER, "triggers", listOf(OutputDeclaration("event", ofT(LISTENER)))),
+                    LinkDeclaration(LISTENER, "refused", listOf(OutputDeclaration("event", ofT(LISTENER)))),
+                    LinkDeclaration(CHOICE, "options", listOf(OutputDeclaration("chosen", ofT(CHOICE)))),
+                    LinkDeclaration(FOLLOWER, "triggers", emptyList(), records = listOf(ofT(FOLLOWER))),
+                    LinkDeclaration(FOLLOWER, "refused", emptyList(), records = listOf(ofT(FOLLOWER))),
                 ),
-            refusals = setOf(LinkField(REFUSABLE, "refused")),
+            afterChanges = setOf(LinkField(REFUSABLE, "refused")),
+            keep = setOf(KeepDeclaration(REFUSABLE, "changes", "refused")),
         )
     val chains = DeclaredChains(declarations, catalog)
 
@@ -118,11 +139,21 @@ val DeclaredChainsTest by testSuite {
     test("a link gives what its resource's type and the types above it declare, in terms of the resource's own arguments") {
         val event = DeclaredOutput("event", boolean)
 
-        chains.outputs(checked(LISTENER.use(listOf(boolean))), "triggers") shouldBe LinkOutputs(guaranteed = setOf(event))
-        chains.outputs(checked(LISTENER.use(listOf(boolean))), "refused") shouldBe LinkOutputs(guaranteed = setOf(event, refusal))
+        chains.outputs(checked(LISTENER.use(listOf(boolean))), "triggers") shouldBe setOf(event)
+        chains.outputs(checked(LISTENER.use(listOf(boolean))), "refused") shouldBe setOf(event, refusal)
         chains.outputs(checked(CHOICE.use(listOf(text))), "options") shouldBe
-            LinkOutputs(optional = setOf(DeclaredOutput("chosen", text)))
-        chains.outputs(checked(STEP.use()), "triggers") shouldBe LinkOutputs.NONE
+            setOf(DeclaredOutput("chosen", text))
+        chains.outputs(checked(STEP.use()), "triggers") shouldBe emptySet()
+    }
+
+    test("a link gives every field of a record its resource's content decides, except one that is called as another output") {
+        val follower = checked(FOLLOWER.use(listOf(CHANGE.use())))
+        val from = DeclaredOutput("from", text)
+
+        chains.outputs(follower, "triggers") shouldBe setOf(from, DeclaredOutput("refusal", boolean))
+        chains.outputs(follower, "refused") shouldBe setOf(refusal, from)
+        chains.names(FOLLOWER, follower) shouldBe setOf("refusal", "from")
+        chains.names(FOLLOWER, type = null) shouldBe setOf("refusal")
     }
 
     test("the links of a draft and of its publication lead to the same outputs") {
@@ -159,25 +190,93 @@ val DeclaredChainsTest by testSuite {
             )
     }
 
-    test("only the changes of an entry read what it gave itself, and never its refusal") {
+    test("the changes of an entry read what it gave itself, and never its refusal") {
         val links = listOf(ChainLink(id("start").chained, "triggers", id("ask").chained))
         val arriving = checkNotNull(chains.analyse(emptyList(), links, resources::get).at(id("ask").chained))
         val given = chains.given(checked(CHOICE.use(listOf(text))), linked = setOf("options", "refused"))
 
-        fun readable(given: LinkOutputs?) = arriving.readable(id("ask").chained, given).map { it.name.output to it.always }
+        fun readable(given: Set<DeclaredOutput>?) = arriving.readable(id("ask").chained, given).map { it.name.output to it.always }
 
         readable(given = null) shouldBe listOf("event" to true)
-        readable(given) shouldBe listOf("chosen" to false, "event" to true)
+        readable(given) shouldBe listOf("chosen" to true, "event" to true)
     }
 
-    test("an entry that can go on through a link that declares nothing is not certain to have given anything") {
+    test("the changes of an entry read only what every link it can go on through gives") {
         val type = checked(LISTENER.use(listOf(boolean)))
         val event = DeclaredOutput("event", boolean)
 
-        chains.given(type, linked = emptySet()) shouldBe LinkOutputs(guaranteed = setOf(event))
-        chains.given(type, linked = setOf("triggers", "refused")) shouldBe LinkOutputs(guaranteed = setOf(event))
-        chains.given(type, linked = setOf("triggers", "later")) shouldBe LinkOutputs(optional = setOf(event))
-        chains.given(type, linked = setOf(null)) shouldBe LinkOutputs(optional = setOf(event))
+        chains.given(type, linked = emptySet()) shouldBe setOf(event)
+        chains.given(type, linked = setOf("triggers", "refused")) shouldBe setOf(event)
+        chains.given(type, linked = setOf("triggers", "later")) shouldBe emptySet()
+        chains.given(type, linked = setOf(null)) shouldBe emptySet()
+    }
+
+    test("a condition of a link reads what the links beside it give, and one of the entry itself only what came before") {
+        val type = checked(LISTENER.use(listOf(boolean)))
+        val event = DeclaredOutput("event", boolean)
+
+        fun given(field: String) = chains.given(type, FormulaPlace.Field(field), linked = setOf("triggers", "refused", "later"))
+
+        given("triggers") shouldBe setOf(event)
+        given("refused") shouldBe setOf(event, refusal)
+        // These links lead on but give nothing, so an earlier visit's outputs are gone there as well.
+        given("later") shouldBe emptySet()
+        given("condition") shouldBe null
+        chains.given(type, FormulaPlace.Changes, linked = setOf("triggers", "refused")) shouldBe setOf(event)
+    }
+
+    test("what the changes of an entry keep goes along every link but the refused ones, unless the entry gives something by that name") {
+        val start = id("start").chained
+        val left = LeftByChanges(kept = setOf("before", "event"), dropped = emptyMap())
+        val keeping = resources + (start to checkNotNull(resources.getValue(start)).copy(left = left))
+        val links = listOf(ChainLink(start, "triggers", id("ask").chained), ChainLink(start, "refused", id("end").chained))
+        val outputs = chains.analyse(emptyList(), links, keeping::get)
+
+        fun arriving(entry: String) =
+            outputs
+                .at(id(entry).chained)
+                ?.all
+                ?.keys
+                ?.mapTo(hashSetOf()) { it.output }
+
+        val event = DeclaredOutput("event", boolean)
+        arriving("ask") shouldBe setOf(event, DeclaredOutput.kept("before"))
+        arriving("end") shouldBe setOf(event, refusal)
+
+        // Its own links read it too, and its changes do not.
+        val type = checked(LISTENER.use(listOf(boolean)))
+
+        fun given(place: FormulaPlace) = chains.given(type, place, linked = setOf("triggers", "refused"), left)
+
+        given(FormulaPlace.Field("triggers")) shouldBe setOf(event, DeclaredOutput.kept("before"))
+        given(FormulaPlace.Field("refused")) shouldBe setOf(event, refusal)
+        given(FormulaPlace.Changes) shouldBe setOf(event)
+    }
+
+    test("what the changes of an entry drop is gone behind every link but the refused ones, also for a formula on such a link") {
+        val start = id("start").chained
+        val left = LeftByChanges(kept = emptySet(), dropped = mapOf(OutputName(start.resource, "event") to true))
+        val dropping = resources + (start to checkNotNull(resources.getValue(start)).copy(left = left))
+        val links = listOf(ChainLink(start, "triggers", id("ask").chained), ChainLink(start, "refused", id("end").chained))
+        val outputs = chains.analyse(emptyList(), links, dropping::get)
+        val event = ProducedOutput(start, DeclaredOutput("event", boolean))
+        val gone = OutputLoss(setOf(start.resource), certain = true)
+
+        outputs.at(id("ask").chained)?.lossOf(event) shouldBe gone
+        outputs.at(id("end").chained)?.lossOf(event) shouldBe null
+
+        val type = checked(LISTENER.use(listOf(boolean)))
+        val arriving = checkNotNull(outputs.at(start))
+
+        fun loss(place: FormulaPlace) =
+            chains
+                .readable(arriving, start, type, place, linked = setOf("triggers", "refused"), left)
+                .single { it.name.output == "event" }
+                .loss
+
+        loss(FormulaPlace.Field("triggers")) shouldBe gone
+        loss(FormulaPlace.Field("refused")) shouldBe null
+        loss(FormulaPlace.Changes) shouldBe null
     }
 
     test("an output that links of one entry give with different types keeps them all, in one order") {
@@ -186,7 +285,7 @@ val DeclaredChainsTest by testSuite {
         val asBoolean = DeclaredOutput("event", boolean)
 
         fun readable(vararg found: DeclaredOutput) =
-            AvailableOutputs.NONE.producing(start, LinkOutputs(guaranteed = found.toSet())).readable(id("end").chained, given = null)
+            AvailableOutputs.NONE.producing(start, found.toSet()).readable(id("end").chained, given = null)
 
         val conflicting = readable(asText, asBoolean).single()
         conflicting.isConflicting shouldBe true
@@ -196,9 +295,9 @@ val DeclaredChainsTest by testSuite {
     }
 
     test("a type has the output names of its own links and of the types above it") {
-        chains.names(LISTENER) shouldBe setOf("refusal", "event")
-        chains.names(CHOICE) shouldBe setOf("refusal", "chosen")
-        chains.names(STEP) shouldBe setOf("refusal")
+        chains.names(LISTENER, type = null) shouldBe setOf("refusal", "event")
+        chains.names(CHOICE, type = null) shouldBe setOf("refusal", "chosen")
+        chains.names(STEP, type = null) shouldBe setOf("refusal")
     }
 
     test("a link of another relation leads no chain, and one only its target stores gives nothing") {

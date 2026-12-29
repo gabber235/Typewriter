@@ -9,6 +9,8 @@ import com.typewritermc.events.CalendarSubscriber
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.DeadlineSubscriber
 import com.typewritermc.events.Event
+import com.typewritermc.events.GoesOnForPlayers
+import com.typewritermc.events.StartsOnServer
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.events.VariableSubscriber
@@ -31,6 +33,8 @@ import com.typewritermc.time.Recurrence
     VariableSubscriber::class,
     DeadlineSubscriber::class,
     CalendarSubscriber::class,
+    StartsOnServer::class,
+    GoesOnForPlayers::class,
     Recurrence::class,
     Event::class,
     CancelableEvent::class,

@@ -49,6 +49,19 @@ extension EditorValuePathOperations on skir.ValuePath {
     ],
   );
 
+  skir.ValuePath followedBy(skir.ValuePath suffix) =>
+      skir.ValuePath(segments: [...segments, ...suffix.segments]);
+
+  /// The path of the innermost collection item this path is at or in, or null
+  /// when it is in none.
+  skir.ValuePath? get innermostItem {
+    final path = segments.toList();
+    final last = path.lastIndexWhere(
+      (segment) => segment is skir.PathSegment_itemWrapper,
+    );
+    return last < 0 ? null : skir.ValuePath(segments: path.take(last + 1));
+  }
+
   bool isAtOrBelow(skir.ValuePath ancestor) {
     if (segments.length < ancestor.segments.length) return false;
     for (var index = 0; index < ancestor.segments.length; index++) {

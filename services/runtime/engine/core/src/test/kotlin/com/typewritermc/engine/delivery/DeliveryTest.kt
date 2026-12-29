@@ -28,8 +28,8 @@ import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.events.Delivered
-import com.typewritermc.events.EventContext
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Param
@@ -41,7 +41,6 @@ import com.typewritermc.events.Verdict
 import com.typewritermc.events.deny
 import com.typewritermc.events.emit
 import com.typewritermc.events.pass
-import com.typewritermc.formula.Var
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Session
@@ -72,6 +71,7 @@ import kotlinx.coroutines.test.TestScope
 import skirout.editor.v1.event.ClaimedSession
 import skirout.editor.v1.event.DeliverEventRequest
 import skirout.editor.v1.event.DeliverEventResponse
+import skirout.editor.v1.event.DeliveredContent
 import skirout.editor.v1.event.EventDelivery
 import kotlin.reflect.typeOf
 import kotlin.time.Duration
@@ -82,7 +82,6 @@ import skirout.kernel.v1.session_id.SessionId as WireSessionId
 
 /** The rules of delivery between engines, on virtual time over a sessions bucket and a broker in memory. */
 val DeliveryTest by testSuite {
-    val never = Var.Value<Boolean, EventContext<Said>>(false)
 
     test("a delivered event updates the demanded live value once even if its first reply was lost") {
         val sessions = testScope.sessions()
@@ -458,7 +457,7 @@ val DeliveryTest by testSuite {
         sessions.joined(holder.engine, session)
         val publish = { id: String, next: String ->
             holder.runtime.publish(
-                FormulaPublication(saidEntry("start", next = listOf(next)), saidEntry("one step", never), saidEntry("two step", never))
+                FormulaPublication(saidEntry("start", next = listOf(next)), stepEntry("one step"), stepEntry("two step"))
                     .content(publication = id),
             )
         }
@@ -507,7 +506,7 @@ val DeliveryTest by testSuite {
         sessions.joined(holder.engine, session)
         sessions.joined(other.engine, elsewhere)
         other.publish("two")
-        val content = FormulaPublication(saidEntry("start", next = listOf("step")), saidEntry("step", never))
+        val content = FormulaPublication(saidEntry("start", next = listOf("step")), stepEntry("step"))
         holder.runtime.publish(content.content(publication = "one"))
         lateinit var sent: SendResult
         holder.onSaid = {
@@ -628,7 +627,7 @@ val DeliveryTest by testSuite {
                 .id
         val base =
             delivery(holder, player.toWire()).copy(
-                event = DeliveryEngine.CODEC.encode(Said(player.protagonist, "hello")),
+                content = DeliveredContent.EventWrapper(DeliveryEngine.CODEC.encode(Said(player.protagonist, "hello"))),
                 claims = listOf(ClaimedSession(session = player.toWire(), claim = claim)),
             )
         val large = "x".repeat(200_000)
@@ -712,7 +711,7 @@ val DeliveryTest by testSuite {
                 .id
         val delivery =
             delivery(holder, session.toWire()).copy(
-                event = DeliveryEngine.CODEC.encode(Said(session.protagonist, "hello")),
+                content = DeliveredContent.EventWrapper(DeliveryEngine.CODEC.encode(Said(session.protagonist, "hello"))),
                 claims = listOf(ClaimedSession(session = session.toWire(), claim = claim)),
                 origin = session.toWire(),
             )
@@ -854,7 +853,7 @@ val DeliveryTest by testSuite {
         val steps = StepsReached()
         val holder = DeliveryEngine.start(sessions, "engine-a", parts = listOf(Event_startHandler(), steps.handler), ticks = ticks)
         sessions.joined(holder.engine, session)
-        holder.runtime.publish(FormulaPublication(saidEntry("start", next = listOf("step")), saidEntry("step", never)).content())
+        holder.runtime.publish(FormulaPublication(saidEntry("start", next = listOf("step")), stepEntry("step")).content())
         val say =
             suspend {
                 holder.runtime.emit(Said(session.protagonist, "hello"))
@@ -992,7 +991,7 @@ val DeliveryTest by testSuite {
                 .id
         val said = { message: String ->
             delivery(holder, session.toWire()).copy(
-                event = DeliveryEngine.CODEC.encode(Said(session.protagonist, message)),
+                content = DeliveredContent.EventWrapper(DeliveryEngine.CODEC.encode(Said(session.protagonist, message))),
                 claims = listOf(ClaimedSession(session = session.toWire(), claim = claim)),
             )
         }
@@ -1079,7 +1078,7 @@ private fun delivery(
         occurrence = "occurrence",
         sender = "sender",
         origin = null,
-        event = DeliveryEngine.CODEC.encode(Said(protagonist("alex"), "hello")),
+        content = DeliveredContent.EventWrapper(DeliveryEngine.CODEC.encode(Said(protagonist("alex"), "hello"))),
         destinations = listOf(WireEngineId(value = holder.engine.id.value)),
         activation = holder.engine.activation,
         claims = listOf(ClaimedSession(session = session, claim = "claim")),

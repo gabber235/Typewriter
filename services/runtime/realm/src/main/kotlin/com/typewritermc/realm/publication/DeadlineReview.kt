@@ -7,7 +7,6 @@ import com.typewritermc.engine.CompiledArtifact
 import com.typewritermc.events.CalendarSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberFields
-import com.typewritermc.formula.values.path
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.checking.contentOfDeadline
 import com.typewritermc.realm.storage.CalendarSubscription
@@ -21,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.transformLatest
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
@@ -161,7 +161,8 @@ internal class DeadlineReview(
         fun moved(released: Map<ResourceId, DataValue.RecordWrapper>): List<Diagnostic> =
             subscriptions.values.mapNotNull { subscription ->
                 if (resources[subscription.entry] !is ResourceReadiness.Ready || subscription.stays(released)) return@mapNotNull null
-                val path = (resources[subscription.variable] as? ResourceReadiness.Ready)?.export?.path ?: return@mapNotNull null
+                val export = (resources[subscription.variable] as? ResourceReadiness.Ready)?.export as? CompiledExport.StoredWrapper
+                val path = export?.value?.holds ?: return@mapNotNull null
                 val variable = ValueLocation(resource = subscription.variable, path = path)
                 val rows = stored.count(StoredDeclaration.serializer.toJsonCode(StoredDeclaration.ContentWrapper(variable)))
                 if (rows == 0L) return@mapNotNull null

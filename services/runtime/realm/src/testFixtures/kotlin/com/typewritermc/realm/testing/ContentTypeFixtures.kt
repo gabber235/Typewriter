@@ -32,6 +32,7 @@ import com.typewritermc.realm.operation.operationObservation
 import com.typewritermc.testing.routes.FixtureStaticEntryDefinition
 import com.typewritermc.types.Ref
 import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.asCase
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
@@ -131,10 +132,14 @@ class ContentTypeScope internal constructor(
         build: UnionBuilder.() -> Unit,
     ): TypeUse {
         val union = id(key)
-        val cases = UnionBuilder(union).apply(build).cases
-        cases.forEach(::declare)
+        val built = UnionBuilder(union).apply(build)
+        built.cases.forEach(::declare)
         return declare(
-            TypeDefinitionBuilder(union).apply { form = RecordForm.createClosed(cases = cases.map { it.id.namedTemplate() }) }.build(),
+            TypeDefinitionBuilder(union)
+                .apply {
+                    form =
+                        RecordForm.createClosed(cases = built.cases.map { it.id.namedTemplate().asCase(built.names[it.id]) })
+                }.build(),
         )
     }
 
@@ -152,12 +157,15 @@ class UnionBuilder internal constructor(
     private val union: TypeDefinitionId,
 ) {
     internal val cases = mutableListOf<TypeDefinition>()
+    internal val names = mutableMapOf<TypeDefinitionId, String>()
 
-    /** The case [name]; with no fields it is a unit case, as an enum's are. */
+    /** The case [name], which its creator [called] something else when given; with no fields it is a unit case, as an enum's are. */
     fun case(
         name: String,
+        called: String? = null,
         build: TypeDefinitionBuilder.() -> Unit = {},
     ) {
+        called?.let { names[union.member(name)] = it }
         cases += TypeDefinitionBuilder(union.member(name)).apply { parent(union) }.apply(build).build(unitWhenEmpty = true)
     }
 }

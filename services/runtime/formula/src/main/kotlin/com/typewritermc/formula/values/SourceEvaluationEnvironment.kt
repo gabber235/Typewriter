@@ -1,10 +1,12 @@
 package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.descendants
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.discovery.ReportedAnswer
 import com.typewritermc.discovery.ReportedKey
+import com.typewritermc.events.KEPT_VALUE
 import com.typewritermc.formula.Deferred
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.RecordValue
@@ -13,22 +15,44 @@ import com.typewritermc.formula.eval.CatalogEvaluationEnvironment
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.refTo
+import com.typewritermc.formula.execution.HoldsOf
+import com.typewritermc.formula.execution.ThingField
+import com.typewritermc.formula.execution.VariableHolds
+import com.typewritermc.formula.execution.VariableKey
+import com.typewritermc.formula.execution.fieldsType
+import com.typewritermc.formula.execution.keyOf
+import com.typewritermc.formula.execution.madeBy
+import com.typewritermc.formula.execution.rowOf
+import com.typewritermc.formula.execution.rowType
+import com.typewritermc.formula.execution.thing
+import com.typewritermc.formula.execution.thingType
+import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.execution.variablePlace
+import com.typewritermc.formula.execution.variableRows
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.stableRandom
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.identity.Thing
+import com.typewritermc.identity.restsOn
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
+import com.typewritermc.stored.Owner
+import com.typewritermc.stored.Place
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.isThing
+import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.named
 import com.typewritermc.types.toSkir
+import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -165,14 +189,135 @@ class SourceEvaluationEnvironment private constructor(
         return value.toFormulaValue(declared, at, catalog)
     }
 
-    override fun exported(resource: ResourceId): Any? {
+    override fun exported(
+        resource: ResourceId,
+        keys: Map<String, Any?>,
+    ): Any? {
         val at = values.export(resource.toSkir()) ?: return refTo(resource)
+        val context = if (keys.isEmpty()) context else context + keys
         if (values.writable(at.resource)) {
-            val place = values.variablePlace(resource, at.path, context, this)
+            val place = values.variablePlace(resource, context, this)
+            if (reads.read(HoldsOf(at.resource)) is VariableHolds.Things) return thingValue(place)
             values.storedValue(place, at, reads)?.let { return it }
         }
-        return with(reads) { evaluated(at, context, time, run) }.orThrowDependency(at)
+        return default(at, context)
     }
+
+    private fun default(
+        at: ValueLocation,
+        context: Map<String, Any?>,
+    ): Any? = with(reads) { evaluated(at, context, time, run) }.orThrowDependency(at)
+
+    /** The thing whose fields the row at [place] keeps, whether or not one was written yet. */
+    internal fun thingValue(place: Place): Any? {
+        val thing = place.thing()
+        return binding(thingType(thing.variable.toSkir())).toValueAny(thing, this)
+    }
+
+    /** [value], a thing of [variable], as Kotlin holds it. */
+    internal fun thing(
+        variable: ResourceId,
+        value: Any,
+    ): Thing<*> = binding(thingType(variable.toSkir())).fromValueAny(value, this) as Thing<*>
+
+    override fun partOf(
+        variable: ResourceId,
+        thing: Any,
+        name: String,
+    ): Any? {
+        // Nothing is stored of a thing while its rules are tried on what it starts with, which is a record of that.
+        (thing as? RecordValue)?.takeIf { it.type == fieldsType(variable.toSkir()) }?.let { return it.fields[name] }
+        val held = thing(variable, thing)
+        values.variableKeys(variable).firstOrNull { it.name == name }?.let { return values.keyOf(held, it, this) }
+        val field = checkNotNull(field(variable, name)) { "The checker found $name in what ${resourceName(variable)} holds." }
+        val row = values.storedFields(values.rowOf(held))
+        if (row == null && values.madeBy(variable) != null) dropped(variable)
+        val stored = row?.values?.get(field.id) ?: return default(field)
+        return stored.toFormulaValue(field.type, field.default, catalog)
+    }
+
+    override fun everyRow(
+        variable: ResourceId,
+        keys: Map<String, Any?>,
+        value: Any?,
+    ): List<Any?> {
+        val within = values.variableRows(variable, keys, this)
+        within.keys.values
+            .filterIsInstance<Owner.One>()
+            .forEach { requireThere(it.identity) }
+        val codec = StoredCodec(catalog, values.bindings)
+        val holds = checkNotNull(reads.read(HoldsOf(variable.toSkir()))) { "${resourceName(variable)} holds nothing" }
+        val holding = value?.let { storedAs((holds as VariableHolds.One).type, it) }
+        val declared = values.variableKeys(variable)
+        // A row from before the variable had these keys is nobody's any more.
+        val roles = declared.mapTo(hashSetOf()) { it.role }
+        return values
+            .storedRows(within, holding)
+            .filterKeys { it.keys.keys == roles }
+            .entries
+            .sortedBy { (at, _) -> StoredPlace.serializer.toJsonCode(codec.wire(at)) }
+            .map { (at, row) -> rowValue(at, row, holds, declared) }
+    }
+
+    private fun rowValue(
+        at: Place,
+        row: DataValue,
+        holds: VariableHolds,
+        keys: List<VariableKey>,
+    ): Any? {
+        if (holds !is VariableHolds.One) return thingValue(at)
+        val thing = at.thing()
+        val held = row.toFormulaValue(holds.type, holds.default, catalog)
+        return RecordValue(
+            rowType(thing.variable.toSkir()),
+            keys.associate { it.name to values.keyOf(thing, it, this) } + (KEPT_VALUE to held),
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun kotlinBinding(type: TypeUse) = binding(type) as NativeBinding<Any>
+
+    /** [value] as a [type] is stored, once everything it points to is known to be there. */
+    internal fun storedAs(
+        type: TypeUse,
+        value: Any?,
+    ): DataValue? = native(type, value)?.let(kotlinBinding(type)::encode)
+
+    /** [value] as Kotlin holds a [type], once everything it points to is known to be there. */
+    internal fun native(
+        type: TypeUse,
+        value: Any?,
+    ): Any? {
+        val binding = kotlinBinding(type)
+        val given = binding.fromValueAny(force(value), this) ?: return null
+        if (type is TypeUse.ScalarWrapper) return given
+        val codec = StoredCodec(catalog, values.bindings)
+        for (part in binding.encode(given).descendants()) if (part.value.isThing) requireThere(codec.identity(part.value))
+        return given
+    }
+
+    /** Fails when [identity], or something it rests on, was made once and is dropped by now. */
+    internal fun requireThere(identity: Identity) {
+        goneOf(identity)?.let { dropped(it) }
+    }
+
+    /** The variable of what was dropped of [identity] and all it rests on, or null when all of that is there. */
+    fun goneOf(identity: Identity): ResourceId? =
+        (identity.restsOn + identity)
+            .filterIsInstance<Thing<*>>()
+            .firstOrNull { values.madeBy(it.variable) != null && values.storedFields(values.rowOf(it)) == null }
+            ?.variable
+
+    /** Fails because a thing of [variable] is not there any more. */
+    internal fun dropped(variable: ResourceId): Nothing = throw FailedEvaluation(FormulaFailure.Dropped(resourceName(variable)))
+
+    internal fun field(
+        variable: ResourceId,
+        name: String,
+    ): ThingField? = (reads.read(HoldsOf(variable.toSkir())) as? VariableHolds.Things)?.fields?.firstOrNull { it.name == name }
+
+    /** What [field] reads while nothing is stored in it. */
+    internal fun default(field: ThingField): Any? = default(field.default, emptyMap())
 
     override fun typeName(id: TypeDefinitionId): String? =
         values.typeNames.entries

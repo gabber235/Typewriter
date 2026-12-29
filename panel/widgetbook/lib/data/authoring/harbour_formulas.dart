@@ -154,6 +154,7 @@ if (coins >= 100) {
             span: at,
             code: "formula_unknown_name",
             message: "Nothing here is called `$name`",
+            needsInput: false,
           ),
         );
       }

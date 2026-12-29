@@ -27,6 +27,17 @@ val BindRegistrationTest by testSuite {
         assembly.checkedParameters() shouldBe listOf("T" to false, "V" to false)
     }
 
+    test("a bind can compute a type beside the parameters, which is no parameter and cannot be called like one") {
+        val assembly = assembleBoard(binder(BOARD_ARTIFACT) { bind(boardParameter("V").beside("Row")) {} })
+        assembly.dynamics.failures shouldBe emptyList()
+        assembly.dynamics.binds.map { it.key.name } shouldBe listOf("Row")
+        assembly.checkedParameters() shouldBe listOf("T" to false, "V" to false)
+
+        val taken = assembleBoard(binder(BOARD_ARTIFACT) { bind(boardParameter("V").beside("T")) {} })
+        taken.dynamics.failures.map { it.code } shouldBe listOf("bind_beside_parameter")
+        taken.checkedParameters() shouldBe listOf("T" to false, "V" to false)
+    }
+
     test("two binds of one parameter are reported at load, and both stay so the parameter stays computed") {
         val second = origin("more board binds", artifact = "test:board")
         val assembly =

@@ -113,6 +113,7 @@ class FormulaWorkshop extends HookWidget {
                 if (!phone) _CaretPlace(session),
               ],
             ),
+            FormulaFixes(session: session, onFixed: field.requestInputFocus),
             if (phone && session.canWrite) ...[
               SizedBox(height: space.space2),
               FormulaSigns(session: session),

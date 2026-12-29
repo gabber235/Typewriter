@@ -5,13 +5,18 @@ import com.typewritermc.types.ResourceId
 
 /**
  * A name's range in a formula's source and the resource it names, or with an [output] what that resource gives a chain
- * under that name. [target] is null once a delete emptied it.
+ * under that name. [target] is null once a delete emptied it. With a [key] it says where the variable named at the same
+ * place takes that key from, which no text shows, so a formula keeps reading the same one.
  */
 data class StoredReference(
     val at: TextSpan,
     val target: ResourceId?,
     val output: String? = null,
-)
+    val key: String? = null,
+) {
+    /** What it refers to, wherever it stands. */
+    internal val meaning: Triple<ResourceId?, String?, String?> get() = Triple(target, output, key)
+}
 
 /**
  * A formula as the realm stores it: its source and its references, emptied ones included. An emptied reference is
@@ -44,8 +49,10 @@ fun StoredFormula.restating(kept: List<StoredReference>): StoredFormula = copy(r
 fun StoredFormula.statedOver(saved: StoredFormula): StoredFormula? {
     if (STATED !in references) return null
     val kept = (references - STATED).sortedBy { it.at.start }
-    val known = saved.references.mapTo(hashSetOf()) { it.target to it.output }
+    val known = saved.references.mapTo(hashSetOf()) { it.meaning }
     val inText = kept.all { it.at.start >= 0 && it.at.start < it.at.end && it.at.end <= source.length }
-    val apart = kept.zipWithNext().all { (one, next) -> one.at.end <= next.at.start }
-    return copy(references = kept).takeIf { inText && apart && kept.all { (it.target to it.output) in known } }
+    val apart = kept.distinctBy { it.at to it.key }.size == kept.size && kept.map { it.at }.distinct().areApart()
+    return copy(references = kept).takeIf { inText && apart && kept.all { it.meaning in known } }
 }
+
+private fun List<TextSpan>.areApart(): Boolean = zipWithNext().all { (one, next) -> one.end <= next.start }

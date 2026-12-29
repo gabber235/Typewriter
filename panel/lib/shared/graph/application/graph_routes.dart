@@ -33,7 +33,7 @@ final class GraphRoutes {
       final source = layout.placementsById[edge.source];
       final target = layout.placementsById[edge.target];
       if (source == null || target == null) continue;
-      final (from, to) = _endsOf(edge, source, target);
+      final (from, to) = _endsOf(edge, source, target, layout.data);
       final path =
           edge.path
               ?.map((corner) => corner * cellSize)
@@ -82,7 +82,7 @@ final class GraphRoutes {
     final edge = line.edge;
     final source = layout.placementsById[edge.source]!;
     final target = layout.placementsById[edge.target]!;
-    final (from, to) = _endsOf(edge, source, target);
+    final (from, to) = _endsOf(edge, source, target, layout.data);
     final near = router.reach(from, to);
     return line.copyWith(
       source: source,
@@ -111,13 +111,32 @@ final class GraphRoutes {
     GraphEdge edge,
     GraphPlacedElement source,
     GraphPlacedElement target,
-  ) => (
-    GraphLineEnd(
-      _point(source.bounds, edge.sourceSide, edge.sourceAt),
-      edge.sourceSide,
-    ),
-    GraphLineEnd(_point(target.bounds, edge.targetSide, 0.5), edge.targetSide),
-  );
+    GraphData data,
+  ) {
+    final beside = [
+      for (final other
+          in data.elementsConnectedEdges[edge.source] ?? const <GraphEdge>[])
+        if (other.runsAlong(edge)) other.id,
+    ];
+    final lane = beside.indexOf(edge.id) - (beside.length - 1) / 2;
+    // Lines beside each other leave and arrive as far apart as handles are
+    // wide, or evenly along a side that is too short for that.
+    GraphLineEnd end(Rect bounds, EdgeSide side, double along) {
+      final apart = min(
+        GraphPlacedEdge.handleSize,
+        side.lengthOn(bounds) / beside.length,
+      );
+      return GraphLineEnd(
+        _point(bounds, side, along) + side.along * (lane * apart),
+        side,
+      );
+    }
+
+    return (
+      end(source.bounds, edge.sourceSide, edge.sourceAt),
+      end(target.bounds, edge.targetSide, 0.5),
+    );
+  }
 
   List<Offset> _route(
     GraphEdge edge,

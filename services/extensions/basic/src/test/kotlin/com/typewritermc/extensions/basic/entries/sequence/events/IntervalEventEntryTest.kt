@@ -8,12 +8,10 @@ import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
-import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.links
 import com.typewritermc.engine.values.testing.pagedBook
-import com.typewritermc.engine.values.testing.saidEntry
-import com.typewritermc.events.EventContext
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.extensions.basic.events.Tick
 import com.typewritermc.extensions.basic.events.TickSubscriptionDefinition
 import com.typewritermc.formula.Var
@@ -37,7 +35,6 @@ val IntervalEventEntryTest by testSuite {
         )
     val alex = protagonist("alex")
     val sam = protagonist("sam")
-    val never = Var.Value<Boolean, EventContext<Said>>(false)
     val every = IntervalEventEntry(Ref(ResourceId("ticks page")), "every", GraphPlacement(), links(listOf("beat")), interval = 20)
     val interval = PublishedResource("every", IntervalEventEntryDefinition.id.use(), every)
 
@@ -59,7 +56,7 @@ val IntervalEventEntryTest by testSuite {
     listOf(
         Triple(
             "a tick of an interval entry starts its links for every player this engine holds",
-            Var.Value(true),
+            Var.Value<Boolean, BookContext>(true),
             listOf<Identity>(alex, sam),
         ),
         Triple(
@@ -75,7 +72,7 @@ val IntervalEventEntryTest by testSuite {
                     FormulaPublication(
                         *pagedBook("ticks", condition),
                         interval,
-                        saidEntry("beat", never, page = "ticks page"),
+                        stepEntry("beat", page = "ticks page"),
                         catalog = basic,
                     ).content(),
                 )
@@ -93,8 +90,8 @@ val IntervalEventEntryTest by testSuite {
     test("a tick of an interval entry the publication no longer holds starts nothing") {
         val reached = StepsReached()
         EventHarness(TickIntervalEventEntry_startHandler(), reached.handler).use { events ->
-            events.publish(FormulaPublication(interval, saidEntry("beat", never), catalog = basic).content())
-            events.publish(FormulaPublication(saidEntry("beat", never), catalog = basic).content())
+            events.publish(FormulaPublication(interval, stepEntry("beat"), catalog = basic).content())
+            events.publish(FormulaPublication(stepEntry("beat"), catalog = basic).content())
 
             events.emit(Tick(every))
             events.tick()

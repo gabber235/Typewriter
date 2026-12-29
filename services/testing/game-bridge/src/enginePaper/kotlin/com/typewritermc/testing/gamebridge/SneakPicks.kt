@@ -16,5 +16,6 @@ class SneakPicks(
 ) : Source<ResourcePicked, Unit> by paper.playerSource(
         PlayerToggleSneakEvent::class,
         ResourcePicked::class,
+        causedBy = { player },
         convert = { if (isSneaking) ResourcePicked(player.protagonist, ResourceId("picked-by-${player.uniqueId}")) else null },
     )

@@ -1,13 +1,21 @@
 package com.typewritermc.engine
 
+import com.typewritermc.authoring.descendants
+import com.typewritermc.events.VARIABLE_ROW
+import com.typewritermc.types.actualType
+import com.typewritermc.types.catalog.derived
+import com.typewritermc.types.use
 import kotlinx.serialization.Serializable
 import skirout.editor.v1.compilation_root.CompilationProjectionId
 import skirout.editor.v1.compiled_content.CompilationContext
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.InstancePath
 import skirout.editor.v1.compiled_content.ResourceGraphShard
 import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeUse
 
 const val RESOURCE_GRAPH_FORMAT_REVISION = 1
 
@@ -29,6 +37,15 @@ private val ROOT_COMPILATION_CONTEXT = CompilationContext(instancePath = ROOT_IN
 
 /** The compiled value of this resource as the named data value native bindings decode. */
 val CompiledResource.dataValue: DataValue get() = DataValue.NamedWrapper(value)
+
+/** Every type this resource and the values inside it are stored with, and the type of what it keeps when it is a variable. */
+fun CompiledResource.storedTypes(): List<TypeUse> =
+    dataValue
+        .descendants()
+        .mapNotNull { located -> (located.value as? DataValue.NamedWrapper)?.actualType?.use }
+        .plus(listOfNotNull((export as? CompiledExport.StoredWrapper)?.let { TypeDefinitionId.derived(key.source, VARIABLE_ROW).use() }))
+        .plus(actualType.use)
+        .toList()
 
 /**
  * Identifies compiled content using 64 lowercase SHA256 hexadecimal characters.

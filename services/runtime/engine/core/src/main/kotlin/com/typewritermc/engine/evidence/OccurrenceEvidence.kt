@@ -9,6 +9,7 @@ import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
 import com.typewritermc.types.ResourceId
+import skirout.editor.v1.type_catalog.ValueLocation
 
 /** What an occurrence is called in the evidence: its event class, the entry it starts, and the publication it is for. */
 internal data class OccurrenceName(
@@ -40,12 +41,13 @@ class OccurrenceEvidence internal constructor(
         entry: ResourceId? = what.entry,
         subject: Identity? = about,
         engine: EngineId? = null,
+        link: ValueLocation? = null,
     ) {
         if (what.silent) return
         val publicReason = if (step == EvidenceStep.Denied) EvidenceReasons.OTHER else reason
         evidence.add(
             subject.lane,
-            Observed(what.event, step, entry, rule?.let { it::class.java.name }, publicReason, engine),
+            Observed(what.event, step, entry, rule?.let { it::class.java.name }, publicReason, engine, link),
             this,
         )
     }

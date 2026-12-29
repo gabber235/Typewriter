@@ -87,36 +87,4 @@ extension _AuthoredPresentationLinks on AuthoredPresentationHost {
       operation.disconnect(occurrence);
     });
   }
-
-  String _linkOccurrenceKey(
-    skir.LinkProjection link,
-    skir.RelationContract? relation,
-  ) {
-    final location = link.firstLocation ?? link.secondLocation;
-    final first = link.firstLocation != null;
-    final endpoint = first ? relation?.first.id : relation?.second.id;
-    final containing = first ? link.first : link.second;
-    return _framed([
-      endpoint?.value ?? link.contract.value,
-      containing.value,
-      _pathKey(location),
-    ]);
-  }
-
-  String _pathKey(skir.ValuePath? path) {
-    if (path == null) return "n";
-    return _framed([
-      for (final segment in path.segments)
-        switch (segment) {
-          skir.PathSegment_fieldWrapper(:final value) => "f:${value.name}",
-          skir.PathSegment_itemWrapper(:final value) => "i:${value.id.value}",
-          skir.PathSegment.mapKey => "k",
-          skir.PathSegment.mapValue => "v",
-          skir.PathSegment_unknown() => "u",
-        },
-    ]);
-  }
-
-  String _framed(Iterable<String> values) =>
-      values.map((value) => "${value.length}:$value").join();
 }

@@ -7,6 +7,7 @@ import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
+import com.typewritermc.engine.events.eventOutput
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.VariableDefinition
@@ -17,13 +18,17 @@ import com.typewritermc.engine.stored.probe
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.TestRows
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaReference
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.execution.encodeRow
@@ -41,6 +46,7 @@ import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
 import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.Type
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.use
@@ -78,12 +84,7 @@ val ChangesFieldTest by testSuite {
             @Suppress("UNCHECKED_CAST")
             val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(expression))
             val variable =
-                PublishedResource(
-                    "saved",
-                    VariableDefinition.id.use(listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, type)),
-                    Variable<Unit, Any>(Ref(ResourceId("page")), GraphPlacement(), "saved", Var.Value(native)),
-                    export = VariableFields.default.path,
-                )
+                variable<Any>("saved", type, native)
             val publication = FormulaPublication(fixture.copy(value = entry), variable).content()
             val values = publication.values
             val codec = StoredCodec(values.catalog, values.bindings)
@@ -98,15 +99,7 @@ val ChangesFieldTest by testSuite {
             val binding = values.bindings.bind(resolved) as NativeBinding<Any>
             val data = binding.encode(native)
             val ledger =
-                codec.ledger(values.execution, WriteRun.first(Instant.EPOCH)) {
-                    if (it ==
-                        codec.wire(address.place)
-                    ) {
-                        data
-                    } else {
-                        null
-                    }
-                }
+                codec.ledger(values.execution, WriteRun.first(Instant.EPOCH), TestRows(mapOf(codec.wire(address.place) to data)))
             ledger.read(address) shouldBe native
             codec.encodeRow(values.execution, address.place, native) shouldBe data
             val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
@@ -132,12 +125,7 @@ val ChangesFieldTest by testSuite {
         fun variable(
             id: String,
             default: Int,
-        ) = PublishedResource(
-            id,
-            VariableDefinition.id.use(listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, type)),
-            Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), id, Var.Value(default)),
-            export = VariableFields.default.path,
-        )
+        ) = variable<Int>(id, type, default)
         val shop =
             com.typewritermc.engine.values.testing
                 .definition(
@@ -174,10 +162,7 @@ val ChangesFieldTest by testSuite {
         operation.instance shouldBe instance
         val values = publication.values
         val codec = StoredCodec(values.catalog, values.bindings)
-        val captured =
-            skirout.editor.v1.typed_value.PortableValue.serializer
-                .fromJsonCode(operation.inputs.getValue("protagonist"))
-        captured.actualType shouldBe ProtagonistDefinition.id.use()
+        operation.inputs shouldBe emptyMap()
         codec.write(codec.encode(operation)) shouldBe operation
         values.execution.canRefuse(codec.inputs(codec.encode(operation))) shouldBe true
     }
@@ -189,14 +174,7 @@ val ChangesFieldTest by testSuite {
         @Suppress("UNCHECKED_CAST")
         val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(formula("coins += 1", "coins")))
         val coins =
-            PublishedResource(
-                "coins",
-                VariableDefinition.id.use(
-                    listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use),
-                ),
-                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", Var.Value(10)),
-                export = VariableFields.default.path,
-            )
+            variable<Int>("coins", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, 10)
         val publication = FormulaPublication(fixture.copy(value = entry), coins).content()
         val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
         graph.publish(publication)
@@ -217,23 +195,29 @@ val ChangesFieldTest by testSuite {
             .keys shouldBe emptyMap()
     }
 
-    test("a change reads the published default and binds the variable to its subject") {
+    test("a change reads the published default and binds the variable to the player of its event") {
         val player = protagonist("alex")
+        val said = Said(player, "hello")
+        val context =
+            Context.EMPTY
+                .withInput("event", said)
+                .producing(ResourceIdentity<EventEntry<Said>>(ResourceId("start")), listOf(eventOutput(Said::class).of(said)))
+        val changes = formula("coins += 1", "coins").reading("coins", producer = "start", output = "event", key = "protagonist")
         val fixture = saidEntry("start", Var.Computed(formula("coins > 10", "coins")))
 
         @Suppress("UNCHECKED_CAST")
-        val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(formula("coins += 1", "coins")))
+        val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(changes))
         val coins =
-            PublishedResource(
+            variable<Int>(
                 "coins",
-                VariableDefinition.id.use(listOf(ProtagonistDefinition.id.use(), integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use)),
-                Variable<Protagonist, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", Var.Value(10)),
-                export = VariableFields.default.path,
+                integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                10,
+                keys = listOf(Parameter("protagonist", Type(ProtagonistDefinition.id.use()))),
             )
         val publication = FormulaPublication(fixture.copy(value = entry), coins).content()
         val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
         graph.publish(publication)
-        val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
+        val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, context, graph.reader).changes()
         val values = publication.values
         val codec = StoredCodec(values.catalog, values.bindings)
         val result =
@@ -252,7 +236,7 @@ val ChangesFieldTest by testSuite {
             .place shouldBe place
         val address = codec.wire(place)
         val data = values.execution.encode(place.declaration as com.typewritermc.stored.Declaration.Content, 11)
-        val candidate = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader)
+        val candidate = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, context, graph.reader)
         graph.followStored(StoredView(mapOf(address to data), emptyMap(), 0, true), setOf(address))
         candidate.condition() shouldBe true
         graph.followStored(StoredView(emptyMap(), emptyMap(), 0, true), setOf(address))
@@ -274,14 +258,7 @@ val ChangesFieldTest by testSuite {
                 changes = Var.Computed(formula("coins += 1\nrequire(total == 11)", "coins", "total")),
             )
         val coins =
-            PublishedResource(
-                "coins",
-                VariableDefinition.id.use(
-                    listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use),
-                ),
-                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", Var.Value(10)),
-                export = VariableFields.default.path,
-            )
+            variable<Int>("coins", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, 10)
         val total =
             com.typewritermc.engine.values.testing.definition(
                 "total",

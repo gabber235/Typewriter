@@ -244,7 +244,7 @@ final class ResourceOperationRunner {
           case skir.AuthoringActionResult_previewWrapper(:final value):
             _requireResponse(value.invocationId, value.inputRevision, revision);
             final confirmationRevision = input?.revision;
-            if (!await _confirm(value.confirmation)) return;
+            if (!await _confirm(value.confirmation, value.edit)) return;
             if (!mutationAllowed || input?.revision != confirmationRevision) {
               continue;
             }
@@ -367,13 +367,18 @@ final class ResourceOperationRunner {
   }
 
   /// The Realm preview carries the operation's declared confirmation.
-  Future<bool> _confirm(skir.OperationConfirmation? warning) async {
+  Future<bool> _confirm(
+    skir.OperationConfirmation? warning,
+    skir.PreparedEdit edit,
+  ) async {
     if (warning == null) return mutationAllowed;
+    final losses = _lossesIn(edit);
     final confirmed =
         await _showOwnedDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
             title: Text(warning.title),
+            scrollable: true,
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -395,6 +400,7 @@ final class ResourceOperationRunner {
                     ],
                   ),
                 Text(warning.message),
+                if (!losses.isEmpty) DeletionLossesList(losses: losses),
               ],
             ),
             actions: [
@@ -416,6 +422,19 @@ final class ResourceOperationRunner {
         ) ??
         false;
     return confirmed;
+  }
+
+  /// What [edit] deletes takes along. An edit that no longer applies tells
+  /// nothing here, because staging it says why.
+  DeletionLosses _lossesIn(skir.PreparedEdit edit) {
+    final before = workspace.document;
+    final branch = AuthoringEdit.fromDocument(before);
+    try {
+      branch.applyPrepared(edit);
+    } on Object {
+      return const DeletionLosses(links: [], formulas: []);
+    }
+    return before.lossesIn(branch.toDocument());
   }
 
   Future<bool> _showInput({

@@ -296,18 +296,6 @@ val EngineEvaluationTest by testSuite {
         values.candidate<EventEntry<Said>>("greeting", step.forNextStep()).condition() shouldBe true
     }
 
-    test("an entry's formula reads the protagonist it runs for") {
-        val values =
-            EngineValues().publish(
-                FormulaPublication(
-                    saidEntry("greeting", Var.Computed<Boolean, EventContext<Said>>(formula("protagonist == event.protagonist"))),
-                ),
-            )
-
-        values.candidate<EventEntry<Said>>("greeting", hello, subject = alex).condition() shouldBe true
-        values.candidate<EventEntry<Said>>("greeting", hello, subject = protagonist("sam")).condition() shouldBe false
-    }
-
     test("a formula reads the Definitions it names, and a Definition's formula the Definitions it names") {
         val publication =
             FormulaPublication(

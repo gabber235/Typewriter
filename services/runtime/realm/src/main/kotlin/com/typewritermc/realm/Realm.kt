@@ -45,6 +45,7 @@ import com.typewritermc.realm.session.EngineAdmissions
 import com.typewritermc.realm.session.EngineOwners
 import com.typewritermc.realm.session.RealmBuckets
 import com.typewritermc.realm.session.SessionAdmissions
+import com.typewritermc.realm.storage.PublishedReader
 import com.typewritermc.realm.storage.RealmDatabaseProvider
 import com.typewritermc.realm.storage.Retries
 import com.typewritermc.realm.storage.StoredRepository
@@ -212,7 +213,7 @@ internal class Realm(
             routeFactory =
                 RealmRouteFactory(
                     stored = { address, communicator ->
-                        StoredRoutes(stored, address, communicator, scope, engineOwners, host.sharedArtifacts) { call, run, reporter ->
+                        val published: PublishedReader = { read ->
                             catalogs.captureCurrent().use { lease ->
                                 // An engine reports what its server has before anything is published.
                                 val values = selected?.let { execution.load(it, lease) }
@@ -222,8 +223,19 @@ internal class Realm(
                                     } else {
                                         StoredCodec(values.catalog, values.bindings)
                                     }
-                                execute(codec, call, run, execution = values, reporter = reporter)
+                                read(codec, values)
                             }
+                        }
+                        StoredRoutes(
+                            stored,
+                            address,
+                            communicator,
+                            scope,
+                            engineOwners,
+                            host.sharedArtifacts,
+                            published,
+                        ) { call, run, reporter ->
+                            published { codec, values -> execute(codec, call, run, execution = values, reporter = reporter) }
                         }
                     },
                     authoring = authoring,

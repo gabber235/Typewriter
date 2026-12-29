@@ -13,12 +13,16 @@ import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.checkChanges
 import com.typewritermc.formula.check.constantParts
+import com.typewritermc.formula.check.kept
+import com.typewritermc.formula.check.keptNames
 import com.typewritermc.formula.stableRandom
 import com.typewritermc.formula.testing.EvaluationResource
 import com.typewritermc.formula.testing.EvaluationWorld
 import com.typewritermc.formula.testing.evaluationSite
 import com.typewritermc.formula.testing.failure
 import com.typewritermc.formula.testing.int
+import com.typewritermc.formula.testing.nullable
+import com.typewritermc.formula.testing.string
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.GuardedTransaction
 import com.typewritermc.stored.GuardedWrite
@@ -30,6 +34,7 @@ import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toTemplate
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.ValuePath
 import java.time.Instant
@@ -40,7 +45,7 @@ val ChangeFormulaTest by testSuite {
     val coins = ResourceId("coins")
     val world = EvaluationWorld(listOf(EvaluationResource("coins", int, 0)))
     val balance = Settable<Any>(Place(Declaration.Content(coins, ValuePath.root), emptyMap(), ValuePath.root)) { emptyMap() }
-    val variables = mapOf(coins to VariableBinding(balance) { 0 })
+    val variables = VariableRows { variable, _ -> VariableBinding(balance) { 0 }.takeIf { variable == coins } }
 
     fun checked(source: String) =
         with(world.checking) {
@@ -50,7 +55,7 @@ val ChangeFormulaTest by testSuite {
                     .map {
                         StoredReference(TextSpan(it.range.first, it.range.last + 1), coins)
                     }.toList()
-            StoredFormula(source, refs).checkChanges(variables.keys)
+            StoredFormula(source, refs).checkChanges(setOf(coins))
         }
 
     fun changes(formula: CheckedChanges) =
@@ -146,9 +151,92 @@ val ChangeFormulaTest by testSuite {
         ledger.read(balance) shouldBe 6
     }
 
+    test("a change finds the row of a key it is given while it runs, whatever kind of value that is") {
+        val scores = EvaluationWorld(listOf(EvaluationResource("coins", int, 0, keys = mapOf("owner" to string))))
+        val place = { owner: Any? ->
+            Settable<Any>(
+                Place(Declaration.Content(ResourceId("coins of $owner"), ValuePath.root), emptyMap(), ValuePath.root),
+            ) { emptyMap() }
+        }
+        val locals = mapOf("owner" to "red", "other" to "blue", "nobody" to null)
+        val slots =
+            mapOf("owner" to string, "other" to string, "nobody" to nullable(string)).map { (name, type) ->
+                FunctionParameterUse(name = name, type = type)
+            }
+
+        fun scoring(source: String) =
+            with(scores.checking) {
+                val references = Regex("coins").findAll(source).map { StoredReference(TextSpan(it.range.first, it.range.last + 1), coins) }
+                StoredFormula(source, references.toList()).checkChanges(setOf(coins), slots)
+            }
+        val rows = VariableRows { _, keys -> VariableBinding(place((locals + keys)["owner"])) { 0 } }
+        val ledger = WriteEvaluation(emptyMap())
+        val write =
+            object : GuardedWrite {
+                override fun GuardedTransaction.run() {
+                    val source =
+                        "other.coins += 2\ncoins(other) += 3\ncoins = coins(other) * 2\n" +
+                            "[\"blue\", \"green\"].forEach { it.coins += 1 }"
+                    scoring(source).applyChanges(this, rows, { scores.evaluating }, locals, evaluationSite)
+                }
+            }
+
+        ledger.evaluate(write).refusal shouldBe null
+
+        listOf("red", "blue", "green").associateWith { ledger.read(place(it)) } shouldBe mapOf("red" to 10, "blue" to 6, "green" to 1)
+        scoring("nobody?.coins += 1").problems.map { it.code } shouldBe listOf("formula_nullable_read")
+        scoring("other.coins = owner").problems.map { it.code } shouldBe listOf("formula_type_mismatch")
+    }
+
+    test("a change to a row that was drawn reads and writes that one row") {
+        val scores = EvaluationWorld(listOf(EvaluationResource("coins", int, 0, keys = mapOf("owner" to string))))
+        val place = { owner: Any? ->
+            Settable<Any>(Place(Declaration.Content(ResourceId("$owner's"), ValuePath.root), emptyMap(), ValuePath.root)) { emptyMap() }
+        }
+        val rows = VariableRows { _, keys -> VariableBinding(place(keys["owner"])) { 0 } }
+        val before = mapOf("red" to 100, "blue" to 4)
+        for ((change, after) in mapOf("+= 6" to { it: Int -> it + 6 }, "-= 2" to { it - 2 }, "*= 3" to { it * 3 }, "/= 2" to { it / 2 })) {
+            val source = "(chance(0.5) ? \"red\" : \"blue\").coins $change"
+            val at = source.indexOf("coins")
+            val formula =
+                with(scores.checking) {
+                    StoredFormula(source, listOf(StoredReference(TextSpan(at, at + 5), coins))).checkChanges(setOf(coins))
+                }
+            formula.problems shouldBe emptyList()
+            val drawn =
+                (1..32).map { run ->
+                    val ledger = WriteEvaluation(emptyMap(), WriteRun("write:$run", Instant.EPOCH))
+                    val write =
+                        object : GuardedWrite {
+                            override fun GuardedTransaction.run() {
+                                before.forEach { (owner, amount) -> set(place(owner), amount) }
+                                formula.applyChanges(this, rows, { scores.evaluating }, emptyMap(), evaluationSite)
+                            }
+                        }
+                    ledger.evaluate(write).refusal shouldBe null
+                    val changed = before.keys.single { ledger.read(place(it)) != before[it] }
+                    ledger.read(place(changed)) shouldBe after(before.getValue(changed))
+                    changed
+                }
+            drawn.toSet() shouldBe before.keys
+        }
+    }
+
     test("guard discovery follows a branch even when its condition currently fails") {
         checked("if (coins > 100) require(false, \"Closed\")").guarded shouldBe true
         checked("coins += 1").guarded shouldBe false
+    }
+
+    test("changes keep every let of their top level, which may be missing once an else can have ended them") {
+        fun kept(source: String) = checked(source).also { it.problems shouldBe emptyList() }.formula.kept()
+
+        kept("let before = coins\nif (before > 3) { let inner = 1\ncoins += inner }\nlet after = coins") shouldBe
+            mapOf("before" to int, "after" to int)
+        kept("let some = [3].randomOrNull() else coins += 1\nlet after = coins") shouldBe
+            mapOf("some" to nullable(int), "after" to nullable(int))
+        // An entry whose changes are refused goes on through no link that reads this.
+        kept("let some = [3].randomOrNull() else require(false, \"None\")") shouldBe mapOf("some" to int)
+        keptNames("let (gold, _) = split(100)\nlet after = gold\nif (true) { let inner = 1 }\ncoins += 1") shouldBe setOf("gold", "after")
     }
 
     test("a change cannot assign a local name or a value of the wrong type") {
@@ -166,7 +254,7 @@ val ChangeFormulaTest by testSuite {
             }
 
         val source = StoredFormula("coins = pulse", listOf(StoredReference(TextSpan(0, 5), coins)))
-        val problems = with(engine) { source.checkChanges(variables.keys) }.problems
+        val problems = with(engine) { source.checkChanges(setOf(coins)) }.problems
 
         problems.map { it.code } shouldBe listOf("formula_live_in_changes")
     }

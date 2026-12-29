@@ -78,8 +78,11 @@ private fun Checker.hasMeaning(
 internal fun Checker.isNamed(
     name: String,
     scope: Scope,
-): Boolean =
-    scope.find(name).bound != null || environment.inScope(name).isNotEmpty() ||
+): Boolean = scope.find(name) != null || isNamed(name)
+
+/** Whether anything but a local, a value written out by name, a book or `engine` is called [name]. */
+internal fun Checker.isNamed(name: String): Boolean =
+    environment.inScope(name).isNotEmpty() ||
         outputsNamed(name, fields = true).isNotEmpty() || environment.functions(name).isNotEmpty() ||
         environment.catalogTypeNamed(name).isNotEmpty()
 

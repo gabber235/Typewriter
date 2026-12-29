@@ -17,10 +17,10 @@ import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.generation
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.realm.formula.ContentFindings
+import com.typewritermc.realm.formula.FormulaValues
 import com.typewritermc.realm.formula.HoldsContent
 import com.typewritermc.realm.formula.NameAt
 import com.typewritermc.realm.formula.RealmStructure
-import com.typewritermc.realm.formula.RealmValueReads
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.checking.CheckInstanceId
 import skirout.editor.v1.checking.CheckOutcome
@@ -213,4 +213,9 @@ internal fun CheckSubject.failedRun(
  * formula scopes' name lookup and value reads.
  */
 fun checkingServices(limits: ViewReadLimits = ViewReadLimits()): RealmServices =
-    RealmServices(RealmSelectionPredicateEvaluator(), limits, names = { at, name -> NameAt(at, name) }, values = { RealmValueReads(it) })
+    RealmServices(
+        RealmSelectionPredicateEvaluator(),
+        limits,
+        names = { at, name, book -> NameAt(at, name, book) },
+        values = FormulaValues,
+    )

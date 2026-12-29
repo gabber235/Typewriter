@@ -47,6 +47,7 @@ import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.checking.CheckEvidence
+import skirout.editor.v1.checking.MissedOutput
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -83,24 +84,31 @@ class RealmServices(
     val values: RealmValues,
 )
 
-/** The query that says what [name] means where the formula at [at] looks it up. */
+/**
+ * The query that says what [name] means where the formula at [at] looks it up, behind the name of a [book] when there is one.
+ * It answers null when no imported book goes by [book].
+ */
 fun interface NameLookup {
     fun at(
         at: ValueLocation,
         name: String,
-    ): RealmQuery<List<ResourceId>>
+        book: String?,
+    ): RealmQuery<List<ResourceId>?>
 }
 
 /**
  * How the shared value queries read the realm, built per query run on [RealmReads]: records and values as facts of the
  * view, names through the formula scopes, exports through the hooks. The formula layer gives it, as it gives [NameLookup].
  */
-fun interface RealmValues {
+interface RealmValues {
     fun of(reads: RealmReads): ValueReads
+
+    /** The query that says what each link of [entry] does not bring, though an entry further on reads it. */
+    fun missedAlong(entry: ResourceId): RealmQuery<List<MissedOutput>>
 }
 
 private val MissingNameLookup =
-    NameLookup { _, _ -> throw IllegalStateException("A realm without the formula scopes cannot judge what a name means.") }
+    NameLookup { _, _, _ -> throw IllegalStateException("A realm without the formula scopes cannot judge what a name means.") }
 
 typealias AuthoringGraph = TrackedGraph<RealmEnvironment>
 typealias RealmQuery<T> = Query<RealmEnvironment, T>

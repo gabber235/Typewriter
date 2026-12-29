@@ -18,6 +18,8 @@ final class AuthoredResourceInspection extends StatefulWidget {
     this.commitPolicy = EditorCommitPolicy.autosaveChanges,
     this.openResource,
     this.routedResource,
+    this.part,
+    this.partName,
     super.key,
   });
 
@@ -31,6 +33,13 @@ final class AuthoredResourceInspection extends StatefulWidget {
   /// The resource open in the workspace, marked as routed by resources
   /// layouts.
   final skir.ResourceId? routedResource;
+
+  /// The value inside the resource that is inspected instead of all of it.
+  final skir.ValuePath? part;
+
+  /// What assistive technology reads for [part], for a parent that names it on
+  /// screen itself.
+  final String? partName;
 
   @override
   State<AuthoredResourceInspection> createState() =>
@@ -112,10 +121,21 @@ final class _AuthoredResourceInspectionState
               ? _binding.control.discard
               : null,
         ),
-      if (configuration != null)
+      if (configuration != null && widget.part == null)
         AuthoredTypeArgumentEditor(
           selection: configuration,
           catalog: _binding.document.catalog,
+          creatorTypes: CreatorTypes(
+            nameOf: _binding.document.nameOf,
+            offered: () => offeredRealmTypes(
+              editing: widget.workspace,
+              offer: widget.commands.offerTypes,
+              at: skir.ValueLocation(
+                resource: widget.resource,
+                path: editorRootPath,
+              ),
+            ),
+          ),
           preview: (requested) => widget.commands.previewTypeArguments(
             resource: widget.resource,
             requested: requested,
@@ -168,9 +188,16 @@ final class _AuthoredResourceInspectionState
           creationOnly: true,
         ),
     ];
+    final inspectsAll =
+        widget.role == skir.PresentationRole.inspector && widget.part == null;
     final below = [
-      if (widget.role == skir.PresentationRole.inspector &&
-          configuration != null)
+      if (inspectsAll)
+        IncomingLinksTable(
+          binding: _binding,
+          commands: widget.commands,
+          openResource: widget.openResource,
+        ),
+      if (inspectsAll && configuration != null)
         _InspectorSections(
           key: ObjectKey(_binding),
           binding: _binding,
@@ -212,19 +239,19 @@ final class _AuthoredResourceInspectionState
   }) => AuthoredResourceEditor(
     key: ValueKey(role),
     resource: widget.resource,
+    part: widget.part,
+    partName: widget.partName,
     document: _binding.document,
     edit: _binding,
     role: role,
     budget: skir.EvaluationBudget(maxSteps: 10000, maxCollectionItems: 10000),
     invokeCommand: _invokeCommand,
-    watchSearch: widget.commands.watchSearch,
-    reload: widget.commands.reload,
     onStatus: (message) {
       _binding.reportStatus(message);
     },
     openResource: widget.openResource,
     routedResource: widget.routedResource,
-    prepareValue: widget.commands.prepareValue,
+    commands: widget.commands,
     enabled: enabled,
     readOnly: readOnly,
   );

@@ -27,7 +27,20 @@ abstract class GraphEdge with _$GraphEdge {
     /// leads its own lines. Without it the graph leads an arrow around the
     /// elements, from [sourceSide] to [targetSide].
     List<Offset>? path,
+
+    /// Creates what stands in the middle of the line, by which a person
+    /// reaches it.
+    WidgetBuilder? handle,
   }) = _GraphEdge;
 
   const GraphEdge._();
+
+  /// Whether [other] leaves and arrives where this edge does, so that they
+  /// would be drawn over each other.
+  bool runsAlong(GraphEdge other) =>
+      source == other.source &&
+      target == other.target &&
+      sourceSide == other.sourceSide &&
+      sourceAt == other.sourceAt &&
+      targetSide == other.targetSide;
 }

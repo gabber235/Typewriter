@@ -13,8 +13,7 @@ import com.typewritermc.engine.live.vigorFormulas
 import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
-import com.typewritermc.engine.values.testing.saidEntry
-import com.typewritermc.formula.Var
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
@@ -55,7 +54,7 @@ val AudienceMembersTest by testSuite {
             )
 
         fun publish(vararg resources: PublishedResource) =
-            events.publish(FormulaPublication(*resources, saidEntry("rest", Var.Value(false))).content(vigorFormulas))
+            events.publish(FormulaPublication(*resources, stepEntry("rest")).content(vigorFormulas))
 
         fun join(
             who: Protagonist,

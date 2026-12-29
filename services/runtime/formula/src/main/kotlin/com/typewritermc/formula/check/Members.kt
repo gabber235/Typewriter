@@ -5,13 +5,14 @@ import com.typewritermc.formula.VarDefinition
 import com.typewritermc.formula.syntax.Member
 import com.typewritermc.formula.syntax.Name
 import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.called
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.ResourceType
 import com.typewritermc.types.closedCases
 import com.typewritermc.types.function
 import com.typewritermc.types.isInstantiable
 import com.typewritermc.types.isUnit
-import com.typewritermc.types.memberName
+import com.typewritermc.types.listedCases
 import com.typewritermc.types.named
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.AppliedSchema
@@ -23,8 +24,8 @@ import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 
-// Members on a type: a record's fields, read through any number of references, then provider functions whose first
-// context slot takes the type. A Var reads as its value wherever it sits in what a field holds.
+// Members on a type: a record's fields, read through any number of references, then the variables kept for such a value,
+// then provider functions whose first context slot takes the type. A Var reads as its value wherever it sits in what a field holds.
 
 /** How many references a field read follows before it gives up, so a reference loop cannot hang the checker. */
 private const val MAX_REFERENCE_HOPS = 64
@@ -84,6 +85,7 @@ internal fun Checker.fieldType(
 ): TypeUse? {
     val record = recordBehind(type)
     if (record == ERROR) return ERROR
+    if (environment.thingOf(record) != null) return null
     definitionBehind(record)?.let { return openFieldType(it, name, at) }
     val field = schema(record)?.fields?.firstOrNull { it.key == name } ?: return null
     return normalize(readType(field.type))
@@ -136,9 +138,6 @@ fun readType(type: TypeUse): TypeUse =
 /** What a creator writes after a live value that may not exist. */
 private const val OR_NULL = "orNull"
 
-/** What a creator writes after the name of a live value for the values of everyone. */
-private const val ALL = "all"
-
 private val COLLECTIONS = setOf(StandardTypes.list, StandardTypes.set, StandardTypes.map)
 
 /** The case of [expected]'s closed record named [name]. */
@@ -147,16 +146,16 @@ internal fun Checker.caseNamed(
     expected: TypeUse?,
 ): TypeUse? {
     val owner = expected?.nonNull()?.takeUnless { it == ERROR } ?: return null
-    val cases = schema(owner)?.representation?.closedCases() ?: return null
+    val cases = schema(owner)?.representation?.listedCases() ?: return null
     val named = environment.catalogTypeNamed(name).map { it.type }
-    return cases.firstOrNull { it.definition.memberName == name || it.use in named }?.use
+    return cases.firstOrNull { it.called == name || it.type.use in named }?.type?.use
 }
 
 /** The cases of a closed record, or null for any other type. */
 internal fun Checker.closedCasesOf(type: TypeUse): List<TypeUse>? = schema(type)?.representation?.closedCases()?.map { it.use }
 
 /**
- * `health.all`, or null when [member] is anything else. The name alone is a read of one value, for which scope may hold
+ * `health.all` or `party.all`, or null when [member] is anything else. The name alone is a read of one value, for which scope may hold
  * nobody, so this comes before the target is read.
  */
 internal fun Checker.everyValue(
@@ -164,14 +163,20 @@ internal fun Checker.everyValue(
     expected: TypeUse?,
     scope: Scope,
 ): CheckedExpression? {
+    everyRow(member, scope)?.let { return it }
     val target = member.target as? Name ?: return null
     if (member.name.text != ALL || environment.functions(target.text).none { it.live?.all != null }) return null
     val named = lookup(target, null, scope) as? Named.Functions ?: return null
-    return callFunctions(named.functions.mapNotNull { it.live?.all }, null, CallSite(emptyList(), expected, member.span, scope))
+    return callFunctions(
+        named.functions.mapNotNull { it.live?.all },
+        null,
+        CallSite(emptyList(), expected, member.span, scope, name = target),
+    )
 }
 
 /** Reports that [value], which may be null, is read as if it never is. */
-internal fun Checker.readsNull(value: CheckedExpression) = report(value.span, "formula_nullable_read", "This may be null; use `?.` or `?:`")
+internal fun Checker.readsNull(value: CheckedExpression) =
+    report(value.span, "formula_nullable_read", "This may be null; use `?.`, `?:` or `if let`")
 
 /** `target.name` as a value: a field, or a provider function called with the target as its first context slot. */
 internal fun Checker.member(
@@ -190,13 +195,20 @@ internal fun Checker.member(
         readsNull(target)
         return Invalid(ERROR, span)
     }
+    val site = CallSite(emptyList(), expected, span, scope, safe, name)
+    boundKeyedRead(target, name, site)?.let { return it }
+    thingRead(target, name, safe, span)?.let { return it }
     val field = fieldType(target.type.nonNull(), name.text, name.span)
     if (field != null) {
         val type = if (safe && target.type.isNullable) field.orNull() else field
-        return readOrCall(FieldRead(target, name.text, safe, type, span), field.function, CallSite(emptyList(), expected, span, scope))
+        return readOrCall(
+            FieldRead(target, name.text, safe, type, span),
+            field.function,
+            CallSite(emptyList(), expected, span, scope, name = name),
+        )
     }
     engineMember(target, name, scope, span)?.let { return it }
-    return providerMember(target, name, CallSite(emptyList(), expected, span, scope, safe))
+    return providerMember(target, name, site)
 }
 
 /** [read] itself where a function is wanted or it is none, else what calling the [function] it gives with no arguments gives. */
@@ -213,6 +225,7 @@ private fun Checker.providerMember(
 ): CheckedExpression {
     (target as? ResourceRead)?.let { entry -> outputMember(entry.id, name)?.let { return readOrCall(it, it.type.function, site) } }
     val functions = environment.functions(name.text)
+    offeredKeyedRead(target, name, functions, site.span)?.let { return it }
     if (functions.isEmpty()) {
         report(name.span, "formula_unknown_member", "${shown(recordBehind(target.type.nonNull()))} has no member `${name.text}`")
         return Invalid(ERROR, site.span)

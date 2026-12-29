@@ -30,6 +30,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import com.typewritermc.types.ResourceId as AuthorResourceId
 
@@ -62,7 +63,14 @@ fun RealmFixture.setFormula(
     resource: ResourceId,
     source: String,
     references: List<Pair<TextSpan, ResourceId>> = emptyList(),
-): EditIntent = EditIntent.createSetValue(at = formulaOf(resource).at, value = encoder.encode(FORMULA_USE.use, spanned(source, references)))
+): EditIntent = setFormula(formulaOf(resource).at, source, references)
+
+/** [setFormula] for the formula at [at], of a resource that has more than one. */
+fun RealmFixture.setFormula(
+    at: ValueLocation,
+    source: String,
+    references: List<Pair<TextSpan, ResourceId>> = emptyList(),
+): EditIntent = EditIntent.createSetValue(at = at, value = encoder.encode(FORMULA_USE.use, spanned(source, references)))
 
 /**
  * Replaces the formula of [resource] with [source], stating which names its creator left alone, as a panel does: each span

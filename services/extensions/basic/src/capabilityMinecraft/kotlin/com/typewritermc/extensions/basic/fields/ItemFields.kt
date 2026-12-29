@@ -8,19 +8,19 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.types.TypewriterType
 
 /**
- * Asks the server [player] is on for an exact copy of what they hold in their main hand, to save in [into]. The copy says
+ * Asks the server [protagonist] is on for an exact copy of what they hold in their main hand, to save in [into]. The copy says
  * what the stack changes of its type, so the server that makes it gives its own defaults for the rest.
  */
 @TypewriterType(id = "8a50cf4cf73d4c51b76888692587f10c")
 data class UseHeldItem(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<MinecraftItem>,
 ) : Event
 
 /** As [UseHeldItem], for their other hand. */
 @TypewriterType(id = "790363f5646a45fba47ce43e0ccf6964")
 data class UseOffhandItem(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<MinecraftItem>,
 ) : Event
 
@@ -30,14 +30,14 @@ data class UseOffhandItem(
  */
 @TypewriterType(id = "d5e72295df3825f7b2efa1e38b3feea6")
 data class UseHeldItemWithDefaults(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<MinecraftItem>,
 ) : Event
 
 /** As [UseHeldItemWithDefaults], for their other hand. */
 @TypewriterType(id = "dc3a24d3c9ab3bfec1413670b16f3ed1")
 data class UseOffhandItemWithDefaults(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<MinecraftItem>,
 ) : Event
 

@@ -97,6 +97,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     this.arrivals,
     this.graphCompanion,
     this.onGraphCentered,
+    this.edgeBuilder,
     this.linkFieldBuilder,
     this.selection,
     super.key,
@@ -164,6 +165,14 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   final void Function(PortableResourcesView view, Offset? center)?
   onGraphCentered;
 
+  /// The handle on a link of a graph layout, by which a person selects it.
+  final Widget Function(
+    BuildContext context,
+    PortableResourcesView view,
+    PortableResourceEdge edge,
+  )?
+  edgeBuilder;
+
   /// Wraps a control that edits the links at [location].
   final Widget Function(
     BuildContext context,
@@ -205,6 +214,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       canvasBuilder != oldWidget.canvasBuilder ||
       arrivals != oldWidget.arrivals ||
       graphCompanion != oldWidget.graphCompanion ||
+      edgeBuilder != oldWidget.edgeBuilder ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
       selection != oldWidget.selection;
 }

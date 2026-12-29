@@ -697,6 +697,7 @@ fun PresentationElement.boundControl(): BoundControl? =
         is PresentationElement.DurationInputWrapper -> value.control
         is PresentationElement.ColorInputWrapper -> value.control
         is PresentationElement.BytesInputWrapper -> value.control
+        is PresentationElement.TypeInputWrapper -> value.control
         is PresentationElement.NamedInputWrapper -> value.control
         is PresentationElement.ListInputWrapper -> value.control
         is PresentationElement.SetInputWrapper -> value.control

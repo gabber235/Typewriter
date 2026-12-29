@@ -84,7 +84,7 @@ The icon field merges three sources: suggestions, recent choices and the Iconify
 - The field shows the saved icon from its own value, also when no source lists it any more.
 - The two character minimum, delay, cache and history belong to the HTTP source, as `gate`, `debounce`, `cache` and `history` do today.
 
-A [domain](domains.md#4-the-creator-picks-it) works the same way. An extension declares `MythicSkill` and reports skill names. The shared domain source groups reports from all engines into one row per name, with the reporting engines as detail. The picker, formula completion and the existence check read that one source.
+A value that servers report works the same way, and is built. An extension declares `MythicSkill`, writes a `ServerReport` with the skill names from a `Reporter`, and registers it with `reported(...)` ([domains.md](domains.md)). The realm gives one row per name, with what each server says about it. The picker, formula completion and the check read those same reports.
 
 ### Stored data: every player
 
@@ -104,7 +104,7 @@ list(balances.orderBy { value("coins") }.descending())
 - **Start from the people, then join their values.** Starting from stored values hides everyone without one. A prototype over 10,000 made up protagonists lost 2,000 of them this way.
 - A row separates a stored value, a default, a pending answer and no access.
 - A value with two owners, such as a debt between two protagonists, is one row with both roles in its key. It is not two rows.
-- Changes to stored values reach the browser through `WatchValues`, which node 9b builds. Until then this view refreshes on demand. Authored rows update live from the first version.
+- Watching stored values from the browser is not built, so this view refreshes on demand. Node 9b built `WatchView` for live values, not for lists of stored values. Authored rows update live from the first version.
 
 ### Computed rows: the configuration inspector
 
@@ -171,7 +171,7 @@ Expressions that run in both Kotlin and Dart need one shared set of test cases. 
 | Search over projected rows, such as tags | Built, see [below](#searching-a-published-collection) |
 | Scrolling through ranges in the panel | Built, see [what the creator sees](#what-the-creator-sees) |
 | Asking for another order than relevance | Built inside the realm. `ReadCollection` has no field for it yet |
-| Asking about [rows by ID](#asking-about-rows-by-id) | Built for all four authored sources |
+| Asking about [rows by ID](#asking-about-rows-by-id) | Built for all four authored sources. A fifth source holds the values servers report, such as items and worlds. Its rows are no resources, so it refuses `among` and takes `only` |
 | A [refusal of its own](#when-access-is-refused) for lost access | Built for both ways of asking the realm |
 | Time and memory on a large realm | [Measured](#measured-cost) up to 8,000 made up notes |
 | Search text and indexes in the database | Removed. The database stores the resources and their links only |
@@ -310,7 +310,7 @@ Two ways of asking the realm exist side by side:
 | | `ReadCollection` | `WatchRealmPresentationSearch` |
 | --- | --- | --- |
 | Answers | One range and the total, in one reply | Rows as they are found, until the search is done. No ranges and no total |
-| Used for | Authored resources, link fields, operation candidates, published collections | Search capabilities that an extension declares |
+| Used for | Authored resources, link fields, operation candidates, published collections, values servers report | Search capabilities that an extension declares |
 | When something changes | The panel reads its ranges again | The panel starts a new search when an input it reads changes |
 | Leaving it | The panel ignores the reply. The realm finishes the read | The panel asks the realm to stop |
 
@@ -319,7 +319,7 @@ Icons use neither. The panel asks Iconify itself.
 A search that finishes and a list that stays live differ in one way. For the first, ready means done. For the second, ready means the first answer is complete and changes follow.
 
 - **Authored rows are live by reading again.** Every change to the panel's working document, saved or not, reads the first range and those near the screen again. A row outside the visible range can therefore move into it. The old rows stay until the new ones are complete.
-- **Lists of stored values are not built.** They will use the recovery rules of [`WatchValues`](panel-engine-communication.md): a gap, a new epoch or a missed heartbeat loads the list again. Such a list must watch what decides membership and order, not only the rows on screen.
+- **Lists of stored values are not built.** They will use the recovery rules of a [watch](panel-engine-communication.md): a gap, a new epoch or a missed heartbeat loads the list again. Such a list must watch what decides membership and order, not only the rows on screen.
 
 ### How a presentation search is delivered
 
@@ -351,7 +351,7 @@ Known limits:
 | Operation candidate search, such as Move to | A view whose restriction is what the operation accepts, asked before limiting. | Built on `ReadCollection`. |
 | Search surfaces in Flutter | One list with shared focus, selection and scrolling, inside each surface. | Built for global search and pickers. The inspector keeps its own rows, by [decision](#computed-rows-the-configuration-inspector). |
 
-Not included: a player data screen, configuration rules, engine reports for domains.
+Not included: a player data screen and configuration rules.
 
 ### Order of work inside the change
 

@@ -858,6 +858,7 @@ CheckedEditorCatalog _interactionCatalog() {
   );
   return CheckedEditorCatalog(
     skir.EditorCatalog(
+      chainInputs: skir.ChainInputs.defaultInstance,
       resourceDisplays: const [],
       generation: skir.CatalogGeneration(value: "catalog:interaction_story"),
       types: [

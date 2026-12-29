@@ -5,6 +5,7 @@ import com.typewritermc.authoring.of
 import com.typewritermc.engine.events.AppliesTo
 import com.typewritermc.engine.events.EntriesOf
 import com.typewritermc.engine.events.fire
+import com.typewritermc.engine.events.protagonistOutput
 import com.typewritermc.engine.live.ComputedLive
 import com.typewritermc.engine.live.LiveValue
 import com.typewritermc.engine.values.AppliedContent
@@ -15,6 +16,7 @@ import com.typewritermc.engine.values.MayBeSlow
 import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.answerOf
 import com.typewritermc.engine.values.askedOf
+import com.typewritermc.engine.values.player
 import com.typewritermc.engine.values.valueAt
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Rule
@@ -179,10 +181,10 @@ internal data object AudienceParents : Query<EngineState, Map<ResourceIdentity<*
 
 @Rule
 suspend fun Added<InAudience>.enter(entry: Candidate<TriggerAudienceEntry>) {
-    if (because == Because.Value || entry.fireOnJoin()) entry.fire(entry.onEnter())
+    if (because == Because.Value || entry.fireOnJoin()) entry.fire(entry.onEnter(), protagonistOutput.of(entry.player()))
 }
 
 @Rule
 suspend fun Removed<InAudience>.leave(entry: Candidate<TriggerAudienceEntry>) {
-    if (because == Because.Value) entry.fire(entry.onExit())
+    if (because == Because.Value) entry.fire(entry.onExit(), protagonistOutput.of(entry.player()))
 }

@@ -35,7 +35,7 @@ jobs:
     # top of the backend build.
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'schedule' && 'features/v1' || github.ref }}
       - uses: ./.github/actions/devenv
@@ -43,6 +43,9 @@ jobs:
           op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           caches: gradle flutter frame-vectors sccache
           profile: e2e
+      # Before the cluster starts: a run that finds no compiler cache, such as one after a toolchain
+      # upgrade, compiles everything, and beside the cluster that took all of the runner's memory.
+      - run: devenv --profile e2e shell -- cargo xtask stack build
       # xtask resolves the `ci` secrets through this service account and fetches the pinned
       # Infrastructure revision with the deploy key among them.
       - run: devenv --profile e2e shell -- cargo xtask e2e full
@@ -55,7 +58,7 @@ jobs:
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: full-tier-evidence
           path: .xtask/public/
@@ -71,7 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'schedule' && 'features/v1' || github.ref }}
       - uses: ./.github/actions/devenv
@@ -85,7 +88,7 @@ jobs:
       - if: failure()
         run: devenv --profile e2e shell -- cargo xtask evidence stage
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: logs-panel-desktop
           path: |
@@ -132,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'schedule' && 'features/v1' || github.ref }}
       - uses: ./.github/actions/devenv
@@ -140,7 +143,7 @@ jobs:
           caches: gradle gradle-outputs flutter frame-vectors
       - run: devenv shell -- cargo xtask check realm-scale
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: logs-realm-scale
           path: .xtask/logs/

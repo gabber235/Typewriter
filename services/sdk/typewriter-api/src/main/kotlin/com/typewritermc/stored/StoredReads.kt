@@ -4,7 +4,6 @@ import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
-import com.typewritermc.identity.Identity
 import kotlin.reflect.typeOf
 
 /** One invocation's stored view. Snapshot matching and suspending reads share the same places and absence. */
@@ -28,24 +27,7 @@ fun storedRuleProviders(shapes: List<StoredShape<*>>): List<RuleProvider> =
 
             private fun address(values: List<Any?>): Place =
                 shape.address(
-                    shape.inputs.zip(values.drop(1)).associate { (input, value) ->
-                        input.name to
-                            when (value) {
-                                is Identity -> {
-                                    Owner.One(value)
-                                }
-
-                                is Set<*> -> {
-                                    Owner.Group(
-                                        value.map { requireNotNull(it as? Identity) { "A stored key must contain identities" } }.toSet(),
-                                    )
-                                }
-
-                                else -> {
-                                    error("A stored key must be an identity")
-                                }
-                            }
-                    },
+                    shape.inputs.zip(values.drop(1)).associate { (input, value) -> input.name to Owner.of(value) },
                 )
 
             override fun peek(values: List<Any?>): RuleAnswer<Any?> = (values.first() as StoredReads).peek(address(values))

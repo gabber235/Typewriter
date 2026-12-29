@@ -75,7 +75,7 @@ final class _InspectorSections extends HookWidget {
               !opened.value.contains(section.id),
         )
         .toList();
-    String title(skir.InspectorSectionId id) => binding.document.catalog
+    String title(skir.InspectorSectionId id) => binding.document
         .typeUseName(skir.TypeUse.wrapNamed(id.subjectType))
         .sentenceCase();
     return Column(
@@ -309,7 +309,7 @@ final class _InspectorField extends HookWidget {
       ) => value.items.length == 1 ? "1 item" : "${value.items.length} items",
       skir.DataValue_mapValueWrapper(:final value) =>
         value.rows.length == 1 ? "1 entry" : "${value.rows.length} entries",
-      _ => binding.document.catalog.typeUseName(field.type),
+      _ => binding.document.typeUseName(field.type),
     };
   }
 

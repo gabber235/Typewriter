@@ -30,7 +30,7 @@ abstract class ResolvedFieldAssociation with _$ResolvedFieldAssociation {
 
   /// This one, named after its [field] when nobody gave it a label.
   ResolvedFieldAssociation withFallbackLabel(String? field) {
-    if (label != null || field == null) return this;
+    if (label != null || semanticLabel != null || field == null) return this;
     final name = field.sentenceCase();
     return copyWith(label: name, semanticLabel: semanticLabel ?? name);
   }

@@ -349,4 +349,5 @@ private fun EvidenceRecord(
     reason = observed.reason,
     engine = observed.engine,
     publication = by.what.publication,
+    link = observed.link,
 )

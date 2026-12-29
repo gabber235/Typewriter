@@ -6,6 +6,7 @@ import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.KSType
@@ -142,7 +143,10 @@ internal class ProducedOutputsProcessor(
         val body = CodeBlock.builder()
         fields.forEach { (link, declared) ->
             body.beginControlFlow("produces(%T.%N)", names.fields, link.simpleName.asString())
-            declared.forEach { body.addStatement("field(%S, %T.id.%M(), optional = %L)", it.name, it.definition, USE, it.optional) }
+            declared.forEach { output ->
+                val type = CodeBlock.of("%T.id.%M()", output.definition, USE)
+                body.addStatement("field(%S, %L)", output.name, if (output.optional) CodeBlock.of("%L.%M()", type, NULLABLE) else type)
+            }
             body.endControlFlow()
         }
         return TypeSpec
@@ -172,6 +176,7 @@ internal class ProducedOutputsProcessor(
         const val NOT_LINKS = "Only a link field of a resource type produces outputs."
         val TYPE_OF = MemberName("kotlin.reflect", "typeOf")
         val USE = MemberName("com.typewritermc.types", "use", isExtension = true)
+        val NULLABLE = MemberName("com.typewritermc.types", "nullable", isExtension = true)
     }
 }
 
@@ -192,10 +197,13 @@ private fun KSAnnotated.property(): KSPropertyDeclaration? =
         }
     }
 
-/** Whether a value of this type is a link or a collection of them. */
-private fun KSType.holdsLinks(): Boolean =
-    declaration isType Api.Ref ||
-        arguments.any { argument ->
-            val element = argument.type?.resolve()
-            element?.declaration?.isType(Api.Ref) == true
-        }
+/** Whether a value of this type is a link, a record that stores one, or a collection of either. */
+private fun KSType.holdsLinks(within: Set<KSDeclaration> = emptySet()): Boolean {
+    val record = declaration as? KSClassDeclaration
+    if (record == null || record in within) return false
+    if (record isType Api.Ref) return true
+    if (record.rawAnnotation(TypewriterType::class) != null) {
+        return record.getDeclaredProperties().any { it.type.resolve().holdsLinks(within + record) }
+    }
+    return arguments.any { it.type?.resolve()?.holdsLinks(within) == true }
+}

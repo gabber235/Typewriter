@@ -579,6 +579,7 @@ pub fn stack_record(registry: &Path, name: &str, owner: u32, groups: Vec<u32>) -
         owner,
         base: 20000,
         groups,
+        memory: None,
     };
     record.write().unwrap();
     record

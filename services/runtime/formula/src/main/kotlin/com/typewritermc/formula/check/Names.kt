@@ -1,7 +1,11 @@
 package com.typewritermc.formula.check
 
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.TextSpan
+import com.typewritermc.formula.syntax.Expression
+import com.typewritermc.formula.syntax.Member
 import com.typewritermc.formula.syntax.Name
+import com.typewritermc.formula.syntax.writtenName
 import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.TypeUse
@@ -24,31 +28,31 @@ internal data class Bound(
 internal class Scope private constructor(
     private val parent: Scope?,
     private val bound: Map<String, Bound>,
-    private val narrowed: Map<String, TypeUse>,
+    private val known: Map<ReadPart, TypeUse>,
 ) {
     fun with(vararg values: Bound): Scope = Scope(this, values.associateBy(Bound::name), emptyMap())
 
     fun with(values: List<Bound>): Scope = Scope(this, values.associateBy(Bound::name), emptyMap())
 
-    /** A level where [name] is known to hold a [type], as inside an `is` arm. */
-    fun narrowing(
-        name: String,
-        type: TypeUse,
-    ): Scope = Scope(this, emptyMap(), mapOf(name to type))
+    /** A level where each of [parts] is known to be of a type, as behind the condition that found it out. */
+    fun knowing(parts: Map<ReadPart, TypeUse>): Scope = if (parts.isEmpty()) this else Scope(this, emptyMap(), parts)
 
     /** Every name bound here, innermost first. */
     val names: Set<String> get() = generateSequence(this, Scope::parent).flatMapTo(linkedSetOf()) { it.bound.keys }
 
-    /** The innermost binding of [name], at its narrowed type when a narrowing is nearer than the binding. */
-    fun find(name: String): Found {
-        var narrowedType: TypeUse? = null
+    /** The innermost binding of [name]. */
+    fun find(name: String): Bound? = generateSequence(this, Scope::parent).firstNotNullOfOrNull { it.bound[name] }
+
+    /** The type [part] is known to be of here, or null when nothing says more than what gives it. */
+    fun known(part: ReadPart): TypeUse? {
+        val names = part.names
         var level: Scope? = this
         while (level != null) {
-            if (narrowedType == null) narrowedType = level.narrowed[name]
-            level.bound[name]?.let { return Found(it, narrowedType) }
+            level.known[part]?.let { return it }
+            if (names.any(level.bound::containsKey)) return null
             level = level.parent
         }
-        return Found(null, narrowedType)
+        return null
     }
 
     /** Each level's bindings whose type [accepts], innermost level first, skipping levels with none. */
@@ -65,22 +69,18 @@ internal class Scope private constructor(
         return levels
     }
 
-    data class Found(
-        val bound: Bound?,
-        val narrowed: TypeUse?,
-    )
-
     companion object {
         fun root(
             context: List<FunctionParameterUse>,
             parameters: List<FunctionParameterUse>,
+            known: Map<ReadPart, TypeUse>,
         ): Scope {
             val contextLevel =
                 context.map {
                     Bound(it.name, it.type, NameMeaning.Parameter, isContext = true, origins = lazyOf(Origins.ofContext(it.name, it.type)))
                 }
             val parameterLevel = parameters.map { Bound(it.name, it.type, NameMeaning.Parameter) }
-            return Scope(null, contextLevel.associateBy(Bound::name), emptyMap()).with(parameterLevel)
+            return Scope(null, contextLevel.associateBy(Bound::name), known).with(parameterLevel)
         }
     }
 }
@@ -114,20 +114,42 @@ internal fun Checker.lookup(
     name: Name,
     expected: TypeUse?,
     scope: Scope,
+): Named =
+    when (val named = meaning(name, expected, scope)) {
+        is Named.Value -> Named.Value(asKnown(named.node, scope))
+        else -> named
+    }
+
+private fun Checker.meaning(
+    name: Name,
+    expected: TypeUse?,
+    scope: Scope,
 ): Named {
     caret?.reach(name, expected) { CaretPlace.Value(scope) }
-    val found = scope.find(name.text)
-    found.bound?.let { bound -> return local(name, bound, found.narrowed) }
+    if (name.book == null) scope.find(name.text)?.let { bound -> return local(name, bound) }
     referenceAt[name.span]?.let { stored ->
         val target = stored.target ?: return emptied(name, stored.output)
-        val output = stored.output ?: return resource(name, target, found.narrowed)
-        return storedOutput(name, OutputName(target, output), found.narrowed)
+        val output = stored.output ?: return resource(name, target, scope)
+        return storedOutput(name, OutputName(target, output))
     }
-    val candidates = environment.inScope(name.text)
+    val candidates = candidates(name)
+    if (name.book != null) return undeclared(name, candidates, emptyList())
+    eventField(name, scope)?.let { field ->
+        answer(name, NameMeaning.Parameter, emptyList())
+        return Named.Value(field)
+    }
     caseNamed(name.text, expected)?.let { case ->
         answer(name, NameMeaning.Case, candidates)
         return Named.Case(case)
     }
+    return shared(name, candidates)
+}
+
+/** What [name] means everywhere in a realm: a function, else a type. When it is neither, it can still be what an entry gives. */
+private fun Checker.shared(
+    name: Name,
+    candidates: List<ResourceId>,
+): Named {
     val outputs = outputsNamed(name.text)
     val functions = environment.functions(name.text)
     if (functions.isNotEmpty()) {
@@ -146,13 +168,58 @@ internal fun Checker.lookup(
     return undeclared(name, candidates, outputs.ifEmpty { outputsNamed(name.text, fields = true) })
 }
 
+/** The resources [name] can bind to: those of the book it is written behind, else those in scope. */
+internal fun Checker.candidates(name: Name): List<ResourceId> =
+    name.book?.let { environment.inBook(it, name.text).orEmpty() } ?: environment.inScope(name.text)
+
+/**
+ * `party.coins` as the one name it is where `party` is an imported book, or null for a plain member read. Everything else
+ * called `party` wins from a book, so an import never changes what a formula already says. A saved name says itself that it
+ * is one, whatever its book goes by now.
+ */
+internal fun Checker.behindBook(
+    expression: Expression,
+    scope: Scope,
+    expected: TypeUse? = null,
+): Name? {
+    val member = (expression as? Member)?.takeUnless { it.safe } ?: return null
+    val book = member.target as? Name ?: return null
+    val whole =
+        behindBook(book, member.name, member.span) { scope.find(book.text) != null || isEventField(book.text, scope) } ?: return null
+    caret?.reach(book) { CaretPlace.Value(scope) }
+    caret?.reach(member.name, expected) { CaretPlace.InBook(book.text) }
+    return whole
+}
+
+/** [behindBook] for a [book] and the [name] behind it that together stand at [span]. */
+internal fun Checker.behindBook(
+    book: Name,
+    name: Name,
+    span: TextSpan,
+    isLocal: () -> Boolean,
+): Name? {
+    val whole = Name(name.text, span, book.text)
+    if (span in referenceAt) return whole
+    if (book.span in referenceAt || isLocal() || isNamed(book.text)) return null
+    if (environment.extensions().any { it.answers(listOf(book.text)) }) return null
+    if (environment.inBook(book.text, name.text) != null) return whole
+    bookless[book.span] = name.text
+    return null
+}
+
+/** [expression] as a name, also one behind its book, or null when it is anything else. */
+internal fun Checker.asName(
+    expression: Expression,
+    scope: Scope,
+): Name? = expression as? Name ?: behindBook(expression, scope)
+
 /** [name] where nothing is called so. It can still be `engine`, which any real name wins from, also an ambiguous one. */
 private fun Checker.undeclared(
     name: Name,
     candidates: List<ResourceId>,
     offered: List<OutputName>,
 ): Named {
-    if (candidates.isEmpty() && offered.isEmpty()) {
+    if (name.book == null && candidates.isEmpty() && offered.isEmpty()) {
         engineNamed(name)?.let { engine ->
             answer(name, NameMeaning.Parameter, emptyList())
             return Named.Value(engine)
@@ -166,7 +233,6 @@ private fun Checker.undeclared(
 private fun Checker.local(
     name: Name,
     bound: Bound,
-    narrowed: TypeUse?,
 ): Named {
     answer(name, bound.meaning, emptyList())
     if (bound.isContext) trace.context += bound.name
@@ -179,18 +245,22 @@ private fun Checker.local(
         )
         return Named.Nothing
     }
-    return Named.Value(LocalRead(bound.name, narrowed ?: type, name.span))
+    return Named.Value(LocalRead(bound.name, type, name.span))
 }
 
 private fun Checker.resource(
     name: Name,
     target: ResourceId,
-    narrowed: TypeUse?,
+    scope: Scope,
 ): Named {
     answer(name, NameMeaning.Resource(target), emptyList())
     // A target that gives no type has its own finding, as a missing type does.
     val value = environment.reference(target) ?: return Named.Nothing
-    referenceInputs(value, name.span)
+    if (value.madeBy != null) {
+        madeUnnamed(name)
+        return Named.Nothing
+    }
+    val keys = keysHere(value, name, scope)
     val naming = normalize(value.type)
     if (naming == TYPE_VALUE) {
         val held = environment.typeValue(target)?.let(::normalize)
@@ -200,7 +270,7 @@ private fun Checker.resource(
         }
         return Named.Type(held)
     }
-    return Named.Value(ResourceRead(target, narrowed ?: naming, name.span))
+    return Named.Value(ResourceRead(target, naming, name.span, keys))
 }
 
 /**
@@ -212,30 +282,56 @@ internal fun Checker.emptied(
     name: Name,
     output: String? = null,
 ): Named {
-    answer(name, NameMeaning.Deleted(name.text, output), if (output == null) environment.inScope(name.text) else emptyList())
+    answer(name, NameMeaning.Deleted(name.text, output), if (output == null) candidates(name) else emptyList())
     return Named.Nothing
 }
 
+/** Reports that [name] means nothing or several things. After a dot it takes [keys], which have to follow it once its book stands before it. */
 internal fun Checker.unknown(
     name: Name,
     candidates: List<ResourceId>,
     outputs: List<OutputName> = emptyList(),
+    keys: List<TextSpan> = emptyList(),
 ) {
     if (outputs.isNotEmpty() && candidates.size + outputs.size > 1) {
         val message = "Several things are named `${name.text}` here; write the entry it comes from first, as in `entry.${name.text}`"
         report(name.span, "formula_ambiguous_name", message)
     } else if (candidates.size > 1) {
-        report(name.span, "formula_ambiguous_name", "Several things are named `${name.text}` here; qualify which one")
+        report(name.span, "formula_ambiguous_name", "Several things are named `${name.text}` here; ${sayingWhich(name, candidates, keys)}")
+    } else if (name.book != null) {
+        report(name.span, "formula_unknown_name", "The book `${name.book}` has nothing named `${name.text}`")
     } else {
         report(name.span, "formula_unknown_name", "`${name.text}` is unknown")
     }
 }
+
+/** How to write which of [candidates] the ambiguous [name] means, where writing its book in front of it tells them apart. */
+private fun Checker.sayingWhich(
+    name: Name,
+    candidates: List<ResourceId>,
+    keys: List<TextSpan>,
+): String {
+    val given = if (keys.isEmpty()) "" else keys.joinToString(prefix = "(", postfix = ")") { written(it) }
+    val books = if (name.book == null) candidates.map(environment::bookOf) else emptyList()
+    val forms =
+        books
+            .filterNotNull()
+            .distinct()
+            .sorted()
+            .map { quoted("${writtenName(it)}.${writtenName(name.text)}$given") }
+    return if (forms.size == candidates.size) "write ${forms.joinToString(" or ")}" else "rename one of them"
+}
+
+/** [code] as a message shows it. Code that itself has backticks stands between double ones. */
+private fun quoted(code: String): String = if ('`' in code) "`` $code ``" else "`$code`"
 
 internal fun Checker.answer(
     name: Name,
     meaning: NameMeaning,
     candidates: List<ResourceId>,
     outputs: List<OutputName> = emptyList(),
+    key: String? = null,
 ) {
-    trace.names += NameAnswer(name.span, name.text, meaning, candidates, outputs)
+    val member = bookless[name.span].takeIf { meaning == NameMeaning.Unknown && key == null }
+    trace.names += NameAnswer(name.span, name.text, meaning, candidates, outputs, key, name.book, member)
 }

@@ -187,6 +187,10 @@ private fun RepresentationKind.representativeUse(): TypeUse? =
             ScalarKind.DURATION.use
         }
 
+        RepresentationKind.TYPE -> {
+            ScalarKind.TYPE.use
+        }
+
         RepresentationKind.LIST -> {
             StandardTypes.list.use(listOf(ScalarKind.TEXT.use))
         }

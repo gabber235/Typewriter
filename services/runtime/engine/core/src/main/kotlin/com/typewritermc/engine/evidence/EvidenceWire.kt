@@ -67,10 +67,20 @@ private fun EvidenceRecord.toWire() =
         reason = reason,
         engine = engine?.let { WireEngineId(value = it.value) },
         publication = publication,
+        link = link,
     )
 
 private fun EvidenceCount.toWire() =
-    WireCount(event = event, step = step.toWire(), entry = entry?.toSkir(), rule = rule, reason = reason, times = times, last = last)
+    WireCount(
+        event = event,
+        step = step.toWire(),
+        entry = entry?.toSkir(),
+        rule = rule,
+        reason = reason,
+        link = link,
+        times = times,
+        last = last,
+    )
 
 private fun OccurrenceId.toWire() =
     OccurrenceRef(

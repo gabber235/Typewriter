@@ -87,18 +87,24 @@ fun ResolvedRepresentation.kind(): RepresentationKind? =
         }
     }
 
-/** The representation kind of this scalar, or null for a type or an address, which no configuration tells apart. */
+/** The representation kind of this scalar, or null for an address, which no configuration tells apart. */
 fun ScalarKind.representationKind(): RepresentationKind? =
     when (this) {
-        ScalarKind.TYPE, ScalarKind.VALUE_LOCATION -> null
-        ScalarKind.UNIT -> RepresentationKind.UNIT
-        ScalarKind.BOOLEAN -> RepresentationKind.BOOLEAN
-        ScalarKind.TEXT -> RepresentationKind.TEXT
-        ScalarKind.BYTES -> RepresentationKind.BYTES
+        ScalarKind.VALUE_LOCATION -> null
         is ScalarKind.IntegerWrapper -> RepresentationKind.INTEGER
         is ScalarKind.FloatWrapper -> RepresentationKind.FLOAT
-        ScalarKind.DECIMAL -> RepresentationKind.DECIMAL
-        ScalarKind.TIMESTAMP -> RepresentationKind.TIMESTAMP
-        ScalarKind.DURATION -> RepresentationKind.DURATION
-        else -> unknownVariant(this)
+        else -> PLAIN_SCALAR_KINDS[this] ?: unknownVariant(this)
     }
+
+/** The scalars without settings of their own. */
+private val PLAIN_SCALAR_KINDS: Map<ScalarKind, RepresentationKind> =
+    mapOf(
+        ScalarKind.UNIT to RepresentationKind.UNIT,
+        ScalarKind.BOOLEAN to RepresentationKind.BOOLEAN,
+        ScalarKind.TEXT to RepresentationKind.TEXT,
+        ScalarKind.BYTES to RepresentationKind.BYTES,
+        ScalarKind.DECIMAL to RepresentationKind.DECIMAL,
+        ScalarKind.TIMESTAMP to RepresentationKind.TIMESTAMP,
+        ScalarKind.DURATION to RepresentationKind.DURATION,
+        ScalarKind.TYPE to RepresentationKind.TYPE,
+    )

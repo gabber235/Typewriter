@@ -9,11 +9,12 @@ data class StoredSnapshot<K, V>(
     val sequence: Long,
     val values: Map<K, V>,
     val through: Long,
+    val seen: Long = 0,
 )
 
 /**
  * A stream step. Null removes an address. Empty changes also carry heartbeats and decision progress. [outcomes] tell what
- * was decided up to this step, once.
+ * was decided up to this step, once. [seen] is the last change of the realm it covers.
  */
 data class StoredBatch<K, V>(
     val epoch: UUID,
@@ -21,6 +22,7 @@ data class StoredBatch<K, V>(
     val changes: Map<K, V?>,
     val through: Long,
     val outcomes: List<StoredOutcome> = emptyList(),
+    val seen: Long = 0,
 )
 
 class FollowRequest<K> internal constructor(
@@ -62,6 +64,10 @@ class StoredFollow<K, V>(
     @Volatile var coveredThrough: Long = 0
         private set
 
+    /** The last change of the realm [values] covers. */
+    @Volatile var coveredSeen: Long = 0
+        private set
+
     @Volatile var ready: Boolean = false
         private set
 
@@ -93,6 +99,7 @@ class StoredFollow<K, V>(
         val following = buffered.filter { it.epoch == snapshot.epoch && it.sequence > snapshot.sequence }
         var next = snapshot.sequence
         var through = snapshot.through
+        var seen = snapshot.seen
         val result = snapshot.values.filterKeys { accepts(request.demand, it) }.toMutableMap()
         for (batch in following) {
             if (batch.epoch != snapshot.epoch || batch.sequence != next + 1 || batch.through < through) {
@@ -102,6 +109,7 @@ class StoredFollow<K, V>(
             apply(result, batch)
             next = batch.sequence
             through = batch.through
+            seen = batch.seen
         }
         if (obsolete(snapshot.epoch, next, through)) {
             invalidate()
@@ -114,6 +122,7 @@ class StoredFollow<K, V>(
         epoch = snapshot.epoch
         sequence = next
         coveredThrough = through
+        coveredSeen = seen
         lastHeartbeat = now
         buffered.clear()
         installing = false
@@ -153,6 +162,7 @@ class StoredFollow<K, V>(
         tell(batch.epoch to batch.sequence)
         sequence = batch.sequence
         coveredThrough = batch.through
+        coveredSeen = batch.seen
         lastHeartbeat = now
         return BatchAcceptance.Applied
     }

@@ -11,6 +11,7 @@ import com.typewritermc.formula.NotProvided
 import com.typewritermc.formula.Ordered
 import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.TypewriterType
@@ -80,6 +81,8 @@ object Sample {
         atLeast: Duration = Duration.ZERO,
     ): Duration = maxOf(this - now, atLeast)
 
+    fun Protagonist.initials(): String = "A"
+
     fun roll(
         sides: Int,
         @EvaluationRandom random: Random,
@@ -125,7 +128,7 @@ fun main(args: Array<String>) {
             parentClassLoader = Gold::class.java.classLoader,
         ).use { deployment ->
             val functions = deployment.providers.contributions.formulas.associate { it.function.name to it.function }
-            functions.keys shouldBe setOf("plus", "count2", "greeting", "seconds", "doubled", "shown", "larger", "now", "left", "roll")
+            functions.keys shouldBe setOf("plus", "count2", "greeting", "seconds", "doubled", "shown", "larger", "now", "left", "initials", "roll")
 
             fun call(
                 name: String,
@@ -184,6 +187,9 @@ fun main(args: Array<String>) {
                     parameters = listOf(FunctionParameterTemplate(name = "atLeast", type = ScalarKind.DURATION.template)),
                     result = ScalarKind.DURATION.template,
                 )
+
+            // Whose something is has a name, so a formula can leave it out where a chain has one.
+            functions.getValue("initials").signature.context.map { it.name } shouldBe listOf("protagonist")
 
             call("roll", 100) shouldBe Random(7).nextInt(100)
             functions.getValue("roll").signature.parameters shouldBe listOf(FunctionParameterTemplate(name = "sides", type = int))

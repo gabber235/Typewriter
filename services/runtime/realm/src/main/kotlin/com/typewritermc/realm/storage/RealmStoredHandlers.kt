@@ -119,13 +119,7 @@ internal class RealmStoredHandlers(
         new: JsonElement?,
     ): Boolean = subscription.declaration == declaration && handler.event.isInstance(subscription.transition(null, old, new))
 
-    private fun Plan.keys(row: Stored) =
-        shape.keys(row).mapValues { (_, key) ->
-            when (key) {
-                is Owner.One -> key.identity
-                is Owner.Group -> key.identities
-            }
-        }
+    private fun Plan.keys(row: Stored) = shape.keys(row).mapValues { (_, key) -> (key as Owner).held }
 
     override suspend fun evaluate(
         work: StoredWork,
