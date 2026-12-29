@@ -251,6 +251,15 @@ extension RealmEdits on AuthoringEdit {
         target,
       );
     }
+    for (final subject in subjects) {
+      final owner = document.relations.ownerOf(subject);
+      final copy = copies[subject]!;
+      // The loop above misses an ownership that the owner outside stores.
+      if (owner == null || toDocument().relations.ownerOf(copy) != null) {
+        continue;
+      }
+      linkDropped(toDocument()._ownerField(copy)!, [owner]);
+    }
     final roots = [for (final subject in subjects) copies[subject]!];
     for (final MapEntry(key: owner, value: placed)
         in roots.groupListsBy(toDocument().relations.ownerOf).entries) {

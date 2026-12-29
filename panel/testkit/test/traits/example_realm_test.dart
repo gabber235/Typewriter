@@ -219,6 +219,18 @@ void main() {
     expect(held(after, book), originals);
   });
 
+  test("a copied page stands in the book of the original", () {
+    final page = _resource("Static: Wallet");
+    late List<skir.ResourceId> copies;
+
+    final after = _after((edit) => copies = edit.duplicate([page]));
+
+    final book = ExampleRealm.document.relations.ownerOf(page);
+    expect(book, isNotNull);
+    expect(after.relations.ownerOf(copies.single), book);
+    expect(after.relations.ownerOf(page), book);
+  });
+
   test("a tag is linked with a book and unlinked again", () {
     final tag = _resource("Tag: Quest");
     final book = _resource("Book: Market days");
