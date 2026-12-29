@@ -139,15 +139,26 @@ final class _PortablePositioned extends StatelessWidget {
         );
       }
       final motion = environment.motion(child.transition, scope);
-      return AnimatedPositionedDirectional(
-        duration: motion.duration,
-        curve: motion.curve,
-        start: start,
-        end: end,
-        width: width,
-        top: top,
-        bottom: bottom,
-        height: height,
+      return _Moving(
+        to: [start, end, width, top, bottom, height],
+        motion: motion,
+        between: (from, to, share) => [
+          for (final (index, value) in to.indexed)
+            // A bound that was not there has nowhere to come from.
+            if (value != null && from[index] != null)
+              lerpDouble(from[index], value, share)
+            else
+              value,
+        ],
+        builder: (context, bounds, child) => PositionedDirectional(
+          start: bounds[0],
+          end: bounds[1],
+          width: _notNegative(bounds[2]),
+          top: bounds[3],
+          bottom: bounds[4],
+          height: _notNegative(bounds[5]),
+          child: child!,
+        ),
         child: PortablePresentationNodeRenderer(
           node: child.child,
           scope: scope,
@@ -157,6 +168,56 @@ final class _PortablePositioned extends StatelessWidget {
     } on PresentationValueFailure catch (failure) {
       return _diagnostic(failure.message);
     }
+  }
+}
+
+/// A size that springs past nothing stays at nothing.
+double? _notNegative(double? size) => size == null ? null : max(0, size);
+
+/// Moves what it builds to [to] with [motion], and always from where it is.
+///
+/// A [TweenAnimationBuilder] reads the place it left with the curve of the new
+/// motion, and so it jumps when it is interrupted by another one.
+class _Moving<T> extends HookWidget {
+  const _Moving({
+    required this.to,
+    required this.motion,
+    required this.between,
+    required this.builder,
+    required this.child,
+  });
+
+  final T to;
+  final PresentationMotion motion;
+  final T Function(T from, T to, double share) between;
+  final ValueWidgetBuilder<T> builder;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final time = useAnimationController(initialValue: 1);
+    final way = useRef((from: to, to: to, curve: motion.curve));
+    T now() {
+      final (:from, to: end, :curve) = way.value;
+      return time.value == 1
+          ? end
+          : between(from, end, curve.transform(time.value));
+    }
+
+    if (!const DeepCollectionEquality().equals(way.value.to, to)) {
+      way.value = (from: now(), to: to, curve: motion.curve);
+      if (motion.duration == Duration.zero) {
+        time.value = 1;
+      } else {
+        time.duration = motion.duration;
+        unawaited(time.forward(from: 0));
+      }
+    }
+    return AnimatedBuilder(
+      animation: time,
+      child: child,
+      builder: (context, child) => builder(context, now(), child),
+    );
   }
 }
 
@@ -191,15 +252,11 @@ abstract class _TransformValues with _$TransformValues {
       ..rotateX(rotateX * turn)
       ..rotateY(rotateY * turn)
       ..rotateZ(rotateZ * turn)
-      ..scaleByDouble(scale, scale, 1, 1);
+      ..scaleByDouble(scale, scale, 1, 1)
+      // Flat again for what is around it. Otherwise something turned inside of
+      // something seen in perspective shows its edge.
+      ..setRow(2, Vector4(0, 0, 1, 0));
   }
-}
-
-final class _TransformTween extends Tween<_TransformValues> {
-  _TransformTween({super.end});
-
-  @override
-  _TransformValues lerp(double t) => begin!.lerp(end!, t);
 }
 
 /// Paints its child transformed by values that follow interaction state.
@@ -237,10 +294,10 @@ final class _PortableTransform extends StatelessWidget {
       );
       final motion = environment.motion(layout.transition, scope);
       final origin = _presentationAlignment(layout.origin);
-      return TweenAnimationBuilder<_TransformValues>(
-        tween: _TransformTween(end: target),
-        duration: motion.duration,
-        curve: motion.curve,
+      return _Moving(
+        to: target,
+        motion: motion,
+        between: (from, to, share) => from.lerp(to, share),
         child: child,
         builder: (context, values, child) => Transform(
           alignment: origin.resolve(Directionality.of(context)),

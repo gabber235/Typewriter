@@ -1,3 +1,5 @@
+import "dart:ui" as ui;
+
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// One line around everything that [root] paints, in the coordinates of [root].
@@ -71,6 +73,7 @@ Path paintedShapeOf(RenderBox root, {double radius = 10}) {
       default:
     }
     node.visitChildren((child) {
+      if (!node.paintsChild(child)) return;
       final place = at.clone();
       node.applyPaintTransform(child, place);
       final clip = node.describeApproximatePaintClip(child);
@@ -149,6 +152,137 @@ Iterable<Offset> _pointsOf(RRect shape) sync* {
   );
 }
 
+/// Holds what a line belongs around, and knows when any of it looks different.
+///
+/// A part of it that is painted on its own, such as one that fades, never tells
+/// what is painted around it. Its layer is put together again all the same.
+class _Followed extends OffsetLayer {
+  bool _moved = true;
+
+  /// Whether it looks different since this was asked the last time.
+  bool takeMoved() {
+    final moved = _moved;
+    _moved = false;
+    return moved;
+  }
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    _moved = true;
+    super.addToScene(builder);
+  }
+}
+
+/// A drawing on top of [followed] that is made again with every move of it.
+class _Following extends Layer {
+  _Following(this.followed);
+
+  final _Followed followed;
+
+  void Function(Canvas canvas)? _draw;
+  void drawWith(void Function(Canvas canvas) value) {
+    _draw = value;
+    _forget();
+    markNeedsAddToScene();
+  }
+
+  ui.Picture? _picture;
+
+  void _forget() {
+    _picture?.dispose();
+    _picture = null;
+  }
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    if (followed.takeMoved()) _forget();
+    builder.addPicture(Offset.zero, _picture ??= _drawn());
+  }
+
+  ui.Picture _drawn() {
+    final recorder = ui.PictureRecorder();
+    _draw?.call(Canvas(recorder));
+    return recorder.endRecording();
+  }
+
+  @override
+  void dispose() {
+    _forget();
+    super.dispose();
+  }
+}
+
+/// Something that stands at a place of [followed], and moves with it.
+class _Placed extends ContainerLayer {
+  _Placed(this.followed);
+
+  final _Followed followed;
+
+  Offset Function()? _where;
+  void placeWith(Offset Function() value) {
+    _where = value;
+    _place = null;
+    markNeedsAddToScene();
+  }
+
+  Offset? _place;
+
+  // It keeps no layer of the engine, or it would stay where that one is.
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    if (followed.takeMoved()) _place = null;
+    final Offset(:dx, :dy) = _place ??= _where?.call() ?? Offset.zero;
+    builder.pushOffset(dx, dy);
+    addChildrenToScene(builder);
+    builder.pop();
+  }
+}
+
+/// A box whose child has a line around it that follows every move of it.
+abstract class _RenderFollowed extends RenderProxyBox {
+  final _followed = LayerHandle<_Followed>();
+  final _line = LayerHandle<_Following>();
+
+  /// Whether there is a line now. Call [followsChanged] when it changes.
+  bool get follows;
+
+  void drawLine(Canvas canvas, Offset offset);
+
+  void paintFollowed(PaintingContext context, Offset offset) =>
+      super.paint(context, offset);
+
+  void followsChanged() {
+    markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => follows && child != null;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!alwaysNeedsCompositing) {
+      _line.layer = null;
+      _followed.layer = null;
+      return super.paint(context, offset);
+    }
+    final followed = _followed.layer ??= _Followed();
+    context
+      ..pushLayer(followed, paintFollowed, offset)
+      ..addLayer(
+        (_line.layer ??= _Following(followed))
+          ..drawWith((canvas) => drawLine(canvas, offset)),
+      );
+  }
+
+  @override
+  void dispose() {
+    _line.layer = null;
+    _followed.layer = null;
+    super.dispose();
+  }
+}
+
 /// Draws the focus ring close around whatever [child] looks like.
 ///
 /// It takes no room and follows [child] while that moves, tilts or opens. Use
@@ -223,7 +357,7 @@ class _PaintedRing extends SingleChildRenderObjectWidget {
 }
 
 /// Paints its child, and the ring of a [ShapeRing] around it.
-class RenderShapeRing extends RenderProxyBox {
+class RenderShapeRing extends _RenderFollowed {
   RenderShapeRing({
     required this._grown,
     required this._color,
@@ -235,11 +369,23 @@ class RenderShapeRing extends RenderProxyBox {
   set grown(Animation<double> value) {
     if (value == _grown) return;
     if (attached) {
-      _grown.removeListener(markNeedsPaint);
-      value.addListener(markNeedsPaint);
+      _grown.removeListener(_grew);
+      value.addListener(_grew);
     }
     _grown = value;
-    markNeedsPaint();
+    _grew();
+  }
+
+  bool _shows = false;
+
+  @override
+  bool get follows => _shows;
+
+  void _grew() {
+    final shows = !_grown.isDismissed;
+    if (shows == _shows) return markNeedsPaint();
+    _shows = shows;
+    followsChanged();
   }
 
   Color _color;
@@ -261,21 +407,19 @@ class RenderShapeRing extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _grown.addListener(markNeedsPaint);
+    _grown.addListener(_grew);
+    _grew();
   }
 
   @override
   void detach() {
-    _grown.removeListener(markNeedsPaint);
+    _grown.removeListener(_grew);
     super.detach();
   }
 
   @override
-  void paint(PaintingContext context, Offset offset) {
-    super.paint(context, offset);
-    final child = this.child;
-    if (child == null || _grown.isDismissed) return;
-    final shape = paintedShapeOf(child, radius: _radius).shift(offset);
+  void drawLine(Canvas canvas, Offset offset) {
+    final shape = paintedShapeOf(child!, radius: _radius).shift(offset);
     final out = Curves.easeOut.transform(_grown.value);
     final gap = ShapeRing._gap * out;
     Paint line(double reach) => Paint()
@@ -283,7 +427,7 @@ class RenderShapeRing extends RenderProxyBox {
       ..strokeJoin = StrokeJoin.round
       ..strokeWidth = reach * 2;
     // What lies below shows through the gap, whatever it is.
-    context.canvas
+    canvas
       ..saveLayer(shape.getBounds().inflate(ShapeRing.reach + 1), Paint())
       ..drawPath(
         shape,
@@ -320,7 +464,7 @@ class ShapeLeftBehind extends SingleChildRenderObjectWidget {
 }
 
 /// Paints its child, or only a dashed line around the shape of it.
-class RenderShapeLeftBehind extends RenderProxyBox {
+class RenderShapeLeftBehind extends _RenderFollowed {
   RenderShapeLeftBehind({required this._gone, required this._color});
 
   bool _gone;
@@ -328,8 +472,11 @@ class RenderShapeLeftBehind extends RenderProxyBox {
   set gone(bool value) {
     if (value == _gone) return;
     _gone = value;
-    markNeedsPaint();
+    followsChanged();
   }
+
+  @override
+  bool get follows => _gone;
 
   Color _color;
   Color get color => _color;
@@ -342,20 +489,36 @@ class RenderShapeLeftBehind extends RenderProxyBox {
   static const _dash = 7.0;
   static const _space = 5.0;
 
+  final _unseen = LayerHandle<OpacityLayer>();
+
+  // Out of sight, but there, so that the line knows how it moves.
   @override
-  void paint(PaintingContext context, Offset offset) {
-    final child = this.child;
-    if (!_gone || child == null) return super.paint(context, offset);
+  void paintFollowed(PaintingContext context, Offset offset) =>
+      _unseen.layer = context.pushOpacity(
+        offset,
+        0,
+        super.paintFollowed,
+        oldLayer: _unseen.layer,
+      );
+
+  @override
+  void dispose() {
+    _unseen.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void drawLine(Canvas canvas, Offset offset) {
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 1.5
       ..color = _color;
-    for (final line in paintedShapeOf(child).shift(offset).computeMetrics()) {
+    for (final line in paintedShapeOf(child!).shift(offset).computeMetrics()) {
       // Whole dashes only, so that the line closes without a seam.
       final step = line.length / (line.length / (_dash + _space)).round();
       for (var at = 0.0; at < line.length - 0.1; at += step) {
-        context.canvas.drawPath(line.extractPath(at, at + _dash), paint);
+        canvas.drawPath(line.extractPath(at, at + _dash), paint);
       }
     }
   }
@@ -483,12 +646,46 @@ class RenderShapeMark extends RenderBox
     _child.layout(constraints, parentUsesSize: true);
     size = _child.size;
     _mark.layout(BoxConstraints.loose(size), parentUsesSize: true);
+    if (_marked == _mark.size.isEmpty) {
+      _marked = !_marked;
+      markNeedsCompositingBitsUpdate();
+    }
   }
+
+  bool _marked = false;
+
+  final _followed = LayerHandle<_Followed>();
+  final _placed = LayerHandle<_Placed>();
+
+  @override
+  bool get alwaysNeedsCompositing => _marked;
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    context.paintChild(_child, offset);
-    if (!_mark.size.isEmpty) context.paintChild(_mark, offset + _place);
+    if (!_marked) {
+      _placed.layer = null;
+      _followed.layer = null;
+      return context.paintChild(_child, offset);
+    }
+    final followed = _followed.layer ??= _Followed();
+    context
+      ..pushLayer(
+        followed,
+        (context, offset) => context.paintChild(_child, offset),
+        offset,
+      )
+      ..pushLayer(
+        (_placed.layer ??= _Placed(followed))..placeWith(() => offset + _place),
+        (context, offset) => context.paintChild(_mark, offset),
+        Offset.zero,
+      );
+  }
+
+  @override
+  void dispose() {
+    _placed.layer = null;
+    _followed.layer = null;
+    super.dispose();
   }
 
   @override

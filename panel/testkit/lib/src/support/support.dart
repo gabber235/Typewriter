@@ -3,6 +3,7 @@ library;
 export "authored_graph_fixture.dart";
 export "graph.dart";
 export "movable_graph.dart";
+export "painted_ink.dart";
 export "payload_frames.dart";
 export "portable_fixture.dart";
 export "portable_operations.dart";

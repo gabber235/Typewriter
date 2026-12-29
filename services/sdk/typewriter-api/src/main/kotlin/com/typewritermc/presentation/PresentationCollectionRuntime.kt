@@ -289,6 +289,23 @@ private class RuntimeSequenceLayoutScope(
         )
     }
 
+    override fun foldingWrap(
+        spacing: Spacing,
+        lineSpacing: Spacing,
+    ) {
+        set(
+            skirout.editor.v1.presentation.SequenceLayout.ChildrenWrapper(
+                skirout.editor.v1.presentation.ChildrenLayout.createWrap(
+                    spacing = spacing.pixels,
+                    runSpacing = lineSpacing.pixels,
+                    mainAxisAlignment = MainAxisAlignment.START,
+                    crossAxisAlignment = CrossAxisAlignment.START,
+                    folds = true,
+                ),
+            ),
+        )
+    }
+
     override fun column(
         spacing: Spacing,
         cross: CrossAxisAlignment,

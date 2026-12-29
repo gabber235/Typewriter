@@ -61,4 +61,28 @@ void main() {
     expect(shown(tester), ["+3"]);
     expect(wide(tester, "text"), 160);
   });
+
+  testWidgets("lines fold what has no line left", (tester) async {
+    for (final (height, names) in [
+      (100.0, ["a", "b", "c"]),
+      (45.0, ["a", "b", "c"]),
+      (20.0, ["a", "+2"]),
+    ]) {
+      await tester.showComponent(
+        Center(
+          child: SizedBox(
+            width: 110,
+            height: height,
+            child: FoldWrap(
+              spacing: 5,
+              lineSpacing: 5,
+              folded: (count) => box("+$count", 50),
+              children: [box("a", 50), box("b", 50), box("c", 50)],
+            ),
+          ),
+        ),
+      );
+      expect(shown(tester), names, reason: "in a height of $height");
+    }
+  });
 }
