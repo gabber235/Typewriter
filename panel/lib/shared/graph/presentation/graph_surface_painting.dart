@@ -122,19 +122,26 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     // They mark the middle of a cell. An element covers whole cells, so none
     // peeks from under its edge, and lines run from one to the next.
     final half = cellSize / 2;
+    final uncovered = _uncoveredDots(spacing, half, drawing);
+    final sizes = <Offset, double>{};
     final first = (viewport.topLeft - Offset(half, half)) / spacing;
     final last = (viewport.bottomRight - Offset(half, half)) / spacing;
     for (var column = first.dx.ceil(); column <= last.dx; column++) {
       for (var row = first.dy.ceil(); row <= last.dy; row++) {
-        (column.isEven && row.isEven ? retained : fading).add(
-          Offset(column * spacing + half, row * spacing + half),
-        );
+        final dot = Offset(column * spacing + half, row * spacing + half);
+        (column.isEven && row.isEven ? retained : fading).add(dot);
+        if (uncovered[(column, row)] case final shows?) sizes[dot] = shows;
       }
     }
-    // Dots that are as far as each other are drawn at once.
-    const steps = 8;
-    int stepOf(Offset dot) =>
-        drawing == null ? steps : (drawing.groundAt(dot) * steps).round();
+    // Dots that are as large as each other are drawn at once.
+    const steps = 20;
+    int stepOf(Offset dot) {
+      final swells = drawing == null
+          ? 1.0
+          : Landing.dotAt(drawing.groundAt(dot));
+      return (swells * (sizes[dot] ?? 1) * steps).round();
+    }
+
     void paintAll(List<Offset> dots, double shows) {
       for (final MapEntry(key: step, value: same)
           in dots.groupListsBy(stepOf).entries) {
@@ -143,8 +150,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
           PointMode.points,
           same,
           Paint()
-            ..strokeWidth =
-                pattern.radius * 2 * Curves.easeOutBack.transform(step / steps)
+            ..strokeWidth = pattern.radius * 2 * step / steps
             ..strokeCap = StrokeCap.round
             ..color = style.dot.withValues(alpha: style.dot.a * shows),
         );
@@ -156,6 +162,39 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     for (final near in hold.value.slots.values.followedBy([?marks.resized])) {
       _paintDotsNear(canvas, near, pattern.radius);
     }
+  }
+
+  /// How much of the dots below what lands can be seen, by column and row. Words
+  /// only are see-through, so the dots below them stay.
+  Map<(int, int), double> _uncoveredDots(
+    double spacing,
+    double half,
+    PageDrawing? drawing,
+  ) {
+    final uncovered = <(int, int), double>{};
+    for (final placed in graphLayout.paintOrder) {
+      if (!placed.element.takesFocus || !placed.isVisibleIn(viewport)) continue;
+      final shows = min(
+        drawing?.uncoveredAt(_carrierOf(placed).topLeft) ?? 1,
+        placed.presence < 1 &&
+                graphLayout.data.keyedElements.containsKey(placed.id)
+            ? Landing.uncoveredAt(placed.presence)
+            : 1.0,
+      );
+      if (shows == 1) continue;
+      final first = (placed.bounds.topLeft - Offset(half, half)) / spacing;
+      final last = (placed.bounds.bottomRight - Offset(half, half)) / spacing;
+      for (var column = first.dx.ceil(); column <= last.dx; column++) {
+        for (var row = first.dy.ceil(); row <= last.dy; row++) {
+          uncovered.update(
+            (column, row),
+            (it) => min(it, shows),
+            ifAbsent: () => shows,
+          );
+        }
+      }
+    }
+    return uncovered;
   }
 
   /// The dots around what a hand holds light up, the nearest ones most, so the
@@ -272,10 +311,10 @@ extension _GraphSurfacePainting on RenderGraphSurface {
   double _drawnOf(GraphPlacedEdge line, PageDrawing? drawing) => drawing == null
       ? 1
       : const Interval(
-          0.3,
+          0.45,
           1,
           curve: Curves.easeInOut,
-        ).transform(drawing.risenAt(line.path.first));
+        ).transform(drawing.risenAt(_carrierOf(line.source).topLeft));
 
   /// The first [share] of [way].
   List<Offset> _startOf(List<Offset> way, double share) {
@@ -372,6 +411,11 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       final shows =
           placed.presence * _opennessOf(placed.id) * _shownAt(placed, drawing);
       final shape = _shapeOf(placed.id, placed.bounds);
+      canvas.save();
+      if (drawing != null) {
+        final landing = Landing.at(_risenOf(placed, drawing));
+        canvas.transform(landing.onto(_carrierOf(placed)).storage);
+      }
       final glow = _glowOf(placed.id);
       final (low, high) = GraphFilm.of(glow);
       final ground = Color.lerp(sketch.ground, low, film)!;
@@ -391,20 +435,30 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       );
       final room = placed.bounds.width - 24;
       final readable = clampDouble((scale - 0.34) / 0.03, 0, 1);
-      if (room < 40 || readable == 0) continue;
-      _paintLabel(
-        canvas,
-        sketch,
-        placed.bounds,
-        _word(sketch.label, _far, room, 600, ink),
-        shows * readable,
-      );
+      if (room >= 40 && readable > 0) {
+        _paintLabel(
+          canvas,
+          sketch,
+          placed.bounds,
+          _word(sketch.label, _far, room, 600, ink),
+          shows * readable,
+        );
+      }
+      canvas.restore();
     }
   }
 
-  /// How much of [placed] is there while the page is drawn.
+  /// The place of what [placed] stands in, or its own.
+  Rect _carrierOf(GraphPlacedElement placed) =>
+      graphLayout.carrierOf(placed)?.bounds ?? placed.bounds;
+
+  /// How far [placed] is in its turn while the page arrives.
+  double _risenOf(GraphPlacedElement placed, PageDrawing drawing) =>
+      drawing.risenAt(_carrierOf(placed).topLeft);
+
+  /// How much of [placed] is there while the page arrives.
   double _shownAt(GraphPlacedElement placed, PageDrawing? drawing) =>
-      clampDouble((drawing?.risenAt(placed.bounds.topLeft) ?? 1) * 3, 0, 1);
+      drawing == null ? 1 : Landing.at(_risenOf(placed, drawing)).shown;
 
   /// Its name grows from where it is on the element to all of its room, and
   /// back, so it is one name all the way.

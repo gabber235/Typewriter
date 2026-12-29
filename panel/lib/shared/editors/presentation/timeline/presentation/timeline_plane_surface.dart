@@ -11,8 +11,8 @@ class TimelinePlaneSurface extends HookWidget {
   const TimelinePlaneSurface({
     required this.controller,
     required this.style,
-    required this.viewport,
     required this.placement,
+    required this.sizing,
     required this.onCommitPreviews,
     required this.resolveMovePreview,
     required this.moveAt,
@@ -26,8 +26,8 @@ class TimelinePlaneSurface extends HookWidget {
 
   final TimelineController controller;
   final TimelineStyle style;
-  final TimelineViewport viewport;
   final TimelinePlacementResult placement;
+  final TimelineSizing sizing;
   final Future<void> Function() onCommitPreviews;
   final MoveTimelinePreview? Function(TimelineIdentifier id) resolveMovePreview;
   final TimelineMoveAt moveAt;
@@ -43,6 +43,7 @@ class TimelinePlaneSurface extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
+    final viewport = sizing.viewport;
     final lastScale = useRef(1.0);
     final lastFocalPoint = useRef(Offset.zero);
     final lastPinch = useRef(1.0);
@@ -60,6 +61,18 @@ class TimelinePlaneSurface extends HookWidget {
             for (final placed in placement.visibleElements)
               if (placed.rect.overlaps(box)) placed,
           ];
+    final rows = <TimelineIdentifier, ArrivalRow>{};
+    ArrivalRow rowOf(TimelinePlacedElement placed) =>
+        rows[placed.element.id] ??= ArrivalRow.at(
+          placed.trackId,
+          left: placed.rect.left - offset.dx,
+          width: placed.rect.width,
+          length: viewport.planeWidth,
+          owner: switch (placement.placementById[placed.element.parentId]) {
+            final owner? => rowOf(owner),
+            null => null,
+          },
+        );
     void move(Offset by) =>
         controller.panBy(dx: -by.dx, dy: -by.dy, animate: false);
 
@@ -72,6 +85,10 @@ class TimelinePlaneSurface extends HookWidget {
         animate: false,
       );
     }
+
+    /// Makes all tracks taller or lower by scrolling [by] pixels.
+    void sizeAtPointer(double localDy, double by) =>
+        sizing.all(exp(-by * 0.0025), at: localDy, glides: false);
 
     void handlePointerSignal(PointerSignalEvent event) {
       if (event case PointerScaleEvent(:final scale, :final localPosition)) {
@@ -86,6 +103,9 @@ class TimelinePlaneSurface extends HookWidget {
           zoomAtPointer(localPosition.dx, scaleDelta);
           return;
         }
+        if (HeldCommands.sizeWithWheel.isHeld) {
+          return sizeAtPointer(localPosition.dy, scrollDelta.dy);
+        }
         controller.panBy(
           dx: scrollDelta.dx,
           dy: scrollDelta.dy,
@@ -98,6 +118,9 @@ class TimelinePlaneSurface extends HookWidget {
       onPointerSignal: handlePointerSignal,
       onPointerPanZoomStart: (_) => lastPinch.value = 1,
       onPointerPanZoomUpdate: (event) {
+        if (HeldCommands.sizeWithWheel.isHeld) {
+          return sizeAtPointer(event.localPosition.dy, -event.panDelta.dy);
+        }
         move(event.panDelta);
         // The scale counts from where the fingers came down.
         final pinch = event.scale / lastPinch.value;
@@ -167,7 +190,10 @@ class TimelinePlaneSurface extends HookWidget {
                         onEnter: (_) => onPoint(placed.element.id),
                         onHover: (_) => onPoint(placed.element.id),
                         onExit: (_) => onPoint(null),
-                        child: Rises(
+                        child: _InItsRow(
+                          placed: placed,
+                          row: rowOf(placed),
+                          taken: controller.inUse.contains(placed.element.id),
                           child: _Comes(
                             shown: placed.shown,
                             child: placed.element.builder(
@@ -214,6 +240,33 @@ class TimelinePlaneSurface extends HookWidget {
       ),
     );
   }
+}
+
+/// Brings an element in along with its track as the page arrives: a block is
+/// drawn from its start on, and a moment lands as that is reached.
+class _InItsRow extends StatelessWidget {
+  const _InItsRow({
+    required this.placed,
+    required this.row,
+    required this.taken,
+    required this.child,
+  });
+
+  final TimelinePlacedElement placed;
+  final ArrivalRow row;
+  final bool taken;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (placed.element) {
+    TimelineKeyframe() => Lands(along: row, taken: taken, child: child),
+    TimelineSegment() => Draws(
+      row: row,
+      radius: context.shapes.mediumBorderRadius,
+      taken: taken,
+      child: child,
+    ),
+  };
 }
 
 /// Rings what a box touches.

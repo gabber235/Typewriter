@@ -79,17 +79,23 @@ class PlaceChip extends StatelessWidget {
     return width == 0 ? 0 : width + between;
   }
 
-  /// How wide the chip of [look] is: enough for its name, up to where a very
-  /// long one fades out.
-  static double widthOf(BuildContext context, PlaceLook look, int index) {
+  /// How wide [name] is in full.
+  static double nameWidthOf(BuildContext context, String name) {
     final painter = TextPainter(
-      text: TextSpan(text: look.name, style: styleOf(context)),
+      text: TextSpan(text: name, style: styleOf(context)),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
-    final name = painter.width.ceilToDouble() + 2;
+    final width = painter.width.ceilToDouble() + 2;
     painter.dispose();
+    return width;
+  }
+
+  /// How wide the chip of [look] is: enough for its name, up to where a very
+  /// long one fades out.
+  static double widthOf(BuildContext context, PlaceLook look, int index) {
+    final name = nameWidthOf(context, look.name);
     final most = MediaQuery.textScalerOf(context).scale(14) / 14 * 180;
     return side * 2 + icon + _keyOf(context, index) + between + min(name, most);
   }
@@ -160,7 +166,7 @@ class PlaceChip extends StatelessWidget {
 }
 
 /// Lets a person take [child], a kept place, to another number.
-class PlaceDragSource extends StatelessWidget {
+class PlaceDragSource extends HookWidget {
   const PlaceDragSource({
     required this.kept,
     required this.look,
@@ -178,19 +184,25 @@ class PlaceDragSource extends StatelessWidget {
       from: context,
       to: Overlay.of(context, rootOverlay: true).context,
     );
+    final pointer = useValueNotifier<Offset?>(null);
     return Draggable<KeptPlace>(
       data: kept,
       rootOverlay: true,
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragUpdate: (details) => pointer.value = details.globalPosition,
       feedback: Transform.translate(
-        offset: const Offset(14, 12),
+        offset: -GraphDragSource.beside,
         child: themes.wrap(
-          ResourceDragFeedback(
-            label: look.name,
-            count: 1,
-            icon: look.icon,
-            accent: look.color,
+          HeldAside(
+            at: pointer,
+            anchor: GraphDragSource.beside,
+            child: ResourceDragFeedback(
+              label: look.name,
+              count: 1,
+              icon: look.icon,
+              accent: look.color,
+            ),
           ),
         ),
       ),
@@ -234,10 +246,14 @@ class PlaceDropArea<T extends Object> extends HookConsumerWidget {
     required this.onPlace,
     required this.builder,
     this.onHeld,
+    this.says,
     super.key,
   });
 
   final AuthoringScope scope;
+
+  /// What letting go does now, for when the place itself has no room to tell.
+  final String? says;
   final ValueChanged<HeldPlace<T>?>? onHeld;
   final T? Function(Offset global) aimAt;
   final void Function(RealmPlace place, T aim) onPlace;
@@ -257,7 +273,7 @@ class PlaceDropArea<T extends Object> extends HookConsumerWidget {
       _ => null,
     };
     Offset pointerOf(DragTargetDetails<Object> held) => switch (held.data) {
-      GraphDragPayload(:final pointer?) => pointer,
+      GraphDragPayload(:final anchor) => held.offset + anchor,
       _ => held.offset,
     };
     return DragTarget<Object>(
@@ -284,15 +300,19 @@ class PlaceDropArea<T extends Object> extends HookConsumerWidget {
         final place = placeOf(held.data);
         final at = aimAt(pointerOf(held));
         aim.value = null;
+        final taken = switch (held.data) {
+          final GraphDragPayload<ResourceDrag> offered => offered.claim(),
+          _ => true,
+        };
+        // It still knows how long it was held here.
+        if (taken && place != null && at != null) onPlace(place, at);
         onHeld?.call(null);
-        if (place == null || at == null) return;
-        if (held.data case final GraphDragPayload<ResourceDrag> offered
-            when !offered.claim()) {
-          return;
-        }
-        onPlace(place, at);
       },
-      builder: (context, _, _) => builder(context, aim.value),
+      builder: (context, _, _) => ReadWhileHolding(
+        whole: true,
+        says: says,
+        child: builder(context, aim.value),
+      ),
     );
   }
 }

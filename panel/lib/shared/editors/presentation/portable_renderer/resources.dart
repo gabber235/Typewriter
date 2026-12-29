@@ -152,7 +152,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         : _presentationInsets(appearance!.cardPadding);
     final members = view.members;
     final interactions = PortableResourcesInteractionScope.maybeOf(context);
-    final selectableFor = interactions?.selectableFor;
+    final selectableFor = interactions?.selection?.of;
     final exits = {for (final member in members) member.resource: member.exits};
     return Builder(
       builder: (context) {
@@ -310,7 +310,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
   ) {
     final childScope = view.scope;
     final interactions = PortableResourcesInteractionScope.maybeOf(context);
-    final onBoxed = interactions?.onBoxed;
+    final onBoxed = interactions?.selection?.onBoxed;
     final style = layout.appearance == null
         ? null
         : _resourceTimelineStyle(context, childScope, layout.appearance!);
@@ -347,7 +347,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
             ),
         ];
         final timeline = Timeline(
-          selected: interactions?.selected,
+          selected: interactions?.selection?.selected,
           onBoxed: onBoxed == null
               ? null
               : (touched) => onBoxed(context, [
@@ -540,7 +540,8 @@ Widget _inOrder(
   Widget child,
 ) {
   final selectableFor = PortableResourcesInteractionScope.maybeOf(context)
-      ?.selectableFor;
+      ?.selection
+      ?.of;
   return selectableFor == null
       ? child
       : SelectionOrder(
@@ -667,6 +668,7 @@ Widget _resourceNode(
   final type = projected.configuration;
   return ResourceNode(
     appearance: member.appearance,
+    named: parent.catalog?.isNamed(type, member.appearance) ?? true,
     kind: resourceKind(parent.catalog?.typeSelectionName(type) ?? ""),
     fact: resourceFact(projected.value),
     flow: member.flow,
@@ -1247,12 +1249,29 @@ TimelineElement? _timelineElement(
   final openResource = scope.openResource;
   final open = openResource == null ? null : () => openResource(cue.resource);
   final selectable = PortableResourcesInteractionScope.maybeOf(context)
-      ?.selectableFor
+      ?.selection
+      ?.of
       ?.call(cue.resource);
+  final projected = cue.resourceProjection;
+  final own = scope.catalog?.selectPresentation(
+    projected.configuration,
+    skir.PresentationRole.item,
+  );
+  final WidgetBuilder? body =
+      own is SelectedEditorPresentation &&
+          _hasOwnItem(own, projected.configuration)
+      ? (_) => PortablePresentationNodeRenderer(
+          node: own.material.layout,
+          scope: scope.forResourcePresentation(projected, own),
+          fillAvailableSpace: true,
+        )
+      : null;
   Widget build(BuildContext _, TimelineElementBuildData data) => TimelineCue(
     data: data,
     appearance: cue.appearance,
     kind: cue.kind,
+    fact: resourceFact(projected.value),
+    body: body,
     selectableId: selectable,
     onOpen: open,
   );
@@ -1305,13 +1324,15 @@ TimelineStyle _resourceTimelineStyle(
       base.rulerHeight,
       positive: true,
     ),
-    trackPadding: dimension(appearance.trackPadding, base.trackPadding),
-    laneHeight: dimension(
-      appearance.laneHeight,
-      base.laneHeight,
-      positive: true,
+    lanes: TimelineLanes(
+      height: dimension(
+        appearance.laneHeight,
+        base.lanes.height,
+        positive: true,
+      ),
+      gap: dimension(appearance.laneGap, base.lanes.gap),
+      padding: dimension(appearance.trackPadding, base.lanes.padding),
     ),
-    laneGap: dimension(appearance.laneGap, base.laneGap),
     headerPadding: dimension(appearance.headerPadding, base.headerPadding),
     minHeaderWidth: base.minHeaderWidth,
     maxHeaderWidth: base.maxHeaderWidth,

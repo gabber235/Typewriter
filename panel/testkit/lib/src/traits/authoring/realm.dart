@@ -73,15 +73,18 @@ Track track(String name, {List<Cue> cues = const [], String kind = "track"}) =>
 
 /// A cue named [name] spanning the frames [from] to [to], identified by its
 /// snake cased name. Its [kind] can also be "viewCue", "personCue", "wordsCue",
-/// "lightCue" or "soundCue". The frames of the [cues] it holds count from [from].
+/// "lightCue" or "soundCue". Only a "wordsCue" [says] something. The frames of the
+/// [cues] it holds count from [from].
 Cue cue(
   String name, {
   required int from,
   required int to,
   String kind = "cue",
+  String? says,
   List<Cue> cues = const [],
 }) => Cue(
   kind: kind,
+  says: says,
   cueId: skir.ResourceId(value: "cue:${name.snakeCase()}"),
   name: name,
   startFrame: from,

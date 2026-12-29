@@ -23,7 +23,7 @@ class PlaceBoard extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final surface = useGlobalKey();
-    final taken = useRef<int?>(null);
+    final taken = useState<int?>(null);
     final drag = ref.watch(resourceInHandProvider);
     final route = ModalRoute.of(context);
     final away = route is GrowingRoute && route.isAway;
@@ -97,6 +97,18 @@ class PlaceBoard extends HookConsumerWidget {
                               autofocus: index == first,
                               onLeave: close,
                               onTaken: () => taken.value = index,
+                              says: switch (taken.value) {
+                                final from? => switch (kept.elementAtOrNull(
+                                  from,
+                                )) {
+                                  final one? =>
+                                    actions
+                                        .changeOf(one.place, index)
+                                        .at(index),
+                                  null => null,
+                                },
+                                null => null,
+                              },
                               onPlace: (place) =>
                                   actions.pin(switch (taken.value) {
                                     final from? => kept[from]?.place ?? place,
@@ -127,6 +139,7 @@ class _Cell extends HookWidget {
     required this.onLeave,
     required this.onTaken,
     required this.onPlace,
+    required this.says,
   });
 
   final int index;
@@ -139,6 +152,9 @@ class _Cell extends HookWidget {
 
   /// A person took hold of it.
   final VoidCallback onTaken;
+
+  /// What dropping it here does.
+  final String? says;
 
   /// Another place is dropped here.
   final ValueChanged<RealmPlace> onPlace;
@@ -284,6 +300,7 @@ class _Cell extends HookWidget {
       scope: actions.scope,
       aimAt: (_) => true,
       onPlace: (place, _) => onPlace(place),
+      says: says,
       builder: (context, aim) => cell(aimed: aim ?? false),
     );
     if (kept == null || look == null) return target;

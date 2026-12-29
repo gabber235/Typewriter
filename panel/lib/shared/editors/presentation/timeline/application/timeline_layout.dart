@@ -406,13 +406,17 @@ class TimelineLayoutResult {
 
   final List<TimelineTrackLayout> tracks;
 
+  late final Map<TimelineIdentifier, TimelineTrackLayout> trackById = {
+    for (final track in tracks) track.track.id: track,
+  };
+
   final Map<TimelineIdentifier, TimelineTrackBlockPlacement> placementsById =
       {};
 }
 
 /// Lane geometry inputs for one track before viewport culling.
 class TimelineTrackLayout {
-  const TimelineTrackLayout({
+  TimelineTrackLayout({
     required this.track,
     required this.laneCount,
     required this.placements,
@@ -421,4 +425,21 @@ class TimelineTrackLayout {
   final TimelineTrack track;
   final int laneCount;
   final List<TimelineTrackBlockPlacement> placements;
+
+  /// The lanes in which nothing stands that has the track as its owner.
+  late final Set<int> nestedLanes = () {
+    final nested = <int>{};
+    void collect(TimelineTrackBlockPlacement placement, int above) {
+      for (final child in placement.children) {
+        final lane = above + child.lane;
+        nested.add(lane);
+        collect(child, lane + 1);
+      }
+    }
+
+    for (final placement in placements) {
+      collect(placement, placement.lane + 1);
+    }
+    return nested..removeAll(placements.map((it) => it.lane));
+  }();
 }

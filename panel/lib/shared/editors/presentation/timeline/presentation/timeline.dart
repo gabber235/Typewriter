@@ -88,6 +88,7 @@ class Timeline extends HookConsumerWidget {
     TimelineLayoutResult layout,
     TimelineViewport viewport,
     TimelineStyle style,
+    TimelineSizeOf sizeOf,
   ) {
     const engine = TimelinePlacementEngine();
     TimelinePlacementResult from(double width, double height) => engine.build(
@@ -101,6 +102,7 @@ class Timeline extends HookConsumerWidget {
         pixelsPerFrame: viewport.pixelsPerFrame,
       ),
       style: style,
+      sizeOf: sizeOf,
     );
     final size = from(0, 0);
     final all = from(size.contentWidth, size.contentHeight);
@@ -187,14 +189,16 @@ class Timeline extends HookConsumerWidget {
                 [data, controller.shownPreviews],
               );
               final moves = !MediaQuery.disableAnimationsOf(context);
+              final sizing = TimelineSizing(
+                controller: controller,
+                layout: layout,
+                lanes: style.lanes.forText(MediaQuery.textScalerOf(context)),
+                viewport: viewport,
+                moves: moves,
+              );
+              final sizeOf = sizing.now;
               final motion = controller.motion
-                ..follow(
-                  layout,
-                  heightOf: (track) => style.trackHeight(track.laneCount),
-                  animate: moves,
-                  laneExtent: style.laneHeight + style.laneGap,
-                  nestedInset: style.nestedInset,
-                )
+                ..follow(layout, sizeOf: sizeOf, animate: moves)
                 ..guide(controller.guides, animate: moves);
               final didApplyInitialZoom = useRef(false);
               final left = useMemoized(() => TimelineLook.leftAt(context));
@@ -215,6 +219,11 @@ class Timeline extends HookConsumerWidget {
                 controller.addListener(remember);
                 return () => controller.removeListener(remember);
               }, [controller]);
+              controller.inUse = {
+                ...selected(),
+                if (SelectableScope.primaryFocusedId() case final focused?)
+                  TimelineIdentifier(focused.id),
+              };
               final canApplyInitialZoom =
                   viewport.planeWidth.isFinite &&
                   viewport.planeWidth > 0 &&
@@ -223,6 +232,7 @@ class Timeline extends HookConsumerWidget {
                 layout: layout,
                 viewport: viewport,
                 style: style,
+                sizeOf: sizeOf,
                 motion: motion,
               );
               final shownNow = useRef(placement)..value = placement;
@@ -245,6 +255,7 @@ class Timeline extends HookConsumerWidget {
                   layout,
                   viewport,
                   style,
+                  sizing.wanted,
                 );
                 if (place == null) return;
                 controller.bringToMiddle(viewport, place, animate: animate);
@@ -287,19 +298,14 @@ class Timeline extends HookConsumerWidget {
               useEffect(() {
                 if (arriving == null) return null;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  final heights = [
-                    for (final track in layout.tracks)
-                      (track.track.id, style.trackHeight(track.laneCount)),
-                  ];
-                  final above = heights
-                      .takeWhile((row) => row.$1 != arriving)
-                      .map((row) => row.$2)
-                      .sum;
-                  final own = heights
-                      .firstWhereOrNull((row) => row.$1 == arriving)
-                      ?.$2;
-                  if (context.mounted && own != null) {
-                    controller.revealRow(viewport, above, above + own);
+                  final stack = TimelineStack(layout, sizing.wanted);
+                  final top = stack.topOf(arriving);
+                  if (context.mounted && top != null) {
+                    controller.revealRow(
+                      viewport,
+                      top,
+                      top + stack.heightOf(arriving)!,
+                    );
                   }
                 });
                 return null;
@@ -344,8 +350,8 @@ class Timeline extends HookConsumerWidget {
               final plane = TimelinePlaneSurface(
                 controller: controller,
                 style: style,
-                viewport: viewport,
                 placement: placement,
+                sizing: sizing,
                 onCommitPreviews: commitPreviews,
                 resolveMovePreview: data.movePreview,
                 moveAt: (id, position) => shownNow.value
@@ -437,8 +443,14 @@ class Timeline extends HookConsumerWidget {
                   currentInteractionMode: currentInteractionMode,
                   controller: controller,
                   style: style,
-                  viewport: viewport,
-                  layout: layout,
+                  sizing: sizing,
+                  focusedTrack: () =>
+                      switch (SelectableScope.primaryFocusedId()) {
+                        final focused? => data.trackOf(
+                          TimelineIdentifier(focused.id),
+                        ),
+                        null => null,
+                      },
                   placement: placement,
                   planeGlobalKey: planeGlobalKey,
                   resolveMovePreview: data.movePreview,
@@ -452,12 +464,14 @@ class Timeline extends HookConsumerWidget {
                       child: Column(
                         children: [
                           TimelineTopLeftHeader(
-                            viewport: viewport,
+                            width: headerWidth,
+                            sizing: sizing,
                             style: style,
                           ),
                           Expanded(
                             child: TimelineTrackHeaders(
                               placement: placement,
+                              sizing: sizing,
                               viewport: viewport,
                               style: style,
                             ),

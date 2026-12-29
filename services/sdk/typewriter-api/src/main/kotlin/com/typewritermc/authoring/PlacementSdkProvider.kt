@@ -34,11 +34,11 @@ object PlacementSdkProvider : Authoring, PresentationReference {
     val graphPlacementRules =
         GraphPlacementDefinition.rules {
             width {
-                initialize { 1 }
+                initialize { GraphPlacement().width }
                 positive()
             }
             height {
-                initialize { 1 }
+                initialize { GraphPlacement().height }
                 positive()
             }
         }

@@ -33,7 +33,7 @@ class TimelineSegmentSurface extends StatelessWidget {
     final id = data.element.id;
     final placed = data.placed;
     final nested = placed.element.parentId != null;
-    final round = Radius.circular(nested ? 5 : 8);
+    final round = Radius.circular(min(nested ? 5 : 8, placed.rowHeight * 0.4));
     final radius = BorderRadius.horizontal(
       left: placed.around.joinsBefore ? Radius.zero : round,
       right: placed.around.joinsAfter ? Radius.zero : round,
@@ -43,7 +43,11 @@ class TimelineSegmentSurface extends StatelessWidget {
     final handle = min(style.edgeHandleWidth, data.placed.rect.width / 4);
     // Some ground of what holds it stays in sight, also where they start or end
     // together.
-    final inset = min(style.nestedInset, placed.rect.width / 4);
+    final inset = [
+      style.lanes.gap * 0.75,
+      placed.rect.width / 4,
+      placed.rowHeight / 4,
+    ].min;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -169,8 +173,11 @@ class _Edge extends StatelessWidget {
           child: IgnorePointer(
             child: ValueListenableBuilder(
               valueListenable: data.controller.pointedEdge,
-              builder: (context, pointed, _) =>
-                  _Grip(shown: pointed?.shows(edge) ?? false, color: gripColor),
+              builder: (context, pointed, _) => _Grip(
+                shown: pointed?.shows(edge) ?? false,
+                color: gripColor,
+                longest: data.placed.rect.height * 0.6,
+              ),
             ),
           ),
         ),
@@ -224,10 +231,15 @@ class _EdgeHandle extends HookWidget {
 
 /// The short bar on an edge that a drag would move.
 class _Grip extends StatelessWidget {
-  const _Grip({required this.shown, required this.color});
+  const _Grip({
+    required this.shown,
+    required this.color,
+    required this.longest,
+  });
 
   final bool shown;
   final Color color;
+  final double longest;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -238,7 +250,7 @@ class _Grip extends StatelessWidget {
         duration: _change,
         curve: Curves.easeOutCubic,
         width: 4,
-        height: shown ? 22 : 10,
+        height: min(shown ? 22 : 10, longest),
         decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
       ),
     ),

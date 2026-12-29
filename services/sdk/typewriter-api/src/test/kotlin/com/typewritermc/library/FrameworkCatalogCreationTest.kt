@@ -200,7 +200,7 @@ val FrameworkCatalogCreationTest by testSuite {
             )
     }
 
-    test("a new tag starts unnamed, without parents, at the origin of the graph") {
+    test("a new tag starts unnamed, without parents, at the origin of the graph with room for its name") {
         val tag = framework.prepareTag()
 
         tag.findings shouldBe emptyList()
@@ -213,7 +213,7 @@ val FrameworkCatalogCreationTest by testSuite {
                     mapOf(
                         "x" to DataValue.integer(BigInteger.ZERO),
                         "y" to DataValue.integer(BigInteger.ZERO),
-                        "width" to DataValue.integer(BigInteger.ONE),
+                        "width" to DataValue.integer(4),
                         "height" to DataValue.integer(BigInteger.ONE),
                     ),
                 ),

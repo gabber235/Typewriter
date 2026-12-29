@@ -39,6 +39,7 @@ export "gliding.dart";
 export "gliding_selection.dart";
 export "grid_selectable_card.dart";
 export "grows.dart";
+export "held_aside.dart";
 export "icon_value.dart";
 export "icons.dart";
 export "inked_text.dart";

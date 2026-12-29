@@ -110,6 +110,13 @@ class PageDrawing {
     return min(least, light.risenAt(_alongOf(toPage, place)));
   });
 
+  /// How much of the ground below something at [place] can be seen. It makes
+  /// room just before that [Lands], and is back once it did.
+  double uncoveredAt(Offset place) => _waves.fold(1, (least, wave) {
+    final (light, toPage) = wave;
+    return min(least, light.uncoveredAt(_alongOf(toPage, place)));
+  });
+
   static double _alongOf(Matrix4 toPage, Offset place) =>
       _Light.alongOf(MatrixUtils.transformPoint(toPage, place));
 }

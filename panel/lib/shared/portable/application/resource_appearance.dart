@@ -136,6 +136,15 @@ extension ResourceAppearanceCatalog on CheckedEditorCatalog {
   skir.ValuePath? nameFieldOf(skir.TypeSelection selection) =>
       displayFormulasFor(selection)?.label._firstSubjectField;
 
+  /// Whether [appearance] of a resource of [type] carries a name of its own.
+  /// Without one a display falls back to the name of the type.
+  bool isNamed(skir.TypeSelection type, skir.ResourceAppearance appearance) =>
+      !{
+        typeSelectionName(type),
+        typeDefinitionName(type.definition),
+        ?selectionDisplay(type)?.name,
+      }.contains(appearance.label);
+
   Set<skir.TypeDefinitionId> _nominalDefinitionsOf(
     skir.TypeDefinitionId definition,
   ) => {

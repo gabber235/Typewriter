@@ -46,6 +46,23 @@ class PlaceActions {
         .problem("${kept.name} was deleted, so ${index + 1} is free again");
   }
 
+  /// What [pin] with the same [place] and [at] does. The card in the hand, the
+  /// spots and a screen reader all say it like this.
+  PinChange changeOf(RealmPlace place, int at) {
+    final kept = ref.read(keptPlacesProvider(scope));
+    final other = kept.elementAtOrNull(at)?.place;
+    if (other == place) return PinChange.stays;
+    return switch ((
+      moves: _kept.numberOf(place) != null,
+      taken: other != null,
+    )) {
+      (moves: false, taken: false) => PinChange.pins,
+      (moves: false, taken: true) => PinChange.replaces,
+      (moves: true, taken: false) => PinChange.moves,
+      (moves: true, taken: true) => PinChange.swaps,
+    };
+  }
+
   /// Pins [place] at the number [at], over what stands there.
   void pin(RealmPlace place, int at) {
     final document = _document;
@@ -102,6 +119,31 @@ class PlaceActions {
   }
 
   Future<void> showBoard() => showPlaceBoard(context, scope);
+}
+
+/// What happens to a number that a place is brought to.
+enum PinChange {
+  pins,
+  replaces,
+  moves,
+  swaps,
+  stays;
+
+  /// All of it, for the number at [index].
+  String at(int index) => switch (this) {
+    pins => "Pin here as ${index + 1}",
+    replaces => "Replace pin ${index + 1}",
+    moves => "Move to ${index + 1}",
+    swaps => "Swap with pin ${index + 1}",
+    stays => "Stays pin ${index + 1}",
+  };
+
+  /// What a pin that stands there has room for beside its own number.
+  String? get short => switch (this) {
+    replaces => "Replace",
+    swaps => "Swap",
+    pins || moves || stays => null,
+  };
 }
 
 /// What the panel shows of a place.

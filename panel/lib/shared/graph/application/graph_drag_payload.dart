@@ -17,6 +17,7 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
   bool _pending = false;
   bool _disposed = false;
   int? _finger;
+  CommandPress? _dismiss;
 
   /// The last global pointer position of the drag. Drop targets read it instead
   /// of the avatar position, which follows the grab point.
@@ -40,12 +41,26 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
 
   /// Whether a graph shows the element itself where the pointer is, so nothing
   /// else has to.
-  bool get onGraph => _onGraph && isDragging;
+  bool get onGraph => _onGraph && isDragging && _aside == Offset.zero;
+
+  /// Whether a graph has the element where the pointer is. What shows in the
+  /// hand may still be on its way back to there.
+  bool get overGraph => _onGraph && isDragging;
   bool _onGraph = false;
   set onGraph(bool shows) {
     if (shows == _onGraph) return;
     _onGraph = shows;
     _publish();
+  }
+
+  /// How far what shows in the hand is from where the hand has it, to leave
+  /// what is below the pointer free to read.
+  Offset get aside => _aside;
+  Offset _aside = Offset.zero;
+  set aside(Offset by) {
+    final back = _aside != Offset.zero && by == Offset.zero;
+    _aside = by;
+    if (back && _onGraph) _publish();
   }
 
   /// Begins the drag of [finger], the pointer that holds it.
@@ -54,7 +69,7 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
     _phase = GraphDragPhase.dragging;
     _finger = finger;
     GestureBinding.instance.pointerRouter.addGlobalRoute(_follow);
-    HardwareKeyboard.instance.addHandler(_escape);
+    _dismiss = CommandPress(NavigationCommands.dismiss, onPressed: retire);
     _publish();
     return true;
   }
@@ -64,15 +79,6 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
     if (event is PointerMoveEvent) pointer = event.position;
     // Whoever takes it heard of this before.
     if (event is PointerUpEvent || event is PointerCancelEvent) retire();
-  }
-
-  bool _escape(KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape) {
-      return false;
-    }
-    retire();
-    return true;
   }
 
   /// Transfers acceptance once to the target's operation continuation.
@@ -110,7 +116,7 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
     _phase = GraphDragPhase.retired;
     if (_finger != null) {
       GestureBinding.instance.pointerRouter.removeGlobalRoute(_follow);
-      HardwareKeyboard.instance.removeHandler(_escape);
+      _dismiss?.dispose();
       _finger = null;
     }
     // The terminal callback owns both notification and notifier disposal.

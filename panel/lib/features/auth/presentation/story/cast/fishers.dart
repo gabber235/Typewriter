@@ -60,7 +60,17 @@ class Fisher {
       inHand: Joint(x: 1, y: -10, joints: [rod.whole]),
       onHead: [...?hat],
       onLeg: booted
-          ? () => [Box(0, -12, 1, 6, 6, 9, pixels.all("boot"))]
+          ? () => [
+              Box(
+                0,
+                -12,
+                1,
+                6,
+                6,
+                9,
+                Skin(pixels["boot"], top: pixels["boot top"]),
+              ),
+            ]
           : null,
     );
   }

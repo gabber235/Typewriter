@@ -238,6 +238,7 @@ class LakeScene extends Scene {
     level: level,
     clear: 0,
     shade: StoryColors.eveningWater,
+    mirrors: _sky,
   );
 
   /// Where the shore at the right begins. It comes closer towards the camera.
@@ -354,6 +355,8 @@ class LakeScene extends Scene {
           ),
           high: (row * 7 + i) % 9 == 4 ? 2 : 3,
           kind: row * 7 + i,
+          // Those behind stand in the shade of the others.
+          green: (row / 8 + _dice(row, i, 405) * 1.9).floor().clamp(0, 2),
         ),
   ];
 

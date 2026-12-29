@@ -319,7 +319,12 @@ class _Carries extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final held = ref.watch(resourceInHandProvider);
-    return Carrying(carries: held != null, pointer: held?.at, child: child);
+    return Carrying(
+      carries: held != null,
+      pointer: held?.at,
+      aside: held == null ? null : () => held.aside,
+      child: child,
+    );
   }
 }
 
