@@ -12,6 +12,7 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.requireValid
+import com.typewritermc.expression.literal
 import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.library.Page
 import com.typewritermc.library.book
@@ -57,6 +58,8 @@ import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.AuthoringObservationId
+import skirout.editor.v1.consequence.Consequence
+import skirout.editor.v1.consequence.Recovery
 import skirout.editor.v1.resource_operations.AuthoringActionResult
 import skirout.editor.v1.resource_operations.OperationSelectionEffect
 import skirout.editor.v1.resource_operations.ResolveDropCandidatesResult
@@ -296,6 +299,27 @@ val ResourceOperationRoutesTest by testSuite {
             (page.graph.resource in saved) shouldBe false
             (page.graphEntry.resource in saved) shouldBe false
             (page.canvas.resource in saved) shouldBe true
+        }
+    }
+
+    test("Delete tells the same consequence before and after preparing: how much goes along, and that undo brings it back") {
+        withSetup(canvas, catalog = routeFixtureCatalog) { page ->
+            fun told(vararg targets: ResourceId) =
+                (operations.resolve(*targets) as ResolveResourceOperationsResult.ResolvedWrapper)
+                    .value.operations
+                    .single { it.definition.id.simpleName == "Delete" }
+                    .consequence
+
+            told(page.graphEntry.resource) shouldBe Consequence(outcome = null, recovery = Recovery.UNDO, readFirst = null)
+            val withEntry = told(page.graph.resource)
+            withEntry?.outcome shouldBe literal("The one thing inside goes too.").toNode()
+            // What is deleted itself is not counted again.
+            told(page.graph.resource, page.graphEntry.resource)?.outcome shouldBe null
+
+            operations.routes
+                .prepare(operations.prepare(operations.operation(Delete), page.graph.resource))
+                .shouldBeInstanceOf<AuthoringActionResult.PreviewWrapper>()
+                .value.consequence shouldBe withEntry
         }
     }
 

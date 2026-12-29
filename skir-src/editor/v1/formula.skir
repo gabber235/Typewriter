@@ -17,12 +17,12 @@ import {
 import { InternalError } from "kernel/v1/errors.skir";
 
 /// From start up to, but not including, end.
-struct FormulaTextSpan(84160001) {
+struct FormulaTextSpan(84170001) {
   start: int32 = 0;
   end: int32 = 1;
 }
 
-enum FormulaCompletionKind(84160002) {
+enum FormulaCompletionKind(84170002) {
   value = 1;
   function = 2;
   type = 3;
@@ -34,7 +34,7 @@ enum FormulaCompletionKind(84160002) {
 /// covers the word at the caret, and the dot before it where only a safe read reaches a member.
 /// detail says the type of what it writes, where that helps to choose. about says in plain words what
 /// a function gives, with names of the formula between backticks.
-struct FormulaCompletion(84160003) {
+struct FormulaCompletion(84170003) {
   label: string = 0;
   kind: FormulaCompletionKind = 1;
   detail: string? = 2;
@@ -44,7 +44,7 @@ struct FormulaCompletion(84160003) {
 }
 
 /// The best completions first. Empty where nothing can be written, such as in a comment.
-struct FormulaCompletions(84160004) {
+struct FormulaCompletions(84170004) {
   items: [FormulaCompletion] = 0;
 }
 
@@ -65,18 +65,18 @@ method CompleteFormula(
   catalog_changed_error: CatalogChanged = 3;
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
-} = 941601;
+} = 941701;
 
 /// Where a reference the Realm keeps stands: stored in the formula's source, shown in the text it
 /// is read as. Both cover the name alone, with its backticks.
-struct FormulaDisplayName(84160005) {
+struct FormulaDisplayName(84170005) {
   stored: FormulaTextSpan = 0;
   shown: FormulaTextSpan = 1;
 }
 
 /// The text a creator reads and edits: the formula's source, with every name the Realm keeps a
 /// reference for written as its target is named now. names holds those in the order of the text.
-struct FormulaDisplay(84160006) {
+struct FormulaDisplay(84170006) {
   text: string = 0;
   names: [FormulaDisplayName] = 1;
 }
@@ -99,10 +99,10 @@ method DisplayFormula(
   catalog_changed_error: CatalogChanged = 3;
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
-} = 941602;
+} = 941702;
 
 /// Something wrong with the text at span. code is stable, message is for the creator.
-struct FormulaTextProblem(84160007) {
+struct FormulaTextProblem(84170007) {
   span: FormulaTextSpan = 0;
   code: string = 1;
   message: string = 2;
@@ -110,14 +110,14 @@ struct FormulaTextProblem(84160007) {
 
 /// The text at span gives a value of type. from names the entry it comes from, where it is
 /// something an entry gives those after it.
-struct FormulaTextPart(84160008) {
+struct FormulaTextPart(84170008) {
   span: FormulaTextSpan = 0;
   type: string = 1;
   from: string? = 2;
 }
 
 /// parts can lie in each other; the shortest one around a place says what stands there.
-struct FormulaExplanation(84160009) {
+struct FormulaExplanation(84170009) {
   problems: [FormulaTextProblem] = 0;
   parts: [FormulaTextPart] = 1;
 }
@@ -136,4 +136,4 @@ method ExplainFormula(
   catalog_changed_error: CatalogChanged = 3;
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
-} = 941603;
+} = 941703;

@@ -76,6 +76,9 @@ internal class RealmGraphFacts(
                     }
             }.asSequence()
 
+    override fun insideOf(ids: List<AuthorResourceId>): Set<AuthorResourceId> =
+        (ownershipClosure(ids.toSkir()) - ids.toSkir().toSet()).toResourceIds().toSet()
+
     override fun canBeOwned(id: AuthorResourceId): Boolean {
         val type = typeOf(id.toSkir()) ?: return false
         return catalog.relations.any { relation ->
