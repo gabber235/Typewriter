@@ -226,7 +226,7 @@ val VariableKeysTest by testSuite {
                 "cheer" to "smith.mood = 3\nbaker.mood = 4",
                 "look" to "seen = mood(smith, protagonist) * 10 + baker.mood",
             )
-        keeping("keys-entry", numbers(variables), acts, entries = listOf("smith", "baker")) { kept ->
+        keeping("keys-entry", numbers(variables), acts, beside = KeptBeside(entries = listOf("smith", "baker"))) { kept ->
             kept.act("cheer") shouldBe Committed
             commit(rename(kept.named("smith"), "blacksmith")).shouldBeCommitted()
             settle()
@@ -306,7 +306,7 @@ val VariableKeysTest by testSuite {
                 "days" to KeptVariable(keyed("mood" to mood)),
             )
         }
-        keeping("keys-choice", variables, acts, moods("Merry")) { kept ->
+        keeping("keys-choice", variables, acts, KeptBeside(moods = moods("Merry"))) { kept ->
             kept.act("cheer") shouldBe Committed
             commit(setTypes(kept.named("mood"), moods("Glad"))).shouldBeCommitted()
             settle()

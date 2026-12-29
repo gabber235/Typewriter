@@ -147,7 +147,7 @@ val VariableEndingsTest by testSuite {
             val type = functionUse(parameters = listOf("club" to thingType(id("Party"))), result = intUse)
             mapOf("worth" to KeptFunction(type, "club.camp.level"))
         }
-        keeping("drop-read", parties, acts, functions = functions) { kept ->
+        keeping("drop-read", parties, acts, beside = KeptBeside(functions = functions)) { kept ->
             kept.act("make") shouldBe Committed
             for (act in listOf("value", "field", "function")) {
                 (kept.act(act) as Refused).message.orEmpty() shouldContain "This Party was dropped"
@@ -180,7 +180,7 @@ val VariableEndingsTest by testSuite {
         val follows = { _: (String) -> ResourceId ->
             mapOf("leave" to Followed("party", "left += 1", "previous == null and value == null"))
         }
-        keeping("drop-many", parties, acts, follows = follows, emptiedAtOnce = 1) { kept ->
+        keeping("drop-many", parties, acts, beside = KeptBeside(follows = follows), emptiedAtOnce = 1) { kept ->
             kept.act("make") shouldBe Committed
             val members = listOf(ALICE, BOB, CAROL)
             for (member in members) kept.act("join", member) shouldBe Committed

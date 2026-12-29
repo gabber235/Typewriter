@@ -76,7 +76,7 @@ private val acts =
 /** What a formula asks of every stored row of a variable, and a rule that asks it. */
 val VariableRowsTest by testSuite {
     test("who is in a club is asked from what each player points to, which a change of a player and a drop keep right") {
-        keeping("rows-members", clubs, acts, functions = members) { kept ->
+        keeping("rows-members", clubs, acts, beside = KeptBeside(functions = members)) { kept ->
             suspend fun counted(): Any? {
                 kept.act("count") shouldBe Committed
                 return kept.held("board")
@@ -106,7 +106,7 @@ val VariableRowsTest by testSuite {
                     "rich" to "board = Club.all.filter { it.bank > 100 }.map { it.bank }",
                     "mine" to "board = coins.all.filter { it.protagonist == protagonist }.map { it.value }",
                 )
-        keeping("rows-lists", clubs, asked, functions = members) { kept ->
+        keeping("rows-lists", clubs, asked, beside = KeptBeside(functions = members)) { kept ->
             kept.act("five") shouldBe Committed
             kept.act("nine", BOB) shouldBe Committed
             kept.act("seven", CAROL) shouldBe Committed
@@ -121,7 +121,7 @@ val VariableRowsTest by testSuite {
     }
 
     test("a rule counts the members as the whole change leaves them, so of two players who take the last place one gets it") {
-        keeping("rows-full", clubs, acts, functions = members) { kept ->
+        keeping("rows-full", clubs, acts, beside = KeptBeside(functions = members)) { kept ->
             kept.act("found") shouldBe Committed
             kept.act("join") shouldBe Committed
             val late = kept.act("join", BOB) { kept.act("join", CAROL) shouldBe Committed }
@@ -140,7 +140,7 @@ val VariableRowsTest by testSuite {
                     "earn" to "coins += 5",
                     "pay" to "coins -= 1",
                 )
-        keeping("rows-rules", clubs, ruled, functions = members) { kept ->
+        keeping("rows-rules", clubs, ruled, beside = KeptBeside(functions = members)) { kept ->
             kept.act("found") shouldBe Committed
             kept.act("circle") shouldBe Refused("It would rule itself")
             for (act in listOf("earn", "pay", "join", "earn")) kept.act(act) shouldBe Committed

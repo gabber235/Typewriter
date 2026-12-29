@@ -35,17 +35,26 @@ internal data class ResetScope(
     val things: Set<StoredAddress>,
 )
 
-/** A reset as it was judged, which is stored only while all of that still holds. */
-internal class StoredReset(
+/** What a reset was judged by: its [scope] among the declarations that can refuse it and those of things with an `Id`. */
+internal class ResetJudges(
     val scope: ResetScope,
-    /** The declarations that can refuse it, and those of things with an `Id`. */
     val guarded: Set<String>,
     val made: Set<String>,
-    /** The rows that stay as they are, each with what the requirement that keeps it says. */
-    val kept: Map<StoredAddress, String>,
+)
+
+/** What a reset leaves as it was. */
+internal class ResetRemains(
+    /** The rows that stay, each with what the requirement that keeps it says. */
+    val kept: Map<StoredAddress, String> = emptyMap(),
     /** What finds the rows that point to a thing that stays, and those rows. */
-    val staying: Set<String>,
-    val pointing: Set<StoredAddress>,
+    val mentions: Set<String> = emptySet(),
+    val pointing: Set<StoredAddress> = emptySet(),
+)
+
+/** A reset as it was judged, which is stored only while all of that still holds. */
+internal class StoredReset(
+    val judges: ResetJudges,
+    val remains: ResetRemains,
     /** What it read, and every row that has to say again what it points to. */
     val evaluation: StoredEvaluation,
     /** Why nothing can be reset. */
@@ -102,8 +111,8 @@ internal suspend fun StoredRepository.reset(
 private fun StoredReset.outcome(refused: WhenRefused): ResetOutcome =
     when {
         refusal != null -> ResetOutcome.Impossible(refusal)
-        kept.isNotEmpty() && refused != WhenRefused.KEEP -> ResetOutcome.Blocked(kept)
-        else -> ResetOutcome.Done(kept)
+        remains.kept.isNotEmpty() && refused != WhenRefused.KEEP -> ResetOutcome.Blocked(remains.kept)
+        else -> ResetOutcome.Done(remains.kept)
     }
 
 /** What a reset of [owner] leaves as [view] reads the store, or null when they are gone. */
@@ -117,8 +126,9 @@ private fun StoredRepository.judge(
     val guarded = execution?.run { guarded.mapTo(linkedSetOf(), ::declarationOf) }.orEmpty()
     val made = execution?.run { made.mapTo(linkedSetOf(), ::declarationOf) }.orEmpty()
     val scope = resetScope(owner, guarded, made) ?: return null
+    val judges = ResetJudges(scope, guarded, made)
     if (scope.judged.isEmpty() || execution == null) {
-        return StoredReset(scope, guarded, made, emptyMap(), emptySet(), emptySet(), view.result(), refusal = null)
+        return StoredReset(judges, ResetRemains(), view.result(), refusal = null)
     }
     val judged = JudgedReset(this, view, codec, execution, run, scope)
     // What cannot be judged cannot be reset, unless it only waits for a value that is still being computed.
@@ -132,7 +142,7 @@ private fun StoredRepository.judge(
     val staying = judged.staying
     val pointing = pointing(staying)
     if (refusal == null) judged.store(pointing)
-    return StoredReset(scope, guarded, made, judged.kept, staying, pointing, view.result(), refusal)
+    return StoredReset(judges, ResetRemains(judged.kept, staying, pointing), view.result(), refusal)
 }
 
 /** Finds out what has to stay when everything [scope] says goes. */

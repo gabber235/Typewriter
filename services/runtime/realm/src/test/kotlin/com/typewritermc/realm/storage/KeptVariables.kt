@@ -362,19 +362,23 @@ internal class KeptFunction(
 internal fun numbers(variables: Map<String, List<Parameter>>): ((String) -> ResourceId) -> Map<String, KeptVariable> =
     { variables.mapValues { (_, keys) -> KeptVariable(keys) } }
 
+/** What a realm has beside its variables: [entries] by id, the type "mood" of [moods], the [functions] and the events [follows]. */
+internal class KeptBeside(
+    val entries: List<String> = emptyList(),
+    val moods: ContentTypes? = null,
+    val functions: ((String) -> ResourceId) -> Map<String, KeptFunction> = { emptyMap() },
+    val follows: ((String) -> ResourceId) -> Map<String, Followed> = { emptyMap() },
+)
+
 /**
- * Runs [body] on a realm that published [variables], which can name each other, the type "mood" of [moods] and the [entries]
- * by id, the [functions], the changes [acts], and the events [follows]. A change that ends something empties at most
- * [emptiedAtOnce] rows itself.
+ * Runs [body] on a realm that published [variables], which can name each other, what is [beside] them, and the changes
+ * [acts]. A change that ends something empties at most [emptiedAtOnce] rows itself.
  */
 internal suspend fun keeping(
     name: String,
     variables: ((String) -> ResourceId) -> Map<String, KeptVariable>,
     acts: Map<String, String>,
-    moods: ContentTypes? = null,
-    entries: List<String> = emptyList(),
-    follows: ((String) -> ResourceId) -> Map<String, Followed> = { emptyMap() },
-    functions: ((String) -> ResourceId) -> Map<String, KeptFunction> = { emptyMap() },
+    beside: KeptBeside = KeptBeside(),
     emptiedAtOnce: Int = 500,
     body: suspend RealmFixture.(Kept) -> Unit,
 ) {
@@ -385,8 +389,8 @@ internal suspend fun keeping(
             library {
                 books.book("town") {
                     pages.staticPage("ledger") {
-                        for (entry in entries) named[entry] = elements.fixtureStaticEntry(entry) { this.name(entry) }.id.toSkir()
-                        moods?.let {
+                        for (entry in beside.entries) named[entry] = elements.fixtureStaticEntry(entry) { this.name(entry) }.id.toSkir()
+                        beside.moods?.let {
                             val id = elements.idOf("mood").toSkir()
                             named["mood"] = id
                             val mood = it.on(id)
@@ -409,7 +413,7 @@ internal suspend fun keeping(
                                     }.id
                                     .toSkir()
                         }
-                        for ((key, function) in functions(named::getValue)) {
+                        for ((key, function) in beside.functions(named::getValue)) {
                             named[key] =
                                 elements
                                     .definition<Any?>(key, function.type) {
@@ -421,7 +425,7 @@ internal suspend fun keeping(
                     }
                     pages.sequencePage("acts") {
                         for ((act, source) in acts) named[act] = elements.act(act, source, named).id.toSkir()
-                        for ((name, event) in follows(named::getValue)) named[name] = elements.event(name, event, named).id.toSkir()
+                        for ((name, event) in beside.follows(named::getValue)) named[name] = elements.event(name, event, named).id.toSkir()
                     }
                 }
             }

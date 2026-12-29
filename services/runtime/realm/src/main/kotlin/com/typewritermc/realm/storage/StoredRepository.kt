@@ -546,8 +546,8 @@ internal class StoredRepository(
         reset: StoredReset,
     ): Boolean =
         record("stored_owner", owner).string("lifetime") == lifetime &&
-            resetScope(owner, reset.guarded, reset.made) == reset.scope &&
-            mentioning(reset.staying) == reset.pointing &&
+            resetScope(owner, reset.judges.guarded, reset.judges.made) == reset.judges.scope &&
+            mentioning(reset.remains.mentions) == reset.remains.pointing &&
             ownerFailure(reset.evaluation) == null && valid(reset.evaluation)
 
     /** Resets [owner] as [reset] was judged. Gives false when that does not hold any more. */
@@ -562,7 +562,7 @@ internal class StoredRepository(
                 val last = transaction.lastChange()
                 transaction.restate(reset.evaluation, last + 1)
                 transaction.apply(reset.evaluation)
-                transaction.purge(reset.scope.affected, forget = false, last, reset.kept.keys)
+                transaction.purge(reset.judges.scope.affected, forget = false, last, reset.remains.kept.keys)
                 true
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 

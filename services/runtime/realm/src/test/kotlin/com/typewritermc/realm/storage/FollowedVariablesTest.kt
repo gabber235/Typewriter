@@ -71,7 +71,7 @@ val FollowedVariablesTest by testSuite {
                 "above" to Followed("Party", "value.bank += 1\npaid += value.kills", "value.kills >= 100"),
             )
         }
-        keeping("followed-fields", town, acts, follows = follows) { kept ->
+        keeping("followed-fields", town, acts, beside = KeptBeside(follows = follows)) { kept ->
             for (act in listOf("make", "score", "lose")) kept.act(act) shouldBe Committed
             kept.drain()
             kept.act("look") shouldBe Committed
@@ -96,7 +96,7 @@ val FollowedVariablesTest by testSuite {
                 "count" to Followed("visits", "seen += place.length", "place != \"\""),
             )
         }
-        keeping("followed-keys", town, acts, follows = follows) { kept ->
+        keeping("followed-keys", town, acts, beside = KeptBeside(follows = follows)) { kept ->
             val told =
                 kept.told {
                     for (act in listOf("lend", "earn", "visit")) kept.act(act) shouldBe Committed
@@ -113,7 +113,7 @@ val FollowedVariablesTest by testSuite {
     test("what an earlier change of a thing still had to start ends when the thing is dropped") {
         val acts = mapOf("make" to "latest = Party(kills = 5)", "score" to scored("club.kills += 1"), "drop" to "latest?.drop()")
         val follows = { _: (String) -> ResourceId -> mapOf("every" to Followed("Party", "paid += 1")) }
-        keeping("followed-dropped", town, acts, follows = follows) { kept ->
+        keeping("followed-dropped", town, acts, beside = KeptBeside(follows = follows)) { kept ->
             kept.act("make") shouldBe Committed
             kept.drain()
             kept.held("paid") shouldBe 1
@@ -138,7 +138,7 @@ val FollowedVariablesTest by testSuite {
                 "strong" to Followed("Party", "seen += 1", "value.kills == 7"),
             )
         }
-        keeping("followed-emptied", town, acts, follows = follows) { kept ->
+        keeping("followed-emptied", town, acts, beside = KeptBeside(follows = follows)) { kept ->
             for (act in listOf("first", "second")) kept.act(act) shouldBe Committed
             kept.drain()
             kept.held("paid") shouldBe null
@@ -156,7 +156,7 @@ val FollowedVariablesTest by testSuite {
         val follows = { _: (String) -> ResourceId ->
             mapOf("over" to Followed("Party", "value.bank += value.kills\nvalue.ends = null", deadline = "value.ends"))
         }
-        keeping("followed-deadline", town, acts, follows = follows) { kept ->
+        keeping("followed-deadline", town, acts, beside = KeptBeside(follows = follows)) { kept ->
             kept.act("make") shouldBe Committed
             kept.drain()
             kept.act("look") shouldBe Committed
@@ -198,7 +198,7 @@ val FollowedVariablesTest by testSuite {
                 "reward" to Followed("tokens", "let had = seen\nseen = value", after = "had > value"),
             )
         }
-        keeping("followed-lets-events", town, acts, follows = follows) { kept ->
+        keeping("followed-lets-events", town, acts, beside = KeptBeside(follows = follows)) { kept ->
             val told =
                 kept.told {
                     for (act in listOf("lend", "earn")) kept.act(act) shouldBe Committed

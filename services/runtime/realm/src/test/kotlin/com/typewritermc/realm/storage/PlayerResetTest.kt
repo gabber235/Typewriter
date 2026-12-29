@@ -105,7 +105,7 @@ val PlayerResetTest by testSuite {
                 "look" to "seen = coins * 10 + (if (shown?.food == 3) 1 else 0)",
             )
         val follows = { _: (String) -> ResourceId -> mapOf("over" to Followed("boost", "coins += 60", deadline = "value.ends")) }
-        keeping("reset-blocked", belongings, acts, follows = follows) { kept ->
+        keeping("reset-blocked", belongings, acts, beside = KeptBeside(follows = follows)) { kept ->
             kept.act("start") shouldBe Committed
             kept.drain()
             val lifetime = kept.lifetime(ALICE)
@@ -174,7 +174,7 @@ val PlayerResetTest by testSuite {
     test("a value that stays after a reset still waits for its moment") {
         val acts = mapOf("start" to "boost.ends = now + 1.minutes\nboost.used = 1")
         val follows = { _: (String) -> ResourceId -> mapOf("over" to Followed("boost", "coins += 60", deadline = "value.ends")) }
-        keeping("reset-waits", belongings, acts, follows = follows) { kept ->
+        keeping("reset-waits", belongings, acts, beside = KeptBeside(follows = follows)) { kept ->
             kept.act("start") shouldBe Committed
             kept.drain()
             kept.resetKeeping(ALICE) shouldBe mapOf("boost" to "Boosts are counted")
