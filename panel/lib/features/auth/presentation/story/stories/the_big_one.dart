@@ -673,6 +673,7 @@ class LakeScene extends Scene {
     actor
       ..x -= side * (0.62 * slides + 0.4 * leaves + 1.3 * falls)
       ..y -= 7 * falls * falls
+      ..z += 0.35 * leaves
       ..roll = side * tips * 1.5
       ..floor = falls > 0 ? _level : 0
       ..shown = t < _Lake.splash + 0.2;
@@ -720,7 +721,8 @@ class LakeScene extends Scene {
         _level + 0.2,
         during(t, over + 0.14, _entersWater, Curves.easeInQuad),
       ),
-      z: 0.95,
+      // Along the reeds that still stand, and not through them.
+      z: 0.95 + 0.27 * during(t, over + 0.05, over + 0.45),
     );
     var nod = -1.2 * during(t, over + 0.05, over + 0.42);
     for (final heave in _Lake.heaves.skip(2)) {
@@ -804,7 +806,7 @@ class LakeScene extends Scene {
   void _wearHat(double t, int chosen) {
     final off = chosen == 1 && t > _Lake.flies + 0.1;
     // Whoever is held up lies on it, and presses its crown flat.
-    final flat = during(t, _Lake.trophy + 0.15, _Lake.trophy + 0.4);
+    final flat = during(t, _Lake.trophy, _Lake.trophy + 0.2);
     for (final hat in [you.actor.head.boxes, _hat.whole.boxes]) {
       hat.last.high = _mix(3, 0.8, flat);
     }
@@ -848,7 +850,8 @@ class LakeScene extends Scene {
         Spot(
           x: x + out * min(1.6, time * 1.9),
           y: 0.95 + 1.1 * time - 7 * time * time,
-          z: 1.75,
+          // Before the one in the water, and the float.
+          z: 1.75 + 0.35 * during(time, 0, 0.2),
         ),
         turn: out * pi / 2,
       )
@@ -1078,7 +1081,9 @@ class LakeScene extends Scene {
           ? 1.4 * during(t, over + x.abs() * 0.05, over + 0.35, _out)
           : 0.0;
       final sinks = before ? during(t, over + 0.35, over + 1.1) : 0.0;
-      final near = skims ? exp(-pow((loser.x - x) / 0.7, 2) * 1.0) : 0.0;
+      final near = skims
+          ? exp(-pow(max(0, (loser.x - x).abs() - 0.5) / 0.5, 2) * 1.0)
+          : 0.0;
       // It goes through them as a wave, so none runs into the next.
       final wave = x * 0.9 + z * 0.6;
       final sways = sin(life * 1.3 + wave) * 0.035;

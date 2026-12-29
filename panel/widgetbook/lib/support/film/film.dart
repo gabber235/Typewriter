@@ -8,6 +8,9 @@ class Film {
 
   static bool _always(World world) => true;
 
+  /// Whether this app can play one. It needs a clock of its own for that.
+  static bool get canPlay => FilmTime.maybe != null;
+
   /// How long it lasts.
   final double seconds;
 

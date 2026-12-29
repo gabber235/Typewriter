@@ -369,7 +369,7 @@ final class PaletteSession extends ChangeNotifier {
       : null;
 
   void startFilter(KeyValueSelectorDefinition filter) =>
-      _edit(step.query.toggle(filter));
+      _edit(step.query.start(filter));
 
   /// Starts the filter whose name is being typed.
   void completeName() {

@@ -20,4 +20,40 @@ extension SupportDetails on WidgetRef {
       "Time: ${(at ?? clock.now()).toUtc().toIso8601String()}",
     ].join("\n");
   }
+
+  /// Copies [supportDetails] and says so.
+  Future<void> copySupportDetails(
+    BuildContext context, {
+    List<String> problem = const [],
+  }) async {
+    try {
+      await Clipboard.setData(
+        ClipboardData(text: supportDetails(problem: problem)),
+      );
+      if (!context.mounted) return;
+      Notices.of(context).done("Support details copied");
+    } on Object catch (_) {
+      if (!context.mounted) return;
+      Notices.of(context).problem("Could not copy the support details.");
+    }
+  }
+}
+
+/// Copies the support details for whatever below asks with a
+/// [CopySupportDetailsIntent], such as a failed search command.
+class OffersSupportDetails extends ConsumerWidget {
+  const OffersSupportDetails({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Actions(
+    actions: {
+      CopySupportDetailsIntent: CallbackAction<CopySupportDetailsIntent>(
+        onInvoke: (intent) =>
+            ref.copySupportDetails(context, problem: intent.details),
+      ),
+    },
+    child: child,
+  );
 }
