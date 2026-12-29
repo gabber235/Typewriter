@@ -105,9 +105,27 @@ Stored values carry no time limit of their own. A value that ends stores its end
 
 ### Purging a subject
 
+Purging is deleting. Setting a player back to the start while they stay is a [reset](#resetting-a-player), which checks requirements. The two are still one operation in the code, where a reset passes requirements as well.
+
 The realm offers one operation that removes every stored value keyed by a subject (a protagonist, or any identity), including pending rows and `Due` timers, as one transaction (decided 2026-11-07 for [game verification](game-verification/README.md#obligations-on-typewriter)). It fires `Removed` for each value like any clear. It is general, not a test feature: an operator deleting a player's data uses it too.
 
 The game verification framework wipes the same player before every requirement, so a requirement meets Typewriter as a player who never played. A wipe that lists kinds by hand leaks the kinds it forgot: in a prototype, clearing only the plugin's store, chat, inventory, effects and position left 11 of 17 kinds of player state behind. So the purge walks the subject's keys instead of a list. The engine clears its live state for the player on the same signal ([live-data.md](live-data.md#wiping-a-protagonist)).
+
+### Resetting a player
+
+A reset sets every stored value of a player back to its default, which is not stored, and empties what points to that player. The player stays known. It checks requirements like any write, since a reset must not leave data that is invalid (decided 2026-12-29). Not built: a reset still passes them, and what points to the player stays.
+
+| Alice is reset | After it |
+| --- | --- |
+| `coins` holds 40, without a requirement | The default |
+| `xp` requires `value >= previous` | Her XP stays |
+| Alice leads party Red, without a requirement on `leader` | Red has no leader |
+| The same, and Red requires `value.leader != null` | Alice still leads Red |
+
+- What a requirement refuses keeps its value, and the rest is reset in the same transaction. The answer names what stayed and why, so that the panel can show it.
+- The result is judged as a whole, with the values that stayed in place. When that cannot be made to hold, nothing is reset.
+- A thing that goes with the player stays when what points to it may not be emptied, so nothing points to a thing that is gone.
+- Deleting a player checks nothing and always works.
 
 ### Lifecycle events
 
@@ -374,7 +392,7 @@ Party.all.filter { it.bank > 100 }                              // with fields, 
 3. **What points to it is emptied.** A value that holds it becomes empty, and a list loses it.
 
 - What can point to a dropped thing must be able to be empty, so it is a `Party?` or a list. The editor asks for this.
-- An emptied value is a change: its requirements are checked, with a `previous` that is empty too, and a variable event on `party` runs for each member. One that does not hold refuses the whole drop with its message, so `value != null` on `party` keeps a party from being dropped while somebody is in it (decided 2026-12-27). The end of a player passes requirements, so deleting a player always works. The data that went away starts nothing.
+- An emptied value is a change: its requirements are checked, with a `previous` that is empty too, and a variable event on `party` runs for each member. One that does not hold refuses the whole drop with its message, so `value != null` on `party` keeps a party from being dropped while somebody is in it (decided 2026-12-27). Deleting a player passes requirements, so it always works; a [reset](#resetting-a-player) does not pass them. The data that went away starts nothing.
 - With an `Id` the thing is gone for ever. Without one, it starts again with its defaults and can be used on the next line: after `alice.stats.drop()` her kills are 0.
 - It is for variables with fields. For one value, write the value: `coins = 0`. A player or an island is only ended by what owns it, with the same three steps.
 - A bank goes with its party. Pay it out first, or `require(club.bank == 0, "Empty the bank first")`.
@@ -533,7 +551,7 @@ A condition reads `value`, `previous`, the keys, content that never changes by i
 - Only a write to its own variable checks it. When another variable can break it too, that is a `requirement_unguarded` warning, until a requirement there reads this variable in turn. The warning names the other variable. A button that adds the requirement there is not built.
 - A default its own requirements refuse is a `default_refused` finding. Requirements that read keys or other variables have no value to test at publish.
 
-Reading the keys and other variables is built and not merged. The rules for clearing and resets are in [node-7.md](node-7.md#one-variable-one-final-check).
+Reading the keys and other variables is built and not merged. The rules for clearing are in [node-7.md](node-7.md#one-variable-one-final-check), and those for resets in [resetting a player](#resetting-a-player).
 
 There are no variable reactions (decided 2026-12-22). A value that follows from others is a definition. A change that belongs to a write goes in the same `Changes`. A later consequence is an event entry, and a value that ends at a time stores that time.
 
@@ -630,7 +648,7 @@ Guarantees:
 
 A maintained `@Rule` with a `Stored` result returns a value or `null` to retire it. The receiver determines how to find candidates. A stored receiver starts with existing rows. A published entry with a free protagonist starts with every known protagonist, including offline players with no rows. A condition such as `coins == 0` must include them.
 
-First admission records the identity. Disconnect leaves it eligible. A reset clears underlying data and schedules fresh answers, including defaults. Forget removes eligibility, owned rows and pending work. Both fence outstanding writes and evaluations by ending the old owner lifetime. Replaying a decided submission still returns its historical decision.
+First admission records the identity. Disconnect leaves it eligible. A reset clears underlying data, except what a requirement [keeps](#resetting-a-player), and schedules fresh answers, including defaults. Forget removes eligibility, owned rows and pending work. Both fence outstanding writes and evaluations by ending the old owner lifetime. Replaying a decided submission still returns its historical decision.
 
 Publication and rule changes start resumable scans in stable key order. New admissions and writes participate immediately, including keys behind the scan cursor. Each turn reserves background progress while giving demanded work priority. An incomplete scan cannot claim that all results are current.
 

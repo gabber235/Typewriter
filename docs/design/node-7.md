@@ -128,8 +128,10 @@ require at its written position for rules like “can afford the price before a 
   it can influence a following write. Retry conflicts against the new previous value.
 - Use the published default for absence on either side. Check defaults with both
   inputs equal at publication. Ordinary clear validates a return to default.
-  `value >= previous` therefore prevents clearing earned XP. Administrative reset,
-  forget and owner retirement end the lifetime and bypass gameplay requirements.
+  `value >= previous` therefore prevents clearing earned XP. Forget and owner
+  retirement end the lifetime and bypass gameplay requirements. An administrative reset
+  checks them (decided 2026-12-29, not built), see
+  [resetting a player](stored-data.md#resetting-a-player).
   Publishing stricter rules leaves old rows readable. Validate the next write, allow
   repair, and explain this in the editor. No silent mass rewrite.
 - Put related values in one GuildFinances record. `value.balance >= -value.creditLimit`
