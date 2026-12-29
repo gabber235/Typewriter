@@ -16,6 +16,8 @@ List<ActionShortcut> buildGraphShortcuts({
   required VoidCallback showAll,
   required VoidCallback showSelection,
   required VoidCallback? tidyUp,
+  required VoidCallback? followLine,
+  required VoidCallback? followLineBack,
 }) {
   return [
     if (canMove && currentMode is! GraphMoveMode)
@@ -53,6 +55,19 @@ List<ActionShortcut> buildGraphShortcuts({
       show: false,
       onInvoke: (_) => showSelection(),
     ),
+    if (followLine != null)
+      ActionShortcut(
+        command: BoardCommands.followLine,
+        priority: -1,
+        onInvoke: (_) => followLine(),
+      ),
+    if (followLineBack != null)
+      ActionShortcut(
+        command: BoardCommands.followLineBack,
+        priority: -1,
+        show: false,
+        onInvoke: (_) => followLineBack(),
+      ),
     if (tidyUp != null)
       ActionShortcut(
         command: BoardCommands.tidyUp,

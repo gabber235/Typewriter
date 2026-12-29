@@ -123,6 +123,8 @@ const commandGroups = [
         BoardCommands.zoomOut,
         BoardCommands.showAll,
         BoardCommands.showSelection,
+        BoardCommands.followLine,
+        BoardCommands.followLineBack,
       ], title: "Changing the view"),
       CommandSection([
         BoardCommands.move,
@@ -524,6 +526,22 @@ abstract final class BoardCommands {
     label: "Show the selection",
     description: "Go to the selected items and make them fit on screen.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyS)]),
+    reach: CommandReach.page,
+  );
+  static const followLine = ItemCommand(
+    id: "follow_line",
+    label: "Follow the line",
+    description:
+        "Go to what the line of an item leads to. Come back and press it again "
+        "for its next line.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyG)]),
+    reach: CommandReach.page,
+  );
+  static const followLineBack = ItemCommand(
+    id: "follow_line_back",
+    label: "Go back along the line",
+    description: "Return to where you came from, or go to what leads here.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyG, shift: true)]),
     reach: CommandReach.page,
   );
   static const tidyUp = ItemCommand(

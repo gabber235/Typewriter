@@ -62,7 +62,7 @@ abstract class GraphHold with _$GraphHold {
     @Default(Offset.zero) Offset by,
 
     /// Where they would come to stand.
-    @Default(<Rect>[]) List<Rect> slots,
+    @Default(<GraphIdentifier, Rect>{}) Map<GraphIdentifier, Rect> slots,
 
     /// Lines that tell which elements stand in line with that, from end to end.
     @Default(<(Offset, Offset)>[]) List<(Offset, Offset)> guides,
@@ -80,6 +80,9 @@ abstract class GraphMarks with _$GraphMarks {
 
     /// What that box touches.
     @Default(<Rect>[]) List<Rect> rings,
+
+    /// Where the element is that a person resizes.
+    Rect? resized,
 
     /// The corners of a line that a person draws.
     List<Offset>? draft,

@@ -3,6 +3,7 @@ library;
 export "color_picker/color_picker.dart";
 export "date_time_picker/date_time_picker.dart";
 export "picker_anchor.dart";
+export "resource_card_look.dart";
 export "resource_icon.dart";
 export "resource_item_chrome.dart";
 export "resource_mark.dart";

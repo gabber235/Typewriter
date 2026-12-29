@@ -209,7 +209,8 @@ abstract class PortableResourceMember with _$PortableResourceMember {
     PortableGraphPlacement? graph,
     @Default(ResourceFlow.goesOn) ResourceFlow flow,
 
-    /// The fields through which it leads on, when it has more than one.
+    /// The fields through which it leads on, first the one it takes when all
+    /// is well.
     @Default(<String>[]) List<String> exits,
   }) = _PortableResourceMember;
 

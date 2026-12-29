@@ -17,6 +17,7 @@ export "graph_labels.dart";
 export "graph_link_tools.dart";
 export "graph_minimap.dart";
 export "graph_shortcuts.dart";
+export "graph_signposts.dart";
 export "graph_surface.dart";
 export "graph_toolbar.dart";
 export "resizable_element.dart";

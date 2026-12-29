@@ -145,13 +145,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     final interactions = PortableResourcesInteractionScope.maybeOf(context);
     // Its members hang on lines, so all of it comes up as one.
     final selectableFor = interactions?.selectableFor;
-    final words = _outletWords(projection.edges);
-    final tall = {
-      for (final member in members)
-        if (member.exits.isNotEmpty &&
-            (member.graph?.height ?? 1) * cellSize >= ResourceNode.roomy)
-          member.resource,
-    };
+    final exits = {for (final member in members) member.resource: member.exits};
     return Rises(
       child: Builder(
         builder: (context) {
@@ -191,10 +185,10 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                     width: member.graph?.width ?? 4,
                     height: member.graph?.height ?? 1,
                     color: member.appearance.accentColor,
-                    sketch: GraphSketch(
-                      label: member.appearance.name,
-                      ground: ResourceNode.groundOf(context),
-                      accent: member.appearance.accentColor,
+                    sketch: ResourceNode.sketchOf(
+                      context,
+                      member.appearance,
+                      flow: member.flow,
                       mark: problemColor(context, problemsOf(member)),
                     ),
                     builder: (context) {
@@ -220,12 +214,20 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                     color: edgeColor,
                     sourceSide: sides.$1,
                     targetSide: sides.$2,
-                    sourceAt: _outletPlace(edge, projection.edges),
+                    sourceAt: outletPlace(
+                      edge.outlet,
+                      among: exits[edge.source] ?? const [],
+                    ),
                     label: switch (edge.share) {
                       final share? => "${(share * 100).round()}%",
-                      // A card with room for it names its exits itself.
-                      null when tall.contains(edge.source) => null,
-                      null => words[edge.outlet],
+                      // The way it goes when all is well needs no name.
+                      null
+                          when edge.outlet == exits[edge.source]?.firstOrNull =>
+                        null,
+                      null => switch (edge.outlet) {
+                        final outlet? => outletWords(outlet),
+                        null => null,
+                      },
                     },
                   ),
               ],
@@ -591,45 +593,9 @@ Widget _resourceNode(
     kind: resourceKind(parent.catalog?.typeSelectionName(type) ?? ""),
     fact: resourceFact(projected.value),
     flow: member.flow,
-    exits: {
-      for (final exit in member.exits)
-        outletWords(exit): outletPlace(exit, among: member.exits),
-    },
     problems: problems,
   );
 }
-
-/// What to call the lines of each outlet. The one most lines of a graph leave
-/// from needs no name.
-Map<String, String> _outletWords(List<PortableResourceEdge> edges) {
-  final used = groupBy(
-    edges.where((edge) => edge.outlet != null),
-    (edge) => edge.outlet!,
-  );
-  final most = used.entries
-      .sortedBy<num>((entry) => -entry.value.length)
-      .firstOrNull
-      ?.key;
-  return {
-    for (final outlet in used.keys)
-      if (outlet != most) outlet: outletWords(outlet),
-  };
-}
-
-/// Where on its member the line [edge] leaves, among the outlets that are used.
-double _outletPlace(
-  PortableResourceEdge edge,
-  List<PortableResourceEdge> edges,
-) => switch (edge.outlet) {
-  null => 0.5,
-  final outlet => outletPlace(
-    outlet,
-    among: {
-      for (final other in edges)
-        if (other.source == edge.source) ?other.outlet,
-    },
-  ),
-};
 
 /// Adds the application's member interaction, or keyboard and pointer
 /// activation through the open callback when none is installed.

@@ -41,17 +41,17 @@ final class AuthoredGraphLinking implements GraphLinking {
   List<GraphOutlet> _findOutlets(GraphIdentifier element) {
     if (!canMutate()) return const [];
     final resource = _resource(element);
-    // Where it goes when all is well comes first.
-    final fields = _editing.document
-        .linkOutletsOf(resource)
-        .sortedBy<num>((it) => isWayOut(it.name) ? 1 : 0);
+    final fields = _editing.document.linkOutletsOf(resource);
     return [
       for (final field in fields)
         GraphOutlet(
           element: element,
           key: field.name,
           label: outletWords(field.name),
-          at: outletPlace(field.name, among: fields.map((it) => it.name)),
+          at: outletPlace(
+            field.name,
+            among: [for (final each in fields) each.name],
+          ),
         ),
     ];
   }
