@@ -505,6 +505,10 @@ Both are a yes or a no. False means nothing happens: no action, no changes, and 
 
 So of `coins >= 100` to Buy Sword and `coins < 100` to "Too poor" exactly one runs, however much Buy Sword costs. A link sees the changes of the entry it leaves, so an entry that claims something first and then links on `not claimed` never goes that way: decide first, then change.
 
+The entries behind the links of one entry have no order among each other, on one server or across servers. What has to come later goes behind a link of the entry before it.
+
+A step to a player on another server leaves once the realm decided what this server stored so far, and that server waits until it has seen as much. So it never reads older data than the chain left, or takes a new party for a dropped one. Nothing else waits for it. When this takes longer than a delivery may, the step does not run and the trace says `data_behind`.
+
 - A random gate leaves out a link whose condition is false before it draws.
 - A condition that cannot be read closes only its own way. The history records it, and the ways beside it go on.
 - The engine checks both conditions before a handler is asked, so an extension cannot forget them. The event history says which link or entry was skipped.

@@ -115,6 +115,8 @@ The game verification framework wipes the same player before every requirement, 
 
 A reset sets every stored value of a player back to its default, which is not stored, and empties what points to that player. The player stays known. It checks requirements like any write, since a reset must not leave data that is invalid (decided 2026-12-29). Built and not merged. The panel does not offer it yet.
 
+When a requirement refuses any part of it, the whole reset is blocked by default. Nothing changes, and the answer names what blocks it. Whoever resets can then choose to go on anyway (decided 2026-12-29). This choice is not built yet: a reset always goes on now. The table shows a reset that goes on.
+
 | Alice is reset | After it |
 | --- | --- |
 | `coins` holds 40, without a requirement | The default |
@@ -122,7 +124,7 @@ A reset sets every stored value of a player back to its default, which is not st
 | Alice leads party Red, without a requirement on `leader` | Red has no leader |
 | The same, and Red requires `value.leader != null` | Alice still leads Red |
 
-- What a requirement refuses keeps its value, and the rest is reset in the same transaction. The answer names what stayed and why, so that the panel can show it.
+- In a reset that goes on, what a requirement refuses keeps its value, and the rest is reset in the same transaction. The answer names what stayed and why, so that the panel can show it.
 - The result is judged as a whole, with the values that stayed in place. What the requirement of such a value reads stays too when it would fail without it. When that cannot be made to hold, nothing is reset.
 - A requirement that did not hold before the reset keeps nothing.
 - A value that stays still waits for its moments. A moment that passed right before the reset, and that the realm did not handle yet, is lost with the other pending work.
