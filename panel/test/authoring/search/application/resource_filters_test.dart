@@ -65,28 +65,34 @@ void main() {
     );
   });
 
-  group("the links of an extension's type", () {
-    test("get the word of what they link to, and their own when two link to "
-        "the same type", () {
-      final words = _quests.catalog.linkWords;
-      expect(words.keys, unorderedEquals(["tag", "npc", "giver", "receiver"]));
-      expect(words["npc"]!.ends.keys, {_giver, _receiver});
-      expect(words["giver"]!.selector.label, "Giver");
-      expect(words["tag"]!.selector.label, "Tag");
+  group("a link makes a filter", () {
+    test("by what marks a resource, and not by the elements it leads to", () {
+      expect(
+        ExampleRealm.shipped.catalog.resourceFilterSelectors.map(
+          (it) => it.key,
+        ),
+        ["book:", "page:", "tag:", "saved:", "type:"],
+      );
+      expect(ExampleRealm.conformance.catalog.linkWords.keys, ["tag"]);
     });
 
-    for (final (query, found) in [
-      ("giver:Smith", {"Forge"}),
-      ("receiver:Smith", {"Deliver"}),
-      ("npc:Smith", {"Forge", "Deliver"}),
-      ("npc:Smith NOT giver:Smith", {"Deliver"}),
-    ]) {
-      test("find $query", () => expect(_found(_quests, query), found));
-    }
+    test("when an extension keeps what it leads to in a section of the Realm, "
+        "one for all the links to it", () {
+      final words = _quests.catalog.linkWords;
+      expect(words.keys, unorderedEquals(["tag", "npc"]));
+      expect(words["npc"]!.ends.keys, {_giver, _receiver});
+      expect(words["npc"]!.selector.label, "Npc");
+      expect(_found(_quests, "npc:Smith"), {"Forge", "Deliver"});
+    });
 
-    test("a link to a kind of place goes by its field", () {
-      final document = _withQuests(target: libraryType("book"));
-      expect(document.catalog.linkWords.keys, ["tag", "giver", "receiver"]);
+    test("not when that is part of something, or anything at all", () {
+      for (final document in [
+        _withQuests(target: _npcType, npcsIn: libraryType("page")),
+        _withQuests(target: libraryType("book")),
+        _withQuests(target: null),
+      ]) {
+        expect(document.catalog.linkWords.keys, ["tag"]);
+      }
     });
   });
 
@@ -243,8 +249,12 @@ final _receiver = skir.EndpointId(value: "test.quest.receiver:first");
 final _quests = _withQuests(target: _npcType);
 
 /// Quests an extension declares, whose giver and receiver both link to a
-/// [target]. Smith gives Forge and receives Deliver.
-AuthoringDocument _withQuests({required skir.TypeDefinitionId target}) {
+/// [target], or to anything without one. Smith gives Forge and receives
+/// Deliver.
+AuthoringDocument _withQuests({
+  required skir.TypeDefinitionId? target,
+  skir.TypeDefinitionId? npcsIn,
+}) {
   final empty = realmDocument(tags: [_quest]);
   final byName = empty.catalog.snapshot.resourceDisplays.firstWhere(
     (display) =>
@@ -261,17 +271,13 @@ AuthoringDocument _withQuests({required skir.TypeDefinitionId target}) {
         ),
     ],
     relations: [
-      for (final (id, member) in [
-        ("test.library.quests", _questType),
-        ("test.library.npcs", _npcType),
+      for (final (id, owner, member) in [
+        ("test.library.quests", libraryType("library"), _questType),
+        ("test.library.npcs", npcsIn ?? libraryType("library"), _npcType),
       ])
-        testOwnershipRelation(
-          id,
-          owner: libraryType("library"),
-          member: member,
-        ),
+        testOwnershipRelation(id, owner: owner, member: member),
       for (final id in ["test.quest.giver", "test.quest.receiver"])
-        _linkRelation(id, _questType, target),
+        _linkRelation(id, _questType, target ?? _npcType),
     ],
     endpointBindings: [
       for (final (field, end) in [("giver", _giver), ("receiver", _receiver)])
@@ -285,7 +291,9 @@ AuthoringDocument _withQuests({required skir.TypeDefinitionId target}) {
           relativePath: skir.RelativeFieldPattern(
             segments: [skir.FieldPatternSegment.createField(name: field)],
           ),
-          target: skir.ResourceMatchTemplate.wrapDefinition(target),
+          target: target == null
+              ? skir.ResourceMatchTemplate.anyResource
+              : skir.ResourceMatchTemplate.wrapDefinition(target),
           containsCollection: false,
         ),
     ],

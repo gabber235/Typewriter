@@ -3,7 +3,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// A word of the search bar for what links to a resource, such as `tag:` for
-/// what is tagged. The catalog's own link fields make it.
+/// what is tagged. The catalog's own links make it.
 @immutable
 final class LinkWord {
   const LinkWord({
@@ -17,9 +17,8 @@ final class LinkWord {
   final String name;
   final IconValue? icon;
 
-  /// The ends that hold such a link, with the type each one links to. A null
-  /// type is any resource.
-  final Map<skir.EndpointId, skir.TypeDefinitionId?> ends;
+  /// The ends that hold such a link, with the type each one links to.
+  final Map<skir.EndpointId, skir.TypeDefinitionId> ends;
 
   KeyValueSelectorDefinition get selector => KeyValueSelectorDefinition(
     id: key,
@@ -34,11 +33,13 @@ final class LinkWord {
 final _linkWords = Expando<Map<String, LinkWord>>();
 
 extension LinkWords on CheckedEditorCatalog {
-  /// One word for every kind of resource that others link to, by its search
-  /// key. A field gets a word of its own when that key already names a place,
-  /// or when its type has two links to the same kind, such as the giver and the
-  /// receiver of a quest. A saved search asks about others and is not about
-  /// them, so its links get no word. Derived once per catalog.
+  /// One word for every kind of resource that marks others, by its search key.
+  ///
+  /// A kind marks what links to it when the Realm keeps it in a section, where
+  /// it belongs to nothing else, such as the tags and the states of a quest
+  /// board. A link to something inside a page or another place says what a
+  /// resource refers to, not how to find it. A saved search asks about others
+  /// and is not about them, so its links get no word. Derived once per catalog.
   Map<String, LinkWord> get linkWords =>
       _linkWords[this] ??= Map.unmodifiable(_findLinkWords());
 
@@ -58,49 +59,33 @@ extension LinkWords on CheckedEditorCatalog {
     };
     final places = {...ownerFilters.keys, ...reservedFilterKeys};
     final words = <String, LinkWord>{};
-    void add(
-      String key,
-      String name,
-      skir.EndpointId end,
-      skir.TypeDefinitionId? target,
-    ) => words[key] = LinkWord(
-      key: key,
-      name: words[key]?.name ?? name,
-      icon:
-          words[key]?.icon ??
-          (target == null ? null : typeDisplay(target)?.icon.iconValue),
-      ends: {...?words[key]?.ends, end: target},
-    );
-
     for (final type in creatableTypes) {
       if (type == savedSearchTypeId) continue;
-      final links = {
-        for (final binding in endpointBindings(beginSelection(type)))
-          if (!owning.contains(binding.template.endpoint))
-            binding.template.endpoint: (
-              field: binding.template.relativePath.segments
-                  .whereType<skir.FieldPatternSegment_fieldWrapper>()
-                  .lastOrNull
-                  ?.value
-                  .name,
-              target: binding.template.target.definition,
-            ),
-      };
-      for (final MapEntry(key: end, value: link) in links.entries) {
-        final target = link.target;
-        final key = target == null ? null : published(target)?.searchKey;
-        final named = key != null && !places.contains(key);
-        if (named) add(key, typeDefinitionName(target!), end, target);
-        final alike = links.values.where((other) => other.target == target);
-        final field = link.field;
-        if (field == null || named && alike.length == 1) continue;
-        final word = places.contains(field)
-            ? "${published(type)?.searchKey}.$field"
-            : field;
-        add(word, field.titleCase(), end, target);
+      for (final binding in endpointBindings(beginSelection(type))) {
+        final end = binding.template.endpoint;
+        final target = binding.template.target.definition;
+        if (target == null || owning.contains(end) || !_marks(target)) continue;
+        final key = published(target)?.searchKey;
+        if (key == null || places.contains(key)) continue;
+        words[key] = LinkWord(
+          key: key,
+          name: words[key]?.name ?? typeDefinitionName(target),
+          icon: words[key]?.icon ?? typeDisplay(target)?.icon.iconValue,
+          ends: {...?words[key]?.ends, end: target},
+        );
       }
     }
     return words;
+  }
+
+  /// Whether nothing but a section of the Realm can own a resource of [type].
+  bool _marks(skir.TypeDefinitionId type) {
+    final owners = ownerRoutes(beginSelection(type));
+    return owners.isNotEmpty &&
+        owners.every((route) {
+          final owner = beginSelection(route.ownerRoot);
+          return isRealmSection(owner) || isRealmRoot(owner);
+        });
   }
 
   /// The ends through which a resource of [type] links to its parents: those of
@@ -224,7 +209,7 @@ extension ResourceFilters on AuthoringDocument {
   Iterable<skir.EndpointId> _endsTo(LinkWord word, skir.ResourceId target) {
     final kinds = catalog.nominalDefinitions(resource(target)!.configuration);
     return word.ends.entries
-        .where((end) => end.value == null || kinds.contains(end.value))
+        .where((end) => kinds.contains(end.value))
         .map((end) => end.key);
   }
 
