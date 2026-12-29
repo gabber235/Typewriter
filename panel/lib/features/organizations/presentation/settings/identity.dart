@@ -23,7 +23,7 @@ class _LookStage extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: side,
-          vertical: context.spacing.space8,
+          vertical: context.spacing.space6,
         ),
         child: Center(
           child: ConstrainedBox(
@@ -38,11 +38,13 @@ class _LookStage extends StatelessWidget {
 
 class _NameField extends HookConsumerWidget {
   const _NameField({
+    required this.id,
     required this.name,
     required this.enabled,
     required this.onApply,
   });
 
+  final String id;
   final String name;
   final bool enabled;
   final VoidCallback onApply;
@@ -63,7 +65,13 @@ class _NameField extends HookConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle(title: "Name"),
+        Row(
+          spacing: context.spacing.space4,
+          children: [
+            const SectionTitle(title: "Name"),
+            Expanded(child: _SupportId(id)),
+          ],
+        ),
         SizedBox(height: context.spacing.space2),
         EditorTextField(
           text: name,

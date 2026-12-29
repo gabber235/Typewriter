@@ -4,6 +4,7 @@
 /// they do not become a second source of organization state.
 library;
 
+export "desk/desk.dart";
 export "organization_icon.dart";
 export "organization_route.dart";
 export "organization_selector.dart";
