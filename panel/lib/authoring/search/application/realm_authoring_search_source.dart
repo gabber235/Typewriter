@@ -37,8 +37,8 @@ abstract class AuthoringSearchResultPayload
   String toString() => "AuthoringSearchResultPayload(${id.value})";
 }
 
-/// What stands directly in one resource, such as the books of the library: the
-/// resources of [types] that belong to [owner].
+/// What stands in one resource, such as the books of the library: the resources
+/// of [types] that belong to [owner].
 @immutable
 final class SearchPlace {
   const SearchPlace({required this.owner, required this.types});
@@ -46,49 +46,37 @@ final class SearchPlace {
   final skir.ResourceId owner;
   final Set<skir.TypeDefinitionId> types;
 
+  /// Keeps only what stands here.
+  skir.ResourceFilter get filter => skir.ResourceFilter.wrapAll([
+    skir.ResourceFilter.wrapWithin(owner),
+    skir.ResourceFilter.wrapAny([
+      for (final type in types) skir.ResourceFilter.wrapType(type),
+    ]),
+  ]);
+
   /// Whether [filter] can tell some of what stands here from the rest. The name
-  /// of a thing in it, or the only type there is, cannot.
+  /// of a thing in it, the only type there is, or a link that nothing here can
+  /// have, cannot.
   bool narrowsBy(
     KeyValueSelectorDefinition filter,
     CheckedEditorCatalog catalog,
   ) {
     if (filter.id == authoringTypeSelectorId) return types.length > 1;
-    final around = catalog.ownerFilters[filter.id];
-    if (around == null) return true;
-    return types.any(
+    final configurations = types.map(catalog.beginSelection);
+    if (catalog.ownerFilters[filter.id] case final around?) {
+      return configurations.any(
+        (type) => catalog
+            .scopeSelectors(type)
+            .any((scope) => scope.route.ownerRoot == around),
+      );
+    }
+    final ends = catalog.linkWords[filter.id]?.ends.keys ?? const [];
+    return configurations.any(
       (type) => catalog
-          .scopeSelectors(catalog.beginSelection(type))
-          .any((scope) => scope.route.ownerRoot == around),
+          .endpointBindings(type)
+          .any((binding) => ends.contains(binding.template.endpoint)),
     );
   }
-
-  /// Those of [types] that count as one of [named], or all without such a
-  /// filter.
-  Set<skir.TypeDefinitionId> typesOf(
-    Set<skir.TypeDefinitionId>? named,
-    CheckedEditorCatalog catalog,
-  ) => {
-    for (final type in types)
-      if (named == null ||
-          catalog
-              .nominalDefinitions(catalog.beginSelection(type))
-              .any(named.contains))
-        type,
-  };
-
-  /// Those of [named] that are part of this place, or its [owner] without such
-  /// a filter.
-  Set<skir.ResourceId> ownersOf(
-    Set<skir.ResourceId>? named,
-    AuthoringDocument document,
-  ) => named == null
-      ? {owner}
-      : {
-          for (final id in named)
-            if (id == owner ||
-                document.relations.ownerPath(id).owners.contains(owner))
-              id,
-        };
 
   @override
   bool operator ==(Object other) =>
@@ -221,7 +209,7 @@ final class RealmAuthoringSearchSource
   late final List<QuerySelectorDefinition> selectors = switch (_document) {
     null => const [authoringTypeSelector],
     final document => [
-      for (final filter in document.catalog.filterSelectors)
+      for (final filter in document.catalog.resourceFilterSelectors)
         if (place?.narrowsBy(filter, document.catalog) ?? true) filter,
     ],
   };
@@ -233,37 +221,12 @@ final class RealmAuthoringSearchSource
     final document? => authoringFilterCompletion(
       document.resourceFilterValues(
         request.selectorId,
-        SearchQueryContext(
-          normalizedQuery: "",
-          selectors: request.scope?.selectors ?? const [],
-        ),
+        _filter(document, request.scope),
       ),
       request.partial,
     ),
     null => const SearchSelectorCompletionResult(),
   };
-
-  Map<skir.TypeDefinitionId, String> _typeNames(AuthoringDocument document) => {
-    for (final configuration in {
-      for (final entry in document.entries.values) entry.content.configuration,
-    })
-      ...document.catalog.typeNames(configuration),
-  };
-
-  /// The types the `type:` filter of [query] asks for; null without one.
-  Set<skir.TypeDefinitionId>? _types(
-    SearchQueryContext query,
-    AuthoringDocument document,
-  ) {
-    if (!query.hasSelector(authoringTypeSelectorId)) return null;
-    final name = query.selectorValues[authoringTypeSelectorId]?.toLowerCase();
-    return {
-      for (final MapEntry(key: type, value: typeName) in _typeNames(
-        document,
-      ).entries)
-        if (typeName.toLowerCase() == name) type,
-    };
-  }
 
   @override
   void initialize(SearchQueryContext context) {
@@ -348,32 +311,9 @@ final class RealmAuthoringSearchSource
         // Rows of an earlier state stay until the new ones are complete.
         if (_found?.capture.sees(capture) ?? false) _found = found;
         _publish();
-        var types = _types(query, capture.document);
-        var owners = capture.document.filteredOwners(query);
-        if (place case final place?) {
-          types = place.typesOf(types, capture.document.catalog);
-          owners = place.ownersOf(owners, capture.document);
-        }
-        if (types != null && types.isEmpty ||
-            owners != null && owners.isEmpty) {
-          // To the Realm no types mean every type, and no owners everything.
-          found = found.answered(
-            next,
-            skir.CollectionReadRows(rows: const [], total: 0),
-          );
-          continue;
-        }
         final response = await ref
             .read(authoredResourceCommandsProvider(_scope))
-            .readCollection(
-              _request(
-                query,
-                capture,
-                next,
-                types: types ?? const {},
-                owners: owners ?? const {},
-              ),
-            );
+            .readCollection(_request(query, capture, next));
         if (turn != _turn) return;
         switch (response) {
           case skir.ReadCollectionResponse_rowsWrapper(:final value):
@@ -441,21 +381,29 @@ final class RealmAuthoringSearchSource
   skir.ReadCollectionRequest _request(
     SearchQueryContext query,
     OperationWorkspaceCapture capture,
-    LiveSearchRead<skir.ResourceId> read, {
-    required Set<skir.TypeDefinitionId> types,
-    required Set<skir.ResourceId> owners,
-  }) => skir.ReadCollectionRequest(
+    LiveSearchRead<skir.ResourceId> read,
+  ) => skir.ReadCollectionRequest(
     generation: capture.document.generation,
     context: capture.context,
-    source: skir.CollectionReadSource.createResources(
-      contexts: owners,
-      roots: types,
-      target: null,
-    ),
+    source: skir.CollectionReadSource.resources,
     search: query.normalizedQuery,
     range: skir.CollectionReadRange(from: read.from, limit: rangeSize),
     among: read.among,
+    filter: _filter(capture.document, query.selectorExpression),
   );
+
+  /// What [expression] asks for in the [place]. Nothing in it reaches outside.
+  skir.ResourceFilter? _filter(
+    AuthoringDocument document,
+    SearchSelectorExpression? expression,
+  ) => switch ([
+    ?place?.filter,
+    if (expression != null) document.resourceFilter(expression),
+  ]) {
+    [] => null,
+    [final only] => only,
+    final filters => skir.ResourceFilter.wrapAll(filters),
+  };
 
   /// Ends the read. Rows found in what [capture] saw stay, since only the
   /// range after them is missing; any other rows are of a state that is gone.

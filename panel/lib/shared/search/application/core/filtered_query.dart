@@ -172,7 +172,8 @@ final class FilteredQuery {
       text,
       definitions: definitions,
     ).context;
-    if (context.selectors.isEmpty || !_onlyAnd(context.selectorExpression)) {
+    if (context.selectors.isEmpty ||
+        !(context.selectorExpression?.joinedByAnd ?? true)) {
       return _with(words: text);
     }
     var next = _with(words: _spaced(context.normalizedQuery));
@@ -284,13 +285,6 @@ bool _replacedBy(KeyValueSelectorDefinition? definition, SearchFilter filter) =>
     definition != null &&
     definition.multiplicity == QueryMultiplicity.single &&
     filter.definition.id == definition.id;
-
-bool _onlyAnd(SearchSelectorExpression? expression) => switch (expression) {
-  null || SearchSelectorLeafExpression() => true,
-  SearchSelectorNotExpression() => false,
-  SearchSelectorBinaryExpression(:final operator, :final left, :final right) =>
-    operator == SearchSelectorOperator.and && _onlyAnd(left) && _onlyAnd(right),
-};
 
 String _spaced(String text) => switch (text.trim()) {
   "" => "",

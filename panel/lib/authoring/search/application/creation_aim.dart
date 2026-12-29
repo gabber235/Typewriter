@@ -89,9 +89,9 @@ final class CreationAim {
 
   /// Whether [query] still looks in the place of this aim.
   bool holdsIn(AuthoringDocument document, SearchQueryContext query) =>
-      switch (document.filteredOwners(query)) {
-        final places? => places.contains(owner?.resource),
-        null => _place(document) == null,
+      switch (_place(document)) {
+        null => !document.catalog.ownerFilters.keys.any(query.hasSelector),
+        _ => document.isNamedPlace(owner!.resource, query),
       };
 }
 

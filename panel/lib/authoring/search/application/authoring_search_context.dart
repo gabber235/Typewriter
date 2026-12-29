@@ -7,7 +7,7 @@ part "authoring_search_context.freezed.dart";
 const authoringTypeSelectorId = "type";
 
 /// The filters that name no owner, whose keys no type can take.
-final _ownKeys = {authoringTypeSelectorId, searchActionSelector.id};
+final reservedFilterKeys = {authoringTypeSelectorId, searchActionSelector.id};
 
 /// Narrows a search to the types with this name and their subtypes, such as
 /// `type:Dialogue`.
@@ -129,7 +129,7 @@ extension CreationScopes on CheckedEditorCatalog {
       final owner = beginSelection(route.ownerRoot);
       if (isRealmRoot(owner) || isRealmSection(owner)) continue;
       final key = published(route.ownerRoot)?.searchKey;
-      if (key == null || _ownKeys.contains(key) || !keys.add(key)) {
+      if (key == null || reservedFilterKeys.contains(key) || !keys.add(key)) {
         continue;
       }
       yield ScopeSelector(key: key, route: route);
@@ -151,8 +151,8 @@ extension CreationScopes on CheckedEditorCatalog {
     );
   }
 
-  /// The filters of a search in a Realm: every kind of owner a resource can
-  /// have, then `type:`.
+  /// The filters that name where a resource is and what it is: every kind of
+  /// owner it can have, then `type:`. Creating a resource takes these.
   List<KeyValueSelectorDefinition> get filterSelectors => [
     for (final MapEntry(:key, value: owner) in ownerFilters.entries)
       KeyValueSelectorDefinition(
@@ -255,7 +255,7 @@ extension CreationContexts on AuthoringDocument {
     ];
     final candidates = _narrowed({
       for (final selector in selectors)
-        selector: _named(selector.route.ownerRoot, query[selector.key]),
+        selector: resourcesNamed(selector.route.ownerRoot, query[selector.key]),
     });
     return [
       for (final selector in selectors)
@@ -371,7 +371,7 @@ extension CreationContexts on AuthoringDocument {
       for (final MapEntry(key: selectors, value: members) in scopes.entries)
         for (final MapEntry(key: selector, value: owners) in _narrowed({
           for (final selector in selectors)
-            selector: _named(
+            selector: resourcesNamed(
               selector.route.ownerRoot,
               selector.key == selectorId ? null : query[selector.key],
             ),
@@ -438,66 +438,6 @@ extension CreationContexts on AuthoringDocument {
         ?.key;
   }
 
-  /// The owners the filters of [query] leave, whose contents a search is about.
-  /// Null when it names no owner, and empty when nothing meets all of them.
-  Set<skir.ResourceId>? filteredOwners(SearchQueryContext query) {
-    final named = _namedOwners(query);
-    if (named.isEmpty) return null;
-    return {
-      for (final owners in named.values)
-        for (final owner in owners)
-          if (named.values.every((others) => _isIn(owner, others))) owner,
-    };
-  }
-
-  /// The resources that each owner filter of [query] names.
-  Map<String, Set<skir.ResourceId>> _namedOwners(SearchQueryContext query) => {
-    for (final MapEntry(:key, value: type) in catalog.ownerFilters.entries)
-      if (query.hasSelector(key))
-        key: switch (query.selectorValues[key]) {
-          null => const {},
-          final name => _named(type, name),
-        },
-  };
-
-  /// Whether [id] is one of [places] or inside one.
-  bool _isIn(skir.ResourceId id, Set<skir.ResourceId> places) =>
-      places.contains(id) ||
-      relations.ownerPath(id).owners.any(places.contains);
-
-  /// The values of the filter [selectorId] that find some resource together
-  /// with the [others] in the query.
-  Iterable<SearchFilterValue> resourceFilterValues(
-    String selectorId,
-    SearchQueryContext others,
-  ) {
-    if (selectorId == authoringTypeSelectorId) {
-      final owners = filteredOwners(others);
-      return catalog.typeFilterValues({
-        for (final entry in entries.values)
-          if (owners == null || _isIn(entry.id, owners))
-            if (entry.content.configuration case final configuration
-                when !catalog.isRealmRoot(configuration) &&
-                    !catalog.isRealmSection(configuration))
-              configuration,
-      });
-    }
-    final type = catalog.ownerFilters[selectorId];
-    if (type == null) return const [];
-    final named = _namedOwners(others).values;
-    final around = [
-      for (final owners in named)
-        {for (final owner in owners) ...relations.ownerPath(owner).owners},
-    ];
-    return _named(type, null)
-        .where(
-          (id) => named.indexed.every(
-            (other) => _isIn(id, other.$2) || around[other.$1].contains(id),
-          ),
-        )
-        .map(ownerFilterValue);
-  }
-
   /// The context for creating [configuration] scoped by [query], preferring
   /// [preferredResources] wherever the query leaves a destination open.
   CreationQueryOutcome creationContext(
@@ -521,15 +461,19 @@ extension CreationContexts on AuthoringDocument {
     );
   }
 
-  /// Resources of [type] whose appearance label is [text], ignoring case, or
-  /// all of them without a [text].
-  Set<skir.ResourceId> _named(skir.TypeDefinitionId type, String? text) {
+  /// Resources of [type], or of any type when it is null, whose appearance
+  /// label is [text], ignoring case, or all of them without a [text].
+  Set<skir.ResourceId> resourcesNamed(
+    skir.TypeDefinitionId? type,
+    String? text,
+  ) {
     final name = text?.toLowerCase();
     return (_namedResources[this] ??= {})[(type, name)] ??= Set.unmodifiable({
       for (final entry in entries.values)
-        if (catalog
-                .nominalDefinitions(entry.content.configuration)
-                .contains(type) &&
+        if ((type == null ||
+                catalog
+                    .nominalDefinitions(entry.content.configuration)
+                    .contains(type)) &&
             (name == null ||
                 catalog.appearanceOf(entry.content).label.toLowerCase() ==
                     name))
@@ -677,7 +621,7 @@ extension AuthoringQueryOperations on SearchQueryContext {
     };
     return selectors.every(
       (selector) =>
-          _ownKeys.contains(selector.selectorId) ||
+          reservedFilterKeys.contains(selector.selectorId) ||
           offered.contains(selector.selectorId),
     );
   }
