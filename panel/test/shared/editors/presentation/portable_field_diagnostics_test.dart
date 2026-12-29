@@ -79,6 +79,35 @@ void main() {
     expect(operations.value.outcomes, hasLength(2));
   });
 
+  testWidgets("what a problem names is written as code", (tester) async {
+    final operations = PortableOperationResults();
+    addTearDown(operations.dispose);
+    await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        PortableDiagnosticPreview(
+          operations: operations,
+          child: PortableDiagnosticSource(
+            diagnostics: [
+              invalidValueDiagnostic([_title], message: "`coins` is unknown"),
+            ],
+            observations: const [],
+            child: PortableDiagnosticFrame(
+              target: _title,
+              value: null,
+              label: "Title",
+              child: const SizedBox(width: 200, height: 20),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.textContaining("`"), findsNothing);
+    expect(find.text("coins is unknown"), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp("`")), findsNothing);
+  });
+
   for (final isDark in [false, true]) {
     for (final severity in [
       skir.DiagnosticSeverity.information,

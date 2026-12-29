@@ -42,7 +42,7 @@ class Tooltip extends HookConsumerWidget {
         ref.watch(keyBindingsProvider).hintsOf(command).isNotEmpty;
     return RawTooltip(
       key: state,
-      semanticsTooltip: excludeFromSemantics ? null : message,
+      semanticsTooltip: excludeFromSemantics ? null : message.withoutCodeMarks,
       hoverDelay: look.waits ?? cardAfter,
       touchDelay: look.stays ?? const Duration(milliseconds: 1500),
       triggerMode: trigger,
@@ -79,7 +79,7 @@ class Tooltip extends HookConsumerWidget {
               spacing: context.spacing.space2,
               children: [
                 Flexible(
-                  child: Text(
+                  child: TextWithCode(
                     message,
                     style: Theme.of(context).textTheme.labelMedium!
                         .copyWith(color: context.colors.contentPrimary)

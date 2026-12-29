@@ -83,7 +83,7 @@ class _Says extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
-    child: FormulaWords(
+    child: TextWithCode(
       text,
       style: helperTextStyleOf(context).resolve({}),
       maxLines: 2,
@@ -124,7 +124,7 @@ class _Problem extends StatelessWidget {
         children: [
           Semantics(
             liveRegion: true,
-            child: FormulaWords(
+            child: TextWithCode(
               said,
               style: helperTextStyleOf(context)
                   .resolve({})

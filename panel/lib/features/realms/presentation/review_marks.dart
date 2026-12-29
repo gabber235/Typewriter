@@ -114,7 +114,7 @@ class FindingRow extends StatelessWidget {
           children: [
             Icon(icon, size: 16, color: color),
             Expanded(
-              child: Text(
+              child: TextWithCode(
                 finding.message,
                 style: context.theme.textTheme.bodySmall?.copyWith(
                   color: colors.contentPrimary,

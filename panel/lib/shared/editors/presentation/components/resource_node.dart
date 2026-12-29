@@ -56,7 +56,10 @@ class ResourceNode extends StatelessWidget {
     };
     return Semantics(
       label: appearance.name,
-      hint: [fact ?? kind, ?problemWords(problems)].join(". "),
+      hint: [
+        fact ?? kind,
+        ?problemWords(problems)?.withoutCodeMarks,
+      ].join(". "),
       excludeSemantics: true,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),

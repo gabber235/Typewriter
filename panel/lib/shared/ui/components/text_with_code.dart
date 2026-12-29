@@ -1,9 +1,9 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// A sentence about a formula. What stands between backticks in it is written
-/// as it is in the formula.
-class FormulaWords extends StatelessWidget {
-  const FormulaWords(this.text, {this.style, this.maxLines, super.key});
+/// A sentence that names parts of something a person typed, such as a formula.
+/// What stands between backticks in it is written the way it is typed there.
+class TextWithCode extends StatelessWidget {
+  const TextWithCode(this.text, {this.style, this.maxLines, super.key});
 
   final String text;
   final TextStyle? style;
@@ -30,4 +30,10 @@ class FormulaWords extends StatelessWidget {
       overflow: maxLines == null ? null : TextOverflow.ellipsis,
     );
   }
+}
+
+extension TextWithCodeX on String {
+  /// This sentence for a place that only takes plain text, such as what a
+  /// screen reader says.
+  String get withoutCodeMarks => replaceAll("`", "");
 }

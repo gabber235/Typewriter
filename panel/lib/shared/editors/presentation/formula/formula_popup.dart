@@ -62,7 +62,7 @@ class FormulaPopup extends StatelessWidget {
                       children: [
                         _Hint(hint),
                         if (hint.about case final about?)
-                          FormulaWords(about, style: _said(context)),
+                          TextWithCode(about, style: _said(context)),
                       ],
                     ),
                   )
@@ -405,7 +405,7 @@ class _About extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: _code(context).copyWith(fontSize: 12.5),
                 ),
-              if (about != null) FormulaWords(about, style: _said(context)),
+              if (about != null) TextWithCode(about, style: _said(context)),
               if (entry.example case final example?)
                 Text.rich(
                   inkedFormula(
@@ -446,7 +446,7 @@ class _Remark extends StatelessWidget {
           spacing: 6,
           children: [
             for (final advice in remark.advice) ...[
-              FormulaWords(
+              TextWithCode(
                 advice.message,
                 style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                   color: context.colors.contentDanger.readableOn(
@@ -485,7 +485,7 @@ class _Meaning extends StatelessWidget {
     spacing: context.spacing.space1,
     children: [
       if (meaning.about ?? about case final about?)
-        FormulaWords(about, style: Theme.of(context).textTheme.bodyMedium),
+        TextWithCode(about, style: Theme.of(context).textTheme.bodyMedium),
       if (meaning.type case final type?)
         Text.rich(
           TextSpan(

@@ -11,5 +11,4 @@ export "formula_signs.dart";
 export "formula_status.dart";
 export "formula_suggestions.dart";
 export "formula_text_controller.dart";
-export "formula_words.dart";
 export "formula_workshop.dart";

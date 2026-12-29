@@ -179,7 +179,9 @@ class PortableDiagnosticMessages extends StatelessWidget {
               padding: EdgeInsets.only(top: context.spacing.space1),
               child: Semantics(
                 liveRegion: true,
-                label: diagnostics.map((item) => item.message).join("\n"),
+                label: diagnostics
+                    .map((item) => item.message.withoutCodeMarks)
+                    .join("\n"),
                 child: ExcludeSemantics(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -216,7 +218,7 @@ class _DiagnosticLine extends StatelessWidget {
               .scale((style?.fontSize ?? 12) * (style?.height ?? 1.3)),
           child: Icon(diagnostic.severity.icon, size: 14, color: color),
         ),
-        Expanded(child: Text(diagnostic.message, style: style)),
+        Expanded(child: TextWithCode(diagnostic.message, style: style)),
       ],
     );
   }
