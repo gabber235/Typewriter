@@ -2,17 +2,16 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.Availability
 import com.typewritermc.events.ChosenOverrides
+import com.typewritermc.events.OverridableFields
 import com.typewritermc.events.RunsWhenOverrideBeginsDefinition
 import com.typewritermc.events.RunsWhenOverrideEndsDefinition
 import com.typewritermc.events.RunsWhenSavedDefinition
-import com.typewritermc.events.StoredVariableFields
 import com.typewritermc.events.VariableLinks
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.chain.ListedParameter
 import com.typewritermc.formula.chain.parameters
 import com.typewritermc.formula.check.PROTAGONIST_SLOT
 import com.typewritermc.formula.check.Written
-import com.typewritermc.formula.check.writes
 import com.typewritermc.formula.check.written
 import com.typewritermc.formula.execution.StartingFields
 import com.typewritermc.formula.graph.GraphKey
@@ -32,7 +31,6 @@ import com.typewritermc.types.use
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
-import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -133,7 +131,7 @@ context(reads: RealmReads)
 internal fun keysOf(resource: ResourceId): List<ListedParameter>? {
     val values = valuesOf(reads)
     if (values.resourceType(resource) == null) return null
-    val listed = (values.value(StoredVariableFields.keys.path.on(resource)) as? Availability.Available)?.value
+    val listed = (values.value(OverridableFields.keys.path.on(resource)) as? Availability.Available)?.value
     return listed?.parameters()
 }
 

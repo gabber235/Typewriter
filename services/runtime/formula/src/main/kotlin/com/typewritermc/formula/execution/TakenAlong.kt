@@ -55,7 +55,10 @@ data class AskedOverrides(
         if (named.asked == ReadAs.SAVED) return emptySet()
         val values = valuesOf(reads)
         val resource = named.id.toSkir()
-        if (values.writable(resource)) return if (named.asked == null && savedAlone) emptySet() else setOf(resource)
+        if (values.hasRows(resource)) {
+            val readsSaved = named.asked == null && savedAlone && !values.isGiven(resource)
+            return if (readsSaved) emptySet() else setOf(resource)
+        }
         val definition = values.export(resource) ?: return emptySet()
         return reads.read(FormulasIn(definition)).flatMapTo(linkedSetOf()) { reads.read(AskedOverrides(it.at, savedAlone)) }
     }

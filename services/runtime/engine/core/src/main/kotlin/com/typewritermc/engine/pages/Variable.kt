@@ -50,7 +50,7 @@ data class Variable<K, T>(
     override val placement: GraphPlacement,
     override val name: String,
     override val keys: List<Parameter> = emptyList(),
-    val holds: Holds,
+    override val holds: Holds,
     /** What every value written here must meet, whoever writes it. */
     val requirements: List<Requirement<T>> = emptyList(),
 ) : StaticEntry,

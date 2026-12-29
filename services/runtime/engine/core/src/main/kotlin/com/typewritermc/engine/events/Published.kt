@@ -3,6 +3,7 @@ package com.typewritermc.engine.events
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.Event
+import com.typewritermc.game.GameValue
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.Book
 import com.typewritermc.types.ResourceId
@@ -43,6 +44,9 @@ interface EngineContent {
 
     /** The published entry [id], or null when this publication does not hold it. */
     fun entry(id: ResourceIdentity<*>): PublishedEntry<*>?
+
+    /** The one resource of the type [value], something of the game, or null when this publication has none. */
+    fun gameValue(value: KClass<out GameValue>): ResourceId? = null
 
     companion object {
         /** No content: what an engine runs before its first publication. */

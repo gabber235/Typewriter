@@ -11,7 +11,7 @@ import com.typewritermc.formula.execution.overriddenField
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.formula.bookOf
+import com.typewritermc.realm.authoring.bookOf
 import com.typewritermc.realm.formula.on
 import com.typewritermc.realm.formula.overridesOf
 import com.typewritermc.realm.formula.priorityOf

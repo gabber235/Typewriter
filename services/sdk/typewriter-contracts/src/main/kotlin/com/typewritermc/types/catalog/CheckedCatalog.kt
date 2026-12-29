@@ -1168,7 +1168,8 @@ class DefaultCheckedCatalog private constructor(
         }
         visiting -= definition.id
         val own = (definition.representation as? RepresentationTemplate.RecordWrapper)?.value?.fields.orEmpty()
-        return Resolution.Ready(inherited + own)
+        val overridden = own.mapTo(hashSetOf()) { it.owner.name }
+        return Resolution.Ready(inherited.distinct().filterNot { it.owner.name in overridden } + own)
     }
 
     private fun ready(

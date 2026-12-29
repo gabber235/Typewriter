@@ -1,15 +1,16 @@
 package com.typewritermc.formula.execution
 
-import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
-import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Thing
+import com.typewritermc.live.ShownByKey
+import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.ToldValue
 import com.typewritermc.types.toResourceId
@@ -34,6 +35,26 @@ fun overriddenRows(
     return values.overriddenRows(variable.toResourceId(), players, overrides, formulas)
 }
 
+/** Whether the During of [override] holds now for each row of [variable] it is about, for the [players] this engine has. */
+context(reads: QueryReads<ValueSource>)
+fun duringOf(
+    override: ResourceIdentity<*>,
+    variable: ResourceId,
+    players: Collection<Protagonist>,
+    time: () -> Instant,
+): Map<Place, Boolean> {
+    val values = valuesOf(reads)
+    val overrides = checkNotNull(values.overrides) { "Only an engine has overrides" }
+    val environment = SourceEvaluationEnvironment(reads, time = time, run = FormulaRun.Once)
+    val formulas = OverrideFormulas(overrides, environment, values, reads, time, FormulaRun.Once)
+    val id = variable.toResourceId()
+    return values.rowsOf(override, id, players, overrides, formulas).associateWith { place ->
+        val row = place.thing()
+        val keys = values.variableKeys(id).associate { it.name to values.keyOf(row, it, environment) }
+        formulas.isDuring(override, keys + formulas.engine)
+    }
+}
+
 /** What the overrides here make of each value of the row [of] a variable that one changes now, by the id of its field. */
 context(reads: QueryReads<ValueSource>)
 fun toldValues(
@@ -46,4 +67,38 @@ fun toldValues(
         val stored = environment.storedAs(part.type, overridden.value) ?: DataValue.NULL
         ToldValue(DataValue.serializer.toJsonCode(stored), overridden.by)
     }
+}
+
+/**
+ * What the overrides here make of [value], something of the game that every player has, for [player], as Kotlin holds it.
+ * A player who has several gets a [ShownByKey]. Null is that none is in force.
+ */
+context(reads: QueryReads<ValueSource>)
+fun shownTo(
+    player: Protagonist,
+    value: ResourceId,
+    time: () -> Instant,
+): Any? {
+    val values = valuesOf(reads)
+    val environment = SourceEvaluationEnvironment(reads, time = time, run = FormulaRun.Once)
+    val keys = values.variableKeys(value.toResourceId())
+    val whose = keys.single { it.isPlayer }
+    val made =
+        overriddenRows(value, setOf(player), time)
+            .filter { it.keys[whose.role] == Owner.One(player) }
+            .mapNotNull { row ->
+                environment
+                    .overriddenAt(row)
+                    .values
+                    .singleOrNull()
+                    ?.let { row to it }
+            }.associate { (row, one) -> row to environment.native(one.first.type, one.second.value) }
+    val which = keys.singleOrNull { it != whose } ?: return made.values.singleOrNull()
+    if (made.isEmpty()) return null
+    return ShownByKey(
+        made.entries.associate { (row, item) ->
+            val key = checkNotNull(values.keyOf(row.thing(), which, environment)) { "A row has every key" }
+            checkNotNull(environment.native(which.type, key)) to item
+        },
+    )
 }

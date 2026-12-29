@@ -24,6 +24,7 @@ import com.typewritermc.types.toSkir
 import kotlinx.serialization.json.JsonElement
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
 import java.util.concurrent.CancellationException
 import java.util.logging.Level
@@ -304,24 +305,8 @@ private class SubscribedChanges(
             val toldAfter = if (isTold) told(changes.next) else toldBefore
             val after = filled(savedAfter, rows)
             val followers = execution.followers(variable).map { (entry, fields) -> Triple(entry, execution.runsWhen(entry), fields) }
-            val started =
-                followers.filter { (_, runsWhen, fields) ->
-                    when (runsWhen) {
-                        RunsWhen.Saved -> isSaved && (fields == null || differs(found, null, after, null, fields) != false)
-                        RunsWhen.ReadsDifferently -> made(savedAfter) || differs(found, toldBefore, after, toldAfter, fields) != false
-                        is RunsWhen.OverrideBegins -> !toldBefore.has(runsWhen.override) && toldAfter.has(runsWhen.override)
-                        is RunsWhen.OverrideEnds -> toldBefore.has(runsWhen.override) && !toldAfter.has(runsWhen.override)
-                    }
-                }
-            val hidden = toldBefore?.values?.keys.orEmpty()
-            val waiting =
-                followers.mapNotNull { (entry, runsWhen, fields) ->
-                    when (runsWhen) {
-                        RunsWhen.Saved -> StoredFollower(entry.value, fields)
-                        RunsWhen.ReadsDifferently -> StoredFollower(entry.value, fields, hidden)
-                        else -> null
-                    }
-                }
+            val started = followers.filter { (_, runsWhen, fields) -> starts(runsWhen, fields, savedAfter, after, toldAfter) }
+            val waiting = followers.mapNotNull { (entry, runsWhen, fields) -> waits(entry, runsWhen, fields) }
             view.subscribe(
                 address,
                 StoredFollowing(
@@ -333,6 +318,33 @@ private class SubscribedChanges(
                 ),
             )
         }
+
+        /** Whether this change starts an event that [runsWhen] says, which follows [fields], or every one without them. */
+        private fun starts(
+            runsWhen: RunsWhen,
+            fields: Set<String>?,
+            savedAfter: Any?,
+            after: Filled?,
+            toldAfter: ToldOverrides?,
+        ): Boolean =
+            when (runsWhen) {
+                RunsWhen.Saved -> isSaved && (fields == null || differs(found, null, after, null, fields) != false)
+                RunsWhen.ReadsDifferently -> made(savedAfter) || differs(found, toldBefore, after, toldAfter, fields) != false
+                is RunsWhen.OverrideBegins -> !toldBefore.has(runsWhen.override) && toldAfter.has(runsWhen.override)
+                is RunsWhen.OverrideEnds -> toldBefore.has(runsWhen.override) && !toldAfter.has(runsWhen.override)
+            }
+
+        /** What the next save has to know of the event [entry], or null for one that no save starts. */
+        private fun waits(
+            entry: ResourceId,
+            runsWhen: RunsWhen,
+            fields: Set<String>?,
+        ): StoredFollower? =
+            when (runsWhen) {
+                RunsWhen.Saved -> StoredFollower(entry.value, fields)
+                RunsWhen.ReadsDifferently -> StoredFollower(entry.value, fields, toldBefore?.values?.keys.orEmpty())
+                is RunsWhen.OverrideBegins, is RunsWhen.OverrideEnds -> null
+            }
 
         /** Whether it exists only because of this change or no longer does. A thing that is made is new, whatever it reads as. */
         private fun made(savedAfter: Any?): Boolean = variable in execution.made && (savedBefore == null) != (savedAfter == null)

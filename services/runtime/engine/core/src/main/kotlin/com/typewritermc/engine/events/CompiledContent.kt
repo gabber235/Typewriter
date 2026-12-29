@@ -6,6 +6,7 @@ import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.Event
 import com.typewritermc.events.Prioritized
+import com.typewritermc.game.GameValue
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.Book
@@ -43,6 +44,10 @@ class CompiledContent(
             )
         }
     private val byId = published.associateBy { it.id }
+    private val game =
+        graph.resources.entries
+            .filter { (key, value) -> value is GameValue && key.context == CompilationContext.Root }
+            .associate { (key, value) -> value::class to key.source.toResourceId() }
 
     @Suppress("UNCHECKED_CAST")
     override fun <E : Entry> entries(
@@ -54,4 +59,6 @@ class CompiledContent(
         } as List<PublishedEntry<E>>
 
     override fun entry(id: ResourceIdentity<*>): PublishedEntry<*>? = byId[id]
+
+    override fun gameValue(value: KClass<out GameValue>): ResourceId? = game[value]
 }

@@ -42,8 +42,11 @@ import com.typewritermc.formula.Var
 import com.typewritermc.formula.VarDefinition
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.library.BookFields
+import com.typewritermc.library.BookImport
+import com.typewritermc.library.Imports
 import com.typewritermc.library.book
 import com.typewritermc.library.condition
+import com.typewritermc.library.imports
 import com.typewritermc.library.library
 import com.typewritermc.library.title
 import com.typewritermc.realm.authoring.readNow
@@ -58,16 +61,20 @@ import com.typewritermc.realm.testing.computed
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
+import com.typewritermc.realm.testing.linkValue
 import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.record
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.textUse
+import com.typewritermc.realm.testing.typesOf
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.setup
+import com.typewritermc.testing.routes.FixtureBeltDefinition
 import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
+import com.typewritermc.testing.routes.FixtureMistDefinition
 import com.typewritermc.testkit.setup.SetupField
 import com.typewritermc.testkit.setup.fields
 import com.typewritermc.testkit.setup.oneValue
@@ -79,11 +86,13 @@ import com.typewritermc.types.listValue
 import com.typewritermc.types.member
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
+import com.typewritermc.types.payload
 import com.typewritermc.types.record
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.collection.LinkTargetCollection
@@ -127,7 +136,7 @@ val OverrideFindingsTest by testSuite {
         ) shouldBe emptyMap()
     }
 
-    test("a variable of another book cannot be changed") {
+    test("a variable of another book cannot be changed, also when that book is imported") {
         problemsOf("override-elsewhere", "cheap" to Overriding("price", "0")) shouldBe
             mapOf(
                 "cheap" to
@@ -225,6 +234,42 @@ val OverrideFindingsTest by testSuite {
 
             val another = ValuePath.root.field("children").item(ItemId(value = "another"))
             offered(ValueLocation.of(named.getValue("guests"), another)) shouldBe setOf("inside")
+        }
+    }
+
+    test("what the game gives is offered in every book, can be overridden and read, and cannot be written") {
+        val content = siege("override-game", "tired" to Overriding("stamina", "value + 1"))
+        withSetup(content, catalog = chainCatalog) { named ->
+            val tired = named.getValue("tired")
+            val mist = resources.typesOf(FixtureMistDefinition.id).single()
+            val at = ValueLocation.of(tired, ValuePath.root.field("variable"))
+            views.capture().use { lease ->
+                lease.root.readLinkTargets(LinkTargetCollection(link = at, collection = null), "", 0, 50).targets shouldContain mist
+            }
+
+            val chosen = record(tired).valueAt(at.path) as DataValue.NamedWrapper
+            val endpoint = (chosen.payload as DataValue.LinkWrapper).value.endpoint
+
+            suspend fun choose(thing: ResourceId) =
+                commit(EditIntent.createSetValue(at = at, value = linkValue(chosen.actualType, endpoint, thing))).shouldBeCommitted()
+            choose(resources.typesOf(FixtureBeltDefinition.id).single())
+            problemsOn(tired) shouldBe emptyList()
+            readNow(ContentFindings(tired)).map { it.code to it.message } shouldBe
+                listOf("override_unheard" to "This is about every `place`, so no player sees it. Choose which one in For.")
+            choose(mist)
+            readNow(ContentFindings(tired)) shouldBe emptyList()
+
+            val changes = readNow(FormulasOf(named.getValue("act"))).single { it.changes }
+
+            fun problems(source: String) =
+                views
+                    .capture()
+                    .use { lease -> lease.root.read { reads -> with(reads) { changes.at.explained(source, null) } } }
+                    ?.problems
+                    ?.map { it.message }
+            problems("stamina(protagonist) = mist(protagonist)") shouldBe problems("stamina(protagonist) = stamina(protagonist)")
+            problems("mist(protagonist) = 3").orEmpty() shouldContain
+                "The game decides what `mist(protagonist)` is, so nothing can write it. An override can change it for a while."
         }
     }
 
@@ -483,7 +528,7 @@ private suspend fun RealmFixture.fill(
 
 private val KEYS = ValuePath.root.field("keys")
 
-/** A book `siege` with a variable of every kind, [overrides] and [followers], beside a book `market` with the variable `price`. */
+/** A book `siege` with a variable of every kind, [overrides] and [followers], beside the book `market` it imports, with the variable `price`. */
 private fun siege(
     name: String,
     vararg overrides: Pair<String, Overriding>,
@@ -500,8 +545,10 @@ private fun siege(
                         }
                     }
                 }
+            val market = books.idOf("market")
             books.book("siege") {
                 title("siege")
+                imports(Imports(books = listOf(BookImport(Ref(market)))))
                 val siege = handle.id.toSkir()
                 val variables =
                     pages.staticPage("state") {

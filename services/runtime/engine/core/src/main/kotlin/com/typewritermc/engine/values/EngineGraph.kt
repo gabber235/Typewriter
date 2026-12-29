@@ -9,6 +9,8 @@ import com.typewritermc.engine.observation.EngineRows
 import com.typewritermc.engine.observation.InterestRows
 import com.typewritermc.engine.observation.MirrorsOf
 import com.typewritermc.engine.observation.RemoteState
+import com.typewritermc.engine.overrides.OverrideAt
+import com.typewritermc.engine.overrides.OverridesGoingOn
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
@@ -171,6 +173,12 @@ class EngineGraph(
             gone.mapTo(changed) { LiveRow(it) }
             state.stays.forget(moved)
             advance(state.copy(claims = claims, arrivals = arrivals, live = state.live - gone), changed)
+        }
+
+    /** Makes [overrides] the ones that go on. */
+    internal fun goOn(overrides: Set<OverrideAt>) =
+        mutate {
+            if (overrides != state.goingOn) advance(state.copy(goingOn = overrides), setOf(OverridesGoingOn))
         }
 
     /**

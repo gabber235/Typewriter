@@ -70,6 +70,7 @@ import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ValueLocation
 import java.time.Instant
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 private val alex = protagonist("alex")
 private val sam = protagonist("sam")
@@ -133,6 +134,19 @@ val OverrideTest by testSuite {
 
         suspend fun vigorOfAlex(vigor: Double) {
             writer.levels[alex] = vigor
+            beat()
+        }
+
+        /** Alex leaves this server and comes back. */
+        suspend fun alexReturns() {
+            events.leave(alex)
+            beat()
+            events.join(alex)
+            beat()
+        }
+
+        suspend fun later(by: Duration) {
+            events.clock += by
             beat()
         }
 
@@ -244,6 +258,29 @@ val OverrideTest by testSuite {
             it.holds("fine", sam) shouldBe true
             it.vigorOfAlex(20.0)
             it.holds("fine", alex) shouldBe true
+        }
+    }
+
+    test("an override goes on for its Keep Longer after its During, and ends at once for a player who leaves") {
+        Reading(
+            variable("stamina", int, 1, listOf(player)),
+            override("tired", "stamina", int, formula("0"), during = formula("vigor < 10"), keepLonger = 5.seconds),
+            asks("exhausted", "stamina == 0", "stamina"),
+            vigor = 5.0,
+        ).use {
+            it.holds("exhausted", alex) shouldBe true
+            it.vigorOfAlex(20.0)
+            it.later(4.seconds)
+            it.holds("exhausted", alex) shouldBe true
+            it.holds("exhausted", sam) shouldBe false
+            it.later(1.seconds)
+            it.holds("exhausted", alex) shouldBe false
+
+            it.vigorOfAlex(5.0)
+            it.vigorOfAlex(20.0)
+            it.holds("exhausted", alex) shouldBe true
+            it.alexReturns()
+            it.holds("exhausted", alex) shouldBe false
         }
     }
 

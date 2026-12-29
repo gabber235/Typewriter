@@ -42,14 +42,15 @@ internal data class AboutVariable(
 )
 
 /**
- * Which formulas of [resource], a [type], are about a variable: its own requirements, those of an event that follows one, or
- * those of an override of one.
+ * Which formulas of [resource], a [type], are about a variable: its own requirements, what a thing of the game says itself,
+ * those of an event that follows one, or those of an override of one.
  */
 internal fun ValueReads.aboutVariable(
     resource: ResourceId,
     type: TypeDefinitionId,
 ): AboutVariable? {
     requirements(resource)?.let { return AboutVariable(resource, listOf(it.path)) }
+    storedExport(resource)?.takeIf { it.given }?.let { return AboutVariable(resource, listOf(it.holds)) }
 
     fun following(
         variable: ValuePath,

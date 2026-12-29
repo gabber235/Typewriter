@@ -4,7 +4,7 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.events.DeadlineSubscriberDefinition
-import com.typewritermc.events.StoredVariableDefinition
+import com.typewritermc.events.OverridableDefinition
 import com.typewritermc.formula.check.CheckedExpression
 import com.typewritermc.formula.check.FieldRead
 import com.typewritermc.formula.check.FunctionCall
@@ -63,7 +63,7 @@ private val KEPT =
         BookDefinition.id,
         DecidesLiveDefinition.id,
         WatchedEntryDefinition.id,
-        StoredVariableDefinition.id,
+        OverridableDefinition.id,
         DeadlineSubscriberDefinition.id,
     )
 

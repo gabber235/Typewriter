@@ -17,6 +17,7 @@ object OverrideAuthoring : Authoring {
                 label("Value")
                 description(literal("What it reads as. `value` is what it would be without this override."))
             }
+            keepLonger { description(literal("How long it goes on after During is no longer true.")) }
             remainingFields {
                 exclude(field)
                 exclude(keys)

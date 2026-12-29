@@ -12,6 +12,7 @@ import com.typewritermc.realm.search.resourcesAmong
 import com.typewritermc.types.isAcyclic
 import com.typewritermc.types.widest
 import skirout.editor.v1.authoring_facts.TraversalDirection
+import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.collection.LinkTargetCollection
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -78,12 +79,23 @@ private fun AuthoringView.legalTargets(
                 id !in closing &&
                     accepted.getOrPut(record.configuration) { record.matches(slot.target, types) && record.matches(otherEnd, types) }
             }.keys
-    val usable = usableBy(link.resource, fitting, slot.endpoint)
+    return overridable(relation, usableBy(link.resource, fitting, slot.endpoint)) { other ->
+        if (linksOut) link.resource to other else other to link.resource
+    }
+}
+
+/** Those of [usable] that an override can be linked to through [relation], each at the [ends] a link to it would have. */
+private fun AuthoringView.overridable(
+    relation: RelationContract,
+    usable: Set<ResourceId>,
+    ends: (ResourceId) -> Pair<ResourceId, ResourceId>,
+): Set<ResourceId> {
     if (!relation.concernsOverrides()) return usable
     return read { reads ->
         with(reads) {
             usable.filterTo(linkedSetOf()) { other ->
-                if (linksOut) relation.letsOverride(link.resource, other) else relation.letsOverride(other, link.resource)
+                val (first, second) = ends(other)
+                relation.letsOverride(first, second)
             }
         }
     }

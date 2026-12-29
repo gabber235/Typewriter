@@ -40,8 +40,6 @@ import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.stableRandom
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
-import com.typewritermc.identity.Protagonist
-import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.Thing
 import com.typewritermc.identity.restsOn
 import com.typewritermc.live.Live
@@ -53,12 +51,10 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.isThing
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.ResourceId
-import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.named
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toValueAny
-import com.typewritermc.types.use
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.PathSegment
@@ -205,16 +201,25 @@ class SourceEvaluationEnvironment private constructor(
     ): Any? {
         val at = values.export(resource.toSkir()) ?: return refTo(resource)
         val context = if (keys.isEmpty()) context else context + keys
-        if (values.writable(at.resource)) {
+        if (values.hasRows(at.resource)) {
             val place = values.variablePlace(resource, context, this)
             if (reads.read(HoldsOf(at.resource)) is VariableHolds.Things) return thingValue(place)
             val holds = reads.read(HoldsOf(at.resource)) as VariableHolds.One
             return readAs(asked, VariablePart(resource, place, holds.type, holds.default) { context[it.name] }) {
-                values.storedValue(place, at, reads) ?: default(at, context)
+                keptAt(place, at) ?: default(at, context)
             }
         }
         return default(at, context)
     }
+
+    /** What is stored at [place], or null when nothing is, as for whatever the game gives. */
+    private fun keptAt(
+        place: Place,
+        at: ValueLocation,
+    ): Any? = if (values.isGiven(at.resource)) null else values.storedValue(place, at, reads)
+
+    /** Whether a name alone reads what is saved here. */
+    private val savedByDefault: Boolean get() = trying != null || values.readsSaved
 
     /** The value of [part] that is [asked] for: [saved], or what the overrides in force make of that. */
     private fun readAs(
@@ -222,17 +227,24 @@ class SourceEvaluationEnvironment private constructor(
         part: VariablePart,
         saved: () -> Any?,
     ): Any? {
-        if (asked == ReadAs.SAVED || (asked == null && (trying != null || values.readsSaved))) return saved()
-        val taken = if (values.taken.isEmpty()) null else values.takenKey(part).takeIf { it in values.taken }
-        val changed =
-            if (taken == null) {
-                overridden(part, saved).also { trying?.invoke(part, it) }
-            } else {
-                // The entry asked this where it ran, so that decides, also when nothing changed it there.
-                values.taken[taken]?.let { Overridden(it.toFormulaValue(part.type, part.default, catalog)) }
-            }
+        // The realm cannot ask the game, so a change is given what a name alone reads where its entry runs.
+        val given = values.isGiven(part.variable.toSkir())
+        if (asked == ReadAs.SAVED || (asked == null && !given && savedByDefault)) return saved()
+        val taken = takenKey(part)
+        val changed = if (taken == null) overridden(part, saved) else takenAlong(part, taken)
+        if (taken == null) trying?.invoke(part, changed ?: if (given && asked != ReadAs.OVERRIDDEN) Overridden(saved()) else null)
         return if (changed == null && asked != ReadAs.OVERRIDDEN) saved() else changed?.value
     }
+
+    /** What [part] is called in what the entry took along, or null when it took nothing of it. */
+    private fun takenKey(part: VariablePart): String? =
+        if (values.taken.isEmpty()) null else values.takenKey(part).takeIf { it in values.taken }
+
+    /** What the entry took along of [part] as [key], which decides where it asked, also when nothing changed it there. */
+    private fun takenAlong(
+        part: VariablePart,
+        key: String,
+    ): Overridden? = values.taken[key]?.let { Overridden(it.toFormulaValue(part.type, part.default, catalog)) }
 
     /**
      * This one while changes are only tried, given [context] and with what is stored in [values]: a name alone reads what is
@@ -267,7 +279,7 @@ class SourceEvaluationEnvironment private constructor(
                 is VariableHolds.One -> {
                     val at = checkNotNull(values.export(variable.toSkir()))
                     val keys by lazy { values.variableKeys(variable).associate { it.name to keyOf(it) } }
-                    val saved = { values.storedValue(place, at, reads) ?: default(at, context + keys) }
+                    val saved = { keptAt(place, at) ?: default(at, context + keys) }
                     listOf(VariablePart(variable, place, holds.type, holds.default, keyOf = keyOf) to saved)
                 }
 

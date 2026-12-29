@@ -14,6 +14,7 @@ import com.typewritermc.configuration.PortableConstantEncoder
 import com.typewritermc.configuration.bindNative
 import com.typewritermc.configuration.field
 import com.typewritermc.configuration.name
+import com.typewritermc.game.GameValueDefinition
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ContributionName
 import com.typewritermc.imprint.ContributionSourceId
@@ -334,6 +335,7 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
             resourceOperations = boundOperations.definitions,
             realmRoot = RealmRootDefinition.id,
             chainInputs = collectedDynamics.chains.publishedInputs(published),
+            gameValue = GameValueDefinition.id,
         )
     return CatalogAssembly(
         editorCatalog,

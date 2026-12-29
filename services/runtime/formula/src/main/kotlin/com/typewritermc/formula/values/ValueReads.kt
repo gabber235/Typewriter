@@ -79,8 +79,14 @@ interface ValueReads {
     /** What naming [resource] reads, as its hooks export it, or null when it exports nothing and naming it gives a reference. */
     fun exportOf(resource: ResourceId): CompiledExport?
 
-    /** Whether [resource] exports a value formulas can change. */
-    fun writable(resource: ResourceId): Boolean = exportOf(resource) is CompiledExport.StoredWrapper
+    /** Whether [resource] exports a value for each set of its keys, which overrides can change. */
+    fun hasRows(resource: ResourceId): Boolean = exportOf(resource) is CompiledExport.StoredWrapper
+
+    /** Whether the game says what [resource] is, so that nothing is ever stored of it. */
+    fun isGiven(resource: ResourceId): Boolean = storedExport(resource)?.given == true
+
+    /** Whether changes can write what [resource] exports. */
+    fun writable(resource: ResourceId): Boolean = hasRows(resource) && !isGiven(resource)
 
     /** Where the list of requirements on the stored value of [resource] sits, or null when it can declare none. */
     fun requirements(resource: ResourceId): ValueLocation? =

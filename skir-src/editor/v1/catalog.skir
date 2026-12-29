@@ -255,6 +255,8 @@ struct EditorCatalog(84060020) {
   /// The realm root type. The realm keeps exactly one instance, which owns every section.
   realm_root: TypeDefinitionId = 13;
   chain_inputs: ChainInputs = 14;
+  /// What the game itself has a value for. The realm creates exactly one instance of every concrete type of it.
+  game_value: TypeDefinitionId = 15;
 }
 
 /// What the links of chains fill in for the resources they lead to. The inputs of a resource are those of its type, and

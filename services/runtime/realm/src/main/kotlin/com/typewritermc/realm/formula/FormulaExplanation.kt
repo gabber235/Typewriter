@@ -9,6 +9,7 @@ import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.parts
 import com.typewritermc.formula.check.plainReads
 import com.typewritermc.formula.values.checked
+import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
@@ -55,10 +56,10 @@ internal fun ValueLocation.explained(
     )
 }
 
-/** A note for each plain read in these changes of what an override changes: changes read what is saved. */
+/** A note for each plain read in these changes of what an override changes: changes read what is saved, if anything is. */
 context(reads: RealmReads)
 private fun CheckedExpression.savedReads(source: String): List<ExplainedNote> =
-    plainReads().mapNotNull { (named, span) ->
+    plainReads().filterNot { (named) -> valuesOf(reads).isGiven(named.id.toSkir()) }.mapNotNull { (named, span) ->
         val by = changedBy(named).ifEmpty { return@mapNotNull null }.joinToString(" and ") { "`${nameOf(it)}`" }
         val written = source.substring(span.start, span.end)
         val current = "$written.${ReadAs.CURRENT.word}"

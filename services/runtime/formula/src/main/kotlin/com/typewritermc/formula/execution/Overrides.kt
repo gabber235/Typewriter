@@ -63,6 +63,12 @@ interface EngineOverrides {
         override: ResourceIdentity<*>,
         player: Protagonist,
     ): Boolean
+
+    /** Whether [override] goes on for the row at [place], for which its During held until just now. */
+    fun goesOn(
+        override: ResourceIdentity<*>,
+        place: Place,
+    ): Boolean
 }
 
 /** What the overrides [by] make of a value, from the lowest priority to the highest. It can be null. */
@@ -104,16 +110,20 @@ internal class OverrideReader(
                 ((part.place.keys[key.role] as? Owner.One)?.identity as? Protagonist)?.let { key.name to it }
             }.toMap()
 
-    /** What the overrides in force make of [saved], each given what the one below it made, or null when none is in force. */
+    /**
+     * What the overrides in force make of [saved], each given what the one below it made, or null when none is in force. One
+     * that does not read what is below it never asks for that, so it also counts while that has no answer.
+     */
     fun read(saved: () -> Any?): Overridden? {
         val inForce = overrides.on(part.variable.toSkir()).filter { isInForce(it) }.ifEmpty { return null }
-        return Overridden(
-            inForce.fold(saved()) { below, override ->
-                val at = VariableOverrideFields.result.path.of(override)
-                formulas.evaluated(at, context + (KEPT_VALUE to below)).orThrowDependency(at)
-            },
-            inForce.map { it.resource },
-        )
+        val made =
+            inForce.fold(saved) { below, override ->
+                {
+                    val at = VariableOverrideFields.result.path.of(override)
+                    formulas.evaluated(at, context, below).orThrowDependency(at)
+                }
+            }
+        return Overridden(made(), inForce.map { it.resource })
     }
 
     /** Whether [override] changes this part now. One whose formula has no answer changes nothing. */
@@ -121,7 +131,7 @@ internal class OverrideReader(
         if (values.overriddenField(override.resource.toSkir()) != part.field) return false
         val protagonist = players[PROTAGONIST_SLOT]
         if (protagonist != null && !overrides.appliesTo(override, protagonist)) return false
-        return isAbout(override) && formulas.answer(VariableOverrideFields.during.path.of(override), context) == true
+        return isAbout(override) && (formulas.isDuring(override, context) || overrides.goesOn(override, part.place))
     }
 
     /** Whether the keys are the ones [override] is about. Under an audience one of them is a player inside, whom its lines call `protagonist`. */
@@ -169,6 +179,12 @@ internal class OverrideFormulas(
         return answer(at, asked.orEmpty() + engine)?.let { values.keyValue(key, it, environment) }
     }
 
+    /** Whether the During of [override] holds for the keys in [context]. Without an answer it does not. */
+    fun isDuring(
+        override: ResourceIdentity<*>,
+        context: Map<String, Any?>,
+    ): Boolean = answer(VariableOverrideFields.during.path.of(override), context) == true
+
     /** What is at [at], or null when that has no answer. One that needs a time or a run makes the reader need it too. */
     fun answer(
         at: ValueLocation,
@@ -180,17 +196,25 @@ internal class OverrideFormulas(
             else -> null
         }
 
-    /** The value at [at] given only what its formula reads of [given], so readers for whom the rest differs share one answer. */
+    /**
+     * The value at [at] given only what its formula reads of [given] and of the value [below] it, so readers for whom the
+     * rest differs share one answer.
+     */
     fun evaluated(
         at: ValueLocation,
         given: Map<String, Any?>,
+        below: (() -> Any?)? = null,
     ): Evaluation<Any?> =
         with(reads) {
             val used =
-                read(FormulasIn(at)).firstOrNull { it.holder == at }?.let { read(CheckFormula(it.at)) }?.reads?.let { needed ->
-                    needed.context + needed.undeclaredSlots.map { it.name }
-                }
-            val inputs = given.filterKeys { it in used.orEmpty() }
+                read(FormulasIn(at))
+                    .firstOrNull { it.holder == at }
+                    ?.let { read(CheckFormula(it.at)) }
+                    ?.reads
+                    ?.let { needed -> needed.context + needed.undeclaredSlots.map { it.name } }
+                    .orEmpty()
+            val kept = if (below != null && KEPT_VALUE in used) mapOf(KEPT_VALUE to below()) else emptyMap()
+            val inputs = given.filterKeys { it in used } + kept
             asked(time, run) { now, rolled -> Evaluate(at, inputs, now = now, run = rolled) }
         }
 
@@ -218,13 +242,19 @@ internal fun ValueReads.overriddenRows(
     players: Collection<Protagonist>,
     overrides: EngineOverrides,
     formulas: OverrideFormulas,
-): Set<Place> {
+): Set<Place> = overrides.on(variable.toSkir()).flatMapTo(linkedSetOf()) { rowsOf(it, variable, players, overrides, formulas) }
+
+/** The rows of [variable] that [override] is about now, as [overriddenRows] tells. */
+internal fun ValueReads.rowsOf(
+    override: ResourceIdentity<*>,
+    variable: com.typewritermc.types.ResourceId,
+    players: Collection<Protagonist>,
+    overrides: EngineOverrides,
+    formulas: OverrideFormulas,
+): List<Place> {
     val declared = variableKeys(variable)
 
-    fun rows(
-        override: ResourceIdentity<*>,
-        inside: Protagonist?,
-    ): List<Place> {
+    fun rows(inside: Protagonist?): List<Place> {
         val lines = linesOf(override, declared)
         val choices =
             declared.map { key ->
@@ -242,12 +272,10 @@ internal fun ValueReads.overriddenRows(
                 }
             }.map { Place(variableRows(variable), it, ValuePath.root) }
     }
-    return overrides.on(variable.toSkir()).flatMapTo(linkedSetOf()) { override ->
-        if (overrides.isUnderAudience(override)) {
-            players.filter { overrides.holds(override, it) }.flatMap { rows(override, it) }
-        } else {
-            rows(override, null)
-        }
+    return if (overrides.isUnderAudience(override)) {
+        players.filter { overrides.holds(override, it) }.flatMap { rows(it) }
+    } else {
+        rows(null)
     }
 }
 

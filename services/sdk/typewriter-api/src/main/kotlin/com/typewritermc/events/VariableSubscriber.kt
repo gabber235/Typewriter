@@ -3,7 +3,6 @@ package com.typewritermc.events
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.elements.Entry
-import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Many
@@ -29,9 +28,10 @@ const val VARIABLE_CHANGE: String = "Change"
 const val VARIABLE_MOMENT: String = "Moment"
 
 /** An entry holding stored values that formulas read and changes write, one for each set of its [keys]. */
-interface StoredVariable : Entry {
-    /** What says which value is meant, in the order a call gives them. Without any, everyone shares one. */
-    val keys: List<Parameter>
+interface StoredVariable :
+    Entry,
+    Overridable {
+    override val name: String
 }
 
 /**

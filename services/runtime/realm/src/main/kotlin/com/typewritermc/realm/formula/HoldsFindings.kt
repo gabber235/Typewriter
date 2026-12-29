@@ -40,7 +40,7 @@ internal data class HoldsFindings(
     RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
-        if (!valuesOf(reads).writable(resource)) return emptyList()
+        if (!valuesOf(reads).hasRows(resource)) return emptyList()
         val at = valuesOf(reads).variableRows(resource.toResourceId()).path.on(resource)
         val holds = read(at) ?: return emptyList()
         if (!holdsFields(resource)) return listOfNotNull(unfitThing(holds, at))
@@ -76,7 +76,7 @@ internal data class HoldsFindings(
 
     context(reads: RealmReads)
     private fun isKeyedByThis(variable: ResourceId): Boolean {
-        if (!valuesOf(reads).writable(variable)) return false
+        if (!valuesOf(reads).hasRows(variable)) return false
         val first = read(StoredVariableFields.keys.path.on(variable))?.parameters()?.firstOrNull() ?: return false
         return first.type.variablesOfThings() == setOf(resource)
     }
@@ -108,7 +108,7 @@ context(reads: RealmReads)
 internal fun thingProblem(types: List<TypeUse>): String? {
     val things = types.flatMapTo(linkedSetOf()) { it.variablesOfThings() }
     if (null in things) return "This is a thing of no variable, so nothing can be stored here."
-    val gone = things.filterNotNull().firstOrNull { valuesOf(reads).writable(it) && !holdsFields(it) } ?: return null
+    val gone = things.filterNotNull().firstOrNull { valuesOf(reads).hasRows(it) && !holdsFields(it) } ?: return null
     return "`${nameOf(gone)}` holds one value, so its name is no type."
 }
 

@@ -214,6 +214,6 @@ private fun missingInSlot(
         else -> "That slot holds only $matching of the right item."
     }
 
-private fun List<ItemMismatch>.written(): String = joinToString("; ") { (it.path + it.reason).joinToString(": ") }
+internal fun List<ItemMismatch>.written(): String = joinToString("; ") { (it.path + it.reason).joinToString(": ") }
 
 private fun ItemStack.of(amount: Int): ItemStack = clone().also { it.amount = amount }

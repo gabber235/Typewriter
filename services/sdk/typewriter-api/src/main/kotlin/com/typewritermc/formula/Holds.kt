@@ -70,6 +70,16 @@ fun HoldsDraft.heldFields(): List<Pair<String, TypeUse>> {
     }
 }
 
+/** The type of the one value held [at] a place, or null while it holds fields or its creator did not say yet. */
+@OptIn(GeneratedSdkApi::class)
+context(reads: AuthoredReads)
+fun heldValueType(at: ValueLocation): TypeUse? =
+    reads
+        .binding(boundPath<HoldsDraft>(at, HoldsDefinition.id.use()))
+        .orNull()
+        ?.let(::HoldsDraft)
+        ?.valueType()
+
 /** The type of the field whose item in the list is [id] of what is held [at] a place, or null while that has no such field. */
 @OptIn(GeneratedSdkApi::class)
 context(reads: AuthoredReads)

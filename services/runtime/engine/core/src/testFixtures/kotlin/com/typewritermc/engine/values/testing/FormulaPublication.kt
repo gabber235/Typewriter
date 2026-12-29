@@ -74,6 +74,8 @@ import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.VarComputedDefinition
+import com.typewritermc.game.GameValue
+import com.typewritermc.game.GameValueFields
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineDefinition
 import com.typewritermc.identity.Protagonist
@@ -668,12 +670,27 @@ internal fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledReso
         value = encoded.value,
         export =
             export?.let {
-                if (value is Variable<*, *>) {
-                    CompiledExport.StoredWrapper(
-                        StoredExport(holds = it, requirements = VariableFields.requirements.path, keys = VariableFields.keys.path),
-                    )
-                } else {
-                    CompiledExport.ValueWrapper(it)
+                when (value) {
+                    is Variable<*, *> -> {
+                        CompiledExport.StoredWrapper(
+                            StoredExport(
+                                holds = it,
+                                requirements = VariableFields.requirements.path,
+                                keys = VariableFields.keys.path,
+                                given = false,
+                            ),
+                        )
+                    }
+
+                    is GameValue -> {
+                        CompiledExport.StoredWrapper(
+                            StoredExport(holds = it, requirements = null, keys = GameValueFields.keys.path, given = true),
+                        )
+                    }
+
+                    else -> {
+                        CompiledExport.ValueWrapper(it)
+                    }
                 }
             },
     )

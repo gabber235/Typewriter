@@ -28,6 +28,9 @@ val paperModule =
         single { SessionListener(get()) } binds arrayOf(OnlineSessions::class, RuntimeRegistrar::class)
         single { PaperEvents(get()) } onClose { it?.close() }
         single { PaperTickEnds(get()) } bind TickEnds::class
+        single { PaperOwnWorlds(get()) } bind RuntimeRegistrar::class
+        single { PaperOwnBodies(get(), get()) } bind RuntimeRegistrar::class
+        single { PaperOwnHotbars(get(), get()) } bind RuntimeRegistrar::class
         // Both forget in the tick of the reload, so no later look at an item mixes in what one kept from before it.
         single { PaperItems(get<Plugin>().server, getAll()).also { get<PaperEvents>().onReload(it::forgetDefaults) } }
         single { PaperStacks(get<PaperItems>()).also { get<PaperEvents>().onReload(it::forget) } }

@@ -8,6 +8,7 @@ import com.typewritermc.engine.live.LiveValue
 import com.typewritermc.engine.observation.LiveAll
 import com.typewritermc.engine.observation.LiveQuery
 import com.typewritermc.engine.observation.RemoteState
+import com.typewritermc.engine.overrides.OverrideAt
 import com.typewritermc.engine.overrides.OverridesHere
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
@@ -75,6 +76,7 @@ data class EngineState(
     /** One memory for all states of an engine, which orders what they say by their [moment]. */
     internal val stays: Stays = Stays(),
     internal val moment: Long = 0,
+    internal val goingOn: Set<OverrideAt> = emptySet(),
 ) : ValueSource {
     /** The sessions this engine holds: those it claims. */
     val held: Set<Session> get() = claims.keys

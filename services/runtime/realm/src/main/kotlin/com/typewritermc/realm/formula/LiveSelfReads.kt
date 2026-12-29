@@ -111,7 +111,7 @@ private fun needsOf(site: FormulaSite): List<ValueLocation> {
         .orEmpty()
         .flatMap { named ->
             val id = named.id.toSkir()
-            if (values.writable(id)) return@flatMap keptBy(named)
+            if (values.hasRows(id)) return@flatMap keptBy(named)
             listOf(values.export(id) ?: ValueLocation.of(id).let { whole -> named.field?.let(whole::field) ?: whole })
         }.distinct()
 }

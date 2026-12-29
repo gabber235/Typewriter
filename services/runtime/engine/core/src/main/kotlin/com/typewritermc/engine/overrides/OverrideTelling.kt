@@ -207,12 +207,15 @@ private data class ToldAt(
 }
 
 /** What [read] gives, or null while something it reads is not there yet and when a formula fails. The last answer counts so long. */
-private inline fun <T : Any> known(read: () -> T): T? =
-    try {
-        (answerOf(read) as? RuleAnswer.Ready)?.value
-    } catch (_: FailedEvaluation) {
-        null
-    }
+internal inline fun <T : Any> known(read: () -> T): T? {
+    val answer =
+        try {
+            answerOf(read)
+        } catch (_: FailedEvaluation) {
+            return null
+        }
+    return (answer as? RuleAnswer.Ready)?.value
+}
 
 /** The variables with an override that something the realm runs follows or asks about: an event, or the condition of its book. */
 private data object AskedByRealm : Query<EngineState, Set<ResourceId>> {

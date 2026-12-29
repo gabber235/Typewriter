@@ -17,15 +17,14 @@ import com.typewritermc.formula.execution.overriddenField
 import com.typewritermc.formula.execution.overrideLines
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulasIn
-import com.typewritermc.formula.values.OwnerChain
 import com.typewritermc.formula.values.PriorityOf
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.valuesOf
-import com.typewritermc.library.BookDefinition
 import com.typewritermc.library.BookFields
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.Singletons
+import com.typewritermc.realm.authoring.bookOf
 import com.typewritermc.realm.authoring.linksAtEnd
 import com.typewritermc.realm.authoring.tracked
 import skirout.editor.v1.authoring_facts.TraversalDirection
@@ -57,7 +56,8 @@ internal data class OverrideFindings(
 
     /**
      * An event the realm runs hears of an override from the servers, which can name every player they have but not everything
-     * else a key can be. So one that is about all of those starts nothing.
+     * else a key can be. So one that is about all of those starts nothing. Neither does a player see something of the game
+     * that they have several of, such as the slots of their hotbar.
      */
     context(reads: RealmReads)
     private fun unheard(
@@ -66,14 +66,18 @@ internal data class OverrideFindings(
         lines: List<OverrideLine>,
     ): ContentFinding? {
         val open = keys.filter { key -> key.type != PLAYER && lines.none { it.key == key.id } }.ifEmpty { return null }
+        val every = open.joinToString(" and ") { "`${it.name}`" }
+        val at = VariableOverrideFields.keys.path.on(resource)
+        if (valuesOf(reads).isGiven(variable)) {
+            val message = "This is about every $every, so no player sees it. Choose which one in For."
+            return ContentFinding(OVERRIDE_UNHEARD, message, at, severity = DiagnosticSeverity.WARNING)
+        }
         val events =
             linksAtEnd(variable, VariableLinks.id, TraversalDirection.REVERSE).map { it.first }.filter { runsWhen(it) != RUNS_WHEN_SAVED } +
                 linksAtEnd(variable, DeadlineLinks.id, TraversalDirection.REVERSE).map { it.first }
         if (events.isEmpty()) return null
         val names = events.map { "`${nameOf(it)}`" }.sorted().joinToString(" and ")
-        val every = open.joinToString(" and ") { "`${it.name}`" }
         val message = "This is about every $every, so $names cannot start because of it. Choose which one in For."
-        val at = VariableOverrideFields.keys.path.on(resource)
         return ContentFinding(OVERRIDE_UNHEARD, message, at, severity = DiagnosticSeverity.WARNING)
     }
 
@@ -115,7 +119,7 @@ internal data class OverrideFindings(
 
     context(reads: RealmReads)
     private fun anotherBook(variable: ResourceId): ContentFinding? {
-        if (bookOf(variable) == bookOf(resource)) return null
+        if (canChange(resource, variable)) return null
         val message = "`${nameOf(variable)}` is in another book. An override can only change a variable of its own book."
         return ContentFinding(OVERRIDE_BOOK, message, VariableOverrideFields.variable.path.on(resource))
     }
@@ -219,7 +223,7 @@ internal fun RelationContract.letsOverride(
     second: ResourceId,
 ): Boolean {
     if (id == VariableOverrides.id) {
-        return bookOf(first) == bookOf(second) && (liveParentsOf(first).isEmpty() || hasPlayerKey(second))
+        return canChange(first, second) && (liveParentsOf(first).isEmpty() || hasPlayerKey(second))
     }
     if (id == ChosenOverrides.id) return overriddenBy(second) == followedBy(first)
     val variable = overriddenBy(second) ?: return true
@@ -259,12 +263,12 @@ internal fun bookConditionOf(resource: ResourceId): ValueLocation? {
     return bookOf(resource)?.let { BookFields.condition.path.on(it) }
 }
 
-/** The book [resource] is in, or null when it is in none. */
+/** Whether the override [resource] is allowed to change [variable]: one of its own book, or what the game gives, which is in none. */
 context(reads: RealmReads)
-internal fun bookOf(resource: ResourceId): ResourceId? =
-    reads.read(OwnerChain(resource)).firstOrNull { owner ->
-        tracked().configuredType(owner)?.let { tracked().typeCatalog.isNominalSubtype(it, BookDefinition.id) } == true
-    }
+private fun canChange(
+    resource: ResourceId,
+    variable: ResourceId,
+): Boolean = bookOf(variable).let { it == null || it == bookOf(resource) }
 
 private const val OVERRIDE_BOOK = "override_book"
 private const val OVERRIDE_FIELD = "override_field"

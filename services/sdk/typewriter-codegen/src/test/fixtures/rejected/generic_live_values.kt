@@ -8,11 +8,13 @@ import com.typewritermc.events.Event
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.formula.Var
+import com.typewritermc.game.GameValue
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
 import com.typewritermc.live.Live
 import com.typewritermc.live.Mirror
+import com.typewritermc.live.Shown
 import com.typewritermc.live.Watched
 import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Key
@@ -38,6 +40,8 @@ typealias PlayerNumber = Mirror<Protagonist, Double> // error: A mirror is read 
 @Rule fun Stepped.open(): Mirror<Protagonist, *>? = null // error: A live value names each of its type arguments.
 
 @Rule fun Stepped.watching(): Watched<Boolean>? = null // error: The engine works out what a watched formula gives, so no rule returns it.
+
+@Rule fun Stepped.showing(): Shown<GameValue, Boolean>? = null // error: The engine works out what overrides make a player see, so no rule returns it.
 
 data class Kept<T>(
     @Key val at: BoundPath<Var<T, *>>, // error: A live key must be one identity.

@@ -43,9 +43,19 @@ fun CompiledResource.storedTypes(): List<TypeUse> =
     dataValue
         .descendants()
         .mapNotNull { located -> (located.value as? DataValue.NamedWrapper)?.actualType?.use }
-        .plus(listOfNotNull((export as? CompiledExport.StoredWrapper)?.let { TypeDefinitionId.derived(key.source, VARIABLE_ROW).use() }))
+        .plus(listOfNotNull(rowType()))
         .plus(actualType.use)
         .toList()
+
+/** The type of each thing this keeps, or null when it keeps nothing, as for what the game gives. */
+private fun CompiledResource.rowType(): TypeUse? =
+    (export as? CompiledExport.StoredWrapper)?.takeUnless { it.value.given }?.let {
+        TypeDefinitionId
+            .derived(
+                key.source,
+                VARIABLE_ROW,
+            ).use()
+    }
 
 /**
  * Identifies compiled content using 64 lowercase SHA256 hexadecimal characters.

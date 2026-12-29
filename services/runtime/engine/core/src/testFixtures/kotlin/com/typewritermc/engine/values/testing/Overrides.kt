@@ -33,6 +33,7 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.TypeUse
+import kotlin.time.Duration
 
 /** A manifest page named [id] in the book [book]. */
 fun manifestPage(
@@ -74,6 +75,7 @@ fun override(
     field: String = "",
     lines: Map<Int, Pair<TypeUse, String>> = emptyMap(),
     page: String = "manifest",
+    keepLonger: Duration = Duration.ZERO,
 ): PublishedResource {
     val context = listOf("engine" to EngineDefinition.id.use())
     val items =
@@ -98,6 +100,7 @@ fun override(
             field = field,
             during = Var.Computed(during),
             result = Var.Computed(value),
+            keepLonger = keepLonger,
         ),
         parts = mapOf(OverrideEntryFields.keys.path to DataValue.named(list, DataValue.listValue(items))),
     )

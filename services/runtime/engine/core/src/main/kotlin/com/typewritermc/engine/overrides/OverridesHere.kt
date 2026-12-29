@@ -13,6 +13,7 @@ import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.stored.Place
 import com.typewritermc.types.toSkir
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -35,6 +36,19 @@ internal class OverridesHere(
         override: ResourceIdentity<*>,
         player: Protagonist,
     ): Boolean = reads.read(InsideParents(override, player))
+
+    override fun goesOn(
+        override: ResourceIdentity<*>,
+        place: Place,
+    ): Boolean = reads.read(GoesOn(OverrideAt(override, place)))
+}
+
+/** Whether an override goes on, by itself so that another one that does changes nothing for its readers. */
+private data class GoesOn(
+    val at: OverrideAt,
+) : Query<EngineState, Boolean> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Boolean = at in reads.read(OverridesGoingOn)
 }
 
 /** The overrides of every variable, each from the lowest priority to the highest and in one order when that is the same. */

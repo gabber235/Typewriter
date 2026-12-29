@@ -7,7 +7,6 @@ import com.typewritermc.events.KEPT_VALUE
 import com.typewritermc.events.PREVIOUS_VALUE
 import com.typewritermc.events.StoredVariableFields
 import com.typewritermc.formula.Parameter
-import com.typewritermc.formula.chain.parameters
 import com.typewritermc.formula.execution.holdsFields
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.valuesOf
@@ -89,7 +88,7 @@ internal data class KeyFindings(
     private fun idProblem(second: Boolean): String? =
         when {
             second -> "Another key is already an `Id`, and one is enough to tell each from the others."
-            holdsFields(resource) || !valuesOf(reads).writable(resource) -> null
+            holdsFields(resource) || !valuesOf(reads).hasRows(resource) -> null
             else -> "An `Id` is for a variable with fields, since a change makes each one."
         }
 

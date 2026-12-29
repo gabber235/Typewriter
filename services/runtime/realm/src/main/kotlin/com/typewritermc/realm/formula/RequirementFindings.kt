@@ -248,7 +248,7 @@ private class FormulaSources(
 
     /** What naming [resource] reads: its export. One that exports nothing gives a reference, which reads nothing. */
     private fun exported(resource: ResourceId) {
-        if (values.writable(resource)) {
+        if (values.hasRows(resource)) {
             variables += resource
         } else {
             values.export(resource)?.let(::formulasAt)
