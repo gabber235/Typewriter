@@ -200,6 +200,9 @@ class LakeScene extends Scene {
     _build();
   }
 
+  @override
+  Tale get tale => const TheBigOne();
+
   // The set.
 
   static const _level = -1.125;
@@ -1100,6 +1103,29 @@ class LakeScene extends Scene {
 
   // The camera.
 
+  @override
+  double titled(Take take) {
+    final t = take.at;
+    // Who flies goes right through where it is.
+    final flies = t > _Lake.flies - 0.9 && t < _Lake.lands + 0.7;
+    return t > _Lake.lettered && t < _Lake.twitches - 0.4 && !flies ? 0.24 : 0;
+  }
+
+  @override
+  List<Thing> whoMatters(Take take) {
+    final t = take.at;
+    if (t < _Lake.races) return [you.actor];
+    // Along the line there is nobody.
+    if (t < _Lake.parts + 0.9) return const [];
+    if (t < _Lake.parts + 2.4) return [rival.actor];
+    if (t < _Lake.chosen) return [you.actor, rival.actor];
+    final (winner, caught) = take.chosen == 0 ? (you, rival) : (rival, you);
+    return [
+      if (t < _Lake.tugs + 0.4) winner.actor,
+      if (t > _Lake.heaves[1] && t < _Lake.twitches - 0.5) caught.actor,
+    ];
+  }
+
   static const pier = Shot(
     eye: Spot(x: -0.4, y: 0.3, z: 6.6),
     look: Spot(x: -2.5, y: 0.7, z: 0.6),
@@ -1123,8 +1149,16 @@ class LakeScene extends Scene {
   static const _through = Shot(
     eye: Spot(x: 0.9, y: 0.75, z: 1.8),
     look: Spot(x: 3.7, y: 1.1, z: 0.9),
+    wide: 0.68,
+    high: 0.52,
+  );
+
+  /// Further back, on the way around who is there.
+  static const _around = Shot(
+    eye: Spot(x: 3.3, y: 1.7, z: 5.6),
+    look: Spot(x: 3.4, y: 1.05, z: 0.9),
     wide: 0.55,
-    high: 0.42,
+    high: 0.38,
   );
 
   /// The one with the boots, and far away at the other end of the line a hat.
@@ -1192,7 +1226,8 @@ class LakeScene extends Scene {
       (races - 0.2, races + 1.4, _lake, calm),
       (races + 1.2, parts - 0.4, _along, calm),
       (parts - 0.2, parts + 0.9, _through, calm),
-      (parts + 1, parts + 2.5, other, calm),
+      (parts + 0.9, parts + 1.8, _around, calm),
+      (parts + 1.5, parts + 2.6, other, calm),
       (above - 0.1, above + 0.8, _near, calm),
       (above + 2.4, _Lake.asks, _both, calm),
       (chosen, chosen + 0.55, reels, calm),

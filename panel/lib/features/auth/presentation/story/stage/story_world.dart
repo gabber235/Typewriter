@@ -16,21 +16,25 @@ StoryClock storyClock(Ref ref) {
   return clock;
 }
 
-/// The world of the story, as [clock] tells it. What matters stays inside
-/// [stage]; around that the world goes on, and melts into the page.
+/// The world of the story, as [clock] tells it. It is as large as fits [stage],
+/// and what matters stays [inside] of what is surely seen; around that the world goes on, and melts into the page.
 class StoryWorld extends HookWidget {
   const StoryWorld({
     required this.pixels,
+    required this.sceneOf,
     required this.clock,
     required this.stage,
+    required this.inside,
     required this.world,
     required this.words,
     super.key,
   });
 
   final Pixels pixels;
+  final Scene Function(Tale tale) sceneOf;
   final StoryClock clock;
   final Rect stage;
+  final Rect inside;
 
   /// How far the world goes, before nothing of it is left.
   final Rect world;
@@ -41,7 +45,6 @@ class StoryWorld extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final easel = useMemoized(() => Easel(pixels), [pixels]);
-    final scenes = useMemoized(() => <Tale, Scene>{}, [pixels]);
     final page = Surface.colorOf(context);
     return CustomPaint(
       foregroundPainter: _MeltPainter(
@@ -55,9 +58,10 @@ class StoryWorld extends HookWidget {
           size: Size.infinite,
           painter: _WorldPainter(
             easel: easel,
-            sceneOf: (tale) => scenes[tale] ??= tale.scene(pixels),
+            sceneOf: sceneOf,
             clock: clock,
             stage: stage,
+            inside: inside,
             world: world,
             page: page,
             sharpness: MediaQuery.devicePixelRatioOf(context),
@@ -74,6 +78,7 @@ class _WorldPainter extends CustomPainter {
     required this.sceneOf,
     required this.clock,
     required this.stage,
+    required this.inside,
     required this.world,
     required this.page,
     required this.sharpness,
@@ -83,6 +88,7 @@ class _WorldPainter extends CustomPainter {
   final Scene Function(Tale tale) sceneOf;
   final StoryClock clock;
   final Rect stage;
+  final Rect inside;
   final Rect world;
   final Color page;
   final double sharpness;
@@ -123,6 +129,7 @@ class _WorldPainter extends CustomPainter {
       canvas,
       world.size,
       stage: stage.shift(-world.topLeft),
+      inside: inside.shift(-world.topLeft),
       scene: sceneOf(tale),
       take: clock.take,
       page: page,
@@ -141,13 +148,44 @@ class _WorldPainter extends CustomPainter {
       old.easel != easel ||
       old.clock != clock ||
       old.stage != stage ||
+      old.inside != inside ||
       old.world != world ||
       old.page != page ||
       old.sharpness != sharpness;
 }
 
-/// Lets the world end where the words of the page are: block by block, as a
+/// Where the world ends towards the words of the page: block by block, as a
 /// world that is not loaded any further. Its other sides go on past the window.
+class _Melt {
+  _Melt({
+    required Rect stage,
+    required this.world,
+    required AxisDirection words,
+  }) : beside = words == AxisDirection.left,
+       block = (stage.shortestSide * 0.05).clamp(12.0, 34.0).roundToDouble() {
+    // It stays clear of the words, which are right next to the stage.
+    edge = beside
+        ? max(world.left, stage.left - block * 0.4)
+        : world.bottom - world.height * 0.2;
+  }
+
+  final bool beside;
+  final double block;
+  final Rect world;
+
+  /// How far the page surely goes on before the ragged edge.
+  late final double edge;
+
+  /// How many blocks deep the ragged edge is.
+  int get deep => beside ? 3 : 4;
+
+  /// The part of the world that is whole.
+  Rect get whole => beside
+      ? Rect.fromLTRB(edge + deep * block, world.top, world.right, world.bottom)
+      : Rect.fromLTRB(world.left, world.top, world.right, edge);
+}
+
+/// Draws the page over what is gone where the world ends.
 ///
 /// A block is there or it is not. Going over into a light page by and by would
 /// leave a grey haze behind the words.
@@ -167,14 +205,11 @@ class _MeltPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (world.isEmpty) return;
-    final beside = words == AxisDirection.left;
-    final block = (stage.shortestSide * 0.05).clamp(12.0, 34.0).roundToDouble();
-    // How deep the ragged edge is, and how far the page goes on before it. It
-    // stays clear of the words, which are right next to the stage.
-    final deep = beside ? 3 : 4;
-    final edge = beside
-        ? max(world.left, stage.left - block * 0.4)
-        : world.bottom - world.height * 0.2;
+    final _Melt(:beside, :block, :deep, :edge) = _Melt(
+      stage: stage,
+      world: world,
+      words: words,
+    );
     final gone = Path()
       ..addRect(
         beside

@@ -10,28 +10,32 @@ class Easel {
 
   late Canvas _canvas;
   late Rect _stage;
+  late Rect _inside;
   late Lens lens;
   late Light light;
 
-  /// Draws [scene] on [size], with what matters inside [stage]. Everything
-  /// around that is more of the world. The bands of a cutscene have the color of
+  /// Draws [scene] on [size], as large as fits [stage]. Everything around that
+  /// is more of the world. Who matters stays [inside] of what is surely seen. The bands of a cutscene have the color of
   /// the [page], so the picture itself gets wider.
   void draw(
     Canvas canvas,
     Size size, {
     required Rect stage,
+    required Rect inside,
     required Scene scene,
     required Take take,
     required Color page,
   }) {
+    final frame = scene.framing.at(take, stage: stage, inside: inside);
     scene.play(take);
     _canvas = canvas;
     _stage = stage;
+    _inside = inside;
     light = scene.light;
     lens = Lens(
       scene.shot,
-      size: stage.size,
-      middle: stage.center,
+      size: stage.size * frame.closer,
+      middle: stage.center + frame.by,
       picture: Offset.zero & size,
     );
     canvas.drawRect(Offset.zero & size, Paint()..color = StoryColors.darkness);
@@ -411,9 +415,12 @@ class Easel {
     final wide = text.pixelsWide;
     final pixel = max(
       1,
-      (_stage.width * 0.78 / wide).clamp(0, _stage.height * 0.02),
+      (min(_stage.width * 0.78, _inside.width) / wide).clamp(
+        0,
+        _stage.height * 0.02,
+      ),
     );
-    final middle = Offset(_stage.center.dx, _stage.top + _stage.height * high);
+    final middle = Offset(_inside.center.dx, _stage.top + _stage.height * high);
     _canvas
       ..save()
       ..translate(middle.dx, middle.dy)
