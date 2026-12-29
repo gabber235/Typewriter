@@ -257,6 +257,9 @@ class PlaceTrail extends StatelessWidget {
   static const _icon = 24.0;
   static const _around = 12.0;
 
+  /// The menu of the steps that do not fit, an icon button.
+  static const _fold = 40.0;
+
   /// The open place, the [last], stands out from the way to it.
   static TextStyle _faceOf(TextStyle style, {required bool last}) =>
       style.copyWith(fontVariations: [.weight(last ? 650 : 500)]);
@@ -287,7 +290,7 @@ class PlaceTrail extends StatelessWidget {
         double needed() =>
             widths.first +
             (steps.length == 1 ? 0 : widths.skip(1 + folded).sum) +
-            (folded == 0 ? 0 : 36) +
+            (folded == 0 ? 0 : _fold) +
             _between * (steps.length - folded);
         while (folded < steps.length - 2 && needed() > constraints.maxWidth) {
           folded++;

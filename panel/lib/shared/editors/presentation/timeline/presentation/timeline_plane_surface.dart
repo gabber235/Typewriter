@@ -14,6 +14,7 @@ class TimelinePlaneSurface extends HookWidget {
     required this.onCommitPreviews,
     required this.resolveMovePreviews,
     required this.resolveResizePreviews,
+    required this.onPoint,
     super.key,
   });
 
@@ -29,6 +30,9 @@ class TimelinePlaneSurface extends HookWidget {
     TimelineInteractionMode mode,
   )
   resolveResizePreviews;
+
+  /// Tells which element the pointer is on, or null when it leaves one.
+  final ValueChanged<TimelineIdentifier?> onPoint;
 
   @override
   Widget build(BuildContext context) {
@@ -132,15 +136,19 @@ class TimelinePlaneSurface extends HookWidget {
                       // of reading the plane as one merged label.
                       child: Semantics(
                         container: true,
-                        child: placed.element.builder(
-                          context,
-                          TimelineElementBuildData(
-                            placed: placed,
-                            style: style,
-                            controller: controller,
-                            onCommitPreview: onCommitPreviews,
-                            resolveMovePreviews: resolveMovePreviews,
-                            resolveResizePreviews: resolveResizePreviews,
+                        child: MouseRegion(
+                          onEnter: (_) => onPoint(placed.element.id),
+                          onExit: (_) => onPoint(null),
+                          child: placed.element.builder(
+                            context,
+                            TimelineElementBuildData(
+                              placed: placed,
+                              style: style,
+                              controller: controller,
+                              onCommitPreview: onCommitPreviews,
+                              resolveMovePreviews: resolveMovePreviews,
+                              resolveResizePreviews: resolveResizePreviews,
+                            ),
                           ),
                         ),
                       ),

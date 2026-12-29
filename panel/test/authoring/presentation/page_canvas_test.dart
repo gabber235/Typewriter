@@ -77,8 +77,8 @@ void main() {
 
     await draw(
       panel,
-      "ask_about_the_light",
-      panel.graph.rectOf("calm_sea").center,
+      "Ask about the light",
+      panel.graph.rectOf("Calm sea").center,
     );
     expect(after(panel, "ask_about_the_light"), contains(_named("calm_sea")));
 
@@ -91,16 +91,22 @@ void main() {
     final panel = await openPage(tester);
     final before = after(panel, "ask_about_the_light");
     final entries = panel.workingDocument.entries.length;
-    final last = panel.graph.rectOf("ask_about_the_light");
+    final last = panel.graph.rectOf("Ask about the light");
 
     await draw(
       panel,
-      "ask_about_the_light",
+      "Ask about the light",
       last.center + Offset(0, last.height * 3),
     );
+    // The choice opens where the pointer is, and is ready to be searched.
+    final at = last.center + Offset(0, last.height * 3);
+    final menu = tester.getRect(find.byType(ChoiceMenu));
+    expect(menu.inflate(16).contains(at), isTrue, reason: "$menu holds $at");
+    expect(menu.height, lessThan(400));
     await tester.enterText(find.byType(EditableText).last, "random gate");
     await panel.settle();
-    await panel.tapOn(find.text("Choose").first);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
 
     expect(panel.workingDocument.entries, hasLength(entries + 1));
     expect(after(panel, "ask_about_the_light"), hasLength(before.length + 1));
@@ -118,12 +124,24 @@ void main() {
         .resource(_named("calm_sea"))!
         .graphRect(panel.workingDocument.catalog)!;
     final before = place();
-    final width = panel.graph.rectOf("calm_sea").width;
+    final width = panel.graph.rectOf("Calm sea").width;
 
-    await panel.graph.drag("calm_sea", Offset(0, -width));
+    await panel.graph.drag("Calm sea", Offset(0, -width));
 
     expect(place().x, before.x);
     expect(place().y, lessThan(before.y));
+  });
+
+  testWidgets("the form of a card tells where a chain begins and where it "
+      "chooses", (tester) async {
+    await openPage(tester);
+    ResourceFlow flowOf(String name) => tester
+        .widgetList<ResourceNode>(find.byType(ResourceNode))
+        .firstWhere((it) => it.appearance.label == name)
+        .flow;
+    expect(flowOf("steps_ashore"), ResourceFlow.begins);
+    expect(flowOf("welcome"), ResourceFlow.goesOn);
+    expect(flowOf("weather"), ResourceFlow.chooses);
   });
 
   testWidgets("a page without entries says how it begins", (tester) async {
@@ -204,16 +222,42 @@ void main() {
       );
     }
 
-    await tester.tap(find.text("welcome").first);
+    await tester.tap(find.text("Welcome").first);
     await panel.settle();
     final gave = watcherOf("welcome")!;
     const source = r'"Hi ${player.name}"';
     expect(await gave(source, const TextRange(start: 6, end: 17)), "Steve");
     expect(await gave(source, const TextRange(start: 6, end: 12)), isNull);
 
-    await tester.tapAt(panel.graph.rectOf("weather").center);
+    await tester.tapAt(panel.graph.rectOf("Weather").center);
     await panel.settle();
     expect(watcherOf("weather"), isNull);
+  });
+
+  testWidgets("an open page shows the run again after it was closed", (
+    tester,
+  ) async {
+    tester.reduceMotion();
+    final panel = await openPage(
+      tester,
+      run: PageRun(
+        player: "Steve",
+        steps: [
+          RunStep(
+            entry: _named("welcome"),
+            state: RunStepState.running,
+            shown: "Welcome ashore",
+          ),
+        ],
+      ),
+    );
+    expect(panel.shows("Welcome ashore"), isTrue);
+
+    await panel.tapOn(find.text("The keeper's request").first);
+    expect(find.text("Welcome ashore"), findsNothing);
+    await panel.tapOn(find.text("Arrival at the quay").first);
+
+    expect(panel.shows("Welcome ashore"), isTrue);
   });
 }
 

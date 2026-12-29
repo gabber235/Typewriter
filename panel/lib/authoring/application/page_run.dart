@@ -39,8 +39,14 @@ abstract class PageRun with _$PageRun {
       steps.lastWhereOrNull((step) => step.entry == entry);
 
   /// Says what the parts of the formulas in [entry] gave when it ran last.
+  ///
+  /// One run always answers with the same watcher, so a formula that is open
+  /// asks again only when the run moves on.
   FormulaWatcher valuesOf(skir.ResourceId entry) =>
-      (source, part) async => of(entry)?.gave[part.textInside(source)];
+      (_watchers[this] ??= {})[entry] ??= (source, part) async =>
+          of(entry)?.gave[part.textInside(source)];
+
+  static final _watchers = Expando<Map<skir.ResourceId, FormulaWatcher>>();
 
   GraphTrail trail(Iterable<PortableResourceEdge> lines) => GraphTrail(
     elements: {for (final step in steps) GraphIdentifier(step.entry.value)},

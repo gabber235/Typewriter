@@ -39,6 +39,17 @@ void main() {
     expect(_crosses(corners, wall), isFalse);
   });
 
+  test("a line keeps a whole turn away from the cards it passes", () {
+    final row = [
+      for (var x = 300.0; x < 1300; x += 250) Rect.fromLTWH(x, 100, 200, 50),
+    ];
+    final corners = route(const Rect.fromLTWH(1500, 200, 200, 50), row);
+
+    for (final card in row) {
+      expect(_crosses(corners, card.inflate(24)), isFalse, reason: "$corners");
+    }
+  });
+
   test(
     "a line back to an earlier card leaves and enters at the right sides",
     () {

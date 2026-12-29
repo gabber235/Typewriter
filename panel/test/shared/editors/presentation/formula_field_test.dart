@@ -68,20 +68,23 @@ final class _Formula {
           width: 420,
           child: ValueListenableBuilder(
             valueListenable: document,
-            builder: (context, source, _) => FormulaField(
-              source: source,
-              title: "Formula",
-              wanted: "Int",
-              onChanged: saved.add,
-              help: FormulaHelp(
-                complete: _complete,
-                explain: (source) async {
-                  asked.add(source);
-                  return source == "player + bous"
-                      ? _means
-                      : skir.FormulaExplanation.defaultInstance;
-                },
-                watch: (_, _) async => "Ada",
+            builder: (context, source, _) => ValueListenableBuilder(
+              valueListenable: _player,
+              builder: (context, player, _) => FormulaField(
+                source: source,
+                title: "Formula",
+                wanted: "Int",
+                onChanged: saved.add,
+                help: FormulaHelp(
+                  complete: _complete,
+                  explain: (source) async {
+                    asked.add(source);
+                    return source == "player + bous"
+                        ? _means
+                        : skir.FormulaExplanation.defaultInstance;
+                  },
+                  watch: _watchers[player],
+                ),
               ),
             ),
           ),
@@ -133,7 +136,29 @@ final class _Formula {
   }
 }
 
+/// The player who is followed, by name.
+final _player = ValueNotifier("Ada");
+final _watchers = <String, FormulaWatcher>{
+  for (final name in ["Ada", "Grace"]) name: (_, _) async => name,
+};
+
 void main() {
+  tearDown(() => _player.value = "Ada");
+
+  testWidgets("what a part gives follows the run while its formula is open", (
+    tester,
+  ) async {
+    final formula = await _Formula.show(tester);
+    await formula.field.focus();
+    await formula.caretAt(3);
+    await formula.explanation.ask();
+    expect(formula.explanation.lines, contains("Ada right now"));
+
+    _player.value = "Grace";
+    await formula.panel.settle();
+    expect(formula.explanation.lines, contains("Grace right now"));
+  });
+
   testWidgets("what is wrong is underlined once the field is used, and no "
       "longer when its text changes", (tester) async {
     final formula = await _Formula.show(tester);

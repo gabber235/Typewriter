@@ -110,7 +110,9 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         final compared = left.$2.$1.compareTo(right.$2.$1);
         return compared != 0 ? compared : left.$1.compareTo(right.$1);
       });
-    final memberList = [for (final (_, (_, member)) in ordered) member];
+    final memberList = _withFlow([
+      for (final (_, (_, member)) in ordered) member,
+    ]);
     final ids = memberList.map((member) => member.resource).toSet();
     final edges = <PortableResourceEdge>[];
     for (final link in authored.links) {
@@ -294,6 +296,49 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         _ => null,
       };
 
+  /// Tells each of [members] apart by how the others can lead to it.
+  List<PortableResourceMember> _withFlow(List<PortableResourceMember> members) {
+    if (members.every((member) => member.graph == null)) return members;
+    final outlets = <skir.TypeSelection, List<LinkOutletField>>{};
+    for (final member in members) {
+      outlets[member.resourceProjection.configuration] ??= authored
+          .linkOutletsOf(member.resource);
+    }
+    // An event can follow on another entry like any other, so only the lines of
+    // the page tell where something begins.
+    final ids = {for (final member in members) member.resource};
+    final lines = [
+      for (final link in authored.links)
+        if (ids.contains(link.first) && ids.contains(link.second)) link,
+    ];
+    final leaves = {for (final line in lines) line.first};
+    final follows = {for (final line in lines) line.second};
+    ResourceFlow flowOf(PortableResourceMember member) {
+      final ways = outlets[member.resourceProjection.configuration]!;
+      if (ways.any((way) => way.within != null) ||
+          ways.where((way) => !isWayOut(way.name)).length > 1) {
+        return ResourceFlow.chooses;
+      }
+      return leaves.contains(member.resource) &&
+              !follows.contains(member.resource)
+          ? ResourceFlow.begins
+          : ResourceFlow.goesOn;
+    }
+
+    return [
+      for (final member in members)
+        member.copyWith(
+          flow: flowOf(member),
+          exits: switch (outlets[member.resourceProjection.configuration]!) {
+            final ways when ways.length > 1 => [
+              for (final way in ways) way.name,
+            ],
+            _ => const [],
+          },
+        ),
+    ];
+  }
+
   PortableTimelineCueProjection? _timelineCue(
     skir.ResourceId resource,
     Set<skir.ResourceId> direct,
@@ -312,7 +357,10 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     }
     return PortableTimelineCueProjection(
       resource: resource,
-      label: authored.catalog.appearanceOf(record).label,
+      appearance: authored.catalog.appearanceOf(record),
+      kind: resourceKind(
+        authored.catalog.typeSelectionName(record.configuration),
+      ),
       placement: placement,
       children: children,
     );

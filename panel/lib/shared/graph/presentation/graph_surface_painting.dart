@@ -19,7 +19,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     final edges = visibleEdges;
     around((canvas) {
       _paintDots(canvas);
-      for (final slot in marks.slots) {
+      for (final slot in hold.value.slots) {
         _paintSlot(canvas, slot);
       }
       _paintEdges(canvas, edges);
@@ -90,21 +90,31 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     double lit(GraphLight by, GraphEdge edge) => by.lights(edge) ? 1 : 0;
     double quiet(GraphLight by, GraphEdge edge, {required bool any}) =>
         !by.lights(edge) && (any || by.open != null) ? 0.35 : 1;
-    final lights = {
-      for (final placed in edges)
-        placed: lerpDouble(
-          lit(lightBefore, placed.edge),
-          lit(light, placed.edge),
-          turned,
-        )!,
-    };
+    // Comparing whole lines would cost more than drawing them.
+    final lights = Map<GraphPlacedEdge, double>.identity()
+      ..addEntries([
+        for (final placed in edges)
+          MapEntry(
+            placed,
+            lerpDouble(
+              lit(lightBefore, placed.edge),
+              lit(light, placed.edge),
+              turned,
+            )!,
+          ),
+      ]);
+    // From afar a page is its groups, and what leads from one to another is
+    // only a hint of itself.
+    final far = 1 - clampDouble((scale - 0.3) / 0.25, 0, 1);
     // What is lit lies on top, also where lines share their way.
     for (final placed in edges.sortedBy<num>((it) => lights[it]!)) {
-      final shows = lerpDouble(
-        quiet(lightBefore, placed.edge, any: anyBefore),
-        quiet(light, placed.edge, any: any),
-        turned,
-      )!;
+      final shows =
+          lerpDouble(
+            quiet(lightBefore, placed.edge, any: anyBefore),
+            quiet(light, placed.edge, any: any),
+            turned,
+          )! *
+          lerpDouble(1 - far * _longOf(placed), 1, lights[placed]!)!;
       // Lines that share their way must not get darker there, so a quiet one
       // takes the color of the ground and does not let it through.
       final color = Color.lerp(
@@ -124,6 +134,12 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         width: 2 + lights[placed]! * 0.5,
       );
     }
+  }
+
+  /// How much of a long way [line] goes, up to what steps back from afar.
+  double _longOf(GraphPlacedEdge line) {
+    final way = line.bounds.longestSide / graphLayout.data.cellSize;
+    return clampDouble((way - 8) / 12, 0, 1) * 0.55;
   }
 
   void _paintLine(
@@ -300,32 +316,32 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     final readable = clampDouble((scale - 0.5) / 0.12, 0, 1);
     if (readable == 0) return;
     final any = light.lightsAny(edges);
+    TextPainter wordsOf(String label) => _word(label, 12, 120, 600);
+    final places = _labels.place(
+      graphLayout.glides ? edges : graphLayout.edges,
+      graphLayout.paintOrder
+          .where((placed) => placed.element.takesFocus)
+          .map((placed) => placed.bounds),
+      measure: (label) => wordsOf(label).size,
+    );
     for (final placed in edges) {
-      final label = placed.edge.label;
-      if (label == null) continue;
-      final words = _word(label, 12, 120, 600);
-      final size = Size(words.width + 12, words.height + 4);
-      var middle = placed.ownMiddle;
-      // On a short level line it would hide the line, so it stands on it.
-      if (placed.path.length == 2 &&
-          placed.path.first.dy == placed.path.last.dy &&
-          (placed.path.last.dx - placed.path.first.dx).abs() < size.width * 2) {
-        middle -= Offset(0, size.height / 2 + 2);
-      }
-      final area = Rect.fromCenter(
-        center: middle,
-        width: size.width,
-        height: size.height,
-      );
+      final area = places[placed];
+      if (area == null) continue;
       final shows =
           placed.presence *
           readable *
           (any && !light.lights(placed.edge) ? 0.45 : 1);
       canvas.drawRRect(
-        RRect.fromRectAndRadius(area, const Radius.circular(8)),
-        Paint()..color = style.ground.withValues(alpha: 0.94 * readable),
+        RRect.fromRectAndRadius(area, const Radius.circular(6)),
+        Paint()..color = style.ground.withValues(alpha: 0.8 * readable),
       );
-      _paintWords(canvas, words, area.topLeft + const Offset(6, 2), shows);
+      final words = wordsOf(placed.edge.label!);
+      _paintWords(
+        canvas,
+        words,
+        area.center - words.size.center(Offset.zero),
+        shows,
+      );
     }
   }
 
@@ -334,21 +350,21 @@ extension _GraphSurfacePainting on RenderGraphSurface {
   void _paintNames(Canvas canvas) {
     final shows = 1 - clampDouble((scale - 0.3) / 0.06, 0, 1);
     if (shows == 0) return;
+    Rect aboveOf(GraphPlacedElement placed, TextPainter words) => Rect.fromLTWH(
+      placed.bounds.left,
+      placed.bounds.top - (words.height + 4) * _pixel,
+      words.width * _pixel,
+      words.height * _pixel,
+    );
     final taken = <Rect>[];
     bool free(Rect area) => !taken.any(area.inflate(4 * _pixel).overlaps);
     for (final placed in graphLayout.landmarks) {
       final label = placed.element.sketch!.label;
       var words = _word(label, 12, 180, 600);
-      Rect above(double width) => Rect.fromLTWH(
-        placed.bounds.left,
-        placed.bounds.top - (words.height + 4) * _pixel,
-        width * _pixel,
-        words.height * _pixel,
-      );
-      var area = _abovePlaced(above(words.width));
+      var area = _abovePlaced(aboveOf(placed, words));
       if (!free(area)) {
         // Between others it takes the room there is.
-        final whole = above(words.width);
+        final whole = aboveOf(placed, words);
         final end = graphLayout.paintOrder
             .map((placed) => placed.bounds)
             .followedBy(taken)
@@ -358,25 +374,42 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         final room = (end - whole.left) / _pixel - 4;
         if (room < 48) continue;
         words = _word(label, 12, room.floorToDouble(), 600);
-        area = above(words.width);
+        area = aboveOf(placed, words);
         if (!free(area)) continue;
       }
       if (!area.overlaps(viewport)) continue;
       taken.add(area);
-      canvas
-        ..drawRRect(
-          RRect.fromRectAndRadius(
-            area.inflate(2 * _pixel),
-            Radius.circular(4 * _pixel),
-          ),
-          Paint()..color = style.ground.withValues(alpha: 0.85 * shows),
-        )
-        ..save()
-        ..translate(area.left, area.top)
-        ..scale(_pixel);
-      _paintWords(canvas, words, Offset.zero, shows);
-      canvas.restore();
+      _paintName(canvas, words, area, shows, ground: 0.85);
     }
+    // The one a person looks at has all of its name, over any other.
+    if (graphLayout.placementsById[marks.pointed] case final placed?) {
+      final label = placed.element.sketch?.label;
+      if (label == null) return;
+      final words = _word(label, 12, 320, 600);
+      _paintName(canvas, words, aboveOf(placed, words), shows, ground: 1);
+    }
+  }
+
+  void _paintName(
+    Canvas canvas,
+    TextPainter words,
+    Rect area,
+    double shows, {
+    required double ground,
+  }) {
+    canvas
+      ..drawRRect(
+        RRect.fromRectAndRadius(
+          area.inflate(2 * _pixel),
+          Radius.circular(4 * _pixel),
+        ),
+        Paint()..color = style.ground.withValues(alpha: ground * shows),
+      )
+      ..save()
+      ..translate(area.left, area.top)
+      ..scale(_pixel);
+    _paintWords(canvas, words, Offset.zero, shows);
+    canvas.restore();
   }
 
   /// Raises [area] until it hides no element.
@@ -397,7 +430,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     final guide = Paint()
       ..color = style.light.withValues(alpha: 0.7)
       ..strokeWidth = _pixel;
-    for (final (from, to) in marks.guides) {
+    for (final (from, to) in hold.value.guides) {
       canvas.drawLine(from, to, guide);
     }
     final ring = Paint()

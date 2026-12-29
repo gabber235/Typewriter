@@ -13,7 +13,7 @@ void main() {
       knobs: {"Entries": "5"},
     );
 
-    await tester.tapAt(panel.graph.rectOf("welcome").center);
+    await tester.tapAt(panel.graph.rectOf("Welcome").center);
     await tester.runStory();
 
     expect(visibleFieldValues(), contains("welcome"));

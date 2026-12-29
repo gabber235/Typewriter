@@ -259,6 +259,7 @@ extension OwnedResourceCreation on ResourceCreationSession {
     required BuildContext context,
     required skir.TypeDefinitionId type,
     skir.ValueLocation? owner,
+    skir.TypeSelection? configuration,
     List<skir.FieldValue> supplied = const [],
     void Function(AuthoringEdit edit, skir.ResourceId created)? also,
   }) {
@@ -272,7 +273,7 @@ extension OwnedResourceCreation on ResourceCreationSession {
       also: also,
       request: ResourceCreationRequest(
         type: template.type,
-        configuration: template.configuration,
+        configuration: configuration ?? template.configuration,
         supplied: supplied,
       ),
       creationContext: owner == null

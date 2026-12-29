@@ -152,8 +152,44 @@ class GraphViewportController {
 
   /// Where a canvas with [elements] opens: with all of them on screen where
   /// they can still be worked with, and otherwise where the first of them
-  /// stand together. An empty corner never shows first.
+  /// stand together. An empty corner never shows first, and where there is room
+  /// no element lies under what stands in the corner over the graph.
   static Matrix4 opening(Iterable<Rect> elements, Size viewport) {
+    final placed = _firstLook(elements, viewport);
+    final shown = [
+      for (final one in elements) MatrixUtils.transformRect(placed, one),
+    ].where((Offset.zero & viewport).overlaps).toList();
+    if (shown.isEmpty) return placed;
+    // The small map only shows while something is out of sight.
+    final fits = shown.length == elements.length;
+    final corner = GraphCorner.of(
+      viewport,
+      fits ? GraphCorner.bar : GraphCorner.map,
+    );
+    List<Rect> under(Offset by) => [
+      for (final one in shown)
+        if (one.shift(by).overlaps(corner)) one.shift(by),
+    ];
+    final covered = under(Offset.zero);
+    if (covered.isEmpty) return placed;
+    const near = 16.0;
+    final all = shown.reduce((all, one) => all.expandToInclude(one));
+    final up = corner.top - near - covered.map((it) => it.bottom).max;
+    final right = corner.right + near - covered.map((it) => it.left).min;
+    final ways = [
+      if (all.top + up >= near) Offset(0, up),
+      if (fits ? all.right + right <= viewport.width - near : right < 160)
+        Offset(right, 0),
+    ];
+    final best = ways
+        .sortedBy<num>((way) => way.distance)
+        .firstWhereOrNull((way) => under(way).isEmpty);
+    return best == null
+        ? placed
+        : (Matrix4.translationValues(best.dx, best.dy, 0)..multiply(placed));
+  }
+
+  static Matrix4 _firstLook(Iterable<Rect> elements, Size viewport) {
     const side = 40.0;
     const readable = 0.8;
     const above = 60.0;

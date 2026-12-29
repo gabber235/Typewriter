@@ -37,4 +37,23 @@ void main() {
       expect(at.width, greaterThanOrEqualTo(150));
     }
   });
+
+  test("no card opens under what stands in the corner when there is room", () {
+    // In the middle of the window the last one would lie under it.
+    const cards = [
+      Rect.fromLTWH(0, 0, 200, 50),
+      Rect.fromLTWH(0, 450, 200, 50),
+      Rect.fromLTWH(660, 0, 200, 50),
+    ];
+
+    final view = GraphViewportController.opening(cards, window);
+
+    final corner = GraphCorner.of(window, GraphCorner.bar);
+    for (final card in cards) {
+      final at = shown(view, card);
+      expect(at.overlaps(corner), isFalse);
+      expect((Offset.zero & window).contains(at.topLeft), isTrue);
+      expect((Offset.zero & window).contains(at.bottomRight), isTrue);
+    }
+  });
 }

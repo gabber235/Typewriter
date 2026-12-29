@@ -7,6 +7,10 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// and icon of the most specific display declared for its type. Resource
 /// presentations read it through [presentationSubjectAppearanceBindingId].
 extension ResourceAppearanceBinding on skir.ResourceAppearance {
+  /// The [label] as people read it. The label itself is what they edit, search
+  /// and copy.
+  String get name => label.readable;
+
   /// The accent as a Flutter color.
   Color get accentColor => accent.toFlutterColor();
 

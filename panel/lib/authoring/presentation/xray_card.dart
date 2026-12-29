@@ -141,7 +141,7 @@ class XRayCard extends HookConsumerWidget {
     if (id == null) return null;
     return ref
         .watch(resourceAppearanceProvider(scope, skir.ResourceId(value: id)))
-        ?.label;
+        ?.name;
   }
 
   /// What goes on, in as many words as a sidebar has room for.
