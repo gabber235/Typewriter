@@ -81,7 +81,11 @@ Widget dragStepsStory(BuildContext context) => Story(
         "Several cards at once",
       ],
       builder: (context, step) => step == 4
-          ? const _SeveralCards()
+          ? const LiftedCard(
+              size: Size(175, 230),
+              count: 3,
+              child: Card(margin: EdgeInsets.zero),
+            )
           : SizedBox(
               width: 300,
               height: 240,
@@ -147,27 +151,6 @@ Widget dragStepsStory(BuildContext context) => Story(
     ),
   ),
 );
-
-/// The card under the pointer tells how many others go along.
-class _SeveralCards extends StatelessWidget {
-  const _SeveralCards();
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 175,
-    height: 230,
-    child: Stack(
-      children: [
-        const Positioned.fill(child: Card(margin: EdgeInsets.zero)),
-        PositionedDirectional(
-          top: context.spacing.space2,
-          end: context.spacing.space2,
-          child: const ResourceDragCount(3),
-        ),
-      ],
-    ),
-  );
-}
 
 /// What three operations offer for the same place.
 final _offers = [

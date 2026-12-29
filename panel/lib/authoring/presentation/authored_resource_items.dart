@@ -378,7 +378,7 @@ class AuthoredResourceItem extends HookConsumerWidget {
           resources: resources,
           builder: (context, hover) => content(hover),
           feedback: lifts
-              ? (feedbackContext) => _LiftedCard(
+              ? (feedbackContext) => LiftedCard(
                   size: (context.findRenderObject()! as RenderBox).size,
                   count: ResourceDrag.forSelection(
                     primary: identifier,
@@ -398,11 +398,12 @@ class AuthoredResourceItem extends HookConsumerWidget {
 
 /// A card that follows the pointer at its full size. Several that go along
 /// show how many there are.
-class _LiftedCard extends StatelessWidget {
-  const _LiftedCard({
+class LiftedCard extends StatelessWidget {
+  const LiftedCard({
     required this.size,
     required this.count,
     required this.child,
+    super.key,
   });
 
   final Size size;
