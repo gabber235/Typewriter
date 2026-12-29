@@ -2,9 +2,9 @@
 
 package com.typewritermc.realm.operation
 
+import com.typewritermc.authoring.CarrierDefinition
 import com.typewritermc.authoring.CheckedWriteResult
 import com.typewritermc.authoring.GeneratedSdkApi
-import com.typewritermc.authoring.CarrierDefinition
 import com.typewritermc.authoring.GraphLayoutDefinition
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.GraphPlacementDefinition

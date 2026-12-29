@@ -24,7 +24,10 @@ object Delete : ResourceOperation<Unit> {
     }
 }
 
-/** Copies the selected resources with everything they own under their current owners, then selects the copies. */
+/**
+ * Copies the selected resources with everything they own and what lies on them under their current owners, then selects
+ * the copies.
+ */
 object Duplicate : ResourceOperation<Unit> {
     override fun ResourceOperationSpec<Unit>.declare(): PreparedOperation {
         appearance {
@@ -33,9 +36,9 @@ object Duplicate : ResourceOperation<Unit> {
         }
         gestures { shortcut(OperationShortcut.DUPLICATE) }
         availableWhen {
-            if (subjects.any { it.isSingleton }) OperationAvailability.HIDDEN else subjects.cloneability.availability()
+            if (subjects.any { it.isSingleton }) OperationAvailability.HIDDEN else subjects.withLoad().cloneability.availability()
         }
-        return prepare { selectAfterStaging(subjects.duplicate()) }
+        return prepare { selectAfterStaging(subjects.withLoad().duplicate()) }
     }
 }
 
@@ -48,7 +51,8 @@ data class MoveToOwnerInput(
 
 /**
  * Moves the selected resources to another owner of the same ownership relation: an element into a page, a page into a
- * book. Priorities and every other field stay as they are; graph members get a free placement in a graph layout.
+ * book. What lies on them comes along. Priorities and every other field stay as they are; graph members get a free
+ * placement in a graph layout.
  */
 object MoveToOwner : ResourceOperation<MoveToOwnerInput> {
     override fun ResourceOperationSpec<MoveToOwnerInput>.declare(): PreparedOperation {
@@ -61,19 +65,20 @@ object MoveToOwner : ResourceOperation<MoveToOwnerInput> {
             MoveToOwnerInputFields.destination {
                 candidates {
                     subjects
+                        .withLoad()
                         .map { it.ownerCandidates().toSet() - setOfNotNull(it.owner) }
                         .reduceOrNull(Set<ResourceId>::intersect)
                         .orEmpty()
                         .asSequence()
                 }
-                accepts { destination -> subjects.all { it.owner != destination && destination in it.ownerCandidates() } }
+                accepts { destination -> subjects.withLoad().all { it.owner != destination && destination in it.ownerCandidates() } }
                 fillOnDrop(hint = "Move here")
             }
         }
         availableWhen {
             if (subjects.any { !it.canBeOwned || it.isSingleton }) OperationAvailability.HIDDEN else OperationAvailability.ENABLED
         }
-        return prepare { subjects.moveTo(destination = input.destination, anchor = input.anchor) }
+        return prepare { subjects.withLoad().moveTo(destination = input.destination, anchor = input.anchor) }
     }
 }
 

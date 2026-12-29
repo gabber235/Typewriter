@@ -14,6 +14,7 @@ import com.typewritermc.operations.Cloneability
 import com.typewritermc.operations.LinkCapacity
 import com.typewritermc.realm.catalog.graphLinkRelationIds
 import com.typewritermc.realm.catalog.ownershipRelationIds
+import com.typewritermc.realm.operation.withLoad
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.fits
@@ -49,6 +50,7 @@ internal class RealmGraphFacts(
         val view: AuthoringView,
     ) {
         val ownerCandidates = hashMapOf<ResourceId, List<ResourceId>>()
+        val withLoad = hashMapOf<List<ResourceId>, List<ResourceId>>()
     }
 
     override fun ownerOf(id: AuthorResourceId): AuthorResourceId? = ownerOf(id.toSkir())?.toResourceId()
@@ -124,6 +126,11 @@ internal class RealmGraphFacts(
         if (slots.isEmpty()) return LinkCapacity.None
         val current = relations.links.values.associateBy { it.id.location }
         return if (slots.any { it.collection || current[it.at] == null }) LinkCapacity.Available else LinkCapacity.Full
+    }
+
+    override fun withLoadOf(ids: List<AuthorResourceId>): List<AuthorResourceId> {
+        val roots = ids.toSkir()
+        return memo.withLoad.getOrPut(roots) { relations.withLoad(roots) }.toResourceIds()
     }
 
     override fun cloneabilityOf(roots: List<AuthorResourceId>): Cloneability = cloneability(roots.toSkir())
