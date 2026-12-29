@@ -4,6 +4,9 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
+/// Where on the card a person takes it, near its start.
+const _grip = Offset(30, 10);
+
 /// What a person has in their hand while pages open, scroll and close under it.
 void main() {
   skir.ResourceId named(String name) =>
@@ -57,7 +60,7 @@ void main() {
     await panel.openSurface(arrival);
     await panel.settle();
     final before = GraphDriver(tester).rectOf("Welcome");
-    final drag = await grab(tester, before.center);
+    final drag = await grab(tester, before.topLeft + _grip);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
     await pass(tester, 1200);
     return (panel, drag, before);
@@ -74,7 +77,7 @@ void main() {
       await pass(tester, 400);
       final now = tester.getRect(find.byType(LiftedCard));
       expect(now.size, before.size);
-      expect(at - now.topLeft, before.size.center(Offset.zero));
+      expect(at - now.topLeft, _grip);
       expect(
         find.descendant(
           of: find.byType(LiftedCard),
@@ -151,6 +154,54 @@ void main() {
           .distance,
       lessThan(40),
     );
+  });
+
+  testWidgets("several leave their shapes behind, and keep how they stand to "
+      "each other", (tester) async {
+    final panel = await open(tester, arrival);
+    final weather = named(": weather");
+    final apart = (
+      standsAt(panel, weather).x - standsAt(panel, welcome).x,
+      standsAt(panel, weather).y - standsAt(panel, welcome).y,
+    );
+    final scope = panel.world.requireRealm.scope;
+    panel.world.container.read(selectionProvider.notifier).selectAll([
+      for (final id in [welcome, weather])
+        AuthoringResourceIdentifier.inScope(scope, id),
+    ]);
+    await panel.settle();
+    final drag = await grab(
+      tester,
+      GraphDriver(tester).rectOf("Weather").topLeft + _grip,
+    );
+    await drag.moveTo(tester.getCenter(inTree("The keeper's request")));
+    await pass(tester, 300);
+    expect(
+      tester
+          .widgetList<ShapeLeftBehind>(find.byType(ShapeLeftBehind))
+          .where((it) => it.gone),
+      hasLength(2),
+    );
+    expect(find.byType(LiftedCard), findsOneWidget);
+    await drag.up();
+    await panel.settle();
+    final landed = (standsAt(panel, weather), standsAt(panel, welcome));
+    expect((landed.$1.x - landed.$2.x, landed.$1.y - landed.$2.y), apart);
+  });
+
+  testWidgets("back on its own page the card is itself again", (tester) async {
+    final (panel, drag, before) = await carry(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await pass(tester, 1200);
+    expect(place(panel), arrival.value);
+    final was = standsAt(panel, welcome);
+    await drag.moveTo(before.topLeft + _grip + const Offset(0, 200));
+    await pass(tester, 100);
+    expect(find.byType(LiftedCard), findsNothing);
+    await drag.up();
+    await panel.settle();
+    final now = standsAt(panel, welcome);
+    expect((now.x - was.x, now.y - was.y), (0, 4));
   });
 
   testWidgets(

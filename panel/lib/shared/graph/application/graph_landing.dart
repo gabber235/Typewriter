@@ -28,6 +28,25 @@ class GraphArrivals {
     ));
     return cards.map((id, card) => MapEntry(id, card.translate(dx, dy)));
   }
+
+  /// Where the hand has them when the pointer is at [cell], in cells.
+  Map<GraphIdentifier, Rect> inHandAt(Offset cell) {
+    final card = cards[held]!;
+    final by =
+        cell -
+        Offset(card.x + grip.dx * card.width, card.y + grip.dy * card.height);
+    return cards.map(
+      (id, card) => MapEntry(
+        id,
+        Rect.fromLTWH(
+          card.x + by.dx,
+          card.y + by.dy,
+          card.width.toDouble(),
+          card.height.toDouble(),
+        ),
+      ),
+    );
+  }
 }
 
 /// The whole cells to move [moving] by so that they cover nothing on [data]:

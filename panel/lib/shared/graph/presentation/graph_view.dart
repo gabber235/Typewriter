@@ -105,12 +105,13 @@ class _GraphView extends HookConsumerWidget {
             ),
       [baseLayout, interaction.movingIds, interaction.resize],
     );
+    final letGo = useRef(const _LetGo());
     final layout = useGraphGlide(
       target,
       active: !holds,
       // It leaves from where the hand let it go.
-      seen: (layout) => layout.movingIds.isEmpty
-          ? layout
+      seen: (layout, next) => layout.movingIds.isEmpty
+          ? layout.receiving(next, letGo.value.now)
           : layout.holding(layout.movingIds, interaction.releasedAt),
       duration: Duration(milliseconds: overview ? 520 : 340),
     );
@@ -152,14 +153,25 @@ class _GraphView extends HookConsumerWidget {
     final takes = useValueNotifier(false);
     Map<GraphIdentifier, GraphGridRect>? arriving(Offset? global) {
       final at = global == null ? null : toScene(global);
-      if (at == null) return null;
-      return graph.arrivals?.call()?.landingAt(at / data.cellSize, data);
+      final arrivals = at == null ? null : graph.arrivals?.call();
+      if (at == null || arrivals == null) return null;
+      final cell = data.cellSize;
+      letGo.value = _LetGo(
+        at: SchedulerBinding.instance.currentSystemFrameTimeStamp,
+        cards: arrivals
+            .inHandAt(at / cell)
+            .map(
+              (id, card) =>
+                  MapEntry(id, card.topLeft * cell & card.size * cell),
+            ),
+      );
+      return arrivals.landingAt(at / cell, data);
     }
 
     final hold = _useHold(
       interaction,
       baseLayout,
-      arriving: () => takes.value ? arriving(carried?.value) : null,
+      arriving: () => takes.value ? arriving(carried?.value) : const {},
       moves: [takes, viewport.transformation, ?carried],
     );
 
@@ -484,12 +496,13 @@ class _GraphView extends HookConsumerWidget {
     ) {
       final offered = details.data;
       final at = details.offset + offered.anchor;
-      // It may have been away, on another page or out of sight.
-      if (interaction.value == null) {
+      final placed = target.placementsById[offered.value.graphId];
+      // It may have been away, on another page or out of sight. Something else
+      // is told to move here as well.
+      if (interaction.value == null && placed != null) {
         interaction.beginDrag(offered, at, inside: true);
       }
       if (!interaction.ownsDrag(offered)) return false;
-      final placed = target.placementsById[offered.value.graphId];
       if (placed == null || boxOf(graphKey) == null) {
         leaveDrag();
         interaction.cancelMove();
@@ -1172,10 +1185,12 @@ class _GraphView extends HookConsumerWidget {
         final layout = latest.value;
         if (moving.isEmpty) {
           cells.value = null;
+          // It was let go here, and its place shows until it stands there.
+          final brought = latestArriving.value();
+          if (brought == null) return;
           final cell = layout.data.cellSize;
           final slots = {
-            for (final MapEntry(key: id, value: card)
-                in (latestArriving.value() ?? const {}).entries)
+            for (final MapEntry(key: id, value: card) in brought.entries)
               id: Rect.fromLTWH(
                 card.x * cell,
                 card.y * cell,
@@ -1501,6 +1516,24 @@ class _GraphView extends HookConsumerWidget {
 ///
 /// A widget stays the same one while its element does, so moving the view or
 /// one element builds none of the others again.
+/// What a person let go over the graph that it does not have yet.
+@immutable
+class _LetGo {
+  const _LetGo({this.at = Duration.zero, this.cards = const {}});
+
+  final Duration at;
+
+  /// Where the hand had them.
+  final Map<GraphIdentifier, Rect> cards;
+
+  /// The [cards], unless that is too long ago for one that comes now.
+  Map<GraphIdentifier, Rect> get now =>
+      SchedulerBinding.instance.currentSystemFrameTimeStamp - at >
+          const Duration(seconds: 2)
+      ? const {}
+      : cards;
+}
+
 class _Built {
   _Built(this._again);
 

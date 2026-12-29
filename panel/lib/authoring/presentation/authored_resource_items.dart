@@ -652,7 +652,7 @@ class AuthoredGraphItem extends HookConsumerWidget {
           look: _AuthoredResourcesScope.ran(
             context,
             identifier.resourceId,
-            child: content(ResourceDropHover.idle),
+            child: ShapeShadow(child: content(ResourceDropHover.idle)),
           ),
         );
       },
