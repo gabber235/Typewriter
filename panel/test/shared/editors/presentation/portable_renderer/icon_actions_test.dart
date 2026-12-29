@@ -22,6 +22,7 @@ void main() {
               mode: skir.ResourceNavigationMode.reveal,
             ),
             appearance: null,
+            consequence: null,
           ),
         ),
         bindings: const [],

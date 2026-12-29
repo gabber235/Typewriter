@@ -1169,6 +1169,7 @@ class _ResourceTreeGroupHeader extends StatelessWidget {
                   semanticLabel: value.label,
                   action: value.action,
                   appearance: null,
+                  consequence: value.consequence,
                 ))
               .toFrozen(),
         _ => node,

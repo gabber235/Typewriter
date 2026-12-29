@@ -206,6 +206,45 @@ void main() {
     expect(panel.menu.isOpen, isFalse);
   });
 
+  testWidgets("letting an entry go early tells to keep holding, and the menu "
+      "stays", (tester) async {
+    const hold = ButtonHold.heavy("Its pages go too.", about: "HELLO");
+    final panel = await pumpMenu(tester, hold: hold);
+    await openWithPointer(tester);
+    final at = panel.menu.rectOf("Delete").center;
+
+    final finger = await tester.startGesture(at);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text("Hold to delete HELLO"), findsOneWidget);
+    expect(find.text("Its pages go too."), findsOneWidget);
+    await finger.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text("Keep holding to delete HELLO"), findsOneWidget);
+    expect(chosen, isEmpty);
+    expect(panel.menu.isOpen, isTrue);
+    await tester.pumpAndSettle();
+    expect(panel.menu.rectOf("Delete").center, at);
+  });
+
+  testWidgets("a screen reader hears what a held entry does and runs it at "
+      "once", (tester) async {
+    await pumpMenu(tester, hold: const ButtonHold.heavy("The book is gone."));
+    await openWithPointer(tester);
+    final entry = find.semantics.byLabel("Delete");
+    expect(
+      entry.evaluate().single.getSemanticsData().hint,
+      "Hold to delete. The book is gone.",
+    );
+
+    tester.semantics.tap(entry);
+    await tester.pumpAndSettle();
+    expect(chosen, ["Delete"]);
+  });
+
   testWidgets("what a hold does shows beside the menu, not over it", (
     tester,
   ) async {

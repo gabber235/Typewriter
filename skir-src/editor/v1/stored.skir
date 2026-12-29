@@ -7,7 +7,7 @@ import {
 import { InternalError } from "kernel/v1/errors.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
 
-enum StoredDeclaration(84220001) {
+enum StoredDeclaration(84230001) {
   published = 1;
   declared: string = 2;
   content: ValueLocation = 3;
@@ -15,44 +15,44 @@ enum StoredDeclaration(84220001) {
 
 /// What one key of a row says. One and group hold identities, which own the row: it goes when one of them ends. Plain is
 /// any other value, such as text or a number, and owns nothing.
-enum StoredKeyValue(84220002) {
+enum StoredKeyValue(84230002) {
   one: DataValue = 1;
   group: [DataValue] = 2;
   plain: DataValue = 3;
 }
 
-struct StoredKey(84220003) {
+struct StoredKey(84230003) {
   role: string = 0;
   value: StoredKeyValue = 1;
 }
 
 /// A query may leave roles open. A row supplies all roles. With holding, a query is only for the rows that hold exactly that
 /// value. A row never has it.
-struct StoredPlace(84220004) {
+struct StoredPlace(84230004) {
   declaration: StoredDeclaration = 0;
   keys: [StoredKey] = 1;
   path: ValuePath = 2;
   holding: DataValue? = 3;
 }
 
-struct StoredLifetime(84220005) {
+struct StoredLifetime(84230005) {
   owner: DataValue = 0;
   token: string = 1;
 }
 
 /// A report too large for one message. The engine put the bytes of its call, one DataValue, in the realm's artifact storage
 /// before it sent this. Digest is their SHA 256 in lowercase hex.
-struct KeptCall(84220006) {
+struct KeptCall(84230006) {
   digest: string = 0;
   size: int64 = 1;
 }
 
-enum SubmittedCall(84220007) {
+enum SubmittedCall(84230007) {
   sent: DataValue = 1;
   kept: KeptCall = 2;
 }
 
-struct StoredSubmission(84220008) {
+struct StoredSubmission(84230008) {
   engine: string = 0;
   epoch: string = 1;
   sequence: int64 = 2;
@@ -65,14 +65,14 @@ struct StoredSubmission(84220008) {
   seen: int64 = 6;
 }
 
-enum StoredDecision(84220009) {
+enum StoredDecision(84230009) {
   committed = 1;
   refused: string = 2;
   /// Committed, with what the changes keep for whoever made them, by name. A value that is empty is left out.
   kept: [ChainValue] = 3;
 }
 
-struct StoredRow(84220010) {
+struct StoredRow(84230010) {
   place: StoredPlace = 0;
   value: DataValue? = 1;
   pending: bool = 2;
@@ -80,7 +80,7 @@ struct StoredRow(84220010) {
 
 /// What an entry made of one change of the variable it subscribes to, which is kept for one owner. It is sent once when
 /// that owner is there to see it, and never again after a reconnect.
-struct StoredOutcome(84220011) {
+struct StoredOutcome(84230011) {
   change: int64 = 0;
   entry: ResourceId = 1;
   owner: DataValue = 2;
@@ -91,7 +91,7 @@ struct StoredOutcome(84220011) {
 }
 
 /// The empty batch is a heartbeat. The prefix covers only decisions in the requesting engine epoch.
-struct StoredBatch(84220012) {
+struct StoredBatch(84230012) {
   stream: string = 0;
   sequence: int64 = 1;
   engine_epoch: string = 2;
@@ -109,7 +109,7 @@ method CommitStored(
 ): enum {
   decided: StoredDecision = 1;
   internal_error: InternalError = 2;
-} = 942201;
+} = 942301;
 
 method FollowStored(
   struct {
@@ -121,10 +121,10 @@ method FollowStored(
 ): enum {
   snapshot: StoredBatch = 1;
   internal_error: InternalError = 2;
-} = 942202;
+} = 942302;
 
 /// What a reset does when a requirement refuses a part of it. It blocks unless it is told to keep.
-enum WhenRefused(84220013) {
+enum WhenRefused(84230013) {
   /// Nothing is reset, and the answer tells what blocks it.
   block = 1;
   /// What is refused keeps its value, with all it cannot do without, and the rest is reset.
@@ -132,7 +132,7 @@ enum WhenRefused(84220013) {
 }
 
 /// What becomes of everything that is stored for someone.
-enum PurgeKind(84220014) {
+enum PurgeKind(84230014) {
   /// Everything has its default again and nothing points to them any more.
   reset: WhenRefused = 1;
   /// Everything goes, and so do they. No requirement is asked. Someone who is online can store nothing until they connect again.
@@ -143,7 +143,7 @@ enum PurgeKind(84220014) {
 }
 
 /// A row that a reset leaves as it was, and what the requirement that keeps it says.
-struct KeptByReset(84220015) {
+struct KeptByReset(84230015) {
   place: StoredPlace = 0;
   message: string = 1;
 }
@@ -162,4 +162,4 @@ method PurgeStored(
   refused: string = 3;
   stale_error = 4;
   internal_error: InternalError = 5;
-} = 942203;
+} = 942303;

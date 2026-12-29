@@ -17,7 +17,8 @@ final class RealmOperation {
     String? label,
     this.inspector = RealmOperationInspector.outlined,
     this.shortcut,
-    this.confirmation,
+    this.consequence,
+    this.consequenceOf,
     this.effect,
     this.disabledBecause,
   }) : label = label ?? name,
@@ -31,6 +32,7 @@ final class RealmOperation {
     skir.ResourceOperationDefinition definition, {
     required this.effect,
     required this.availability,
+    this.consequenceOf,
     this.destinations,
   }) : _published = definition,
        name = definition.id.declaration,
@@ -46,14 +48,7 @@ final class RealmOperation {
          _ => RealmOperationInspector.hidden,
        },
        shortcut = definition.presentation.shortcut,
-       confirmation = switch (definition.presentation.confirmation) {
-         final asked? => RealmConfirmation(
-           title: asked.title,
-           message: asked.message,
-           confirm: asked.confirmationLabel,
-         ),
-         null => null,
-       },
+       consequence = null,
        disabledBecause = null;
 
   /// Duplicates the selected resources; an edit button in the inspector.
@@ -76,19 +71,15 @@ final class RealmOperation {
         disabledBecause: disabledBecause,
       );
 
-  /// Deletes the selected resources after the user confirms; bound to the
-  /// delete key and shown as a destructive filled button.
+  /// Deletes the selected resources once the user held it, which undo takes
+  /// back; bound to the delete key and shown as a destructive filled button.
   const RealmOperation.delete({String? disabledBecause})
     : this(
         "Delete",
         group: skir.OperationGroup.destructive,
         inspector: RealmOperationInspector.filled,
         shortcut: skir.OperationShortcut.delete,
-        confirmation: const RealmConfirmation(
-          title: "Delete resources",
-          message: "Delete the selected resources?",
-          confirm: "Delete",
-        ),
+        consequence: const RealmConsequence.undoable(),
         effect: _delete,
         disabledBecause: disabledBecause,
       );
@@ -101,7 +92,14 @@ final class RealmOperation {
   final skir.OperationGroup group;
   final RealmOperationInspector inspector;
   final skir.OperationShortcut? shortcut;
-  final RealmConfirmation? confirmation;
+  final RealmConsequence? consequence;
+
+  /// What it leads to on the selected resources, where that differs.
+  final RealmConsequence? Function(
+    AuthoringDocument document,
+    List<skir.ResourceId> targets,
+  )?
+  consequenceOf;
   final void Function(RealmOperationRun run)? effect;
   final String? disabledBecause;
 
@@ -137,6 +135,11 @@ final class RealmOperation {
           : availability?.call(document, targets) ??
                 skir.OperationAvailability.enabled,
   };
+
+  skir.Consequence? _leadsTo(
+    AuthoringDocument document,
+    List<skir.ResourceId> targets,
+  ) => (consequenceOf?.call(document, targets) ?? consequence)?.told;
 
   /// The fields of this operation's input that hold nothing yet in [input].
   List<String> _missingFrom(AuthoringDocument document, skir.DataValue? input) {
@@ -190,7 +193,6 @@ final class RealmOperation {
           tone: group == skir.OperationGroup.destructive
               ? skir.HeaderActionTone.destructive
               : skir.HeaderActionTone.neutral,
-          confirmation: null,
           inspector: switch (inspector) {
             RealmOperationInspector.hidden => skir.OperationInspector.hidden,
             RealmOperationInspector.outlined =>
@@ -246,17 +248,28 @@ final class RealmOperationRun {
 /// How the inspector shows an operation.
 enum RealmOperationInspector { hidden, outlined, filled }
 
-/// The confirmation a Realm asks before it applies an operation.
-final class RealmConfirmation {
-  const RealmConfirmation({
-    required this.title,
-    required this.message,
-    required this.confirm,
-  });
+/// What an operation leads to, as its declaration tells it.
+final class RealmConsequence {
+  const RealmConsequence.undoable({this.outcome, this.readFirst})
+    : _weight = HoldWeight.light;
+  const RealmConsequence.repairable({this.outcome, this.readFirst})
+    : _weight = HoldWeight.heavy;
+  const RealmConsequence.forGood({this.outcome, this.readFirst})
+    : _weight = HoldWeight.permanent;
 
-  final String title;
-  final String message;
-  final String confirm;
+  final HoldWeight _weight;
+  final String? outcome;
+  final String? readFirst;
+
+  skir.Consequence get told => skir.Consequence(
+    outcome: outcome == null ? null : textLiteral(outcome!),
+    recovery: switch (_weight) {
+      HoldWeight.light => skir.Recovery.undo,
+      HoldWeight.heavy => skir.Recovery.byHand,
+      HoldWeight.permanent => skir.Recovery.never,
+    },
+    readFirst: readFirst == null ? null : textLiteral(readFirst!),
+  );
 }
 
 /// The authoring side of one Realm: its saved document, the saves it
@@ -997,6 +1010,10 @@ final class FakeRealm {
                     skir.ResolvedResourceOperation(
                       definition: operation.definition,
                       availability: availability,
+                      consequence: operation._leadsTo(
+                        document,
+                        request.invocation.targets.toList(),
+                      ),
                     ),
               ],
             ),
@@ -1050,18 +1067,11 @@ final class FakeRealm {
             action.input,
           );
           operation.effect?.call(run);
-          final confirmation = operation.confirmation;
           return skir.AuthoringActionResult.createPreview(
             invocationId: request.invocation.invocationId,
             inputRevision: request.inputRevision,
             edit: run.edit.prepare(),
-            confirmation: confirmation == null
-                ? null
-                : skir.OperationConfirmation(
-                    title: confirmation.title,
-                    message: confirmation.message,
-                    confirmationLabel: confirmation.confirm,
-                  ),
+            consequence: operation._leadsTo(document, run.targets),
             selection: switch (run.selection) {
               final selected? => skir.OperationSelectionEffect.wrapReplace(
                 selected,

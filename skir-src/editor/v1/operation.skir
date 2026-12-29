@@ -3,6 +3,7 @@
 // current availability against a working observation. Authoring preparation stays separate from
 // labels, grouping, gestures, and drop metadata.
 
+import { Consequence } from "editor/v1/consequence.skir";
 import {
   ButtonVariant,
   HeaderActionTone,
@@ -17,32 +18,26 @@ import {
 
 /// Stable identity owned by the declaring object, independent of display labels and catalog generation.
 /// declaration is the fully qualified name of the operation object.
-struct ResourceOperationId(84170001) {
+struct ResourceOperationId(84180001) {
   artifact: string = 0;
   source_part: string = 1;
   declaration: string = 2;
 }
 
 /// The resources an operation applies to and how many it accepts at once.
-struct OperationTargets(84170002) {
+struct OperationTargets(84180002) {
   subject: ResourceMatch = 0;
   cardinality: OperationCardinality = 1;
 }
 
 /// Menu sections, in display order.
-enum OperationGroup(84170003) {
+enum OperationGroup(84180003) {
   edit = 1;
   organize = 2;
   destructive = 3;
 }
 
-struct OperationConfirmation(84170004) {
-  title: string = 0;
-  message: string = 1;
-  confirmation_label: string = 2;
-}
-
-struct OperationPresentation(84170005) {
+struct OperationPresentation(84180004) {
   label: string = 0;
   description: string = 1;
   icon: string = 2;
@@ -50,19 +45,18 @@ struct OperationPresentation(84170005) {
   order: int32 = 4;
   /// Destructive for the destructive group, neutral otherwise.
   tone: HeaderActionTone = 5;
-  confirmation: OperationConfirmation? = 6;
   /// Inspector presence. Menus, shortcuts and drops ignore it.
-  inspector: OperationInspector = 7;
+  inspector: OperationInspector = 6;
   /// The keyboard gesture that invokes this operation on the selection, if any.
-  shortcut: OperationShortcut? = 8;
+  shortcut: OperationShortcut? = 7;
 }
 
-struct OperationInputDefinition(84170006) {
+struct OperationInputDefinition(84180005) {
   type: TypeUse = 0;
   presentation: PresentationId? = 1;
 }
 
-struct ResourceOperationDefinition(84170007) {
+struct ResourceOperationDefinition(84180006) {
   id: ResourceOperationId = 0;
   presentation: OperationPresentation = 1;
   targets: OperationTargets = 2;
@@ -74,41 +68,43 @@ struct ResourceOperationDefinition(84170007) {
 
 /// hidden omits an affordance, disabled retains its explanation, and enabled permits attempting
 /// dispatch. Availability is evaluated against current working facts and must be rechecked at preparation.
-enum OperationAvailability(84170008) {
+enum OperationAvailability(84180007) {
   hidden = 1;
   disabled: string = 2;
   enabled = 3;
 }
 
-struct ResolvedResourceOperation(84170009) {
+/// The consequence is told for exactly the resolved selection, so it can say how much goes along.
+struct ResolvedResourceOperation(84180008) {
   definition: ResourceOperationDefinition = 0;
   availability: OperationAvailability = 1;
+  consequence: Consequence? = 2;
 }
 
 /// Applicable operations ordered by group, then order, then identity.
-struct ResolvedResourceOperations(84170010) {
+struct ResolvedResourceOperations(84180009) {
   operations: [ResolvedResourceOperation] = 0;
 }
 
-enum OperationCardinality(84170011) {
+enum OperationCardinality(84180010) {
   single = 1;
   selection = 2;
 }
 
 /// Inspector presence of an operation.
-enum OperationInspector(84170012) {
+enum OperationInspector(84180011) {
   hidden = 1;
   button: ButtonVariant = 2;
 }
 
 /// The input field a drop fills with the resource dropped onto, and the hover hint.
-struct OperationDrop(84170013) {
+struct OperationDrop(84180012) {
   input: ValuePath = 0;
   hint: string = 1;
 }
 
 /// Keyboard gestures an operation can claim.
-enum OperationShortcut(84170014) {
+enum OperationShortcut(84180013) {
   delete = 1;
   duplicate = 2;
 }

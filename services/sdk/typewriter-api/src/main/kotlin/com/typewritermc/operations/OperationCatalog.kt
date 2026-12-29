@@ -95,16 +95,23 @@ class BoundResourceOperation internal constructor(
         )
 
     /** The field drops fill, when the operation declares one. */
-    val dropField: OperationInputField? = collected.fields.singleOrNull { it.drop != null }
+    val dropField: OperationInputField? = collected.input.dropField
 
     /** Searches over the declared candidates of each resource identity field. */
     val candidateSearches: List<CandidateSearch> =
-        collected.fields.filter { it.hasCandidates && it.path in resourceFields }.map { CandidateSearch(this, it) }
+        collected.input.fields
+            .filter { it.hasCandidates && it.path in resourceFields }
+            .map { CandidateSearch(this, it) }
 
     fun availability(
         subjects: List<com.typewritermc.types.ResourceId>,
         reads: OperationReads,
     ): OperationAvailability = collected.availability(subjects, reads)
+
+    fun consequence(
+        subjects: List<com.typewritermc.types.ResourceId>,
+        reads: OperationReads,
+    ): skirout.editor.v1.consequence.Consequence? = collected.consequence(subjects, reads)
 
     suspend fun prepare(
         subjects: List<com.typewritermc.types.ResourceId>,
@@ -184,7 +191,7 @@ fun bindOperations(
             val input = declaration.input.bind(collected, catalog, bindings, presentations)
             val schema = input.schema
             val resourceFields =
-                collected.fields
+                collected.input.fields
                     .filter { field ->
                         requireNotNull(schema) { "An operation without input declares no input fields." }
                         val type = requireNotNull(schema.typeAt(field.path)) { "Unknown operation input field ${field.path}." }
@@ -206,7 +213,7 @@ fun bindOperations(
                         ),
                     capability = declaration.id.capability,
                     drop =
-                        collected.fields.singleOrNull { it.drop != null }?.let { field ->
+                        collected.input.dropField?.let { field ->
                             OperationDrop(
                                 input = field.path,
                                 hint = requireNotNull(field.drop),
@@ -237,14 +244,14 @@ private fun OperationInput.bind(
 ): BoundOperationInput =
     when (this) {
         OperationInput.None -> {
-            require(collected.fields.isEmpty() && collected.form == null) { "An operation without input declares no input fields or form." }
+            require(collected.input.isEmpty) { "An operation without input declares no input fields or form." }
             BoundOperationInput(null, null, null)
         }
 
         is OperationInput.Typed -> {
             val checked = (catalog.resolve(use.use) as? Resolution.Ready)?.value ?: error("Operation input type is unavailable: $use.")
             val presentation =
-                collected.form?.let { reference ->
+                collected.input.form?.let { reference ->
                     val matches =
                         presentations.filter {
                             it.accepts(reference) &&

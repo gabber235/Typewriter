@@ -6,6 +6,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// [compareCloseness]. What works everywhere stands quietly at the left, since
 /// it never changes. A narrow row leaves out the furthest actions first, except
 /// the one that opens the overview of all of them. On a phone the row is empty.
+///
+/// An action whose keys somebody holds always shows, wherever the row would
+/// leave it out: this is where they see how far they are.
 class ActionRow extends ConsumerWidget {
   const ActionRow({super.key});
 
@@ -13,21 +16,25 @@ class ActionRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final registered = ref.watch(actionShortcutsProvider);
     final mode = ref.watch(activeCommandModeProvider);
-    if (context.isMobile || registered.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    final held = ref.watch(heldActionProvider);
 
     bool works(ActionShortcut action) => switch (action.command) {
       ModeCommand(mode: final own) => own == mode,
       _ => true,
     };
+    bool isHeld(ActionShortcut action) =>
+        action.command == held?.action.command;
     final actions = [
-      for (final action in registered.values)
-        if (action.show &&
-            works(action) &&
-            (action.owner == null || action.owner!.currentContext != null))
-          action,
+      if (!context.isMobile)
+        for (final action in registered.values)
+          if (action.show &&
+              works(action) &&
+              !isHeld(action) &&
+              (action.owner == null || action.owner!.currentContext != null))
+            action,
+      ?held?.action,
     ];
+    if (actions.isEmpty) return const SizedBox.shrink();
     mergeSort(actions, compare: compareCloseness);
     final everywhere = actions
         .where((action) => action.command.reach == CommandReach.everywhere)
@@ -42,9 +49,12 @@ class ActionRow extends ConsumerWidget {
       ),
       child: _ActionRowLayout(
         leading: everywhere,
-        kept: actions.indexWhere(
-          (action) => action.command == GeneralCommands.showShortcuts,
-        ),
+        kept: {
+          for (final (index, action) in actions.indexed)
+            if (isHeld(action) ||
+                action.command == GeneralCommands.showShortcuts)
+              index,
+        },
         children: [
           for (final (index, action) in actions.indexed)
             if (index < everywhere)
@@ -56,7 +66,10 @@ class ActionRow extends ConsumerWidget {
             else
               _Arrival(
                 key: ValueKey(action.command),
-                child: _ActionShortcutButton(action: action),
+                child: _ActionShortcutButton(
+                  action: action,
+                  held: isHeld(action) ? held : null,
+                ),
               ),
         ],
       ),
@@ -96,7 +109,7 @@ class _ActionRowParentData extends ContainerBoxParentData<RenderBox> {
 /// Puts the first [leading] children at the left and the others at the right.
 ///
 /// The last child matters most: what does not fit is left out from the first
-/// child on. The child at [kept] always stays, unless that is negative.
+/// child on. The children at [kept] always stay.
 class _ActionRowLayout extends MultiChildRenderObjectWidget {
   const _ActionRowLayout({
     required this.leading,
@@ -105,7 +118,7 @@ class _ActionRowLayout extends MultiChildRenderObjectWidget {
   });
 
   final int leading;
-  final int kept;
+  final Set<int> kept;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -136,10 +149,10 @@ class _RenderActionRowLayout extends RenderBox
     markNeedsLayout();
   }
 
-  int _kept;
-  int get kept => _kept;
-  set kept(int value) {
-    if (_kept == value) return;
+  Set<int> _kept;
+  Set<int> get kept => _kept;
+  set kept(Set<int> value) {
+    if (setEquals(_kept, value)) return;
     _kept = value;
     markNeedsLayout();
   }
@@ -167,10 +180,13 @@ class _RenderActionRowLayout extends RenderBox
 
     final maxWidth = constraints.maxWidth;
 
-    var totalWidth = kept < 0 ? 0.0 : childSizes[children[kept]]!.width;
+    var totalWidth = kept.fold(
+      0.0,
+      (width, index) => width + childSizes[children[index]]!.width,
+    );
     var startIndex = children.length;
     for (var i = children.length - 1; i >= 0; i--) {
-      if (i != kept) {
+      if (!kept.contains(i)) {
         totalWidth += childSizes[children[i]]!.width;
         if (totalWidth > maxWidth) break;
       }
@@ -181,7 +197,7 @@ class _RenderActionRowLayout extends RenderBox
     for (var i = 0; i < children.length; i++) {
       final c = children[i];
       final parentData = c.parentData! as _ActionRowParentData
-        ..isVisible = i >= startIndex || i == kept;
+        ..isVisible = i >= startIndex || kept.contains(i);
       if (parentData.isVisible) {
         final childSize = childSizes[c]!;
         if (childSize.height > maxHeight) {
@@ -202,8 +218,9 @@ class _RenderActionRowLayout extends RenderBox
       );
       fromLeft += childSize.width;
     }
-    for (var i = children.length - 1; i >= max(startIndex, leading); i--) {
+    for (var i = children.length - 1; i >= leading; i--) {
       final c = children[i];
+      if (!(c.parentData! as _ActionRowParentData).isVisible) continue;
       final childSize = childSizes[c]!;
       fromRight -= childSize.width;
       (c.parentData! as _ActionRowParentData).offset = Offset(
@@ -260,7 +277,7 @@ class _RenderActionRowLayout extends RenderBox
     super.debugFillProperties(properties);
     properties
       ..add(IntProperty("leading", leading))
-      ..add(IntProperty("kept", kept));
+      ..add(IterableProperty("kept", kept));
   }
 }
 
@@ -270,6 +287,7 @@ class _ActionShortcutButton extends HookConsumerWidget {
   const _ActionShortcutButton({
     required this.action,
     this.quiet = false,
+    this.held,
     super.key,
   });
 
@@ -277,6 +295,9 @@ class _ActionShortcutButton extends HookConsumerWidget {
 
   /// Whether the action steps back behind those that fit the moment.
   final bool quiet;
+
+  /// Set while its keys are held, or came up too soon just now.
+  final ActionHold? held;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -330,6 +351,17 @@ class _ActionShortcutButton extends HookConsumerWidget {
         tooltip: action.shownDescription,
         color: content,
         radius: ButtonSize.small.radius,
+        hold: switch (held?.clock.hold ?? action.heldFor) {
+          null => null,
+          final hold => PressableHold(
+            hold,
+            label: action.shownLabel,
+            color: action.isDestructive || hold.weight == HoldWeight.permanent
+                ? context.colors.danger
+                : context.colors.brand,
+            elsewhere: held,
+          ),
+        },
         label: running.value ? "${action.shownLabel}, in progress" : null,
         onPressed: running.value ? null : () => run(invoke),
         child: face,

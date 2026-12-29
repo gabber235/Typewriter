@@ -2,11 +2,12 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 export "button_face.dart";
 export "button_failure.dart";
-export "button_hold.dart";
 export "button_label.dart";
 export "button_palette.dart";
 export "button_wave.dart";
+export "hold_area.dart";
 export "hold_card.dart";
+export "hold_detector.dart";
 
 /// How much room a [Button] takes.
 enum ButtonSize {
@@ -126,7 +127,7 @@ class Button extends HookWidget {
   /// "Copied".
   final String? doneLabel;
 
-  /// Asks a person to hold the button, for what cannot be undone.
+  /// Asks a person to hold the button, for what they have to mean.
   final ButtonHold? hold;
 
   /// The command that does the same, whose keys the button shows. A button
@@ -364,6 +365,7 @@ class Button extends HookWidget {
     void holdAt(Offset place) {
       if (!idle) return;
       pressAt(place);
+      forget.value?.cancel();
       clock.grip();
       gripped.value = true;
     }
@@ -380,6 +382,7 @@ class Button extends HookWidget {
       if (clock.heldByKeys) return;
       if (!clock.gripKeys()) return teach();
       pressAt(center);
+      forget.value?.cancel();
       gripped.value = true;
     }
 
@@ -570,9 +573,7 @@ class Button extends HookWidget {
       enabled: available,
       selected: selected,
       label: works ? "$text, in progress" : text,
-      hint: hold == null
-          ? hint
-          : [?hint, ButtonHold.ask(label), hold.outcome].join(". "),
+      hint: hold == null ? hint : [?hint, hold.spoken(label)].join(". "),
       excludeSemantics: true,
       onTap: available && idle ? run : null,
       child: face,
@@ -647,6 +648,7 @@ class Button extends HookWidget {
       told = HoldHint(
         hold: hold,
         label: label,
+        slipped: taught.value,
         color: color ?? context.colors.brand,
         progress: clock.progress,
         spent: spent,

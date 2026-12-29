@@ -120,13 +120,13 @@ void main() {
       final menu = await panel.item(name).contextMenu();
       await tester.runStory();
       expect(menu.entries, ["Open", "Delete"]);
-      await menu.choose("Delete");
-      await tester.runStory();
-      await panel.dialog.choose(
-        "Delete",
-        message: "Delete the selected resources?",
+      await tester.holdAt(
+        menu.rectOf("Delete").center,
+        weight: HoldWeight.light,
       );
-      await tester.runStory();
+      // Real frames: the timeline still moves, and its spring overshoots
+      // without end in the long ones of a story.
+      await tester.watchFor(const Duration(seconds: 1));
 
       expect(panel.shows(name), isFalse);
       expect(panel.shows("Climbs the stairs"), isTrue);

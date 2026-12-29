@@ -13,12 +13,16 @@ class HoldHint extends StatelessWidget {
     required this.spent,
     required this.shown,
     required this.child,
+    this.slipped = false,
     this.side = CardSide.above,
     super.key,
   });
 
   final ButtonHold hold;
   final String label;
+
+  /// Whether a person just let go too soon, and has to know to go on longer.
+  final bool slipped;
   final Color color;
   final Animation<double> progress;
 
@@ -45,7 +49,7 @@ class HoldHint extends StatelessWidget {
             vertical: context.spacing.space3,
           ),
           // The color behind the words changes, so theirs stays plain.
-          child: _HoldWords(hold: hold, label: label),
+          child: _HoldWords(hold: hold, label: label, slipped: slipped),
         ),
       ),
       child: child,
@@ -87,10 +91,15 @@ final class _Moment {
 }
 
 class _HoldWords extends StatelessWidget {
-  const _HoldWords({required this.hold, required this.label});
+  const _HoldWords({
+    required this.hold,
+    required this.label,
+    required this.slipped,
+  });
 
   final ButtonHold hold;
   final String label;
+  final bool slipped;
 
   @override
   Widget build(BuildContext context) {
@@ -102,13 +111,17 @@ class _HoldWords extends StatelessWidget {
       spacing: 2,
       children: [
         Text(
-          ButtonHold.ask(label),
+          hold.ask(label, slipped: slipped),
+          // A name can be of any length, and what happens has to stay in sight.
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: texts.titleSmall!.copyWith(color: colors.contentPrimary),
         ),
-        Text(
-          hold.outcome,
-          style: texts.bodyMedium!.copyWith(color: colors.contentPrimary),
-        ),
+        if (hold.outcome.isNotEmpty)
+          Text(
+            hold.outcome,
+            style: texts.bodyMedium!.copyWith(color: colors.contentPrimary),
+          ),
       ],
     );
   }

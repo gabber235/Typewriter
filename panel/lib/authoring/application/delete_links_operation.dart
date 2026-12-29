@@ -7,8 +7,6 @@ final class DeleteLinksOperation extends ShortcutableOperation {
 
   final List<AuthoringLinkIdentifier> links;
 
-  static const _hold = ButtonHold.light("You can undo this.");
-
   @override
   String get name => "Delete";
   @override
@@ -19,6 +17,8 @@ final class DeleteLinksOperation extends ShortcutableOperation {
   Command get command => ItemCommands.delete;
   @override
   Object get menuGroup => ResourceOperationMenuGroup.destructive;
+  @override
+  ButtonHold get hold => const ButtonHold.light("You can undo this.");
   @override
   bool canExecuteOn(List<Selectable> selection) => true;
 
@@ -47,7 +47,7 @@ final class DeleteLinksOperation extends ShortcutableOperation {
     icon: const Icon(Icons.delete_outline_rounded),
     color: ref.context.colors.contentDanger,
     command: command,
-    hold: _hold,
+    hold: hold,
     onPressed: () => executeOn(ref),
   );
 
@@ -59,7 +59,7 @@ final class DeleteLinksOperation extends ShortcutableOperation {
       strength: ButtonStrength.plain,
       size: ButtonSize.small,
       color: context.colors.contentDanger,
-      hold: _hold,
+      hold: hold,
       onPressed: () => executeOn(ref),
     ),
   );

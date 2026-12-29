@@ -2,10 +2,10 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Owns one captured invocation through input, confirmation and local admission.
+/// Owns one captured invocation through input, consent and local admission.
 /// Target identity is independent of subsequent changes to global selection.
 /// Realm previews are proposals over a captured saved observation and local
-/// overlay. Confirmation precedes local staging; selection and route recovery
+/// overlay. Consent precedes local staging; selection and route recovery
 /// run only after staging succeeds. Navigation, catalog and access changes
 /// expire prompts, while invocation and input revisions reject unrelated replies.
 final class ResourceOperationRunner {
@@ -140,15 +140,23 @@ final class ResourceOperationRunner {
           );
   }
 
+  /// Runs [capability] on [targets]. The person already [accepted] what they
+  /// read while they held, or null when nothing asked them yet.
   Future<void> prepare(
     skir.CapabilityId capability,
     List<skir.ResourceId> targets,
-    skir.DataValue? initialInput,
-  ) async {
+    skir.DataValue? initialInput, {
+    ActionConsequence? accepted,
+  }) async {
     if (!mutationAllowed) return;
     _mutating = true;
+    var ahead = initialInput == null
+        ? ref
+              .read(preparedAheadProvider(scope))
+              .take(workspace, capability, targets)
+        : null;
     final call = skir.OperationInvocation(
-      invocationId: invocation.invocationId,
+      invocationId: ahead?.invocation.invocationId ?? invocation.invocationId,
       catalog: invocation.catalog,
       targets: targets,
       origin: skir.OperationOrigin(
@@ -218,23 +226,32 @@ final class ResourceOperationRunner {
         submit = false;
         final submittedInput = input?.revision;
         final settling = _settle(capability, targets, input?.value);
-        final result = await commands.prepareAuthoringAction(
-          skir.PrepareAuthoringActionRequest(
-            invocation: call,
-            action: skir.AuthoringAction.createOperation(
-              capability: capability,
-              input: settling?.input ?? input?.value,
-              choices: answers.values,
-            ),
-            context: workspace.captureOperationContext().context,
-            inputRevision: revision,
-          ),
-        );
+        final early = ahead;
+        ahead = null;
+        final result =
+            await (early?.answer ??
+                commands.prepareAuthoringAction(
+                  skir.PrepareAuthoringActionRequest(
+                    invocation: call,
+                    action: skir.AuthoringAction.createOperation(
+                      capability: capability,
+                      input: settling?.input ?? input?.value,
+                      choices: answers.values,
+                    ),
+                    context: workspace.captureOperationContext().context,
+                    inputRevision: revision,
+                  ),
+                ));
         if (!mutationAllowed) return;
         if (input?.revision != submittedInput) continue;
         switch (result) {
           case skir.AuthoringActionResult_needsInputWrapper(:final value):
-            _requireResponse(value.invocationId, value.inputRevision, revision);
+            _requireResponse(
+              call,
+              value.invocationId,
+              value.inputRevision,
+              revision,
+            );
             if (value.normalizedInput case final normalized?) {
               input?.normalize(normalized, submittedRevision: submittedInput!);
             }
@@ -242,10 +259,20 @@ final class ResourceOperationRunner {
             problems = value.problems.toList();
             retryMessage = null;
           case skir.AuthoringActionResult_previewWrapper(:final value):
-            _requireResponse(value.invocationId, value.inputRevision, revision);
-            final confirmationRevision = input?.revision;
-            if (!await _confirm(value.confirmation, value.edit)) return;
-            if (!mutationAllowed || input?.revision != confirmationRevision) {
+            _requireResponse(
+              call,
+              value.invocationId,
+              value.inputRevision,
+              revision,
+            );
+            final askedRevision = input?.revision;
+            final consequence = switch (value.consequence) {
+              final told? => ActionConsequence.resolved(told),
+              null => null,
+            };
+            final losses = _lossesIn(value.edit);
+            if (!await _agreed(consequence, accepted, losses)) return;
+            if (!mutationAllowed || input?.revision != askedRevision) {
               continue;
             }
             final before = workspace.document;
@@ -326,8 +353,13 @@ final class ResourceOperationRunner {
           .where((search) => search.capabilityId == capability)
           .firstOrNull;
 
-  void _requireResponse(skir.InvocationId id, int received, int submitted) {
-    if (id != invocation.invocationId || received != submitted) {
+  void _requireResponse(
+    skir.OperationInvocation call,
+    skir.InvocationId id,
+    int received,
+    int submitted,
+  ) {
+    if (id != call.invocationId || received != submitted) {
       throw StateError("The operation response belongs to another invocation");
     }
   }
@@ -366,62 +398,36 @@ final class ResourceOperationRunner {
         : [...names.take(most), "and ${names.length - most} more"];
   }
 
-  /// The Realm preview carries the operation's declared confirmation.
-  Future<bool> _confirm(
-    skir.OperationConfirmation? warning,
-    skir.PreparedEdit edit,
+  /// Whether the person says yes to [consequence], which can weigh more now than
+  /// what they [accepted] while they held.
+  ///
+  /// What undo brings back needs no question when nothing asked for a hold, such
+  /// as a drop: the undo is the way back. A formula that stops working somewhere
+  /// else is always told, since nobody sees that happen.
+  Future<bool> _agreed(
+    ActionConsequence? consequence,
+    ActionConsequence? accepted,
+    DeletionLosses losses,
   ) async {
-    if (warning == null) return mutationAllowed;
-    final losses = _lossesIn(edit);
-    final confirmed =
-        await _showOwnedDialog<bool>(
+    if (consequence == null) return mutationAllowed;
+    final heldEnough =
+        accepted != null && accepted.weight.index >= consequence.weight.index;
+    if (consequence.readFirst == null &&
+        losses.formulas.isEmpty &&
+        (consequence.isUndoable || heldEnough)) {
+      return mutationAllowed;
+    }
+    return await _showOwnedDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: Text(warning.title),
-            scrollable: true,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: context.spacing.space4,
-              children: [
-                // What it is about, since the keyboard can be somewhere else
-                // than the selection.
-                if (_subjects() case final names when names.isNotEmpty)
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: context.spacing.space1,
-                    children: [
-                      for (final name in names)
-                        Text(
-                          name,
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                    ],
-                  ),
-                Text(warning.message),
-                if (!losses.isEmpty) DeletionLossesList(losses: losses),
-              ],
-            ),
-            actions: [
-              Button(
-                label: "Cancel",
-                strength: ButtonStrength.plain,
-                onPressed: () => Navigator.of(context).pop(false),
-              ),
-              Button(
-                label: warning.confirmationLabel,
-                strength: ButtonStrength.solid,
-                color: tone == skir.HeaderActionTone.destructive
-                    ? context.colors.danger
-                    : null,
-                onPressed: () => Navigator.of(context).pop(true),
-              ),
-            ],
+          builder: (context) => ConsequenceDialog(
+            label: label,
+            consequence: consequence,
+            about: _subjects(),
+            details: losses.isEmpty ? null : DeletionLossesList(losses: losses),
+            destructive: tone == skir.HeaderActionTone.destructive,
           ),
         ) ??
         false;
-    return confirmed;
   }
 
   /// What [edit] deletes takes along. An edit that no longer applies tells

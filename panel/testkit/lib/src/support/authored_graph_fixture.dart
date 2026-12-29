@@ -237,7 +237,6 @@ final class AuthoredGraphFixture {
               tone: operation == "delete"
                   ? skir.HeaderActionTone.destructive
                   : skir.HeaderActionTone.neutral,
-              confirmation: null,
             ),
           ),
       ];
@@ -431,6 +430,7 @@ final class AuthoredGraphFixture {
                   skir.ResolvedResourceOperation(
                     definition: operation,
                     availability: skir.OperationAvailability.enabled,
+                    consequence: null,
                   ),
               ],
             ),
@@ -547,7 +547,7 @@ final class AuthoredGraphFixture {
       invocationId: request.invocation.invocationId,
       inputRevision: request.inputRevision,
       edit: edit.prepare(),
-      confirmation: null,
+      consequence: null,
       selection: skir.OperationSelectionEffect.unchanged,
     );
   }

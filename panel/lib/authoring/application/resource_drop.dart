@@ -588,6 +588,8 @@ extension DropOfferRuns on DropOffer {
           operation: skir.ResolvedResourceOperation(
             definition: operation,
             availability: skir.OperationAvailability.enabled,
+            // Nobody holds a drop. Its preview tells what it leads to.
+            consequence: null,
           ),
           canMutate: canMutate,
         ).executeOn(

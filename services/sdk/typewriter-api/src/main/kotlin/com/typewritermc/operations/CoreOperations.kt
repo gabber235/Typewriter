@@ -1,6 +1,7 @@
 package com.typewritermc.operations
 
 import com.typewritermc.authoring.PlacementAnchor
+import com.typewritermc.presentation.undoable
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterType
 import skirout.editor.v1.operation.OperationAvailability
@@ -17,7 +18,13 @@ object Delete : ResourceOperation<Unit> {
             group(OperationGroup.DESTRUCTIVE)
             inspector(OperationInspector.ButtonWrapper(ButtonVariant.FILLED))
         }
-        confirm("Everything inside goes too. Undo brings it back.") { title("Delete this?") }
+        consequence {
+            when (val inside = subjects.inside.size) {
+                0 -> undoable()
+                1 -> undoable("The one thing inside goes too.")
+                else -> undoable("All $inside things inside go too.")
+            }
+        }
         gestures { shortcut(OperationShortcut.DELETE) }
         availableWhen { if (subjects.any { it.isSingleton }) OperationAvailability.HIDDEN else OperationAvailability.ENABLED }
         return prepare { subjects.delete() }

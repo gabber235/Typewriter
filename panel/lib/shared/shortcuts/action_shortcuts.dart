@@ -35,6 +35,13 @@ sealed class ActionShortcut with _$ActionShortcut {
     String? description,
     Widget? icon,
     ActionInvoke? onInvoke,
+
+    /// Asks a person to hold the keys, like a button that has to be held. The action row shows
+    /// how far they are and what it is about.
+    ButtonHold? hold,
+
+    /// Whether it takes something away, which turns the hold red.
+    @Default(false) bool destructive,
     @Default(true) bool show,
     GlobalKey? owner,
   }) = PlainActionShortcut;
@@ -77,6 +84,17 @@ sealed class ActionShortcut with _$ActionShortcut {
   ActionInvoke? get pressInvoke => switch (this) {
     PlainActionShortcut(:final onInvoke) => onInvoke,
     DirectionActionShortcut() || NumberActionShortcut() => null,
+  };
+
+  /// What a person has to hold the action for, or null when a press is enough.
+  ButtonHold? get heldFor => switch (this) {
+    PlainActionShortcut(:final hold) => hold,
+    DirectionActionShortcut() || NumberActionShortcut() => null,
+  };
+
+  bool get isDestructive => switch (this) {
+    PlainActionShortcut(:final destructive) => destructive,
+    DirectionActionShortcut() || NumberActionShortcut() => false,
   };
 
   /// What pressing [bound] runs, or null when nothing answers it.
@@ -242,6 +260,7 @@ class RegisteredActionShortcuts extends HookConsumerWidget {
     final regKey = useGlobalKey(debugLabel: "ShortcutActionSet");
     final bindings = ref.watch(keyBindingsProvider);
     final mode = ref.watch(activeCommandModeProvider);
+    final holds = _useKeyHolds(ref, shortcuts);
     final keys = <ShortcutActivator, Intent>{};
     final actions = <Type, Action<Intent>>{
       _ActionIntent: CallbackAction<_ActionIntent>(
@@ -266,7 +285,9 @@ class RegisteredActionShortcuts extends HookConsumerWidget {
       );
       if (command case ModeCommand(mode: final own) when own != mode) continue;
       for (final bound in bindings.boundChordsOf(command)) {
-        final invoke = action._invokeFor(bound);
+        final invoke = action.heldFor == null
+            ? action._invokeFor(bound)
+            : (_) => holds.press(action);
         if (invoke == null) continue;
         // The letter belongs to the text for as long as somebody types.
         if (mode == CommandMode.typing &&
@@ -320,6 +341,87 @@ class RegisteredActionShortcuts extends HookConsumerWidget {
       }
     }
     return true;
+  }
+}
+
+_KeyHolds _useKeyHolds(WidgetRef ref, List<ActionShortcut> shortcuts) {
+  final vsync = useSingleTickerProvider();
+  final holds = useMemoized(
+    () => _KeyHolds(vsync, ref, ref.read(heldActionProvider.notifier)),
+    [vsync],
+  );
+  useEffect(() => holds.dispose, [holds]);
+  return holds..follow(shortcuts);
+}
+
+/// Runs an action only once its keys were held long enough.
+final class _KeyHolds {
+  _KeyHolds(this._vsync, this._ref, this._row);
+
+  final TickerProvider _vsync;
+  final WidgetRef _ref;
+  final HeldAction _row;
+
+  /// Only a set with an action to hold needs one.
+  HoldClock? _clock;
+  ActionShortcut? _action;
+
+  void press(ActionShortcut action) {
+    final clock = _clock ??= HoldClock(_vsync)
+      ..onHeld = _held
+      ..onLetGo = _letGo;
+    if (clock.heldByKeys) return;
+    clock.hold = action.heldFor;
+    _action = action;
+    _row.begin(action, clock);
+    if (!clock.gripKeys()) _row.slipped(clock);
+  }
+
+  void _held() {
+    final action = _action;
+    _action = null;
+    _row.end(_clock!);
+    if (action?.pressInvoke?.call(_ref) case final Future<void> running) {
+      unawaited(running);
+    }
+  }
+
+  void _letGo() {
+    final clock = _clock!;
+    if (!clock.gripped) return;
+    clock.letGo();
+    _row.slipped(clock);
+  }
+
+  /// The [shortcuts] can change while a person holds one of them. They said yes
+  /// to what they read, so anything else ends the hold.
+  void follow(List<ActionShortcut> shortcuts) {
+    final clock = _clock;
+    final action = _action;
+    if (clock == null || action == null || !clock.gripped) return;
+    final now = shortcuts.firstWhereOrNull(
+      (shortcut) => shortcut.command == action.command,
+    );
+    final before = clock.hold;
+    final hold = now?.heldFor;
+    if (hold != null &&
+        hold.about == before?.about &&
+        hold.outcome == before?.outcome &&
+        hold.weight == before?.weight) {
+      _action = now;
+      return;
+    }
+    _action = null;
+    clock.letGo();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _row.end(clock));
+  }
+
+  void dispose() {
+    final clock = _clock;
+    if (clock == null) return;
+    // Providers may not change while widgets go away.
+    scheduleMicrotask(() => _row.end(clock));
+    clock.dispose();
   }
 }
 
