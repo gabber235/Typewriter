@@ -9,6 +9,9 @@ const _entry = "Welcome to the village";
 const _evening = "Village evening";
 
 void main() {
+  // A card shortens a name that the wide test font has no room for.
+  setUpAll(loadStoryFonts);
+
   testWidgets("a dragged entry follows the pointer over the rail and offers "
       "Move here only above the page that accepts it", (tester) async {
     final panel = await tester.pumpStory(resourceDropTargetStory);
