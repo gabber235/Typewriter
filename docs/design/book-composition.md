@@ -2,7 +2,7 @@
 
 How one book uses another. A book **imports** another one to name what is in it. A book that is built to be repeated, such as a gate, is a **reusable book**, and each place that needs one has a **use** of it: one entry with its own values. Accepted 2026-12-28. It replaces book variables, instances, `EmbedBook` and the relays of the older design, which are not to be built.
 
-Built and in V1: the condition of one book, see [Conditions](#conditions), that a formula finds only names of its own book, and the list of imports, which nothing asks yet, see [Part 1 in pieces](#part-1-in-pieces). Everything else here is designed and not built. The [order of work](#order-of-work) has four parts.
+Built and in V1: the condition of one book, see [Conditions](#conditions), and [imports](#imports), except what [Part 1 in pieces](#part-1-in-pieces) lists as not built. Everything else here is designed and not built. The [order of work](#order-of-work) has four parts.
 
 The need behind it: a small part that is repeated a lot, like a function. Twelve gates, a few entries each, often spread over several pages, with their own place, blocks and state. Both "only details differ" and "this one has something extra" have to be easy.
 
@@ -44,7 +44,7 @@ A book can use nothing of another book unless it imports that book. This is stri
 - Books and tags can also be **excluded**. An exclude always wins.
 - Imports **do not pass on**. When Dragon imports Party, and Party imports Guild, Dragon still imports Guild itself to use `club.guild.bank`.
 - Two books **may import each other**, each with an import of its own.
-- A **configuration set** is in no book, so it has its own list, with the same rules.
+- A **configuration set** is in no book, so it has its own list, with the same rules. A set that only holds the overrides of one page, entry or book is part of that book, so it uses the list of that book and sees its names.
 - When two imported books bring the same name, the book gives one of the imports a short name.
 - Importing is not using. Importing Economy gives a book the one `coins` there is. Only a [use](#a-use) makes another gate. A book that imports or excludes a book that an engine leaves out still runs there, as long as it uses nothing of it.
 - Deleting a book or a tag takes its line out of every list, short name included. A place that really used something of the book shows its own error.
@@ -282,8 +282,6 @@ Each part is usable by itself.
 Agreed 2026-12-28.
 
 1. **The list.** Imports and excludes on a book and on a configuration set, with short names. One place in the realm answers which books a book sees and which books see it, and follows a change of a tag. Everything below asks that place. **Built:** `Imports` on every `Importer`, asked through `ImportedBooks` and `ImportersOf`.
-2. **Names.** Formulas and suggestions find what imported books have: names, types and the dot form. The same name twice is an error that offers a short name.
-3. **Links and fields.** A link or a field to a book that is not imported is an error that offers the import. Pickers and search only offer what fits. In V1 they offer every book, which is a mistake. Removing an import or moving an entry shows what breaks, which follows from this check.
-4. **Servers.** A server gets only the books it selects. When one of them needs a book that the server does not have, that is an error, and nothing is added by itself. V1 sends every book to every server, so the error can only appear once a server [selects its books](node-10.md).
-
-Piece 1 comes first. After it, 2 and 3 can be built side by side.
+2. **Names.** Formulas and suggestions find what imported books have: names, types and the dot form. The same name twice is an error that writes out both choices. **Built**, see [Imports in formulas](formula-language.md#imports). The dot form finds the variables of imported books too: `victim.coins`, or `party.coins(victim)` when two books have `coins`.
+3. **Links and fields.** A link or a field to a book that is not imported is an error that offers the import. Pickers only offer what fits. Removing an import or moving an entry shows what breaks, which follows from this check. **Built:** the finding `book_not_imported` names the book and points at the list of imports to change. A link stored at both ends needs an import on one side only. The pickers of a link field and of Link with leave out what is not imported. The search over the whole realm still finds every book, since it is for going somewhere and not for using something. The type picker only knows types from code, so it has no custom type to leave out.
+4. **Servers.** A server gets only the books it selects. When one of them needs a book that the server does not have, that is an error, and nothing is added by itself. **Not built:** V1 sends every book to every server, so the error can only appear once a server [selects its books](node-10.md). An engine that leaves out a book for another reason already leaves out the books that link to it, and names both.

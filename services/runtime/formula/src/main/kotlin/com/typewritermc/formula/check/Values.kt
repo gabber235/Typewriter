@@ -174,9 +174,18 @@ internal fun Checker.call(
 ): CheckedExpression {
     val arguments = call.arguments.map(::written) + listOfNotNull(call.trailing?.let(::written))
     return when (val callee = call.callee) {
-        is Name -> callName(callee, arguments, expected, call.span, scope)
-        is Member -> callMember(callee, arguments, expected, call.span, scope)
-        else -> invokeValue(synthOnce(callee, scope), CallSite(arguments, expected, call.span, scope))
+        is Name -> {
+            callName(callee, arguments, expected, call.span, scope)
+        }
+
+        is Member -> {
+            behindBook(callee, scope, expected)?.let { callName(it, arguments, expected, call.span, scope) }
+                ?: callMember(callee, arguments, expected, call.span, scope)
+        }
+
+        else -> {
+            invokeValue(synthOnce(callee, scope), CallSite(arguments, expected, call.span, scope))
+        }
     }
 }
 
@@ -190,7 +199,7 @@ private fun Checker.callName(
     caret?.reach(callee, expected) { CaretPlace.Value(scope) }
     keyedCall(callee, CallSite(arguments, expected, span, scope, name = callee))?.let { return it }
     val looked = lookup(callee, null, scope)
-    val named = if (looked is Named.Nothing) caseCallee(callee, expected) ?: looked else looked
+    val named = if (looked is Named.Nothing && callee.book == null) caseCallee(callee, expected) ?: looked else looked
     return when (named) {
         is Named.Value -> invokeValue(named.node, CallSite(arguments, expected, span, scope, name = callee))
         is Named.Case -> construct(named.type, arguments, span, scope)
@@ -223,7 +232,7 @@ private fun Checker.callMember(
             FieldRead(target, callee.name.text, callee.safe, field, callee.span)
         } else {
             (target as? ResourceRead)?.let { entry -> outputMember(entry.id, callee.name) }
-                ?: return offeredKeyedRead(target, callee.name, environment.functions(callee.name.text), span)
+                ?: return offeredKeyedRead(target, callee.name, environment.functions(callee.name.text), span, arguments)
                     ?: callNamed(callee.name.text, target, site, callee.name)
         }
     return invokeValue(read, site)

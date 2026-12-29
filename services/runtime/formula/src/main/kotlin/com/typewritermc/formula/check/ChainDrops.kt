@@ -187,7 +187,7 @@ private class WrittenDrops(
     ): OutputName? {
         val written = call.droppedTarget() ?: return null
         if (written is Member) {
-            val producer = (written.target as? Name)?.let { references[it.span] }?.takeIf { it.output == null }?.target
+            val producer = references[written.target.span]?.takeIf { it.output == null }?.target
             return producer?.let { OutputName(it, written.name.text) }
         }
         if (written !is Name) return null

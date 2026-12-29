@@ -3,6 +3,7 @@ package com.typewritermc.realm.collection
 import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.edit.matches
 import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.authoring.usableBy
 import com.typewritermc.realm.formula.concernsOverrides
 import com.typewritermc.realm.formula.letsOverride
 import com.typewritermc.realm.search.rankedResources
@@ -47,7 +48,8 @@ internal fun AuthoringView.readLinkTargets(
 /**
  * The resources of [among], or of the whole view when it is null, that fit the slot at [link] and the other end of its
  * relation. Those a link to would close a cycle of an acyclic relation are left out: the ones that already lead to the
- * link's own resource, and that resource itself. So are those an override can not be linked to, as its findings would say.
+ * link's own resource, and that resource itself. So is what belongs to a book that is not imported there, and what an
+ * override can not be linked to, as its findings would say.
  */
 private fun AuthoringView.legalTargets(
     link: ValueLocation,
@@ -76,10 +78,11 @@ private fun AuthoringView.legalTargets(
                 id !in closing &&
                     accepted.getOrPut(record.configuration) { record.matches(slot.target, types) && record.matches(otherEnd, types) }
             }.keys
-    if (!relation.concernsOverrides()) return fitting
+    val usable = usableBy(link.resource, fitting, slot.endpoint)
+    if (!relation.concernsOverrides()) return usable
     return read { reads ->
         with(reads) {
-            fitting.filterTo(linkedSetOf()) { other ->
+            usable.filterTo(linkedSetOf()) { other ->
                 if (linksOut) relation.letsOverride(link.resource, other) else relation.letsOverride(other, link.resource)
             }
         }

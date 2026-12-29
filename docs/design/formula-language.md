@@ -362,7 +362,7 @@ Scope has two directions:
 - **Inward**: `scope(field) { }` aims at one own field, such as `scope(TalkFields.text) { }`, and `scopeContents { }` aims at my contents. Neither aims at all fields.
 - **Outward**: `exports { }`, for every resource. The generated default exports its fields, `stored()` values and bound types.
 
-Which siblings a container makes visible is the container's own code, not a fixed realm rule. The book puts `book`, its elements by name and its imports into `scopeContents`. Book scope and chain context (from upstream `produces`) arrive as `scope` contributions, while `C` stays the entry's own static scope.
+Which siblings a container makes visible is the container's own code, not a fixed realm rule. The book puts `book` and its elements by name into `scopeContents`. The realm adds what it [imports](#imports) as a level of its own after it. Book scope and chain context (from upstream `produces`) arrive as `scope` contributions, while `C` stays the entry's own static scope.
 
 A scope block says names with `resource(name, id)`, and builds a level from a list with `each` and `include` (decided 2026-11-26):
 
@@ -387,8 +387,9 @@ Names resolve innermost first:
 
 1. Lambda levels
 2. The context's values (`C`)
-3. Each container, innermost first: the element's own `scope(field)`, then its page's `scopeContents`, then its book's `scopeContents` (which includes the book's imports)
-4. Top level providers, such as `now` and `minecraft` (decided 2026-11-04); `minecraft.item.diamond` is a [domain](domains.md)
+3. Each container, innermost first: the element's own `scope(field)`, then its page's `scopeContents`, then its book's `scopeContents`
+4. What the book imports, all [imported](#imports) books together
+5. Top level providers, such as `now` and `minecraft` (decided 2026-11-04); `minecraft.item.diamond` is a [domain](domains.md)
 
 The page level holds that page's elements and the book level includes every page, so it holds all of them, and the same page wins. A level's own names and the names of every level it includes are one level: two entries for one name there are an ambiguity error at the use site with a quick fix that qualifies by page (`village.spawn`), whichever level each came from. Element names need no uniqueness check.
 
@@ -451,7 +452,7 @@ Units and formatting are ordinary providers through existing sugar (`5.seconds` 
 
 ## Book
 
-A `Book` is a `Resource` (`LibraryModel.kt`), not an entry. In V1 it has its pages, tags, `condition` and its list of `imports`, which formulas do not read yet. [Books](book-composition.md) describes the rest, which is designed and not built: reusable books, uses, inlets and outlets.
+A `Book` is a `Resource` (`LibraryModel.kt`), not an entry. In V1 it has its pages, tags, `condition` and its list of `imports`. [Books](book-composition.md) describes the rest, which is designed and not built: reusable books, uses, inlets and outlets.
 
 For a formula that means:
 
@@ -461,9 +462,16 @@ For a formula that means:
 
 ### Imports
 
-A book can use nothing of another book unless it imports that book (decided 2026-12-28). A formula finds the names of its own book and of the books it imports. In V1 it finds only those of its own book. The rules are in [Imports](book-composition.md#imports).
+A book can use nothing of another book unless it imports that book (decided 2026-12-28). A formula finds the names of its own book and of the books it imports. The rules are in [Imports](book-composition.md#imports).
 
-An imported name is found by itself, or behind the name of its book: `` `Dragon Quest`.stage ``. The same name in two imported books is an ambiguity error, whose fix writes the name of the book in front. An import can give the book a short name.
+An imported name is found by itself, or behind the name of its book: `` `Dragon Quest`.stage ``. This also holds for a custom type, such as `party.Member`.
+
+- **Nearer wins.** A name of the own book wins from the same name in an imported book.
+- **The same name in two imported books** is an error that writes out both choices, such as `` `party.coins` or `guild.coins` ``.
+- **A short name** on an import takes the place of the title of that book. A book on two lines goes by both short names.
+- **Anything else named `party`** wins from a book of that name: a local value, an entry, a function, a type or an extension.
+- **Renames show by themselves.** `party.coins` is stored as one link to the entry, so a new title, short name or entry name appears in the formula.
+- **Written before the import**, a name binds once the book is imported.
 
 ## Definition
 

@@ -13,9 +13,12 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.BookImport
 import com.typewritermc.library.BookSetup
+import com.typewritermc.library.Imports
 import com.typewritermc.library.book
 import com.typewritermc.library.condition
+import com.typewritermc.library.imports
 import com.typewritermc.library.library
 import com.typewritermc.library.title
 import com.typewritermc.playtest.AttemptContent
@@ -29,6 +32,7 @@ import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
 import com.typewritermc.testkit.setup.SetupRejected
 import com.typewritermc.testkit.setup.oneValue
+import com.typewritermc.types.Ref
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import kotlinx.coroutines.CompletableDeferred
@@ -77,8 +81,10 @@ internal fun sharedSetup(
                         }
                     }
                 }
+            val audience = books.idOf("$key-audience")
             books.book(key) {
                 title(key)
+                imports(Imports(books = listOf(BookImport(Ref(audience)))))
                 condition(Var.Computed(boundFormula("playtest_content", mapOf("playtest_content" to gate.id.toSkir()))))
                 block()
             }
@@ -177,8 +183,10 @@ internal fun attemptSetup(
                         }
                     }
                 }
+            val audienceBook = books.idOf("${copy.book}-audience")
             books.book(copy.book) {
                 title(copy.book)
+                imports(Imports(books = listOf(BookImport(Ref(audienceBook)))))
                 condition(
                     Var.Computed(
                         boundFormula(

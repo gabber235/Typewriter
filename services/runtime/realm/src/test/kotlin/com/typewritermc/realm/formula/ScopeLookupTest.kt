@@ -2,10 +2,13 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.AuthoredReads
 import com.typewritermc.authoring.with
+import com.typewritermc.library.BookImport
+import com.typewritermc.library.Imports
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.testing.BrokenDynamics
 import com.typewritermc.realm.testing.ForeignDynamics
 import com.typewritermc.realm.testing.ItemFailingDynamics
+import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.UnlinkableDynamics
 import com.typewritermc.realm.testing.allFindingCodes
 import com.typewritermc.realm.testing.commit
@@ -21,6 +24,7 @@ import com.typewritermc.realm.testing.formulaLibrary
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.hookCatalog
 import com.typewritermc.realm.testing.hookRuns
+import com.typewritermc.realm.testing.imports
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.listType
 import com.typewritermc.realm.testing.lookupsMarked
@@ -40,8 +44,10 @@ import com.typewritermc.realm.testing.subject
 import com.typewritermc.realm.testing.textUse
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
+import com.typewritermc.types.Ref
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.integer
+import com.typewritermc.types.toResourceId
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -52,6 +58,7 @@ import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.checking.FindingStatus
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.kernel.v1.resource_id.ResourceId
 
 val ScopeLookupTest by testSuite {
     val library =
@@ -75,7 +82,14 @@ val ScopeLookupTest by testSuite {
                         smith("twin", key = "twin_b")
                     }
                 }
-                book("other") { page("elsewhere") { smith("stranger") } }
+                book("other") {
+                    page("elsewhere") {
+                        smith("stranger")
+                        smith("farmer", key = "other_farmer")
+                        smith("shared", key = "other_shared")
+                    }
+                }
+                book("third") { page("far") { smith("shared", key = "third_shared") } }
             }
         }
     val onePage =
@@ -110,6 +124,32 @@ val ScopeLookupTest by testSuite {
 
     test("an element in another book is not in scope") {
         withSetup(library, catalog = catalog) { lib -> meaningOf(lib.named("user"), "stranger").shouldBeEmpty() }
+    }
+
+    test("an element of an imported book is in scope, and leaves it with the import") {
+        withSetup(library, catalog = catalog) { lib ->
+            commit(importing(lib.named("main"), lib.named("other"))).shouldBeCommitted()
+            meaningOf(lib.named("user"), "stranger") shouldBe listOf(lib.named("stranger"))
+
+            commit(importing(lib.named("main"))).shouldBeCommitted()
+            meaningOf(lib.named("user"), "stranger").shouldBeEmpty()
+        }
+    }
+
+    test("a name of the book itself wins over the same name of an imported book") {
+        withSetup(library, catalog = catalog) { lib ->
+            commit(importing(lib.named("main"), lib.named("other"))).shouldBeCommitted()
+
+            meaningOf(lib.named("user"), "farmer") shouldBe listOf(lib.named("farmer"))
+        }
+    }
+
+    test("one name in two imported books means both, so a formula has to say which") {
+        withSetup(library, catalog = catalog) { lib ->
+            commit(importing(lib.named("main"), lib.named("other"), lib.named("third"))).shouldBeCommitted()
+
+            meaningOf(lib.named("user"), "shared").toSet() shouldBe setOf(lib.named("other_shared"), lib.named("third_shared"))
+        }
     }
 
     test("the same page wins over another page") {
@@ -464,3 +504,9 @@ val ScopeLookupTest by testSuite {
         }
     }
 }
+
+/** The edit that makes [importer] import exactly [books]. */
+private fun RealmFixture.importing(
+    importer: ResourceId,
+    vararg books: ResourceId,
+) = imports(importer, Imports(books = books.map { BookImport(Ref(it.toResourceId())) }))

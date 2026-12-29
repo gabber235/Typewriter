@@ -173,7 +173,7 @@ private val animalId = typeId("Animal")
 private val catId = typeId("Cat")
 private val smithId = typeId("Smith")
 private val townId = typeId("Town")
-private val energyId = typeId("Energy")
+val energyId = typeId("Energy")
 private val tallyId = typeId("Tally")
 private val goneId = typeId("Gone")
 private val guildId = typeId("Guild")
@@ -385,7 +385,7 @@ data class WorldResource(
     val computed: Boolean = false,
 )
 
-private val typeOfTypes: TypeUse = ScalarKind.TYPE.use
+val typeOfTypes: TypeUse = ScalarKind.TYPE.use
 
 /** The resources in scope for every checker case. */
 val checkerResources: List<WorldResource> =
@@ -410,13 +410,17 @@ val checkerResources: List<WorldResource> =
         WorldResource("Shape", typeOfTypes),
     )
 
-/** The checker's environment over [resources], with the targets in [deleted] gone. */
+/**
+ * The checker's environment over [resources], with the targets in [deleted] gone. The [books] are imported, each under
+ * the name it goes by, so scope has what they hold where [resources] has nothing of that name.
+ */
 class CheckerWorld(
     private val resources: List<WorldResource> = checkerResources,
     private val deleted: Set<ResourceId> = emptySet(),
+    private val books: Map<String, List<WorldResource>> = emptyMap(),
 ) : FormulaEnvironment,
     FormulaNames {
-    private val present get() = resources.filterNot { it.id in deleted }
+    private val present get() = (resources + books.values.flatten()).filterNot { it.id in deleted }
 
     override fun resolve(use: TypeUse): Resolution<CheckedType> = testCatalog.resolve(use)
 
@@ -425,7 +429,22 @@ class CheckerWorld(
     override fun unappliedType(definition: TypeDefinitionId): Resolution<ResourceType> =
         testCatalog.authoredTypeOf(TypeSelection.of(definition))
 
-    override fun inScope(name: String): List<ResourceId> = present.filter { it.name == name }.map(WorldResource::id)
+    override fun inScope(name: String): List<ResourceId> =
+        listOf(resources, books.values.flatten())
+            .map { level -> level.filter { it.name == name && it in present }.map(WorldResource::id) }
+            .firstOrNull { it.isNotEmpty() }
+            .orEmpty()
+
+    override fun inBook(
+        book: String,
+        name: String,
+    ): List<ResourceId>? = books[book]?.filter { it.name == name && it in present }?.map(WorldResource::id)
+
+    override fun bookOf(target: ResourceId): String? = books.entries.firstOrNull { (_, held) -> held.any { it.id == target } }?.key
+
+    override fun bookNames(): Set<String> = books.keys
+
+    override fun namesIn(book: String): Set<String> = books[book].orEmpty().mapTo(linkedSetOf(), WorldResource::name)
 
     override fun functions(name: String): List<FormulaFunction> = testFunctions[name].orEmpty()
 

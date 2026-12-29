@@ -76,7 +76,7 @@ Milestones, used the same way in every design record: **alpha** is the first clo
   - Later features convert their own snippets, including dialogue (16d) and quests (23). History and search remain separate.
 - Layer 13 contents (2026-12-28, [book-composition.md](book-composition.md#imports)):
   - Demo: a book Dragon quest imports Economy, and reads and changes its `coins`. Without the import the name, the link and the picker all refuse it, and the error offers the import. Dragon excludes a tag, and what only that tag brought in is gone from the pickers. Removing the import of Economy shows everything that breaks.
-  - In layer 13: imports and excludes of books and tags, on books and on configuration sets, short names, and one check for names, links, fields, pickers and search.
+  - In layer 13: imports and excludes of books and tags, on books and on configuration sets, short names, and one check for names, links, fields and pickers. The search over the whole realm still finds every book.
   - The older plan for this layer, with book variables, a list of instances and `book.` in front of a name, was dropped on 2026-12-28 for [reusable books](book-composition.md#a-reusable-book) in layer 31.
 - Layer 14 contents (2026-11-05, [packets.md](packets.md)):
   - Demo: on real Paper servers, 1.21.4 and the newest, with no extra plugin. A test plugin's action bar is sent every second. While a variable is set, a verdict handler blocks those packets and the player sees only Typewriter's own bar, sent with `wire.send`; when the variable clears, the test plugin's bar returns. The same content runs unchanged on both servers.

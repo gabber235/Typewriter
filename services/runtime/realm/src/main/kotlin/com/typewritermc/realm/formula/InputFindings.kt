@@ -80,24 +80,25 @@ private fun keptFindings(resource: ResourceId): List<ContentFinding> {
     }
 }
 
-/** Whether the formulas of [resource] read a variable by [name]. */
+/** Whether the formulas of [resource] read a variable by [name], of their own book or of one it imports. */
 context(reads: RealmReads)
 internal fun isVariable(
     resource: ResourceId,
     name: String,
-): Boolean =
-    levelsAt(ValueLocation.of(resource))
-        .flatMap { withIncludes(it) }
-        .flatMap {
+): Boolean {
+    val at = ValueLocation.of(resource)
+    val near =
+        levelsAt(at).flatten().flatMap {
             reads
                 .read(ScopeNames.row(it.named(name)))
                 .orEmpty()
                 .values
                 .flatten()
-        }.any { held ->
-            tracked().configuredType(held)?.let { tracked().typeCatalog.isNominalSubtype(it, StoredVariableDefinition.id) } ==
-                true
         }
+    return (near + importedNamesAt(at)[name].orEmpty()).any { held ->
+        tracked().configuredType(held)?.let { tracked().typeCatalog.isNominalSubtype(it, StoredVariableDefinition.id) } == true
+    }
+}
 
 /** Each input a link of [resource] leaves empty or fills in with the wrong type, and each it fills in for nothing. */
 context(reads: RealmReads)

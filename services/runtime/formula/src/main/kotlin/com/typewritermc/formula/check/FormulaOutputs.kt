@@ -125,6 +125,17 @@ internal fun Checker.eventField(
     return FieldRead(LocalRead(event.name, type, name.span), name.text, false, field, name.span)
 }
 
+/** Whether [name] alone reads a field of the event the entry of this formula is about, as [eventField] does. */
+internal fun Checker.isEventField(
+    name: String,
+    scope: Scope,
+): Boolean =
+    scope
+        .find(EVENT_SLOT)
+        ?.takeIf { it.isContext }
+        ?.type
+        ?.let { name in eventFields(it) } == true
+
 /** The fields of an event of [type], by name. */
 internal fun Checker.eventFields(type: TypeUse): Map<String, TypeUse> =
     schema(recordBehind(type))?.fields.orEmpty().associate { it.key to normalize(readType(it.type)) }

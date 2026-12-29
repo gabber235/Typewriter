@@ -8,6 +8,7 @@ import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.GraphWork
+import com.typewritermc.formula.syntax.readName
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
@@ -63,12 +64,22 @@ internal fun AuthoringViewStore.commitRepairs(): CommitRepairs =
         repairIntents(saved, candidate, changed, work) + fillingIntents(candidate, changed.drawn, work)
     }
 
+/** A name as a formula looks it up: on its own, or behind the name of a [book]. */
+internal data class LookedUp(
+    val name: String,
+    val book: String?,
+) {
+    fun at(at: ValueLocation): NameAt = NameAt(at, name, book)
+}
+
+private val NameAnswer.lookedUp: LookedUp get() = LookedUp(name, book)
+
 /**
  * The names a formula saved at [resource] left without a target, as the check looked them up, whether exactly one thing
  * is offered for one that never had any, and what the check had to go by: [place] decides what chains bring along to it.
  */
 internal data class Unbound(
-    val names: Set<String>,
+    val names: Set<LookedUp>,
     val bindable: Boolean,
     val place: FormulaPlace,
 )
@@ -104,7 +115,15 @@ internal data object UnboundFormulas : EachTable<RealmEnvironment, ValueLocation
                 if (names.isEmpty()) return@mapNotNull null
                 site.at to
                     Unbound(
-                        names = names.mapTo(linkedSetOf()) { it.name },
+                        names =
+                            names.flatMapTo(linkedSetOf()) {
+                                listOfNotNull(
+                                    it.lookedUp,
+                                    it.member?.let { member ->
+                                        LookedUp(member, it.name)
+                                    },
+                                )
+                            },
                         bindable = names.any { it.meaning == NameMeaning.Unknown && it.binding != null },
                         place = site.place,
                     )
@@ -180,12 +199,13 @@ internal fun AuthoringViewStore.repairIntents(
 
 /** What scope already offers for each name here that lost its target, so that only something new takes such a name. */
 context(reads: RealmReads)
-private fun Displayed.deletedOffers(at: ValueLocation): Map<String, Set<ResourceId>> =
+private fun Displayed.deletedOffers(at: ValueLocation): Map<LookedUp, Set<ResourceId>> =
     references
         .filter { it.target == null && it.output == null }
-        .map { unquoted(textAt(it.at)) }
+        .mapNotNull { readName(textAt(it.at)) }
+        .map { LookedUp(it.text, it.book) }
         .distinct()
-        .associateWith { reads.read(NameAt(at, it)).toSet() }
+        .associateWith { reads.read(it.at(at)).orEmpty().toSet() }
 
 /**
  * What the names of this edited formula keep of [old], its saved form: what the edit [stated], else what its creator saw as
@@ -274,7 +294,7 @@ private fun brokenFormulas(
 /** What decided on saved state that the formula at [at] could not bind these names. */
 context(reads: RealmReads)
 private fun Unbound.evidence(at: ValueLocation): List<CheckEvidence> =
-    names.map { NameAt(at, it).entry() } + chainEvidence(at.resource, place, valuesOf(reads).outputs(at.resource, place))
+    names.map { it.at(at).entry() } + chainEvidence(at.resource, place, valuesOf(reads).outputs(at.resource, place))
 
 /** [source] as a commit stores it once a creator wrote it here: a name in [kept] stays what it was, any other binds afresh. */
 context(reads: RealmReads)
@@ -291,7 +311,7 @@ context(reads: RealmReads)
 private fun FormulaSite.bound(
     formula: StoredFormula,
     reason: BindingReason,
-    offered: Map<String, Set<ResourceId>>,
+    offered: Map<LookedUp, Set<ResourceId>>,
 ): StoredFormula {
     // One binding per round, earliest first, then a recheck: a name read before another can change what that one
     // means (a bound `when` subject turns `is Open` into a case), so later answers are only trusted after it binds.
@@ -332,7 +352,7 @@ private fun BindingReason.startingFrom(
  * for each deleted name before this commit.
  */
 private data class BindingRound(
-    val offered: Map<String, Set<ResourceId>>,
+    val offered: Map<LookedUp, Set<ResourceId>>,
     val kept: List<StoredReference> = emptyList(),
     val next: StoredReference? = null,
 ) {
@@ -376,7 +396,7 @@ private data class BindingRound(
         answer: NameAnswer,
         meaning: NameMeaning.Deleted,
     ): BindingRound {
-        val before = offered[answer.name]
+        val before = offered[answer.lookedUp]
         val replacement = answer.binding?.takeIf { before != null && it.target?.toSkir() !in before }
         if (next == null && replacement != null) return copy(next = replacement)
         return copy(kept = kept + StoredReference(answer.span, null, meaning.output, answer.key))

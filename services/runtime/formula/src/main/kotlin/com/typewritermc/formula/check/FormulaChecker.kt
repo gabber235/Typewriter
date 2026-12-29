@@ -31,6 +31,15 @@ interface FormulaEnvironment {
     /** The resources [name] means at the innermost scope level that has it. Two or more is an ambiguity. */
     fun inScope(name: String): List<ResourceId>
 
+    /** The resources [name] means in the imported book that goes by [book], or null when no imported book does. */
+    fun inBook(
+        book: String,
+        name: String,
+    ): List<ResourceId>? = null
+
+    /** What the imported book that brings [target] in goes by, or null when [target] is in scope without an import. */
+    fun bookOf(target: ResourceId): String? = null
+
     /** Every formula function called [name]: providers and core functions. */
     fun functions(name: String): List<FormulaFunction>
 
@@ -165,8 +174,9 @@ sealed interface NameMeaning {
 }
 
 /**
- * What one name in the source means. [name] is the name as looked up, without the backticks a quoted name is written
- * with. [candidates] are the resources scope offers for a name with no stored target, unbound or emptied, and [outputs]
+ * What one name in the source means. For an unknown one, [member] is what the source reads of it, since the name can still
+ * become that of a book. [name] is the name as looked up, without the backticks a quoted name is written
+ * with, and [book] what the imported book it is written behind goes by. [candidates] are the resources scope offers for a name with no stored target, unbound or emptied, and [outputs]
  * what the entries before it offer for it, which binding reads; both stay empty for a name with a filled reference or a
  * local meaning. With a [key] nobody wrote it: it is what the variable named at [span] takes that key from.
  */
@@ -177,6 +187,8 @@ data class NameAnswer(
     val candidates: List<ResourceId>,
     val outputs: List<OutputName> = emptyList(),
     val key: String? = null,
+    val book: String? = null,
+    val member: String? = null,
 ) {
     /** The reference that binds this name, or null while nothing or more than one thing is offered for it. */
     val binding: StoredReference?

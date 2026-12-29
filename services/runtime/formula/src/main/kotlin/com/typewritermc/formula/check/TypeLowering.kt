@@ -1,6 +1,7 @@
 package com.typewritermc.formula.check
 
 import com.typewritermc.formula.ContentReferences
+import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.syntax.ErrorType
 import com.typewritermc.formula.syntax.FunctionType
 import com.typewritermc.formula.syntax.Name
@@ -96,8 +97,7 @@ private fun Checker.lowerNamed(
     cases: TypeUse?,
 ): TypeUse {
     val arguments = node.arguments.map { lower(it, scope) }
-    if (node.name.size > 1) return lowerQualified(node, arguments)
-    val name = node.name.single()
+    val name = node.name.singleOrNull() ?: typeBehindBook(node) ?: return lowerQualified(node, arguments)
     caret?.reach(name) { CaretPlace.Type(cases) }
     caseNamed(name.text, cases)?.let { case ->
         answer(name, NameMeaning.Case, emptyList())
@@ -110,13 +110,28 @@ private fun Checker.lowerNamed(
     return lowerByText(node, name, arguments)
 }
 
-/** `citizens.Npc`: a catalog type qualified by its extension. */
+/** `party.Guild` as the one name it is where `party` is an imported book. */
+private fun Checker.typeBehindBook(node: NamedType): Name? {
+    val (book, name) = node.name.takeIf { it.size == 2 } ?: return null
+    val whole = behindBook(book, name, TextSpan(book.span.start, name.span.end)) { false } ?: return null
+    caret?.reach(name) { CaretPlace.InBook(book.text, wantsType = true) }
+    return whole
+}
+
+/**
+ * `citizens.Npc`: a catalog type qualified by its extension. A qualifier nothing goes by may become the name of a book, so
+ * it is answered as the unknown name it is until then.
+ */
 private fun Checker.lowerQualified(
     node: NamedType,
     arguments: List<TypeUse>,
 ): TypeUse {
     val qualifier = node.name.dropLast(1).map { it.text }
     caret?.reach(node.name.last()) { CaretPlace.QualifiedType(qualifier) }
+    node.name
+        .first()
+        .takeIf { it.span in bookless }
+        ?.let { answer(it, NameMeaning.Unknown, emptyList()) }
     val type = catalogType(qualifier, node.name.last().text, node.span) ?: ERROR
     return applyArguments(node, type, arguments)
 }
@@ -150,7 +165,12 @@ private fun Checker.lowerByText(
     name: Name,
     arguments: List<TypeUse>,
 ): TypeUse {
-    val candidates = environment.inScope(name.text)
+    val candidates = candidates(name)
+    if (name.book != null) {
+        answer(name, NameMeaning.Unknown, candidates)
+        if (candidates.size != 1) unknown(name, candidates) else unknownType(node, name.path)
+        return ERROR
+    }
     val builtin = scalars[name.text] ?: generics[name.text]?.let { (id, count) -> generic(node, id, count, arguments) }
     if (builtin != null) {
         answer(name, NameMeaning.CatalogType, candidates)
