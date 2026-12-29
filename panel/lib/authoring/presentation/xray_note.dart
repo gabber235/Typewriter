@@ -156,7 +156,7 @@ class _Act extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: 4,
+        spacing: context.spacing.space1,
         children: [
           if (icon case final icon?) Icon(icon, size: 13),
           Flexible(

@@ -12,6 +12,9 @@ abstract final class FilmColors {
   /// What tells about it, over the film.
   static const card = Color(0xff11283f);
 
+  /// Below what floats over the film.
+  static const shadow = Color(0x40000000);
+
   /// What stands on such an element.
   static const faint = Color(0xff48637f);
 

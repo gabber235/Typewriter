@@ -100,14 +100,14 @@ class XRayKey extends StatelessWidget {
           borderRadius: context.shapes.largeBorderRadius,
           boxShadow: const [
             BoxShadow(
-              color: Color(0x40000000),
+              color: FilmColors.shadow,
               offset: Offset(0, 2),
               blurRadius: 10,
             ),
           ],
         ),
         child: Padding(
-          padding: const EdgeInsets.all(4),
+          padding: EdgeInsets.all(context.spacing.space1),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

@@ -288,7 +288,12 @@ class _Stacked extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(from, 8, TimelineCue._before, 8),
+    padding: EdgeInsets.fromLTRB(
+      from,
+      context.spacing.space2,
+      TimelineCue._before,
+      context.spacing.space2,
+    ),
     child: LayoutBuilder(
       builder: (context, room) {
         final scaler = MediaQuery.textScalerOf(context);
@@ -357,7 +362,12 @@ class _Told extends StatelessWidget {
     final told = own != null && height >= ResourceNode.roomy
         ? Padding(
             key: const ValueKey("body"),
-            padding: EdgeInsets.fromLTRB(from, 8, TimelineCue._before, 8),
+            padding: EdgeInsets.fromLTRB(
+              from,
+              context.spacing.space2,
+              TimelineCue._before,
+              context.spacing.space2,
+            ),
             child: ClipRect(child: own(context)),
           )
         : Padding(

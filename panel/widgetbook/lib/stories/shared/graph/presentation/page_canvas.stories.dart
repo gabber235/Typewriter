@@ -7,6 +7,7 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/authoring/busy_page.dart";
 import "package:widgetbook_workspace/data/authoring/harbour_game.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
 
@@ -255,6 +256,9 @@ Widget crowdedSceneUseCase(BuildContext context) => Story(
     realm(books: [_lighthouse], pages: _aroundTheScene, scenes: [_storm]),
     operations(const [RealmOperation.delete()]),
   ],
+  presses: context.knobs.boolean(label: "Tall tracks")
+      ? [for (var press = 0; press < 2; press++) Press.on("Taller tracks")]
+      : const [],
   at: PanelLocation.route(
     const RealmRouteTree().surface(
       showcaseScope,
@@ -438,6 +442,12 @@ final _storm = scene(
   book: _lighthouse,
   chapter: "Act 1.The harbour.The lighthouse",
   tracks: [
+    // Too short for its name on one line, which tall tracks have room for.
+    track(
+      "The dog",
+      kind: "personTrack",
+      cues: [cue("Barks at the waves", kind: "personCue", from: 150, to: 178)],
+    ),
     ..._lampGoesOut.tracks.take(4),
     track(
       "Narrator",
@@ -466,7 +476,6 @@ final _storm = scene(
     for (final (name, what, from, to) in const [
       ("The fisherman", "Rows ashore", 0, 120),
       ("The mayor", "Looks away", 80, 210),
-      ("The dog", "Barks", 150, 190),
     ])
       track(
         name,
