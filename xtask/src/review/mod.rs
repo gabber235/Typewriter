@@ -59,8 +59,8 @@ pub fn run(ctx: &Context, args: ReviewArgs) -> Result<()> {
 
 /// Every path the change from `base` touches, both ends of a move, legacy references and generated
 /// output left out: what `check --list --base` selects areas from.
-pub fn changed_paths(ctx: &Context, base: &str) -> Result<Vec<PathBuf>> {
-    let change = Change::load(ctx, Some(base))?;
+pub fn changed_paths(ctx: &Context, base: Option<&str>) -> Result<Vec<PathBuf>> {
+    let change = Change::load(ctx, base)?;
     Ok(change
         .files
         .into_iter()

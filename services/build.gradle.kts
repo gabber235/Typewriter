@@ -33,6 +33,12 @@ subprojects.forEach { serviceProject ->
     }
 }
 
+tasks.register("lint") {
+    group = "verification"
+    dependsOn(subprojects.map { project -> project.tasks.named { it == "lint" } })
+    dependsOn(gradle.includedBuild("imprint").task(":lint"))
+}
+
 // One `./gradlew check` covers the imprint build too, including its ktlint checks.
 tasks.named("check") {
     dependsOn(subprojects.map { "${it.path}:check" })
