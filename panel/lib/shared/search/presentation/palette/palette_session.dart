@@ -43,7 +43,7 @@ final class PaletteStep<T> {
   /// Takes over the query of the controller.
   void _read() {
     _query = controller.query;
-    query = FilteredQuery.parse(_query, controller.selectors);
+    query = FilteredQuery.parse(_query, controller.selectors).goingOn();
     value = _ending(query.field);
   }
 
@@ -137,7 +137,7 @@ final class PaletteSession extends ChangeNotifier {
   /// then leaves the field.
   final VoidCallback? onToResults;
 
-  final field = TextEditingController();
+  late final field = PaletteFieldController(this);
 
   /// The focus of the [field]. A field that outlives this passes its own.
   final InputFieldController queryField;
@@ -250,7 +250,6 @@ final class PaletteSession extends ChangeNotifier {
     field.removeListener(_fieldChanged);
     field.value = value;
     field.addListener(_fieldChanged);
-    _cursor = _cursorPlace;
   }
 
   void _fieldChanged() {
@@ -262,26 +261,35 @@ final class PaletteSession extends ChangeNotifier {
     }
     final typed = field.text != step.value.text;
     step.value = field.value;
-    final cursor = _cursor;
-    _cursor = _cursorPlace;
+    final before = step.query;
     if (typed) {
-      _change(step.query.typed(field.text, step.controller.selectors));
-    } else if (cursor != _cursor) {
+      return _change(
+        before.typed(field.text, cursor: _cursor, left: _nameLeft),
+      );
+    }
+    if (before.cursor == _cursor) return;
+    final query = before.at(_cursor, left: _nameLeft);
+    if (query.draft == before.draft) {
+      step.query = query;
       notifyListeners();
+    } else {
+      _change(query);
     }
   }
 
-  /// Where the cursor stands, as far as the keys depend on it.
-  late var _cursor = _cursorPlace;
-  ({bool atStart, bool atEnd}) get _cursorPlace {
-    final selection = field.selection;
-    return (
-      atStart: selection.isCollapsed && selection.extentOffset <= 0,
-      atEnd:
-          !selection.isValid ||
-          selection.isCollapsed && selection.extentOffset == field.text.length,
-    );
-  }
+  /// The value that the [draft] already has in full, for a cursor that leaves
+  /// it.
+  SearchFilterValue? get _nameLeft => switch (draft) {
+    final draft? when !_awaitsValues => SearchFilterDraft.named(
+      draft.partial.trim(),
+      _valuesOf(draft),
+    ),
+    _ => null,
+  };
+
+  int get _cursor => field.selection.isValid
+      ? field.selection.extentOffset
+      : field.text.length;
 
   void _change(FilteredQuery next) {
     step.query = next;
@@ -291,7 +299,14 @@ final class PaletteSession extends ChangeNotifier {
       step.query = next = next.complete(value, rest: rest);
       _ask();
     }
-    if (field.text != next.field) _fill(_ending(next.field));
+    if (field.text != next.field || _cursor != next.cursor) {
+      _fill(
+        TextEditingValue(
+          text: next.field,
+          selection: TextSelection.collapsed(offset: next.cursor),
+        ),
+      );
+    }
     step.value = field.value;
     if (next.text != step.controller.query) {
       step.controller
@@ -352,9 +367,17 @@ final class PaletteSession extends ChangeNotifier {
   /// The filter that still needs its value.
   SearchFilterDraft? get draft => step._menu == null ? step.query.draft : null;
 
-  /// The finished filters of the query, without one that gets another value.
-  List<SearchFilter> get applied =>
-      step._menu == null ? step.query.kept : const [];
+  /// The finished filters of the query.
+  List<SearchFilter> get applied => shownQuery?.filters ?? const [];
+
+  /// The query in the [field], null while something else is in it.
+  FilteredQuery? get shownQuery =>
+      _steps.isEmpty || step._menu != null ? null : step.query;
+
+  /// What the query waits for or cannot do, null when all is well.
+  String? get remark => draft != null
+      ? null
+      : shownQuery?.reading.missing ?? shownQuery?.reading.remark;
 
   /// Every filter that can narrow the results. Used ones stay in the list, so
   /// the others keep their places.
@@ -364,9 +387,7 @@ final class PaletteSession extends ChangeNotifier {
 
   /// The filter whose name is being typed, with the letters still missing.
   ({KeyValueSelectorDefinition definition, String missing})? get completion =>
-      step._menu == null && _cursor.atEnd
-      ? step.query.completion(step.controller.selectors)
-      : null;
+      shownQuery?.completion;
 
   void startFilter(KeyValueSelectorDefinition filter) =>
       _edit(step.query.start(filter));
@@ -378,16 +399,22 @@ final class PaletteSession extends ChangeNotifier {
     }
   }
 
-  void removeFilter(SearchFilter filter) => _edit(step.query.without(filter));
+  /// A part of the [field] in the query language, such as for the clipboard.
+  String written(String part) => shownQuery?.written(part) ?? part;
 
-  /// What Backspace takes out before the text, null when it has text to erase.
+  /// Takes the filter at [at] in the [field] out.
+  void removeFilter(int at) => _edit(step.query.withoutFilter(at));
+
+  /// Leaves out what the filter at [at] finds, or stops leaving it out.
+  void turnFilter(int at) => _edit(step.query.turned(at));
+
+  /// Takes out the filter right before the cursor, null without one there.
   VoidCallback? get removeBefore {
-    if (step._menu != null || !_cursor.atStart) return null;
-    if (draft != null) {
-      return field.text.isEmpty ? () => _edit(step.query.withoutDraft()) : null;
-    }
-    final last = applied.lastOrNull;
-    return last == null ? null : () => removeFilter(last);
+    final at = _cursor - 1;
+    if (at < 0 || !field.selection.isCollapsed) return null;
+    return shownQuery?.marks.containsKey(field.text[at]) ?? false
+        ? () => _edit(step.query.erased(at))
+        : null;
   }
 
   /// Whether the filters may be what keeps the results empty.
@@ -403,12 +430,11 @@ final class PaletteSession extends ChangeNotifier {
 
   /// Empties the field with everything that stands before it, null when there
   /// is nothing.
-  VoidCallback? get clear =>
-      step._menu == null && step.query == const FilteredQuery()
+  VoidCallback? get clear => shownQuery?.field.isEmpty ?? false
       ? null
       : () {
           step._menu = null;
-          _edit(const FilteredQuery());
+          _edit(FilteredQuery(step.controller.selectors));
         };
 
   void showFilters() {
@@ -536,7 +562,7 @@ final class PaletteSession extends ChangeNotifier {
     // A filter also works while its values cannot be looked up.
     final values = listed == null || answer.warning != null && listed.isEmpty
         ? [if (typed.isNotEmpty) SearchFilterValue(typed)]
-        : _matching(listed, partial.trimLeft());
+        : _matching(listed, typed);
     final choices = PaletteChoices(
       title: "Filter by ${definition.label.toLowerCase()}",
       items: [
@@ -628,7 +654,8 @@ TextEditingValue _ending(String text) => TextEditingValue(
   selection: TextSelection.collapsed(offset: text.length),
 );
 
-/// The [values] that contain [partial], those that start with it first.
+/// The [values] that contain [partial]. The one that is called so comes first,
+/// then those that start with it.
 List<SearchFilterValue> _matching(
   List<SearchFilterValue> values,
   String partial,
@@ -637,9 +664,13 @@ List<SearchFilterValue> _matching(
   final matching = values.where(
     (value) => value.text.toLowerCase().contains(text),
   );
-  bool starts(SearchFilterValue value) =>
-      value.text.toLowerCase().startsWith(text);
-  return [...matching.where(starts), ...matching.whereNot(starts)];
+  int distance(SearchFilterValue value) {
+    final name = value.text.toLowerCase();
+    if (name == text) return 0;
+    return name.startsWith(text) ? 1 : 2;
+  }
+
+  return matching.sortedBy<num>(distance);
 }
 
 IconValue? _iconOf(ResolvedSearchCommand? resolved) =>

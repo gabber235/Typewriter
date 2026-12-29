@@ -43,35 +43,28 @@ class SourceController extends ChangeNotifier {
   SearchQueryContext get queryContext => _lastSearchedContext;
   late SearchQueryReading _reading;
 
-  List<QueryParseIssue> get validationIssues {
+  /// What to say about the values that the source does not know.
+  List<String> get validationIssues {
     final rejected = snapshot.selectorValidations
         .where((item) => item.status == SearchSelectorValidationStatus.rejected)
         .toList();
-    if (rejected.isEmpty) return const [];
-
     return [
-      for (final (:selector, :range) in _reading.selectors)
-        if (selector.value case final value?)
-          if (rejected.any(
-            (item) =>
-                item.selectorId == selector.selectorId &&
-                (_isCaseSensitive(selector.selectorId)
-                    ? item.value == value
-                    : item.value.toLowerCase() == value.toLowerCase()),
+      if (rejected.isNotEmpty)
+        for (final piece in _reading.pieces)
+          if (piece.filter case QueryFilterText(
+            :final definition,
+            :final value?,
           ))
-            QueryParseIssue(
-              code: QueryIssueCode.invalidSelectorValue,
-              severity: QuerySeverity.error,
-              message:
-                  "Unknown value $value for selector ${selector.selectorId}",
-              range: range,
-            ),
+            if (rejected.any(
+              (item) =>
+                  item.selectorId == definition.id &&
+                  (definition.caseSensitive
+                      ? item.value == value
+                      : item.value.toLowerCase() == value.toLowerCase()),
+            ))
+              "No ${definition.label.toLowerCase()} is called “$value”.",
     ];
   }
-
-  bool _isCaseSensitive(String selectorId) => selectors
-      .firstWhere((definition) => definition.id == selectorId)
-      .caseSensitive;
 
   StreamSubscription<SearchSourceSnapshot>? _sourceSubscription;
 

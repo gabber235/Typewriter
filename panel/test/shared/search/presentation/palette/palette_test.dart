@@ -174,15 +174,14 @@ void main() {
       );
       await panel.queryBar.type("the");
       await panel.tapOn(find.text("Kind"));
-      expect(panel.queryBar.text, "");
-      expect(panel.shows("the"), isTrue);
+      expect(panel.queryBar.text, "the kind:");
       expect(panel.shows("page"), isTrue);
 
       await panel.press(LogicalKeyboardKey.arrowDown);
       await panel.press(LogicalKeyboardKey.enter);
 
       expect(panel.queryBar.filters, ["Kind: book"]);
-      expect(panel.queryBar.text, "the ");
+      expect(panel.queryBar.shown, "the * ");
       expect(panel.queryBar.isFocused, isTrue);
       source.expectLastSearchContext(
         normalizedQuery: "the",
@@ -208,14 +207,14 @@ void main() {
       );
       await panel.search.show(source, [resultNode("alpha")]);
       await panel.queryBar.type("the k");
-      expect(find.text("the kind:", findRichText: true), findsOne);
+      expect(find.text("ind:"), findsOne);
 
       await panel.press(LogicalKeyboardKey.tab);
-      await panel.queryBar.type("b");
+      await panel.queryBar.press("b");
       await panel.press(LogicalKeyboardKey.tab);
 
       expect(panel.queryBar.filters, ["Kind: book"]);
-      expect(panel.queryBar.text, "the ");
+      expect(panel.queryBar.shown, "the * ");
       expect(panel.queryBar.isFocused, isTrue);
     });
 
@@ -237,46 +236,36 @@ void main() {
       await tester.pump();
       expect(panel.queryBar.isFocused, isTrue);
 
-      await panel.queryBar.type("book ");
+      await panel.queryBar.press("book ");
       await panel.settle();
       expect(panel.queryBar.filters, ["Kind: book"]);
-      expect(panel.queryBar.text, "the ");
+      expect(panel.queryBar.shown, "the * ");
     });
 
     testWidgets("that are typed out become the same filters", (tester) async {
       final (:panel, :source, outcome: _) = await tester._openPalette(
         selectors: const [kind],
       );
-      await panel.queryBar.type("the kind:");
-      expect(panel.queryBar.text, "");
-      await panel.queryBar.type("book");
+      await panel.queryBar.press("the kind:book");
       expect(panel.queryBar.filters, isEmpty);
-      await panel.queryBar.type("book ");
+      await panel.queryBar.press(" ");
       await panel.settle();
 
       expect(panel.queryBar.filters, ["Kind: book"]);
       expect(source.lastSearchContext.normalizedQuery, "the");
     });
 
-    testWidgets("are taken out with a click, and with Backspace once nothing "
-        "stands before the cursor", (tester) async {
+    testWidgets("are taken out with a click, and with Backspace right behind "
+        "them", (tester) async {
       final (:panel, source: _, outcome: _) = await tester._openPalette(
         selectors: const [kind, owner],
       );
-      await panel.queryBar.type("kind:page in:Atlas the");
+      await panel.queryBar.type("the kind:page in:Atlas");
       await panel.settle();
       expect(panel.queryBar.filters, ["Kind: page", "In: Atlas"]);
 
-      await panel.queryBar.type("", cursor: 0);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.backspace);
-      await tester.pump();
-      for (var held = 0; held < 5; held++) {
-        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.backspace);
-        await tester.pump();
-      }
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.backspace);
-      await panel.settle();
-      expect(panel.queryBar.filters, ["Kind: page"], reason: "one per press");
+      await panel.press(LogicalKeyboardKey.backspace);
+      expect(panel.queryBar.filters, ["Kind: page"]);
 
       await panel.queryBar.removeFilter("Kind: page");
       expect(panel.queryBar.filters, isEmpty);
@@ -291,13 +280,13 @@ void main() {
       await panel.settle();
       final place = tester.getRect(find.text("Kind").last);
       await panel.tapOn(find.text("Kind").last);
-      expect(panel.queryBar.filters, isEmpty);
+      expect(panel.queryBar.filters, ["Kind: page"]);
       await panel.press(LogicalKeyboardKey.escape);
       expect(panel.queryBar.filters, ["Kind: page"]);
       expect(tester.getRect(find.text("Kind").last), place);
 
       await panel.tapOn(find.text("Kind").last);
-      await panel.queryBar.type("book");
+      await panel.queryBar.press("book");
       await panel.press(LogicalKeyboardKey.enter);
       expect(panel.queryBar.filters, ["Kind: book"]);
     });
@@ -357,8 +346,7 @@ void main() {
       expect(panel.queryBar.filters, ["Kind: page", "In: Coastal Tales"]);
 
       source.completionError = StateError("offline");
-      await panel.queryBar.type("in:");
-      await panel.queryBar.type("other");
+      await panel.queryBar.press("in:other");
       await tester.pump(_answered);
       await panel.settle();
       await panel.press(LogicalKeyboardKey.enter);
@@ -377,14 +365,13 @@ void main() {
       await panel.queryBar.type("more10");
       await panel.settle();
       await panel.press(LogicalKeyboardKey.enter);
-      expect(panel.queryBar.text, "");
-      expect(panel.shows("More10:"), isTrue);
+      expect(panel.queryBar.text, "village more10:");
 
       await panel.press(LogicalKeyboardKey.escape);
-      expect(panel.queryBar.text, "village");
+      expect(panel.queryBar.text, "village ");
       await panel.tapOn(find.text("More"));
       await panel.press(LogicalKeyboardKey.escape);
-      expect(panel.queryBar.text, "village");
+      expect(panel.queryBar.text, "village ");
       expect(panel.queryBar.isFocused, isTrue);
     });
 

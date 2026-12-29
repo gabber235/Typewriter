@@ -53,8 +53,8 @@ class PaletteKeys extends StatelessWidget {
 
 /// Orders the Tab stops of the palette around its query.
 ///
-/// The buttons, the filters to pick and those in use come before the query and
-/// the results after it.
+/// The buttons and the filters to pick come before the query and the results
+/// after it. The arrow keys reach the filters in the query.
 /// Shift and Tab reaches them from the query, also while Tab there shows the
 /// actions of the marked result.
 class PaletteTraversal extends StatelessWidget {
@@ -64,8 +64,7 @@ class PaletteTraversal extends StatelessWidget {
 
   static Widget _button(Widget child) => _at(0, child);
   static Widget _filters(Widget child) => _at(1, child);
-  static Widget _tokens(Widget child) => _at(2, child);
-  static Widget _query(Widget child) => _at(3, child);
+  static Widget _query(Widget child) => _at(2, child);
 
   static Widget _at(double place, Widget child) =>
       FocusTraversalOrder(order: NumericFocusOrder(place), child: child);
@@ -193,41 +192,46 @@ class PaletteQuery extends StatelessWidget {
                   vertical: context.spacing.space2,
                 ))
             .resolve(Directionality.of(context));
-    final completion = session.completion;
     return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        children: [
-          PaletteTraversal._tokens(
-            PaletteTokens(
-              session: session,
-              width: constraints.maxWidth,
-              text: text,
-            ),
-          ),
-          Expanded(
-            child: Stack(
-              alignment: Alignment.centerLeft,
-              children: [
-                PaletteTraversal._query(_field(text, padding)),
-                // The letters can only stand behind a text that starts here.
-                if (completion case (:final definition, :final missing)?
-                    when look.shape.align == TextAlign.start)
-                  Positioned.fill(
-                    child: PaletteCompletionHint(
-                      typed: session.field.text,
-                      missing: missing,
-                      style: text,
-                      inset: padding.left,
-                      label: _filterBy(definition),
-                      onComplete: session.completeName,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+      builder: (context, constraints) => PaletteFieldRoom(
+        width: constraints.maxWidth,
+        child: Stack(
+          alignment: Alignment.centerLeft,
+          children: [
+            PaletteTraversal._query(_field(text, padding)),
+            // It can only stand behind a text that starts here.
+            if (_hint(text) case final hint?
+                when look.shape.align == TextAlign.start)
+              Positioned.fill(
+                child: PaletteTypingHint(
+                  field: session.field,
+                  style: text,
+                  inset: padding.left,
+                  child: hint,
+                ),
+              ),
+          ],
+        ),
       ),
     );
+  }
+
+  /// What stands behind the text while it is unfinished.
+  Widget? _hint(TextStyle? text) {
+    final query = session.shownQuery;
+    if (query == null || query.cursor < query.field.length) return null;
+    if (session.completion case (:final definition, :final missing)?) {
+      return PaletteCompletionHint(
+        missing: missing,
+        style: text,
+        label: _filterBy(definition),
+        onComplete: session.completeName,
+      );
+    }
+    return switch (session.remark) {
+      final remark? => PaletteMissing(text: remark, style: text),
+      null => null,
+    };
   }
 
   Widget _field(TextStyle? text, EdgeInsets padding) {
@@ -239,9 +243,10 @@ class PaletteQuery extends StatelessWidget {
       semanticLabel: draft == null
           ? hint
           : "Filter by ${draft.definition.label.toLowerCase()}",
+      semanticHint: session.remark,
+      entry: TextEntry(copied: session.written),
       look: FieldLook(
-        // Filters already say that this is a search.
-        hint: draft != null || session.applied.isNotEmpty ? null : hint,
+        hint: hint,
         shape: FieldShape(
           bare: true,
           compact: true,
@@ -601,7 +606,8 @@ class _PaletteResults extends ConsumerWidget {
                   )
                 : PaletteMessage(
                     child: Text(
-                      controller.validationIssues.firstOrNull?.message ??
+                      session.remark ??
+                          controller.validationIssues.firstOrNull ??
                           "No results. Try other words.",
                     ),
                   ),

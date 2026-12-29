@@ -27,7 +27,6 @@ void main() {
       value: QuerySelectorValue.sourceBacked(),
     ),
   ];
-  final engine = QueryEngine(selectors);
 
   test("any typed query parses and searches without failing", () {
     final generator = Generator(20261027);
@@ -38,10 +37,11 @@ void main() {
       final search = sourceQueryContext(input, selectors);
       expect(search, isNotNull, reason: reason);
 
-      final result = engine.parse(input);
+      final reading = SearchQueryReading.parse(input, definitions: selectors);
       final ranges = [
-        for (final token in result.tokens) token.range,
-        for (final issue in result.issues) ?issue.range,
+        for (final piece in reading.pieces)
+          TextRange(start: piece.start, end: piece.end),
+        ...reading.unfinished,
       ];
       for (final range in ranges) {
         expect(
@@ -63,7 +63,6 @@ void main() {
         final query = WellFormedQuery.generate(generator);
         final canonical = query.render(generator, spacing: QuerySpacing.single);
         final expected = sourceQueryContext(canonical, selectors);
-        final expectedIssues = issueKinds(engine.parse(canonical));
 
         final variants = [
           query.render(generator, spacing: QuerySpacing.none),
@@ -82,11 +81,6 @@ void main() {
           expect(
             sourceQueryContext(variant, selectors),
             expected,
-            reason: reason,
-          );
-          expect(
-            issueKinds(engine.parse(variant)),
-            expectedIssues,
             reason: reason,
           );
         }

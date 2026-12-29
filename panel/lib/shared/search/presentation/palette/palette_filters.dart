@@ -13,6 +13,11 @@ const _moreGap = 2.0;
 const _lead = "Filter by";
 const _leadGap = 8.0;
 
+const _help =
+    "Type “not” or ! before a filter to leave out what it finds, and “or” or | "
+    "between two filters to find either. Put ( ) around filters that belong "
+    "together. Words between double quotes are always words.";
+
 /// From this width the words always stand beside the icon.
 const _roomForLead = 340.0;
 
@@ -168,18 +173,21 @@ class _FilterLead extends StatelessWidget {
     final color = context.colors.contentSecondary;
     return Padding(
       padding: const EdgeInsets.only(right: _leadGap - _gap),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: _iconGap,
-        children: [
-          Icon(
-            Icons.filter_list_rounded,
-            size: _iconSize,
-            color: color,
-            semanticLabel: named ? null : _lead,
-          ),
-          if (named) Text(_lead, style: text?.copyWith(color: color)),
-        ],
+      child: Tooltip(
+        message: _help,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: _iconGap,
+          children: [
+            Icon(
+              Icons.filter_list_rounded,
+              size: _iconSize,
+              color: color,
+              semanticLabel: named ? null : _lead,
+            ),
+            if (named) Text(_lead, style: text?.copyWith(color: color)),
+          ],
+        ),
       ),
     );
   }

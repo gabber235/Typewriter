@@ -185,7 +185,7 @@ void main() {
 
       await tester.tap(find.text("Type"), kind: PointerDeviceKind.mouse);
       await panel.settle();
-      expect(panel.queryBar.text, "");
+      expect(panel.queryBar.text, "village type:");
       await tester.pump(const Duration(milliseconds: 200));
       await panel.settle();
       await tester.tap(find.text("page").first, kind: PointerDeviceKind.mouse);

@@ -43,7 +43,7 @@ final class WellFormedQuery {
     return WellFormedQuery._(words(), _Node.generate(generator, 3), words());
   }
 
-  static const _operatorWords = {"and", "not"};
+  static const _operatorWords = {"and", "or", "not"};
 
   final List<String> before;
   final _Node _expression;
@@ -90,12 +90,12 @@ sealed class _Node {
     }
     if (generator.chance(0.25)) {
       return _Not(
-        generator.pick(["NOT", "not", "!"]),
+        generator.pick(["NOT", "not", "!", "-"]),
         generate(generator, depth - 1),
       );
     }
     return _Binary(
-      generator.pick(["AND", "and", "&&", "OR", "or", "||", ""]),
+      generator.pick(["AND", "and", "&&", "&", "OR", "or", "||", "|", ""]),
       generate(generator, depth - 1),
       generate(generator, depth - 1),
     );
@@ -135,8 +135,10 @@ final class _Not extends _Node {
 
   @override
   String _render(Generator generator, _Gap gap, double parentheses) {
-    final symbolic = operator == "!";
-    return "$operator${gap(required: !symbolic)}"
+    final symbolic = operator == "!" || operator == "-";
+    // A dash with a space behind it is one.
+    final apart = operator == "-" ? "" : gap(required: !symbolic);
+    return "$operator$apart"
         "${operand._operand(generator, gap, parentheses)}";
   }
 }

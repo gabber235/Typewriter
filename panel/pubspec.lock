@@ -1223,7 +1223,7 @@ packages:
     source: hosted
     version: "2.3.0"
   petitparser:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: petitparser
       sha256: "2f1564aadb14215e478563b5406cb80729d022158c01dc50c96013c2f7eb4790"
