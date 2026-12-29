@@ -18,11 +18,11 @@ val StoredLookupTest by testSuite {
                     "first" to "=club",
                     "bindings" to listOf("=club"),
                     "path" to "[]",
-                    "mentions" to listOf("club", "guild"),
-                )
+                ) + ListLookup.entries.associate { it.list to listOf("club", "guild") }
             val asked =
                 AddressTable.entries.map { it.asking(bound = true, path = true) to "['joined', '=club']" } +
-                    (MENTIONING to "= 'guild'")
+                    ListLookup.entries.map { it.asking("id") to "= 'guild'" } +
+                    (SCANNING to "[false, 'joined']")
             for ((question, access) in asked) {
                 val plan = database.query("$question EXPLAIN;", given).take(0).toString()
                 withClue("$question gave $plan") {

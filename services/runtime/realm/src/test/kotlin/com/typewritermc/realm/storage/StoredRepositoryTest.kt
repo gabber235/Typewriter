@@ -282,6 +282,47 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
+    test("what depends on a change is given once and in order, page by page, however each of them depends on it") {
+        storedDatabase { store ->
+            store.publication("publication")
+            store.admit("source")
+            store.providerState(
+                "external",
+                com.typewritermc.events.RuleAnswer
+                    .Ready("first"),
+            )
+            val coins = StoredAddress("coins")
+            val reads =
+                mapOf<String, StoredView.() -> Unit>(
+                    "a" to { get(StoredAddress("other", mapOf("owner" to setOf("source")))) },
+                    "b" to {
+                        get(coins)
+                        query(StoredQuery("coins"))
+                        provider("external")
+                    },
+                    "c" to { get(StoredAddress("unrelated")) },
+                    "d" to { provider("external") },
+                    "e" to { query(StoredQuery("coins")) },
+                )
+            val dependents = reads.keys.map { StoredDependent(it, emptyMap(), setOf(StoredAddress("output $it"))) }
+            store.advanceScan(store.startScan("initial"), null, dependents, finished = true) shouldBe true
+            for (work in store.work(10)) {
+                val view = store.view("publication", work.owners)
+                view.apply(reads.getValue(work.key))
+                view.produce(work.key, StoredAddress("output ${work.key}"), JsonPrimitive(1))
+                store.complete(work, view.result()) shouldBe true
+            }
+            val changed = mapOf(coins to JsonPrimitive(1))
+            val event = StoredInvalidation(1, changed, emptyMap(), population = setOf("source"), providers = setOf("external"))
+
+            val first = store.dependencyPage(event, 2)
+            val last = store.dependencyPage(event.copy(cursor = first.cursor), 2)
+
+            listOf(first, last).map { page -> page.bindings.map { it.key } } shouldBe listOf(listOf("a", "b"), listOf("d", "e"))
+            listOf(first, last).map { it.finished } shouldBe listOf(false, true)
+        }
+    }
+
     test("a delayed occurrence cannot write to a recipient reset since the event") {
         storedDatabase { store ->
             store.admit("recipient")

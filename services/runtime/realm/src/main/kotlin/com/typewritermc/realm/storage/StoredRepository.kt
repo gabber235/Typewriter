@@ -44,8 +44,14 @@ private const val KEPT_REFUSALS = 10_000
 private const val ATTACHED_ENGINES = "attached-engines"
 
 /** What ends with its owner, beside the values themselves. */
-private val OWNED_TABLES =
-    listOf("stored_work", "stored_dependency", "stored_production", "stored_binding_error", "stored_refusal")
+private val ENDING_WITH_OWNER =
+    listOf(
+        ListLookup.WorkOwners,
+        ListLookup.DependencyOwners,
+        ListLookup.ProductionOwners,
+        ListLookup.BindingErrorOwners,
+        ListLookup.RefusalOwners,
+    )
 
 private enum class StoredAdmission { ADMITTED, OBSOLETE, CONFLICT, WAITING }
 
@@ -446,17 +452,10 @@ internal class StoredRepository(
 
     private fun Transaction.descendants(owner: String): Set<String> {
         val seen = linkedSetOf(owner)
-        val pending = ArrayDeque(listOf(owner))
-        while (pending.isNotEmpty()) {
-            val children =
-                rows(
-                    "SELECT VALUE id FROM stored_owner WHERE parents CONTAINS \$parent;",
-                    mapOf("parent" to pending.removeFirst()),
-                )
-            for (child in children) {
-                val id = child.getRecordId().id.string
-                if (seen.add(id)) pending.addLast(id)
-            }
+        var parents = listOf(owner)
+        while (parents.isNotEmpty()) {
+            val children = rows("${ListLookup.OwnerParents.asking("VALUE id")};", mapOf("parents" to parents))
+            parents = children.map { it.getRecordId().id.string }.filter(seen::add)
         }
         return seen
     }
@@ -660,24 +659,18 @@ internal class StoredRepository(
         affected: Set<String>,
         kept: Set<StoredAddress> = emptySet(),
     ): Map<StoredAddress, JsonElement> {
+        val owners = affected.toList()
         val before = linkedMapOf<StoredAddress, JsonElement>()
-        for (identity in affected) {
-            val parameters = mapOf("owner" to identity)
-            before += read(rows("SELECT * FROM stored_value WHERE owners CONTAINS \$owner;", parameters)).present()
-            for (claim in rows(
-                "SELECT VALUE address FROM stored_production WHERE owner_keys CONTAINS \$owner;",
-                parameters,
-            )) {
-                val address = StoredAddress.decode(claim.getString())
-                get(address)?.let { before[address] = it }
-            }
-            for (table in OWNED_TABLES) {
-                query("DELETE $table WHERE owner_keys CONTAINS \$owner;", parameters).take(0)
-            }
-            // A row that stays still waits for its moments.
-            val waiting = parameters + ("kept" to kept.map { it.encoded })
-            query("DELETE stored_deadline WHERE owner_keys CONTAINS \$owner AND address NOT IN \$kept;", waiting).take(0)
+        before += read(rows("${ListLookup.ValueOwners.asking("*")};", mapOf("owners" to owners))).present()
+        val theirs = mapOf("owner_keys" to owners)
+        for (claim in rows("${ListLookup.ProductionOwners.asking("VALUE address")};", theirs)) {
+            val address = StoredAddress.decode(claim.getString())
+            get(address)?.let { before[address] = it }
         }
+        for (lookup in ENDING_WITH_OWNER) query("DELETE (${lookup.asking("VALUE id")});", theirs).take(0)
+        // A row that stays still waits for its moments.
+        val ending = "${ListLookup.DeadlineOwners.asking("VALUE id")} AND address NOT IN \$kept"
+        query("DELETE ($ending);", theirs + ("kept" to kept.map { it.encoded })).take(0)
         return before - kept
     }
 
@@ -751,25 +744,7 @@ internal class StoredRepository(
         database.inPreviewTransaction { transaction ->
             require(limit > 0)
             val addresses = invalidation.changes.keys
-            if (addresses.isEmpty() &&
-                invalidation.population.isEmpty() && invalidation.providers.isEmpty()
-            ) {
-                return@inPreviewTransaction StoredDependencyPage(emptyList(), null, true)
-            }
-            val query =
-                "SELECT * FROM stored_dependency WHERE (exact CONTAINSANY \$addresses OR declarations CONTAINSANY \$declarations " +
-                    "OR observed_owner_keys CONTAINSANY \$owners OR providers CONTAINSANY \$providers)" +
-                    (if (invalidation.cursor == null) "" else " AND key > \$cursor") + " ORDER BY key LIMIT \$limit;"
-            val parameters =
-                mutableMapOf<String, Any?>(
-                    "addresses" to addresses.map { it.encoded },
-                    "declarations" to addresses.map { it.declaration }.distinct(),
-                    "owners" to invalidation.population.toList(),
-                    "providers" to invalidation.providers.toList(),
-                    "limit" to limit + 1,
-                )
-            if (invalidation.cursor != null) parameters["cursor"] = invalidation.cursor
-            val candidates = transaction.rows(query, parameters)
+            val candidates = transaction.dependents(invalidation, limit + 1)
             val page = candidates.take(limit)
             val bindings =
                 page
@@ -781,6 +756,31 @@ internal class StoredRepository(
                     }.map { StoredDependent(checkNotNull(it.string("key")), decodeOwners(checkNotNull(it.string("owners")))) }
             StoredDependencyPage(bindings, page.lastOrNull()?.string("key"), candidates.size <= limit)
         }
+
+    /** The first [limit] dependencies by key, after where [invalidation] is, that hold something it changed. */
+    private fun Transaction.dependents(
+        invalidation: StoredInvalidation,
+        limit: Int,
+    ): List<Value> {
+        val addresses = invalidation.changes.keys
+        val changed =
+            mapOf(
+                ListLookup.DependencyExact to addresses.map { it.encoded },
+                ListLookup.DependencyDeclarations to addresses.map { it.declaration }.distinct(),
+                ListLookup.DependencyObservedOwners to invalidation.population.toList(),
+                ListLookup.DependencyProviders to invalidation.providers.toList(),
+            ).filterValues { it.isNotEmpty() }
+        if (changed.isEmpty()) return emptyList()
+        // One question about several lists reads the whole table, so each is asked on its own. No list gives more than [limit]
+        // of them, and the database puts them together, since only it knows the order it compares the cursor by. It sorts the
+        // keys and not the rows, since it leaves a list of ids as it is.
+        val page = (if (invalidation.cursor == null) "" else " AND key > \$cursor") + " ORDER BY key LIMIT \$limit"
+        val found = changed.keys.joinToString { "(${it.asking("id, key")}$page)" }
+        return rows(
+            "SELECT * FROM (SELECT id, key FROM array::distinct(array::concat($found)) ORDER BY key LIMIT \$limit).id;",
+            changed.mapKeys { (lookup, _) -> lookup.list } + mapOf("cursor" to invalidation.cursor, "limit" to limit),
+        )
+    }
 
     fun advanceInvalidation(
         invalidation: StoredInvalidation,
@@ -1318,13 +1318,10 @@ internal class StoredRepository(
         val source = discovery.string("source") ?: return false
         if (discovery.string("publication") != record("stored_state", "publication").string("value")) return true
         return rows(
-            "SELECT VALUE sequence FROM stored_invalidation WHERE sources CONTAINS \$source LIMIT 1;",
-            mapOf("source" to source),
+            "${ListLookup.InvalidationSources.asking("VALUE sequence")} LIMIT 1;",
+            mapOf("sources" to listOf(source)),
         ).isNotEmpty() ||
-            rows(
-                "SELECT VALUE key FROM stored_scan WHERE done = false AND outputs CONTAINS \$declaration LIMIT 1;",
-                mapOf("declaration" to declaration),
-            ).isNotEmpty()
+            rows("$SCANNING;", mapOf("declaration" to declaration)).isNotEmpty()
     }
 
     private fun Transaction.pendingQuery(
@@ -1599,6 +1596,10 @@ private fun Transaction.addressRecords(
         )
     return rows(from.asking(bindings.isNotEmpty(), query.path != null) + ";", parameters.filterValues { it != null })
 }
+
+/** Asks for a scan that is not done and may still give rows of a declaration. */
+internal const val SCANNING =
+    "SELECT VALUE key FROM stored_scan WITH INDEX stored_scan_outputs WHERE done = false AND outputs CONTAINS \$declaration LIMIT 1"
 
 /**
  * Asks for the rows of this table with one declaration and, when it is [bound], with every binding. The database looks up

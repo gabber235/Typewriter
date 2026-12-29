@@ -127,15 +127,12 @@ internal fun Transaction.unguarded(
 ): Set<StoredAddress> =
     mentioning(finds, "declaration NOT IN \$guarded LIMIT \$limit", mapOf("guarded" to guarded.toList(), "limit" to limit))
 
-/** Asks for the rows that point to one of some things, through the index that knows what each points to. */
-internal const val MENTIONING = "SELECT VALUE address FROM stored_value WITH INDEX stored_mentions WHERE mentions CONTAINSANY \$mentions"
-
 private fun Transaction.mentioning(
     finds: Set<String>,
     condition: String,
     parameters: Map<String, Any?>,
 ): Set<StoredAddress> {
-    val found = rows("$MENTIONING AND $condition;", parameters + ("mentions" to finds.toList()))
+    val found = rows("${ListLookup.ValueMentions.asking("VALUE address")} AND $condition;", parameters + ("mentions" to finds.toList()))
     return unmaintained(found.map { StoredAddress.decode(it.getString()) })
 }
 
@@ -150,12 +147,12 @@ internal fun Transaction.owned(
 ): Set<StoredAddress> {
     if (declarations.isEmpty()) return emptySet()
     val found =
-        rows("$OWNED AND declaration IN \$declarations;", mapOf("owners" to owners.toList(), "declarations" to declarations.toList()))
+        rows(
+            "${ListLookup.ValueOwners.asking("VALUE address")} AND declaration IN \$declarations;",
+            mapOf("owners" to owners.toList(), "declarations" to declarations.toList()),
+        )
     return unmaintained(found.map { StoredAddress.decode(it.getString()) })
 }
-
-/** Asks for the rows that belong to one of some owners, through the index that knows whose each is. */
-internal const val OWNED = "SELECT VALUE address FROM stored_value WITH INDEX stored_owners WHERE owners CONTAINSANY \$owners"
 
 /** Those of [addresses] that no rule keeps up to date. */
 internal fun Transaction.unmaintained(addresses: Collection<StoredAddress>): Set<StoredAddress> {
