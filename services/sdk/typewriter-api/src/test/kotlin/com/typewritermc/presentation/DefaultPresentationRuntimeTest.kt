@@ -319,6 +319,31 @@ val DefaultPresentationRuntimeTest by testSuite {
         layout.value.spacing shouldBe 4.0
     }
 
+    test("a repeated wrap folds what has no room") {
+        val catalog = DefaultCheckedCatalog(CatalogGeneration(value = "folding wrap"), StandardTypes.definitions)
+        val checked = catalog.ready(ScalarKind.TEXT.use)
+        val result =
+            DefaultPresentationRuntime().build(
+                PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.ITEM),
+            ) { build ->
+                build.repeated<String, String>(
+                    com.typewritermc.expression.portableLiteral(
+                        DataValue.listValue(listOf(ListItem(id = ItemId(value = "only"), value = DataValue.StringValueWrapper("Book")))),
+                    ),
+                ) {
+                    foldingWrap(spacing = Spacing(4.0), lineSpacing = Spacing(2.0))
+                    text(item.orElse(literal("")))
+                }
+            }
+        val root = result.layout.fixedChildren().single()
+        val repeated = (root.element as PresentationElement.RepeatedWrapper).value
+        val sequence = repeated.presentation.layout as skirout.editor.v1.presentation.SequenceLayout.ChildrenWrapper
+        val layout = (sequence.value as skirout.editor.v1.presentation.ChildrenLayout.WrapWrapper).value
+        layout.folds shouldBe true
+        layout.spacing shouldBe 4.0
+        layout.runSpacing shouldBe 2.0
+    }
+
     test("headers acquire data scopes only when explicitly declared") {
         val catalog = DefaultCheckedCatalog(CatalogGeneration(value = "header diagnostics"), StandardTypes.definitions)
         val checked = catalog.ready(ScalarKind.TEXT.use)

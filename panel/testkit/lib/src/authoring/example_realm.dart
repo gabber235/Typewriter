@@ -134,17 +134,16 @@ final class ExampleDefinitions {
   /// What is saved in the Realm.
   late final ExampleContent content = ExampleContent._(_state, catalog);
 
-  /// How the Realm starts a record of each type without type arguments, and of
-  /// the others with the arguments [content] chose.
+  /// How the Realm starts everything a creator can make, with each choice of
+  /// type arguments it offers.
   late final RealmStarts starts = {
     for (final draft in skir.Serializers.iterable(
       skir.PreparationDraft.serializer,
     ).fromBytes(base64Decode(_starts)))
-      if ((draft.target, draft.content) case (
-        skir.PreparationTarget_recordWrapper(value: final type),
-        skir.PreparedContent_recordWrapper(value: final record),
+      if (draft.content case skir.PreparedContent_recordWrapper(
+        value: final record,
       ))
-        type: record.fields.toList(),
+        record.configuration: record.fields.toList(),
   };
 
   /// What the Realm answered to a panel at work in [content].

@@ -29,6 +29,7 @@ import com.typewritermc.presentation.icon
 import com.typewritermc.presentation.literalColor
 import com.typewritermc.presentation.monochromeOn
 import com.typewritermc.presentation.on
+import com.typewritermc.presentation.over
 import com.typewritermc.presentation.resource
 import com.typewritermc.presentation.searchChip
 import com.typewritermc.presentation.stateColor
@@ -100,11 +101,13 @@ object TagGraphNodePresentation : Authoring {
 
 private fun TagPresentationScope.tagGraphSurface(body: Layout.() -> Unit) {
     val accent = appearance.accent.asPresentationColor()
+    // Lines and the dots of the canvas run below it, so nothing may shine through.
+    val ground = ambientBackground()
     val background =
-        stateColor(accent.withAlpha(0.2)) {
-            whenAll(SELECTED, HOVERED, color = accent.withAlpha(0.7))
+        stateColor(accent.withAlpha(0.2).over(ground)) {
+            whenAll(SELECTED, HOVERED, color = accent.withAlpha(0.7).over(ground))
             whenAll(SELECTED, color = accent)
-            whenAll(HOVERED, color = accent.withAlpha(0.5))
+            whenAll(HOVERED, color = accent.withAlpha(0.5).over(ground))
         }
     val foreground =
         stateColor(accent) {

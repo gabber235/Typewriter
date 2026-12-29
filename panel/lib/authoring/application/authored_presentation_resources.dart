@@ -28,6 +28,7 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
   PortableResourcesProjection _projectResources(
     skir.BindingRef source, {
     required PortableInvocationContext context,
+    List<skir.ResourceId> arrivals = const [],
   }) {
     final location = this.location(source, context: context);
     if (location == null) {
@@ -100,6 +101,31 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
             target: linkTarget,
           ),
           link: value,
+          resourceProjection: resource,
+          graph: _graphPlacement(record),
+        ),
+      ));
+    }
+    for (final arrival in arrivals) {
+      final resource = projectResource(arrival, context: context);
+      final record = authored.resource(arrival);
+      if (resource == null ||
+          record == null ||
+          members.any((it) => it.$2.resource == arrival)) {
+        continue;
+      }
+      final endpoint = skir.EndpointId.defaultInstance;
+      final target = skir.LinkTarget(resource: arrival, opposite: null);
+      members.add((
+        positions.length,
+        PortableResourceMember(
+          resource: arrival,
+          occurrence: skir.LinkOccurrence(
+            id: skir.LinkOccurrenceId(endpoint: endpoint, location: location),
+            source: location.resource,
+            target: target,
+          ),
+          link: skir.DataValue.createLink(endpoint: endpoint, target: target),
           resourceProjection: resource,
           graph: _graphPlacement(record),
         ),
@@ -224,6 +250,9 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     required PortableInvocationContext context,
   }) => _pageEdit(context, "Move timeline elements", (operation) {
     for (final change in changes) {
+      if (change.owner case final owner?) {
+        operation.giveTo(owner, change.resource);
+      }
       operation.moveTimelinePlacement(
         change.resource,
         change.startFrame,

@@ -12,7 +12,7 @@ Widget buildAuthoringCreationSearchResultItem(SearchResultRowContext row) {
     leading: icon?.iconValue == null
         ? const Icon(Icons.add)
         : ResourceIcon(icon: icon),
-    kindLabel: "resource",
+    kindLabel: option.kind,
     title: option.label,
     available: option.disabledReason == null,
     footer: description == null || description.isEmpty

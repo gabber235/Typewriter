@@ -65,14 +65,13 @@ void main() {
       ],
     );
 
-    Finder number(String label, String amount) => find.descendant(
-      of: find.ancestor(of: find.text(label), matching: find.byType(Column)),
-      matching: find.text(amount),
+    await panel.eventually(() => expect(panel.shows("3 people"), isTrue));
+    expect(panel.shows("1 joined lately"), isTrue);
+    expect(find.bySemanticsLabel("No services."), findsOneWidget);
+    expect(
+      find.bySemanticsLabel("1 invite link. No uses yet."),
+      findsOneWidget,
     );
-    await panel.eventually(() => expect(number("People", "3"), findsWidgets));
-    expect(number("Invite links", "1"), findsWidgets);
-    expect(find.text("Days together"), findsOneWidget);
-    expect(find.text("Online now"), findsOneWidget);
   });
 
   group("who gets in", () {
@@ -352,6 +351,8 @@ void main() {
   group("handing over", () {
     Future<PanelDriver> choose(WidgetTester tester, String name) async {
       final panel = await open(tester);
+      await tester.ensureVisible(button("Hand over"));
+      await panel.settle();
       await panel.tapOn(button("Hand over"));
       await panel.settle();
       await panel.tapOn(find.byType(Dropdown<skir.RecordId>));
@@ -397,6 +398,8 @@ void main() {
       final panel = await open(tester, members: [_ada]);
       await panel.eventually(() => expect(button("Invite"), findsOneWidget));
 
+      await tester.ensureVisible(button("Invite"));
+      await panel.settle();
       await panel.tapOn(button("Invite"));
 
       await panel.eventually(
@@ -409,6 +412,8 @@ void main() {
     testWidgets("asks for the name, says goodbye and goes to the "
         "organizations", (tester) async {
       final panel = await open(tester);
+      await tester.ensureVisible(button("Delete"));
+      await panel.settle();
       await panel.tapOn(button("Delete"));
       await panel.settle();
       expect(panel.shows("You and 1 other person lose access."), isTrue);

@@ -572,22 +572,22 @@ final class FakeRealm {
     };
     request.context.overlay.removals.forEach(working.remove);
     final text = request.search.toLowerCase();
+    // The links are the saved ones, also those of an unsaved edit.
+    final kept = switch (request.filter) {
+      null => working.keys.toSet(),
+      final filter =>
+        saved
+            .copyWith(
+              entries: {
+                for (final MapEntry(key: id, value: record) in working.entries)
+                  id: skir.AuthoringResource(id: id, content: record),
+              },
+            )
+            .resourcesMatching(filter),
+    };
     final offered = switch (request.source) {
       skir.CollectionReadSource_linkTargetsWrapper(:final value) =>
         _linkTargets(value, saved.catalog, working),
-      skir.CollectionReadSource_resourcesWrapper(:final value) => {
-        for (final MapEntry(key: id, value: record) in working.entries)
-          if ((value.roots.isEmpty ||
-                  saved.catalog
-                      .nominalDefinitions(record.configuration)
-                      .any(value.roots.contains)) &&
-              (value.contexts.isEmpty ||
-                  [
-                    id,
-                    ...saved.relations.ownerPath(id).owners,
-                  ].any(value.contexts.contains)))
-            id,
-      },
       skir.CollectionReadSource_operationCandidatesWrapper(:final value) =>
         _operationCandidates(value, working.keys),
       _ => working.keys.toSet(),
@@ -598,6 +598,7 @@ final class FakeRealm {
             if (saved.catalog.appearanceOf(record).label.toLowerCase()
                 case final name
                 when offered.contains(id) &&
+                    kept.contains(id) &&
                     (request.among?.contains(id) ?? true) &&
                     name.contains(text))
               (name, id),

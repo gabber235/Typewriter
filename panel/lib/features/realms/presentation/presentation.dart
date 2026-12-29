@@ -8,6 +8,7 @@ export "place_chip.dart";
 export "place_keys.dart";
 export "place_path.dart";
 export "place_rail.dart";
+export "place_sketch.dart";
 export "place_spots.dart";
 export "place_tray.dart";
 export "realm_changes.dart";

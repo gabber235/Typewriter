@@ -2,6 +2,8 @@ import "dart:ui" as ui;
 
 import "package:typewriter_panel/typewriter_panel.dart";
 
+part "drawn_ground.dart";
+
 /// Which part of something stands while a front of light crosses its place.
 enum LightSide {
   /// What the front brings. It stands where the front has been.
@@ -232,6 +234,35 @@ class _Light extends ChangeNotifier {
   /// along its diagonal.
   static const _across = 0.6;
 
+  /// What paints the ground of the page. Things on it wait until it is there.
+  final grounds = <DrawsGround>{};
+
+  /// How long the ground at one place takes, and how far behind it the things
+  /// there start, as shares of the whole.
+  static const _groundEach = 0.24;
+  static const _lead = 0.12;
+
+  /// With ground on it the wave crosses the whole page, so what lies there comes
+  /// along with the ground around it.
+  double get _groundPace =>
+      (_lastStart - _lead) /
+      max(1, alongOf(_sweep!.region.bottomRight(Offset.zero)));
+
+  /// How far along the wave [place] on the page is.
+  static double alongOf(Offset place) => place.dy + place.dx * _across;
+
+  /// How far the ground is drawn, along the wave.
+  double get reached => _rising / _groundPace;
+
+  double groundAt(double along) =>
+      clampDouble((_rising - along * _groundPace) / _groundEach, 0, 1);
+
+  double risenAt(double along) => clampDouble(
+    (_rising - clampDouble(_lead + along * _groundPace, 0, _lastStart)) / _each,
+    0,
+    1,
+  );
+
   /// Where the wave starts, and how fast it goes. All of one arrival share it.
   ({double from, double pace})? _wave;
 
@@ -241,13 +272,17 @@ class _Light extends ChangeNotifier {
     for (final part in _waiting) {
       if (!part.attached) continue;
       final at = part.localToGlobal(Offset.zero, ancestor: _sweep);
-      final along = at.dy + at.dx * _across;
+      final along = alongOf(at);
       places.update(part.turn, (it) => min(it, along), ifAbsent: () => along);
     }
     _waiting.clear();
     if (places.isEmpty) return;
     // A long page comes in the same time, only faster.
     final wave = _wave ??= () {
+      if (grounds.isNotEmpty) {
+        final pace = _groundPace;
+        return (from: -_lead / pace, pace: pace);
+      }
       final from = places.values.min;
       final way = places.values.max - from;
       return (from: from, pace: min(_perPixel, _lastStart / max(1, way)));
@@ -255,10 +290,11 @@ class _Light extends ChangeNotifier {
     for (final MapEntry(key: turn, value: along) in places.entries) {
       _starts.putIfAbsent(
         turn,
-        // What shows up on the way joins in, and never starts halfway.
+        // What shows up on the way joins in, and never starts halfway. On a
+        // ground something stood in for it until then.
         () => clampDouble(
           (along - wave.from) * wave.pace,
-          min(_rising, _lastStart),
+          grounds.isEmpty ? min(_rising, _lastStart) : 0,
           _lastStart,
         ),
       );

@@ -72,37 +72,40 @@ class ResourceNode extends StatelessWidget {
         ?problemWords(problems)?.withoutCodeMarks,
       ].join(". "),
       excludeSemantics: true,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        curve: Curves.easeOut,
-        decoration: ShapeDecoration(
-          color: look.ground,
-          shape: shape,
-          shadows: [
-            BoxShadow(
-              color: colors.shadow.withValues(alpha: raised ? 0.16 : 0.08),
-              blurRadius: raised ? 14 : 6,
-              offset: Offset(0, raised ? 4 : 1.5),
-            ),
-          ],
-        ),
-        foregroundDecoration: ShapeDecoration(
-          shape: shape.copyWith(
-            side: BorderSide(
-              color: ring ?? colors.selection.withValues(alpha: 0),
-              width: 2.5,
-              strokeAlign: BorderSide.strokeAlignOutside,
+      child: _Signed(
+        severe: problems.isEmpty ? null : problems.areSevere,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          decoration: ShapeDecoration(
+            color: look.ground,
+            shape: shape,
+            shadows: [
+              BoxShadow(
+                color: colors.shadow.withValues(alpha: raised ? 0.16 : 0.08),
+                blurRadius: raised ? 14 : 6,
+                offset: Offset(0, raised ? 4 : 1.5),
+              ),
+            ],
+          ),
+          foregroundDecoration: ShapeDecoration(
+            shape: shape.copyWith(
+              side: BorderSide(
+                color: ring ?? colors.selection.withValues(alpha: 0),
+                width: 2.5,
+                strokeAlign: BorderSide.strokeAlignOutside,
+              ),
             ),
           ),
-        ),
-        child: ClipPath(
-          clipper: ShapeBorderClipper(shape: shape),
-          child: Shine(
-            active: !interaction.disabled,
-            color: look.content.withValues(alpha: 0.2),
-            child: LayoutBuilder(
-              builder: (context, constraints) =>
-                  _content(context, constraints.biggest, look),
+          child: ClipPath(
+            clipper: ShapeBorderClipper(shape: shape),
+            child: Shine(
+              active: !interaction.disabled,
+              color: look.content.withValues(alpha: 0.2),
+              child: LayoutBuilder(
+                builder: (context, constraints) =>
+                    _content(context, constraints.biggest, look),
+              ),
             ),
           ),
         ),
@@ -141,11 +144,7 @@ class ResourceNode extends StatelessWidget {
     final height = size.height - (tall ? 20 : 11);
     final before = tall ? 58.0 : _textAt;
     final room =
-        size.width -
-        before -
-        10 -
-        (problems.isEmpty ? 0 : 28) -
-        (flow == ResourceFlow.chooses ? 6 : 0);
+        size.width - before - 10 - (flow == ResourceFlow.chooses ? 6 : 0);
     int linesOf(String words, TextStyle? style, int most) {
       final painter = TextPainter(
         text: TextSpan(text: words, style: style),
@@ -215,8 +214,6 @@ class ResourceNode extends StatelessWidget {
               ),
             ),
           ),
-          if (problems.isNotEmpty)
-            _ProblemSign(severe: problems.areSevere, ground: look.content),
         ],
       ),
     );
@@ -235,11 +232,55 @@ class ResourceNode extends StatelessWidget {
   /// Tells a person who points at it what the card has no room for: its name
   /// when that does not show [whole], and what is wrong with it.
   Widget _told({required bool whole, required Widget child}) {
-    final words = [if (!whole) appearance.name, ?problemWords(problems)];
-    return words.isEmpty
+    final title = whole ? null : appearance.name;
+    return problems.isEmpty && title == null
         ? child
-        : Tooltip(message: words.join("\n"), child: child);
+        : ProblemTip(problems: problems, title: title, child: child);
   }
+}
+
+/// A card with a [ProblemSign] on its corner, or without one while [severe] is
+/// null. It sticks out of the card, so it breaks the outline of the only ones
+/// that need a look. The far away sketch has the same sign at the same place.
+class _Signed extends StatelessWidget {
+  const _Signed({required this.severe, required this.child});
+
+  final bool? severe;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    fit: StackFit.passthrough,
+    children: [
+      child,
+      Positioned(
+        top: GraphSketch.markAt.dy - GraphSketch.markRadius,
+        right: -GraphSketch.markAt.dx - GraphSketch.markRadius,
+        child: IgnorePointer(
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutBack,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, shown) =>
+                ScaleTransition(scale: shown, child: child),
+            child: switch (severe) {
+              null => const SizedBox.square(
+                dimension: GraphSketch.markRadius * 2,
+              ),
+              final severe => ProblemSign(
+                key: ValueKey(severe),
+                severe: severe,
+                size: GraphSketch.markRadius * 2,
+              ),
+            },
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// The icon of a card once more, large and faint, cut off by its edge.
@@ -276,41 +317,6 @@ class _Ghost extends StatelessWidget {
   );
 }
 
-/// Calls for a look at a card, on any color.
-class _ProblemSign extends StatelessWidget {
-  const _ProblemSign({required this.severe, required this.ground});
-
-  final bool severe;
-  final Color ground;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: ground, shape: BoxShape.circle),
-    child: Icones(
-      severe
-          ? "material-symbols:error-rounded"
-          : "material-symbols:warning-rounded",
-      color: severe ? AccentGround.danger : AccentGround.warning,
-      size: 20,
-    ),
-  );
-}
-
-extension on List<PortablePresentationDiagnostic> {
-  bool get areSevere =>
-      any((it) => it.severity == skir.DiagnosticSeverity.error);
-}
-
-/// The color that calls for a look at [problems], or null without any.
-Color? problemColor(
-  BuildContext context,
-  List<PortablePresentationDiagnostic> problems,
-) => switch (problems) {
-  [] => null,
-  _ when problems.areSevere => context.colors.contentDanger,
-  _ => context.colors.contentWarning,
-};
-
-/// What [problems] say, each once, or null without any.
-String? problemWords(List<PortablePresentationDiagnostic> problems) =>
-    {for (final problem in problems) problem.message}.join("\n").nullIfEmpty;
+/// The color of the [ProblemSign] for [problems], or null without any.
+Color? problemColor(List<PortablePresentationDiagnostic> problems) =>
+    problems.isEmpty ? null : ProblemSign.colorOf(severe: problems.areSevere);

@@ -24,6 +24,7 @@ import com.typewritermc.types.listValue
 import com.typewritermc.types.mapValue
 import com.typewritermc.types.member
 import com.typewritermc.types.named
+import com.typewritermc.types.namedUse
 import com.typewritermc.types.parts
 import com.typewritermc.types.payload
 import com.typewritermc.types.record
@@ -639,7 +640,8 @@ class DefaultInitializationRuntime(
         findings: MutableList<InitializationDiagnostic>,
         path: ValuePath,
     ): DataValue {
-        if (use.definition == VAR_DEFINITION) return plainVar(use, context, findings, path)
+        // What an author writes or computes starts as written, so making something never asks which of the two it is.
+        if (use.definition == VAR_DEFINITION) return namedDefault(VAR_VALUE.namedUse(use.arguments), context, findings, path)
         val checked =
             when (val resolution = catalog.resolve(use.use)) {
                 is Resolution.Invalid -> {
@@ -686,23 +688,6 @@ class DefaultInitializationRuntime(
                 }
             }
         return if (payload == DataValue.UNFILLED) payload else DataValue.named(use, payload)
-    }
-
-    /**
-     * A Var starts as the plain value it holds, itself at its default, so a creator edits that value at once and
-     * chooses a formula when they want one.
-     */
-    private fun plainVar(
-        use: NamedTypeUse,
-        context: DefaultInitializationContext,
-        findings: MutableList<InitializationDiagnostic>,
-        path: ValuePath,
-    ): DataValue {
-        val nested = mutableListOf<InitializationDiagnostic>()
-        val held = ordinaryDefault(use.arguments.first(), context, nested, path.field("value"))
-        findings += nested.map { it.prepend(PathSegment.createField(name = "value")) }
-        val plain = NamedTypeUse(definition = VAR_VALUE, arguments = use.arguments)
-        return DataValue.named(plain, DataValue.record(mapOf("value" to held)))
     }
 
     private fun InitializationDiagnostic.prepend(segment: PathSegment): InitializationDiagnostic =

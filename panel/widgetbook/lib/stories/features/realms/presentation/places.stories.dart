@@ -148,6 +148,85 @@ Widget placeBoardUseCase(BuildContext context) => Story([
   _Kept(_pins("Nine").take(7).toList()),
 ], at: const PanelLocation.component(_OpenBoard()));
 
+final _lighthouse = book("The drowned lighthouse")
+    .copyWith(color: const Color(0xff1565c0));
+final _books = [
+  _lighthouse,
+  for (final (index, name) in const [
+    "Market days",
+    "The smuggler's cove",
+    "Letters home",
+    "Storm season",
+    "The cartographer",
+    "Old harbour songs",
+  ].indexed)
+    book(name)
+        .copyWith(color: HSLColor.fromAHSL(1, index * 58, 0.55, 0.5).toColor()),
+];
+final _harbour = tag("Harbour");
+final _scene = scene(
+  "The lamp goes out",
+  book: _lighthouse,
+  tracks: [
+    track(
+      "The keeper",
+      kind: "personTrack",
+      cues: [
+        cue("Climbs the stairs", kind: "personCue", from: 60, to: 180),
+        cue("Finds the lamp cold", kind: "personCue", from: 200, to: 270),
+        cue("Calls for help", kind: "personCue", from: 285, to: 330),
+      ],
+    ),
+    track(
+      "The harbour",
+      kind: "soundTrack",
+      cues: [
+        cue("Waves", kind: "soundCue", from: 0, to: 170),
+        cue("Door slams", kind: "soundCue", from: 176, to: 192),
+        moment("The bell", at: 272, kind: "soundCue"),
+      ],
+    ),
+    track(
+      "The lamp",
+      kind: "lightTrack",
+      cues: [
+        cue("Lamp glows", kind: "lightCue", from: 0, to: 120),
+        moment("Lamp goes out", at: 140, kind: "lightCue"),
+      ],
+    ),
+    track(
+      "Narrator",
+      kind: "wordsTrack",
+      cues: [
+        cue("It was lit an hour ago", kind: "wordsCue", from: 205, to: 250),
+        cue("Who was here?", kind: "wordsCue", from: 255, to: 300),
+      ],
+    ),
+  ],
+);
+
+/// The board with places that are no canvas: a grid, a timeline and a form.
+@widgetbook.UseCase(
+  name: "Pinned board, no canvas",
+  type: PlaceSketch,
+  path: "Library and pages/Page canvas",
+)
+Widget placeSketchUseCase(BuildContext context) => Story([
+  signedIn(ada, organization: acme),
+  realm(books: _books, scenes: [_scene], tags: [_harbour]),
+  _Kept([
+    for (final (name, open) in [
+      ("Library", libraryId),
+      (_scene.name, _scene.sceneId),
+      (_harbour.name, _harbour.tagId),
+    ])
+      KeptPlace(
+        place: RealmPlace(open: open),
+        name: name,
+      ),
+  ]),
+], at: const PanelLocation.component(_OpenBoard()));
+
 class _OpenBoard extends HookWidget {
   const _OpenBoard();
 

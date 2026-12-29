@@ -1,4 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
@@ -37,6 +39,66 @@ void main() {
     await panel.press(LogicalKeyboardKey.arrowUp);
 
     expect(panel.focused, "Intro");
+  });
+
+  testWidgets("a track carried over a scene has its row and its frames there "
+      "before it lands", (tester) async {
+    final camera = track("Camera", cues: [intro]);
+    final sound = track("Sound", cues: [music]);
+    final ending = scene("Ending", tracks: [sound, camera]);
+    // The definitions here only link a track that belongs nowhere.
+    final both = realmDocument(scenes: [ending]);
+    final link = both.links.singleWhere(
+      (link) => link.first == ending.sceneId && link.second == camera.trackId,
+    );
+    final panel = await tester.pumpPanel(
+      adaServing(
+        both.changedRemotely(
+          (edit) => edit.disconnect(
+            skir.LinkOccurrence(
+              id: skir.LinkOccurrenceId(
+                endpoint: both.catalog.snapshot.relations
+                    .singleWhere((item) => item.id == link.contract)
+                    .first
+                    .id,
+                location: skir.ValueLocation(
+                  resource: ending.sceneId,
+                  path: link.firstLocation!,
+                ),
+              ),
+              source: ending.sceneId,
+              target: skir.LinkTarget(
+                resource: camera.trackId,
+                opposite: link.secondLocation,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await panel.openSurface(ending.sceneId);
+    final source = await panel.showDraggable(camera.trackId, "Drag track");
+
+    final drag = await tester.startGesture(source.center);
+    await drag.moveBy(const Offset(30, 0));
+    await tester.pump();
+    expect(find.text("Intro"), findsNothing);
+    await drag.moveTo(tester.getCenter(find.byType(Timeline)));
+    await tester.pumpAndSettle();
+    final shown = tester.getRect(find.text("Intro"));
+    expect(panel.working.relations.ownedBy(ending.sceneId), [sound.trackId]);
+
+    await drag.up();
+    await panel.settle();
+    expect(panel.working.relations.ownedBy(ending.sceneId), [
+      sound.trackId,
+      camera.trackId,
+    ]);
+    // It grew a little, as what lands is selected.
+    expect(
+      tester.getCenter(find.text("Intro")),
+      offsetMoreOrLessEquals(shown.center, epsilon: 1),
+    );
   });
 
   testWidgets("a scene without tracks says how it begins", (tester) async {
@@ -80,5 +142,168 @@ void main() {
     });
     // The inspector reads the saved cue again.
     await panel.settle();
+  });
+
+  group("a cue that can hold cues", () {
+    final breath = cue("Breath", from: 5, to: 15);
+    final climbs = cue("Climbs", from: 20, to: 80, cues: [breath]);
+    final trips = cue("Trips", from: 90, to: 110);
+    final stairs = scene(
+      "Stairs",
+      tracks: [
+        track("Keeper", cues: [climbs, trips]),
+      ],
+    );
+    final keeper = stairs.tracks.single;
+
+    Future<PanelDriver> open(WidgetTester tester) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        realm(scenes: [stairs]),
+      ]);
+      await panel.openSurface(stairs.sceneId);
+      return panel;
+    }
+
+    for (final (name, dragged, by, owner, frames) in [
+      (
+        "takes in what is dragged onto it",
+        trips,
+        (WidgetTester tester, PanelDriver panel) =>
+            panel.item("Breath").rect.center - panel.item("Trips").rect.center,
+        climbs.cueId,
+        null,
+      ),
+      (
+        "lets go of what is dragged off it",
+        breath,
+        (WidgetTester tester, PanelDriver panel) => Offset(
+          panel.item("Trips").rect.right - panel.item("Breath").rect.left + 40,
+          30,
+        ),
+        keeper.trackId,
+        null,
+      ),
+      (
+        "takes along what it holds",
+        climbs,
+        (WidgetTester tester, PanelDriver panel) => const Offset(60, 0),
+        keeper.trackId,
+        (5, 15),
+      ),
+    ]) {
+      testWidgets(name, (tester) async {
+        final panel = await open(tester);
+        final way = by(tester, panel);
+        final pointer = await tester.startGesture(
+          panel.item(dragged.name).rect.topCenter + const Offset(0, 20),
+          kind: PointerDeviceKind.mouse,
+        );
+        for (var step = 0; step < 10; step++) {
+          await pointer.moveBy(way / 10);
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await pointer.up();
+        await panel.settle();
+
+        final realm = panel.world.requireRealm;
+        expect(realm.saves, hasLength(1));
+        expect(realm.document.relations.ownerOf(dragged.cueId), owner);
+        if (frames != null) {
+          expect(realm.document.frames(breath.cueId), frames);
+          expect(realm.document.relations.ownerOf(breath.cueId), climbs.cueId);
+        }
+      });
+    }
+
+    testWidgets("the arrows take a cue out of another and back in", (
+      tester,
+    ) async {
+      final panel = await open(tester);
+      await panel.tabTo("Breath", limit: 40);
+      await panel.press(LogicalKeyboardKey.space);
+      await panel.pressShifted(LogicalKeyboardKey.keyM);
+      await panel.press(LogicalKeyboardKey.arrowUp);
+      await panel.press(LogicalKeyboardKey.escape);
+      await panel.settle();
+
+      final realm = panel.world.requireRealm;
+      expect(realm.document.relations.ownerOf(breath.cueId), keeper.trackId);
+      expect(realm.document.frames(breath.cueId), (25, 35));
+
+      await panel.pressShifted(LogicalKeyboardKey.keyM);
+      await panel.press(LogicalKeyboardKey.arrowDown);
+      await panel.press(LogicalKeyboardKey.escape);
+      await panel.settle();
+      expect(realm.document.relations.ownerOf(breath.cueId), climbs.cueId);
+      expect(realm.document.frames(breath.cueId), (5, 15));
+    });
+  });
+
+  Future<PanelDriver> openScene(WidgetTester tester) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(scenes: [opening]),
+    ]);
+    await panel.openSurface(opening.sceneId);
+    return panel;
+  }
+
+  Rect cueAt(WidgetTester tester, String name) =>
+      tester.getRect(find.text(name).first);
+
+  Future<void> dragMouse(
+    WidgetTester tester,
+    Offset from,
+    Offset to, {
+    int buttons = kPrimaryButton,
+  }) async {
+    final hand = await tester.startGesture(
+      from,
+      kind: PointerDeviceKind.mouse,
+      buttons: buttons,
+    );
+    for (var step = 1; step <= 6; step++) {
+      await hand.moveTo(Offset.lerp(from, to, step / 6)!);
+      await tester.pump();
+    }
+    await hand.up();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("dragging the ground with the mouse selects the cues that the "
+      "box touches", (tester) async {
+    final panel = await openScene(tester);
+    // Between both cues of the first track, down to the cue of the second.
+    final between = Offset(
+      cueAt(tester, "Outro").left - 40,
+      cueAt(tester, "Intro").center.dy,
+    );
+
+    await dragMouse(tester, between, cueAt(tester, "Music").center);
+
+    expect(panel.resources.selected, contains(music.cueId));
+    expect(panel.resources.selected, isNot(contains(outro.cueId)));
+    expect(panel.world.requireRealm.saves, isEmpty);
+  });
+
+  testWidgets("dragging with the right button moves the timeline, also from a "
+      "cue", (tester) async {
+    final panel = await openScene(tester);
+    for (var step = 0; step < 4; step++) {
+      await panel.press(LogicalKeyboardKey.equal);
+    }
+    final before = cueAt(tester, "Outro");
+
+    await dragMouse(
+      tester,
+      before.center,
+      before.center - const Offset(60, 0),
+      buttons: kSecondaryButton,
+    );
+
+    expect(cueAt(tester, "Outro").left, closeTo(before.left - 60, 1));
+    expect(panel.resources.selected, isEmpty);
+    expect(panel.world.requireRealm.saves, isEmpty);
   });
 }

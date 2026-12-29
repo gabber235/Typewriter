@@ -14,6 +14,7 @@ class TimelineDrag extends HookConsumerWidget {
     required this.child,
     this.cursor = SystemMouseCursors.grab,
     this.both = false,
+    this.betweenOwners = false,
     this.onTogether,
     super.key,
   });
@@ -26,6 +27,9 @@ class TimelineDrag extends HookConsumerWidget {
   final Widget child;
   final MouseCursor cursor;
   final bool both;
+
+  /// Whether dragging it up or down takes it to another owner.
+  final bool betweenOwners;
 
   /// Tells whether what the edge touches goes along.
   final ValueChanged<bool>? onTogether;
@@ -42,6 +46,15 @@ class TimelineDrag extends HookConsumerWidget {
       if (drag == null) return;
       final delta =
           drag.moved + controller.horizontalOffset - drag.scrolledFrom;
+      if (betweenOwners && drag.lifted) {
+        final plane = context
+            .findAncestorRenderObjectOfType<RenderTimelinePlane>();
+        final id = data.element.id;
+        final move = plane == null
+            ? null
+            : data.moveAt(id, plane.globalToLocal(drag.at));
+        if (move != null) controller.moveInto(move);
+      }
       final together = both || HeldCommands.bothEdges.isHeld;
       onTogether?.call(together);
       controller.updateInteraction(
@@ -85,54 +98,90 @@ class TimelineDrag extends HookConsumerWidget {
       ref.read(currentInteractionModeProvider.notifier).normal();
     }
 
+    void begin(DragStartDetails details) {
+      final edit = start();
+      if (edit == null) return;
+      held.value = _Held(controller.horizontalOffset, details.globalPosition);
+      unawaited(scrolling.start());
+      controller.startInteractionSession(
+        previews: [edit.own],
+        neighbour: edit.neighbour,
+        snapping: data.snappingFor(edit.own.id),
+      );
+      ref.read(currentInteractionModeProvider.notifier).setMode(mode);
+    }
+
+    void go(DragUpdateDetails details) {
+      final drag = held.value;
+      if (drag == null) return;
+      final plane = context
+          .findAncestorRenderObjectOfType<RenderTimelinePlane>();
+      drag
+        ..moved += details.delta.dx
+        ..to(details.globalPosition)
+        ..scrolls = 0;
+      if (plane != null) {
+        final speed = _scrollAt(
+          plane.globalToLocal(details.globalPosition).dx,
+          plane.size.width,
+        );
+        // What is grabbed at a side can still be dragged away from it.
+        if (speed.sign == drag.moved.sign) drag.scrolls = speed;
+      }
+      update();
+    }
+
+    void cancel() => end(controller.cancelInteraction);
+    void drop(DragEndDetails _) => end(data.onCommitPreview);
+
+    final dragged = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      // A finger that goes up or down first scrolls the rows.
+      supportedDevices: betweenOwners ? _fingers : null,
+      onHorizontalDragStart: begin,
+      onHorizontalDragUpdate: go,
+      onHorizontalDragCancel: cancel,
+      onHorizontalDragEnd: drop,
+      child: child,
+    );
     return MouseRegion(
       cursor: cursor,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragStart: (_) {
-          final edit = start();
-          if (edit == null) return;
-          held.value = _Held(controller.horizontalOffset);
-          unawaited(scrolling.start());
-          controller.startInteractionSession(
-            previews: [edit.own],
-            neighbour: edit.neighbour,
-            snapping: data.snappingFor(edit.own.id),
-          );
-          ref.read(currentInteractionModeProvider.notifier).setMode(mode);
-        },
-        onHorizontalDragUpdate: (details) {
-          final drag = held.value;
-          if (drag == null) return;
-          final plane = context
-              .findAncestorRenderObjectOfType<RenderTimelinePlane>();
-          drag
-            ..moved += details.delta.dx
-            ..scrolls = 0;
-          if (plane != null) {
-            final speed = _scrollAt(
-              plane.globalToLocal(details.globalPosition).dx,
-              plane.size.width,
-            );
-            // What is grabbed at a side can still be dragged away from it.
-            if (speed.sign == drag.moved.sign) drag.scrolls = speed;
-          }
-          update();
-        },
-        onHorizontalDragCancel: () => end(controller.cancelInteraction),
-        onHorizontalDragEnd: (_) => end(data.onCommitPreview),
-        child: child,
-      ),
+      child: betweenOwners
+          ? GestureDetector(
+              supportedDevices: const {PointerDeviceKind.mouse},
+              onPanStart: begin,
+              onPanUpdate: go,
+              onPanCancel: cancel,
+              onPanEnd: drop,
+              child: dragged,
+            )
+          : dragged,
     );
   }
 }
 
+final _fingers = PointerDeviceKind.values.toSet()
+  ..remove(PointerDeviceKind.mouse);
+
 /// One drag, from where it started.
 class _Held {
-  _Held(this.scrolledFrom);
+  _Held(this.scrolledFrom, this.at) : _from = at;
 
   final double scrolledFrom;
+  final Offset _from;
+
+  /// Where the pointer is on the screen.
+  Offset at;
+
+  /// Whether it went up or down so far that it is meant. From then on it goes
+  /// to whatever the pointer is on. Before that others make room for it.
+  bool lifted = false;
   double moved = 0;
+
+  void to(Offset position) {
+    at = position;
+    if ((at.dy - _from.dy).abs() > 16) lifted = true;
+  }
 
   /// The pixels per second that the timeline scrolls by itself.
   double scrolls = 0;

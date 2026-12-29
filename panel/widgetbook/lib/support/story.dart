@@ -1,6 +1,9 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
+import "package:widgetbook_workspace/support/film/film.dart";
+import "package:widgetbook_workspace/support/film/film_stage.dart";
+import "package:widgetbook_workspace/support/film/film_time.dart";
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story_keyboard.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
@@ -24,6 +27,7 @@ class Story extends HookWidget {
     this.at,
     this.presses = const [],
     this.states,
+    this.film,
     super.key,
   });
 
@@ -41,6 +45,10 @@ class Story extends HookWidget {
   /// panel. A knob cannot do this: Widgetbook builds the whole story again for
   /// every knob that changes, so the change itself never shows.
   final WorldStates? states;
+
+  /// How long the story moves by itself, for a bar below the panel that goes to
+  /// any moment of it.
+  final Film? film;
 
   /// How often the running services of a story report in, well within the time
   /// the panel lets one be silent. A story may stay open for hours.
@@ -62,7 +70,7 @@ class Story extends HookWidget {
     // buttons still have to be those of the world that runs.
     final shown =
         useState<({String identity, World world, WorldStates? states})?>(null);
-    void start(WorldStates? states) {
+    World build() {
       final world = World.build([...traits, if (darkTheme) dark]);
       // The panel's router would read and rewrite the browser address, where
       // Widgetbook keeps the open story and its knobs.
@@ -72,16 +80,26 @@ class Story extends HookWidget {
             initialRouteInformation: RouteInformation(uri: Uri.parse("/")),
             neglectWhen: (_) => true,
           );
-      world.start();
+      return world..start();
+    }
+
+    // Who wants no motion sees one picture, and a test has its own clock.
+    final time = MediaQuery.disableAnimationsOf(context)
+        ? null
+        : FilmTime.maybe;
+    final filmed = film != null && time != null;
+    void start(WorldStates? states) {
+      final world = build();
       shown.value = (identity: identity, world: world, states: states);
     }
 
     useEffect(() {
+      if (filmed) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) start(this.states);
       });
       return null;
-    }, [identity]);
+    }, [identity, filmed]);
     final (world, states) = switch (shown.value) {
       final it? when it.identity == identity => (it.world, it.states),
       _ => (null, null),
@@ -93,12 +111,22 @@ class Story extends HookWidget {
       });
       return reports.cancel;
     }, [world]);
-    if (world == null) return const SizedBox.expand();
-    final panel = PressedAtStart(
+    Widget panelOver(World world) => PressedAtStart(
       key: ValueKey(identity),
       presses: presses,
       child: StoryKeyboard(child: PanelStage.world(world, at: at)),
     );
+    if (film case final film? when filmed) {
+      return FilmStage(
+        key: ValueKey(identity),
+        film: film,
+        time: time,
+        buildWorld: build,
+        builder: panelOver,
+      );
+    }
+    if (world == null) return const SizedBox.expand();
+    final panel = panelOver(world);
     final stage = switch (states) {
       final states? => Column(
         children: [

@@ -130,12 +130,13 @@ const commandGroups = [
         BoardCommands.showSelection,
         BoardCommands.followLine,
         BoardCommands.followLineBack,
+        HeldCommands.moveView,
       ], title: "Changing the view"),
       CommandSection([
         BoardCommands.move,
         BoardCommands.moveItems,
         BoardCommands.tidyUp,
-        HeldCommands.selectBox,
+        HeldCommands.addWithBox,
       ], title: "Moving items"),
       CommandSection([
         BoardCommands.resize,
@@ -1204,13 +1205,21 @@ abstract final class HeldCommands {
     label: "Add or remove one with a click",
     description: "Hold this key and click to keep the rest of your selection.",
   );
-  static const selectBox = HeldCommand(
+  static const addWithBox = HeldCommand(
     key: HeldKey.shift,
-    id: "select_box",
-    label: "Select with a box",
+    id: "add_with_box",
+    label: "Add with a box",
     description:
-        "Hold this key and drag over the ground of a graph to select what the "
-        "box touches.",
+        "Drag over the empty ground of a canvas or a timeline to select what "
+        "the box touches. Hold this key to keep the rest of your selection.",
+  );
+  static const moveView = HeldCommand(
+    key: HeldKey.space,
+    id: "move_view",
+    label: "Move the view",
+    description:
+        "Hold this key and drag to move a canvas or a timeline. Dragging with "
+        "the right mouse button does the same.",
   );
   static const bothEdges = HeldCommand(
     key: HeldKey.alt,

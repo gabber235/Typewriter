@@ -41,6 +41,25 @@ final class GraphRouter {
     required GraphLineEnd to,
     required Iterable<Rect> obstacles,
   }) {
+    final gap = to.at - from.at;
+    final ahead = gap.dx * _out(from.side).dx + gap.dy * _out(from.side).dy;
+    final sideways = _out(from.side).dx != 0;
+    final facing = _out(from.side) == -_out(to.side);
+    if (facing && ahead <= 0 && _touch(from.at, to.at, obstacles)) {
+      return _withoutStops([
+        from.at,
+        if (sideways)
+          Offset(from.at.dx, to.at.dy)
+        else
+          Offset(to.at.dx, from.at.dy),
+        to.at,
+      ]);
+    }
+    // Ends that face each other over a small gap meet in the middle of it. With
+    // a whole step out each would pass the other, and the line loop back.
+    final clearance = ahead > 0 && facing
+        ? min(this.clearance, ahead / 2)
+        : this.clearance;
     final start = from.at + _out(from.side) * clearance;
     final end = to.at + _out(to.side) * clearance;
     final reach = this.reach(from, to);
@@ -180,6 +199,17 @@ final class GraphRouter {
       max(one.dx, other.dx) > card.left &&
       min(one.dy, other.dy) < card.bottom &&
       max(one.dy, other.dy) > card.top;
+
+  /// Whether the cards with an end at [one] and [other] touch or overlap. No line
+  /// fits between those, and one around both would tell nothing.
+  static bool _touch(Offset one, Offset other, Iterable<Rect> cards) {
+    Iterable<Rect> at(Offset end) =>
+        cards.where((card) => card.inflate(1).contains(end));
+    return at(one).any(
+      (its) =>
+          at(other).any((card) => card != its && its.inflate(1).overlaps(card)),
+    );
+  }
 
   /// How long the way from [one] to [other] runs beside [card].
   static double _beside(Rect card, Offset one, Offset other) =>

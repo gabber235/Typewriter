@@ -2,12 +2,16 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Says [message] at [child] while a person points at it.
 ///
+/// Below a [TooltipVisibility] that hides them there is none, for what tells it
+/// all in a tip of its own.
+///
 /// With a [command] its keys stand beside the message, so that people learn the
 /// keys from the buttons they already use.
 class Tooltip extends HookConsumerWidget {
   const Tooltip({
     required this.message,
     required this.child,
+    this.words,
     this.command,
     this.state,
     this.trigger = TooltipTriggerMode.longPress,
@@ -18,6 +22,9 @@ class Tooltip extends HookConsumerWidget {
 
   /// What it says. Without any words there is no tooltip.
   final String message;
+
+  /// Stands on the card instead of [message], which a screen reader still says.
+  final Widget? words;
   final Command? command;
 
   /// Shows it from elsewhere, such as when the keyboard comes to [child].
@@ -34,7 +41,7 @@ class Tooltip extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final place = useMemoized(CardPlace.new);
-    if (message.isEmpty) return child;
+    if (message.isEmpty || !TooltipVisibility.of(context)) return child;
     final command = this.command;
     final keys =
         command != null &&
@@ -79,12 +86,14 @@ class Tooltip extends HookConsumerWidget {
               spacing: context.spacing.space2,
               children: [
                 Flexible(
-                  child: TextWithCode(
-                    message,
-                    style: Theme.of(context).textTheme.labelMedium!
-                        .copyWith(color: context.colors.contentPrimary)
-                        .merge(look.text),
-                  ),
+                  child:
+                      words ??
+                      TextWithCode(
+                        message,
+                        style: Theme.of(context).textTheme.labelMedium!
+                            .copyWith(color: context.colors.contentPrimary)
+                            .merge(look.text),
+                      ),
                 ),
                 if (keys) CommandKeysDisplay(command, size: 11),
               ],

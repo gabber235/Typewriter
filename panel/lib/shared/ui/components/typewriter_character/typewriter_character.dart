@@ -28,10 +28,16 @@ class TypewriterCharacter extends HookConsumerWidget {
     this.doing = TypewriterAct.idle,
     this.comesFrom = const Offset(0, 0.14),
     this.page,
+    this.doneFor,
     super.key,
   });
 
   final TypewriterAct doing;
+
+  /// How many seconds it does that already when it comes, for a place that
+  /// opens in the middle of something. Without it, it goes on from where the one
+  /// was that it takes the place of.
+  final double? doneFor;
 
   /// Where it comes from and goes back to when there is no other one, in shares
   /// of its own size.
@@ -64,6 +70,7 @@ class TypewriterCharacter extends HookConsumerWidget {
             : _Performer(
                 file: file,
                 doing: doing,
+                doneFor: doneFor,
                 comesFrom: comesFrom,
                 page: switch (roller.page) {
                   final page? => _RollerPage(up: roller.up, child: page),
@@ -185,6 +192,7 @@ class _Performer extends HookWidget {
   const _Performer({
     required this.file,
     required this.doing,
+    required this.doneFor,
     required this.comesFrom,
     required this.page,
     required this.stage,
@@ -192,6 +200,7 @@ class _Performer extends HookWidget {
 
   final LottieComposition file;
   final TypewriterAct doing;
+  final double? doneFor;
   final Offset comesFrom;
 
   /// The page in its roller, or null while it has its own small one.
@@ -214,6 +223,10 @@ class _Performer extends HookWidget {
     );
     useEffect(() => part.dispose, [part]);
     part.comesFrom = comesFrom;
+    useEffect(() {
+      if (doneFor case final since?) part.actSince(doing, since);
+      return null;
+    }, [part]);
     useEffect(() {
       part
         ..ownPage = page == null

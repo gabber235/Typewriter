@@ -53,7 +53,7 @@ void main() {
       catalog: _pageKinds,
     );
 
-    expect(find.text("Search resource types"), findsOneWidget);
+    expect(find.text("Choose what to create"), findsOneWidget);
     expect(find.text("Page"), findsNothing);
     expect(find.text("Unrelated"), findsNothing);
     expect(find.text("Sequence"), findsOneWidget);

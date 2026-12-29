@@ -12,7 +12,8 @@ typedef CommandSurfaceEffectCallback = FutureOr<void> Function(
 /// result, applies the surface effect, then executes host effects in order.
 /// Host effects can therefore continue after a surface closes. Disposal stops
 /// subsequent state publication; it does not cancel command work already begun.
-/// Thrown command or effect errors become failed feedback while mounted.
+/// Thrown command or effect errors become failed feedback while mounted, in
+/// words for a person: the text of an error only goes to the log.
 ///
 /// Host effects may read from the surface that ran the command, so a surface
 /// that closes itself waits for [outcomeApplied] before it releases anything.
@@ -111,7 +112,16 @@ class CommandController with ChangeNotifier {
       _state = SearchCommandExecutionState.failed(
         command: command.id,
         resultIds: resultIds,
-        message: error.toString(),
+        message: switch (error) {
+          ToldFailure(:final message) => message,
+          _ =>
+            "Something went wrong. Try again. If it keeps happening, send us "
+                "the support details.",
+        },
+        details: switch (error) {
+          DetailedFailure(:final details) => details,
+          _ => ["Command: ${command.id.value}", "Reason: ${error.runtimeType}"],
+        },
       );
       notifyListeners();
     } finally {

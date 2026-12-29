@@ -48,6 +48,17 @@ abstract class PortableResourcesGroup with _$PortableResourcesGroup {
   }) = _PortableResourcesGroup;
 }
 
+/// The resources a person carries, first the one under the pointer.
+@freezed
+abstract class PortableArrivals with _$PortableArrivals {
+  const factory PortableArrivals({
+    required List<skir.ResourceId> resources,
+
+    /// Where on the first the pointer is, from 0 to 1 on each side.
+    required Offset grip,
+  }) = _PortableArrivals;
+}
+
 /// Lets an application supply member interaction, such as selection, opening,
 /// dragging and dropping, without coupling portable UI to its resource
 /// identities or editing workspace. Without this scope members only report
@@ -59,11 +70,15 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     required this.layoutBuilder,
     required super.child,
     this.groupBuilder,
-    this.orderBuilder,
+    this.draggedMember,
     this.canvasBuilder,
+    this.arrivals,
     this.graphCompanion,
+    this.onGraphCentered,
     this.linkFieldBuilder,
     this.selectableFor,
+    this.onBoxed,
+    this.selected,
     super.key,
   });
 
@@ -94,25 +109,27 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   )?
   groupBuilder;
 
-  /// Lays out the rows of a list so a person can put them in another order with
-  /// [onMove], which is null while they cannot.
-  final Widget Function(
-    BuildContext context,
-    PortableResourcesView view,
-    List<({Key key, Widget child})> rows,
-    void Function(int from, int to)? onMove,
-  )?
-  orderBuilder;
+  /// Which one resource a drag with this data holds and where the pointer is,
+  /// so that lists and grids make room for it. Null for anything else.
+  final ({skir.ResourceId resource, Offset pointer})? Function(Object data)?
+  draggedMember;
 
-  /// Wraps the viewport of a graph layout. [toGrid] converts a global
-  /// position into grid units of the canvas.
+  /// Wraps the plane of a graph or timeline layout, where a drop can come to
+  /// stand on its [ground].
   final Widget Function(
     BuildContext context,
     PortableResourcesView view,
-    Offset? Function(Offset globalPosition) toGrid,
+    GraphGround ground,
     Widget canvas,
   )?
   canvasBuilder;
+
+  /// What a person carries over the plane of [view] that is not on it yet.
+  final PortableArrivals? Function(
+    BuildContext context,
+    PortableResourcesView view,
+  )?
+  arrivals;
 
   /// What the application adds to a graph layout with these lines.
   final PortableGraphCompanion? Function(
@@ -121,6 +138,11 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     List<PortableResourceEdge> edges,
   )?
   graphCompanion;
+
+  /// Hears what a person looks at in the middle of a graph layout, in grid
+  /// units, and null when the layout leaves.
+  final void Function(PortableResourcesView view, Offset? center)?
+  onGraphCentered;
 
   /// Wraps a control that edits the links at [location].
   final Widget Function(
@@ -133,6 +155,18 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   /// What selecting the member [resource] selects, for layouts that render
   /// members without [itemBuilder], such as timeline cues.
   final SelectableIdentifier Function(skir.ResourceId resource)? selectableFor;
+
+  /// Receives the members that a box touches in a layout that draws one itself,
+  /// such as a timeline.
+  final void Function(
+    BuildContext context,
+    Iterable<skir.ResourceId> resources,
+  )?
+  onBoxed;
+
+  /// What is selected, for layouts that bring it into sight themselves, such as
+  /// a timeline.
+  final ValueListenable<List<SelectableIdentifier>>? selected;
 
   static PortableResourcesInteractionScope? maybeOf(
     BuildContext context,
@@ -159,11 +193,14 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       itemBuilder != oldWidget.itemBuilder ||
       layoutBuilder != oldWidget.layoutBuilder ||
       groupBuilder != oldWidget.groupBuilder ||
-      orderBuilder != oldWidget.orderBuilder ||
+      draggedMember != oldWidget.draggedMember ||
       canvasBuilder != oldWidget.canvasBuilder ||
+      arrivals != oldWidget.arrivals ||
       graphCompanion != oldWidget.graphCompanion ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
-      selectableFor != oldWidget.selectableFor;
+      selected != oldWidget.selected ||
+      selectableFor != oldWidget.selectableFor ||
+      onBoxed != oldWidget.onBoxed;
 }
 
 /// Lets what is around a resources layout choose which members show and in

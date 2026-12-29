@@ -12,7 +12,16 @@ final class FormulaInks {
       },
       wrong = colors.contentDanger.readableOn(background, contrast: 3),
       mark = colors.contentPrimary.withValues(alpha: 0.1),
-      found = colors.warning.withValues(alpha: 0.28);
+      found = colors.warning.withValues(alpha: 0.28),
+      _mention = _styleOf(FormulaInk.function, colors, background);
+
+  const FormulaInks._(
+    this._styles,
+    this.wrong,
+    this.mark,
+    this.found,
+    this._mention,
+  );
 
   factory FormulaInks.of(BuildContext context, {Color? background}) =>
       FormulaInks.on(
@@ -28,6 +37,29 @@ final class FormulaInks {
   static const _rose = Color(0xFFD1578F);
 
   final Map<FormulaInk, TextStyle> _styles;
+  final TextStyle _mention;
+
+  /// The same inks for a piece of a formula in a sentence. A plain name has the
+  /// color of the sentence there, so it gets one of its own.
+  FormulaInks get inWords => FormulaInks._(
+    {
+      ..._styles,
+      for (final ink in const [
+        FormulaInk.name,
+        FormulaInk.member,
+        FormulaInk.unknown,
+        FormulaInk.local,
+        FormulaInk.argument,
+        FormulaInk.operator,
+        FormulaInk.bracket,
+      ])
+        ink: _mention,
+    },
+    wrong,
+    mark,
+    found,
+    _mention,
+  );
 
   /// Below what is wrong.
   final Color wrong;

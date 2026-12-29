@@ -3,11 +3,25 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// A sentence that names parts of something a person typed, such as a formula.
 /// What stands between backticks in it is written the way it is typed there.
 class TextWithCode extends StatelessWidget {
-  const TextWithCode(this.text, {this.style, this.maxLines, super.key});
+  const TextWithCode(
+    this.text, {
+    this.style,
+    this.maxLines,
+    this.code = _typed,
+    super.key,
+  });
 
   final String text;
   final TextStyle? style;
   final int? maxLines;
+
+  /// Writes what stands between backticks, in a sentence of the given style.
+  final InlineSpan Function(String code, TextStyle style) code;
+
+  static InlineSpan _typed(String code, TextStyle style) => TextSpan(
+    text: code,
+    style: style.technical.copyWith(fontStyle: FontStyle.normal),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -26,12 +40,7 @@ class TextWithCode extends StatelessWidget {
         children: [
           for (final (index, part) in text.split("`").indexed)
             if (part.isNotEmpty)
-              TextSpan(
-                text: part,
-                style: index.isOdd
-                    ? style.technical.copyWith(fontStyle: FontStyle.normal)
-                    : null,
-              ),
+              index.isOdd ? code(part, style) : TextSpan(text: part),
         ],
       ),
       style: style,

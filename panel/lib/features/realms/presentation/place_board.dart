@@ -9,13 +9,42 @@ Future<void> showPlaceBoard(BuildContext context, AuthoringScope scope) =>
 
 /// The nine numbers as on a number pad read from the top. A pinned place shows
 /// what it looks like, and a free number takes the place a person is at.
+///
+/// A place can be dragged to another number. Taken off the board it is the
+/// thing itself: the board goes, and it can be dropped wherever that can.
 class PlaceBoard extends HookConsumerWidget {
   const PlaceBoard({required this.scope, super.key});
 
   final AuthoringScope scope;
 
+  /// So far beside the board a hand still means the board.
+  static const _around = 20.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final surface = useGlobalKey();
+    final taken = useRef<int?>(null);
+    final drag = ref.watch(resourceInHandProvider);
+    final route = ModalRoute.of(context);
+    final away = route is GrowingRoute && route.isAway;
+    ref.listen(resourceInHandProvider, (_, drag) {
+      if (drag != null || route is! GrowingRoute || !route.isAway) return;
+      route.close();
+    });
+    useEffect(() {
+      if (drag == null) return null;
+      void leave() {
+        final box = surface.currentContext?.findRenderObject();
+        final at = drag.pointer;
+        if (at == null || box is! RenderBox || !box.attached) return;
+        final board = box.localToGlobal(Offset.zero) & box.size;
+        if (board.inflate(_around).contains(at)) return;
+        if (route is GrowingRoute) route.stepAway();
+      }
+
+      drag.at.addListener(leave);
+      return () => drag.at.removeListener(leave);
+    }, [drag, route]);
     final kept = ref.watch(keptPlacesProvider(scope));
     final now = ref.watch(placeNowProvider(scope));
     final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
@@ -27,20 +56,26 @@ class PlaceBoard extends HookConsumerWidget {
 
     return RegisteredActionShortcuts(
       shortcuts: [
-        ...placeNumbers(ref, actions, before: close),
-        ...placePins(actions.pinHere),
-        for (final command in [PlaceCommands.board, NavigationCommands.dismiss])
-          ActionShortcut(
-            command: command,
-            priority: 0,
-            onInvoke: (_) => close(),
-          ),
+        if (!away) ...[
+          ...placeNumbers(ref, actions, before: close),
+          ...placePins(actions.pinHere),
+          for (final command in [
+            PlaceCommands.board,
+            NavigationCommands.dismiss,
+          ])
+            ActionShortcut(
+              command: command,
+              priority: 0,
+              onInvoke: (_) => close(),
+            ),
+        ],
       ],
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
+        constraints: const BoxConstraints(maxWidth: 860),
         child: Padding(
           padding: EdgeInsets.all(context.spacing.space4),
           child: MenuSurface(
+            key: surface,
             child: Padding(
               padding: EdgeInsets.all(context.spacing.space3),
               child: Column(
@@ -61,6 +96,12 @@ class PlaceBoard extends HookConsumerWidget {
                               actions: actions,
                               autofocus: index == first,
                               onLeave: close,
+                              onTaken: () => taken.value = index,
+                              onPlace: (place) =>
+                                  actions.pin(switch (taken.value) {
+                                    final from? => kept[from]?.place ?? place,
+                                    null => place,
+                                  }, index),
                             ),
                           ),
                       ],
@@ -84,6 +125,8 @@ class _Cell extends HookWidget {
     required this.actions,
     required this.autofocus,
     required this.onLeave,
+    required this.onTaken,
+    required this.onPlace,
   });
 
   final int index;
@@ -94,8 +137,14 @@ class _Cell extends HookWidget {
   final bool autofocus;
   final VoidCallback onLeave;
 
+  /// A person took hold of it.
+  final VoidCallback onTaken;
+
+  /// Another place is dropped here.
+  final ValueChanged<RealmPlace> onPlace;
+
   /// The room of the sketch, above that of the name.
-  static const _sketch = 72.0;
+  static const _sketch = 96.0;
 
   @override
   Widget build(BuildContext context) {
@@ -206,11 +255,13 @@ class _Cell extends HookWidget {
         ],
       ),
     );
-    final cell = Pressable(
+    Widget cell({required bool aimed}) => Pressable(
       focusNode: focus,
       radius: context.shapes.large,
       selected: kept == null ? null : here,
-      fill: here
+      fill: aimed
+          ? context.colors.contentBrand.withValues(alpha: 0.24)
+          : here
           ? GlidingSelection.colorOf(context)
           : context.colors.contentPrimary.withValues(
               alpha: kept == null ? 0.02 : 0.05,
@@ -232,12 +283,8 @@ class _Cell extends HookWidget {
     final target = PlaceDropArea<bool>(
       scope: actions.scope,
       aimAt: (_) => true,
-      onPlace: (place, _) => actions.pin(place, index),
-      builder: (context, aim) => AnimatedOpacity(
-        opacity: aim ?? false ? 0.6 : 1,
-        duration: const Duration(milliseconds: 120),
-        child: cell,
-      ),
+      onPlace: (place, _) => onPlace(place),
+      builder: (context, aim) => cell(aimed: aim ?? false),
     );
     if (kept == null || look == null) return target;
     return ContextMenuRegion(
@@ -248,108 +295,23 @@ class _Cell extends HookWidget {
           onPressed: () => actions.takeOut(index),
         ),
       ],
-      child: context.isMobile
+      child: look.gone || phone
           ? target
-          : PlaceDragSource(kept: kept, look: look, child: target),
-    );
-  }
-}
-
-/// A place from afar: where its cards stand and in which colors, which is how a
-/// person remembers it. A place without a canvas shows [otherwise].
-class PlaceSketch extends StatelessWidget {
-  const PlaceSketch({
-    required this.document,
-    required this.place,
-    required this.otherwise,
-    super.key,
-  });
-
-  final AuthoringDocument document;
-  final RealmPlace place;
-  final Widget otherwise;
-
-  @override
-  Widget build(BuildContext context) {
-    final catalog = document.catalog;
-    final cards = <({Rect at, Color? color, bool chosen})>[
-      for (final id in document.relations.ownedBy(place.open))
-        if (document.resource(id) case final record?)
-          if (record.graphRect(catalog) case final rect?)
-            (
-              at: Rect.fromLTWH(
-                rect.x.toDouble(),
-                rect.y.toDouble(),
-                rect.width.toDouble(),
-                rect.height.toDouble(),
+          : Listener(
+              onPointerDown: (_) => onTaken(),
+              child: ResourceDragSource(
+                drag: ResourceDrag(
+                  scope: actions.scope,
+                  primary: AuthoringResourceIdentifier.inScope(
+                    actions.scope,
+                    kept.place.about,
+                  ),
+                  subjects: [kept.place.about],
+                ),
+                enabled: true,
+                child: target,
               ),
-              color: catalog.appearanceOf(record).accentColor,
-              chosen: place.selected.contains(id),
             ),
-    ];
-    if (cards.isEmpty) {
-      return ExcludeSemantics(child: Center(child: otherwise));
-    }
-    return ExcludeSemantics(
-      child: CustomPaint(
-        painter: _SketchPainter(
-          cards: cards,
-          plain: context.colors.contentSecondary,
-          chosen: context.colors.focusRing,
-        ),
-      ),
     );
   }
-}
-
-class _SketchPainter extends CustomPainter {
-  _SketchPainter({
-    required this.cards,
-    required this.plain,
-    required this.chosen,
-  });
-
-  final List<({Rect at, Color? color, bool chosen})> cards;
-  final Color plain;
-  final Color chosen;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final area = (Offset.zero & size).deflate(4);
-    final all = cards.map((it) => it.at).reduce((a, b) => a.expandToInclude(b));
-    final scale = min(
-      7.0,
-      min(area.width / all.width, area.height / all.height),
-    );
-    final start = area.center - all.center * scale;
-    canvas.clipRect(Offset.zero & size);
-    for (final card in cards) {
-      final at = Rect.fromLTWH(
-        start.dx + card.at.left * scale,
-        start.dy + card.at.top * scale,
-        max(2, card.at.width * scale - 1),
-        max(2, card.at.height * scale - 1),
-      );
-      final shape = RRect.fromRectAndRadius(at, const Radius.circular(2));
-      canvas.drawRRect(
-        shape,
-        Paint()
-          ..color = (card.color ?? plain).withValues(
-            alpha: card.chosen ? 1 : 0.6,
-          ),
-      );
-      if (card.chosen) {
-        canvas.drawRRect(
-          shape.inflate(2),
-          Paint()
-            ..color = chosen
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SketchPainter old) => !listEquals(cards, old.cards);
 }

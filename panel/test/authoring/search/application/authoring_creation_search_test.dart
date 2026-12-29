@@ -136,7 +136,7 @@ void main() {
         source.selectors.whereType<KeyValueSelectorDefinition>().map(
           (selector) => selector.key,
         ),
-        unorderedEquals(["book:", "shelf:", "type:", "only:"]),
+        unorderedEquals(["book:", "shelf:", "type:", "action:"]),
       );
       controller.updateQuery('book:"Lost tales"');
       await panel.settle();
@@ -171,7 +171,7 @@ void main() {
       (controller.snapshot.nodes.single as SearchSectionNode).children,
       hasLength(20),
     );
-    controller.updateQuery("only:new");
+    controller.updateQuery("action:Create");
     await panel.settle();
     expect(
       (controller.snapshot.nodes.single as SearchSectionNode).children,
@@ -254,9 +254,7 @@ void main() {
     }
   });
 
-  testWidgets("a type that takes any argument still cannot be created", (
-    tester,
-  ) async {
+  testWidgets("a type that takes any argument is not offered", (tester) async {
     final fixture = ResourceCreationFixture(events: true);
     final panel = await tester.pumpPanel(adaServing(fixture.document()));
     final controller = await panel.creationSearch();
@@ -264,13 +262,6 @@ void main() {
     controller.updateQuery("Value entry");
     await panel.settle();
 
-    expect(
-      controller.creationOptions.single.disabledReason,
-      "This type requires concrete type arguments",
-    );
-
-    controller.updateQuery("only:new Value entry");
-    await panel.settle();
     expect(controller.creationOptions, isEmpty);
   });
 }

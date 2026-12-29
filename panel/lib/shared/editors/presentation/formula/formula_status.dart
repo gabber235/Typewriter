@@ -83,7 +83,7 @@ class _Says extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
-    child: TextWithCode(
+    child: FormulaWords(
       text,
       style: helperTextStyleOf(context).resolve({}),
       maxLines: 2,
@@ -107,9 +107,7 @@ class _Problem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = context.colors.contentDanger.readableOn(
-      Surface.colorOf(context),
-    );
+    final ground = ProblemGround.of(context, severe: true);
     final said = switch (more) {
       0 => message,
       1 => "$message, and 1 more problem",
@@ -124,11 +122,27 @@ class _Problem extends StatelessWidget {
         children: [
           Semantics(
             liveRegion: true,
-            child: TextWithCode(
-              said,
-              style: helperTextStyleOf(context)
-                  .resolve({})
-                  .copyWith(color: color),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: ground.color,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(3, 2, context.spacing.space2, 2),
+                child: Surface(
+                  color: ground.color,
+                  foreground: ground.content,
+                  child: ProblemLine(
+                    said,
+                    style: helperTextStyleOf(context)
+                        .resolve({})
+                        .copyWith(
+                          color: ground.content,
+                          fontStyle: FontStyle.normal,
+                        ),
+                  ),
+                ),
+              ),
             ),
           ),
           if (fix case final fix?)

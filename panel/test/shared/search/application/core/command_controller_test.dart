@@ -163,11 +163,9 @@ void main() {
       );
       await Future<void>.delayed(Duration.zero);
 
-      expect(controller.state, isA<SearchCommandFailed>());
-      expect(
-        (controller.state as SearchCommandFailed).message,
-        contains("boom"),
-      );
+      final failed = controller.state as SearchCommandFailed;
+      expect(failed.message, isNot(anyOf(contains("boom"), contains("state"))));
+      expect(failed.details, contains("Reason: StateError"));
     });
   });
 }

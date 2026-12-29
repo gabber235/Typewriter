@@ -19,6 +19,10 @@ class Shot {
   final double high;
   final double roll;
 
+  /// How large one step to the side is on a picture of [size], one step away.
+  double zoomOn(Size size) =>
+      min(size.width / 2 / wide, size.height / 2 / high);
+
   static Shot between(Shot from, Shot to, double t) => Shot(
     eye: mixed(from.eye, to.eye, t),
     look: mixed(from.look, to.look, t),
@@ -66,7 +70,7 @@ class Lens {
     _fx = fx;
     _fy = fy;
     _fz = fz;
-    zoom = min(size.width / 2 / shot.wide, size.height / 2 / shot.high);
+    zoom = shot.zoomOn(size);
   }
 
   static const near = 0.12;

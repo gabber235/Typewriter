@@ -58,10 +58,17 @@ class _Above extends SingleChildLayoutDelegate {
 /// What is said in the world, right above who says it, and the task of the
 /// player.
 class _WorldWords extends StatelessWidget {
-  const _WorldWords({required this.clock, required this.stage});
+  const _WorldWords({
+    required this.sceneOf,
+    required this.clock,
+    required this.stage,
+    required this.inside,
+  });
 
+  final Scene Function(Tale tale) sceneOf;
   final StoryClock clock;
   final Rect stage;
+  final Rect inside;
 
   @override
   Widget build(BuildContext context) {
@@ -71,11 +78,26 @@ class _WorldWords extends StatelessWidget {
       builder: (context, moment, _) {
         final tale = moment.tale;
         // Where everybody is in the shot they talk in.
-        Lens lensOf(Line line) => Lens(
-          line.seen ?? tale.talks,
-          size: stage.size,
-          middle: stage.center,
-        );
+        Lens lensOf(Line line) {
+          // What nobody said yet is nowhere, and needs no place.
+          final frame = clock.at < line.from
+              ? const Frame(1, Offset.zero)
+              : sceneOf(tale).framing.at(
+                  Take(
+                    at: (line.from + line.until) / 2,
+                    life: 0,
+                    chosen: clock.chosen,
+                  ),
+                  stage: stage,
+                  inside: inside,
+                );
+          return Lens(
+            line.seen ?? tale.talks,
+            size: stage.size * frame.closer,
+            middle: stage.center + frame.by,
+          );
+        }
+
         return Stack(
           fit: StackFit.expand,
           children: [

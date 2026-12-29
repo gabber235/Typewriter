@@ -8,7 +8,6 @@ const _comingUp = {
   "DifferingValues":
       "text fields in the inspector that edit several things at once",
   "FieldUnit": "number fields in the inspector whose value has a unit",
-  "ShapeLeftBehind": "a book on the library page while it is dragged",
 };
 
 void main() {

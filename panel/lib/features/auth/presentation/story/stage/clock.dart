@@ -37,6 +37,9 @@ class StoryClock extends ChangeNotifier {
   int _chosen;
   bool _rests = false;
 
+  /// When the typewriter began with what it does.
+  double _does = 0;
+
   /// Lets the story wait for an answer, while somebody points at one.
   bool lingers = false;
 
@@ -54,6 +57,9 @@ class StoryClock extends ChangeNotifier {
 
   /// The time that never stops, for what goes on all the time.
   double get life => _life;
+
+  /// How long the typewriter does what it does now, in seconds.
+  double get doingFor => _life - _does;
 
   /// The answer that is given, or that it gives by itself.
   int get chosen => _chosen;
@@ -107,6 +113,7 @@ class StoryClock extends ChangeNotifier {
 
   void _show() {
     final now = _momentNow();
+    if (now.doing != moment.value.doing) _does = _life;
     moment.value = _rests && _tale.question != null
         ? now.copyWith(asks: true, offers: true)
         : now;

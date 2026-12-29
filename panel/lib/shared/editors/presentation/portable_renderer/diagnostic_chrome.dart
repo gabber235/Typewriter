@@ -179,47 +179,27 @@ class PortableDiagnosticMessages extends StatelessWidget {
               padding: EdgeInsets.only(top: context.spacing.space1),
               child: Semantics(
                 liveRegion: true,
-                label: diagnostics
-                    .map((item) => item.message.withoutCodeMarks)
-                    .join("\n"),
+                label: problemWords(diagnostics),
                 child: ExcludeSemantics(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (final diagnostic in diagnostics)
-                        _DiagnosticLine(diagnostic: diagnostic),
+                        ProblemLine(
+                          diagnostic.message,
+                          severe:
+                              diagnostic.severity ==
+                              skir.DiagnosticSeverity.error,
+                          style: context.theme.textTheme.bodySmall?.copyWith(
+                            color: diagnostic.severity.messageColor(context),
+                          ),
+                        ),
                     ],
                   ),
                 ),
               ),
             ),
-    );
-  }
-}
-
-/// One problem below the field it is about, without paint around the field, so
-/// nothing moves aside when it comes.
-class _DiagnosticLine extends StatelessWidget {
-  const _DiagnosticLine({required this.diagnostic});
-
-  final PortablePresentationDiagnostic diagnostic;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = diagnostic.severity.messageColor(context);
-    final style = context.theme.textTheme.bodySmall?.copyWith(color: color);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: context.spacing.space1,
-      children: [
-        SizedBox(
-          height: MediaQuery.textScalerOf(context)
-              .scale((style?.fontSize ?? 12) * (style?.height ?? 1.3)),
-          child: Icon(diagnostic.severity.icon, size: 14, color: color),
-        ),
-        Expanded(child: TextWithCode(diagnostic.message, style: style)),
-      ],
     );
   }
 }
@@ -316,9 +296,9 @@ class PortablePresentationChrome extends HookWidget {
               visible: diagnostics.isNotEmpty,
               maintainState: true,
               child: IgnorePointer(
-                child: Tooltip(
+                child: ProblemTip(
                   state: tooltip,
-                  message: diagnostics.map((item) => item.message).join("\n"),
+                  problems: diagnostics,
                   trigger: TooltipTriggerMode.manual,
                   excludeFromSemantics: true,
                   child: Semantics(

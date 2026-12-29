@@ -29,6 +29,7 @@ void main() {
             canvas,
             window,
             stage: Offset.zero & window,
+            inside: Offset.zero & window,
             scene: scene,
             take: take,
             page: StoryColors.words,

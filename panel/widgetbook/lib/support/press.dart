@@ -26,7 +26,8 @@ List<Press> pressesInSidebar(BuildContext context, List<Press> presses) => [
 /// shows at once.
 ///
 /// It is a real click on the real control: the story waits until the control
-/// is there and holds still, and then presses it.
+/// is there and holds still, scrolls to it when it is further down the page, and
+/// then presses it.
 final class Press {
   /// Presses the control that reads [label], as its text, its title, its
   /// tooltip or its spoken name.
@@ -256,6 +257,10 @@ class PressedAtStartState extends State<PressedAtStart> {
     final center = target?.localToGlobal(target.size.center(Offset.zero));
     final holdsStill = center != null && center == _lastSeen;
     _lastSeen = center;
+    if (holdsStill && _scrollsTo(found!, center)) {
+      _checkNextFrame();
+      return;
+    }
     if (holdsStill &&
         press._reachesIn(found!) &&
         _takesPresses(target!, center)) {
@@ -314,6 +319,17 @@ class PressedAtStartState extends State<PressedAtStart> {
       if (result == KeyEventResult.handled) return true;
     }
     return false;
+  }
+
+  /// Brings [target] into view when it lies further along what scrolls around
+  /// it. Returns whether it had to.
+  bool _scrollsTo(Element target, Offset center) {
+    final view = Scrollable.maybeOf(target)?.context.findRenderObject();
+    if (view is! RenderBox) return false;
+    final shown = view.localToGlobal(Offset.zero) & view.size;
+    if (shown.contains(center)) return false;
+    unawaited(Scrollable.ensureVisible(target, alignment: 0.5));
+    return true;
   }
 
   bool _takesPresses(RenderBox target, Offset position) {

@@ -66,7 +66,7 @@ interface AuthoringGraphEdits {
 
     /**
      * Transfers ownership of [ids] to [destination], keeping every other field, including priorities. When the
-     * destination is a graph layout, moved members receive a free graph placement near [anchor].
+     * destination is a graph layout, moved members receive the graph placement around [anchor], or a free one without it.
      */
     suspend fun move(
         ids: List<ResourceId>,

@@ -1,6 +1,7 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.realm.search.RARE_NOTES
+import com.typewritermc.realm.search.measureFilteredReads
 import com.typewritermc.realm.search.measureNoteSearches
 import com.typewritermc.realm.testing.NAME_KINDS
 import com.typewritermc.realm.testing.SeededSize
@@ -101,6 +102,22 @@ val SeededRealmMeasurement by testSuite {
                 costs.oneLetter.expected.total shouldBeGreaterThan costs.size * 9 / 10
             }
             withClue("heap bytes per note besides its characters") { overheadPerNote shouldBeLessThanOrEqual BYTES_PER_PREPARED_NOTE }
+        }
+    }
+
+    test(
+        "a read with a filter over a large realm gives what a full scan of its links gives",
+        testConfig = TestConfig.testScope(isEnabled = true, timeout = 5.minutes),
+    ) {
+        val costs = listOf(2_000, 8_000).flatMap { measureFilteredReads(it) }
+
+        assertSoftly {
+            costs.forEach { cost ->
+                withClue(cost.label) {
+                    cost.answers shouldBe setOf(cost.expected)
+                    cost.expected.second shouldBeGreaterThan 0
+                }
+            }
         }
     }
 }

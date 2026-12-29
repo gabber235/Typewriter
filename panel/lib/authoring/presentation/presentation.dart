@@ -22,6 +22,7 @@ export "resource_facts.dart";
 export "resource_inspection_header.dart";
 export "resource_issue_badge.dart";
 export "resource_operation_button.dart";
+export "resource_problem_mark.dart";
 export "run_step_layer.dart";
 export "several_resources_inspection.dart";
 export "told_change.dart";

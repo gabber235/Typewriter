@@ -418,7 +418,15 @@ final class AuthoredPresentationHost extends ChangeNotifier
   PortableResourcesProjection projectResources(
     skir.BindingRef source, {
     required PortableInvocationContext context,
-  }) => _projectResources(source, context: context);
+    List<skir.ResourceId> arrivals = const [],
+  }) => _projectResources(source, context: context, arrivals: arrivals);
+
+  @override
+  PortableGraphPlacement? graphPlacementOf(skir.ResourceId resource) =>
+      switch (authored.resource(resource)) {
+        final record? => _graphPlacement(record),
+        null => null,
+      };
 
   @override
   PortablePresentationWriteResult moveGraphNodes(
@@ -437,6 +445,10 @@ final class AuthoredPresentationHost extends ChangeNotifier
     List<PortableTimelineChange> changes, {
     required PortableInvocationContext context,
   }) => _moveTimelineElements(changes, context: context);
+
+  @override
+  bool canOwn(skir.ResourceId owner, skir.ResourceId resource) =>
+      authored.owningField(owner, resource) != null;
 
   @override
   Future<PortablePresentationWriteResult> addMapRow(

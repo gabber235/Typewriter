@@ -172,6 +172,10 @@ class InputFieldContainer extends HookConsumerWidget {
           goesIn: !readOnly,
           onBegin: () => modeCoordinator.begin(id),
         ),
+        if (enabled && !readOnly)
+          BeginTypingIntent: CallbackAction<BeginTypingIntent>(
+            onInvoke: (_) => modeCoordinator.begin(id),
+          ),
       },
       child: ManagedActionSet(
         shortcuts: [
@@ -389,6 +393,12 @@ class _FieldFrame extends StatelessWidget {
 /// Starts editing from around the field.
 ///
 /// It is off while the field itself is edited, so Enter still reaches the text.
+/// Goes into the field that has the keyboard, ready to type. Only a field
+/// answers it, so it never presses a button.
+class BeginTypingIntent extends Intent {
+  const BeginTypingIntent();
+}
+
 class _BeginInputAction extends Action<ActivateIntent> {
   _BeginInputAction({
     required this.surroundingNode,

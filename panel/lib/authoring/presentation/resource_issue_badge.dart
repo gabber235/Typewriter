@@ -29,8 +29,9 @@ class ResourceIssueBadge extends StatelessWidget {
     final errors = issues.any(
       (issue) => issue.diagnostic.severity == skir.DiagnosticSeverity.error,
     );
-    return Tooltip(
-      message: status,
+    return ProblemTip(
+      title: status,
+      problems: [for (final issue in issues) issue.diagnostic],
       child: Semantics(
         label: status,
         // The status already says the count the row repeats visually.

@@ -26,6 +26,7 @@ class TimelineKeyframeSurface extends StatelessWidget {
     return TimelineDrag(
       data: data,
       mode: const TimelineMoveMode(),
+      betweenOwners: true,
       start: () => switch (data.resolveMovePreview(data.element.id)) {
         final preview? => TimelineResize(preview),
         null => null,

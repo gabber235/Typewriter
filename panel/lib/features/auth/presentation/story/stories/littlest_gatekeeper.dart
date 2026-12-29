@@ -196,6 +196,9 @@ class GateScene extends Scene {
     _build();
   }
 
+  @override
+  Tale get tale => const LittlestGatekeeper();
+
   // The set.
 
   static const _doorway = Doorway(half: 2, high: 4);
@@ -300,7 +303,7 @@ class GateScene extends Scene {
   late final pip = babyZombie(pixels);
   late final mum = zombieMum(pixels);
   late final chicken = Chicken(pixels);
-  late final _cart = minecart(pixels);
+  late final cart = minecart(pixels);
 
   /// What the player throws away, and what stays there until the end.
   late final _thrown = Thing(
@@ -315,7 +318,7 @@ class GateScene extends Scene {
   )..z = -0.7;
   late final _set = [
     _lantern,
-    _cart,
+    cart,
     for (final (block, x, y, z) in const [
       ("barrel", -1.5, 0.0, 3.5),
       ("barrel", -1.5, 1.0, 3.5),
@@ -548,7 +551,7 @@ class GateScene extends Scene {
     // It rattles over every sleeper.
     final rattles = goes > 0 ? sin(ride * 2 * pi * 2.5).abs() * 0.02 : 0.0;
     final jolt = -0.08 * bump(t, pushes - 0.03, pushes + 0.3);
-    _cart
+    cart
       ..stand(_cartHome, turn: pi / 2)
       ..x = _cartHome.x + ride
       ..y = rattles
@@ -572,19 +575,24 @@ class GateScene extends Scene {
         ..dip(0.09 * during(t, jumps - 0.12, jumps, _out));
       return;
     }
-    if (t < _peeks - 0.1) return _headFirst(t, jumps, leaves, ride);
+    if (t < leaves) return _headFirst(t, jumps, ride);
+    if (t < _peeks) return _flip(t, leaves, ride);
     _peek(take, ride, pushes);
   }
 
+  /// How high the middle of somebody is who stands on their head in the cart.
+  static const double _onHead = 1.4;
+
+  /// Where the middle of somebody is who sits in the cart, from its middle. The
+  /// legs just fit along it.
+  static const _seat = Spot(x: 4.5 / 16, y: 10 / 16, z: 0);
+
   /// Over in one bow, around the middle of the body, with the arms ahead as who
-  /// dives. Then only the boots are there, until they drop in too.
-  void _headFirst(double t, double jumps, double leaves, double ride) {
+  /// dives, and then on their head with the boots out.
+  void _headFirst(double t, double jumps, double ride) {
     const middle = 1.0;
     final fly = during(t, jumps, lands, _even);
-    final over = during(t, jumps + 0.08, lands - 0.04, Curves.easeInOutSine);
-    // One look up, and then the boots go straight down too.
-    final stretches = bump(t, leaves, leaves + 0.18);
-    final sinks = during(t, leaves + 0.12, leaves + 0.36, _in);
+    final over = during(t, jumps + 0.08, lands - 0.08, Curves.easeInOutSine);
     final kicks = t > lands
         ? sin((t - lands) * 14) * 0.3 * (1 - during(t, lands, lands + 1.3))
         : 0.0;
@@ -594,12 +602,12 @@ class GateScene extends Scene {
     p
       ..tumble(
         Spot(
-          x: _mix(p.x, _cartHome.x + ride, fly),
-          y:
-              4 * 0.95 * fly * (1 - fly) +
-              _mix(middle, 1.02, fly) +
-              stretches * 0.08 -
-              sinks * 1.45,
+          x: _mix(
+            p.x,
+            _cartHome.x + ride,
+            during(t, jumps, lands - 0.12, _even),
+          ),
+          y: 4 * 1.2 * fly * (1 - fly) + _mix(middle, _onHead, fly),
           z: _mix(p.z, _cartHome.z, fly),
         ),
         over * pi,
@@ -619,43 +627,83 @@ class GateScene extends Scene {
         lands,
         const Pose(leftLeg: Bend(0.25, -0.06), rightLeg: Bend(-0.25, 0.06)),
       )
+      // There is only room for the head, so the arms go over the edge.
+      ..pose(lands - 0.3, lands - 0.12, _onEdge)
       ..pose(
         lands,
         lands + 0.05,
         Pose(leftLeg: Bend(kicks, -0.06), rightLeg: Bend(-kicks, 0.06)),
       );
-    // What is under the edge cannot be seen, and would come out below.
-    final neck = p.on(p.head).y;
-    if (over > 0.8 && neck < 0.95) {
-      p.head.shown = p.leftArm.shown = p.rightArm.shown = false;
-    }
-    if (sinks > 0.25) p.body.boxes.first.shown = false;
-    if (sinks == 1) p.shown = false;
   }
 
-  /// The eyes first, then one hand after the other, and later in real fear.
+  static const _onEdge = Pose(
+    leftArm: Bend(0, -1.62),
+    rightArm: Bend(0, 1.62),
+    head: Bend(0),
+  );
+
+  /// One push with the arms, over sideways, and down on their seat.
+  void _flip(double t, double leaves, double ride) {
+    final flight = during(t, leaves + 0.1, _peeks, _even);
+    final over = during(t, leaves + 0.1, _peeks - 0.2, Curves.easeInOutSine);
+    final tilt = pi * (1 - over);
+    final middle = Spot(
+      x: _cartHome.x + ride + _seat.x * flight,
+      y:
+          _mix(_onHead, _seat.y, flight) +
+          4 * 1.15 * flight * (1 - flight) -
+          0.05 * bump(t, leaves, leaves + 0.12),
+      z: _cartHome.z,
+    );
+    player
+      ..stand(
+        Spot(x: middle.x, y: middle.y - cos(tilt), z: middle.z + sin(tilt)),
+        turn: -pi / 2,
+      )
+      ..whole.roll = tilt
+      ..pose(0, 0, _onEdge)
+      ..pose(0, 0, const Pose(leftLeg: Bend(0), rightLeg: Bend(0)))
+      ..pose(leaves + 0.1, leaves + 0.3, _tucked)
+      ..pose(_peeks - 0.25, _peeks, _ducks);
+  }
+
+  static const _tucked = Pose(
+    leftArm: Bend(-2.4, -0.3),
+    rightArm: Bend(-2.4, 0.3),
+    leftLeg: Bend(-pi / 2),
+    rightLeg: Bend(-pi / 2),
+  );
+
+  /// As low as there is room for.
+  static const _ducks = Pose(
+    leftArm: Bend(-2.45),
+    rightArm: Bend(-2.45),
+    body: Bend(0.75),
+    head: Bend(-0.55),
+  );
+
+  /// Sits there. The eyes first, then one hand after the other on the end of the
+  /// cart, and later in real fear.
   void _peek(Take take, double ride, double pushes) {
     final t = take.at;
-    final rises = during(t, _peeks, _peeks + 0.3, _over);
-    final fear = during(t, _Beats.charge + 0.2, _Beats.charge + 0.4, _out);
+    final rises = during(t, _peeks + 0.25, _peeks + 0.6, _soft);
     final p = player
       ..stand(
-        Spot(
-          x: _cartHome.x + ride,
-          y:
-              _mix(-1.65, -0.76, rises) +
-              0.015 * sin(take.life * 2.1) +
-              fear * 0.1,
-          z: _cartHome.z,
-        ),
-        turn: -0.35,
+        Spot(x: _cartHome.x + ride + _seat.x, y: _seat.y - 1, z: _cartHome.z),
+        turn: -pi / 2,
       )
       ..pose(0, 0, Pose.rests)
+      ..pose(0, 0, _tucked)
+      ..pose(0, 0, _ducks)
       ..feel(_peeks, Mood.amazed)
       ..feel(_peeks + 0.9, Mood.glad)
+      ..pose(
+        _peeks + 0.25,
+        _peeks + 0.6,
+        const Pose(body: Bend(0.1), head: Bend(0)),
+      )
       ..pose(_peeks + 0.35, _peeks + 0.6, Pose.head(side: -0.45), _soft)
       ..pose(_peeks + 0.9, _peeks + 1.2, Pose.head(side: 0.2))
-      ..turnTo(_Beats.flaps + 0.6, _Beats.mounts + 0.4, -0.6)
       ..pose(_Beats.cutscene, _Beats.cutscene + 0.4, Pose.head())
       ..feel(_Beats.flaps + 0.6, Mood.amazed)
       ..feel(_Beats.charge + 0.05, Mood.scared)
@@ -666,38 +714,37 @@ class GateScene extends Scene {
         _out,
       )
       // Back, and then away from there with everything they have.
-      ..pose(
-        _Beats.charge + 0.2,
-        pushes - 0.05,
-        const Pose(body: Bend(0, 0.16)),
-      )
-      ..pose(pushes - 0.05, pushes + 0.1, const Pose(body: Bend(0, -0.3)), _out)
-      ..pose(pushes + 0.5, pushes + 0.8, const Pose(body: Bend(0, -0.08)))
-      ..shiver(_Beats.charge + 0.1, _Beats.charge + 3)
-      ..shown = rises > 0;
+      ..pose(_Beats.charge + 0.2, pushes - 0.05, const Pose(body: Bend(-0.12)))
+      ..pose(pushes - 0.05, pushes + 0.1, const Pose(body: Bend(0.4)), _out)
+      ..pose(pushes + 0.5, pushes + 0.8, const Pose(body: Bend(0.15)));
+    // They look the other way than the cart, and tip along with it.
+    p.whole.nod = -cart.whole.nod;
+    // The feet stay along the cart, and the rest turns to us and to the gate.
+    final turns = _mix(
+      1.2,
+      0.85,
+      during(t, _Beats.flaps + 0.6, _Beats.mounts + 0.4),
+    );
+    p.body.turn = turns * 0.45 * rises;
+    p.head.turn += turns * (0.25 + 0.3 * rises);
+    p.shiver(_Beats.charge + 0.1, _Beats.charge + 3);
     for (final (arm, side, at) in [
       (p.leftArm, -1.0, _peeks + 0.3),
       (p.rightArm, 1.0, _peeks + 0.46),
     ]) {
-      // Up beside the head from inside, and down on the edge.
-      final up = during(t, at, at + 0.14, _out);
-      arm
-        ..y = _mix(-4, 10, up)
-        ..nod = -3.1
-        ..roll = side * 0.02
-        ..shown = up > 0;
       p.reach(
         at + 0.12,
         at + 0.24,
         arm,
-        Spot(x: _cartHome.x + ride + side * 0.36, y: 0.9, z: 4.02),
+        Spot(
+          x: _cartHome.x + ride - 9 / 16,
+          y: 0.9,
+          z: _cartHome.z + side * 0.3,
+        ),
         _in,
       );
     }
     p.wave(_peeks + 1.4, _peeks + 2.5);
-    p.leftLeg.shown = p.rightLeg.shown = false;
-    // The rest of the body is behind the iron, and would come out below.
-    p.body.boxes.first.shown = false;
   }
 
   /// When each block of the tower is put down. The last one before the quest is
@@ -717,7 +764,7 @@ class GateScene extends Scene {
   /// Builds straight up, and has a seat there.
   void _climb(Take take) {
     final t = take.at;
-    _cart
+    cart
       ..stand(_cartHome, turn: pi / 2)
       ..whole.nod = 0;
     for (final (i, block) in _tower.indexed) {
@@ -1086,6 +1133,31 @@ class GateScene extends Scene {
   }
 
   // The camera.
+
+  @override
+  double titled(Take take) =>
+      take.at > _Beats.lettered && take.at < _Beats.charge ? 0.3 : 0;
+
+  @override
+  List<Thing> whoMatters(Take take) {
+    final t = take.at;
+    if (t > _Beats.cutscene) {
+      return [
+        if (t > _Beats.chicken - 0.2 && t < _Beats.charge) ...[
+          chicken,
+          if (t > _Beats.flaps + 0.35) pip,
+          if (t > _Beats.lettered - 0.2) player,
+        ],
+      ];
+    }
+    return [
+      player,
+      if (t > _Beats.pipComes + 0.4) pip,
+      if (t > _Beats.whisper + 0.25 && t < _Beats.escape ||
+          t > _Beats.ticks + 0.85)
+        mum,
+    ];
+  }
 
   /// How the mine is seen while everybody plays in it.
   static const wide = Shot(

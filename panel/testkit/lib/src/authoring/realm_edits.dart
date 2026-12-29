@@ -155,7 +155,7 @@ extension RealmDestinations on AuthoringDocument {
     skir.RelationContract relation,
     skir.ResourceId target,
   ) {
-    if (!relation.families.contains(_acyclic)) return false;
+    if (!relation.families.contains(skir.acyclicRelationFamily)) return false;
     final reached = <skir.ResourceId>{};
     final pending = [target];
     while (pending.isNotEmpty) {
@@ -169,8 +169,6 @@ extension RealmDestinations on AuthoringDocument {
     }
     return reached.contains(field.resource);
   }
-
-  static final _acyclic = skir.RelationFamilyId(value: "relation.acyclic");
 
   /// What the reference at [field], or a new item of the collection there, can
   /// link without asking which counterpart it takes.
@@ -205,8 +203,8 @@ extension RealmDestinations on AuthoringDocument {
 /// What the operations every Realm offers do to a document. Where the Realm
 /// asks which of several fields holds a link, these take the first.
 extension RealmEdits on AuthoringEdit {
-  /// Moves [subjects] to [destination], where graph members take the free place
-  /// nearest [anchor], else nearest the one they had.
+  /// Moves [subjects] to [destination], where graph members come to stand around
+  /// [anchor], else in the free place nearest the one they had.
   void moveTo(
     List<skir.ResourceId> subjects,
     skir.ResourceId destination, {
@@ -323,7 +321,12 @@ extension RealmEdits on AuthoringEdit {
       for (final subject in subjects) ?resource(subject)?.graphRect(catalog!),
     ].graphBounds;
     if (bounds == null) return;
-    placeGraphMembers(subjects, occupants, anchor ?? bounds.center);
+    placeGraphMembers(
+      subjects,
+      occupants,
+      anchor ?? bounds.center,
+      exact: anchor != null,
+    );
   }
 
   /// [link] as the end that stores it, the first when both do.

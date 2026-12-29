@@ -36,6 +36,8 @@ void main() {
     final cards = tester.widgetList<ResourceNode>(find.byType(ResourceNode));
     final wrong = cards.where((card) => card.problems.isNotEmpty);
     expect(wrong, isNotEmpty);
+    expect(find.byType(ProblemSign), findsNWidgets(wrong.length));
+    expect(wrong.length, lessThan(cards.length));
     for (final card in wrong) {
       expect(
         find.descendant(
@@ -43,7 +45,7 @@ void main() {
           matching: find.byWidgetPredicate(
             (it) =>
                 it is Tooltip &&
-                it.message.contains(card.problems.first.message),
+                it.message.contains(problemWords([card.problems.first])!),
           ),
         ),
         findsOne,

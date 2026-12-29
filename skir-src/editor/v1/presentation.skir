@@ -192,6 +192,8 @@ struct WrapChildrenLayout(84180022) {
   run_spacing: float64 = 1;
   main_axis_alignment: MainAxisAlignment = 2;
   cross_axis_alignment: CrossAxisAlignment = 3;
+  /// The last children without room in a bounded height fold into one that counts them.
+  folds: bool = 4;
 }
 
 struct GridChildrenLayout(84180023) {
@@ -1887,6 +1889,8 @@ enum PresentationCurve(84180248) {
 struct PresentationTransition(84180249) {
   milliseconds: int32 = 0;
   curve: PresentationCurve = 1;
+  /// Waits before the change starts. A state left again before that shows nothing.
+  delay_milliseconds: int32 = 2;
 }
 
 /// Chooses the transition for a change by the state being entered: the first rule matching

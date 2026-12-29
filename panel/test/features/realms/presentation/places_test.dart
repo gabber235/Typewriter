@@ -190,6 +190,57 @@ void main() {
     expect(place(panel), intro.pageId.value);
   });
 
+  testWidgets("a place taken off the board is the page itself", (tester) async {
+    final panel = await open(tester);
+    await go(panel, outro.pageId);
+    await pin(panel, LogicalKeyboardKey.digit2);
+    await go(panel, far.pageId);
+    await pin(panel, LogicalKeyboardKey.digit1);
+    await go(panel, intro.pageId);
+    await panel.press(LogicalKeyboardKey.keyB);
+    Offset cell(String name) => tester.getCenter(
+      find.descendant(of: find.byType(PlaceBoard), matching: find.text(name)),
+    );
+
+    // On the board it changes places.
+    var drag = await grab(tester, cell("Outro"));
+    await drag.moveTo(cell("Far away"));
+    await tester.pump(const Duration(milliseconds: 100));
+    await drag.up();
+    await panel.settle();
+    expect(kept(panel), ["Outro", "Far away"]);
+    expect(find.byType(PlaceBoard), findsOneWidget);
+
+    // Beside it, it goes into a chapter.
+    drag = await grab(tester, cell("Outro"));
+    final chapter = tester.getCenter(find.text("Act 1").first);
+    await drag.moveTo(chapter);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(PlaceBoard).hitTestable(), findsNothing);
+    expect(find.byType(ResourceDragFeedback), findsOneWidget);
+    await drag.moveTo(chapter + const Offset(3, 0));
+    await tester.pump(const Duration(milliseconds: 100));
+    await drag.up();
+    await panel.settle();
+    expect(find.byType(PlaceBoard), findsNothing);
+    expect(kept(panel), ["Outro", "Far away"]);
+    expect(
+      panel.world.container
+          .read(
+            workingAuthoringDocumentProvider(panel.world.requireRealm.scope),
+          )
+          .requireValue
+          .resource(outro.pageId)!
+          .readAt(editorRootPath.field("chapter")),
+      isA<PortablePathValue<skir.DataValue>>().having(
+        (it) => it.value.authoredString,
+        "chapter",
+        "Act 1",
+      ),
+    );
+    expect(panel.world.container.read(resourceInHandProvider), isNull);
+  });
+
   testWidgets("a number rests while a person types", (tester) async {
     final panel = await open(tester);
     await go(panel, intro.pageId);
@@ -260,6 +311,80 @@ void main() {
       rectMoreOrLessEquals(before, epsilon: 0.5),
     );
     expect(panel.world.requireRealm.saves, isEmpty);
+  });
+
+  testWidgets("held still over a place, it opens and the drag goes on there", (
+    tester,
+  ) async {
+    final panel = await example(tester);
+    await go(panel, arrival);
+    await pin(panel, LogicalKeyboardKey.digit4);
+    await go(panel, exampleTagsId);
+    final drag = await grab(tester, GraphDriver(tester).rectOf("Quest").center);
+    final spots = await openSpots(tester, drag);
+    await drag.moveTo(spots[3]);
+    await drag.moveBy(const Offset(1, 0));
+    await tester.pump(HeldStill.rests - const Duration(milliseconds: 50));
+    expect(place(panel), exampleTagsId.value);
+    for (var frame = 0; frame < 120; frame++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(place(panel), arrival.value);
+
+    // The row stays open under the pointer until it goes to the page.
+    expect(find.byType(PlaceSpots), findsOneWidget);
+    expect(find.byType(LiftedCard), findsOneWidget);
+    await drag.moveTo(tester.getCenter(find.byType(Graph)));
+    await drag.moveBy(const Offset(1, 0));
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.byType(PlaceSpots), findsNothing);
+    final held = panel.world.container.read(resourceInHandProvider)!;
+    expect(held.canHover, isTrue);
+    expect(
+      held.pointer,
+      tester.getCenter(find.byType(Graph)) + const Offset(1, 0),
+    );
+    await drag.up();
+    await panel.settle();
+    expect(panel.world.container.read(resourceInHandProvider), isNull);
+    expect(find.byType(LiftedCard), findsNothing);
+    expect(kept(panel), [null, null, null, "Arrival at the quay"]);
+  });
+
+  testWidgets("the open row keeps its columns on a page with less room", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      exampleRealm(),
+      window(const Size(1300, 900)),
+    ]);
+    await go(panel, arrival);
+    await tester.tapAt(GraphDriver(tester).rectOf("Welcome").center);
+    await panel.settle();
+    // The page comes back with the inspector of what is selected beside it.
+    await pin(panel, LogicalKeyboardKey.digit4);
+    await go(panel, exampleTagsId);
+    panel.world.container.read(selectionProvider.notifier).selectAll(const []);
+    await panel.settle();
+    SpotsLayout layout() =>
+        tester.widget<PlaceSpots>(find.byType(PlaceSpots)).layout;
+    final drag = await grab(tester, GraphDriver(tester).rectOf("Quest").center);
+    final spots = await openSpots(tester, drag);
+    final before = layout();
+    expect(before.columns, KeptPlaces.most);
+    await drag.moveTo(spots[3]);
+    await drag.moveBy(const Offset(1, 0));
+    for (var frame = 0; frame < 120; frame++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(place(panel), arrival.value);
+    expect(layout().width, lessThan(before.width - 100));
+    expect(layout().columns, KeptPlaces.most);
+    await drag.cancel();
+    await panel.settle();
   });
 
   testWidgets("a card carried in from the sidebar scrolls at the edge", (

@@ -164,6 +164,26 @@ class LeftPages {
 
   void select(skir.ResourceId page, List<skir.ResourceId> selected) =>
       _selected[page] = selected;
+
+  final _brought = <skir.ResourceId, List<skir.ResourceId>>{};
+
+  /// [things] came to stand on [page] while a person was elsewhere, so it opens
+  /// with them.
+  void bring(
+    skir.ResourceId page,
+    List<skir.ResourceId> things, {
+    required BuildContext context,
+  }) {
+    _brought[page] = things;
+    select(page, things);
+    GraphCamera.sendTo(viewOf(page), context, {
+      for (final id in things) GraphIdentifier(id.value),
+    });
+  }
+
+  /// What was brought to [page] since it was open last. It tells once.
+  List<skir.ResourceId> takeBrought(skir.ResourceId page) =>
+      _brought.remove(page) ?? const [];
 }
 
 @Riverpod(keepAlive: true)
@@ -196,7 +216,7 @@ class PlaceTravel extends _$PlaceTravel {
   @override
   void build(AuthoringScope scope) {}
 
-  /// Opens [place] the way it was left.
+  /// Opens [place] the way it was left. What a person drags comes along.
   Future<void> go(RealmPlace place) async {
     final from = ref.read(placeNowProvider(scope));
     final left = ref.read(leftPagesProvider(scope));
