@@ -32,6 +32,9 @@ class FieldBinding(
     /** What is stored in this field of [row], or null when it was never written. */
     fun storedIn(row: Any?): DataValue? = (row as StoredFields?)?.values?.get(id)
 
+    /** Whether nothing is in this field of [row]: it was never written, or it was emptied since. */
+    fun isEmpty(row: Any?): Boolean = storedIn(row).let { it == null || it == DataValue.NULL }
+
     fun read(row: Any?): Any? = storedIn(row)?.let { return toFormula(it) } ?: default()
 
     /** [row] with [value] in this field. Every other field stays as it is. */
@@ -150,7 +153,7 @@ internal class ChangeEnvironment(
         value: () -> Any?,
     ) {
         val field = checkNotNull(variables.field(target, thing, name)) { "The checker allows a change only of a field." }
-        if (onlyIfAbsent && field.storedIn(transaction.read(field.address)) != null) return
+        if (onlyIfAbsent && !field.isEmpty(transaction.read(field.address))) return
         val next = value()
         transaction.set(field.address, field.write(transaction.read(field.address), next))
         changed()

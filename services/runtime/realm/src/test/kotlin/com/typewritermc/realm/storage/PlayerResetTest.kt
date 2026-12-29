@@ -267,6 +267,36 @@ val PlayerResetTest by testSuite {
         }
     }
 
+    test("what is empty is set by ?=, in a field as in one value, and what holds something stays as it is") {
+        val acts =
+            mapOf(
+                "stand" to "hero = protagonist",
+                "found" to "latest = Party(leader = protagonist, deputy = hero)",
+                "clear" to "hero = null\nif let party = latest { party.deputy = null }",
+                "fill" to "hero ?= protagonist\nif let party = latest { party.deputy ?= protagonist }",
+                "look" to "seen = (if (hero == protagonist) 10 else 0) + (if (latest?.deputy == protagonist) 1 else 0)",
+            )
+        val ends =
+            mapOf<String, suspend (Kept) -> Unit>(
+                "cleared" to { kept -> kept.act("clear") shouldBe Committed },
+                "deleted" to { kept -> kept.delete(ALICE) },
+                "wiped" to { kept -> kept.wipe(ALICE) },
+            )
+        for ((how, end) in ends) {
+            keeping("reset-refilled-$how", belongings, acts) { kept ->
+                suspend fun filled(): Any? {
+                    for (act in listOf("fill", "look")) kept.act(act, BOB) shouldBe Committed
+                    return kept.held("seen")
+                }
+                kept.act("stand") shouldBe Committed
+                kept.act("found", BOB) shouldBe Committed
+                filled() shouldBe 0
+                end(kept)
+                filled() shouldBe 11
+            }
+        }
+    }
+
     test("a change is refused when who made it ended meanwhile, and only tried again when somebody it found did") {
         val acts =
             mapOf(
