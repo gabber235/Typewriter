@@ -208,7 +208,5 @@ final _document = realmDocument(
       placement: const GraphPlacement(x: 2, y: 0, width: 2, height: 1),
     ),
   ],
-  pages: [
-    Page(pageId: _page, bookId: _book, name: "Page", chapter: "", priority: 0),
-  ],
+  pages: [Page(pageId: _page, bookId: _book, name: "Page", chapter: "")],
 );

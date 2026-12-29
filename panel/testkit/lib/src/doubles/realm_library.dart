@@ -176,7 +176,6 @@ AuthoringDocument realmDocument({
     record(page.pageId, "page", {
       "name": skir.DataValue.wrapStringValue(page.name),
       "chapter": skir.DataValue.wrapStringValue(page.chapter),
-      "priority": _integer(page.priority),
       "book": backReference(page.bookId, _bookPages),
     });
   }
@@ -371,7 +370,6 @@ CheckedEditorCatalog libraryCatalog({
     "page": {
       "name": text,
       "chapter": text,
-      "priority": integer,
       "book": _template("bookPagesBackLink"),
     },
     "scene": {"name": text, "tracks": _template("sceneTracksCollection")},
@@ -565,7 +563,6 @@ CheckedEditorCatalog libraryCatalog({
         owner: skir.DeclarationOwner.defaultInstance,
         target: target,
         roles: [role],
-        priority: 0,
       ),
     );
     materials.add(

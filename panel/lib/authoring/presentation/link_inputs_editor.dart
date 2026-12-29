@@ -31,21 +31,66 @@ final class LinkInputsEditor extends StatelessWidget {
     final link = scope.location(_link);
     final values = link == null ? null : document.filledListOf(link);
     if (link == null || values == null) return const SizedBox.shrink();
-    final rows = document.linkInputsAt(link);
+    return FilledInputsEditor(
+      slot: linkInputsSlot,
+      title: "Fills in",
+      values: values,
+      rows: document.linkInputsAt(link),
+      hintOf: (input, type) => input.needed ? "$type, needed" : type,
+      scope: scope,
+      document: document,
+      edit: edit,
+      prepareValue: prepareValue,
+    );
+  }
+}
+
+/// One row per input that a list of filled in values is about, also for one
+/// that is still open.
+final class FilledInputsEditor extends StatelessWidget {
+  const FilledInputsEditor({
+    required this.slot,
+    required this.title,
+    required this.values,
+    required this.rows,
+    required this.hintOf,
+    required this.scope,
+    required this.document,
+    required this.edit,
+    required this.prepareValue,
+    super.key,
+  });
+
+  /// The slot these rows are in, which sets them apart from other rows.
+  final String slot;
+  final String title;
+
+  /// The list the values are stored in: a field of what [scope] shows.
+  final skir.ValueLocation values;
+  final List<LinkInput> rows;
+
+  /// What an open input says about itself, given the name of its type.
+  final String Function(EntryInput input, String type) hintOf;
+  final PortablePresentationScope scope;
+  final AuthoringDocument document;
+  final RealmEditingBinding? edit;
+  final Future<skir.PreparedValue> Function(
+    skir.ValuePreparationRequest request,
+  )?
+  prepareValue;
+
+  @override
+  Widget build(BuildContext context) {
     if (rows.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space2,
       children: [
-        const SectionTitle(title: "Fills in"),
+        SectionTitle(title: title),
         for (final row in rows)
           switch (row) {
-            LinkInput(:final item?, :final input) => _filled(
-              values,
-              item,
-              input,
-            ),
-            LinkInput(:final input?) => _open(context, values, input),
+            LinkInput(:final item?, :final input) => _filled(item, input),
+            LinkInput(:final input?) => _open(context, input),
             _ => const SizedBox.shrink(),
           },
       ],
@@ -54,11 +99,7 @@ final class LinkInputsEditor extends StatelessWidget {
 
   bool get _editable => edit != null && scope.enabled && !scope.readOnly;
 
-  Widget _filled(
-    skir.ValueLocation values,
-    skir.ItemId item,
-    EntryInput? input,
-  ) {
+  Widget _filled(skir.ItemId item, EntryInput? input) {
     final label = input?.name ?? "No longer an input";
     return Row(
       key: ValueKey(item),
@@ -68,7 +109,7 @@ final class LinkInputsEditor extends StatelessWidget {
           child: PortablePresentationNodeRenderer(
             scope: scope,
             node: skir.PresentationNode(
-              nodeId: "$linkInputsSlot.${item.value}",
+              nodeId: "$slot.${item.value}",
               properties: skir.PresentationProperties.defaultInstance,
               element: skir.PresentationElement.createDefaultPresentation(
                 control: skir.BoundControl(
@@ -102,11 +143,7 @@ final class LinkInputsEditor extends StatelessWidget {
     );
   }
 
-  Widget _open(
-    BuildContext context,
-    skir.ValueLocation values,
-    EntryInput input,
-  ) {
+  Widget _open(BuildContext context, EntryInput input) {
     final prepare = prepareValue;
     return Column(
       key: ValueKey(input.key),
@@ -123,14 +160,10 @@ final class LinkInputsEditor extends StatelessWidget {
             child: Text("Fill in ${input.name}"),
           ),
         ),
-        Text(
-          input.type == null
-              ? "This input has no type yet"
-              : input.needed
-              ? "${_typeOf(input)}, needed"
-              : _typeOf(input)!,
-          style: context.theme.textTheme.bodySmall,
-        ),
+        Text(switch (_typeOf(input)) {
+          final type? => hintOf(input, type),
+          null => "This input has no type yet",
+        }, style: context.theme.textTheme.bodySmall),
       ],
     );
   }

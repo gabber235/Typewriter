@@ -55,5 +55,6 @@ skir.FormulaExplanation _explained(String source) {
         if (name[0] == "player")
           skir.FormulaTextPart(span: span(name), type: "Player", from: "start"),
     ],
+    notes: const [],
   );
 }

@@ -137,6 +137,7 @@ void main() {
         ),
       ],
       parts: const [],
+      notes: const [],
     );
     Future<skir.FormulaExplanation> explaining(
       List<skir.ExplainFormulaResponse> answers,

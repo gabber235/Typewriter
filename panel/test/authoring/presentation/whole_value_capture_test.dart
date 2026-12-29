@@ -207,6 +207,8 @@ void main() {
                     skir.InspectorLayer(
                       at: overridden ? at : null,
                       value: value,
+                      during: null,
+                      book: null,
                     ),
                   ],
                 ),

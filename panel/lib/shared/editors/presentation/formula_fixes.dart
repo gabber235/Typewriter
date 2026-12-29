@@ -49,19 +49,45 @@ class FormulaFixes extends HookWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: context.spacing.space1,
         children: [
-          for (final fix in fixes) ...[
-            OutlinedButton.icon(
+          for (final fix in fixes)
+            FormulaFixButton(
+              label: fix.label,
+              detail: fix.detail,
               onPressed: () => fix.apply() ? onFixed() : asked.value++,
-              icon: const Icon(Icons.auto_fix_high),
-              label: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(fix.label),
-              ),
             ),
-            Text(fix.detail, style: context.theme.textTheme.bodySmall),
-          ],
         ],
       ),
     );
   }
+}
+
+/// One change to a formula that its creator can choose, with why below it.
+class FormulaFixButton extends StatelessWidget {
+  const FormulaFixButton({
+    required this.label,
+    required this.detail,
+    required this.onPressed,
+    super.key,
+  });
+
+  final String label;
+  final String detail;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: context.spacing.space1,
+    children: [
+      OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: const Icon(Icons.auto_fix_high),
+        label: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(label),
+        ),
+      ),
+      Text(detail, style: context.theme.textTheme.bodySmall),
+    ],
+  );
 }

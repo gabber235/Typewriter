@@ -93,7 +93,12 @@ void main() {
         local: null,
         fields: [
           _field(sections.single.fields.single, [
-            skir.InspectorLayer(at: null, value: textValue("Good day")),
+            skir.InspectorLayer(
+              at: null,
+              value: textValue("Good day"),
+              during: null,
+              book: null,
+            ),
           ], name: "greeting"),
         ],
       );

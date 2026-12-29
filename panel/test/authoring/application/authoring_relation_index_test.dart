@@ -89,12 +89,6 @@ final _document = realmDocument(
     ),
   ],
   pages: [
-    Page(
-      pageId: _pageId,
-      bookId: _firstBookId,
-      name: "Owned",
-      chapter: "",
-      priority: 0,
-    ),
+    Page(pageId: _pageId, bookId: _firstBookId, name: "Owned", chapter: ""),
   ],
 );
