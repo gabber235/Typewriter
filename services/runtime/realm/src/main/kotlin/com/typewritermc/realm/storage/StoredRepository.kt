@@ -1247,7 +1247,7 @@ internal class StoredRepository(
         known: MutableMap<StoredAddress, Boolean>,
     ): Set<StoredAddress> {
         val claimed =
-            addressRecords("stored_production", query)
+            addressRecords(AddressTable.Productions, query)
                 .map {
                     StoredAddress.decode(checkNotNull(it.string("address")))
                 }.filter(query::matches)
@@ -1483,22 +1483,48 @@ private fun Transaction.put(
     ),
 )
 
+/** Where the rows of a [table] are kept that have an address, and the [index] that finds them by it. */
+internal enum class AddressTable(
+    val table: String,
+    val index: String,
+) {
+    Values("stored_value", "stored_bindings"),
+    Productions("stored_production", "stored_production_query"),
+}
+
 private fun Transaction.addressRecords(
-    table: String,
+    from: AddressTable,
     query: StoredQuery,
     holding: List<String> = emptyList(),
-): List<Value> =
-    rows(
-        "SELECT * FROM $table WHERE declaration = \$declaration AND bindings CONTAINSALL \$bindings" +
-            (if (query.path == null) ";" else " AND path = \$path;"),
-        mapOf("declaration" to query.declaration, "bindings" to query.bindings + holding) +
-            (query.path?.let { mapOf("path" to it) } ?: emptyMap()),
-    )
+): List<Value> {
+    val bindings = query.bindings + holding
+    // A value is found by fewer rows than a key is, so it comes first when there is one.
+    val parameters =
+        mapOf(
+            "declaration" to query.declaration,
+            "first" to bindings.lastOrNull(),
+            "bindings" to bindings,
+            "path" to query.path,
+        )
+    return rows(from.asking(bindings.isNotEmpty(), query.path != null) + ";", parameters.filterValues { it != null })
+}
+
+/**
+ * Asks for the rows of this table with one declaration and, when it is [bound], with every binding. The database looks up
+ * one item of a list in an index, never all of them together, so the first is asked for on its own.
+ */
+internal fun AddressTable.asking(
+    bound: Boolean,
+    path: Boolean,
+): String =
+    "SELECT * FROM $table" + (if (bound) " WITH INDEX $index" else "") + " WHERE declaration = \$declaration" +
+        (if (bound) " AND bindings CONTAINS \$first AND bindings CONTAINSALL \$bindings" else "") +
+        (if (path) " AND path = \$path" else "")
 
 private fun Transaction.queryRows(query: StoredQuery): Map<StoredAddress, JsonElement> =
-    read(addressRecords("stored_value", query, listOfNotNull(query.holding?.let(::holdingBinding)))).present().filter { (address, value) ->
-        query.finds(address, value)
-    }
+    read(addressRecords(AddressTable.Values, query, listOfNotNull(query.holding?.let(::holdingBinding))))
+        .present()
+        .filter { (address, value) -> query.finds(address, value) }
 
 /** What finds the rows that hold exactly [value], beside what their keys are found by. It has one length, however long that is. */
 private fun holdingBinding(value: JsonElement): String = "=${value.toString().sha256Hex()}"

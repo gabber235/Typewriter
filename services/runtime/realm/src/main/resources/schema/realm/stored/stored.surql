@@ -10,10 +10,11 @@ DEFINE FIELD OVERWRITE mentions ON stored_value TYPE array<string>;
 DEFINE FIELD OVERWRITE mentioned ON stored_value TYPE option<string>;
 -- The number of the change that wrote it.
 DEFINE FIELD OVERWRITE at ON stored_value TYPE int;
-DEFINE INDEX OVERWRITE stored_mentions ON stored_value FIELDS mentions;
+-- An index over a list is used only when it names each item of it.
+DEFINE INDEX OVERWRITE stored_mentions ON stored_value FIELDS mentions.*;
 DEFINE INDEX OVERWRITE stored_declaration ON stored_value FIELDS declaration;
 DEFINE INDEX OVERWRITE stored_owners ON stored_value FIELDS owners;
-DEFINE INDEX OVERWRITE stored_bindings ON stored_value FIELDS declaration, bindings;
+DEFINE INDEX OVERWRITE stored_bindings ON stored_value FIELDS declaration, bindings.*;
 DEFINE INDEX OVERWRITE stored_value_order ON stored_value FIELDS declaration, address;
 
 DEFINE TABLE OVERWRITE stored_ended SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
@@ -123,7 +124,7 @@ DEFINE FIELD OVERWRITE path ON stored_production TYPE string;
 DEFINE FIELD OVERWRITE bindings ON stored_production TYPE array<string>;
 DEFINE FIELD OVERWRITE owner_keys ON stored_production TYPE array<string>;
 DEFINE INDEX OVERWRITE stored_production_key ON stored_production FIELDS key;
-DEFINE INDEX OVERWRITE stored_production_query ON stored_production FIELDS declaration, bindings;
+DEFINE INDEX OVERWRITE stored_production_query ON stored_production FIELDS declaration, bindings.*;
 DEFINE INDEX OVERWRITE stored_production_owners ON stored_production FIELDS owner_keys;
 
 DEFINE TABLE OVERWRITE stored_provider SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;

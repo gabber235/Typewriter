@@ -120,6 +120,9 @@ internal fun Transaction.unguarded(
 ): Set<StoredAddress> =
     mentioning(finds, "declaration NOT IN \$guarded LIMIT \$limit", mapOf("guarded" to guarded.toList(), "limit" to limit))
 
+/** Asks for the rows that point to one of some things, through the index that knows what each points to. */
+internal const val MENTIONING = "SELECT VALUE address FROM stored_value WITH INDEX stored_mentions WHERE mentions CONTAINSANY \$mentions"
+
 private fun Transaction.mentioning(
     finds: Set<String>,
     condition: String,
@@ -127,7 +130,7 @@ private fun Transaction.mentioning(
 ): Set<StoredAddress> {
     val found =
         rows(
-            "SELECT VALUE address FROM stored_value WHERE mentions CONTAINSANY \$mentions AND $condition;",
+            "$MENTIONING AND $condition;",
             parameters + ("mentions" to finds.toList()),
         ).map { it.getString() }
     val maintained =
