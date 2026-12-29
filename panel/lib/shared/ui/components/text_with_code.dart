@@ -40,7 +40,7 @@ class TextWithCode extends StatelessWidget {
         children: [
           for (final (index, part) in text.split("`").indexed)
             if (part.isNotEmpty)
-              index.isOdd ? code(part, style) : TextSpan(text: part),
+              if (index.isOdd) code(part, style) else TextSpan(text: part),
         ],
       ),
       style: style,
