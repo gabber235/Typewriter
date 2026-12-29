@@ -37,6 +37,9 @@ interface FormulaEnvironment {
     /** What naming [target] gives, or null when it gives no type, which its own finding reports. */
     fun reference(target: ResourceId): ReferencedValue?
 
+    /** Whether a formula gives the value of [target], or the one it starts with, so that it can follow what is stored. */
+    fun isComputed(target: ResourceId): Boolean = false
+
     /** Code types with this source name, each with its extension. A content type's name is a reference to its Definition instead. */
     fun catalogTypeNamed(name: String): List<CatalogType>
 

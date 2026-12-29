@@ -53,20 +53,20 @@ internal fun Checker.everyRow(
 internal fun Checker.askingLess(call: FunctionCall): FunctionCall {
     val rows = call.arguments.firstOrNull() as? EveryRow ?: return call
     val filter = call.arguments.getOrNull(1) as? Lambda
-    val row =
-        filter
-            ?.parameters
-            ?.singleOrNull()
-            ?.names()
-            ?.singleOrNull()
+    val row = (filter?.parameters?.singleOrNull() as? CheckedBinding.Named)?.name
     // An extension can call a function of its own `filter` too, which may keep other rows.
     if (call.function.typeParameters != KEEPS.typeParameters || row == null) return call
+    val conditions = filter.body.split(true)
+    val told = knownWhen(filter.body).keys
+    val tested = conditions.filterIsInstance<TypeTest>().mapNotNullTo(hashSetOf()) { partOf(it.value) }
     val asked =
-        filter.body
-            .split(true)
+        conditions
             .filterIsInstance<Equals>()
             .filterNot { it.negated }
             .mapNotNull { asked(it.left, it.right, row, rows) ?: asked(it.right, it.left, row, rows) }
+            // The rows are asked for before the filter runs. A null finds none of them, but nothing else may rest on what
+            // the filter finds out first.
+            .filterNot { (_, other) -> partOf(other) in tested || other.restsOn(told, ::partOf) }
             .toMap()
     val fewer = rows.copy(keys = asked.filterKeys { it != KEPT_VALUE }, value = asked[KEPT_VALUE])
     return call.copy(arguments = listOf(fewer) + call.arguments.drop(1))
@@ -95,6 +95,12 @@ private fun CheckedExpression.partOf(row: String): String? =
     }
 
 private fun CheckedExpression.isLocal(name: String): Boolean = this is LocalRead && this.name == name
+
+/** Whether this reads something of a part that was [told] about, or is worked out from one. */
+private fun CheckedExpression.restsOn(
+    told: Set<ReadPart>,
+    partOf: (CheckedExpression) -> ReadPart?,
+): Boolean = parts.any { partOf(it) in told || it.restsOn(told, partOf) }
 
 /** Whether this only reads something, and nothing of [row]. */
 private fun CheckedExpression.staysSame(row: String): Boolean =

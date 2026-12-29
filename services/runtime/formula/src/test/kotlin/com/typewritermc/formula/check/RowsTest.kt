@@ -25,6 +25,7 @@ import com.typewritermc.types.template
 import com.typewritermc.types.toTemplate
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.type_catalog.FunctionParameterTemplate
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.ParameterKey
@@ -63,7 +64,12 @@ val RowsTest by testSuite {
         CheckerWorld(
             checkerResources +
                 listOf(
-                    WorldResource("Clan", clan, keys = mapOf("name" to string), fields = mapOf("points" to int)),
+                    WorldResource(
+                        "Clan",
+                        clan,
+                        keys = mapOf("name" to string),
+                        fields = mapOf("points" to int, "leader" to nullable(player)),
+                    ),
                     WorldResource("clan", nullable(clan), keys = mapOf("protagonist" to player), row = joined),
                     WorldResource(
                         "Shop",
@@ -71,13 +77,18 @@ val RowsTest by testSuite {
                         keys = mapOf("title" to string, "clan" to clan),
                         fields = mapOf("stock" to int, "open" to boolean),
                     ),
+                    WorldResource("visit", int, keys = mapOf("name" to string, "protagonist" to player), row = joined),
                 ),
         )
 
     fun asking(
         source: String,
         result: TypeUse,
-    ) = check(source, function(context = listOf("protagonist" to player, "club" to clan), result = result), world)
+    ) = check(
+        source,
+        function(context = listOf("protagonist" to player, "club" to clan, "perhaps" to nullable(clan)), result = result),
+        world,
+    )
 
     fun rows(source: String): EveryRow {
         val checked = asking(source, listType(if ("Shop" in source) shop else joined))
@@ -132,6 +143,9 @@ val RowsTest by testSuite {
         shops.keys.keys shouldBe setOf("title", "clan")
         shops.value shouldBe null
         shops.variable shouldBe ResourceId("Shop")
+        rows("clan.all.filter { perhaps != null and it.value == perhaps }").value.shouldBeInstanceOf<LocalRead>().name shouldBe "perhaps"
+        val known = rows("if (perhaps != null) clan.all.filter { it.protagonist == perhaps.leader } else []")
+        known.keys.keys shouldBe setOf("protagonist")
     }
 
     test("a filter that asks for something else reads every row") {
@@ -144,9 +158,13 @@ val RowsTest by testSuite {
                 "clan.all.filter { it.value == it.value }",
                 "clan.all.filter { let other = it.value; other == club }",
                 "Shop.all.filter { it.stock == 5 }",
+                // Only what the filter asks first makes sure that there is a leader to compare with.
+                "clan.all.filter { perhaps != null and it.protagonist == perhaps.leader }",
+                // The name of a part of the row is not the row.
+                "visit.all.filter { (_, held) -> held != null and held.name == \"Red\" }",
             )
-        for (source in every) rows(source).let { listOf(it.keys.size, it.value) } shouldBe listOf(0, null)
+        every.filter { source -> rows(source).let { it.keys.isNotEmpty() || it.value != null } } shouldBe emptyList()
     }
 }
 
-private fun CheckedExpression.everyPart(): List<CheckedExpression> = listOf(this) + parts.flatMap { it.everyPart() }
+internal fun CheckedExpression.everyPart(): List<CheckedExpression> = listOf(this) + parts.flatMap { it.everyPart() }

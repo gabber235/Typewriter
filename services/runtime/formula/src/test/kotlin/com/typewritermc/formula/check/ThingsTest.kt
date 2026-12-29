@@ -43,8 +43,14 @@ val ThingsTest by testSuite {
                 fields = mapOf("bank" to int, "motto" to nullable(string)),
             ),
             WorldResource("party", nullable(party), keys = mapOf("protagonist" to player)),
+            WorldResource("usual", nullable(party), keys = mapOf("protagonist" to player), computed = true),
         )
-    val world = CheckerWorld(checkerResources + kept)
+    val given =
+        listOf(
+            WorldResource("champion", nullable(party)),
+            WorldResource("reigning", nullable(party), computed = true),
+        )
+    val world = CheckerWorld(checkerResources + kept + given)
     val people = listOf("alice" to player, "protagonist" to player)
 
     fun reading(
@@ -98,6 +104,34 @@ val ThingsTest by testSuite {
         written.writes shouldBe setOf(ResourceId("stats"), ResourceId("Clan"))
         changing("alice.clan = Clan(\"Red\")").problems shouldBe emptyList()
         changing("stats.rival = null").problems shouldBe emptyList()
+    }
+
+    test("a condition of a change tells what is there as long as nothing in that change can take it away") {
+        fun told(source: String) = changing(source).problems.map { it.code }
+        val open =
+            listOf(
+                "if (party != null) {\n  alice.party = null\n  party.bank += 5\n}",
+                "if (party != null) {\n  Clan(\"Red\").drop()\n  party.bank += 5\n}",
+                // What a formula gives can follow anything that is stored.
+                "if (reigning != null) reigning.bank += 5",
+                "if (usual != null) usual.bank += 5",
+            )
+        open.associateWith(::told).filterValues { "formula_nullable_read" !in it } shouldBe emptyMap()
+        val proven =
+            listOf(
+                "if (party != null) party.bank += 5",
+                "if (party != null) {\n  party.bank += 5\n  coins += 1\n}",
+                "if (party != null) party.bank += [1, 2].drop(1).size",
+                "if (champion != null) champion.bank += 5",
+                "if let club = reigning { club.bank += 5 }",
+            )
+        proven.associateWith(::told).filterValues { it.isNotEmpty() } shouldBe emptyMap()
+    }
+
+    test("a change writes the row of what is nearest by the name of its key") {
+        val written = changing("[alice].forEach { protagonist -> coins += 5 }").formula.tree
+        val assigned = written.everyPart().filterIsInstance<Assign>().single()
+        (assigned.target as ResourceRead).keys.keys shouldBe setOf("protagonist")
     }
 
     test("a change never replaces a whole thing and never writes a key") {

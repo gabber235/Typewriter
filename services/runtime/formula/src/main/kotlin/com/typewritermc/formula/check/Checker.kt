@@ -94,6 +94,10 @@ internal class Checker(
     /** Where the variable named at a place takes a key from, by that place and the key. */
     val keyAt: Map<Pair<TextSpan, String>, StoredReference> =
         formula.references.mapNotNull { stored -> stored.key?.let { (stored.at to it) to stored } }.toMap()
+
+    /** What the changes this checks do anywhere in them, or null when it checks no changes. */
+    var changing: Changing? = null
+        private set
     val outputs: List<FormulaOutput> by lazy(LazyThreadSafetyMode.NONE) { environment.outputs() }
     var trace = Trace()
     val schemas = mutableMapOf<TypeUse, AppliedSchema?>()
@@ -115,6 +119,7 @@ internal class Checker(
         val result = expected?.let { normalize(it) }
         val slots = context.map { it.copy(type = normalize(it.type)) }.filterNot { it.isEngine }
         val scope = Scope.root(slots, parameters.map { it.copy(type = normalize(it.type)) }, environment.known())
+        if (writable != null) changing = changing(parsed.root)
         val tree = infer(parsed.root, result, scope)
         if (result != null) expect(tree, result)
         if (writable != null) reportDropped(tree)

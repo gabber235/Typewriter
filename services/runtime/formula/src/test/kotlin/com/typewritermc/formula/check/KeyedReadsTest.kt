@@ -86,6 +86,17 @@ val KeyedReadsTest by testSuite {
         reading("coins(alice) + 1", "alice" to player) shouldAnswer type(int)
     }
 
+    test("a key left out is what is nearest by its name, however the variable is written") {
+        val people = arrayOf("alice" to player, "protagonist" to player)
+        for (coins in listOf("coins", "coins()")) {
+            val nearer = reading("let protagonist = alice\n$coins", *people)
+            nearer shouldAnswer type(int)
+            val read = (nearer.tree as Block).result as ResourceRead
+            read.keys.mapValues { (_, key) -> (key as LocalRead).name } shouldBe mapOf("protagonist" to "protagonist")
+            reading("let protagonist = 3\n$coins", *people) shouldAnswer problem("formula_context_unfillable")
+        }
+    }
+
     test("a value before the dot that is not the first key is an error that shows what to write") {
         val people = arrayOf("alice" to player, "guild" to item, "protagonist" to player)
 

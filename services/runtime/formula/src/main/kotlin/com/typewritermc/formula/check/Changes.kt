@@ -3,6 +3,10 @@ package com.typewritermc.formula.check
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.syntax.Assignment
 import com.typewritermc.formula.syntax.Call
+import com.typewritermc.formula.syntax.Expression
+import com.typewritermc.formula.syntax.Member
+import com.typewritermc.formula.syntax.Name
+import com.typewritermc.formula.syntax.everyPart
 import com.typewritermc.formula.syntax.parseChanges
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
@@ -79,6 +83,47 @@ private fun CheckedExpression.collectWrites(into: MutableSet<ResourceId>) {
     if (this is Make) into += variable
     if (this is Drop) into += variable
     parts.forEach { it.collectWrites(into) }
+}
+
+/**
+ * The [variables] that changes write by name and whether they drop a thing, anywhere in them. It is found in the text, since the
+ * first line already has to know it.
+ */
+internal class Changing(
+    val variables: Set<ResourceId>,
+    val drops: Boolean,
+)
+
+internal fun Checker.changing(changes: Expression): Changing {
+    val parts = changes.everyPart().toList()
+    return Changing(
+        parts.filterIsInstance<Assignment>().mapNotNullTo(hashSetOf()) {
+            it.target
+                .written()
+                ?.let(referenceAt::get)
+                ?.target
+        },
+        parts.any { it is Call && it.droppedTarget() != null },
+    )
+}
+
+/** Where the name stands of the variable a change of this writes, as in `alice.party` and `rank(guild, alice)`. */
+private fun Expression.written(): TextSpan? =
+    when (this) {
+        is Name -> span
+        is Member -> name.span
+        is Call -> callee.written()
+        else -> null
+    }
+
+/**
+ * Whether [resource] can give another value further on in these changes. A drop empties everything that points to what it
+ * ends, and what a formula gives can follow any row.
+ */
+internal fun Checker.canChange(resource: ResourceId): Boolean {
+    val changing = changing ?: return false
+    if (resource in changing.variables || environment.isComputed(resource)) return true
+    return changing.drops && environment.reference(resource)?.stored == true
 }
 
 context(environment: FormulaEnvironment)

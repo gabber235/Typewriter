@@ -25,7 +25,7 @@ val DroppedThingsTest by testSuite {
             problems(entries) shouldBe mapOf("disband" to gone, "told" to gone)
 
             change(entries.getValue("disband"), "if (club.bank > 5) club.drop()")
-            val perhaps = listOf("formula_nullable_read" to "This may be null; use `?.` or `?:`")
+            val perhaps = listOf("formula_nullable_read" to "This may be null; use `?.`, `?:` or `if let`")
             problems(entries) shouldBe mapOf("disband" to perhaps, "told" to perhaps)
 
             change(entries.getValue("disband"), "club.bank = 5")

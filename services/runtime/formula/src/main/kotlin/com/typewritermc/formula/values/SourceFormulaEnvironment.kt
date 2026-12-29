@@ -85,6 +85,9 @@ class SourceFormulaEnvironment(
         return ReferencedValue(type, values.variableKeys(target).associate { it.name to it.type }, row, fields)
     }
 
+    override fun isComputed(target: AuthorResourceId): Boolean =
+        values.export(target.toSkir())?.let { reads.read(FormulasIn(it)).isNotEmpty() } == true
+
     override fun thingOf(type: TypeUse): AuthorResourceId? = variableOfThing(type)?.toResourceId()
 
     override fun catalogTypeNamed(name: String): List<CatalogType> = values.typeNames[name].orEmpty()

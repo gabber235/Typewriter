@@ -31,7 +31,7 @@ internal fun Checker.keysHere(
     val keys = mutableMapOf<String, CheckedExpression>()
     for ((key, declared) in value.context) {
         val type = normalize(declared)
-        if (declares(key, type)) {
+        if (scope.find(key)?.isContext != false && declares(key, type)) {
             trace.context += key
         } else {
             keys[key] = keyHere(Name(key, name.span), type, name, scope)

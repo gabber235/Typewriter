@@ -381,6 +381,8 @@ data class WorldResource(
     val fields: Map<String, TypeUse>? = null,
     /** What each of its stored rows is, when it is a variable. A case that lists rows of one value says their record here. */
     val row: TypeUse? = keys?.let { naming },
+    /** Whether a formula gives what it holds, or what it starts with when it is a variable. */
+    val computed: Boolean = false,
 )
 
 private val typeOfTypes: TypeUse = ScalarKind.TYPE.use
@@ -431,6 +433,8 @@ class CheckerWorld(
         present
             .firstOrNull { it.id == target }
             ?.let { ReferencedValue(it.naming, it.keys.orEmpty(), it.row, it.fields) }
+
+    override fun isComputed(target: ResourceId): Boolean = present.any { it.id == target && it.computed }
 
     override fun thingOf(type: TypeUse): ResourceId? = present.firstOrNull { it.fields != null && it.naming == type }?.id
 

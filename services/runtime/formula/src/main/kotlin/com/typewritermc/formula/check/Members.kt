@@ -175,7 +175,8 @@ internal fun Checker.everyValue(
 }
 
 /** Reports that [value], which may be null, is read as if it never is. */
-internal fun Checker.readsNull(value: CheckedExpression) = report(value.span, "formula_nullable_read", "This may be null; use `?.` or `?:`")
+internal fun Checker.readsNull(value: CheckedExpression) =
+    report(value.span, "formula_nullable_read", "This may be null; use `?.`, `?:` or `if let`")
 
 /** `target.name` as a value: a field, or a provider function called with the target as its first context slot. */
 internal fun Checker.member(

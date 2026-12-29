@@ -72,7 +72,7 @@ val KeptLetsTest by testSuite {
         withSetup(content, catalog = chainCatalog) { entries ->
             problems(entries) shouldBe
                 mapOf(
-                    "bold" to listOf("formula_nullable_read" to "This may be null; use `?.` or `?:`"),
+                    "bold" to listOf("formula_nullable_read" to "This may be null; use `?.`, `?:` or `if let`"),
                     "behind" to
                         listOf("formula_kept_function" to "`double` is a function, which stays in the changes it is written in"),
                 )

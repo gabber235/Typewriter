@@ -44,7 +44,7 @@ data class ReadPart(
 
 /**
  * The part [read] reads, or null when it works something out or can be something else a moment later: a field of what a
- * reference points at, and a variable these changes write.
+ * reference points at, and whatever these changes can change on the way.
  */
 internal fun Checker.partOf(read: CheckedExpression): ReadPart? =
     when (read) {
@@ -65,7 +65,7 @@ internal fun Checker.partOf(read: CheckedExpression): ReadPart? =
         is ResourceRead -> {
             val keys = read.keys.mapValues { (_, key) -> partOf(key) }
             val known = keys.filterValues { it != null }.mapValues { (_, key) -> checkNotNull(key) }
-            if (known.size < keys.size || read.id in writable.orEmpty()) null else ReadPart(ReadPart.Root.Kept(read.id, known))
+            if (known.size < keys.size || canChange(read.id)) null else ReadPart(ReadPart.Root.Kept(read.id, known))
         }
 
         else -> {
