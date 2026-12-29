@@ -349,8 +349,23 @@ private class Interpreter(
         return environment.resolve(environment.partOf(node.variable, thing, node.name))
     }
 
-    /** No row holds null, so one that is asked for by a null is not there. */
+    /**
+     * The rows of [node], which are asked for before the filter runs that asks for less. When what it compares with fails, it is
+     * given every row, and fails itself only if it gets to that. An answer that is not there yet is no failure.
+     */
     private fun everyRow(
+        node: EveryRow,
+        locals: Map<String, Any?>,
+    ): List<Any?> =
+        try {
+            askedRows(node, locals)
+        } catch (failed: FailedEvaluation) {
+            if (node.parts.isEmpty()) throw failed
+            environment.everyRow(node.variable, emptyMap(), null)
+        }
+
+    /** No row holds null, so one that is asked for by a null is not there. */
+    private fun askedRows(
         node: EveryRow,
         locals: Map<String, Any?>,
     ): List<Any?> {

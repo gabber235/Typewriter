@@ -20,6 +20,7 @@ import com.typewritermc.types.nullable
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import skirout.kernel.v1.resource_id.ResourceId
 
 private val CAROL = Protagonist(PrincipalId("minecraft", "carol"))
@@ -117,6 +118,30 @@ val VariableRowsTest by testSuite {
             kept.act("found") shouldBe Committed
             kept.act("rich") shouldBe Committed
             kept.held("board") shouldBe listOf(150)
+        }
+    }
+
+    test("what a filter compares with is only needed once the filter gets to it") {
+        val average = { _: (String) -> ResourceId -> mapOf("average" to KeptFunction(intUse, "total / players")) }
+        val asked =
+            mapOf(
+                "guarded" to "board = coins.all.filter { players > 0 and it.value == average }.map { it.value }",
+                "plain" to "board = coins.all.filter { it.value == average }.map { it.value }",
+                "earn" to "coins = 6",
+                "share" to "total = 12\nplayers = 2",
+            )
+        val variables = { id: (String) -> ResourceId -> clubs(id) + mapOf("players" to KeptVariable(), "total" to KeptVariable()) }
+        keeping("rows-unneeded", variables, asked, beside = KeptBeside(functions = { members(it) + average(it) })) { kept ->
+            suspend fun found(act: String): Any? {
+                kept.act(act) shouldBe Committed
+                return kept.held("board")
+            }
+            found("plain") shouldBe emptyList<Int>()
+            kept.act("earn") shouldBe Committed
+            found("guarded") shouldBe emptyList<Int>()
+            (kept.act("plain") as Refused).message shouldContain "Dependency"
+            kept.act("share") shouldBe Committed
+            for (act in listOf("guarded", "plain")) found(act) shouldBe listOf(6)
         }
     }
 
