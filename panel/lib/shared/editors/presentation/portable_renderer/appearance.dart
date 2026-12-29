@@ -64,7 +64,20 @@ class _PresentationSurface extends StatelessWidget {
             curve: motion.curve,
             decoration: BoxDecoration(color: fill),
             foregroundFor: hasForeground ? foregroundFor : null,
-            child: SheetWords(child: child),
+            child: SheetLight(child: SheetWords(child: child)),
+          ),
+        );
+      }
+      if (style.shape == skir.PresentationContainerShape.wash) {
+        return ColorWash(
+          color: fill ?? Colors.transparent,
+          duration: motion.duration,
+          child: SurfaceContainer(
+            duration: motion.duration,
+            curve: motion.curve,
+            decoration: BoxDecoration(color: fill),
+            foregroundFor: hasForeground ? foregroundFor : null,
+            child: child,
           ),
         );
       }

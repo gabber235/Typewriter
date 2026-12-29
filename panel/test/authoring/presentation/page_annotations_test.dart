@@ -119,6 +119,17 @@ void main() {
     expect(apart(), before);
   });
 
+  testWidgets("an area taken elsewhere brings what lies on it, and a card only "
+      "itself", (tester) async {
+    final panel = await openPage(tester);
+    final on = [
+      for (final name in ["weather", "calm_sea", "storm_warning"]) _named(name),
+    ];
+
+    expect(panel.workingDocument.withLoad([_area]).toSet(), {_area, ...on});
+    expect(panel.workingDocument.withLoad([on.first]), [on.first]);
+  });
+
   testWidgets("deleting an area leaves what lies on it", (tester) async {
     final panel = await openPage(tester);
     final others = elementsOf(panel).difference({_area});
@@ -129,6 +140,61 @@ void main() {
     await panel.dialog.choose("Delete", message: "Delete this?");
 
     expect(elementsOf(panel), others);
+  });
+
+  testWidgets("pulling the corner of an area makes room on it, and leaves what "
+      "lies on it where it is", (tester) async {
+    final panel = await openPage(tester);
+    final before = placeOf(panel, _area);
+    final card = placeOf(panel, _named("calm_sea"));
+
+    await tester.tapAt(titleOf(tester));
+    await panel.settle();
+    final corner = await tester.startGesture(
+      tester.getBottomRight(item(_area)) - const Offset(5, 5),
+    );
+    await tester.pump();
+    for (var step = 0; step < 6; step++) {
+      await corner.moveBy(const Offset(20, 20));
+      await tester.pump();
+    }
+    await corner.up();
+    await panel.settle();
+
+    final after = placeOf(panel, _area);
+    expect((after.x, after.y), (before.x, before.y));
+    expect(after.width, greaterThan(before.width));
+    expect(after.height, greaterThan(before.height));
+    expect(placeOf(panel, _named("calm_sea")), card);
+
+    await panel.pressPrimary(LogicalKeyboardKey.keyZ);
+    expect(placeOf(panel, _area), before);
+  });
+
+  testWidgets("the title of an area stays where it is when a person starts to "
+      "write", (tester) async {
+    final panel = await openPage(tester);
+    await tester.tapAt(titleOf(tester));
+    await panel.settle();
+    final on = tester.getTopLeft(item(_area));
+    final read = tester.getTopLeft(
+      find.descendant(
+        of: item(_area),
+        matching: find.text("The sea sets the mood", findRichText: true),
+      ),
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+
+    final written = find.descendant(
+      of: item(_area),
+      matching: find.byType(EditableText),
+    );
+    expect(
+      tester.getTopLeft(written) - tester.getTopLeft(item(_area)),
+      read - on,
+    );
   });
 
   testWidgets("a key puts an area around the selected cards", (tester) async {

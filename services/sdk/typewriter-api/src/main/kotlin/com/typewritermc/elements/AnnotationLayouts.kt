@@ -7,7 +7,6 @@ import com.typewritermc.presentation.FontWeight
 import com.typewritermc.presentation.Layout
 import com.typewritermc.presentation.PresentationColor
 import com.typewritermc.presentation.PresentationInsets
-import com.typewritermc.presentation.PresentationRadius
 import com.typewritermc.presentation.PresentationShadow
 import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.TextSizing
@@ -28,7 +27,7 @@ import skirout.editor.v1.presentation.PresentationInteractionState.HOVERED
 import skirout.editor.v1.presentation.PresentationInteractionState.SELECTED
 import skirout.editor.v1.presentation.PresentationThemeColor.ON_SURFACE
 
-/** A soft ground in [accent] for a [com.typewritermc.authoring.Carrier], behind what lies on it. */
+/** A wash of [accent] for a [com.typewritermc.authoring.Carrier] to lie behind what it carries. */
 fun Layout.tintedGround(
     accent: PresentationColor,
     body: Layout.() -> Unit,
@@ -42,7 +41,7 @@ fun Layout.tintedGround(
         ContainerStyle(
             background = tint,
             foreground = tint.on(),
-            radius = PresentationRadius.Custom(literal(22.0)),
+            shape = PresentationContainerShape.WASH,
             transition = stateTransition(transition(DisplayDelay(160))),
         ),
     ) {

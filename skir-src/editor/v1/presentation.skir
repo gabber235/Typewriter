@@ -540,6 +540,8 @@ enum PresentationContainerShape(84180071) {
   rounded = 1;
   /// A sheet of paper with a folded corner. The radius does not apply.
   sheet = 2;
+  /// A wash of the background color that is denser at its uneven edge. The radius does not apply.
+  wash = 3;
 }
 
 enum PresentationAlignment(84180072) {

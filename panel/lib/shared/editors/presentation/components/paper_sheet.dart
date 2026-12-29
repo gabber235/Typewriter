@@ -1,6 +1,6 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// A sheet of paper whose lower right corner is folded over.
+/// A sheet of paper, cut by hand, whose lower right corner is folded over.
 class PaperSheetShape extends OutlinedBorder {
   const PaperSheetShape({required this.corner});
 
@@ -15,7 +15,7 @@ class PaperSheetShape extends OutlinedBorder {
     final fold = foldOf(rect.size);
     return Path.combine(
       PathOperation.difference,
-      Path()..addRRect(RRect.fromRectAndRadius(rect, corner)),
+      drawnOutline(rect, corner: corner.x, sway: 1.6),
       Path()..addPolygon([
         rect.bottomRight + Offset(0, -fold),
         rect.bottomRight + Offset(1, -fold),
@@ -74,16 +74,52 @@ class PaperSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = PaperSheetShape(corner: context.shapes.smallRadius);
+    final dark = Theme.brightnessOf(context) == Brightness.dark;
+    final colors = context.colors;
     return CustomPaint(
       painter: _SheetShadow(shape, shadows),
       foregroundPainter: _SheetFold(
         shape,
-        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.12),
+        back: (dark ? colors.contentPrimary : colors.canvas).withValues(
+          alpha: dark ? 0.16 : 0.45,
+        ),
+        shade: colors.shadow.withValues(alpha: dark ? 0.4 : 0.16),
       ),
       child: ClipPath(
         clipper: ShapeBorderClipper(shape: shape),
         child: child,
       ),
+    );
+  }
+}
+
+/// The light on a [PaperSheet], which falls from its upper left. [child] lies on
+/// the sheet, and keeps its own color.
+class SheetLight extends StatelessWidget {
+  const SheetLight({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.brightnessOf(context) == Brightness.dark;
+    final colors = context.colors;
+    final light = dark ? colors.contentPrimary : colors.canvas;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            light.withValues(alpha: dark ? 0.07 : 0.28),
+            light.withValues(alpha: 0),
+            colors.shadow.withValues(alpha: 0),
+            colors.shadow.withValues(alpha: dark ? 0.14 : 0.05),
+          ],
+          stops: const [0, 0.5, 0.5, 1],
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -129,22 +165,35 @@ class _SheetShadow extends CustomPainter {
       old.shape != shape || !listEquals(old.shadows, shadows);
 }
 
+/// The corner of a sheet that is folded over, and its shadow.
 class _SheetFold extends CustomPainter {
-  const _SheetFold(this.shape, this.color);
+  const _SheetFold(this.shape, {required this.back, required this.shade});
 
   final PaperSheetShape shape;
-  final Color color;
+  final Color back;
+  final Color shade;
 
   @override
-  void paint(Canvas canvas, Size size) => canvas.drawPath(
-    shape.getFoldPath(Offset.zero & size),
-    Paint()..color = color,
-  );
+  void paint(Canvas canvas, Size size) {
+    final sheet = Offset.zero & size;
+    final fold = shape.getFoldPath(sheet);
+    canvas
+      ..save()
+      ..clipPath(shape.getOuterPath(sheet))
+      ..drawPath(
+        fold.shift(const Offset(-1.5, -1.5)),
+        Paint()
+          ..color = shade
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+      )
+      ..restore()
+      ..drawPath(fold, Paint()..color = back);
+  }
 
   @override
   bool? hitTest(Offset position) => false;
 
   @override
   bool shouldRepaint(_SheetFold old) =>
-      old.shape != shape || old.color != color;
+      old.shape != shape || old.back != back || old.shade != shade;
 }

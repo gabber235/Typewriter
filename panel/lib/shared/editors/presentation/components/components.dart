@@ -2,7 +2,9 @@ library;
 
 export "annotation_sketch.dart";
 export "color_picker/color_picker.dart";
+export "color_wash.dart";
 export "date_time_picker/date_time_picker.dart";
+export "drawn_outline.dart";
 export "paper_sheet.dart";
 export "picker_anchor.dart";
 export "problem_tip.dart";

@@ -19,9 +19,7 @@ GraphSketch groundSketch(
         .withLightness(dark ? 0.76 : 0.32)
         .withSaturation(hue.saturation * 0.75)
         .toColor(),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(22)),
-    ),
+    shape: const ColorWashShape(),
     labelAt: const Offset(18, 22),
     labelSize: 15,
     mark: mark,
