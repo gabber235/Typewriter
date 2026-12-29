@@ -63,9 +63,10 @@ class _GraphView extends HookConsumerWidget {
         edge: edge,
       ),
     };
+    final left = useMemoized(() => GraphCamera.leftAt(context));
     final viewport = useGraphViewportController(
       tickerProvider: useSingleTickerProvider(),
-      initialTransform: useMemoized(opening),
+      initialTransform: useMemoized(() => left?.over(size) ?? opening()),
     )..still = MediaQuery.disableAnimationsOf(context);
     final interaction = useGraphInteractionController();
     final mode = ref.watch(currentInteractionModeProvider);
@@ -155,6 +156,7 @@ class _GraphView extends HookConsumerWidget {
 
     _useSize(context, viewport, latestSize, latestFocused);
     _useCenterReport(context, viewport);
+    _useCamera(context, ref, viewport, baseLayout, latestSize, left);
     _useDragContainment(interaction, contains);
 
     // It is built first when it was too far away.
@@ -874,6 +876,46 @@ class _GraphView extends HookConsumerWidget {
       } else if (focused.value() case final focused?) {
         // The edge that comes in pushes it along.
         viewport.reveal(focused, latest.value, animate: false);
+      }
+    });
+  }
+
+  /// Remembers how the graph is left, and shows what gets selected from
+  /// elsewhere, such as by a search. What was selected when it was left stays
+  /// out of sight when it was.
+  void _useCamera(
+    BuildContext context,
+    WidgetRef ref,
+    GraphViewportController viewport,
+    GraphLayoutResult layout,
+    ObjectRef<Size> size,
+    GraphCamera? left,
+  ) {
+    final known = useRef(left?.selected ?? const <GraphIdentifier>{});
+    Set<GraphIdentifier> selected() => {
+      for (final id in ref.read(selectionProvider)) GraphIdentifier(id.id),
+    };
+    void remember() => GraphCamera(
+      center: viewport.visible(size.value).center,
+      scale: viewport.scale,
+      selected: selected(),
+    ).leave(context);
+    useEffect(() {
+      viewport.transformation.addListener(remember);
+      return () => viewport.transformation.removeListener(remember);
+    }, [viewport]);
+    ref.listen(selectionProvider, (_, _) {
+      final chosen = selected();
+      final one = chosen.length == 1
+          ? layout.placementsById[chosen.single]
+          : null;
+      if (chosen.any(layout.placementsById.containsKey)) remember();
+      if (one == null) return;
+      final wasThere = known.value.contains(one.id);
+      known.value = const {};
+      // What a person clicks stays where it is, also at the edge.
+      if (!wasThere && !viewport.visible(size.value).overlaps(one.bounds)) {
+        viewport.reveal(one.bounds, size.value);
       }
     });
   }
