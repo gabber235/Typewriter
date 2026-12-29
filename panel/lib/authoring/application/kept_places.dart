@@ -1,6 +1,6 @@
 // Travelling outlives what started it, and only reads once where a person is and
 // what the document holds. It keeps neither of them alive.
-// ignore_for_file: only_use_keep_alive_inside_keep_alive
+// ignore_for_file: riverpod_lint/only_use_keep_alive_inside_keep_alive
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
