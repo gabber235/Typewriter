@@ -247,6 +247,34 @@ End""");
     expect(panel.working.resource(at("Act", "Quay").pageId), original);
   });
 
+  testWidgets("the menu of a line shows the keys that do the same", (
+    tester,
+  ) async {
+    final panel = await open(tester, real: true);
+    await tester.tap(line("Quay"), buttons: kSecondaryButton);
+    await panel.settle();
+
+    for (final (name, key) in [
+      ("Rename", "F2"),
+      ("Duplicate", "D"),
+      ("Delete", "Del"),
+    ]) {
+      final row = tester.getRect(find.text(name).last);
+      final keys = find
+          .text(key)
+          .evaluate()
+          .map(
+            (cap) =>
+                tester.getCenter(find.byElementPredicate((it) => it == cap)),
+          );
+      expect(
+        keys.where((at) => at.dy > row.top && at.dy < row.bottom),
+        isNotEmpty,
+        reason: name,
+      );
+    }
+  });
+
   testWidgets("Alt and an arrow move a line among those beside it", (
     tester,
   ) async {

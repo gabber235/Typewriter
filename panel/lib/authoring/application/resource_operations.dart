@@ -212,6 +212,9 @@ class ResourceSelectionOperation extends SelectionOperation {
   @override
   bool canExecuteOn(List<Selectable> selection) => true;
 
+  /// The command that does the same from the keyboard, if any.
+  Command? get command => null;
+
   /// Prepares the operation for the captured targets. [initialInput] seeds
   /// the input, as a drop does with the resource dropped onto; the input form
   /// opens only when the Realm needs more.
@@ -233,6 +236,7 @@ class ResourceSelectionOperation extends SelectionOperation {
       commands: ref.read(authoredResourceCommandsProvider(scope)),
       invocation: captured,
       label: name,
+      tone: operation.definition.presentation.tone,
       canMutate: canMutate,
     );
     try {
@@ -257,6 +261,7 @@ class ResourceSelectionOperation extends SelectionOperation {
             skir.HeaderActionTone.destructive
         ? ref.context.colors.contentDanger
         : null,
+    command: enabled ? command : null,
     onPressed: enabled ? () => executeOn(ref) : null,
   );
 

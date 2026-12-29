@@ -160,7 +160,9 @@ class _OutlineLine extends HookWidget {
         : context.colors.contentSecondary;
     final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
       color: color,
-      height: 1.2,
+      // A shortened name is cut at its own line, which has to hold the tail of
+      // a letter.
+      height: 1.4,
       fontVariations: [.weight(look.routed || folder ? 600 : 450)],
     );
     final sign = measures.line >= 40 ? 20.0 : 16.0;

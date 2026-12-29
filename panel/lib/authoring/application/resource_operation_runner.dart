@@ -17,6 +17,7 @@ final class ResourceOperationRunner {
     required this.commands,
     required this.invocation,
     required this.label,
+    this.tone,
     this.canMutate,
   }) : _router = ref.read(navigationRouterProvider),
        _navigation = ref.read(navigationRouterProvider).navigationRevision {
@@ -35,6 +36,7 @@ final class ResourceOperationRunner {
   final AuthoredResourceCommands commands;
   final skir.OperationInvocation invocation;
   final String label;
+  final skir.HeaderActionTone? tone;
   final bool Function()? canMutate;
   late final ProviderSubscription<AuthoredResourceCommands> _commandsLease;
   final NavigationRouter _router;
@@ -349,12 +351,23 @@ final class ResourceOperationRunner {
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: context.spacing.space2,
+              spacing: context.spacing.space4,
               children: [
                 // What it is about, since the keyboard can be somewhere else
                 // than the selection.
-                for (final name in _subjects())
-                  Text(name, style: Theme.of(context).textTheme.labelLarge),
+                if (_subjects() case final names when names.isNotEmpty)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: context.spacing.space1,
+                    children: [
+                      for (final name in names)
+                        Text(
+                          name,
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                    ],
+                  ),
                 Text(warning.message),
               ],
             ),
@@ -367,6 +380,9 @@ final class ResourceOperationRunner {
               Button(
                 label: warning.confirmationLabel,
                 strength: ButtonStrength.solid,
+                color: tone == skir.HeaderActionTone.destructive
+                    ? context.colors.danger
+                    : null,
                 onPressed: () => Navigator.of(context).pop(true),
               ),
             ],
