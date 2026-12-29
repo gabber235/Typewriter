@@ -197,8 +197,8 @@ val ServerReportsTest by testSuite {
                 withTimeout(10.seconds) { making.await() }
 
                 runtime.awaitIdle(setOf(WorkSubject("minecraft", "player")), 1.seconds)
-                // A reload waits for all work of its host, whoever it is for.
-                work.count shouldBe 1
+                // A reload waits for all work of its host, whoever it is for. What started the report may still be ending.
+                withTimeout(10.seconds) { while (work.count != 1) delay(1.milliseconds) }
 
                 made.countDown()
                 withTimeout(10.seconds) { while (work.count > 0) delay(1.milliseconds) }
