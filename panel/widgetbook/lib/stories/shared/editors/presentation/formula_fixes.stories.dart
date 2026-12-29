@@ -3,6 +3,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// What can be done below a formula that reads two values only some ways bring.
@@ -34,6 +35,8 @@ Widget formulaFixesUnavailableUseCase(BuildContext context) =>
 Widget _uncertain(FormulaFixer fix) => Story(
   const [],
   at: PanelLocation.component(SizedBox(width: 380, child: _Written(fix))),
+  // The fixes show while a person is in the field.
+  presses: [Press.on("Reward")],
 );
 
 class _Written extends HookWidget {
