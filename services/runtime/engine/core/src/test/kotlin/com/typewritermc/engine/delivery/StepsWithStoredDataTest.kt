@@ -44,6 +44,7 @@ import com.typewritermc.protocol.transport.generated.storedFollow
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
+import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
@@ -53,6 +54,7 @@ import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
@@ -76,7 +78,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * What a step finds stored on the server it goes on to, through a real nats-server. `first` gives five coins on engine-a,
- * and an entry on another server runs only when there are five.
+ * and an entry on another server runs only when there are five, or only when there are none.
  */
 val StepsWithStoredDataTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
     test("a step to another server leaves once the realm decided what its chain stored, and holds up nothing until then") {
@@ -99,7 +101,7 @@ val StepsWithStoredDataTest by testSuite(testConfig = TestConfig.testScope(isEna
 
             servers.says(KILLER, "hello")
 
-            servers.eventually { (EvidenceStep.Skipped to EvidenceReasons.CONDITION_NOT_MET) in told("engine-b") }
+            servers.eventually { ran("engine-b") == listOf("poor") }
         }
     }
 
@@ -108,7 +110,7 @@ val StepsWithStoredDataTest by testSuite(testConfig = TestConfig.testScope(isEna
             servers.realm.untold += "engine-b"
             servers.realm.decides.complete(Unit)
             servers.says(KILLER, "hello")
-            servers.eventually { received("engine-b") }
+            servers.eventually { runs("engine-b", "theirs") }
             servers.says(VICTIM, "meanwhile")
             servers.eventually { ran("engine-b") == listOf("beside") }
 
@@ -123,7 +125,7 @@ val StepsWithStoredDataTest by testSuite(testConfig = TestConfig.testScope(isEna
             servers.realm.untold += "engine-c"
             servers.realm.decides.complete(Unit)
             servers.says(KILLER, "hello")
-            servers.eventually { received("engine-c") }
+            servers.eventually { runs("engine-c", "last") }
 
             servers.realm.tells("engine-c")
 
@@ -136,7 +138,8 @@ val StepsWithStoredDataTest by testSuite(testConfig = TestConfig.testScope(isEna
 
         ConnectedServers.use(within = 1.seconds) { servers ->
             servers.says(KILLER, "hello")
-            servers.eventually { late in told(KILLER, about = VICTIM) }
+            servers.eventually { nothingRuns() }
+            servers.told(KILLER, about = VICTIM) shouldContain late
             servers.realm.decides.complete(Unit)
             servers.says(VICTIM, "meanwhile")
 
@@ -147,8 +150,12 @@ val StepsWithStoredDataTest by testSuite(testConfig = TestConfig.testScope(isEna
         ConnectedServers.use(within = 1.seconds) { servers ->
             servers.realm.untold += "engine-b"
             servers.realm.decides.complete(Unit)
-            servers.says(KILLER, "hello")
-            servers.eventually { late in told("engine-b") }
+            // The step also travels in that second. One that spent it on the way never waited on engine-b, so another goes.
+            servers.eventually {
+                says(KILLER, "hello")
+                eventually { nothingRuns() }
+                late in told("engine-b")
+            }
             servers.realm.tells("engine-b")
             servers.says(VICTIM, "meanwhile")
 
@@ -195,7 +202,21 @@ private class ConnectedServers private constructor(
             .steps.names
             .toList()
 
-    /** What [engine] tells in the trace of the player on [about]. */
+    /** Whether the chain of [step] is on [engine] now, also while it waits for something. */
+    fun runs(
+        engine: String,
+        step: String,
+    ) = servers
+        .getValue(engine)
+        .engine.work.items
+        .any { it.name == "running chain $step" }
+
+    fun nothingRuns() = servers.values.all { it.engine.work.count == 0 }
+
+    /**
+     * What [engine] tells in the trace of the player on [about]. A trace leaves out what happens while somebody reads it, so
+     * a test asks only once [nothingRuns].
+     */
     suspend fun told(
         engine: String,
         about: String = engine,
@@ -208,8 +229,6 @@ private class ConnectedServers private constructor(
             .page.records
             .map { it.step to it.reason }
     }
-
-    suspend fun received(engine: String): Boolean = told(engine).any { (step, _) -> step == EvidenceStep.Received }
 
     suspend fun eventually(holds: suspend ConnectedServers.() -> Boolean) = sessions.store.eventually { holds() }
 
@@ -269,23 +288,33 @@ private class ConnectedServers private constructor(
                 }
 
             fun on(message: String) = Var.Computed<Boolean, EventContext<Said>>(formula("event.message == \"$message\""))
-            val rich = Var.Computed<Boolean, InteractionContext>(formula("coins == 5", "coins"))
+
+            fun having(amount: Int) = Var.Computed<Boolean, InteractionContext>(formula("coins == $amount", "coins"))
             val asks = mapOf("protagonist" to player)
             val behind =
                 if (last == null) {
-                    listOf(stepEntry("theirs", inputs = asks, condition = rich))
+                    listOf(
+                        stepEntry("theirs", inputs = asks, condition = having(5)),
+                        stepEntry("poor", inputs = asks, condition = having(0)),
+                    )
                 } else {
                     listOf(
                         stepEntry("theirs", inputs = asks, next = listOf("last")).fillingIn(0, player, "other()"),
-                        stepEntry("last", inputs = asks, condition = rich),
+                        stepEntry("last", inputs = asks, condition = having(5)),
                     )
+                }
+            val gives = Var.Computed<Changes, InteractionContext>(formula("coins += 5", "coins"))
+            val first =
+                if (last == null) {
+                    stepEntry("first", next = listOf("theirs", "own", "poor"), changes = gives).fillingIn(2, player, "partner()")
+                } else {
+                    stepEntry("first", next = listOf("theirs", "own"), changes = gives)
                 }
             return FormulaPublication(
                 variable("coins", int, 0),
                 saidEntry("start", on("hello"), next = listOf("first")),
                 saidEntry("start other", on("meanwhile"), next = listOf("beside")),
-                stepEntry("first", next = listOf("theirs", "own"), changes = Var.Computed(formula("coins += 5", "coins")))
-                    .fillingIn(0, player, "partner()"),
+                first.fillingIn(0, player, "partner()"),
                 stepEntry("own"),
                 stepEntry("beside"),
                 *behind.toTypedArray(),
