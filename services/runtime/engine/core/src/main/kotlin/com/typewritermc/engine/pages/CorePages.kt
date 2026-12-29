@@ -1,12 +1,13 @@
 package com.typewritermc.engine.pages
 
-import com.typewritermc.authoring.GraphLayout
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.HierarchyPath
 import com.typewritermc.authoring.TimelineEntryPlacement
+import com.typewritermc.elements.Element
 import com.typewritermc.elements.Entry
 import com.typewritermc.library.Book
 import com.typewritermc.library.BookPages
+import com.typewritermc.library.GraphPage
 import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
 import com.typewritermc.types.Ref
@@ -57,9 +58,8 @@ data class SequencePage(
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
     override val priority: Int = 0,
-    override val elements: List<Ref<PageElements.Page, SequenceEntry>> = emptyList(),
-) : Page,
-    GraphLayout
+    override val elements: List<Ref<PageElements.Page, Element>> = emptyList(),
+) : GraphPage
 
 @TypewriterType(id = "01a0b185a1d5743ca86b82d4d61e1041")
 @TypewriterDisplay(name = "Static", icon = "material-symbols:push-pin", color = "#673AB7")
@@ -68,9 +68,8 @@ data class StaticPage(
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
     override val priority: Int = 0,
-    override val elements: List<Ref<PageElements.Page, StaticEntry>> = emptyList(),
-) : Page,
-    GraphLayout
+    override val elements: List<Ref<PageElements.Page, Element>> = emptyList(),
+) : GraphPage
 
 @TypewriterType(id = "01a0b185e711776992ee044c4f6a4f3c")
 @TypewriterDisplay(name = "Scene", icon = "material-symbols:movie", color = "#FF9800")
@@ -89,6 +88,5 @@ data class ManifestPage(
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
     override val priority: Int = 0,
-    override val elements: List<Ref<PageElements.Page, ManifestEntry>> = emptyList(),
-) : Page,
-    GraphLayout
+    override val elements: List<Ref<PageElements.Page, Element>> = emptyList(),
+) : GraphPage

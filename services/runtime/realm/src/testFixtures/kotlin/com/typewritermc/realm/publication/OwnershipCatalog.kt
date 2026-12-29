@@ -1,5 +1,6 @@
 package com.typewritermc.realm.publication
 
+import com.typewritermc.authoring.AuthoringOnlyDefinition
 import com.typewritermc.authoring.CompilationUnitDefinition
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.ResourceGraphCompileResult
@@ -86,14 +87,7 @@ internal fun ownershipPageRecord(targets: List<ResourceId>) =
                         targets.mapIndexed { index, target ->
                             ListItem(
                                 id = ItemId(value = "child_$index"),
-                                value =
-                                    DataValue.named(
-                                        CHILD_LINK_USE,
-                                        DataValue.createLink(
-                                            endpoint = PAGE_ENDPOINT,
-                                            target = LinkTarget(resource = target, opposite = null),
-                                        ),
-                                    ),
+                                value = childLink(target),
                             )
                         },
                     ),
@@ -115,7 +109,34 @@ internal fun ownershipNestedRecord() =
         mapOf("value" to DataValue.StringValueWrapper("nested")),
     )
 
+/** A child for the people who author, which no shard holds. */
+internal fun ownershipRemarkRecord(value: String) =
+    AuthoringRecord.of(
+        TypeSelection.of(REMARK_USE),
+        mapOf("value" to DataValue.StringValueWrapper(value)),
+    )
+
+/** A page that owns no children in its list and names [favourite] in a field that must hold one. */
+internal fun ownershipFavouriteRecord(favourite: ResourceId) =
+    AuthoringRecord.of(
+        TypeSelection.of(FAVOURITE_USE),
+        mapOf(
+            "children" to DataValue.named(CHILDREN_USE, DataValue.listValue(emptyList())),
+            "favourite" to childLink(favourite),
+        ),
+    )
+
+private fun childLink(target: ResourceId) =
+    DataValue.named(
+        CHILD_LINK_USE,
+        DataValue.createLink(endpoint = PAGE_ENDPOINT, target = LinkTarget(resource = target, opposite = null)),
+    )
+
 private val PAGE = TypeDefinitionId.qualified("compiler", "page")
+private val FAVOURITE = TypeDefinitionId.qualified("compiler", "favourite")
+private val FAVOURITE_USE = FAVOURITE.namedUse()
+private val REMARK = TypeDefinitionId.qualified("compiler", "remark")
+private val REMARK_USE = REMARK.namedUse()
 private val CHILD = TypeDefinitionId.qualified("compiler", "child")
 private val NESTED = TypeDefinitionId.qualified("compiler", "nested")
 private val NESTED_USE = NESTED.namedUse()
@@ -205,6 +226,41 @@ private val DEFINITIONS =
             parents = listOf(CHILD.namedTemplate(), CompilationUnitDefinition.id.namedTemplate()),
         ),
         TypeDefinition.partial(
+            id = AuthoringOnlyDefinition.id,
+            representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN),
+        ),
+        TypeDefinition.partial(
+            id = REMARK,
+            representation =
+                RepresentationTemplate.createRecord(
+                    fields =
+                        listOf(
+                            FieldDeclaration.partial(
+                                owner = FieldOwner(definition = REMARK, name = "value"),
+                                type = ScalarKind.TEXT.template,
+                                overrides = listOf(FieldOwner(definition = CHILD, name = "value")),
+                            ),
+                        ),
+                    form = RecordForm.CONCRETE,
+                ),
+            parents = listOf(CHILD.namedTemplate(), AuthoringOnlyDefinition.id.namedTemplate()),
+        ),
+        TypeDefinition.partial(
+            id = FAVOURITE,
+            representation =
+                RepresentationTemplate.createRecord(
+                    fields =
+                        listOf(
+                            FieldDeclaration.partial(
+                                owner = FieldOwner(definition = FAVOURITE, name = "favourite"),
+                                type = CHILD_LINK.template(),
+                            ),
+                        ),
+                    form = RecordForm.CONCRETE,
+                ),
+            parents = listOf(PAGE.namedTemplate()),
+        ),
+        TypeDefinition.partial(
             id = CHILD_LINK,
             representation =
                 RepresentationTemplate.createLink(
@@ -221,5 +277,5 @@ private val COMPILER_CATALOG =
     DefinitionCatalog(
         DEFINITIONS,
         relations = listOf(OWNERSHIP_CONTRACT),
-        nativeBindingFactories = listOf(PAGE, CHILD, NESTED).map { recordBinding(it) },
+        nativeBindingFactories = listOf(PAGE, CHILD, NESTED, REMARK, FAVOURITE).map { recordBinding(it) },
     )

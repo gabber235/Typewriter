@@ -144,6 +144,18 @@ interface Page : CompilationUnit {
     val elements: List<Ref<PageElements.Page, Element>>
 }
 
+/**
+ * A page laid out as a graph. It holds its own kind of entries, and annotations of every kind.
+ *
+ * An element says through its own [Element.page] on which pages it can stand, so [elements] is left as wide as it is here.
+ */
+@TypewriterRecordContract
+interface GraphPage :
+    Page,
+    GraphLayout {
+    override val elements: List<Ref<PageElements.Page, Element>>
+}
+
 @ReferenceContract(PAGE_ELEMENTS_RELATION_ID)
 interface PageElementsContract : Owning {
     @DeletionPolicy(RelationDeletePolicy.CASCADE)

@@ -11,7 +11,9 @@ import com.typewritermc.extensions.conformance.syntheticEntry
 import com.typewritermc.extensions.conformance.syntheticKeyframe
 import com.typewritermc.extensions.conformance.syntheticPage
 import com.typewritermc.extensions.conformance.syntheticPageReferenceEntry
+import com.typewritermc.extensions.conformance.syntheticRemark
 import com.typewritermc.extensions.conformance.syntheticSegment
+import com.typewritermc.extensions.conformance.syntheticStage
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.library.title
@@ -46,6 +48,14 @@ val conformanceContent: Setup<*> =
                         placement = GraphPlacement(x = 0, y = 3, width = 4)
                         name("points_at_a_page")
                         referencedPage = page
+                    }
+                    elements.syntheticStage("stage") {
+                        placement = GraphPlacement(x = 5, y = 2, width = 6, height = 4)
+                        name("holds_what_lies_on_it")
+                    }
+                    elements.syntheticRemark("remark") {
+                        placement = GraphPlacement(x = 0, y = 5, width = 4)
+                        name("Only for who writes")
                     }
                 }
             }

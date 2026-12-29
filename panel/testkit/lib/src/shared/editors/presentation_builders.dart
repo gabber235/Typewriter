@@ -168,6 +168,7 @@ skir.PresentationNode coloredIconTile(String id, skir.PresentationNode icon) =>
     presentationNode(
       "$id.color",
       skir.PresentationElement.createContainer(
+        shape: skir.PresentationContainerShape.rounded,
         foregroundColor: null,
         transition: null,
         shadows: const [],

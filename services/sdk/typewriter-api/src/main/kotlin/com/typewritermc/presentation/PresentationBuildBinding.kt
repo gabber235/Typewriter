@@ -20,6 +20,7 @@ import skirout.editor.v1.presentation.CrossAxisAlignment
 import skirout.editor.v1.presentation.FlexFit
 import skirout.editor.v1.presentation.MainAxisAlignment
 import skirout.editor.v1.presentation.PresentationAlignment
+import skirout.editor.v1.presentation.PresentationContainerShape
 import skirout.editor.v1.presentation.PresentationAnchorSelector
 import skirout.editor.v1.presentation.PresentationTransitionPolicy
 import skirout.editor.v1.type_catalog.CollectionKind
@@ -452,6 +453,8 @@ data class ContainerStyle(
     val transition: PresentationTransitionPolicy? = null,
     /** Painted below the container in declaration order. */
     val shadows: List<PresentationShadow> = emptyList(),
+    /** A sheet of paper has its own corners, so [radius] does not apply to one. */
+    val shape: PresentationContainerShape = PresentationContainerShape.ROUNDED,
 )
 
 sealed interface PresentationRadius {

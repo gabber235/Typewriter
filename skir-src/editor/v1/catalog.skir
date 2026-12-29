@@ -188,6 +188,9 @@ enum PresentationRole(84060015) {
   reference_picker_result = 6;
   /// An existing resource shown in authoring search, with navigation owned by the result row.
   resource_search_result = 7;
+  /// Writes an item in its place on a graph, such as the text of a note. A type without one is
+  /// edited in inspectors only.
+  item_editor = 8;
 }
 
 enum PresentationTarget(84060016) {
