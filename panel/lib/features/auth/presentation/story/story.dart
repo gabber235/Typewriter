@@ -10,6 +10,7 @@ part "cast/fishers.dart";
 part "cast/meadow.dart";
 part "cast/people.dart";
 part "cast/props.dart";
+part "cast/reeds.dart";
 part "stage/cards.dart";
 part "stage/clock.dart";
 part "stage/curtain.dart";

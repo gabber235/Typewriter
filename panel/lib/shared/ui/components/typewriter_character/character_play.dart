@@ -139,9 +139,11 @@ class CharacterPlay extends ChangeNotifier {
       final next = hop + seconds * _parts.frameRate;
       _hop = next < _parts.framesOf(_poke) ? next : null;
     }
-    _frame += seconds * _parts.frameRate;
-    final over = _frame - _parts.framesOf(_part);
-    if (over >= 0) {
+    final next = _frame + seconds * _parts.frameRate;
+    final over = next - _parts.framesOf(_part);
+    if (over < 0) {
+      _frame = next;
+    } else {
       if (_part != _rest) _start(_rest);
       _frame = over;
     }
@@ -166,10 +168,13 @@ class CharacterPlay extends ChangeNotifier {
   static const _poke = "poke";
 
   void _start(String part) {
+    // It eases from here to there, also when nobody drew one of the two.
+    _goToNow();
     _part = part;
     _frame = 0;
     _since = 0;
     _parts.cut();
+    _goToNow();
     notifyListeners();
   }
 
