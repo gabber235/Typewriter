@@ -15,5 +15,5 @@ val Player.session: Session get() = minecraftSession(uniqueId)
 /** A player's protagonist: the Minecraft principal of its UUID. */
 val Player.protagonist: Protagonist get() = session.protagonist
 
-/** What a player caused: its session and its principal. */
+/** The origin of what a player does: its session and its principal. */
 val Player.eventOrigin: Origin get() = Origin(session, protagonist.principal)

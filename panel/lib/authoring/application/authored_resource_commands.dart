@@ -36,6 +36,8 @@ AuthoredResourceCommands authoredResourceCommands(
     completeFormula: session.completeFormula,
     displayFormula: session.displayFormula,
     explainFormula: session.explainFormula,
+    prepareInputFixes: session.prepareInputFixes,
+    offerTypes: session.offerTypes,
     reload: () => ref.read(realmEditingProvider(scope)).refreshConfirmed(),
   );
 }
@@ -53,6 +55,8 @@ final class AuthoredResourceCommands {
     required this.completeFormula,
     required this.displayFormula,
     required this.explainFormula,
+    required this.prepareInputFixes,
+    required this.offerTypes,
     required this.reload,
     required this.inspectResource,
     this.resolveResourceOperations = _operationsUnavailable,
@@ -101,6 +105,11 @@ final class AuthoredResourceCommands {
   )
   readCollection;
 
+  /// Asks which types that creators made can be chosen at a place, as the sent
+  /// working context holds them.
+  final Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)
+  offerTypes;
+
   /// Asks what can be written at the caret of a formula, as the sent working
   /// context holds it.
   final Future<skir.CompleteFormulaResponse> Function(
@@ -121,6 +130,13 @@ final class AuthoredResourceCommands {
     skir.ExplainFormulaRequest request,
   )
   explainFormula;
+
+  /// Asks for the inputs that would let a formula have its values for certain,
+  /// as the sent working context holds it.
+  final Future<skir.PrepareInputFixesResponse> Function(
+    skir.PrepareInputFixesRequest request,
+  )
+  prepareInputFixes;
   final Future<skir.InspectResourceResult> Function(
     skir.InspectResourceRequest request,
   )

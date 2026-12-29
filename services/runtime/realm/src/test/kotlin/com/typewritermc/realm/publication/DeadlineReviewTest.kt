@@ -10,7 +10,8 @@ import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.Variable
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -42,6 +43,7 @@ import com.typewritermc.realm.storage.storedClock
 import com.typewritermc.realm.testing.FormulaPageBuilder
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.refTo
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.withSetup
@@ -54,6 +56,7 @@ import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
@@ -232,15 +235,17 @@ private fun smithy(
                 for (key in listOf("visits", "count")) {
                     variables[key] =
                         elements.variable<Protagonist, Int>(key, ProtagonistDefinition.id.use(), intUse) {
+                            keys(perPlayer)
                             this.name(key)
-                            default(Var.Value(0))
+                            holds(oneValue(intUse, Var.Value(0)))
                         }
                 }
                 for (key in listOf("ready", "delivered")) {
                     variables[key] =
                         elements.variable<Protagonist, Instant>(key, ProtagonistDefinition.id.use(), moment) {
+                            keys(perPlayer)
                             this.name(key)
-                            default(Var.Value(Instant.fromEpochSeconds(0)))
+                            holds(oneValue(moment, Var.Value(Instant.fromEpochSeconds(0))))
                         }
                     named[key] = variables.getValue(key).id.toSkir()
                 }
@@ -248,7 +253,7 @@ private fun smithy(
             pages.sequencePage("events") {
                 named["arrive"] =
                     elements
-                        .variableEventEntry<Int>("arrive", intUse) {
+                        .variableEventEntry<Protagonist, Int>("arrive", ProtagonistDefinition.id.use(), intUse) {
                             this.name("arrive")
                             variable = variables.getValue("visits")
                             changes(Var.Computed(Formula("ready = now + 10.minutes")))
@@ -257,7 +262,7 @@ private fun smithy(
                 if (waits.variable != null) {
                     named["finished"] =
                         elements
-                            .deadlineEventEntry<Instant>("finished", moment) {
+                            .deadlineEventEntry<Protagonist, Instant>("finished", ProtagonistDefinition.id.use(), moment) {
                                 this.name("finished")
                                 variable = variables.getValue(waits.variable)
                                 deadline(Var.Computed(Formula(waits.deadline)))

@@ -24,31 +24,31 @@ internal data class Bound(
 internal class Scope private constructor(
     private val parent: Scope?,
     private val bound: Map<String, Bound>,
-    private val narrowed: Map<String, TypeUse>,
+    private val known: Map<ReadPart, TypeUse>,
 ) {
     fun with(vararg values: Bound): Scope = Scope(this, values.associateBy(Bound::name), emptyMap())
 
     fun with(values: List<Bound>): Scope = Scope(this, values.associateBy(Bound::name), emptyMap())
 
-    /** A level where [name] is known to hold a [type], as inside an `is` arm. */
-    fun narrowing(
-        name: String,
-        type: TypeUse,
-    ): Scope = Scope(this, emptyMap(), mapOf(name to type))
+    /** A level where each of [parts] is known to be of a type, as behind the condition that found it out. */
+    fun knowing(parts: Map<ReadPart, TypeUse>): Scope = if (parts.isEmpty()) this else Scope(this, emptyMap(), parts)
 
     /** Every name bound here, innermost first. */
     val names: Set<String> get() = generateSequence(this, Scope::parent).flatMapTo(linkedSetOf()) { it.bound.keys }
 
-    /** The innermost binding of [name], at its narrowed type when a narrowing is nearer than the binding. */
-    fun find(name: String): Found {
-        var narrowedType: TypeUse? = null
+    /** The innermost binding of [name]. */
+    fun find(name: String): Bound? = generateSequence(this, Scope::parent).firstNotNullOfOrNull { it.bound[name] }
+
+    /** The type [part] is known to be of here, or null when nothing says more than what gives it. */
+    fun known(part: ReadPart): TypeUse? {
+        val names = part.names
         var level: Scope? = this
         while (level != null) {
-            if (narrowedType == null) narrowedType = level.narrowed[name]
-            level.bound[name]?.let { return Found(it, narrowedType) }
+            level.known[part]?.let { return it }
+            if (names.any(level.bound::containsKey)) return null
             level = level.parent
         }
-        return Found(null, narrowedType)
+        return null
     }
 
     /** Each level's bindings whose type [accepts], innermost level first, skipping levels with none. */
@@ -65,22 +65,18 @@ internal class Scope private constructor(
         return levels
     }
 
-    data class Found(
-        val bound: Bound?,
-        val narrowed: TypeUse?,
-    )
-
     companion object {
         fun root(
             context: List<FunctionParameterUse>,
             parameters: List<FunctionParameterUse>,
+            known: Map<ReadPart, TypeUse>,
         ): Scope {
             val contextLevel =
                 context.map {
                     Bound(it.name, it.type, NameMeaning.Parameter, isContext = true, origins = lazyOf(Origins.ofContext(it.name, it.type)))
                 }
             val parameterLevel = parameters.map { Bound(it.name, it.type, NameMeaning.Parameter) }
-            return Scope(null, contextLevel.associateBy(Bound::name), emptyMap()).with(parameterLevel)
+            return Scope(null, contextLevel.associateBy(Bound::name), known).with(parameterLevel)
         }
     }
 }
@@ -114,14 +110,27 @@ internal fun Checker.lookup(
     name: Name,
     expected: TypeUse?,
     scope: Scope,
+): Named =
+    when (val named = meaning(name, expected, scope)) {
+        is Named.Value -> Named.Value(asKnown(named.node, scope))
+        else -> named
+    }
+
+private fun Checker.meaning(
+    name: Name,
+    expected: TypeUse?,
+    scope: Scope,
 ): Named {
     caret?.reach(name, expected) { CaretPlace.Value(scope) }
-    val found = scope.find(name.text)
-    found.bound?.let { bound -> return local(name, bound, found.narrowed) }
+    scope.find(name.text)?.let { bound -> return local(name, bound) }
     referenceAt[name.span]?.let { stored ->
         val target = stored.target ?: return emptied(name, stored.output)
-        val output = stored.output ?: return resource(name, target, found.narrowed)
-        return storedOutput(name, OutputName(target, output), found.narrowed)
+        val output = stored.output ?: return resource(name, target, scope)
+        return storedOutput(name, OutputName(target, output))
+    }
+    eventField(name, scope)?.let { field ->
+        answer(name, NameMeaning.Parameter, emptyList())
+        return Named.Value(field)
     }
     val candidates = environment.inScope(name.text)
     caseNamed(name.text, expected)?.let { case ->
@@ -166,7 +175,6 @@ private fun Checker.undeclared(
 private fun Checker.local(
     name: Name,
     bound: Bound,
-    narrowed: TypeUse?,
 ): Named {
     answer(name, bound.meaning, emptyList())
     if (bound.isContext) trace.context += bound.name
@@ -179,18 +187,22 @@ private fun Checker.local(
         )
         return Named.Nothing
     }
-    return Named.Value(LocalRead(bound.name, narrowed ?: type, name.span))
+    return Named.Value(LocalRead(bound.name, type, name.span))
 }
 
 private fun Checker.resource(
     name: Name,
     target: ResourceId,
-    narrowed: TypeUse?,
+    scope: Scope,
 ): Named {
     answer(name, NameMeaning.Resource(target), emptyList())
     // A target that gives no type has its own finding, as a missing type does.
     val value = environment.reference(target) ?: return Named.Nothing
-    referenceInputs(value, name.span)
+    if (value.madeBy != null) {
+        madeUnnamed(name)
+        return Named.Nothing
+    }
+    val keys = keysHere(value, name, scope)
     val naming = normalize(value.type)
     if (naming == TYPE_VALUE) {
         val held = environment.typeValue(target)?.let(::normalize)
@@ -200,7 +212,7 @@ private fun Checker.resource(
         }
         return Named.Type(held)
     }
-    return Named.Value(ResourceRead(target, narrowed ?: naming, name.span))
+    return Named.Value(ResourceRead(target, naming, name.span, keys))
 }
 
 /**
@@ -236,6 +248,7 @@ internal fun Checker.answer(
     meaning: NameMeaning,
     candidates: List<ResourceId>,
     outputs: List<OutputName> = emptyList(),
+    key: String? = null,
 ) {
-    trace.names += NameAnswer(name.span, name.text, meaning, candidates, outputs)
+    trace.names += NameAnswer(name.span, name.text, meaning, candidates, outputs, key)
 }

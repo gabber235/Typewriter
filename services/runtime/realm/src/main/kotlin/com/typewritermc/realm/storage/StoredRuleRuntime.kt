@@ -16,7 +16,6 @@ import com.typewritermc.events.RuleUse
 import com.typewritermc.events.StoredRuleHost
 import com.typewritermc.events.suppliesRuleInput
 import com.typewritermc.formula.execution.ExecutionValues
-import com.typewritermc.identity.Identity
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Keys
 import com.typewritermc.stored.Owner
@@ -25,12 +24,14 @@ import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredReads
 import com.typewritermc.stored.StoredShape
+import com.typewritermc.stored.WriteRun
 import com.typewritermc.stored.storedRuleProviders
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import skirout.editor.v1.stored.StoredKeyValue
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValuePath
 import java.time.Clock
@@ -50,6 +51,7 @@ internal class StoredRuleRuntime private constructor(
     private val providerStates: StoredProviderStates,
     private val keySpace: StoredRuleKeySpace,
     private val clock: Clock,
+    private val published: (suspend (String, RealmCatalogLease) -> ExecutionValues)?,
 ) : AutoCloseable {
     /** The last second in which every passed deadline was admitted. */
     @Volatile
@@ -132,7 +134,19 @@ internal class StoredRuleRuntime private constructor(
 
     suspend fun step(): Boolean {
         val admitted = admitDeadlines(DEADLINE_PAGE)
-        return maintenance.step() || admitted
+        val emptied = emptyOutdated()
+        return maintenance.step() || admitted || emptied
+    }
+
+    /** Stores some of the rows that something which ended is still in as they already read. */
+    private suspend fun emptyOutdated(): Boolean {
+        val outdated = repository.outdated() ?: return false
+        val publication = repository.publication()
+        val execution = publication?.let { published?.invoke(it, catalog) }
+        val view = repository.view(publication, emptyMap())
+        val codec = execution?.let { StoredCodec(it.catalog, it.bindings) } ?: codec
+        view.empty(codec, outdated, WriteRun.first(clock.instant()), execution)
+        return repository.clean(view.result())
     }
 
     /** Deadlines and schedules count in seconds, so one look a second is enough, also for one that was stored meanwhile. */
@@ -207,10 +221,10 @@ internal class StoredRuleRuntime private constructor(
             val values =
                 address.wire().keys.associate { key ->
                     key.role to
-                        when (val owner = key.owner) {
-                            is skirout.editor.v1.stored.StoredOwner.OneWrapper -> codec.identity(owner.value)
-                            is skirout.editor.v1.stored.StoredOwner.GroupWrapper -> owner.value.map(codec::identity).toSet()
-                            else -> error("Unknown stored owner")
+                        when (val value = key.value) {
+                            is StoredKeyValue.OneWrapper -> codec.identity(value.value)
+                            is StoredKeyValue.GroupWrapper -> value.value.map(codec::identity).toSet()
+                            else -> error("A stored record is owned by its keys")
                         }
                 }
             val output = setOf(outputAddress(values))
@@ -220,7 +234,7 @@ internal class StoredRuleRuntime private constructor(
         suspend fun outputAddress(values: Map<String, Any?>): StoredAddress {
             val supplied = checkNotNull(outputKeys.resolve(values)) { "Stored result keys must resolve before invocation" }
             val shape = output
-            val keys = shape.inputs.zip(supplied).associate { (input, value) -> input.name to owner(value) }
+            val keys = shape.inputs.zip(supplied).associate { (input, value) -> input.name to Owner.of(value) }
             return codec.wire(shape.address(keys)).address()
         }
     }
@@ -255,13 +269,7 @@ internal class StoredRuleRuntime private constructor(
         }
         val keys = rule.receiver.keys(receiver)
         val values: MutableMap<String, Any?> =
-            keys
-                .mapValues { (_, owner) ->
-                    when (owner) {
-                        is Owner.One -> owner.identity
-                        is Owner.Group -> owner.identities
-                    }
-                }.toMutableMap()
+            keys.mapValues { (_, key) -> (key as Owner).held }.toMutableMap()
         values[StoredReads.slot.name] =
             object : StoredReads {
                 // Pending is availability, not a failed extension invocation.
@@ -298,9 +306,9 @@ internal class StoredRuleRuntime private constructor(
 
             @Suppress("UNCHECKED_CAST")
             val output = checkNotNull(shape) { "No stored key metadata for ${result::class}" } as StoredShape<Stored>
-            val place = codec.wire(output.address(output.keys(result))).address()
-            check(expectedOutput == place) { "A maintained result cannot change its bound keys" }
-            view.produce(key, place, DataValue.serializer.toJson(codec.encode(result)))
+            val place = output.address(output.keys(result))
+            check(expectedOutput == codec.wire(place).address()) { "A maintained result cannot change its bound keys" }
+            view.produce(key, expectedOutput, result, codec, place)
         }
     }
 
@@ -318,7 +326,7 @@ internal class StoredRuleRuntime private constructor(
                     val joined =
                         input.shape.inputs
                             .zip(supplied)
-                            .associate { (parameter, value) -> parameter.name to owner(value) }
+                            .associate { (parameter, value) -> parameter.name to Owner.of(value) }
                     val place = codec.wire(input.shape.address(joined)).address()
                     view.get(place)?.let { codec.record(DataValue.serializer.fromJson(it)) }
                 }
@@ -327,13 +335,6 @@ internal class StoredRuleRuntime private constructor(
     }
 
     private fun declaration(shape: StoredShape<*>) = codec.wire(Place(shape.declaration, emptyMap(), ValuePath.root)).address().declaration
-
-    private fun owner(value: Any?): Owner =
-        when (value) {
-            is Identity -> Owner.One(value)
-            is Set<*> -> Owner.Group(value.map { checkNotNull(it as? Identity) { "A stored key must contain identities" } }.toSet())
-            else -> error("A stored key must be an identity")
-        }
 
     private fun validateCycles() {
         val edges =
@@ -419,6 +420,7 @@ internal class StoredRuleRuntime private constructor(
                     states,
                     keySpace,
                     clock,
+                    published,
                 ).also { it.activate() }
             }.getOrElse { failure ->
                 providerStates?.let { runCatching { it.close() }.exceptionOrNull()?.let(failure::addSuppressed) }

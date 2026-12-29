@@ -26,8 +26,9 @@ module adds what its requirements need to the game's Paper.
   counts work for the harness.
 - The **wire** is Skir (`skir-src/harness/v1/wire.skir`); the run file is `test_run.skir`. The launch
   module (`PartLimit`, `PoolProcess`) holds what the processes share about launching each other.
-- A module adds to Paper with `gamePaper { pluginJars; files { }; environment; awaits }`: plugin jars,
-  files in Paper's folder, Paper's environment, and the files Paper waits for before any player joins.
+- A module adds to Paper with `gamePaper { pluginJars; files { }; links; environment; awaits }`: plugin
+  jars, files in Paper's folder, folders from outside that are linked into it, Paper's environment, and
+  the files Paper waits for before any player joins.
   `fromRun("NAME")` reads a value only the running stack knows, so the game build needs no stack. The
   pool takes the union of the additions of the suite's modules and fails before Paper starts when two
   disagree.
@@ -36,6 +37,11 @@ module adds what its requirements need to the game's Paper.
   stack's `game` spec: Typewriter's module (`services/runtime/engine/runtimes/paper`) adds the loader,
   the stack's config and a registration token path, and the stack's binder binds that loader as the
   engine of the stack's Realm.
+- **What the game stack stores is in memory** where the machine has `/dev/shm`: the Realm's database and
+  what Paper's engine stores, such as its outbox. The scenarios measure in real time, and the disk of a
+  shared machine can hang for seconds. Both keep the engine and the files they always use, so a restart
+  within a run finds its data. The folder belongs to one run and goes with its stack. So this suite says
+  nothing about a slow disk.
 
 ## How a requirement runs
 
@@ -77,8 +83,8 @@ A requirement that needs Typewriter content declares the pages of its book with 
 content("key") { pages.sequencePage("join") { ... } })`. The stack publishes one immutable book per content key during a run through the
 Realm authoring routes. Its condition reads the protagonist's `playtest_content` variable. An attempt
 selects that content for each claimed player and waits until the game engine sees it before the
-first stimulus. The wipe drains earlier work, resets the player's stored values and renews the
-owner lifetime. A delayed submission from the previous attempt cannot restore its selection.
+first stimulus. The wipe drains earlier work, purges the player's stored values without checking
+requirements and renews the owner lifetime. A delayed submission from the previous attempt cannot restore its selection.
 
 Content an attempt edits, including GAME-E3 and GAME-E5, stays in a private book. The attempt waits for
 publication when it creates, changes or removes the book and removes any remaining copy on exit.
@@ -96,7 +102,7 @@ too, so the author waits for the one selected by then. The stack writes the game
 `$STACK_GAME_ENGINE/active`, and the author's credentials let it read engine reports and no other row.
 
 The game stack also deploys a test only extension, the game bridge (`services/testing/game-bridge`), which
-reports the stored values the engine applied and resets stored players. Only the game stack's Realm host
+reports the stored values the engine applied and wipes stored players. Only the game stack's Realm host
 deploys it (`installGameExtensions`, run by xtask's game Realm host build), so no other stack or Paper runs
 it, and the playtest plugin and pool stay free of Typewriter code.
 

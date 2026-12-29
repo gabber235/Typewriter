@@ -21,6 +21,22 @@ enum EdgeSide {
     }
   }
 
+  /// The middle of this side of [bounds].
+  Offset middleOf(Rect bounds) =>
+      bounds.center + unitVector.scale(bounds.width / 2, bounds.height / 2);
+
+  /// How long this side of [bounds] is.
+  double lengthOn(Rect bounds) => switch (axis) {
+    Axis.horizontal => bounds.height,
+    Axis.vertical => bounds.width,
+  };
+
+  /// The direction this side runs in, down or to the right.
+  Offset get along => switch (axis) {
+    Axis.horizontal => const Offset(0, 1),
+    Axis.vertical => const Offset(1, 0),
+  };
+
   Offset get unitVector {
     switch (this) {
       case EdgeSide.top:

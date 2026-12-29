@@ -1,9 +1,7 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
-import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
-import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Event
@@ -32,11 +30,12 @@ data class EventEntry<E : Event>(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
-    override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+    override val triggers: List<Link> = emptyList(),
     val condition: Var<Boolean, EventContext<E>> = Var.Value(true),
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
-    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
-) : Triggerable
+    override val refused: List<Link> = emptyList(),
+) : Linking,
+    Changing
 
 /**
  * Decides on every occurrence of [E] for which [condition] holds: while [cancel] holds it stops what caused the event.
@@ -48,12 +47,13 @@ data class CancelableEventEntry<E : CancelableEvent>(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
-    override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+    override val triggers: List<Link> = emptyList(),
     val condition: Var<Boolean, EventContext<E>> = Var.Value(true),
     val cancel: Var<Boolean, EventContext<E>> = Var.Value(false),
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
-    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
-) : Triggerable
+    override val refused: List<Link> = emptyList(),
+) : Linking,
+    Changing
 
 /** An event entry about this event starts its chain while its condition holds. */
 @Rule

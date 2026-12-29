@@ -271,7 +271,7 @@ fun TypeDefinition.remappingContent(copies: Map<ResourceId, ResourceId>): TypeDe
                 val record = shape.value
                 val form =
                     (record.form as? RecordForm.ClosedWrapper)?.let { closed ->
-                        RecordForm.createClosed(cases = closed.value.cases.map { it.remappingContent(copies) })
+                        RecordForm.createClosed(cases = closed.value.cases.map { it.copy(type = it.type.remappingContent(copies)) })
                     } ?: record.form
                 RepresentationTemplate.createRecord(
                     fields =

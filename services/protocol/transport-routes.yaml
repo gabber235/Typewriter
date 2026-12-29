@@ -772,6 +772,26 @@ routes:
       operation: editor.formula.explain
       request: editor.formula.explain
 
+  - name: formula_fix
+    scope: realm
+    callers: [{ role: organization_member }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/formula.skir:PrepareInputFixes"
+      operation: editor.formula.fix
+      request: editor.formula.fix
+
+  - name: formula_types
+    scope: realm
+    callers: [{ role: organization_member }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/formula.skir:OfferTypes"
+      operation: editor.formula.types
+      request: editor.formula.types
+
   - name: authoring_changed
     scope: realm
     publishers: [{ role: realm_coordinator }]

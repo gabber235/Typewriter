@@ -11,6 +11,7 @@ import com.typewritermc.types.catalog.DerivedTarget
 import com.typewritermc.types.catalog.derived
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toTemplate
+import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldDefault
@@ -113,6 +114,11 @@ private class BoundRecord(
         val arguments = reads.typeArguments(target.toSkir()) ?: error("The linked resource is gone or its type does not resolve.")
         check(index in arguments.indices) { "The linked resource's type has no argument $index." }
         return checkNotNull(arguments[index]) { "The linked resource's creator has not chosen its argument $index yet." }
+    }
+
+    override fun Ref<*, *>.typeBeside(name: String): TypeUse {
+        checkNotNull(reads.typeArguments(target.toSkir())) { "The linked resource is gone or its type does not resolve." }
+        return TypeDefinitionId.derived(target.toSkir(), name).use()
     }
 
     /** What the derived id leads to: the answered type, or the declared record. */

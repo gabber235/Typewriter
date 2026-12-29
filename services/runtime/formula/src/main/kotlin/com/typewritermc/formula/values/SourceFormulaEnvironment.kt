@@ -1,18 +1,28 @@
 package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.discovery.LiteralName
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.VarValueDefinition
+import com.typewritermc.formula.chain.FormulaPlace
+import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaEnvironment
 import com.typewritermc.formula.check.FormulaOutput
+import com.typewritermc.formula.check.OutputName
+import com.typewritermc.formula.check.ReadPart
 import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.check.readType
-import com.typewritermc.formula.execution.variableContext
+import com.typewritermc.formula.execution.HoldsOf
+import com.typewritermc.formula.execution.VariableHolds
+import com.typewritermc.formula.execution.rowType
+import com.typewritermc.formula.execution.thingType
+import com.typewritermc.formula.execution.variableKeys
+import com.typewritermc.formula.execution.variableOfThing
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.catalog.CheckedType
@@ -36,7 +46,7 @@ import skirout.kernel.v1.resource_id.ResourceId
 import com.typewritermc.types.ResourceId as AuthorResourceId
 
 /**
- * What the checker asks a source about the formula at [at], one of an entry's own [changes] or any other. Built per query
+ * What the checker asks a source about the formula at [at], which sits at [place] of its entry. Built per query
  * run on [reads], so every read lands on that query: types through the reader's own catalog, names through the source's
  * lookup, and what a name gives through [NamedAs].
  */
@@ -44,7 +54,7 @@ class SourceFormulaEnvironment(
     private val at: ValueLocation?,
     private val reads: QueryReads<ValueSource>,
     private val values: ValueReads = valuesOf(reads),
-    private val changes: Boolean = false,
+    private val place: FormulaPlace = FormulaPlace.Field(at?.path?.ownField),
 ) : FormulaEnvironment {
     private val checked = values.catalog
 
@@ -70,8 +80,15 @@ class SourceFormulaEnvironment(
         if (at == null) return null
         val type = reads.read(NamedAs(target.toSkir())) ?: return null
         if (!values.writable(target.toSkir())) return ReferencedValue(type)
-        return ReferencedValue(type, values.variableContext(target), stored = true)
+        val fields = (reads.read(HoldsOf(target.toSkir())) as? VariableHolds.Things)?.fields?.associate { it.name to it.type }
+        val row = if (fields == null) rowType(target.toSkir()) else type
+        return ReferencedValue(type, values.variableKeys(target).associate { it.name to it.type }, row, fields)
     }
+
+    override fun isComputed(target: AuthorResourceId): Boolean =
+        values.export(target.toSkir())?.let { reads.read(FormulasIn(it)).isNotEmpty() } == true
+
+    override fun thingOf(type: TypeUse): AuthorResourceId? = variableOfThing(type)?.toResourceId()
 
     override fun catalogTypeNamed(name: String): List<CatalogType> = values.typeNames[name].orEmpty()
 
@@ -79,7 +96,16 @@ class SourceFormulaEnvironment(
 
     override fun typeValue(target: AuthorResourceId): TypeUse? = if (at == null) null else reads.read(TypeValueOf(target.toSkir()))
 
-    override fun outputs(): List<FormulaOutput> = if (at == null) emptyList() else values.outputs(at.resource, changes)
+    override fun outputs(): List<FormulaOutput> = if (at == null) emptyList() else values.outputs(at.resource, place)
+
+    override fun nameOf(id: AuthorResourceId): String? {
+        val stored = (values.value(ValueLocation.of(id.toSkir()).field("name")) as? Availability.Available)?.value
+        return (stored as? DataValue.StringValueWrapper)?.value
+    }
+
+    override fun keptType(output: OutputName): TypeUse? = reads.read(KeptTypes(output.producer.toSkir()))[output.output]
+
+    override fun known(): Map<ReadPart, TypeUse> = if (at == null) emptyMap() else reads.read(KnownAt(at))
 
     override fun outputNames(producer: AuthorResourceId): Set<String> =
         if (at == null) emptySet() else values.outputNames(producer.toSkir())
@@ -96,7 +122,10 @@ class SourceFormulaEnvironment(
 @OptIn(com.typewritermc.formula.graph.UntrackedEnvironment::class)
 fun valuesOf(reads: QueryReads<ValueSource>): ValueReads = reads.environment.values(reads)
 
-/** What naming [resource] gives: the type of its exported field, each Var in it reading as its value, or a Ref to its type. Null when it is gone. */
+/**
+ * What naming [resource] gives: the type of its exported field, each Var in it reading as its value, the thing of a variable
+ * with fields, or a Ref to its type. Null when it is gone.
+ */
 data class NamedAs(
     override val resource: ResourceId,
 ) : ResourceKey(),
@@ -105,6 +134,13 @@ data class NamedAs(
     override fun compute(): TypeUse? {
         val values = valuesOf(reads)
         val checked = values.resourceType(resource) ?: return null
+        if (values.writable(resource)) {
+            return when (val holds = reads.read(HoldsOf(resource))) {
+                is VariableHolds.One -> holds.type
+                is VariableHolds.Things -> thingType(resource)
+                null -> null
+            }
+        }
         val export = values.export(resource) ?: return CONTENT_REFERENCE.use(listOf(checked.use))
         return checked.fieldType(export.path.segments)?.let(::readType)
     }

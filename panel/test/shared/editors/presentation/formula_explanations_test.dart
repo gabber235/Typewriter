@@ -14,6 +14,7 @@ final _means = skir.FormulaExplanation(
       span: _span(9, 13),
       code: "formula_unknown_name",
       message: "`boun` is unknown",
+      needsInput: false,
     ),
   ],
   parts: [

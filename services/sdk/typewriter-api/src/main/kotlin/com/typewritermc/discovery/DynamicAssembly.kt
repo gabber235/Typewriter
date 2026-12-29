@@ -45,6 +45,8 @@ class DynamicHook internal constructor(
 class BindHook internal constructor(
     val origin: RuleOrigin,
     val key: BindKey,
+    /** Whether [key] names a type beside the parameters of its owner. */
+    internal val isBeside: Boolean,
     private val bind: BindBuilder.(DraftBinding) -> Unit,
 ) {
     /** Runs this bind on [binding], the root of a resource of [BindKey.owner] bound to the type its creator's choices give. */
@@ -92,7 +94,7 @@ class CollectedDynamics internal constructor(
 
 /**
  * Runs the registration of every provider in [dynamics]. A bind must name a parameter of a type its own artifact
- * declares among [declarations]; load drops any other bind. A bind matches exactly the type its parameter belongs to.
+ * declares among [declarations], or a type beside those; load drops any other bind. A bind matches exactly the type its parameter belongs to.
  * Two binds of one parameter are reported against each provider as duplicate_bind and both stay, so the parameter stays
  * computed and each resource of the type shows the conflict. Load also drops what a provider says about chains of a type
  * another artifact declares, an output whose name the same links already give, and what [ReportedCollection] and
@@ -158,9 +160,14 @@ private fun BindHook.rejection(
     declared: Map<TypeDefinitionId, List<OwnedTypeDeclaration>>,
 ): DynamicRegistrationFailure? {
     val owners = declared[key.owner].orEmpty()
+    val isParameter = owners.any { declaration -> declaration.definition.parameters.any { it.name == key.name } }
     val (code, message) =
         when {
-            owners.none { declaration -> declaration.definition.parameters.any { it.name == key.name } } -> {
+            isBeside && isParameter -> {
+                "bind_beside_parameter" to "${key.name} is a type parameter of ${key.owner}, so no other type can be called that."
+            }
+
+            !isBeside && !isParameter -> {
                 "bind_unknown_parameter" to "No declared type ${key.owner} has a type parameter ${key.name}."
             }
 
@@ -185,11 +192,14 @@ private class DynamicCollector(
     private val beginnings = linkedSetOf<TypeDefinitionId>()
     private val links = mutableListOf<LinkDeclaration>()
 
-    private val refusals = linkedSetOf<LinkField>()
+    private val afterChanges = linkedSetOf<LinkField>()
+    private val inputs = linkedSetOf<LinkField>()
+    private val needs = linkedSetOf<InputDeclaration>()
+    private val keep = linkedSetOf<KeepDeclaration>()
     val reported = ReportedRegistrations()
     val literals = mutableListOf<LiteralRegistration>()
 
-    val chains: ChainDeclarations get() = ChainDeclarations(relations, beginnings, links, refusals)
+    val chains: ChainDeclarations get() = ChainDeclarations(relations, beginnings, links, afterChanges, inputs, needs, keep)
 
     override fun <D> each(
         type: DraftType<D>,
@@ -211,7 +221,7 @@ private class DynamicCollector(
         bind: BindBuilder.(D) -> Unit,
     ) {
         val key = parameter.key
-        binds += BindHook(owned.ruleOrigin, key) { binding -> bind(parameter.draft.bind(binding)) }
+        binds += BindHook(owned.ruleOrigin, key, parameter.isBeside) { binding -> bind(parameter.draft.bind(binding)) }
     }
 
     override fun chains(relation: RelationId) {
@@ -226,12 +236,31 @@ private class DynamicCollector(
         links: FieldPath,
         outputs: OutputsBuilder.() -> Unit,
     ) {
-        val said = OutputCollector(links.owner).apply(outputs).outputs
-        this.links += LinkDeclaration(links.owner, links.ownField(), said)
+        val said = OutputCollector(links.owner).apply(outputs)
+        this.links += LinkDeclaration(links.owner, links.ownField(), said.outputs, said.records)
     }
 
-    override fun refuses(links: FieldPath) {
-        refusals += LinkField(links.owner, links.ownField())
+    override fun afterChanges(links: FieldPath) {
+        afterChanges += LinkField(links.owner, links.ownField())
+    }
+
+    override fun keeps(
+        changes: FieldPath,
+        except: FieldPath,
+    ) {
+        keep += KeepDeclaration(changes.owner, changes.ownField(), except.ownField())
+    }
+
+    override fun takes(inputs: FieldPath) {
+        this.inputs += LinkField(inputs.owner, inputs.ownField())
+    }
+
+    override fun takes(
+        definition: TypeDefinitionId,
+        name: String,
+        type: TypeUse,
+    ) {
+        needs += InputDeclaration(definition, name, type)
     }
 
     override fun reported(reported: Reported<*, *, *>) {
@@ -282,42 +311,46 @@ private class DynamicCollector(
 
     private fun FieldPath.ownField(): String {
         val field = path.segments.singleOrNull() as? PathSegment.FieldWrapper
-        return requireNotNull(field) { "Links sit in one of the resource's own fields, and $path is none." }.value.name
+        return requireNotNull(field) { "Links, inputs and changes sit in one of the resource's own fields, and $path is none." }.value.name
     }
 
     private inner class OutputCollector(
         private val owner: TypeDefinitionId,
     ) : OutputsBuilder {
         val outputs = mutableListOf<OutputDeclaration>()
+        val records = mutableListOf<TypeTemplate>()
 
         override fun field(
             name: String,
             type: TypeUse,
-            optional: Boolean,
-        ) = add(name, type.toTemplate(), optional)
+        ) = add(name, type.toTemplate())
 
         override fun field(
             name: String,
             type: BindParameter<*>,
-            optional: Boolean,
-        ) {
+        ) = add(name, type.template("its output $name"))
+
+        override fun fieldsOf(type: BindParameter<*>) {
+            records += type.template("an output for each field of it")
+        }
+
+        private fun BindParameter<*>.template(wanted: String): TypeTemplate {
             val parameter =
                 this@DynamicCollector
                     .declared[owner]
                     .orEmpty()
-                    .takeIf { type.key.owner == owner }
-                    ?.firstNotNullOfOrNull { declaration -> declaration.definition.parameters.firstOrNull { it.name == type.key.name } }
-            requireNotNull(parameter) { "$owner has no type parameter ${type.key.name}, which its output $name needs." }
-            add(name, TypeTemplate.ParameterWrapper(parameter.key), optional)
+                    .takeIf { key.owner == owner }
+                    ?.firstNotNullOfOrNull { declaration -> declaration.definition.parameters.firstOrNull { it.name == key.name } }
+            requireNotNull(parameter) { "$owner has no type parameter ${key.name}, which $wanted needs." }
+            return TypeTemplate.ParameterWrapper(parameter.key)
         }
 
         private fun add(
             name: String,
             type: TypeTemplate,
-            optional: Boolean,
         ) {
             require(outputs.none { it.name == name }) { "The output $name is declared twice for one field of $owner." }
-            outputs += OutputDeclaration(name, type, optional)
+            outputs += OutputDeclaration(name, type)
         }
     }
 }

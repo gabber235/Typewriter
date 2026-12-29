@@ -1,16 +1,29 @@
 package com.typewritermc.realm.storage
 
 import com.typewritermc.events.RuleAnswer
+import com.typewritermc.formula.execution.Mention
+import com.typewritermc.formula.execution.RowReader
+import com.typewritermc.identity.ThingDefinition
+import com.typewritermc.stored.Attempt
+import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
+import com.typewritermc.stored.isThing
+import com.typewritermc.stored.restsOn
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import skirout.editor.v1.stored.StoredPlace
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.TypeId
+import skirout.editor.v1.typed_value.PortableValue
 import java.time.Instant
 
 /** A portable address. The path is canonical serialized ValuePath, including typed map keys. */
@@ -19,8 +32,14 @@ internal class StoredAddress(
     keys: Map<String, Set<String>> = emptyMap(),
     val path: String = "[]",
 ) {
-    val keys = keys.toSortedMap().mapValues { (_, owners) -> owners.toSortedSet().toSet() }
-    val owners: Set<String> get() = keys.values.flatten().toSet()
+    val keys = keys.toSortedMap().mapValues { (_, values) -> values.toSortedSet().toSet() }
+    val owners: Set<String> by lazy(LazyThreadSafetyMode.NONE) { keys.owners() }
+
+    /**
+     * Everything this row goes with: its owners, the things among its keys, and itself, since the row of a thing goes when
+     * that thing ends.
+     */
+    val within: Set<String> get() = keys.identities() + encoded
     val bindings: List<String> get() =
         buildList {
             addAll(keys.bindings())
@@ -41,16 +60,25 @@ internal class StoredAddress(
     companion object {
         fun decode(encoded: String): StoredAddress {
             val parts = Json.parseToJsonElement(encoded).jsonArray
-            return StoredAddress(parts[0].jsonPrimitive.content, parts[1].owners(), parts[2].jsonPrimitive.content)
+            return StoredAddress(parts[0].jsonPrimitive.content, parts[1].keys(), parts[2].jsonPrimitive.content)
         }
     }
 }
 
+/** Asks for the rows with the keys in [partial] and, with [holding], for those among them that hold exactly that. */
 internal data class StoredQuery(
     val declaration: String,
     val partial: Map<String, Set<String>> = emptyMap(),
     val path: String? = null,
+    val holding: JsonElement? = null,
 ) {
+    /** Whether this asks for a row that holds [value] at [address]. */
+    fun finds(
+        address: StoredAddress,
+        value: JsonElement?,
+    ) = value != null && matches(address) && (holding == null || holding == value)
+
+    /** Whether this can ask for the row at [address], which depends on what that holds when this says a value. */
     fun matches(address: StoredAddress) =
         address.declaration == declaration && (path == null || path == address.path) &&
             partial.all { (role, identities) ->
@@ -63,7 +91,8 @@ internal data class StoredQuery(
             listOf(
                 JsonPrimitive(declaration),
                 partial.json(),
-                path?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull,
+                path?.let(::JsonPrimitive) ?: JsonNull,
+                holding ?: JsonNull,
             ),
         ).toString()
     val bindings: List<String> get() = partial.bindings()
@@ -73,13 +102,9 @@ internal data class StoredQuery(
             val parts = Json.parseToJsonElement(encoded).jsonArray
             return StoredQuery(
                 parts[0].jsonPrimitive.content,
-                parts[1].owners(),
-                parts[2]
-                    .takeUnless {
-                        it ==
-                            kotlinx.serialization.json.JsonNull
-                    }?.jsonPrimitive
-                    ?.content,
+                parts[1].keys(),
+                parts[2].takeUnless { it == JsonNull }?.jsonPrimitive?.content,
+                parts[3].takeUnless { it == JsonNull },
             )
         }
     }
@@ -96,6 +121,13 @@ internal data class StoredSubmission(
 
     val encoded get() = JsonArray(listOf(JsonPrimitive(engine), JsonPrimitive(sequence))).toString()
 }
+
+/** What was read of the values that the change numbered [change] had: those of [finds] that found something [gone] by then. */
+internal data class StoredCarried(
+    val change: Long,
+    val finds: Set<String>,
+    val gone: Set<String>,
+)
 
 internal data class StoredEvaluation(
     /** The publication it was evaluated in, or null in a realm that has none yet. */
@@ -115,26 +147,88 @@ internal data class StoredEvaluation(
     val fields: List<StoredFieldEvidence> = emptyList(),
     val directReads: Set<StoredAddress> = reads,
     val directMembership: Set<StoredQuery> = membership.keys,
-    val subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
+    val followed: Map<StoredAddress, StoredFollowing> = emptyMap(),
     val event: StoredEvent? = null,
     /** What each row is waited for from now on, by who waits. Null is nothing, and who is left out keeps what they had. */
     val deadlines: Map<StoredAddress, Map<String, Instant?>> = emptyMap(),
-)
+    /** What each changed value points to. */
+    val mentions: Map<StoredAddress, List<Mention>> = emptyMap(),
+    /** What it ends. The changes are what is there after that. */
+    val ended: List<StoredEnding> = emptyList(),
+    /** What a changed row had before, where that is less than was stored because of what ended. */
+    val previous: Map<StoredAddress, JsonElement?> = emptyMap(),
+    /** What it gives whoever made it. */
+    val kept: Map<String, PortableValue> = emptyMap(),
+    /** Those of the [owners] it was made for. It found the others only while it was evaluated. */
+    val submitted: Set<String> = owners.keys,
+    /** The changed rows that only lost what this ended, whoever they belong to. */
+    val emptied: Set<StoredAddress> = emptySet(),
+    /** The values of earlier changes it read. */
+    val carried: Set<StoredCarried> = emptySet(),
+) {
+    /** What whoever made it is told once it is stored. */
+    val decision: Attempt get() = refusal ?: if (kept.isEmpty()) Committed else Kept(kept)
+
+    /** What whoever follows [address] is told it had before. */
+    fun before(address: StoredAddress): JsonElement? = if (address in previous) previous[address] else expected[address]
+}
 
 /**
- * The entries that follow a changed variable, and the [default] a reader had on the side of the change that held no
- * row. It is null when both sides held one, and when the default could not be read.
+ * The entries that follow a changed variable, and what a reader had [before] and [after] the change with the default of
+ * everything the row did not keep. Null is a row that kept everything, and one whose default could not be read.
  */
 internal data class StoredSubscription(
     val entries: List<String>,
-    val default: JsonElement? = null,
+    val before: JsonElement? = null,
+    val after: JsonElement? = null,
 )
 
-/** The entry this work ran for a change of a variable kept for [owner], or for everyone when null. */
-internal data class StoredEvent(
+/** The [entry] that follows a variable, started by a change of one of these [fields], or by every change without them. */
+internal data class StoredFollower(
     val entry: String,
-    val owner: String?,
+    val fields: Set<String>? = null,
 )
+
+/**
+ * The [followers] of a changed variable, and what each is told as [StoredSubscription] says. The write itself [changed] these
+ * fields, or the whole value when that is null.
+ */
+internal data class StoredFollowing(
+    val followers: List<StoredFollower>,
+    val changed: Set<String>? = null,
+    val before: JsonElement? = null,
+    val after: JsonElement? = null,
+) {
+    /** The followers a change of the fields [changed] starts, or null without any. */
+    fun startedBy(changed: Set<String>?): StoredSubscription? =
+        followers
+            .filter { it.fields == null || changed == null || it.fields.any(changed::contains) }
+            .ifEmpty { null }
+            ?.let { started -> StoredSubscription(started.map { it.entry }, before, after) }
+}
+
+/** The [entry] some work ran, whose links start once its outcome is known. */
+internal sealed interface StoredEvent {
+    val entry: String
+
+    /** The engines that hold [owner] are told, with what the links are [given], as [WaitingStart.given] keeps it. */
+    class ForPlayer(
+        override val entry: String,
+        val owner: String,
+        private val giving: () -> Map<String, String> = { emptyMap() },
+    ) : StoredEvent {
+        /** What its links are given, which is known once its changes were made. */
+        val given: Map<String, String> get() = giving()
+    }
+
+    /** Nobody is there to tell, so the start waits in the row at [waits] until a server takes it. */
+    class ForServer(
+        override val entry: String,
+        val waits: StoredAddress,
+        /** That row once this start is in it, given the row before and why the changes were refused. */
+        val added: (row: JsonElement?, refusal: String?) -> JsonElement,
+    ) : StoredEvent
+}
 
 internal data class StoredProduction(
     val key: String,
@@ -148,12 +242,22 @@ internal class StoredPending(
 
 internal sealed interface StoredCommit {
     data class Decided(
-        val decision: Decision,
+        val decision: Attempt,
     ) : StoredCommit
 
     data object Retry : StoredCommit
 
     data object OutOfOrder : StoredCommit
+}
+
+private class ViewRows(
+    private val row: (StoredAddress) -> JsonElement?,
+    private val rows: (StoredQuery) -> Map<StoredAddress, JsonElement>,
+) : RowReader {
+    override fun row(place: StoredPlace): DataValue? = row(place.address())?.let(DataValue.serializer::fromJson)
+
+    override fun rows(query: StoredPlace): Map<StoredPlace, DataValue> =
+        rows(query.query()).entries.associate { (address, row) -> address.wire() to DataValue.serializer.fromJson(row) }
 }
 
 /** Reads retain their first observed value and become expectations at the short atomic commit boundary. */
@@ -163,6 +267,8 @@ internal class StoredView(
     val selected: String?,
     owners: Map<String, String>,
     private val proposed: Map<StoredAddress, JsonElement?> = emptyMap(),
+    /** The last change whoever made the write had seen. */
+    private val seen: Long = 0,
 ) {
     /** The publication, for work that only a published realm has. */
     val publication: String get() = checkNotNull(selected) { "No active stored publication" }
@@ -177,9 +283,14 @@ internal class StoredView(
     private val submittedOwners = owners.keys.toSet()
     private val owners = owners.toMutableMap()
 
-    /** Reads may discover owners. A queued write must never borrow a later lifetime for its targets. */
+    /**
+     * A queued write must never borrow a later lifetime for its targets. It says the lifetimes it was made for. An owner it
+     * finds only while it runs, as when a value it reads names another one by now, must have been there when it was made.
+     */
     fun requireSubmittedOwners(address: StoredAddress) {
-        require(submittedOwners.containsAll(address.owners), "Missing owner lifetime")
+        val found = address.owners - submittedOwners
+        observeOwners(found)
+        require(found.all { owner -> repository.began(owner)?.let { it <= seen } == true }, "Missing owner lifetime")
     }
 
     fun requireExistingOwners(address: StoredAddress) {
@@ -189,14 +300,31 @@ internal class StoredView(
 
     private val absentOwners = mutableSetOf<String>()
     private var refusal: Refused? = null
-    private val subscribers = linkedMapOf<StoredAddress, StoredSubscription>()
+    private val followed = linkedMapOf<StoredAddress, StoredFollowing>()
     private val deadlines = linkedMapOf<StoredAddress, Map<String, Instant?>>()
+    private val mentions = linkedMapOf<StoredAddress, List<Mention>>()
+    private val guards = mutableMapOf<String, Set<StoredAddress>>()
+    private val ended = mutableListOf<StoredEnding>()
+    private val previous = linkedMapOf<StoredAddress, JsonElement?>()
+    private val carried = linkedSetOf<StoredCarried>()
     private var event: StoredEvent? = null
+
+    /** What the changes made here keep for whoever made them. */
+    var kept: Map<String, PortableValue> = emptyMap()
+
+    /** The rows it changes only because what they pointed to ended. */
+    var emptied: Set<StoredAddress> = emptySet()
     private var production: StoredProduction? = null
     private val pending = mutableSetOf<StoredAddress>()
     private val providers = mutableMapOf<String, String>()
     private var pendingProvider = false
     private var executable = repository.executable()
+
+    /** What formulas of published fields read here. */
+    val fieldRows: RowReader = ViewRows(::fieldRow, ::fieldRows)
+
+    /** What the body of a write or a rule reads here. */
+    val directRows: RowReader = ViewRows(::get, ::query)
 
     fun usingExecutable(fingerprint: String) {
         executable = fingerprint
@@ -268,7 +396,18 @@ internal class StoredView(
     @Synchronized
     fun query(query: StoredQuery): Map<StoredAddress, JsonElement> {
         directMembership += query
-        observeOwners(query.partial.values.flatten())
+        return rows(query, ::get)
+    }
+
+    /** The rows [query] asks for, for a formula of a published field, as [fieldRow] is one of them. */
+    @Synchronized
+    fun fieldRows(query: StoredQuery): Map<StoredAddress, JsonElement> = rows(query, ::fieldRow)
+
+    private fun rows(
+        query: StoredQuery,
+        read: (StoredAddress) -> JsonElement?,
+    ): Map<StoredAddress, JsonElement> {
+        observeOwners(query.partial.owners())
         if (query !in membership) {
             val rows =
                 try {
@@ -278,37 +417,82 @@ internal class StoredView(
                     throw waiting
                 }
             proposed.filterKeys(query::matches).forEach { (address, value) ->
-                if (value ==
-                    null
-                ) {
-                    rows.remove(address)
-                } else {
-                    rows[address] = value
-                }
+                if (value != null && query.finds(address, value)) rows[address] = value else rows.remove(address)
             }
             membership[query] = rows.keys.toSet()
             rows.forEach { (address, value) -> if (!expected.containsKey(address)) expected[address] = value }
         }
         val addresses = membership.getValue(query) + changes.keys.filter(query::matches)
-        return addresses.mapNotNull { address -> get(address)?.let { address to it } }.toMap()
+        return addresses
+            .mapNotNull { address ->
+                read(address)?.let { address to it }
+            }.toMap()
+            .filter { (address, value) -> query.finds(address, value) }
     }
 
+    /** The row at [address] as it is stored, also while a rule still has to bring it up to date. */
+    @Synchronized
+    fun stored(address: StoredAddress): JsonElement? = readValue(address, ready = false)
+
+    /** Changes the row at [address] to [value], which points to [mentioned]. */
     @Synchronized
     fun set(
         address: StoredAddress,
         value: JsonElement?,
+        mentioned: List<Mention> = emptyList(),
     ) {
         readValue(address, ready = false)
         changes[address] = value
+        mentions[address] = mentioned
+    }
+
+    /**
+     * The rows a change that ends the thing [identity] has to empty itself: every one of the [guarded] declarations, since
+     * those can refuse it, and some of the others.
+     */
+    @Synchronized
+    fun mentioning(
+        identity: String,
+        guarded: Set<String>,
+    ): Set<StoredAddress> {
+        val (refusing, others) = repository.mentioning(mentionsOf(identity), guarded)
+        guards[identity] = refusing
+        return refusing + others
+    }
+
+    /** Those of [finds] that find something which ended since the change numbered [change], whose values are read here. */
+    @Synchronized
+    fun endedSince(
+        change: Long,
+        finds: Set<String>,
+    ): Set<String> = repository.endedSince(change, finds).also { carried += StoredCarried(change, finds, it) }
+
+    /** Ends the thing [identity] with its row at [row], given the [guarded] declarations it was asked about before. */
+    @Synchronized
+    fun end(
+        identity: String,
+        row: StoredAddress,
+        guarded: Set<String>,
+    ) {
+        ended += StoredEnding(identity, row, guarded, guards.getValue(identity))
+    }
+
+    /** Whoever follows [address] is told it had [value] before, and not what it lost because something ended. */
+    @Synchronized
+    fun previous(
+        address: StoredAddress,
+        value: JsonElement?,
+    ) {
+        previous[address] = value
     }
 
     /** Binds a change of [address] to who follows it in this publication. */
     @Synchronized
     fun subscribe(
         address: StoredAddress,
-        subscription: StoredSubscription,
+        following: StoredFollowing,
     ) {
-        subscribers[address] = subscription
+        followed[address] = following
     }
 
     /** From this change on, everyone in [moments] waits for their moment at [address], or for nothing when it is null. */
@@ -324,7 +508,7 @@ internal class StoredView(
     @Synchronized
     fun armed(address: StoredAddress): Map<String, Instant?>? = deadlines[address]
 
-    /** The outcome of this work is one players can see. */
+    /** The links of [event] start once this work is done, whatever comes of its changes. */
     @Synchronized
     fun follow(event: StoredEvent) {
         this.event = event
@@ -341,13 +525,14 @@ internal class StoredView(
         key: String,
         address: StoredAddress?,
         value: JsonElement?,
+        mentioned: List<Mention> = emptyList(),
     ) {
         check(production == null) { "A maintained invocation produces one answer" }
         val next = if (address != null) setOf(address) else emptySet()
         for (old in repository.outputs(key) - next) {
             if (readValue(old, ready = false) != null) set(old, null)
         }
-        if (address != null) set(address, value)
+        if (address != null) set(address, value, mentioned)
         production = StoredProduction(key, next)
     }
 
@@ -370,9 +555,7 @@ internal class StoredView(
         val reader =
             execution?.let { values ->
                 StoredFieldReads(
-                    values.withStoredRows(values.now) { place ->
-                        probe.fieldRow(place.address())?.let(skirout.editor.v1.type_catalog.DataValue.serializer::fromJson)
-                    },
+                    values.withStoredRows(values.now, stored = probe.fieldRows),
                     probe,
                 )
             }
@@ -448,22 +631,51 @@ internal class StoredView(
             fields.toList(),
             directReads.toSet(),
             directMembership.toSet(),
-            subscribers.toMap(),
+            followed.toMap(),
             event,
             deadlines.toMap(),
+            mentions.toMap(),
+            ended.toList(),
+            previous.toMap(),
+            kept,
+            submittedOwners,
+            emptied,
+            carried.toSet(),
         )
 }
 
 private fun Map<String, Set<String>>.json() =
-    JsonObject(toSortedMap().mapValues { (_, owners) -> JsonArray(owners.sorted().map(::JsonPrimitive)) })
+    JsonObject(toSortedMap().mapValues { (_, values) -> JsonArray(values.sorted().map(::JsonPrimitive)) })
 
-private fun Map<String, Set<String>>.bindings() = toSortedMap().map { (role, owners) -> binding(role, owners) }
+/** The first letter of a role whose key owns nothing. */
+internal const val PLAIN = 'p'
+
+/** The identities among these keys that have a lifetime. A thing has none, so those are what it rests on. */
+private fun Map<String, Set<String>>.owners(): Set<String> = identities().filterNotTo(linkedSetOf()) { it.asThing() != null }
+
+/** Every identity among these keys, and what the things among them rest on. */
+private fun Map<String, Set<String>>.identities(): Set<String> =
+    filterKeys { !it.startsWith(PLAIN) }.values.flatten().flatMapTo(linkedSetOf()) { identity ->
+        listOf(identity) +
+            identity
+                .asThing()
+                ?.restsOn()
+                .orEmpty()
+                .map { it.ownerKey() }
+    }
+
+/** The thing that is stored as this, or null when this is any other identity, which is most of them and quick to tell. */
+private fun String.asThing(): DataValue? = if (THING in this) DataValue.serializer.fromJsonCode(this).takeIf { it.isThing } else null
+
+private val THING = (ThingDefinition.id.typeId as TypeId.DeclaredWrapper).value.value
+
+private fun Map<String, Set<String>>.bindings() = toSortedMap().map { (role, values) -> binding(role, values) }
 
 private fun binding(
     role: String,
-    owners: Set<String>,
+    values: Set<String>,
 ) = JsonArray(
-    listOf(JsonPrimitive(role), JsonArray(owners.sorted().map(::JsonPrimitive))),
+    listOf(JsonPrimitive(role), JsonArray(values.sorted().map(::JsonPrimitive))),
 ).toString()
 
-private fun JsonElement.owners() = jsonObject.mapValues { (_, value) -> value.jsonArray.map { it.jsonPrimitive.content }.toSet() }
+private fun JsonElement.keys() = jsonObject.mapValues { (_, value) -> value.jsonArray.map { it.jsonPrimitive.content }.toSet() }

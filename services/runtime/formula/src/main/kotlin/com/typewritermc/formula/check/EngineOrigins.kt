@@ -20,7 +20,9 @@ private const val ORIGIN_SLOT = "${ENGINE_SLOT}of:"
 /** What a creator writes for the server a formula runs on, and after a value for the one it came from. */
 internal const val ENGINE_NAME = "engine"
 internal const val EVENT_SLOT = "event"
-internal const val PROTAGONIST_SLOT = "protagonist"
+
+/** What a formula calls the player it runs for. */
+const val PROTAGONIST_SLOT = "protagonist"
 
 internal val ENGINE: TypeUse = EngineDefinition.id.use()
 
@@ -137,7 +139,7 @@ private fun localOrigins(
         else -> locals[name] ?: scope.originsOfName(name)
     }
 
-private fun Scope.originsOfName(name: String): Origins = find(name).bound?.origins?.value ?: Origins.UNKNOWN
+private fun Scope.originsOfName(name: String): Origins = find(name)?.origins?.value ?: Origins.UNKNOWN
 
 private fun Checker.whenOrigins(
     node: When,
@@ -222,7 +224,13 @@ internal fun Checker.engineFor(
 }
 
 /** Whether this formula runs on an engine it can name. One a schedule or a stored value runs, or that is pure, has none. */
-internal val Checker.hasEngine: Boolean get() = declares(EVENT_SLOT) || declares(PROTAGONIST_SLOT)
+internal val Checker.hasEngine: Boolean get() = declares(EVENT_SLOT) || declares(PROTAGONIST_SLOT) || declares(ENGINE_NAME, ENGINE)
+
+/**
+ * Whether this slot is the engine the formula runs on. It is read as `engine` where nothing else has that name, and never
+ * fills in for an engine that has to be chosen.
+ */
+internal val FunctionParameterUse.isEngine: Boolean get() = name == ENGINE_NAME && type == ENGINE
 
 /** `engine` where nothing else has that name: the engine this formula runs on, or null when it runs on none. */
 internal fun Checker.engineNamed(name: Name): CheckedExpression? =
@@ -248,7 +256,7 @@ private fun Checker.engineOf(
     origin: String,
     span: TextSpan,
 ): LocalRead {
-    val mayBeAbsent = outputs.any { it.slot.name == origin && !it.always }
+    val mayBeAbsent = outputs.any { it.slot.name == origin && it.type.isNullable }
     return engineRead(FunctionParameterUse(name = EngineSlot.Of(origin).slot, type = if (mayBeAbsent) ENGINE.orNull() else ENGINE), span)
 }
 

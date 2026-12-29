@@ -861,19 +861,13 @@ final class _ResourceCreationOperation {
             .firstOrNull;
         if (field == null) continue;
         final location = skir.ValueLocation(resource: owner, path: field.path);
-        final source = document.isLinkCollection(location)
-            ? skir.ValueLocation(
-                resource: owner,
-                path: skir.ValuePath(
-                  segments: [
-                    ...field.path.segments,
-                    skir.PathSegment.createItem(
-                      id: skir.ItemId(value: "panel:owner:${uuid.v4()}"),
-                    ),
-                  ],
-                ),
-              )
-            : location;
+        final items = document.linkItemsAt(location);
+        final source = items == null || items.record != null
+            ? location
+            : items.linkIn(
+                location,
+                skir.ItemId(value: "panel:owner:${uuid.v4()}"),
+              );
         final title = catalog.appearanceOf(record).label;
         final link = automaticLink(view, catalog, source, member);
         if (link == null) {

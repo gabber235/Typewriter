@@ -58,6 +58,7 @@ class EngineDelivery(
 
     /** Set while the deployment is no longer the active one: nothing new is tried then. */
     private val stopping = MutableStateFlow(false)
+    internal val waits = Waits(clock, stopping)
     private lateinit var inbox: EventInbox
     private lateinit var dispatch: EventDispatch
     private lateinit var target: EventTarget
@@ -84,7 +85,7 @@ class EngineDelivery(
         to: SendTo,
         origin: Origin?,
         publication: String?,
-        deadline: Instant = clock.instant().plus(timings.within.toJavaDuration()),
+        deadline: Instant = deadline(),
         action: Boolean = false,
         within: Map<Session, String> = emptyMap(),
     ): Deferred<SendResult> =
@@ -96,7 +97,7 @@ class EngineDelivery(
         subject: Identity,
         to: SendTo,
         lineage: Lineage,
-        deadline: Instant = clock.instant().plus(timings.within.toJavaDuration()),
+        deadline: Instant = deadline(),
         action: Boolean = false,
     ): Deferred<SendResult> =
         dispatch.send(
@@ -141,20 +142,26 @@ class EngineDelivery(
         )
     }
 
+    /** When an event that is sent now comes too late. */
+    internal fun deadline(): Instant = clock.instant().plus(timings.within.toJavaDuration())
+
     /**
      * Sends [event], which this engine runs itself for the sessions in [ranFor], to every other engine that holds another
      * session of [subject]. Null when this engine has no way to reach another now. It goes to nobody once a connection
      * of the subject that the [lineage] is bound to is gone; an event of a chain without one still reaches the others.
+     * With what a chain is [arriving] with, [event] is its next step, which one engine runs once.
      */
+    @Suppress("LongParameterList") // Each is one independent fact about the one event.
     internal fun forward(
         event: Event,
         subject: Identity,
         lineage: Lineage,
         ranFor: Set<Session>,
         occurrence: OccurrenceEvidence,
+        arriving: Arriving? = null,
+        deadline: Instant = deadline(),
     ): Deferred<SendResult>? {
         if (ranFor.isNotEmpty() && messaging.value == null) return null
-        val deadline = clock.instant().plus(timings.within.toJavaDuration())
         return dispatch.send(
             Sending(
                 event,
@@ -166,6 +173,7 @@ class EngineDelivery(
                 deadline,
                 ranFor,
                 lineage.claimsOf(subject),
+                arriving,
             ),
         )
     }

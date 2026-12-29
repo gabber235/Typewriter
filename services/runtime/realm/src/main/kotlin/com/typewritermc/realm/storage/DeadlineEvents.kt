@@ -2,6 +2,7 @@ package com.typewritermc.realm.storage
 
 import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.variableRows
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import skirout.editor.v1.stored.StoredDeclaration
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Clock
 import java.time.Instant
@@ -137,16 +139,7 @@ internal class DeadlineEvents(
         fun agrees(
             published: ExecutionValues,
             held: Instant?,
-        ): Boolean {
-            try {
-                return subscription.moment(published, published.decode(address, row)) == held
-            } catch (_: IllegalArgumentException) {
-                return false
-            } catch (unreadable: IllegalStateException) {
-                if (unreadable is CancellationException) throw unreadable
-                return false
-            }
-        }
+        ): Boolean = readOr({ subscription.moment(published, published.decode(address, row)) == held }) { false }
     }
 
     override suspend fun evaluate(
@@ -189,22 +182,18 @@ internal class DeadlineEvents(
         val (address, entry) = passed.deadline.address to passed.subscription.entry
         val now = maxOf(clock.instant(), passed.deadline.at)
         val execution = published.seenBy(view, now.toKotlinInstant())
-        val protagonist = address.protagonist(codec)
-        val inputs =
-            buildMap {
-                put("value", published.decode(address, passed.row))
-                protagonist?.let { put("protagonist", it) }
-            }
-        val changes =
+        val (given, changes) =
             view.answered {
+                val given = execution.passed(codec.place(address.wire()), published.decode(address, passed.row))
                 // Nothing runs a moment twice, so unlike a change that a closed book ignores, this is said.
-                check(protagonist == null || StoredFieldReads(execution, view).bookApplies(entry, inputs)) {
+                check(given.protagonist == null || StoredFieldReads(execution, view).bookApplies(entry, given.reads)) {
                     "The book of ${published.nameOf(entry)} did not apply when its deadline passed"
                 }
-                execution.field(entry, DeadlineSubscriberFields.changes.path, inputs) as? Changes ?: Changes.NONE
+                given to (execution.field(entry, DeadlineSubscriberFields.changes.path, given.reads) as? Changes ?: Changes.NONE)
             } ?: return
-        view.follow(StoredEvent(entry.value, address.owners.singleOrNull()))
-        view.make(changes, WriteRun(passed.work.key, now), published)
+        val run = WriteRun(passed.work.key, now)
+        view.followed(entry, given, run, published)
+        view.make(changes, run, published)
         val next = view.armed(address)?.get(passed.deadline.subscription)
         view.require(
             next == null || next == passed.deadline.at || next > now,
@@ -226,9 +215,9 @@ internal class DeadlineEvents(
 }
 
 /** What the rows of [variable] are declared as. */
-private fun ExecutionValues.declarationOf(variable: ResourceId): String =
+internal fun ExecutionValues.declarationOf(variable: ResourceId): String =
     StoredDeclaration.serializer.toJsonCode(
-        StoredDeclaration.ContentWrapper(checkNotNull(export(variable)) { "The variable ${variable.value} keeps no value" }),
+        StoredDeclaration.ContentWrapper(ValueLocation(resource = variable, path = variableRows(variable.toResourceId()).path)),
     )
 
 /** The value [row] holds for the variable it is stored for. */

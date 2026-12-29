@@ -458,7 +458,7 @@ Game verification runs every requirement on a warm player and wipes that player 
 Typewriter's Paper engine owes two things on that event:
 
 - It clears its live state for the protagonist as if the player had never joined: mirrors keyed by the protagonist, running steps, queued chain starts, and session values.
-- It asks the realm to [purge the subject](stored-data.md#purging-a-subject), so stored values go too.
+- It asks the realm to [purge the subject](stored-data.md#purging-a-subject), so stored values go too. This is a [wipe](stored-data.md#resetting-a-player), not a reset, since a requirement could keep a value from the run before.
 
 The framework starts the next requirement once every listener returned, and Paper fires the event on its main thread, so the listener cannot wait there for the realm. It hands the event a future with `await` and completes it once the purge committed. The harness starts the requirement after that, and Paper's main thread never waits. The listener lives in the game bridge, an extension that only the test Paper loads.
 
@@ -603,7 +603,7 @@ All checks form one list. Errors block publication; warnings and info never bloc
 **Build time (KSP)**
 
 - unresolvable handler parameters
-- key fields that are not identities. Stored data will also take `Id`, text, whole numbers, worlds and choices ([stored-data.md](stored-data.md#keys)), which is designed and not built
+- key fields that are not identities. A variable of a creator also takes `Id`, text, whole numbers, worlds and choices ([stored-data.md](stored-data.md#keys)), and the realm checks those
 - designed, not built: live access in wire verdicts (14), two live anchors, and command nodes whose event fields do not match the path arguments (5)
 - incomplete capability implementations
 - Kotlin exhaustiveness

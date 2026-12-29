@@ -44,72 +44,78 @@
             "value": {
               "cases": [
                 {
-                  "definition": {
-                    "type_id": {
-                      "kind": "member",
-                      "value": {
-                        "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
-                        "name": "Value"
-                      }
+                  "type": {
+                    "definition": {
+                      "type_id": {
+                        "kind": "member",
+                        "value": {
+                          "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                          "name": "Value"
+                        }
+                      },
+                      "revision": 1
                     },
-                    "revision": 1
+                    "arguments": [
+                      {
+                        "kind": "parameter",
+                        "value": {
+                          "owner": {
+                            "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                            "revision": 1
+                          },
+                          "index": 0
+                        }
+                      },
+                      {
+                        "kind": "parameter",
+                        "value": {
+                          "owner": {
+                            "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                            "revision": 1
+                          },
+                          "index": 1
+                        }
+                      }
+                    ]
                   },
-                  "arguments": [
-                    {
-                      "kind": "parameter",
-                      "value": {
-                        "owner": {
-                          "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
-                          "revision": 1
-                        },
-                        "index": 0
-                      }
-                    },
-                    {
-                      "kind": "parameter",
-                      "value": {
-                        "owner": {
-                          "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
-                          "revision": 1
-                        },
-                        "index": 1
-                      }
-                    }
-                  ]
+                  "name": null
                 },
                 {
-                  "definition": {
-                    "type_id": {
-                      "kind": "member",
-                      "value": {
-                        "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
-                        "name": "Computed"
-                      }
+                  "type": {
+                    "definition": {
+                      "type_id": {
+                        "kind": "member",
+                        "value": {
+                          "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                          "name": "Computed"
+                        }
+                      },
+                      "revision": 1
                     },
-                    "revision": 1
+                    "arguments": [
+                      {
+                        "kind": "parameter",
+                        "value": {
+                          "owner": {
+                            "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                            "revision": 1
+                          },
+                          "index": 0
+                        }
+                      },
+                      {
+                        "kind": "parameter",
+                        "value": {
+                          "owner": {
+                            "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                            "revision": 1
+                          },
+                          "index": 1
+                        }
+                      }
+                    ]
                   },
-                  "arguments": [
-                    {
-                      "kind": "parameter",
-                      "value": {
-                        "owner": {
-                          "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
-                          "revision": 1
-                        },
-                        "index": 0
-                      }
-                    },
-                    {
-                      "kind": "parameter",
-                      "value": {
-                        "owner": {
-                          "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
-                          "revision": 1
-                        },
-                        "index": 1
-                      }
-                    }
-                  ]
+                  "name": null
                 }
               ]
             }

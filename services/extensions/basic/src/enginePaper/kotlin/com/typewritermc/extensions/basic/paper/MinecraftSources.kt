@@ -28,6 +28,7 @@ class PlayerChatSource(
 ) : Source<PlayerChat, Unit> by paper.playerSource(
         AsyncChatEvent::class,
         PlayerChat::class,
+        causedBy = { player },
         convert = { PlayerChat(player.protagonist, PlainTextComponentSerializer.plainText().serialize(message())) },
     )
 

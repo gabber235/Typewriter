@@ -134,15 +134,16 @@ internal class CalendarEvents(
         val entry = CalendarSubscription.decode(moment.subscription).entry
         val published = load(view.publication, catalog)
         if (entry !in published.calendars) return
-        view.follow(StoredEvent(entry.value, owner = null))
         val now = maxOf(clock.instant(), moment.at)
+        val run = WriteRun(work.key, now)
+        view.followed(entry, given = null, run, published)
         val inputs = mapOf("scheduled" to moment.at.toKotlinInstant())
         val changes =
             view.answered {
                 val execution = published.seenBy(view, now.toKotlinInstant())
                 execution.field(entry, CalendarSubscriberFields.changes.path, inputs) as? Changes ?: Changes.NONE
             } ?: return
-        view.make(changes, WriteRun(work.key, now), published)
+        view.make(changes, run, published)
     }
 
     private companion object {

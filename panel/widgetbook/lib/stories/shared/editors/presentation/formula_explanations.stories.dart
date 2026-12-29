@@ -47,6 +47,7 @@ skir.FormulaExplanation _explained(String source) {
             span: span(name),
             code: "formula_unknown_name",
             message: "`${name[0]}` is unknown",
+            needsInput: false,
           ),
     ],
     parts: [

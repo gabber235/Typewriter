@@ -12,6 +12,8 @@ import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.discovery.ProviderOrigin
 import com.typewritermc.discovery.contributionKey
 import com.typewritermc.engine.events.CalendarEventEntryDefinition
+import com.typewritermc.engine.events.DeadlineEventEntryDefinition
+import com.typewritermc.engine.events.VariableEventEntryDefinition
 import com.typewritermc.engine.pages.testing.REMAINING_FIELDS
 import com.typewritermc.engine.pages.testing.corePageProviderInstance
 import com.typewritermc.engine.pages.testing.defaultPresentation
@@ -34,6 +36,8 @@ import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldNotContainAnyOf
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -43,7 +47,9 @@ import skirout.editor.v1.presentation.PresentationElement
 import skirout.editor.v1.presentation.ResourcesLayout
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DeclarationOwner
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
 import java.util.Collections
 
@@ -56,7 +62,8 @@ val CorePageEditorPresentationTest by testSuite {
     val definitions =
         entries
             .filter { it.kind == GeneratedProviderKind.Type }
-            .map { (corePageProviderInstance(it.providerClass) as GeneratedTypeProvider).definition }
+            .map { corePageProviderInstance(it.providerClass) as GeneratedTypeProvider }
+            .flatMap { it.cases + it.definition }
             .distinctBy(TypeDefinition::id)
     val catalog = DefaultCheckedCatalog(CatalogGeneration(value = "core page editor coverage"), StandardTypes.definitions + definitions)
     val runtime = DefaultPresentationRuntime()
@@ -138,6 +145,28 @@ val CorePageEditorPresentationTest by testSuite {
         schedule.control.binding.path shouldBe ValuePath.root.field("schedule")
         // Naming kinds here would leave out those another extension adds.
         schedule.concreteTypes.shouldBeEmpty()
+    }
+
+    test("a creator chooses a server for the links of a calendar event, and of one on a variable once everyone shares it") {
+        val choice = listOf("server", "whenOff")
+
+        fun inspector(event: TypeUse): List<PresentationElement> {
+            val checked = (catalog.resolve(event) as Resolution.Ready).value
+            val selected = registry.select(PresentationRole.INSPECTOR, checked).shouldBeInstanceOf<PresentationSelection.Selected>()
+            return providers
+                .getValue(selected.descriptor)
+                .build(PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.INSPECTOR))
+                .layout
+                .flattened()
+        }
+        inspector(CalendarEventEntryDefinition.use.use).flatMap { it.fieldPaths } shouldContainAll choice
+        for (event in listOf(VariableEventEntryDefinition.id, DeadlineEventEntryDefinition.id)) {
+            val shown = inspector(event.use(listOf(ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use)))
+            shown.flatMap { it.fieldPaths } shouldNotContainAnyOf choice
+            val once = shown.filterIsInstance<PresentationElement.ConditionalWrapper>().single().value
+            once.whenTrue.flattened().flatMap { it.fieldPaths } shouldContainAll choice
+            once.whenFalse shouldBe null
+        }
     }
 
     listOf(

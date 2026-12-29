@@ -5,13 +5,13 @@ import com.typewritermc.authoring.ResourceDisplayCatalog
 import com.typewritermc.authoring.edit.PlanningCatalog
 import com.typewritermc.discovery.OwnedCheckRecipe
 import com.typewritermc.discovery.OwnedProviderRegistry
-import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.library.isImportRule
 import com.typewritermc.operations.OperationCatalog
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
+import com.typewritermc.types.linksResources
 import com.typewritermc.types.ownsResources
 import skirout.editor.v1.catalog.ConfigurationRecipe
 import skirout.editor.v1.catalog.PresentationMaterial
@@ -19,7 +19,6 @@ import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
-import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
 
 /**
@@ -77,12 +76,6 @@ interface AuthoringCatalogLease :
 val AuthoringCatalogLease.ownershipRelationIds: Set<RelationId>
     get() = relations.filter { it.ownsResources }.mapTo(hashSetOf(), RelationContract::id)
 
-/**
- * The relations an author links resources with: every non owning relation except the content references, which say
- * where content names a resource and are read as usages, and the import rules, which are set in the import list.
- */
+/** The relations an author links resources with. The import rules are not among them, since those are set in the import list. */
 val AuthoringCatalogLease.graphLinkRelationIds: Set<RelationId>
-    get() =
-        relations
-            .filter { !it.ownsResources && !it.isImportRule && it.id != ContentReferences.id }
-            .mapTo(hashSetOf(), RelationContract::id)
+    get() = relations.filter { it.linksResources && !it.isImportRule }.mapTo(hashSetOf(), RelationContract::id)

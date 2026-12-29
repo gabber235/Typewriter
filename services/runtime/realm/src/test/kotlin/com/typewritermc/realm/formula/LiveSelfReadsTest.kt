@@ -14,8 +14,9 @@ import com.typewritermc.engine.events.formula
 import com.typewritermc.engine.events.formulaEventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.pages.ManifestEntry
-import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.holds
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -33,6 +34,7 @@ import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.booleanUse
 import com.typewritermc.realm.testing.computed
 import com.typewritermc.realm.testing.errorsOn
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.publicationBlockers
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.textUse
@@ -41,6 +43,7 @@ import com.typewritermc.setup.Setup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.SetupList
 import com.typewritermc.setup.setup
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -131,8 +134,9 @@ val LiveSelfReadsTest by testSuite {
                     books.book("story") {
                         pages.staticPage("progress") {
                             elements.variable<Protagonist, String>("last_reached", ProtagonistDefinition.id.use(), textUse) {
+                                keys(perPlayer)
                                 name("last_reached")
-                                default(Var.Value(""))
+                                holds(oneValue(textUse, Var.Value("")))
                             }
                         }
                         pages.sequencePage("events") {

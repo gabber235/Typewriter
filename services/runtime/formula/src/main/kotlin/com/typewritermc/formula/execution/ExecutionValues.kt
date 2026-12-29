@@ -1,6 +1,7 @@
 package com.typewritermc.formula.execution
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.complete
@@ -12,18 +13,25 @@ import com.typewritermc.events.CalendarSubscriberDefinition
 import com.typewritermc.events.CalendarSubscriberFields
 import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberFields
+import com.typewritermc.events.KEPT_VALUE
+import com.typewritermc.events.PREVIOUS_VALUE
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.RecordValue
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
+import com.typewritermc.formula.chain.chained
+import com.typewritermc.formula.chain.parameters
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedChanges
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.check.PROTAGONIST_SLOT
 import com.typewritermc.formula.check.isDeclared
+import com.typewritermc.formula.check.kept
 import com.typewritermc.formula.check.mayBeAbsent
 import com.typewritermc.formula.eval.Evaluation
-import com.typewritermc.formula.eval.VariableBinding
 import com.typewritermc.formula.eval.applyChanges
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.QueryReads
@@ -34,6 +42,7 @@ import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasIn
 import com.typewritermc.formula.values.FormulasOf
+import com.typewritermc.formula.values.KeptTypes
 import com.typewritermc.formula.values.NamedAs
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueReads
@@ -44,18 +53,21 @@ import com.typewritermc.formula.values.orThrowDependency
 import com.typewritermc.formula.values.readable
 import com.typewritermc.formula.values.slots
 import com.typewritermc.formula.values.storedAt
+import com.typewritermc.formula.values.toFormulaValue
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
-import com.typewritermc.stored.GuardedTransaction
+import com.typewritermc.stored.KeyValue
+import com.typewritermc.stored.ONLY_KEY
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.Settable
 import com.typewritermc.stored.StoredInputs
 import com.typewritermc.stored.StoredWrite
+import com.typewritermc.stored.ThingTransaction
 import com.typewritermc.time.Recurrence
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
@@ -64,22 +76,24 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.fromValueAny
+import com.typewritermc.types.record
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
 import skirout.editor.v1.compiled_content.CompiledExport
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.PathSegment
-import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.editor.v1.typed_value.PortableValue
 import skirout.kernel.v1.resource_id.ResourceId
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Instant
 
 /** An immutable publication. Only checked expressions and published defaults are cached across submissions. */
@@ -92,15 +106,15 @@ class ExecutionValues(
     override val functions: Map<String, List<FormulaFunction>>,
     override val typeNames: Map<String, List<CatalogType>>,
     override val typeExtensions: Set<ExtensionName>,
-    private val rowReader: ((skirout.editor.v1.stored.StoredPlace) -> DataValue?)? = null,
-    private val transaction: GuardedTransaction? = null,
+    private val stored: RowReader? = null,
+    private val transaction: ThingTransaction? = null,
     private val owners: Map<ResourceId, ResourceId> = emptyMap(),
     /** When this run evaluates; without it, a formula that reads the clock has no answer. */
     val now: Instant? = null,
     /** What the fields read here roll from. */
     private val rolls: FormulaRun = FormulaRun.Once,
     /** What chains carry through this publication; without it, no formula reads the output of an entry. */
-    private val outputs: PublishedOutputs? = null,
+    val outputs: PublishedOutputs? = null,
     override val literals: LiteralNames = LiteralNames.NONE,
 ) : ValueSource,
     ValueReads {
@@ -116,6 +130,21 @@ class ExecutionValues(
         val native = tx.read(Settable<Any>(place) { place.keys }) ?: return null
         val type = checkNotNull(reads.read(NamedAs(at.resource)))
         return binding(type).toValueAny(native, environment(reads))
+    }
+
+    @OptIn(GeneratedSdkApi::class)
+    override fun storedFields(place: Place): StoredFields? {
+        val tx = transaction ?: return super.storedFields(place)
+        return tx.read(Settable<Any>(place) { place.keys }) as StoredFields?
+    }
+
+    override fun storedRows(
+        within: Place,
+        holding: DataValue?,
+    ): Map<Place, DataValue> {
+        val tx = transaction ?: return super.storedRows(within, holding)
+        val variable = within.declaration as Declaration.Content
+        return tx.rows(within, holding).mapValues { (_, row) -> encode(variable, row) }
     }
 
     /** A transaction reads the report as it stands for this attempt, so what it decided on is checked with the rest. */
@@ -134,12 +163,13 @@ class ExecutionValues(
 
     override fun values(reads: QueryReads<ValueSource>) = this
 
-    override val hasStoredValues: Boolean get() = rowReader != null || transaction != null
+    override val hasStoredValues: Boolean get() = stored != null || transaction != null
 
-    override fun storedRow(query: skirout.editor.v1.stored.StoredPlace): DataValue? =
-        checkNotNull(rowReader) {
-            "Stored values require a runtime view"
-        }(query)
+    override fun storedRow(query: StoredPlace): DataValue? = view.row(query)
+
+    override fun storedRows(query: StoredPlace): Map<StoredPlace, DataValue> = view.rows(query)
+
+    private val view: RowReader get() = checkNotNull(stored) { "Stored values require a runtime view" }
 
     override fun owner(resource: ResourceId) = owners[resource]
 
@@ -154,8 +184,8 @@ class ExecutionValues(
 
     override fun outputs(
         entry: ResourceId,
-        changes: Boolean,
-    ) = outputs?.readable(entry, changes).orEmpty()
+        place: FormulaPlace,
+    ) = outputs?.readable(entry, place).orEmpty()
 
     override fun outputNames(entry: ResourceId) = outputs?.names(entry).orEmpty()
 
@@ -218,10 +248,9 @@ class ExecutionValues(
         value: Any,
     ): Instant? =
         read { reads ->
-            val type = checkNotNull(reads.read(NamedAs(variable)))
             val at = ValueLocation(resource = entry, path = DeadlineSubscriberFields.deadline.path)
             val environment = environment(reads)
-            when (val answer = reads.answerFor(at) { binding(type).toValueAny(value, environment) }) {
+            when (val answer = reads.answerFor(at, readsRows = false) { reads.whole(variable, value, environment, this) }) {
                 is Evaluation.Value -> environment.force(answer.value) as Instant?
                 is Evaluation.Failed -> error("The deadline of ${nameOf(entry)} could not be read: ${answer.reason}")
                 Evaluation.NotEvaluated -> error("The deadline of ${nameOf(entry)} could not be read: its formula has a problem")
@@ -240,15 +269,15 @@ class ExecutionValues(
     fun withStoredRows(
         now: Instant?,
         rolls: FormulaRun = FormulaRun.Once,
-        read: (skirout.editor.v1.stored.StoredPlace) -> DataValue?,
-    ): ExecutionValues = run(now, rolls, rows = read)
+        stored: RowReader,
+    ): ExecutionValues = run(now, rolls, stored)
 
-    /** The same publication for one run, which reads its rows through [rows] or as [tx] has changed them so far. */
+    /** The same publication for one run, which reads its rows through [stored] or as [tx] has changed them so far. */
     private fun run(
         now: Instant?,
         rolls: FormulaRun = FormulaRun.Once,
-        rows: ((skirout.editor.v1.stored.StoredPlace) -> DataValue?)? = null,
-        tx: GuardedTransaction? = null,
+        stored: RowReader? = null,
+        tx: ThingTransaction? = null,
     ) = ExecutionValues(
         records,
         exports,
@@ -257,7 +286,7 @@ class ExecutionValues(
         functions,
         typeNames,
         typeExtensions,
-        rows,
+        stored,
         tx,
         owners,
         now,
@@ -332,7 +361,7 @@ class ExecutionValues(
         checked: CheckedFormula,
         inputs: Map<String, Any?>,
     ): Changes {
-        val slots = site.expected.context + checked.reads.undeclaredSlots
+        val slots = site.given + checked.reads.undeclaredSlots
         val given = slots.filter { it.name in inputs || it.mayBeAbsent }
         val missing = checked.reads.context - given.mapTo(mutableSetOf()) { it.name }
         require(missing.isEmpty()) { "Missing runtime context ${missing.joinToString()}" }
@@ -401,7 +430,7 @@ class ExecutionValues(
         sites: List<FormulaSite>,
         supplied: Set<String>,
     ): Map<String, TypeUse> =
-        with(reads) { sites.slots { slot, used -> slot.name in used || (slot.name == "protagonist" && slot.name in supplied) } }
+        with(reads) { sites.slots { slot, used -> slot.name in used || (slot.name == PROTAGONIST_SLOT && slot.name in supplied) } }
             .associate { it.name to it.type }
 
     fun has(at: ValueLocation): Boolean =
@@ -420,7 +449,7 @@ class ExecutionValues(
 
     @OptIn(GeneratedSdkApi::class)
     fun apply(
-        tx: GuardedTransaction,
+        tx: ThingTransaction,
         operation: Changes,
     ) = read { reads ->
         val resource = ResourceId(value = operation.resource)
@@ -431,7 +460,7 @@ class ExecutionValues(
         val checked = CheckedChanges(checkNotNull(reads.read(CheckFormula(site.at))))
         val environment = SourceEvaluationEnvironment(reads)
         val undeclared = checked.formula.reads.undeclaredSlots
-        val slots = site.expected.context + undeclared
+        val slots = site.given + undeclared
         undeclared.forEach {
             require(it.name in operation.inputs || it.mayBeAbsent) { "Nothing was captured for ${it.name}" }
         }
@@ -450,45 +479,237 @@ class ExecutionValues(
         // A named export can itself name a variable. Its memoized answer is valid only until the next assignment.
         val view = within(tx)
         GraphWork.counted(record = {}) { work ->
-            var snapshot = view.environment(view.graph.pin(work), locals)
-            val targets =
-                site.formula.references.mapNotNull { it.target }.distinct().filter { writable(it.toSkir()) }.associateWith { id ->
-                    val at = checkNotNull(export(id.toSkir()))
-                    val place = variablePlace(id, at.path, locals, environment)
-                    val codec = binding(checkNotNull(reads.read(NamedAs(id.toSkir()))))
-                    VariableBinding(
-                        Settable(place) { place.keys },
-                        toFormula = { codec.toValueAny(it, snapshot) },
-                        toNative = { requireNotNull(codec.fromValueAny(snapshot.force(it), snapshot)) },
-                    ) { snapshot.exported(id) }
+            val rows = StoredVariableRows(this, tx, reads, environment, locals, view.environment(view.graph.pin(work), locals))
+            val left =
+                checked.applyChanges(tx, rows, rows::now, locals, site.at) {
+                    rows.now = view.environment(TrackedGraph<ValueSource>(view).pin(work), locals)
                 }
-            checked.applyChanges(tx, targets, { snapshot }, locals, site.at) {
-                snapshot = view.environment(TrackedGraph<ValueSource>(view).pin(work), locals)
+            val types = if (operation.keeps.isEmpty()) emptyMap() else checked.formula.kept()
+            types.filterKeys { it in operation.keeps && it in left }.forEach { (name, type) ->
+                val value = binding(type).fromValueAny(rows.now.force(left[name]), rows.now)
+                if (value != null) tx.keep(name, PortableValue(actualType = type, payload = binding(type).encode(value)))
             }
         }
     }
 
-    private fun within(tx: GuardedTransaction) = run(tx.now, tx = tx)
+    private val keeps = ConcurrentHashMap<ResourceId, Set<String>>()
+
+    /** The `let`s in the changes of [entry] that a link of it or an entry after it reads, by name. No other has to go along. */
+    fun keepsOf(entry: ResourceId): Set<String> =
+        keeps.getOrPut(entry) {
+            val names = outputs?.keptNames(entry.chained).orEmpty()
+            if (names.isEmpty()) return@getOrPut emptySet()
+            val readers = checkNotNull(outputs).after(entry.chained).map { it.resource.toSkir() } + entry
+            read { reads ->
+                readers
+                    .flatMap { reads.read(FormulasOf(it)) }
+                    .flatMap { it.formula.references }
+                    .filter { it.target?.toSkir() == entry }
+                    .mapNotNullTo(linkedSetOf()) { reference -> reference.output?.takeIf { it in names } }
+            }
+        }
+
+    /** The type of the value the changes of [entry] keep as [name], or null when they keep none. */
+    fun keptType(
+        entry: ResourceId,
+        name: String,
+    ): TypeUse? = read { it.read(KeptTypes(entry)) }[name]
+
+    private fun within(tx: ThingTransaction) = run(tx.now, tx = tx)
 
     /**
-     * Refuses [tx] unless every requirement on the variable [write] changed holds, in the order a creator sees them. The
-     * rules read this publication alone, without rows and without a time, so they answer the same on every host.
+     * Refuses [tx] unless every requirement on the variables [writes] changed holds, in the order a creator sees them. The
+     * rules read what is stored as all of it leaves that, and no time.
      */
     fun accept(
-        tx: GuardedTransaction,
-        write: StoredWrite,
+        tx: ThingTransaction,
+        writes: List<StoredWrite>,
+    ) = judge(tx, writes) { tx.require(false, it.says) }
+
+    /** Tells [broken] of each requirement that does not hold for [writes], as [accept] reads them. */
+    internal fun judge(
+        tx: ThingTransaction,
+        writes: List<StoredWrite>,
+        broken: (BrokenRequirement) -> Unit,
     ) {
-        val variable = (write.place.declaration as? Declaration.Content)?.resource?.toSkir() ?: return
-        val rules = requirements(variable) ?: return
-        val items = items(rules)
-        if (items.isEmpty()) return
-        val default by lazy { within(tx).read(checkNotNull(export(variable))) }
-        read { reads ->
-            val type = checkNotNull(reads.read(NamedAs(variable)))
-            val environment = environment(reads)
-            val judged = Requirements(reads) { name -> (write.input(name) ?: default)?.let { binding(type).toValueAny(it, environment) } }
-            items.forEach { rule -> judged.refusal(rules.item(rule))?.let { tx.require(false, it) } }
+        val ruled = writes.filter { it.place.variable()?.let(::hasRequirements) == true }
+        if (ruled.isEmpty()) return
+        val view = within(tx)
+        read { published -> view.read { reads -> ruled.forEach { view.judge(it, published, reads, broken) } } }
+    }
+
+    /** Tells [broken] of each rule on [write] that does not hold as this run [reads] it. What [published] checked is used again. */
+    private fun judge(
+        write: StoredWrite,
+        published: QueryReads<ValueSource>,
+        reads: QueryReads<ValueSource>,
+        broken: (BrokenRequirement) -> Unit,
+    ) {
+        val variable = checkNotNull(write.place.variable())
+        val rules = checkNotNull(requirements(variable))
+        val environment = environment(reads)
+        val judged = Requirements(published, reads) { name -> reads.ruleInput(variable, write, name, environment) }
+        items(rules).forEach { rule -> judged.refusal(rules.item(rule))?.let { broken(BrokenRequirement(write.place, rule.value, it)) } }
+    }
+
+    private fun Place.variable(): ResourceId? = (declaration as? Declaration.Content)?.resource?.toSkir()
+
+    /**
+     * What a rule on [variable] calls [name]. A thing is the value itself, so that it can be compared and its fields read,
+     * and before the [write] it is a record of its fields, since the thing has the new ones by now.
+     */
+    private fun QueryReads<ValueSource>.ruleInput(
+        variable: ResourceId,
+        write: StoredWrite,
+        name: String,
+        environment: SourceEvaluationEnvironment,
+    ): Any? =
+        when (name) {
+            KEPT_VALUE -> {
+                val holdsOne = holdsOf(variable) is VariableHolds.One
+                if (holdsOne) whole(variable, write.value, environment, this@ExecutionValues) else environment.thingValue(write.place)
+            }
+
+            PREVIOUS_VALUE -> {
+                whole(variable, write.previous, environment, this@ExecutionValues)
+            }
+
+            else -> {
+                val key = variableKeys(variable.toResourceId()).first { it.name == name }
+                keyOf(write.place.thing(), key, environment)
+            }
         }
+
+    /**
+     * What a formula reads of the whole [row] of [variable]: its one value, or every field of a thing by name. What was not
+     * stored is its default as [view] reads it.
+     */
+    private fun QueryReads<ValueSource>.whole(
+        variable: ResourceId,
+        row: Any?,
+        environment: SourceEvaluationEnvironment,
+        view: ExecutionValues,
+    ): Any? =
+        when (val holds = holdsOf(variable)) {
+            is VariableHolds.One -> {
+                view.filled(variable, row)?.let { binding(holds.type).toValueAny(it, environment) }
+            }
+
+            is VariableHolds.Things -> {
+                val filled = view.filled(variable, row) as StoredFields
+                RecordValue(
+                    fieldsType(variable),
+                    holds.fields.associate { it.name to filled.values.getValue(it.id).toFormulaValue(it.type, it.default, catalog) },
+                )
+            }
+        }
+
+    private fun QueryReads<ValueSource>.holdsOf(variable: ResourceId): VariableHolds =
+        checkNotNull(read(HoldsOf(variable))) { "${nameOf(variable)} holds nothing" }
+
+    /** The [row] of [variable] with the default, as it reads here, of everything in it that was never written. */
+    fun filled(
+        variable: ResourceId,
+        row: Any?,
+    ): Any? =
+        when (val holds = read { it.holdsOf(variable) }) {
+            is VariableHolds.One -> {
+                row ?: read(holds.default)
+            }
+
+            is VariableHolds.Things -> {
+                val stored = (row as StoredFields?)?.values.orEmpty()
+                StoredFields(
+                    holds.fields.associate { field ->
+                        field.id to (stored[field.id] ?: read(field.default)?.let(binding(field.type)::encode) ?: DataValue.NULL)
+                    },
+                )
+            }
+        }
+
+    /** What an event is given for a change of the row at [place] from [before] to [after]. */
+    fun changed(
+        place: Place,
+        before: Any?,
+        after: Any?,
+    ): FollowedValues =
+        read { reads ->
+            val variable = checkNotNull(place.variable())
+            val environment = environment(reads)
+            val previous = reads.nativeWhole(variable, before, environment)
+            followed(changeType(variable), reads.kept(place, after, environment) + (PREVIOUS_VALUE to previous))
+        }
+
+    /** What an event is given once a moment has passed that the [row] at [place] says. */
+    fun passed(
+        place: Place,
+        row: Any?,
+    ): FollowedValues = read { reads -> followed(momentType(checkNotNull(place.variable())), reads.kept(place, row, environment(reads))) }
+
+    /** Each key of the row at [place], and the value it holds as [row], or the thing whose fields those are. */
+    private fun QueryReads<ValueSource>.kept(
+        place: Place,
+        row: Any?,
+        environment: SourceEvaluationEnvironment,
+    ): Map<String, Any?> {
+        val variable = checkNotNull(place.variable())
+        val thing = place.thing()
+        val value = if (holdsOf(variable) is VariableHolds.One) nativeWhole(variable, row, environment) else thing
+        val keys =
+            variableKeys(variable.toResourceId()).associate { key ->
+                key.name to binding(key.type).fromValueAny(keyOf(thing, key, environment), environment)
+            }
+        return keys + (KEPT_VALUE to value)
+    }
+
+    /** What [whole] gives, as Kotlin holds it. */
+    private fun QueryReads<ValueSource>.nativeWhole(
+        variable: ResourceId,
+        row: Any?,
+        environment: SourceEvaluationEnvironment,
+    ): Any? {
+        val type = holdsOf(variable).let { if (it is VariableHolds.One) it.type else fieldsType(variable) }
+        return binding(type).fromValueAny(whole(variable, row, environment, this@ExecutionValues), environment)
+    }
+
+    /** These [values] of the record [type] for an event and its links. */
+    private fun followed(
+        type: TypeUse,
+        values: Map<String, Any?>,
+    ): FollowedValues {
+        val fields = (catalog.resolve(type) as Resolution.Ready).value.schema.fields
+        val given =
+            fields.mapNotNull { field ->
+                val value = values[field.key] ?: return@mapNotNull null
+                val portable = PortableValue(actualType = field.type, payload = binding(field.type).encode(value))
+                field.key to PortableValue.serializer.toJsonCode(portable)
+            }
+        return FollowedValues(values, given.toMap())
+    }
+
+    /**
+     * The entries that follow [variable], each with the fields whose change starts it, by their ids. Null is every change, as
+     * for one that asks about no field.
+     */
+    fun followers(variable: ResourceId): Map<ResourceId, Set<String>?> =
+        read { reads ->
+            val fields = (reads.holdsOf(variable) as? VariableHolds.Things)?.fields.orEmpty()
+            subscribers[variable].orEmpty().associateWith { entry ->
+                val starting = if (fields.isEmpty()) null else reads.read(StartingFields(entry))
+                starting?.let { names -> fields.filter { it.name in names }.mapTo(linkedSetOf()) { it.id } }
+            }
+        }
+
+    /**
+     * The ids of the fields that differ between two rows of a variable, which both hold the default of what was not written.
+     * Null is a value without fields, which changes as a whole.
+     */
+    fun changedFields(
+        before: Any?,
+        after: Any?,
+    ): Set<String>? {
+        if (before !is StoredFields || after !is StoredFields) return null
+        return (before.values.keys + after.values.keys).filterTo(linkedSetOf()) { before.values[it] != after.values[it] }
     }
 
     /** Whether a call given [inputs] can be refused, on any branch. One whose changes are gone is left to the realm. */
@@ -500,84 +721,92 @@ class ExecutionValues(
             val path = ValuePath.serializer.fromJsonCode(changes.path)
             val site = reads.read(FormulasOf(ResourceId(value = changes.resource))).singleOrNull { it.holder.path == path && it.changes }
             val checked = site?.let { reads.read(CheckFormula(it.at)) }?.let(::CheckedChanges) ?: return@read true
-            checked.guarded || checked.writes.any { hasRequirements(it.toSkir()) }
+            checked.guarded || checked.drops || checked.writes.any { hasRequirements(it.toSkir()) }
         }
 
+    /** Every variable with a requirement, which can refuse a change of it. */
+    val guarded: Set<ResourceId> by lazy { exports.keys.filterTo(linkedSetOf(), ::hasRequirements) }
+
+    /** Every variable whose things a change makes. Such a thing is gone for good once it ends. */
+    val made: Set<ResourceId> by lazy { exports.keys.filterTo(linkedSetOf()) { madeBy(it.toResourceId()) != null } }
+
     private fun hasRequirements(variable: ResourceId): Boolean = requirements(variable)?.let(::items).orEmpty().isNotEmpty()
+
+    /** Adds what this [row] of the variable at [place] points to. */
+    internal fun mentions(
+        place: Declaration.Content,
+        row: DataValue,
+        search: MentionSearch,
+    ) = when (val holds = read { it.holdsOf(place.resource.toSkir()) }) {
+        is VariableHolds.One -> {
+            search.row(holds.type, row)
+        }
+
+        is VariableHolds.Things -> {
+            val stored = row.storedFields().values
+            holds.fields.forEach { field -> stored[field.id]?.let { search.field(field, it) } }
+        }
+    }
+
+    /** Whether the row at [place] has the keys its variable has by now. No formula finds one that is from before a key changed. */
+    fun hasPresentKeys(place: Place): Boolean {
+        val variable = (place.declaration as? Declaration.Content)?.resource ?: return true
+        return variableKeys(variable).mapTo(hashSetOf()) { it.role } == place.keys.keys
+    }
 
     /** Transaction rows retain native Kotlin values; formula representations exist only inside evaluation. */
     fun decode(
         place: Declaration.Content,
         data: DataValue,
     ): Any? =
-        read { reads ->
-            val type = checkNotNull(reads.read(NamedAs(place.resource.toSkir())))
-            val checked = (catalog.resolve(type) as Resolution.Ready).value
-            val complete = checked.complete(data) as? CompletenessResult.Complete
-            binding(type).decode(requireNotNull(complete) { "Invalid stored variable value" }.value)
+        when (val holds = read { it.read(HoldsOf(place.resource.toSkir())) }) {
+            is VariableHolds.One -> {
+                binding(holds.type).decode(complete(holds.type, data))
+            }
+
+            is VariableHolds.Things -> {
+                data.storedFields().also { stored ->
+                    holds.fields.forEach { field -> stored.values[field.id]?.let { complete(field.type, it) } }
+                }
+            }
+
+            null -> {
+                error("The variable ${place.resource.value} holds nothing")
+            }
         }
+
+    /** The stored [data] as a [type], which it no longer fits when its creator chose another one after it was written. */
+    private fun complete(
+        type: TypeUse,
+        data: DataValue,
+    ): CompleteValue {
+        val checked = (catalog.resolve(type) as Resolution.Ready).value
+        return requireNotNull(checked.complete(data) as? CompletenessResult.Complete) { INVALID_ROW }.value
+    }
 
     fun encode(
         place: Declaration.Content,
         value: Any,
     ): DataValue =
-        read { reads ->
-            val binding = binding(checkNotNull(reads.read(NamedAs(place.resource.toSkir()))))
-            binding.encode(value)
+        if (value is StoredFields) {
+            DataValue.record(value.values)
+        } else {
+            read { reads -> binding(checkNotNull(reads.read(NamedAs(place.resource.toSkir())))).encode(value) }
         }
 }
+
+/** The requirement called [rule] on the variable of the row at [place] does not hold, for which it [says] why. */
+data class BrokenRequirement(
+    val place: Place,
+    val rule: String,
+    val says: String,
+)
 
 /** When an entry runs, and the same as it was [written], which is equal for two publications that say the same. */
 class PublishedSchedule(
     val recurrence: Recurrence,
     val written: String,
 )
-
-/** Both prediction and ordinary formula reads resolve the declaration's K from the same lexical inputs. */
-internal fun ValueReads.variablePlace(
-    id: com.typewritermc.types.ResourceId,
-    path: ValuePath,
-    inputs: Map<String, Any?>,
-    environment: SourceEvaluationEnvironment,
-): Place {
-    val keys =
-        variableContext(id).mapValues { (role, expected) ->
-            val binding = bindings.bind((catalog.resolve(expected) as Resolution.Ready).value)
-            val value = requireNotNull(inputs[role]) { "Missing variable key $role" }
-            variableOwner(binding.fromValueAny(value, environment))
-        }
-    return Place(Declaration.Content(id, path), keys, ValuePath.root)
-}
-
-/** The same typed key roles drive source checking and runtime address construction. */
-internal fun ValueReads.variableContext(id: com.typewritermc.types.ResourceId): Map<String, TypeUse> {
-    val type =
-        requireNotNull(record(id.toSkir()))
-            .configuration.arguments
-            .single { it.parameter == 0 }
-            .type
-    if (type == ScalarKind.UNIT.use) return emptyMap()
-    val resolved = (catalog.resolve(type) as Resolution.Ready).value
-    val native = bindings.bind(resolved).nativeClass
-    return when {
-        native != null && (Identity::class.java.isAssignableFrom(native.java) || native == Set::class) -> {
-            mapOf(requireNotNull(native.simpleName).replaceFirstChar { it.lowercase() } to type)
-        }
-
-        else -> {
-            resolved.schema.fields.associate { it.key to it.type }.also {
-                require(it.isNotEmpty()) { "Invalid variable key type" }
-            }
-        }
-    }
-}
-
-private fun variableOwner(value: Any?): Owner =
-    when (value) {
-        is Identity -> Owner.One(value)
-        is Set<*> -> Owner.Group(value.mapTo(linkedSetOf()) { it as Identity })
-        else -> error("A variable key must be an identity or set of identities")
-    }
 
 /**
  * Whether a value captured as a [saved] type can be read through this slot. A publication made in between can have changed

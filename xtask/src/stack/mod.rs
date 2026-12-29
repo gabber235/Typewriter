@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use self::spec::{
     AnyBuild, Built, DynService, Generation, PortLease, Probe, Published, Registry, StackContext,
-    StackSpec,
+    StackSpec, memory_storage, worktree_key,
 };
 use crate::e2e::failures::StackEvidence;
 use crate::lock::{E2eSlot, HeavyLock};
@@ -86,9 +86,11 @@ fn run_then<T, U>(
     let order = spec.ordered()?;
     process::install_interrupt_handler();
     let _slot = E2eSlot::acquire(&ctx.root)?;
-    let stack_ctx = StackContext::new(ctx, PortLease::acquire(&Registry::machine(), &ctx.root)?);
+    let mut stack_ctx =
+        StackContext::new(ctx, PortLease::acquire(&Registry::machine(), &ctx.root)?);
     reset_state(&stack_ctx.state(), &[Keep::BrokerKeys])?;
-    let mut stack = Stack::register(&stack_ctx)?;
+    let memory = spec.stores_in_memory().then(memory_storage).flatten();
+    let mut stack = Stack::register(&mut stack_ctx, memory.as_deref())?;
     let builds = spec.builds();
     let generated = spec.generated();
     let built = if builds.is_empty() && generated.is_empty() {
@@ -188,16 +190,20 @@ pub struct Stack {
 }
 
 impl Stack {
-    fn register(ctx: &StackContext) -> Result<Self> {
-        let record = StackRecord::read(&ctx.ports.record)?;
-        Ok(Self {
-            record,
+    /// The stack of the lease `ctx` holds, with a folder of its own in `memory` when given one.
+    fn register(ctx: &mut StackContext, memory: Option<&Path>) -> Result<Self> {
+        let mut stack = Self {
+            record: StackRecord::read(&ctx.ports.record)?,
             services: Vec::new(),
             logs: ctx.state().join("logs"),
             env: BTreeMap::new(),
             budget: Duration::MAX,
             deadline: None,
-        })
+        };
+        if let Some(memory) = memory {
+            ctx.memory = Some(stack.record.claim_memory(memory)?);
+        }
+        Ok(stack)
     }
 
     /// Starts `service` and waits until its probe passes.
@@ -336,7 +342,9 @@ impl Drop for Stack {
         for (_, child) in &mut self.services {
             let _ = child.wait();
         }
-        self.record.forget();
+        if let Err(error) = self.record.forget() {
+            eprintln!("stack: {error:#}");
+        }
         eprintln!("stack: stopped");
     }
 }
@@ -351,6 +359,8 @@ pub struct StackRecord {
     pub owner: u32,
     pub base: u16,
     pub groups: Vec<u32>,
+    /// The run's folder in memory, if it has one.
+    pub memory: Option<PathBuf>,
 }
 
 impl StackRecord {
@@ -389,8 +399,29 @@ impl StackRecord {
             .with_context(|| format!("cannot write {}", self.path.display()))
     }
 
-    fn forget(&self) {
+    /// Makes this run's own folder in `memory`. It is recorded first, so it is cleared however the
+    /// run ends.
+    pub(crate) fn claim_memory(&mut self, memory: &Path) -> Result<PathBuf> {
+        let folder = memory.join(format!(
+            "typewriter-stack-{}-{}",
+            worktree_key(&self.worktree),
+            self.owner
+        ));
+        self.memory = Some(folder.clone());
+        self.write()?;
+        fs::create_dir(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
+        Ok(folder)
+    }
+
+    /// Clears the run's folder in memory, then the record. The record stays while the folder does,
+    /// so the worktree's next stack or `stack gc` clears it.
+    pub(crate) fn forget(&self) -> Result<()> {
+        if let Some(memory) = self.memory.as_ref().filter(|memory| memory.exists()) {
+            fs::remove_dir_all(memory)
+                .with_context(|| format!("cannot clear {}", memory.display()))?;
+        }
         let _ = fs::remove_file(&self.path);
+        Ok(())
     }
 }
 
@@ -403,7 +434,7 @@ pub fn gc(registry: &Registry) -> Result<Vec<StackRecord>> {
             for group in &record.groups {
                 kill_group(*group, libc::SIGKILL);
             }
-            record.forget();
+            record.forget()?;
             removed.push(record);
         }
     }
@@ -585,7 +616,7 @@ mod tests {
     use std::os::unix::process::ExitStatusExt as _;
 
     use super::*;
-    use crate::test_support::{answering, dead_pid, stack_record};
+    use crate::test_support::{TempRoot, answering, dead_pid, stack_record};
 
     /// CI builds each part on a runner of its own when no compiler cache exists, and a suite builds
     /// again what no part covers.
@@ -617,16 +648,43 @@ mod tests {
             .process_group(0)
             .spawn()
             .unwrap();
-        let orphaned = stack_record(dir.path(), "orphaned", dead_pid(), vec![orphan.id()]);
-        let live = stack_record(dir.path(), "live", std::process::id(), Vec::new());
+        let mut orphaned = stack_record(dir.path(), "orphaned", dead_pid(), vec![orphan.id()]);
+        let mut live = stack_record(dir.path(), "live", std::process::id(), Vec::new());
+        let memory = tempfile::tempdir().unwrap();
+        let orphaned_memory = orphaned.claim_memory(memory.path()).unwrap();
+        let live_memory = live.claim_memory(memory.path()).unwrap();
 
         let removed = gc(&registry).unwrap();
 
         assert_eq!(removed.len(), 1);
         assert_eq!(removed[0].worktree, orphaned.worktree);
         assert!(!orphaned.path.exists());
+        assert!(!orphaned_memory.exists());
         assert!(live.path.exists());
+        assert!(live_memory.exists());
         assert_eq!(orphan.wait().unwrap().signal(), Some(libc::SIGKILL));
+    }
+
+    #[test]
+    fn a_stack_s_folder_in_memory_goes_when_it_stops_and_no_other_stack_has_the_same() {
+        let root = TempRoot::new();
+        let memory = tempfile::tempdir().unwrap();
+        let other = stack_record(memory.path(), "other", std::process::id(), Vec::new())
+            .claim_memory(memory.path())
+            .unwrap();
+        let registry = Registry::at(&root.path("registry"));
+        let lease = PortLease::acquire(&registry, &root.ctx.root).unwrap();
+        let mut ctx = StackContext::new(&root.ctx, lease);
+
+        let stack = Stack::register(&mut ctx, Some(memory.path())).unwrap();
+        let folder = ctx.memory.clone().unwrap();
+        assert!(folder.starts_with(memory.path()));
+        assert_ne!(folder, other);
+        fs::write(folder.join("database"), "stored").unwrap();
+        drop(stack);
+
+        assert!(!folder.exists());
+        assert!(other.exists());
     }
 
     /// A suite queues for the heavy lock with its stack up, behind builds of any length.

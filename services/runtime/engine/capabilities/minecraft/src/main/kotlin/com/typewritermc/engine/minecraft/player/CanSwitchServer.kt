@@ -1,5 +1,6 @@
 package com.typewritermc.engine.minecraft.player
 
+import com.typewritermc.events.OfProtagonist
 import com.typewritermc.types.TypewriterType
 
 /** A server of the network, by the [name] its proxy knows it under. No server knows them all, so any name can be right. */
@@ -28,7 +29,7 @@ sealed interface SwitchResult {
 }
 
 /** A live player that a proxy can move to another server. */
-interface CanSwitchServer {
+interface CanSwitchServer : OfProtagonist {
     /**
      * Asks the proxy to move the player to [server] and returns as soon as it was asked, while they are normally still
      * here. It is refused only before that, when there is no proxy or the proxy has no such server.

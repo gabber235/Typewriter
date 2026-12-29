@@ -15,6 +15,7 @@ import com.typewritermc.events.RuleInput
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
+import com.typewritermc.events.StartsOnServer
 import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
@@ -30,9 +31,12 @@ import com.typewritermc.stored.StoredSubscription
 import com.typewritermc.types.toResourceId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import skirout.editor.v1.stored.StoredOutcome
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValuePath
+import skirout.editor.v1.typed_value.PortableValue
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 
@@ -92,10 +96,12 @@ internal fun EngineStoredData.sources(
                     }
                 }
         }
+    val starts = starts(published)
+    val heard = Heard(scope, outcomes, published, ::ownerKey, starts)
     return listOf(source(Added::class), source(Changed::class), source(Removed::class)) +
-        outcomeSource(scope, published, VariableChanged::class, VariableEventEntry::class, ::VariableChanged) +
-        outcomeSource(scope, published, DeadlinePassed::class, DeadlineEventEntry::class, ::DeadlinePassed) +
-        outcomeSource(scope, published, CalendarMoment::class, CalendarEventEntry::class, ::CalendarMoment)
+        heard.source(VariableChanged::class, VariableEventEntry::class, ::VariableChanged) +
+        heard.source(DeadlinePassed::class, DeadlineEventEntry::class, ::DeadlinePassed) +
+        heard.source(CalendarMoment::class, CalendarEventEntry::class) { event, _, refused, _ -> CalendarMoment(event, refused) }
 }
 
 internal fun StoredShape<*>.subjects(held: Set<Identity>): Set<Identity?> =
@@ -118,40 +124,63 @@ private fun StoredShape<*>.queries(key: EventKey<StoredSubscription>): Set<Place
     }
 }
 
-/** Tells a held player what the realm made of the work it did for an entry of type [S]. */
-private fun <E : SubscribedEvent<*>, S : Entry> EngineStoredData.outcomeSource(
-    scope: CoroutineScope,
-    published: (ResourceIdentity<Entry>) -> Entry?,
-    seenAs: KClass<E>,
-    entries: KClass<S>,
-    seen: (S, Protagonist, String?) -> E,
-) = object : Source<E, S> {
-    override val event = seenAs
-    override val subscription = entries
+/** What this engine hears of the work the realm did for events: for the players it holds, and as [starts] for nobody. */
+private class Heard(
+    private val scope: CoroutineScope,
+    private val outcomes: Flow<StoredOutcome>,
+    private val published: (ResourceIdentity<Entry>) -> Entry?,
+    private val ownerKey: (Identity) -> DataValue,
+    private val starts: ServerStarts?,
+) {
+    /** Tells what the realm made of an entry of type [S], to the player it was for or to nobody. */
+    fun <E : SubscribedEvent<*>, S : StartsOnServer> source(
+        seenAs: KClass<E>,
+        entries: KClass<S>,
+        seen: (S, Protagonist?, refused: String?, given: Map<String, String>) -> E,
+    ) = object : Source<E, S> {
+        override val event = seenAs
+        override val subscription = entries
 
-    override fun open(sink: Sink<E>) =
-        object : Serving<S> {
-            private val keys = ConcurrentHashMap.newKeySet<EventKey<S>>()
-            private val job = scope.launch { outcomes.collect(::tell) }
+        override fun subjects(
+            subscription: S,
+            held: Set<Identity>,
+            shape: EventShape<E>?,
+        ): Set<Identity?> = super.subjects(subscription, held, shape) + null
 
-            private fun tell(outcome: StoredOutcome) {
-                val entry = published(ResourceIdentity(outcome.entry.toResourceId())) ?: return
-                for (key in keys) {
-                    val player = key.subject as? Protagonist ?: continue
-                    if (key.subscription == entry && ownerKey(player) in outcome.owners) {
-                        sink.decide(seen(key.subscription, player, outcome.refused), null)
+        override fun open(sink: Sink<E>) =
+            object : Serving<S> {
+                private val keys = ConcurrentHashMap.newKeySet<EventKey<S>>()
+                private val job = scope.launch { outcomes.collect(::tell) }
+
+                private fun tell(outcome: StoredOutcome) {
+                    val entry = published(ResourceIdentity(outcome.entry.toResourceId())) ?: return
+                    val given = outcome.given.associate { it.name to PortableValue.serializer.toJsonCode(it.value) }
+                    for (key in keys) {
+                        val player = key.subject as? Protagonist ?: continue
+                        if (key.subscription == entry && ownerKey(player) == outcome.owner) {
+                            sink.decide(seen(key.subscription, player, outcome.refused, given), null)
+                        }
                     }
                 }
-            }
 
-            override fun changed(
-                opened: Set<EventKey<S>>,
-                closed: Set<EventKey<S>>,
-            ) {
-                keys -= closed
-                keys += opened
-            }
+                override fun changed(
+                    opened: Set<EventKey<S>>,
+                    closed: Set<EventKey<S>>,
+                ) {
+                    keys -= closed
+                    keys += opened
+                    closed.forNobody().forEach { starts?.leave(it) }
+                    opened.forNobody().forEach { event ->
+                        starts?.serve(event) { sink.decide(seen(event, null, it.refused, it.given), null) }
+                    }
+                }
 
-            override fun close() = job.cancel()
-        }
+                override fun close() {
+                    keys.toSet().forNobody().forEach { starts?.leave(it) }
+                    job.cancel()
+                }
+            }
+    }
+
+    private fun <S : StartsOnServer> Set<EventKey<S>>.forNobody(): List<S> = filter { it.subject == null }.map { it.subscription }
 }

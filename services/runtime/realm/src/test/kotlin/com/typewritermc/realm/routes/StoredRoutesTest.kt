@@ -31,9 +31,11 @@ import com.typewritermc.services.libs.communicator.testing.onBroker
 import com.typewritermc.services.libs.filetransfer.blob.InMemoryBlobEndpoint
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
@@ -53,7 +55,10 @@ import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.stored.SubmittedCall
+import skirout.editor.v1.stored.WhenRefused
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.typed_value.PortableValue
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -150,13 +155,15 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             store.lifetime(owner.ownerKey()) shouldBe token
             val attempts = mutableListOf<WriteRun>()
             var competing: (suspend () -> Unit)? = null
+            var keeping = emptyMap<String, PortableValue>()
             val owners =
                 EngineOwners({ mapOf("writer" to "writer_host", "reader" to "reader_host") }) { codec.encode(it).ownerKey() }
             val storage = InMemoryBlobEndpoint()
             val routes =
-                StoredRoutes(store, address, realm, this, owners, storage, secondPerRead()) { call, run, _ ->
+                StoredRoutes(store, address, realm, this, owners, storage, { read -> read(codec, null) }, secondPerRead()) { call, run, _ ->
                     attempts += run
                     execute(codec, call, run)
+                    kept = keeping
                     competing?.let { write ->
                         competing = null
                         write()
@@ -173,6 +180,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                         lifetimes = listOf(StoredLifetime(owner = owner, token = token)),
                         call = SubmittedCall.SentWrapper(codec.encode(SelectPlaytestContent(player, "book"))),
                         run = "book",
+                        seen = 0L,
                     )
                 impostor.commit(SubmissionId(UUID.randomUUID(), 1), StoredSubmission.serializer.toBytes(request).toByteArray()) shouldBe
                     Refused(FOREIGN_ENGINE)
@@ -195,8 +203,8 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                             }.first { it.ready && place in it.values }
                     }
                 codec.record(result.values.getValue(place)) shouldBe PlaytestContent(player, "book")
-                sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.RESET) shouldBe Committed
-                sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.RESET) shouldBe
+                sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.ResetWrapper(WhenRefused.BLOCK)) shouldBe Committed
+                sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.ResetWrapper(WhenRefused.BLOCK)) shouldBe
                     Refused("The stored owner lifetime changed")
                 val reset =
                     withTimeout(15.seconds) {
@@ -218,6 +226,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                                 lifetimes = listOf(StoredLifetime(owner = owner, token = fresh)),
                                 call = SubmittedCall.SentWrapper(codec.encode(SelectPlaytestContent(player, "late"))),
                                 run = "late",
+                                seen = 0L,
                             ),
                         ).toByteArray()
                 val id = SubmissionId(UUID.randomUUID(), 1)
@@ -234,6 +243,17 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 // A decided write that is sent again keeps its decision and never reads the clock.
                 sender.commit(id, late) shouldBe Committed
                 attempts.size shouldBe 2
+
+                // What changes keep comes back with the decision, and is the same when they are sent again.
+                val gained =
+                    Kept(
+                        mapOf("gained" to PortableValue(actualType = ScalarKind.TEXT.use, payload = DataValue.StringValueWrapper("gold"))),
+                    )
+                val gaining = SubmissionId(UUID.randomUUID(), 1)
+                keeping = gained.values
+                sender.commit(gaining, late) shouldBe gained
+                keeping = emptyMap()
+                sender.commit(gaining, late) shouldBe gained
 
                 // A call kept in the storage is decided like any other, and its decision outlives what was kept.
                 val bytes = DataValue.serializer.toBytes(codec.encode(SelectPlaytestContent(player, "kept"))).toByteArray()
@@ -257,7 +277,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 sender.commit(SubmissionId(UUID.randomUUID(), 1), large) shouldBe Refused(REPORT_GONE)
                 content() shouldBe PlaytestContent(player, "kept")
 
-                // What came of an occurrence reaches every engine that holds someone it is about, with its reason.
+                // What came of an occurrence reaches every engine that holds the player it is about, with its reason.
                 val following = listOf(observer, sender).map { CompletableDeferred<Unit>() to it }
                 val told =
                     following.map { (ready, engine) ->
@@ -267,13 +287,13 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                                 .onEach { if (it.view.ready) ready.complete(Unit) }
                                 .first { it.outcomes.isNotEmpty() }
                                 .outcomes
-                                .map { listOf(it.entry.value, it.owners, it.refused) }
+                                .map { listOf(it.entry.value, it.owner, it.refused) }
                         }
                     }
                 withTimeout(15.seconds) {
                     following.forEach { it.first.await() }
-                    store.refuseOccurrence("event", "The wall is full")
-                    told.awaitAll() shouldBe List(2) { listOf(listOf("event", listOf(owner), "The wall is full")) }
+                    store.refuseOccurrence("event", owner.ownerKey(), fresh, "The wall is full")
+                    told.awaitAll() shouldBe List(2) { listOf(listOf("event", owner, "The wall is full")) }
                 }
             } finally {
                 router.stop()
@@ -287,20 +307,23 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
     }
 }
 
-/** Something everyone shares changes, and what the entry [entry] would do about it is refused for [reason]. */
+/** Something of [owner] changes in their [lifetime], and what the entry [entry] would do about it is refused for [reason]. */
 private fun StoredRepository.refuseOccurrence(
     entry: String,
+    owner: String,
+    lifetime: String,
     reason: String,
 ) {
-    val source = StoredAddress("shared")
-    val change = view("published", emptyMap())
+    val lifetimes = mapOf(owner to lifetime)
+    val source = StoredAddress("kept", mapOf("owner" to setOf(owner)))
+    val change = view("published", lifetimes)
     change.set(source, JsonPrimitive(1))
     commit(RealmSubmission("other", 2), change.result()) shouldBe StoredCommit.Decided(Committed)
     val event = invalidations(100).last()
-    val occurrence = StoredDependent(entry, emptyMap(), after = mapOf(source to JsonPrimitive(1)))
+    val occurrence = StoredDependent(entry, lifetimes, after = mapOf(source to JsonPrimitive(1)))
     advanceInvalidation(event, dependencyPage(event, 10), listOf(occurrence)) shouldBe true
-    val refused = view("published", emptyMap())
-    refused.follow(StoredEvent(entry, owner = null))
+    val refused = view("published", lifetimes)
+    refused.follow(StoredEvent.ForPlayer(entry, owner))
     refused.require(false, reason)
     complete(work(100).single { it.key == entry }, refused.result()) shouldBe true
 }

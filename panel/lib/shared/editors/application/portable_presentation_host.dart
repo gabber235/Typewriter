@@ -204,13 +204,21 @@ abstract class PortableResourceMember with _$PortableResourceMember {
   skir.ResourceAppearance get appearance => resourceProjection.appearance;
 }
 
+/// A link from [source] to [target]. Several links can connect the same two
+/// resources, so what tells them apart is [link], where each is stored.
 @freezed
 abstract class PortableResourceEdge with _$PortableResourceEdge {
   const factory PortableResourceEdge({
-    required String id,
     required skir.ResourceId source,
     required skir.ResourceId target,
+    required skir.ValueLocation link,
   }) = _PortableResourceEdge;
+
+  const PortableResourceEdge._();
+
+  /// The same text for the same [link], and another for every other.
+  String get id =>
+      canonicalAuthoredValue(skir.DataValue.wrapValueLocation(link));
 }
 
 @freezed

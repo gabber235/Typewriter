@@ -118,7 +118,7 @@ internal class StoredValuesRules(
         suspend fun output(values: Map<String, Any?>): StoredAddress {
             val keys = checkNotNull(outputKeys.resolve(values)) { "Stored result keys must resolve before invocation" }
             val shape = output
-            return codec.wire(shape.address(shape.inputs.zip(keys).associate { (input, value) -> input.name to owner(value) })).address()
+            return codec.wire(shape.address(shape.inputs.zip(keys).associate { (input, value) -> input.name to Owner.of(value) })).address()
         }
 
         val declarations =
@@ -257,9 +257,7 @@ internal class StoredValuesRules(
         val values = values(rule, selected).toMutableMap()
         val resource = values.getValue("resource") as ResourceIdentity<Resource>
         val execution =
-            load(view.publication, catalog).withStoredRows(clock.evaluationTime()) { place ->
-                view.fieldRow(place.address())?.let(DataValue.serializer::fromJson)
-            }
+            load(view.publication, catalog).withStoredRows(clock.evaluationTime(), stored = view.fieldRows)
         val published =
             execution.records[
                 skirout.kernel.v1.resource_id
@@ -339,9 +337,9 @@ internal class StoredValuesRules(
                         it.type.classifier == result::class
                     },
                 ) { "No stored output metadata for ${result::class}" } as StoredShape<Stored>
-            val address = codec.wire(shape.address(shape.keys(result))).address()
-            check(expected == address) { "A maintained result cannot change its bound keys" }
-            view.produce(work.key, address, DataValue.serializer.toJson(codec.encode(result)))
+            val place = shape.address(shape.keys(result))
+            check(expected == codec.wire(place).address()) { "A maintained result cannot change its bound keys" }
+            view.produce(work.key, expected, result, codec, place)
         }
     }
 
@@ -385,13 +383,6 @@ internal class StoredValuesRules(
                 JsonPrimitive(event),
             ),
         ).toString()
-
-    private fun owner(value: Any?): Owner =
-        when (value) {
-            is Identity -> Owner.One(value)
-            is Set<*> -> Owner.Group(value.map { it as Identity }.toSet())
-            else -> error("A stored key must be an identity")
-        }
 
     private fun List<String>.encoded() = JsonArray(map(::JsonPrimitive)).toString()
 

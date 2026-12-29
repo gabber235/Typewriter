@@ -9,10 +9,10 @@ import com.typewritermc.extensions.basic.fields.panelUsersMay
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.types.TypewriterType
 
-/** Shows [text] to [player] in chat with its colours, clicks and hovers, wherever the player is connected. */
+/** Shows [text] to [protagonist] in chat with its colours, clicks and hovers, wherever the player is connected. */
 @TypewriterType(id = "33d55611086a401d80bebcad036a7ccc")
 data class ShowRichMessage(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val text: RichText,
 ) : Event
 

@@ -353,6 +353,7 @@ impl Probe {
 pub struct StackSpec {
     services: Vec<Box<dyn DynService>>,
     generated: &'static [&'static str],
+    stores_in_memory: bool,
 }
 
 impl StackSpec {
@@ -371,6 +372,18 @@ impl StackSpec {
     /// The generators [`Self::generating`] named.
     pub fn generated(&self) -> &'static [&'static str] {
         self.generated
+    }
+
+    /// Keeps what this stack's runtimes store in memory where the machine has [`memory_storage`]:
+    /// the disk of a shared machine can hang for seconds, and the scenarios measure in real time.
+    pub fn storing_in_memory(mut self) -> Self {
+        self.stores_in_memory = true;
+        self
+    }
+
+    /// Whether [`Self::storing_in_memory`] was asked for.
+    pub fn stores_in_memory(&self) -> bool {
+        self.stores_in_memory
     }
 
     /// The services' builds, each once, in the order the services declare them.
@@ -542,14 +555,15 @@ impl PortLease {
             .filter(|other| other.path != record && process_alive(other.owner))
             .map(|other| other.base)
             .collect();
-        if let Ok(previous) = StackRecord::read(&record)
-            && process_alive(previous.owner)
-        {
-            bail!(
-                "a stack for this worktree is already running (supervisor pid {}); \
-                 stop it or run `cargo xtask stack gc`",
-                previous.owner
-            );
+        if let Ok(previous) = StackRecord::read(&record) {
+            if process_alive(previous.owner) {
+                bail!(
+                    "a stack for this worktree is already running (supervisor pid {}); \
+                     stop it or run `cargo xtask stack gc`",
+                    previous.owner
+                );
+            }
+            previous.forget()?;
         }
         let preferred = u16::from_be_bytes([key.as_bytes()[0], key.as_bytes()[1]]) % BLOCKS;
         let base = (0..BLOCKS)
@@ -562,6 +576,7 @@ impl PortLease {
             owner: std::process::id(),
             base,
             groups: Vec::new(),
+            memory: None,
         }
         .write()?;
         drop(lock);
@@ -609,10 +624,19 @@ pub fn state_dir(ctx: &crate::Context) -> PathBuf {
     ctx.root.join(".xtask/state/stack")
 }
 
+/// The machine's file system in memory, which Linux has and macOS does not.
+pub fn memory_storage() -> Option<PathBuf> {
+    let shared = PathBuf::from("/dev/shm");
+    (cfg!(target_os = "linux") && shared.is_dir()).then_some(shared)
+}
+
 /// What services see while the stack starts.
 pub struct StackContext<'a> {
     pub ctx: &'a crate::Context,
     pub ports: PortLease,
+    /// This run's folder in memory, when its spec is [`StackSpec::storing_in_memory`] and the
+    /// machine has one. It goes with the stack.
+    pub memory: Option<PathBuf>,
     /// What the started services published, in start order.
     values: RefCell<BTreeMap<String, String>>,
     clients: OnceCell<ClientConfiguration>,
@@ -623,6 +647,7 @@ impl<'a> StackContext<'a> {
         Self {
             ctx,
             ports,
+            memory: None,
             values: RefCell::default(),
             clients: OnceCell::new(),
         }
@@ -813,9 +838,9 @@ mod tests {
     use super::*;
     use crate::stack::client_configuration::ClientConfiguration;
     use crate::test_support::{
-        GRADLE_MEETS_ANOTHER, MEETS_ANOTHER, TempRoot, build_names, fake_gradlew, fake_service,
-        finished_builds, ids, meet_another, record_build_start, refusal, stack_context,
-        started_builds,
+        GRADLE_MEETS_ANOTHER, MEETS_ANOTHER, TempRoot, build_names, dead_pid, fake_gradlew,
+        fake_service, finished_builds, ids, meet_another, record_build_start, refusal,
+        stack_context, started_builds,
     };
 
     mod roles {
@@ -1307,6 +1332,23 @@ mod tests {
         fs::remove_file(&first.record).unwrap();
         let second = PortLease::acquire(&registry, worktree).unwrap();
         assert_eq!(first.base, second.base);
+    }
+
+    #[test]
+    fn a_new_stack_clears_the_memory_a_killed_one_of_its_worktree_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let memory = tempfile::tempdir().unwrap();
+        let registry = Registry::at(dir.path());
+        let worktree = Path::new("/worktrees/killed");
+        let killed = PortLease::acquire(&registry, worktree).unwrap();
+        let mut record = StackRecord::read(&killed.record).unwrap();
+        record.owner = dead_pid();
+        let left = record.claim_memory(memory.path()).unwrap();
+        fs::write(left.join("database"), "stored").unwrap();
+
+        PortLease::acquire(&registry, worktree).unwrap();
+
+        assert!(!left.exists());
     }
 
     #[test]

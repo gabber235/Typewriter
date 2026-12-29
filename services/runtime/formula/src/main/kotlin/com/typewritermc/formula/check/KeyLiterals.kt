@@ -79,7 +79,7 @@ internal fun Checker.isNamed(
     name: String,
     scope: Scope,
 ): Boolean =
-    scope.find(name).bound != null || environment.inScope(name).isNotEmpty() ||
+    scope.find(name) != null || environment.inScope(name).isNotEmpty() ||
         outputsNamed(name, fields = true).isNotEmpty() || environment.functions(name).isNotEmpty() ||
         environment.catalogTypeNamed(name).isNotEmpty()
 

@@ -5,18 +5,23 @@ import com.typewritermc.authoring.edit.matches
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
+import com.typewritermc.events.KEPT_VALUE
+import com.typewritermc.events.PREVIOUS_VALUE
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CheckedExpression
 import com.typewritermc.formula.check.CheckedFormula
+import com.typewritermc.formula.check.EveryRow
 import com.typewritermc.formula.check.FieldRead
 import com.typewritermc.formula.check.FunctionCall
 import com.typewritermc.formula.check.FunctionReference
 import com.typewritermc.formula.check.LocalRead
 import com.typewritermc.formula.check.ResourceRead
+import com.typewritermc.formula.check.ThingRead
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.execution.Requirements
+import com.typewritermc.formula.execution.startOf
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
@@ -33,6 +38,7 @@ import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
+import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
@@ -44,9 +50,9 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * What is wrong with the requirements of the variable [resource]: a rule that reads more than the value it judges, also
- * through a definition it calls, and a default its own rules refuse, which nothing could be cleared to. Read through
- * [EntryFindings], which asks only a variable that can declare requirements.
+ * What is wrong with the requirements of the variable [resource]: a rule that reads what can change by itself, also through
+ * a definition it calls, one that a change of another variable can break, and a default its own rules refuse, which nothing
+ * could be cleared to. Read through [EntryFindings], which asks only a variable that can declare requirements.
  */
 internal data class RequirementFindings(
     override val resource: ResourceId,
@@ -61,31 +67,68 @@ internal data class RequirementFindings(
         if (rules.isEmpty()) return emptyList()
         val sites = reads.read(FormulasOf(resource)).filter { it.at.path.isBelow(list.path) }
         val checked = sites.associateWith { reads.read(CheckFormula(it.at)) }
+        val sources = checked.mapValues { (_, formula) -> sourcesOf(formula, resource) }
         val outside =
-            checked.flatMap { (site, formula) ->
-                readsBeyondContent(formula).map {
-                    ContentFinding(
-                        REQUIREMENT_READS,
-                        "A requirement can only read `value` and `previous`, not $it.",
-                        site.at,
-                    )
-                }
+            sources.flatMap { (site, read) ->
+                read.beyond.map { ContentFinding(REQUIREMENT_READS, "A requirement cannot read $it.", site.at) }
             }
+        val conditions = rules.map { list.item(it.id).field(CONDITION) }
+        val unguarded =
+            sources
+                .filterKeys { it.holder in conditions }
+                .flatMap { (site, read) -> (read.variables - resource).mapNotNull { unguarded(site.at, it) } }
         // A rule that cannot run has its finding where it is written.
         val broken =
             checked.any { (site, formula) ->
                 formula == null || formula.problems.isNotEmpty() || constantFailures(formula, site.at).isNotEmpty()
             }
-        if (outside.isNotEmpty() || broken) return outside
-        return refusedDefault(checkNotNull(values.export(resource)), rules.map { list.item(it.id) })
+        if (outside.isNotEmpty() || broken) return outside + unguarded
+        val untried =
+            checked
+                .filter { (site, formula) ->
+                    sources.getValue(site).variables.isNotEmpty() || formula?.needsKeys() == true
+                }.keys
+        val tried = rules.map { list.item(it.id) }.filter { rule -> untried.none { it.at.path.isBelow(rule.path) } }
+        return unguarded + refusedDefault(checkNotNull(values.export(resource)), tried)
     }
+
+    /**
+     * That the rule at [rule] reads the variable [other], which can break it with nothing that checks it. Null once a rule
+     * there reads this variable in turn.
+     */
+    context(reads: RealmReads)
+    private fun unguarded(
+        rule: ValueLocation,
+        other: ResourceId,
+    ): ContentFinding? {
+        val there = valuesOf(reads).requirements(other)
+        val guarded =
+            there != null &&
+                reads.read(FormulasOf(other)).any { site ->
+                    site.at.path.isBelow(there.path) && resource in sourcesOf(reads.read(CheckFormula(site.at)), other).variables
+                }
+        if (guarded) return null
+        val name = SourceEvaluationEnvironment(reads).resourceName(other.toResourceId())
+        return ContentFinding(
+            REQUIREMENT_UNGUARDED,
+            "This is checked when this variable changes, not when `$name` does. Add a requirement to `$name` too.",
+            rule,
+            listOfNotNull(there),
+            DiagnosticSeverity.WARNING,
+        )
+    }
+
+    /** Whether this asks for a key of what it judges, which nothing has while its default is tried. */
+    private fun CheckedFormula.needsKeys(): Boolean = (reads.context - setOf(KEPT_VALUE, PREVIOUS_VALUE)).isNotEmpty() || tree.readsKey()
+
+    private fun CheckedExpression.readsKey(): Boolean = (this is ThingRead && isKey) || parts.any { it.readsKey() }
 
     context(reads: RealmReads)
     private fun refusedDefault(
         default: ValueLocation,
         rules: List<ValueLocation>,
     ): List<ContentFinding> {
-        val value = evaluationOf(default) as? Evaluation.Value ?: return emptyList()
+        val value = startOf(resource) { evaluationOf(it) } as? Evaluation.Value ?: return emptyList()
         val judged = Requirements(reads) { value.value }
         return rules.mapNotNull { rule ->
             val holds = judged.holds(rule)
@@ -107,8 +150,18 @@ internal data class RequirementFindings(
  * is wrong with it already, which is often that same read.
  */
 context(reads: RealmReads)
-internal fun readsBeyondContent(formula: CheckedFormula?): Set<String> =
-    FormulaSources(reads).also { sources -> formula?.takeIf { it.problems.isEmpty() }?.tree?.let(sources::collect) }.beyond
+internal fun readsBeyondContent(formula: CheckedFormula?): Set<String> {
+    val sources = sourcesOf(formula)
+    val environment = SourceEvaluationEnvironment(reads)
+    return sources.beyond + sources.variables.map { "the variable `${environment.resourceName(it.toResourceId())}`" }
+}
+
+/** Where [formula] gets what it reads. In a rule on [judged], the fields of the `value` it is given are no read of that. */
+context(reads: RealmReads)
+private fun sourcesOf(
+    formula: CheckedFormula?,
+    judged: ResourceId? = null,
+): FormulaSources = FormulaSources(reads, judged).also { sources -> formula?.takeIf { it.problems.isEmpty() }?.tree?.let(sources::collect) }
 
 /**
  * The places in the content that the formula at [at] reads, also through a definition, and through a reference to one of
@@ -153,9 +206,13 @@ private fun CheckedCatalog.linkTarget(type: TypeUse): ResourceMatch? =
 /** Where formulas get what they read, found through every value they name. */
 private class FormulaSources(
     private val reads: RealmReads,
+    private val judged: ResourceId? = null,
 ) {
-    /** What can change while no content does. */
+    /** What can change while no content does and nobody writes it. */
     val beyond = linkedSetOf<String>()
+
+    /** The variables of which it reads what is stored. */
+    val variables = linkedSetOf<ResourceId>()
     val content = linkedSetOf<ValueLocation>()
 
     /** The fields read through a reference, of a resource that is not named where it is read. */
@@ -174,10 +231,14 @@ private class FormulaSources(
             is FunctionReference -> called(expression.function)
             is ResourceRead -> exported(expression.id.toSkir())
             is FieldRead -> field(expression, partly)
+            is ThingRead -> if (!expression.isKey && !expression.isJudged()) variables += expression.variable.toSkir()
+            is EveryRow -> variables += expression.variable.toSkir()
             else -> Unit
         }
         expression.parts.forEach { collect(it, partly = expression is FieldRead) }
     }
+
+    private fun ThingRead.isJudged(): Boolean = variable.toSkir() == judged && (target as? LocalRead)?.name == KEPT_VALUE
 
     private fun called(function: FormulaFunction) {
         if (function.readsTime) beyond += CLOCK
@@ -188,7 +249,7 @@ private class FormulaSources(
     /** What naming [resource] reads: its export. One that exports nothing gives a reference, which reads nothing. */
     private fun exported(resource: ResourceId) {
         if (values.writable(resource)) {
-            beyond += "the variable `${SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())}`"
+            variables += resource
         } else {
             values.export(resource)?.let(::formulasAt)
         }
@@ -278,4 +339,6 @@ private fun ValuePath.isBelow(prefix: ValuePath): Boolean =
 private const val CLOCK = "the clock"
 private const val ROLL = "a random roll"
 private const val REQUIREMENT_READS = "requirement_reads_more"
+private const val REQUIREMENT_UNGUARDED = "requirement_unguarded"
+private const val CONDITION = "condition"
 private const val DEFAULT_REFUSED = "default_refused"

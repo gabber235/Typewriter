@@ -13,6 +13,8 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     required this.role,
     required this.budget,
     this.edit,
+    this.part,
+    this.partName,
     this.openResource,
     this.routedResource,
     this.prepareValue,
@@ -27,6 +29,13 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
   });
 
   final skir.ResourceId resource;
+
+  /// The value inside [resource] this editor is for, or null for all of it.
+  final skir.ValuePath? part;
+
+  /// What assistive technology reads for [part], where nothing on screen in
+  /// this editor names it.
+  final String? partName;
   final AuthoringDocument document;
   final RealmEditingBinding? edit;
   final skir.PresentationRole role;
@@ -185,13 +194,27 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     ) => ref
         .read(authoredResourceCommandsProvider(scope!))
         .explainFormula(request);
+    Future<skir.PrepareInputFixesResponse> prepareInputFixes(
+      skir.PrepareInputFixesRequest request,
+    ) => ref
+        .read(authoredResourceCommandsProvider(scope!))
+        .prepareInputFixes(request);
+    Future<skir.OfferTypesResponse> offerTypes(
+      skir.OfferTypesRequest request,
+    ) => ref.read(authoredResourceCommandsProvider(scope!)).offerTypes(request);
     final host = useMemoized(
       () => selected is SelectedEditorPresentation
           ? AuthoredPresentationHost(
               resource: resource,
               source: observation,
               edit: edit,
-              material: selected.material,
+              material: switch (part) {
+                null => selected.material,
+                final part => selected.material.withLayoutOf(
+                  part,
+                  name: partName,
+                ),
+              },
               role: selected.resolvedRole,
               budget: budget,
               capabilities: capabilities,
@@ -202,12 +225,16 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               completeFormula: scope == null ? null : completeFormula,
               displayFormula: scope == null ? null : displayFormula,
               explainFormula: scope == null ? null : explainFormula,
+              prepareInputFixes: scope == null ? null : prepareInputFixes,
+              offerTypes: scope == null ? null : offerTypes,
               issues: issues,
             )
           : null,
       [
         resource,
         edit,
+        part,
+        partName,
         switch (selected) {
           SelectedEditorPresentation(:final material) => material,
           _ => null,
@@ -231,6 +258,8 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       completeFormula: scope == null ? null : completeFormula,
       displayFormula: scope == null ? null : displayFormula,
       explainFormula: scope == null ? null : explainFormula,
+      prepareInputFixes: scope == null ? null : prepareInputFixes,
+      offerTypes: scope == null ? null : offerTypes,
     );
     if (record == null) {
       return _diagnostic(context, "The authored resource is absent");
@@ -313,6 +342,14 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             material: document.material,
             initialPresentationIds: document.activePresentations,
             slots: document.slots,
+            slotBuilders: {
+              linkInputsSlot: (scope) => LinkInputsEditor(
+                scope: scope,
+                document: edit?.document ?? this.document,
+                edit: edit,
+                prepareValue: prepareValue,
+              ),
+            },
             host: host,
           ),
     );
@@ -324,6 +361,35 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       child: renderer,
     );
   }
+}
+
+extension on skir.PresentationMaterial {
+  /// This material with the default editor of the value at [part] as its whole
+  /// layout, which assistive technology reads as [name].
+  skir.PresentationMaterial withLayoutOf(
+    skir.ValuePath part, {
+    required String? name,
+  }) =>
+      (toMutable()
+            ..layout = skir.PresentationNode(
+              nodeId: "part",
+              properties: skir.PresentationProperties.defaultInstance,
+              element: skir.PresentationElement.createDefaultPresentation(
+                control: skir.BoundControl(
+                  binding: skir.BindingRef(
+                    bindingId: configuredValueBindingId,
+                    path: part,
+                  ),
+                  label: null,
+                  description: null,
+                  prefix: null,
+                  semanticLabel: name?.portableExpression,
+                ),
+                presentationId: null,
+              ),
+              header: null,
+            ))
+          .toFrozen();
 }
 
 extension on LocalWorkScope {

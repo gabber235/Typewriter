@@ -52,9 +52,10 @@ internal class QuietRealm(
         val call = codec.encode(write)
         val owners = codec.identities(call).map { it.ownerKey() }.associateWith { store.lifetime(it).shouldNotBeNull() }
         val submission = StoredSubmission(run, checkNotNull(sent.merge(run, 1, Long::plus)))
-        return writer.submit(submission, store.publication(), owners) {
-            execute(codec, call, WriteRun.first(), reporter = sender?.let(::engine))
-        }
+        return writer
+            .submit(submission, store.publication(), owners) {
+                execute(codec, call, WriteRun.first(), reporter = sender?.let(::engine))
+            }.await()
     }
 
     fun stored(place: StoredPlace): Stored? = store.get(place.address())?.let { codec.record(DataValue.serializer.fromJson(it)) }

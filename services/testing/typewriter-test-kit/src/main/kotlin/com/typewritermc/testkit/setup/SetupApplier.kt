@@ -12,6 +12,7 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.authoring.text
 import com.typewritermc.authoring.with
+import com.typewritermc.formula.Fields
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.SetupName
 import com.typewritermc.setup.SetupOwner
@@ -19,7 +20,9 @@ import com.typewritermc.setup.SetupPart
 import com.typewritermc.testkit.CatalogEncoder
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.catalog.derived
 import com.typewritermc.types.toResourceId
+import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.PreparedEdit
@@ -27,8 +30,8 @@ import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
-import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import java.util.UUID
@@ -54,12 +57,12 @@ interface SetupEditor {
 /** An [EditContext] plus what a setup must read: the encoder of its records and the realm's section ids. */
 interface SetupEdit : EditContext {
     /**
-     * The encoder over what this edit has staged so far, with [types] declared on [id] as the create of [id] will store
-     * them, so a part's values can name the types it and earlier parts declare.
+     * The encoder over what this edit has staged so far, with [record] as [id] is stored so far, so a part's values can
+     * name the types it and earlier parts declare, and those that follow from what it says.
      */
     fun encoder(
         id: ResourceId,
-        types: List<TypeDefinition>,
+        record: AuthoringRecord,
     ): CatalogEncoder
 
     /** The realm's single instance of the section type [definition], or null when the realm has none. */
@@ -180,13 +183,27 @@ private fun SetupEdit.ownerOf(part: SetupPart): ResourceId =
 
 /** The record an author's create would carry for [part], with its owner link left for the insert to fill. */
 private fun SetupEdit.record(part: SetupPart): AuthoringRecord {
-    val record = encoder(part.id, part.types).record(part.definition.use(part.arguments), part.construct()).copy(types = part.types)
+    val held = part.assigned.mapNotNull { (name, value) -> (value as? SetupHolds)?.let { name to it } }.toMap()
+    val staged =
+        held.entries.fold(declaring(part)) { into, (name, holds) ->
+            into.with(name, encoder(part.id, declaring(part)).encode(holds))
+        }
+    // What such a part holds decides its last type argument, so only its content knows that one.
+    val arguments =
+        if (held.isEmpty()) part.arguments else part.arguments.dropLast(1) + TypeDefinitionId.derived(part.id.toSkir(), "T").use()
+    val plain = part.copy(assigned = part.assigned + held.mapValues { Fields() })
+    val written = encoder(part.id, staged).record(part.definition.use(arguments), plain.construct()).copy(types = part.types)
+    val record = held.keys.fold(written) { into, name -> into.with(name, checkNotNull(staged.field(name))) }
     return part.ownerField?.let { record.with(it.serialized, DataValue.UNFILLED) } ?: record
 }
 
+/** [part] before any of its fields are written. */
+private fun declaring(part: SetupPart): AuthoringRecord =
+    AuthoringRecord.partial(configuration = TypeSelection.of(part.definition), types = part.types)
+
 /** The owner list item for [part], pointing back at the part's owner field when it has one. */
 private fun SetupEdit.ownerLink(part: SetupPart): DataValue =
-    encoder(part.id, part.types)
+    encoder(part.id, declaring(part))
         .encode(part.item, Ref<Nothing, Nothing>(part.id, part.ownerField?.let { ValuePath.root.field(it.serialized) }))
 
 /** Rejection problems as setup paths; other responses as they are. */

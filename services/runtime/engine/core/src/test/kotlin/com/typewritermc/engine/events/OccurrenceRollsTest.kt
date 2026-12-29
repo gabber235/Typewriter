@@ -2,24 +2,29 @@ package com.typewritermc.engine.events
 
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
 import com.typewritermc.engine.delivery.testing.shared
-import com.typewritermc.engine.events.testing.Duel
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.after
+import com.typewritermc.engine.events.testing.originOf
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.verdict
 import com.typewritermc.engine.session.testing.SessionHarness
+import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.StepEntry
 import com.typewritermc.engine.values.testing.definition
+import com.typewritermc.engine.values.testing.fillingIn
+import com.typewritermc.engine.values.testing.fixtureFormulas
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.int
+import com.typewritermc.engine.values.testing.link
 import com.typewritermc.engine.values.testing.links
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.events.Candidate
-import com.typewritermc.events.Context
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventContext
 import com.typewritermc.events.Param
@@ -30,14 +35,19 @@ import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
+import com.typewritermc.live.liveReader
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
+import com.typewritermc.types.toTemplate
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,9 +62,14 @@ val OccurrenceRollsTest by testSuite {
     @Suppress("UNCHECKED_CAST")
     suspend fun List<Any?>.rolled() = (single() as Candidate<EventEntry<Event>>).let { it.entry.name to it.condition() }
 
-    /** What the condition of this step gives, and what the step draws itself. */
-    @Suppress("UNCHECKED_CAST")
-    suspend fun Triggered<EventEntry<*>>.rolls() = (this as Triggered<EventEntry<Event>>).condition() to random().nextLong()
+    /** A step named [id] with a coin on a link of its own, which leads nowhere, after its links to [next]. */
+    fun rollingStep(
+        id: String,
+        next: List<String> = emptyList(),
+    ) = stepEntry(id, triggers = links(next) + link("nowhere", Var.Computed(formula("chance(0.5)"))))
+
+    /** What the coin of this step gives, and what the step draws itself. */
+    suspend fun Triggered<StepEntry>.rolls() = triggers().last().condition() to random().nextLong()
 
     test("an entry rolls the same for every rule on one event, and again for the next") {
         val said = plainSource(Said::class)
@@ -71,7 +86,7 @@ val OccurrenceRollsTest by testSuite {
             suspend fun occur(): Map<String, Boolean> {
                 decided.clear()
                 followed.clear()
-                said.fire(Said(alex, "hello"))
+                said.fire(Said(alex, "hello"), originOf(alex))
                 events.tick()
                 followed.toMap() shouldBe decided.toMap()
                 return decided.toMap()
@@ -86,19 +101,16 @@ val OccurrenceRollsTest by testSuite {
         val reached =
             StepsReached { step ->
                 passes += step.rolls()
-                if (passes.size % PASSES != 0) step.complete(eventOutput(Said::class).of(Said(alex, "hello")))
+                if (passes.size % PASSES != 0) step.complete()
             }
-        EventHarness(
-            said,
-            after(Said::class) { event, _ -> links(listOf("loop")).fire(Context.EMPTY.with(event), event.protagonist) },
-            reached.handler,
-        ).use { events ->
-            events.publish(FormulaPublication(saidEntry("loop", coin, next = listOf("loop"))).content())
+        EventHarness(said, Event_startHandler(), reached.handler).use { events ->
+            val loop = rollingStep("loop", next = listOf("loop"))
+            events.publish(FormulaPublication(saidEntry("start", next = listOf("loop")), loop).content())
 
             val chains =
                 List(16) {
                     passes.clear()
-                    said.fire(Said(alex, "hello"))
+                    said.fire(Said(alex, "hello"), originOf(alex))
                     repeat(PASSES + 2) { events.tick() }
                     passes.toList()
                 }
@@ -114,16 +126,9 @@ val OccurrenceRollsTest by testSuite {
         val said = plainSource(Said::class)
         val rolled = CopyOnWriteArrayList<Pair<Boolean, Long>>()
         val reached = StepsReached { step -> rolled += step.rolls() }
-        EventHarness(
-            said,
-            after(Said::class) { event, _ ->
-                val reward = links(listOf("reward")).single()
-                List(32) { reward }.fire(Context.EMPTY.with(event), event.protagonist)
-            },
-            reached.handler,
-        ).use { events ->
-            events.publish(FormulaPublication(saidEntry("reward", coin)).content())
-            said.fire(Said(alex, "hello"))
+        EventHarness(said, Event_startHandler(), reached.handler).use { events ->
+            events.publish(FormulaPublication(saidEntry("start", next = List(32) { "reward" }), rollingStep("reward")).content())
+            said.fire(Said(alex, "hello"), originOf(alex))
             repeat(2) { events.tick() }
 
             rolled shouldHaveSize 32
@@ -136,8 +141,8 @@ val OccurrenceRollsTest by testSuite {
         val said = plainSource(Said::class)
         val reached = StepsReached()
         EventHarness(said, Event_startHandler(), reached.handler).use { events ->
-            events.publish(FormulaPublication(saidEntry("start", next = listOf("reward")), saidEntry("reward", Var.Value(false))).content())
-            repeat(2) { said.fire(Said(alex, "hello")) }
+            events.publish(FormulaPublication(saidEntry("start", next = listOf("reward")), stepEntry("reward")).content())
+            repeat(2) { said.fire(Said(alex, "hello"), originOf(alex)) }
             repeat(2) { events.tick() }
 
             reached.names shouldContainExactly listOf("reward")
@@ -149,34 +154,48 @@ val OccurrenceRollsTest by testSuite {
         val reached = StepsReached()
         EventHarness(said, Event_startHandler(), reached.handler).use { events ->
             val starts = listOf("first", "second").map { saidEntry(it, next = listOf("reward")) }
-            events.publish(FormulaPublication(*starts.toTypedArray(), saidEntry("reward", Var.Value(false))).content())
-            said.fire(Said(alex, "hello"))
+            events.publish(FormulaPublication(*starts.toTypedArray(), stepEntry("reward")).content())
+            said.fire(Said(alex, "hello"), originOf(alex))
             repeat(2) { events.tick() }
 
             reached.names shouldContainExactly listOf("reward", "reward")
         }
     }
 
-    test("an event about nobody rolls apart for each player it starts a chain for") {
-        val duel = plainSource(Duel::class)
-        val rolled = CopyOnWriteArrayList<Long>()
-        val reached = StepsReached { step -> rolled += step.random().nextLong() }
-        EventHarness(
-            duel,
-            after(Duel::class) { event, _ ->
-                val reward = links(listOf("reward"))
-                reward.fire(Context.EMPTY.with(event), event.attacker)
-                reward.fire(Context.EMPTY.with(event), event.defender)
-            },
-            reached.handler,
-            held = setOf(alex, steve),
-        ).use { events ->
-            events.publish(FormulaPublication(saidEntry("reward", Var.Value(false))).content())
-            duel.fire(Duel(alex, steve))
-            repeat(2) { events.tick() }
+    test("an entry one chain reaches for two players rolls apart for each of them") {
+        val said = plainSource(Said::class)
+        val sam = protagonist("sam")
+        val type = ProtagonistDefinition.id.use()
+        val rolled = CopyOnWriteArrayList<Pair<List<Boolean>, Long>>()
+        val reached =
+            StepsReached { step ->
+                if (step.event.entry.name == "gift") rolled += step.triggers().map { it.condition() } to step.random().nextLong()
+                step.complete()
+            }
+        EventHarness(said, Event_startHandler(), reached.handler, held = setOf(alex, steve, sam)).use { events ->
+            val signature = FunctionTypeTemplate(context = emptyList(), parameters = emptyList(), result = type.toTemplate())
+            val others =
+                mapOf("steve" to steve, "sam" to sam).mapValues { (name, player) ->
+                    listOf(liveReader(name, signature) { fromKotlin(player, signature.result) })
+                }
+            events.publish(
+                FormulaPublication(
+                    saidEntry("start", next = listOf("one", "other")),
+                    stepEntry("one", next = listOf("gift")).fillingIn(0, type, "steve()"),
+                    stepEntry("other", next = listOf("gift")).fillingIn(0, type, "sam()"),
+                    stepEntry(
+                        "gift",
+                        inputs = mapOf("protagonist" to type),
+                        triggers = coins.map { link("nowhere", Var.Computed(formula("chance(0.5)"))) },
+                    ),
+                ).content(EngineFormulas(fixtureFormulas.functions + others, fixtureFormulas.typeNames)),
+            )
+            said.fire(Said(alex, "hello"), originOf(alex))
+            repeat(4) { events.tick() }
 
             rolled shouldHaveSize 2
-            rolled.toSet() shouldHaveSize 2
+            rolled.map { it.first }.toSet() shouldHaveSize 2
+            rolled.map { it.second }.toSet() shouldHaveSize 2
         }
     }
 
@@ -195,7 +214,7 @@ val OccurrenceRollsTest by testSuite {
         EventHarness(said, after(Said::class, candidate) { _, values -> seen += values.rolled() }).use { events ->
             events.publish(FormulaPublication(*resources.toTypedArray()).content())
             repeat(3) {
-                said.fire(Said(alex, "hello"))
+                said.fire(Said(alex, "hello"), originOf(alex))
                 events.tick()
             }
 
@@ -210,12 +229,22 @@ val OccurrenceRollsTest by testSuite {
         val steps = CopyOnWriteArrayList<Pair<Boolean, Long>>()
         val parts =
             listOf(
-                after(Said::class, Param.Candidate(EventEntry::class.ruleType(), ofEvent = true)) { _, values -> flips += values.rolled() },
-                after(Said::class) { event, _ -> links(listOf("step")).fire(Context.EMPTY.with(event), event.protagonist) },
+                after(Said::class, Param.Candidate(EventEntry::class.ruleType(), ofEvent = true)) { _, values ->
+                    flips += values.rolled().takeIf { (entry) -> entry in coins } ?: return@after
+                },
+                Event_startHandler(),
                 StepsReached { step -> steps += step.rolls() }.handler,
             )
     }
-    val flipped = FormulaPublication(saidEntry("step", coin), *coins.map { saidEntry(it, coin) }.toTypedArray()).content()
+    val flipped =
+        FormulaPublication(
+            saidEntry("start", next = listOf("step")),
+            rollingStep("step"),
+            *coins
+                .map {
+                    saidEntry(it, coin)
+                }.toTypedArray(),
+        ).content()
 
     /** Checks that both engines rolled the same for each of [events] events, and each event apart from the others. */
     fun agree(
@@ -223,9 +252,9 @@ val OccurrenceRollsTest by testSuite {
         there: Rolls,
         events: Int,
     ) {
-        here.flips shouldHaveSize events * (coins.size + 1)
+        here.flips shouldHaveSize events * coins.size
         there.flips shouldContainExactly here.flips
-        here.flips.chunked(coins.size + 1).toSet() shouldHaveSize events
+        here.flips.chunked(coins.size).toSet() shouldHaveSize events
         here.steps shouldHaveSize events
         there.steps shouldContainExactly here.steps
         here.steps.map { it.second }.toSet() shouldHaveSize events

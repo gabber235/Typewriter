@@ -22,6 +22,7 @@ import com.typewritermc.types.EvaluationValues
 import com.typewritermc.types.FactoryNativeBindingRegistry
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
+import com.typewritermc.types.asCase
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.ContentTypes
@@ -129,7 +130,7 @@ private fun union(
         representation =
             RepresentationTemplate.createRecord(
                 fields = emptyList(),
-                form = RecordForm.createClosed(cases = cases.map { id.member(it).namedTemplate() }),
+                form = RecordForm.createClosed(cases = cases.map { id.member(it).namedTemplate().asCase() }),
             ),
     )
 

@@ -128,7 +128,7 @@ internal fun Checker.qualifiedType(
 ): TypeUse? {
     val names = chain(member) ?: return null
     val root = names.first()
-    if (scope.find(root.text).bound != null || root.span in referenceAt) return null
+    if (scope.find(root.text) != null || root.span in referenceAt) return null
     val qualifier = names.dropLast(1).map { it.text }
     val name = names.last().text
     if (environment.extensions().none { it.answers(qualifier) } && environment.catalogTypeNamed(name).isEmpty()) return null

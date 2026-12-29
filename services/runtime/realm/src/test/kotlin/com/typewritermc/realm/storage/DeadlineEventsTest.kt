@@ -9,7 +9,8 @@ import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.Variable
-import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.holds
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.sequencePage
@@ -20,6 +21,7 @@ import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -34,10 +36,12 @@ import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.FormulaPageBuilder
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.realm.testing.computed
 import com.typewritermc.realm.testing.declares
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.fieldKey
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.plain
 import com.typewritermc.realm.testing.publishToEngine
 import com.typewritermc.realm.testing.setVar
@@ -46,9 +50,9 @@ import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
+import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
-import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Requirement
@@ -56,6 +60,7 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.time.DateDefinition
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.functionUse
@@ -115,6 +120,7 @@ private class Smithy(
             published.functions,
             published.typeNames,
             published.typeExtensions,
+            outputs = published.outputs,
         )
 }
 
@@ -151,7 +157,8 @@ private class ForgingRealm(
     fun attempt(name: String): StoredView {
         val values = published(store.publication())
         val at = ValueLocation(resource = smithy.named.getValue(name), path = EventEntryFields.changes.path)
-        val changes = values.read(at, mapOf("protagonist" to SMITHS_CUSTOMER)) as Changes
+        val event = OutputName(at.resource.toResourceId(), "event").slot to FixtureHappening(SMITHS_CUSTOMER)
+        val changes = values.read(at, mapOf(event)) as Changes
         val view = store.view(checkNotNull(store.publication()), mapOf(owner to checkNotNull(store.lifetime(owner))))
         val active = StoredCodec(values.catalog, values.bindings)
         view.execute(active, active.encode(changes), WriteRun("write:$name:${writes + 1}", clock.instant()), values)
@@ -162,7 +169,7 @@ private class ForgingRealm(
     fun submit(view: StoredView): StoredCommit =
         store.commit(StoredSubmission("engine", writes + 1), view.result()).also { if (it is StoredCommit.Decided) writes++ }
 
-    fun act(name: String): Decision = (submit(attempt(name)) as StoredCommit.Decided).decision
+    fun act(name: String): Attempt = (submit(attempt(name)) as StoredCommit.Decided).decision
 
     suspend fun drain() = withTimeout(30_000) { while (runtime.step()) Unit }
 
@@ -180,6 +187,9 @@ private class ForgingRealm(
         stored(
             variableValue(ResourceIdentity<Variable<Protagonist, Any>>(smithy.named.getValue(name).toResourceId()), SMITHS_CUSTOMER).place,
         )
+
+    /** The events whose links wait for a server. */
+    fun waiting() = store.waiting(codec).map { it.event.toSkir() }
 
     fun shared(name: String): Any? =
         stored(variableValue(ResourceIdentity<Variable<Unit, Any>>(smithy.named.getValue(name).toResourceId()), Unit).place)
@@ -228,7 +238,12 @@ private val ACTS =
         "again" to "order = Order(order.start, order.end, Forging)",
         "repair" to "require(order.stage == Forging, \"Nothing is stuck\")\norder = Order(order.start, now + 1.minutes, Forging)",
         "tire" to "tired += 1",
+        "announce" to "fair = now + 10.minutes",
     )
+
+/** What [variable] is kept for. */
+private fun keyOf(variable: String): TypeUse =
+    if (variable in setOf("racks", "fair")) ScalarKind.UNIT.use else ProtagonistDefinition.id.use()
 
 private suspend fun smithy(
     name: String,
@@ -246,8 +261,9 @@ private suspend fun smithy(
                         named["tired"] =
                             elements
                                 .variable<Protagonist, Int>("tired", ProtagonistDefinition.id.use(), intUse) {
+                                    keys(perPlayer)
                                     this.name("tired")
-                                    default(Var.Value(0))
+                                    holds(oneValue(intUse, Var.Value(0)))
                                 }.id
                                 .toSkir()
                     }
@@ -295,8 +311,9 @@ private suspend fun smithy(
                         ) {
                             variables[key] =
                                 elements.variable<Protagonist, Int>(key, ProtagonistDefinition.id.use(), intUse) {
+                                    keys(perPlayer)
                                     this.name(key)
-                                    default(Var.Value(0))
+                                    holds(oneValue(intUse, Var.Value(0)))
                                     requirements(rules)
                                 }
                         }
@@ -304,8 +321,9 @@ private suspend fun smithy(
                         fun orders(key: String) {
                             variables[key] =
                                 elements.variable<Protagonist, Any>(key, ProtagonistDefinition.id.use(), fieldKey(order)) {
+                                    keys(perPlayer)
                                     this.name(key)
-                                    default(Var.Computed(Formula("Order(epoch, epoch, Idle)")))
+                                    holds(oneValue(fieldKey(order), computed("Order(epoch, epoch, Idle)")))
                                 }
                         }
                         number("purse", listOf(Requirement(Var.Computed(Formula("value >= 0")), Var.Value("Insufficient funds"))))
@@ -315,14 +333,20 @@ private suspend fun smithy(
                         orders("delivery")
                         variables["last_free"] =
                             elements.variable<Protagonist, Any?>("last_free", ProtagonistDefinition.id.use(), date.nullable()) {
+                                keys(perPlayer)
                                 this.name("last_free")
-                                default(Var.Value(null))
+                                holds(oneValue(date.nullable(), Var.Value(null)))
                             }
                         variables["racks"] =
                             elements.variable<Unit, Int>("racks", ScalarKind.UNIT.use, intUse) {
                                 this.name("racks")
-                                default(Var.Value(0))
+                                holds(oneValue(intUse, Var.Value(0)))
                                 requirements(listOf(Requirement(Var.Computed(Formula("value <= room")), Var.Value("The racks are full"))))
+                            }
+                        variables["fair"] =
+                            elements.variable<Unit, Instant>("fair", ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use) {
+                                this.name("fair")
+                                holds(oneValue(ScalarKind.TIMESTAMP.use, Var.Value(Instant.fromEpochSeconds(0))))
                             }
                         variables.forEach { (key, variable) -> named[key] = variable.id.toSkir() }
                     }
@@ -330,6 +354,7 @@ private suspend fun smithy(
                         mapOf(
                             "order" to fieldKey(named.getValue("Order")),
                             "delivery" to fieldKey(named.getValue("Order")),
+                            "fair" to ScalarKind.TIMESTAMP.use,
                         )
                     // The one name from another book, which only a stored reference reaches.
                     val elsewhere = named.filterKeys { it == "tired" }
@@ -346,7 +371,7 @@ private suspend fun smithy(
                         for ((key, event) in events) {
                             named[key] =
                                 elements
-                                    .deadlineEventEntry<Any>(key, held.getValue(event.variable)) {
+                                    .deadlineEventEntry<Any, Any>(key, keyOf(event.variable), held.getValue(event.variable)) {
                                         this.name(key)
                                         variable = variables.getValue(event.variable)
                                         deadline(Var.Computed(Formula(event.deadline)))
@@ -355,7 +380,7 @@ private suspend fun smithy(
                                     .toSkir()
                         }
                         for ((key, event) in follows) {
-                            elements.variableEventEntry<Any>(key, held[event.first] ?: intUse) {
+                            elements.variableEventEntry<Any, Any>(key, keyOf(event.first), held[event.first] ?: intUse) {
                                 this.name(key)
                                 variable = variables.getValue(event.first)
                                 changes(Var.Computed(Formula(event.second)))
@@ -720,10 +745,30 @@ val DeadlineEventsTest by testSuite {
                     val told = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { store.outcomes.first() }
                     after(10.minutes)
                     val outcome = withTimeout(10_000) { told.await() }
-                    outcome.event shouldBe StoredEvent(smithy.named.getValue("finished").value, owner)
+                    outcome.event.entry shouldBe smithy.named.getValue("finished").value
+                    outcome.event.owner shouldBe owner
+                    outcome.event.given.keys shouldBe setOf("protagonist", "value")
                     outcome.refusal shouldBe null
                     outcome.change shouldBeGreaterThan joined
                 }
+                waiting().shouldBeEmpty()
+            }
+        }
+    }
+
+    test("a deadline everyone shares changes things once, and leaves its links waiting once for a server") {
+        smithy("fair", events = mapOf("opening" to Waiting("fair", "value", "racks += 1"))) { smithy ->
+            smithy.onRealm {
+                act("announce")
+                after(9.minutes)
+                waiting().shouldBeEmpty()
+                time += 1.days
+                restart()
+                after(0.seconds)
+                restart()
+                after(1.minutes)
+                shared("racks") shouldBe 1
+                waiting() shouldBe listOf(smithy.named.getValue("opening"))
             }
         }
     }

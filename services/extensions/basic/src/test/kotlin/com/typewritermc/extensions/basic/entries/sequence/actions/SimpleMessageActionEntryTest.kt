@@ -45,8 +45,8 @@ val SimpleMessageActionEntryTest by testSuite {
                 Ref(ResourceId("sequence")),
                 ChainRun.ACTION,
                 GraphPlacement(),
-                links(listOf("next")),
-                Var.Value("Welcome"),
+                triggers = links(listOf("next")),
+                message = Var.Value("Welcome"),
             ),
         )
 

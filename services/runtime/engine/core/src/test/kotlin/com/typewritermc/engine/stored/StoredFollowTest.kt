@@ -3,6 +3,7 @@ package com.typewritermc.engine.stored
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.stored.StoredOutcome
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.kernel.v1.resource_id.ResourceId
 import java.util.UUID
 
@@ -28,11 +29,12 @@ val StoredFollowTest by testSuite {
         val stream = UUID.randomUUID()
         val follow = StoredFollow<String, Int>()
         val request = follow.begin(setOf("coins"))
-        val batch = StoredBatch(stream, 2, mapOf("coins" to 12), 1)
+        val batch = StoredBatch(stream, 2, mapOf("coins" to 12), 1, seen = 8)
         follow.push(batch, 0) shouldBe BatchAcceptance.Buffered
-        follow.install(request, StoredSnapshot(stream, 1, mapOf("coins" to 10), 0), 0) shouldBe true
+        follow.install(request, StoredSnapshot(stream, 1, mapOf("coins" to 10), 0, seen = 7), 0) shouldBe true
         follow.values shouldBe mapOf("coins" to 12)
         follow.coveredThrough shouldBe 1
+        follow.coveredSeen shouldBe 8
         follow.push(batch, 1) shouldBe BatchAcceptance.Duplicate
     }
 
@@ -146,4 +148,4 @@ val StoredFollowTest by testSuite {
 }
 
 private fun outcome(change: Long) =
-    StoredOutcome(change = change, entry = ResourceId(value = "entry"), owners = emptyList(), refused = null)
+    StoredOutcome(change = change, entry = ResourceId(value = "entry"), owner = DataValue.NULL, refused = null, given = emptyList())

@@ -683,13 +683,12 @@ private class PolymorphicNativeBinding(
         values: EvaluationValues,
     ): Any? = concreteBinding(value).toValueAny(value, values)
 
+    /** Looked up once, since finding them goes through every type of the catalog. */
+    private val concreteBindings by lazy { catalog.concreteForms(checked).map(registry::bind) }
+
     private fun concreteBinding(value: Any): NativeBinding<*> {
         value.classlessType()?.let { return registry.bind(registry.resolve(it)) }
-        val candidates =
-            catalog
-                .concreteForms(checked)
-                .map { concrete -> registry.bind(concrete) }
-                .filter { binding -> binding.nativeClass?.isInstance(value) == true }
+        val candidates = concreteBindings.filter { binding -> binding.nativeClass?.isInstance(value) == true }
         if (candidates.size != 1) {
             throw NativeBindingException(
                 "ambiguous_polymorphic_native_type",

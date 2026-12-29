@@ -46,6 +46,23 @@ val PortableValueTreeTest by testSuite {
             )
     }
 
+    test("removing takes out a whole item, map row or field, and every other keeps its place") {
+        val (first, second) = listOf("first", "second").map { ItemId(value = it) }
+        val value = DataValue.StringValueWrapper("value")
+
+        fun at(id: ItemId) = ValuePath(segments = listOf(PathSegment.createItem(id = id)))
+
+        fun list(vararg ids: ItemId) = DataValue.listValue(ids.map { ListItem(id = it, value = value) })
+
+        fun map(vararg ids: ItemId) =
+            DataValue.mapValue(ids.map { MapRow(id = it, key = DataValue.StringValueWrapper(it.value), value = value) })
+        list(first, second).remove(at(first)) shouldBe ValueReplacement.Replaced(list(second))
+        map(first, second).remove(at(first)) shouldBe ValueReplacement.Replaced(map(second))
+        DataValue.record(mapOf("a" to value, "b" to value)).remove(ValuePath.root.field("a")) shouldBe
+            ValueReplacement.Replaced(DataValue.record(mapOf("b" to value)))
+        value.remove(at(first)) shouldBe ValueReplacement.Unavailable(at(first))
+    }
+
     test("map rows remain distinct locations and expose structural observations") {
         val row = ItemId(value = "row")
         val path =

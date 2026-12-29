@@ -23,6 +23,7 @@ import com.typewritermc.types.ReferenceContract
 import com.typewritermc.types.Resource
 import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
+import com.typewritermc.types.nullable
 import com.typewritermc.types.use
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.RelationId
@@ -56,12 +57,19 @@ interface Declinable : Resource {
     val declined: Set<Ref<QuestionLinks.Source, Declinable>>
 }
 
+/** A link that stores something beside where it leads. */
+@TypewriterType(id = "a0000000000000000000000000000990")
+data class Skip(
+    val to: Ref<QuestionLinks.Source, Declinable>,
+    val silent: Boolean = false,
+)
+
 @TypewriterType(id = "a0000000000000000000000000000994")
 data class Question(
     @Produces(Chosen::class, optional = [Tip::class])
     val answered: Set<Ref<QuestionLinks.Source, Declinable>> = emptySet(),
     @Produces(Chosen::class)
-    val skipped: Set<Ref<QuestionLinks.Source, Declinable>> = emptySet(),
+    val skipped: List<Skip> = emptyList(),
     override val declined: Set<Ref<QuestionLinks.Source, Declinable>> = emptySet(),
 ) : Declinable
 
@@ -74,7 +82,7 @@ interface QuestionLinksContract {
 
 /** Records which outputs a provider registers on which links. */
 class RecordingOutputs : Dynamics {
-    val produced = mutableMapOf<FieldPath, List<Triple<String, TypeUse, Boolean>>>()
+    val produced = mutableMapOf<FieldPath, List<Pair<String, TypeUse>>>()
 
     override fun <D> each(
         type: DraftType<D>,
@@ -99,28 +107,41 @@ class RecordingOutputs : Dynamics {
         links: FieldPath,
         outputs: OutputsBuilder.() -> Unit,
     ) {
-        val said = mutableListOf<Triple<String, TypeUse, Boolean>>()
+        val said = mutableListOf<Pair<String, TypeUse>>()
         val builder =
             object : OutputsBuilder {
                 override fun field(
                     name: String,
                     type: TypeUse,
-                    optional: Boolean,
                 ) {
-                    said += Triple(name, type, optional)
+                    said += name to type
                 }
 
                 override fun field(
                     name: String,
                     type: BindParameter<*>,
-                    optional: Boolean,
                 ) = error("No output here depends on a type argument.")
+
+                override fun fieldsOf(type: BindParameter<*>) = error("No output here depends on a type argument.")
             }
         builder.outputs()
         produced[links] = said
     }
 
-    override fun refuses(links: FieldPath) = Unit
+    override fun afterChanges(links: FieldPath) = Unit
+
+    override fun keeps(
+        changes: FieldPath,
+        except: FieldPath,
+    ) = Unit
+
+    override fun takes(inputs: FieldPath) = Unit
+
+    override fun takes(
+        definition: TypeDefinitionId,
+        name: String,
+        type: TypeUse,
+    ) = Unit
 
     override fun reported(reported: Reported<*, *, *>) = Unit
 
@@ -176,13 +197,13 @@ fun main(args: Array<String>) {
                 mapOf(
                     (QuestionDefinition.id to QuestionFields.answered.path) to
                         listOf(
-                            Triple("chosen", ChosenDefinition.id.use(), false),
-                            Triple("tip", TipDefinition.id.use(), true),
+                            "chosen" to ChosenDefinition.id.use(),
+                            "tip" to TipDefinition.id.use().nullable(),
                         ),
                     (QuestionDefinition.id to QuestionFields.skipped.path) to
-                        listOf(Triple("chosen", ChosenDefinition.id.use(), false)),
+                        listOf("chosen" to ChosenDefinition.id.use()),
                     (DeclinableDefinition.id to DeclinableFields.declined.path) to
-                        listOf(Triple("declined", DeclinedDefinition.id.use(), false)),
+                        listOf("declined" to DeclinedDefinition.id.use()),
                 )
         }
 }

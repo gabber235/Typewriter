@@ -198,16 +198,14 @@ extension _PortableCollectionInputRendering
           );
   }
 
-  /// Whether the collection at [binding] holds links, so dropped resources
-  /// can be linked into it.
+  /// Whether each item of the collection at [binding] holds a link, so dropped
+  /// resources can be linked into it.
   bool _linksItems(PortablePresentationScope scope, skir.BindingRef binding) {
     final catalog = scope.catalog;
-    final item = catalog?.namedUse(
-      catalog.collectionItemType(scope.expectedType(binding)),
-    );
-    return item != null &&
-        catalog?.published(item.definition)?.definition.representation
-            is skir.RepresentationTemplate_linkWrapper;
+    return catalog?.onlyReferenceIn(
+          catalog.collectionItemType(scope.expectedType(binding)),
+        ) !=
+        null;
   }
 
   Future<void> _addSequenceItem({

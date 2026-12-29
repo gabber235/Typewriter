@@ -37,6 +37,50 @@ List<skir.PublishedType> get formulaTypes => [
   ),
 ];
 
+/// What a link stores for one input. Its type argument is the type of the input.
+final inputValueDefinition = _engineType("8c0f3c2577774928835394a385d945b5");
+
+/// The record an entry stores each of its inputs as.
+final parameterDefinition = _engineType("c00e8cbbf29a47a6b271d281a2ea8249");
+
+/// The record a chain stores each of its links as.
+final chainLinkDefinition = _engineType("01a2c5d83f107b648e219d4b7c60aa11");
+
+skir.TypeDefinitionId _engineType(String id) => skir.TypeDefinitionId(
+  typeId: skir.TypeId.createDeclared(value: id),
+  revision: 1,
+);
+
+/// The type of what a link fills in for an input of the type `T`, as a
+/// [chainVar] of `T`.
+skir.PublishedType get inputValueType {
+  final type = _parameter(inputValueDefinition, 0);
+  return declaredRecord(
+    inputValueDefinition,
+    parameters: const {"T": []},
+    parents: ["FilledInput"],
+    fields: {
+      "input": skir.ScalarKind.text,
+      "value": skir.TypeTemplate.createNamed(
+        definition: skir.varDefinition,
+        arguments: [
+          type,
+          skir.TypeTemplate.createFunction(
+            context: [
+              skir.FunctionParameterTemplate(
+                name: "chain",
+                type: int32Template,
+              ),
+            ],
+            parameters: const [],
+            result: type,
+          ),
+        ],
+      ),
+    },
+  );
+}
+
 /// The `Var` of [type] whose formulas read the whole number `chain`.
 skir.NamedTypeUse chainVar(skir.TypeUse type) => type.varReading([
   skir.FunctionParameterUse(
@@ -76,17 +120,23 @@ skir.DataValue chainFormula(
   },
 );
 
+/// The item of [formulaReferences] for the name that starts at [start].
+skir.ItemId formulaReferenceId(int start, {String? key}) =>
+    skir.ItemId(value: "${key ?? "reference"}:$start");
+
 /// The references a formula stores: what each place of its source, from start
 /// up to end, names, or null where a delete took it. An [output] is what every
-/// one of them gives a chain.
+/// one of them gives a chain, and a [key] the one that every one of them fills in
+/// for the variable at its place.
 skir.DataValue formulaReferences(
   Map<(int, int), String?> targets, {
   String? output,
+  String? key,
 }) => skir.DataValue.createListValue(
   items: [
     for (final MapEntry(key: (start, end), value: target) in targets.entries)
       skir.ListItem(
-        id: skir.ItemId(value: "reference:$start"),
+        id: formulaReferenceId(start, key: key),
         value: _record({
           "at": _record({
             "start": skir.DataValue.wrapInteger("$start"),
@@ -102,6 +152,7 @@ skir.DataValue formulaReferences(
                   ),
                 ),
           "output": output == null ? skir.DataValue.null_ : textValue(output),
+          "key": key == null ? skir.DataValue.null_ : textValue(key),
         }),
       ),
   ],

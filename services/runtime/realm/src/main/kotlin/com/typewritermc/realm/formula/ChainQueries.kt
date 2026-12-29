@@ -2,18 +2,31 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.edit.LinkJudgement
+import com.typewritermc.authoring.field
+import com.typewritermc.authoring.of
+import com.typewritermc.authoring.root
 import com.typewritermc.formula.chain.AvailableOutputs
 import com.typewritermc.formula.chain.ChainLink
 import com.typewritermc.formula.chain.ChainOutputs
 import com.typewritermc.formula.chain.ChainStop
 import com.typewritermc.formula.chain.DeclaredChains
+import com.typewritermc.formula.chain.DeclaredOutput
+import com.typewritermc.formula.chain.FormulaPlace
+import com.typewritermc.formula.chain.JoinedInputs
+import com.typewritermc.formula.chain.LeftByChanges
+import com.typewritermc.formula.chain.ValueOrigin
+import com.typewritermc.formula.chain.askedInputs
 import com.typewritermc.formula.chain.chainLink
 import com.typewritermc.formula.chain.chained
 import com.typewritermc.formula.chain.readable
 import com.typewritermc.formula.chain.sequencesOf
 import com.typewritermc.formula.check.FormulaOutput
+import com.typewritermc.formula.check.OutputName
+import com.typewritermc.formula.check.uncertainValues
 import com.typewritermc.formula.graph.Fold
 import com.typewritermc.formula.graph.Table
+import com.typewritermc.formula.values.CheckFormula
+import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.realm.authoring.EvidenceEntry
@@ -23,19 +36,28 @@ import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.chainEvidence
 import com.typewritermc.realm.authoring.extensions
+import com.typewritermc.realm.authoring.missedEvidence
+import com.typewritermc.realm.authoring.relations
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.ResourceType
+import com.typewritermc.types.definition
 import com.typewritermc.types.toSkir
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.checking.CheckEvidence
+import skirout.editor.v1.checking.MissedOutput
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.FieldValue
 import skirout.editor.v1.type_catalog.RelationId
+import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * What a chain can carry on arrival at [resource]: what its conditions and action inputs can read of the entries before
- * it. Null when no chain gets there. It holds only what one resource sees, so an edit elsewhere in the sequence that
+ * it. Null when no chain gets there and it asks for nothing. It holds only what one resource sees, so an edit elsewhere in the sequence that
  * changes nothing here reaches no formula of it.
  */
 internal data class ChainOutputsAt(
@@ -52,19 +74,103 @@ internal data class ChainOutputsAt(
 }
 
 /**
- * What the formulas of [resource] can read of the entries a chain passed before it, those of its own [changes] or any other.
+ * How [reader] can have [output] for certain when only some ways bring it, where an entry [asking] for it already stays as
+ * it is. Null when no link brings anything to it.
+ */
+context(reads: RealmReads)
+internal fun joinedInputs(
+    reader: ResourceId,
+    output: OutputName,
+    asking: (ResourceId) -> Boolean,
+): JoinedInputs? {
+    val sequence = reads.read(SequenceOf(reader)) ?: return null
+    val carried = reads.read(ChainOutputsAt(reader)) ?: return null
+    val produced =
+        carried.all.keys.singleOrNull { it.producer.resource == output.producer && it.output.key == output.output } ?: return null
+    return reads.read(SequenceOutputs(sequence)).joining(produced, reader.chained) { asking(it.resource.toSkir()) }
+}
+
+/**
+ * What each link of [resource] into a chain does not bring, though an entry further on reads it.
+ * The firewall between a sequence and what its links are told, as [ReadableOutputs] is for its formulas.
+ */
+internal data class MissedAlong(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<MissedOutput>>,
+    EvidenceEntry {
+    context(reads: RealmReads)
+    override fun compute(): List<MissedOutput> {
+        val sequence = reads.read(SequenceOf(resource)) ?: return emptyList()
+        return reads.read(SequenceMisses(sequence))[resource.chained].orEmpty()
+    }
+
+    context(reads: RealmReads)
+    override fun entry(): CheckEvidence = missedEvidence(resource, reads.read(this))
+}
+
+/** What the links of the sequence named [sequence] do not bring, by the entry each starts from. */
+private data class SequenceMisses(
+    val sequence: ResourceId,
+) : RealmQuery<Map<ResourceIdentity<*>, List<MissedOutput>>> {
+    context(reads: RealmReads)
+    override fun compute(): Map<ResourceIdentity<*>, List<MissedOutput>> =
+        reads
+            .read(SequenceLinks(sequence))
+            .mapTo(sortedSetOf(compareBy { it.value })) { it.target.resource.toSkir() }
+            .flatMap { reader ->
+                reads.read(UncertainReadsOf(reader)).flatMap { (output, called) ->
+                    joinedInputs(reader, output) { false }?.unfilled().orEmpty().map { it.source to it.missing(output, called, reader) }
+                }
+            }.groupBy({ it.first }, { it.second })
+
+    /** The [output] that a formula of [reader] reads and this link does not bring, though other ways to [reader] do. */
+    private fun ChainLink.missing(
+        output: OutputName,
+        called: String,
+        reader: ResourceId,
+    ) = MissedOutput(
+        field = field,
+        target = target.resource.toSkir(),
+        reader = reader,
+        producer = output.producer.toSkir(),
+        name = output.output,
+        called = called,
+    )
+
+    private fun JoinedInputs.unfilled(): List<ChainLink> =
+        asked.values.flatMap { filled -> filled.filterValues { it == ValueOrigin.Nowhere }.keys }
+}
+
+/** The outputs the formulas of [resource] read that only some ways bring, each with what its entry calls it. */
+private data class UncertainReadsOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<Map<OutputName, String>> {
+    context(reads: RealmReads)
+    override fun compute(): Map<OutputName, String> =
+        reads
+            .read(FormulasOf(resource))
+            .filterNot { it.computedAtFunction }
+            .flatMap { site -> reads.read(CheckFormula(site.at))?.uncertainValues(site.formula.source).orEmpty() }
+            .associate { it.value.output to it.output.called }
+}
+
+/**
+ * What the formulas at [place] of [resource] can read of the entries a chain passes.
  * The firewall between a sequence and a formula, and one entry of a check's evidence in place of every link behind it.
  */
 internal data class ReadableOutputs(
     val resource: ResourceId,
-    val changes: Boolean,
+    val place: FormulaPlace,
 ) : RealmQuery<List<FormulaOutput>>,
     EvidenceEntry {
     context(reads: RealmReads)
     override fun compute(): List<FormulaOutput> {
         val at = resource.chained
-        val given = if (changes) stopAt(at)?.type?.let { declaredChains().given(it, linkedFields(at)) } else null
-        return reads.read(ChainOutputsAt(resource))?.readable(at, given).orEmpty()
+        val arriving = reads.read(ChainOutputsAt(resource)) ?: return emptyList()
+        val type = typeAt(at)?.type ?: return arriving.readable(at, given = null)
+        return declaredChains().readable(arriving, at, type, place, linkedFields(at), reads.read(LeftByChangesOf(resource)))
     }
 
     /** The fields [at] has links in, null for one only its target stores. */
@@ -75,16 +181,65 @@ internal data class ReadableOutputs(
     }
 
     context(reads: RealmReads)
-    override fun entry(): CheckEvidence = chainEvidence(resource, changes, reads.read(this))
+    override fun entry(): CheckEvidence = chainEvidence(resource, place, reads.read(this))
 }
 
-/** The name of every output [entry] declares, wherever chains take it. Only its type decides that. */
+/** The name of every output and input [entry] declares, wherever chains take it. */
 internal data class OutputNamesOf(
     val entry: ResourceId,
 ) : RealmQuery<Set<String>> {
     context(reads: RealmReads)
-    override fun compute(): Set<String> = stopAt(entry.chained)?.let { declaredChains().names(it.definition) }.orEmpty()
+    override fun compute(): Set<String> =
+        namesGiven(entry) + reads.read(InputsOf(entry)).map { it.name } + reads.read(LeftByChangesOf(entry)).kept
 }
+
+/** The name of every output [entry] itself declares, wherever chains take it. */
+context(reads: RealmReads)
+internal fun namesGiven(entry: ResourceId): Set<String> =
+    typeAt(entry.chained)?.let { declaredChains().names(it.definition, it.type) }.orEmpty()
+
+/** What every link into [resource] fills in. It is all that other entries depend on of one, besides its type and links. */
+internal data class InputsOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<Set<DeclaredOutput>> {
+    context(reads: RealmReads)
+    override fun compute(): Set<DeclaredOutput> {
+        val type = typeAt(resource.chained) ?: return emptySet()
+        val needed = declaredChains().needed(type.definition)
+        return inputListsOf(resource, type.definition).values.flatMapTo(needed) { it.askedInputs() }
+    }
+}
+
+/**
+ * What the changes of [resource] leave for the entries after it: the names of their `let`s, and what they drop. An edit of
+ * those changes that leaves this as it is reaches no other entry.
+ */
+internal data class LeftByChangesOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<LeftByChanges> {
+    context(reads: RealmReads)
+    override fun compute(): LeftByChanges {
+        val type = typeAt(resource.chained) ?: return LeftByChanges.NOTHING
+        val chains = declaredChains()
+        val field = chains.keepingField(type.definition) ?: return LeftByChanges.NOTHING
+        val changes = tracked().authoredValue(ValueLocation.of(resource, ValuePath.root.field(field))) as? Availability.Available
+        return chains.left(resource.chained, type.definition, listOfNotNull(changes?.let { FieldValue(name = field, value = it.value) }))
+    }
+}
+
+/** The lists of [resource], which is of [definition], that hold its inputs, each at where it is. */
+context(reads: RealmReads)
+internal fun inputListsOf(
+    resource: ResourceId,
+    definition: TypeDefinitionId,
+): Map<ValueLocation, DataValue> =
+    declaredChains()
+        .inputFields(definition)
+        .map { ValueLocation.of(resource, ValuePath.root.field(it)) }
+        .mapNotNull { at -> (tracked().authoredValue(at) as? Availability.Available)?.let { at to it.value } }
+        .toMap()
 
 /** What chains carry through the sequence named [sequence], worked out once for all its entries. */
 private data class SequenceOutputs(
@@ -149,11 +304,26 @@ private data class ChainLinks(
 }
 
 context(reads: RealmReads)
-private fun declaredChains() = DeclaredChains(extensions.chains, tracked().viewCatalog.checked)
+internal fun declaredChains() = DeclaredChains(extensions.chains, tracked().viewCatalog.checked)
+
+/** Whether chains pass a resource of [type]. */
+context(reads: RealmReads)
+internal fun isChained(type: TypeDefinitionId): Boolean {
+    val catalog = tracked().typeCatalog
+    return relations
+        .filter { it.id in extensions.chains.relations }
+        .flatMap { listOfNotNull(it.first.resource.definition, it.second.resource.definition) }
+        .any { it == type || catalog.isNominalSubtype(type, it) }
+}
 
 /** What [at] is in the draft, or null when it is gone. Its type is unknown until a creator chose every argument. */
 context(reads: RealmReads)
-private fun stopAt(at: ResourceIdentity<*>): ChainStop? {
+private fun stopAt(at: ResourceIdentity<*>): ChainStop? =
+    typeAt(at)?.copy(inputs = reads.read(InputsOf(at.resource.toSkir())), left = reads.read(LeftByChangesOf(at.resource.toSkir())))
+
+/** What [at] is, before any of its fields is read. */
+context(reads: RealmReads)
+private fun typeAt(at: ResourceIdentity<*>): ChainStop? {
     val binding = tracked().resourceBinding(at.resource.toSkir()) as? Availability.Available ?: return null
     val type = binding.value.type
     return ChainStop(type.definition, (type as? ResourceType.Complete)?.checked)

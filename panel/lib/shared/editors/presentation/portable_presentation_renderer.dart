@@ -44,6 +44,7 @@ part "portable_renderer/style.dart";
 part "portable_search_input.dart";
 part "portable_renderer/choice_inputs.dart";
 part "portable_renderer/temporal_inputs.dart";
+part "portable_renderer/type_input.dart";
 part "portable_renderer/slider_input.dart";
 part "portable_renderer/color_input.dart";
 
@@ -253,6 +254,11 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
       _renderColorInput(context, value, childScope),
     skir.PresentationElement_bytesInputWrapper(:final value) =>
       _renderBytesInput(value, childScope),
+    skir.PresentationElement_typeInputWrapper(:final value) => _renderTypeInput(
+      context,
+      value,
+      childScope,
+    ),
     skir.PresentationElement_enumInputWrapper(:final value) => _renderEnumInput(
       value,
       childScope,

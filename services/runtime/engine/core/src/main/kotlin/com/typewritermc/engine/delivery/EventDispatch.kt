@@ -13,6 +13,7 @@ import com.typewritermc.events.Origin
 import com.typewritermc.events.Recipient
 import com.typewritermc.events.SendResult
 import com.typewritermc.events.SendTo
+import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.evidence.EvidenceStep
 import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Engine
@@ -30,20 +31,16 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 import skirout.editor.v1.event.ClaimedSession
 import skirout.editor.v1.event.DeliverEventRequest
 import skirout.editor.v1.event.DeliverEventResponse
+import skirout.editor.v1.event.DeliveredContent
 import skirout.editor.v1.event.DeliveryRefusal
 import skirout.editor.v1.event.EmitRefusal
 import skirout.editor.v1.event.EventAvailability
 import skirout.editor.v1.event.EventDelivery
-import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -53,7 +50,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
-import kotlin.time.toKotlinDuration
 import skirout.kernel.v1.session_id.EngineId as WireEngineId
 
 /**
@@ -88,6 +84,8 @@ internal data class Sending(
      * nowhere, so a rule that waited never reaches the connection that replaced it.
      */
     val within: Map<Session, String> = emptyMap(),
+    /** What a chain brings along when [event] is its next step, null for an event by itself. A step runs on one engine only. */
+    val arriving: Arriving? = null,
 ) {
     val action: Boolean get() = occurrence.id.source == OccurrenceSource.RealmHost
     val ranHere: Boolean get() = ranFor.isNotEmpty()
@@ -119,7 +117,9 @@ internal class EventDispatch(
     private val clock: Clock,
     private val stopping: StateFlow<Boolean>,
 ) {
+    private val waits = Waits(clock, stopping)
     private val lanes = Lanes()
+    private val steps = StepCodec(codec)
 
     /** One send that fails ends alone. */
     private val sends = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
@@ -129,6 +129,10 @@ internal class EventDispatch(
         val item = work.begin("send ${sending.event::class.simpleName}", sending.subject.workSubjects)
         val turns = ConcurrentLinkedQueue<Lanes.Turn>()
         val choosing = lanes.enter(lane).also(turns::add)
+
+        fun enter(to: Target) {
+            to.turn = lanes.enter(lane to to.engine).also(turns::add)
+        }
         val sent =
             sends.async {
                 if (!sending.ranHere) sending.occurrence.record(EvidenceStep.Sent)
@@ -136,13 +140,13 @@ internal class EventDispatch(
                 val chosen = choose(sending)
                 // An engine's turn starts before the subject's ends, so two events reach it in the order they were sent.
                 if (chosen is Chosen.Targets) {
-                    chosen.targets.forEach { to -> to.turn = lanes.enter(lane to to.engine).also(turns::add) }
+                    chosen.targets.take(if (sending.arriving == null) chosen.targets.size else 1).forEach(::enter)
                 }
                 choosing.leave()
                 val result =
                     when (chosen) {
                         is Chosen.Result -> chosen.result
-                        is Chosen.Targets -> SendResult.Answered(deliver(sending, chosen.targets))
+                        is Chosen.Targets -> SendResult.Answered(sending.toAllOrOne(chosen.targets, ::enter))
                     }
                 // Finding no other holder adds nothing when this engine ran it already.
                 if (!sending.ranHere || result is SendResult.Answered) sending.occurrence.answered(result)
@@ -168,7 +172,7 @@ internal class EventDispatch(
         targets: List<Target>,
     ): EventAvailability =
         coroutineScope {
-            val encoded = lazy { codec.encode(sending.event) }
+            val encoded = lazy { contentOf(sending) }
             val answers =
                 targets
                     .map { to ->
@@ -183,12 +187,37 @@ internal class EventDispatch(
             answers.firstOrNull { it == EventAvailability.AVAILABLE } ?: answers.first()
         }
 
+    /**
+     * An event goes to all [targets]. A step of a chain has its effect once, so it goes to the first of them, and to the
+     * next only when that one is sure that nothing ran there, as the panel is for an entry of the game. The next one's turn
+     * is taken only then, so a slow step holds up nothing on an engine that may never get it.
+     */
+    private suspend fun Sending.toAllOrOne(
+        targets: List<Target>,
+        enter: (Target) -> Unit,
+    ): Map<Recipient, Delivered> {
+        if (arriving == null) return deliver(this, targets)
+        val outcomes = linkedMapOf<Recipient, Delivered>()
+        for ((index, target) in targets.withIndex()) {
+            if (index > 0) enter(target)
+            outcomes += deliver(this, listOf(target))
+            if (outcomes.values.last() != Delivered.NotHandled) break
+        }
+        return outcomes
+    }
+
+    private fun contentOf(sending: Sending): DeliveredContent =
+        when (val arriving = sending.arriving) {
+            null -> DeliveredContent.EventWrapper(codec.encode(sending.event))
+            else -> DeliveredContent.StepWrapper(steps.encode(sending.event as TriggeredEvent<*>, arriving))
+        }
+
     private suspend fun deliver(
         sending: Sending,
         targets: List<Target>,
     ): Map<Recipient, Delivered> =
         coroutineScope {
-            val encoded = lazy { codec.encode(sending.event) }
+            val encoded = lazy { contentOf(sending) }
             targets
                 .map { to ->
                     async {
@@ -220,7 +249,7 @@ internal class EventDispatch(
         to.turn.leave()
         // Read directly when it is known, as a wait of no time would lose it.
         if (running.isCompleted) return running.await()
-        return before(sending.deadline) { running.await() } ?: Delivered.Unknown
+        return waits.before(sending.deadline) { running.await() } ?: Delivered.Unknown
     }
 
     /** This event for this engine, which [to] names. */
@@ -236,6 +265,7 @@ internal class EventDispatch(
         publication = publication,
         deadline = deadline,
         everywhere = targets.size > 1,
+        brought = arriving?.context,
     )
 
     private suspend fun choose(sending: Sending): Chosen {
@@ -273,7 +303,7 @@ internal class EventDispatch(
                 refused("wrong_target", "The named session is not one of the event's subject.")
             }
 
-            !left(sending.deadline).isPositive() -> {
+            !waits.left(sending.deadline).isPositive() -> {
                 refused("expired", "The event was sent too late to run.")
             }
 
@@ -299,9 +329,10 @@ internal class EventDispatch(
             } else {
                 sending.deadline
             }
-        return before(until) { untilStopping { graph.await(HoldsOf(sending.subject)) } }
+        return waits.before(until) { waits.untilStopping { graph.await(HoldsOf(sending.subject)) } }
     }
 
+    /** The engines that hold the [wanted] sessions, the one that has held one longest first and this one last. */
     private fun targets(
         holds: Holds,
         wanted: Set<Session>,
@@ -311,6 +342,7 @@ internal class EventDispatch(
             holds.elsewhere
                 .filterKeys { it in wanted }
                 .entries
+                .sortedBy { it.value.claimed }
                 .groupBy { it.value.holder }
                 .map { (engine, held) -> Target(engine, held.associate { it.key to Claim(it.value.claim, it.value.activation) }) }
         return if (local.isEmpty()) remote else remote + Target(here, local)
@@ -326,7 +358,7 @@ internal class EventDispatch(
         private val sending: Sending,
         private val to: Target,
         private val targets: List<Target>,
-        private val encoded: Lazy<DataValue>,
+        private val encoded: Lazy<DeliveredContent>,
     ) {
         /** Everyone the event is for, so an engine knows whether others run it too. */
         private val destinations = targets.map { it.engine } + listOfNotNull(here.takeIf { sending.ranHere })
@@ -361,7 +393,7 @@ internal class EventDispatch(
         }
 
         private suspend fun prepare(): Prepared {
-            val event =
+            val content =
                 try {
                     encoded.value
                 } catch (
@@ -380,7 +412,7 @@ internal class EventDispatch(
                     occurrence = sending.occurrence.id.id,
                     sender = sending.occurrence.id.run,
                     origin = sending.origin?.session?.toWire(),
-                    event = event,
+                    content = content,
                     destinations = destinations.map { WireEngineId(value = it.value) },
                     activation = run,
                     claims = to.claims.map { (session, claim) -> ClaimedSession(session = session.toWire(), claim = claim.id) },
@@ -469,7 +501,7 @@ internal class EventDispatch(
                 else -> failed("engine_unreachable", "The engine did not take the event in time.")
             }
 
-        private fun left(): Duration = left(sending.deadline)
+        private fun left(): Duration = waits.left(sending.deadline)
 
         private suspend fun backOff() {
             val pausing = minOf(pause, left().coerceAtLeast(Duration.ZERO))
@@ -479,22 +511,6 @@ internal class EventDispatch(
             pause = minOf(pause * 2, timings.backoffMost)
         }
     }
-
-    private fun left(deadline: Instant): Duration =
-        java.time.Duration
-            .between(clock.instant(), deadline)
-            .toKotlinDuration()
-
-    // The send is counted as work while it waits here.
-    @Suppress("ForbiddenMethodCall/engineWaits")
-    private suspend fun <T : Any> before(
-        deadline: Instant,
-        wait: suspend () -> T?,
-    ): T? = withTimeoutOrNull(left(deadline).coerceAtLeast(Duration.ZERO)) { wait() }
-
-    /** What [wait] gives, or null once the deployment stops. */
-    private suspend fun <T : Any> untilStopping(wait: suspend () -> T): T? =
-        merge(flow<T?> { emit(wait()) }, stopping.filter { it }.map { null }).first()
 
     /** One hold of an engine on a session, and the run of the engine that made it. */
     private data class Claim(

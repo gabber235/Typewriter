@@ -8,6 +8,7 @@ import com.typewritermc.engine.live.VigorShape
 import com.typewritermc.engine.live.VigorWriter
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.links
 import com.typewritermc.events.EnginePart
 import com.typewritermc.formula.Var
 import com.typewritermc.stored.AddedEventShape
@@ -52,8 +53,8 @@ internal fun reaction(fireOnJoin: Boolean): PublishedResource =
             page = Ref(ResourceId("manifest")),
             name = "reaction",
             placement = GraphPlacement(),
-            onEnter = setOf(Ref(ResourceId("entered"))),
-            onExit = setOf(Ref(ResourceId("left"))),
+            onEnter = links(listOf("entered")),
+            onExit = links(listOf("left")),
             fireOnJoin = fireOnJoin,
         ),
     )

@@ -15,12 +15,14 @@ import com.typewritermc.formula.syntax.Parsed
 import com.typewritermc.formula.syntax.Shorthand
 import com.typewritermc.formula.syntax.StringTemplate
 import com.typewritermc.formula.syntax.Unary
+import com.typewritermc.types.caseName
 import com.typewritermc.types.function
 import com.typewritermc.types.memberName
 import skirout.editor.v1.type_catalog.AppliedSchema
 import skirout.editor.v1.type_catalog.FloatWidth
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeId
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
@@ -81,21 +83,32 @@ internal class Shared(
  */
 internal class Checker(
     val environment: FormulaEnvironment,
-    references: List<StoredReference>,
+    private val formula: StoredFormula,
     private val context: List<FunctionParameterUse>,
     private val parameters: List<FunctionParameterUse>,
     val writable: Set<com.typewritermc.types.ResourceId>? = null,
     val caret: Caret? = null,
 ) {
-    val referenceAt: Map<TextSpan, StoredReference> = references.associateBy { it.at }
+    val referenceAt: Map<TextSpan, StoredReference> = formula.references.filter { it.key == null }.associateBy { it.at }
+
+    /** Where the variable named at a place takes a key from, by that place and the key. */
+    val keyAt: Map<Pair<TextSpan, String>, StoredReference> =
+        formula.references.mapNotNull { stored -> stored.key?.let { (stored.at to it) to stored } }.toMap()
+
+    /** What the changes this checks do anywhere in them, or null when it checks no changes. */
+    var changing: Changing? = null
+        private set
     val outputs: List<FormulaOutput> by lazy(LazyThreadSafetyMode.NONE) { environment.outputs() }
     var trace = Trace()
     val schemas = mutableMapOf<TypeUse, AppliedSchema?>()
 
-    /** The type each `is` test named, so an `if` can narrow its subject in the branch where the test holds. */
-    val typeTests = IdentityHashMap<TypeTestNode, TypeUse>()
     private val once = IdentityHashMap<Expression, IdentityHashMap<Scope, Shared>>()
     private var depth = 0
+
+    /** A short name for [type], for messages, with the name its creator gave a case. */
+    fun shown(type: TypeUse): String =
+        com.typewritermc.formula.check
+            .shown(type) { id -> id.caseName { schema(it)?.representation } }
 
     fun run(
         parsed: Parsed<Expression>,
@@ -104,9 +117,12 @@ internal class Checker(
         for (problem in parsed.problems) report(problem.span, "formula_syntax", problem.message)
         // A position whose content type is gone has the error type, so its body adds nothing to that type's finding.
         val result = expected?.let { normalize(it) }
-        val scope = Scope.root(context.map { it.copy(type = normalize(it.type)) }, parameters.map { it.copy(type = normalize(it.type)) })
+        val slots = context.map { it.copy(type = normalize(it.type)) }.filterNot { it.isEngine }
+        val scope = Scope.root(slots, parameters.map { it.copy(type = normalize(it.type)) }, environment.known())
+        if (writable != null) changing = changing(parsed.root)
         val tree = infer(parsed.root, result, scope)
         if (result != null) expect(tree, result)
+        if (writable != null) reportDropped(tree)
         val all = Trace()
         collect(trace, all)
         val problems = all.problems.distinct().sortedBy { it.span.start }
@@ -125,7 +141,8 @@ internal class Checker(
                     all.engines.toSet(),
                     all.reported,
                 ),
-            names = all.names.distinctBy { it.span }.sortedBy { it.span.start },
+            names = all.names.distinctBy { it.span to it.key }.sortedBy { it.span.start },
+            known = if (type == BOOLEAN) knownWhen(tree).filterKeys { it.root is ReadPart.Root.Given } else emptyMap(),
         )
     }
 
@@ -149,35 +166,25 @@ internal class Checker(
         }
     }
 
+    /** What the source says at [span]. */
+    fun written(span: TextSpan): String = formula.source.substring(span.start, span.end)
+
     /** Whether the place this formula stands in gives it a context value called [slot]. */
     fun declares(slot: String): Boolean = context.any { it.name == slot }
 
-    /** Resource keys bind to the formula owner's declared context roles, independently of local name shadowing. */
-    fun referenceInputs(
-        value: ReferencedValue,
-        span: TextSpan,
-    ) {
-        trace.stored = trace.stored || value.stored
-        value.context.forEach { (name, type) ->
-            val slot = context.singleOrNull { it.name == name }
-            if (slot == null || !fits(normalize(slot.type), normalize(type))) {
-                report(
-                    span,
-                    "formula_context_unfillable",
-                    "This reference needs a ${shown(type)} as `$name`, and its context does not provide one",
-                )
-            } else {
-                trace.context += name
-            }
-        }
-    }
+    /** Whether the place this formula stands in gives it a context value called [slot] that is a [type]. */
+    fun declares(
+        slot: String,
+        type: TypeUse,
+    ): Boolean = context.singleOrNull { it.name == slot }?.let { fits(normalize(it.type), type) } == true
 
     fun report(
         span: TextSpan,
         code: String,
         message: String,
+        needsInput: Boolean = false,
     ) {
-        trace.problems += FormulaProblem(span, code, message)
+        trace.problems += FormulaProblem(span, code, message, needsInput)
     }
 
     /** Runs [block] in a fresh trace and gives that trace back, leaving the current one as it was. */
@@ -237,6 +244,7 @@ internal class Checker(
             if (writable != null && expression is Call && (expression.callee as? Name)?.text == "require") {
                 return requirement(expression, scope)
             }
+            if (expression is Call) dropping(expression, scope)?.let { return it }
             return when (expression) {
                 is Literal, is Name, is Member, is Call, is Index, is StringTemplate -> inferValue(expression, expected, scope)
                 is Binary, is ChainedComparison, is Unary, is TypeTestNode, is SafeCastNode -> inferOperator(expression, expected, scope)
@@ -263,8 +271,8 @@ internal class Checker(
         when (expression) {
             is Literal -> writtenText(expression, expected, scope) ?: literal(expression.value, expression.span, expected, negative = false)
             is Name -> name(expression, expected, scope)
-            is Member -> writtenOut(expression, expected, scope) ?: memberRead(expression, expected, scope)
-            is Call -> call(expression, expected, scope)
+            is Member -> writtenOut(expression, expected, scope) ?: asKnown(memberRead(expression, expected, scope), scope)
+            is Call -> asKnown(call(expression, expected, scope), scope)
             is Index -> index(expression, expected, scope)
             is StringTemplate -> template(expression, expected, scope)
             else -> error("Not a value expression: $expression")
@@ -302,32 +310,39 @@ internal class Checker(
         }
 }
 
-/** A short name for a type, for messages. */
-internal fun shown(type: TypeUse): String =
+/** A short name for a type, for messages. [caseName] says what a case of a closed record is called. */
+fun shown(
+    type: TypeUse,
+    caseName: (TypeDefinitionId) -> String? = TypeDefinitionId::memberName,
+): String =
     when (type) {
         ERROR -> "value"
 
         NULL -> "null"
 
-        is TypeUse.NullableWrapper -> "${shown(type.value.value)}?"
+        is TypeUse.NullableWrapper -> "${shown(type.value.value, caseName)}?"
 
         is TypeUse.ScalarWrapper -> scalarNames[type.value] ?: "number"
 
         is TypeUse.FunctionWrapper -> "(${type.value.parameters.joinToString {
             "${it.name}: ${shown(
                 it.type,
+                caseName,
             )}"
-        }}) -> ${shown(type.value.result)}"
+        }}) -> ${shown(type.value.result, caseName)}"
 
-        is TypeUse.NamedWrapper -> shownNamed(type)
+        is TypeUse.NamedWrapper -> shownNamed(type, caseName)
 
         else -> "value"
     }
 
-private fun shownNamed(type: TypeUse.NamedWrapper): String {
+private fun shownNamed(
+    type: TypeUse.NamedWrapper,
+    caseName: (TypeDefinitionId) -> String?,
+): String {
     val id = type.value.definition
-    val name = id.memberName ?: (id.typeId as? TypeId.QualifiedWrapper)?.value?.name?.substringAfterLast('.') ?: "record"
-    return if (type.value.arguments.isEmpty()) name else "$name<${type.value.arguments.joinToString { shown(it) }}>"
+    val name = caseName(id) ?: (id.typeId as? TypeId.QualifiedWrapper)?.value?.name?.substringAfterLast('.') ?: "record"
+    return if (type.value.arguments.isEmpty()) name else "$name<${type.value.arguments.joinToString { shown(it, caseName) }}>"
 }
 
 internal fun shownTemplate(template: TypeTemplate): String = template.applied(emptyMap())?.let(::shown) ?: "a matching value"

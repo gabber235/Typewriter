@@ -1,5 +1,6 @@
 package com.typewritermc.engine.audiences
 
+import com.typewritermc.engine.events.protagonistOutput
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.protagonist
@@ -11,13 +12,21 @@ import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.engine.values.testing.definition
+import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.instant
-import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.link
+import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.formula.ContentReferences
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.FormulaReference
+import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.stored.Because
+import com.typewritermc.types.Ref
+import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -29,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
 /** Audience membership follows live values, and its triggers tell a real change from tracking. */
 val AudienceMembershipTest by testSuite {
     val alex = protagonist("alex")
-    val steps = arrayOf(saidEntry("entered", Var.Value(false)), saidEntry("left", Var.Value(false)))
+    val steps = arrayOf(stepEntry("entered"), stepEntry("left"))
 
     /** One beat at [vigor], with the ticks a started step needs. */
     suspend fun EventHarness.beatAt(
@@ -107,6 +116,24 @@ val AudienceMembershipTest by testSuite {
 
             afterTwoSeconds()
             reached.names shouldContainExactly listOf("entered", "left")
+        }
+    }
+
+    test("a link of an audience whose condition is not met does not start its entry") {
+        val beats = Beats()
+        val writer = VigorWriter(alex to 20.0)
+        val reached = StepsReached()
+        EventHarness(*audienceParts(beats, writer, reached)).use { events ->
+            val source = "vigor(protagonist = protagonist) < 5"
+            val given = TextSpan(20, 31)
+            val theirs = FormulaReference(given, Ref<ContentReferences.Source, Resource>(ResourceId("reaction")), protagonistOutput.name)
+            val badly = link("entered", Var.Computed(Formula(source, listOf(theirs))))
+            val reaction = reaction(fireOnJoin = false).run { copy(value = (value as TriggerAudienceEntry).copy(onEnter = listOf(badly))) }
+            events.publish(FormulaPublication(audience("wounded", "vigor < 15", "reaction"), reaction, *steps).content(vigorFormulas))
+
+            for (vigor in listOf(20.0, 9.0, 20.0, 4.0)) events.beatAt(beats, writer, vigor)
+
+            reached.names shouldContainExactly listOf("left", "entered")
         }
     }
 

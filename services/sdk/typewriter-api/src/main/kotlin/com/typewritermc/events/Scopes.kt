@@ -88,7 +88,7 @@ class Triggered<out E : Entry>(
     override val reader: ResourceReader,
 ) : ConfiguredValues<E> {
     override val resource: ResourceIdentity<E> get() = event.resource
-    override val subject: Identity get() = event.identity
+    override val subject: Identity? get() = event.identity
 
     override fun toString(): String = "Triggered(${event.entry.name}, $subject)"
 }

@@ -10,10 +10,10 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.types.TypewriterType
 
-/** Shows [text] to [player] in chat, wherever the player is connected. */
+/** Shows [text] to [protagonist] in chat, wherever the player is connected. */
 @TypewriterType(id = SHOW_MESSAGE_TYPE_ID)
 data class ShowMessage(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val text: String,
 ) : Event
 
@@ -27,10 +27,10 @@ class ShowMessageInPanel : ExposedEvent<ShowMessage> {
     ): Boolean = request.origin.principal.kind == PrincipalId.USER
 }
 
-/** Asks the server [player] is on for the name they play under, to save in [into]. */
+/** Asks the server [protagonist] is on for the name they play under, to save in [into]. */
 @TypewriterType(id = "dc4bf081d3804d24a838a351a266e0c6")
 data class UsePlayerName(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<String>,
 ) : Event
 

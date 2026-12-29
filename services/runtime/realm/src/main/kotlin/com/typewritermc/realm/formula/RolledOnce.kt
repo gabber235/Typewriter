@@ -76,7 +76,7 @@ private fun CheckedExpression.rolls(
     when (this) {
         is FunctionCall -> function.rolls || parts.any { it.rolls(seen) }
         is FunctionReference -> function.rolls
-        is ResourceRead -> bodyRolls(id.toSkir(), fields, seen)
+        is ResourceRead -> bodyRolls(id.toSkir(), fields, seen) || parts.any { it.rolls(seen) }
         is FieldRead -> target.rolls(seen, listOf(field) + fields)
         else -> parts.any { it.rolls(seen) }
     }

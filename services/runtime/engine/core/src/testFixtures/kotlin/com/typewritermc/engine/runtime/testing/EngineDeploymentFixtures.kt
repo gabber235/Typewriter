@@ -9,6 +9,7 @@ import com.typewritermc.loader.api.EngineImplementationTarget
 import com.typewritermc.loader.api.HostedArtifact
 import com.typewritermc.loader.api.HostedArtifactPackage
 import com.typewritermc.loader.api.HostedDeploymentContext
+import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeDirectories
 import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.loader.api.HostedRuntimeIdentity
@@ -17,6 +18,7 @@ import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkRuntime
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.telemetry.serviceTelemetry
+import kotlinx.coroutines.flow.StateFlow
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -77,6 +79,23 @@ fun wiredDeploymentContext(
         artifacts = it.artifacts.copy(runtimeArtifact = it.artifacts.runtimeArtifact.copy(path = runtimeArtifact)),
     )
 }
+
+/** The deployment of engine [engine], which runs as [service] and reaches its Realm through [messaging]. */
+fun connectedDeploymentContext(
+    engine: String,
+    service: String,
+    messaging: StateFlow<HostedMessagingSession?>,
+) = wiredDeploymentContext().let {
+    it.copy(
+        identity = it.identity.copy(serviceId = service, engineId = engine),
+        host = ConnectedHost(messaging, it.host),
+    )
+}
+
+private class ConnectedHost(
+    override val messaging: StateFlow<HostedMessagingSession?>,
+    host: HostedRuntimeHost,
+) : HostedRuntimeHost by host
 
 /** A host whose messaging reaches [buckets] and whose shared artifacts refuse every call. */
 private class MessagingHost(

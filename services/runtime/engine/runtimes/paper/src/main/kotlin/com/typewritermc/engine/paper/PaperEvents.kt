@@ -60,7 +60,7 @@ import org.bukkit.event.Event as BukkitEvent
  *
  * ```kotlin
  * class BlockBreakSource(paper: PaperEvents, stacks: PaperStacks) : Source<BlockBreak, Unit> by
- *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) {
+ *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }, causedBy = { player }) {
  *         BlockBreak(player.protagonist, block.blockData.typed, block.place, stacks.heldBy(player))
  *     }
  * ```
@@ -110,23 +110,29 @@ class PaperEvents(
 
     /**
      * The source of [event] from Paper's [type]: each [type] event of a [player] whose protagonist the source serves is
-     * converted by [convert], which returns null when it does not apply, and decided with the player's session as its
-     * origin. A deny cancels a cancellable Paper event, or does [PaperEventPolicy.deny] for an event that is refused another way; [apply]
-     * applies anything else of the outcome, such as a change. A Paper event already cancelled before Typewriter's
-     * listener is skipped, unless [PaperEventPolicy.ignoreCancelled] leaves that to [convert]. The listener registers when the source
-     * is made and lives until [close], because Paper fixes the listeners of an event when it raises it: a source the
+     * converted by [convert], which returns null when it does not apply, and decided. [causedBy] names the player whose own
+     * doing this one is, who becomes its [origin][com.typewritermc.events.Origin]. Leave it out for what only happens to a
+     * player, such as a respawn: several equal ones in one tick then each start their links, while an autoclick starts them
+     * once.
+     *
+     * A deny cancels a cancellable Paper event, or does [PaperEventPolicy.deny] for an event that is refused another way;
+     * [apply] applies anything else of the outcome, such as a change. A Paper event already cancelled before Typewriter's
+     * listener is skipped, unless [PaperEventPolicy.ignoreCancelled] leaves that to [convert]. The listener registers when the
+     * source is made and lives until [close], because Paper fixes the listeners of an event when it raises it: a source the
      * engine opens while Paper raises a join, for the session that join claimed, still converts that join. While the
      * source is closed or serves no protagonist it converts nothing.
      */
+    @Suppress("LongParameterList") // Each is one independent fact about the event, and most sources leave out half.
     fun <B : BukkitEvent, E : TypewriterEvent> source(
         type: KClass<B>,
         event: KClass<E>,
         player: B.() -> Player?,
+        causedBy: B.() -> Player? = { null },
         policy: PaperEventPolicy<B> = PaperEventPolicy(),
         apply: B.(Outcome<E>) -> Unit = {},
         convert: B.() -> E?,
     ): Source<E, Unit> {
-        val paper = PaperSource(type, event, player, policy, apply, convert)
+        val paper = PaperSource(type, event, player, causedBy, policy, apply, convert)
         // An object rather than a class of its own: the engine finds its parts by class, and builds this one through
         // the extension's source that delegates to it.
         return object : Source<E, Unit> {
@@ -141,16 +147,19 @@ class PaperEvents(
     fun <B : PlayerEvent, E : TypewriterEvent> playerSource(
         type: KClass<B>,
         event: KClass<E>,
+        causedBy: B.() -> Player? = { null },
         policy: PaperEventPolicy<B> = PaperEventPolicy(),
         apply: B.(Outcome<E>) -> Unit = {},
         convert: B.() -> E?,
-    ): Source<E, Unit> = source(type, event, { player }, policy, apply, convert)
+    ): Source<E, Unit> = source(type, event, { player }, causedBy, policy, apply, convert)
 
     /** The listening of a Paper event source, which [PaperEvents.source] serves as a [Source]. */
+    @Suppress("LongParameterList") // As [source].
     private inner class PaperSource<B : BukkitEvent, E : TypewriterEvent>(
         private val type: KClass<B>,
         private val event: KClass<E>,
         private val player: B.() -> Player?,
+        private val causedBy: B.() -> Player?,
         policy: PaperEventPolicy<B>,
         private val apply: B.(Outcome<E>) -> Unit,
         private val convert: B.() -> E?,
@@ -163,10 +172,10 @@ class PaperEvents(
         init {
             listen(type, policy.priority, policy.ignoreCancelled) { raised ->
                 val open = serving.get() ?: return@listen
-                val cause = raised.player() ?: return@listen
-                if (cause.protagonist !in open.served) return@listen
+                val subject = raised.player() ?: return@listen
+                if (subject.protagonist !in open.served) return@listen
                 val occurrence = raised.convert() ?: return@listen
-                open.sink.decide(occurrence, cause.eventOrigin) { outcome ->
+                open.sink.decide(occurrence, raised.causedBy()?.eventOrigin) { outcome ->
                     if (outcome is Outcome.Denied) {
                         policy.deny?.invoke(raised) ?: raised.cancel()
                     }

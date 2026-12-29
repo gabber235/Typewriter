@@ -43,7 +43,7 @@ Every formula field on an entry or resource is `Var<T, C>`. `T` is the value typ
 @TypewriterType(...)
 data class GiveCoinsActionEntry(
     /* page, name, placement */
-    override val inputs: List<EntryInput> = emptyList(),
+    override val inputs: List<Parameter> = emptyList(),
     override val condition: Var<Boolean, InteractionContext> = Var.Value(true),
     val amount: Var<Int, PlayerContext>,
     val message: Var<RichText, PlayerContext>,
@@ -166,9 +166,9 @@ drop(club)               club.drop()
 
 - The keys of a variable are context parameters, in their order. One that is left out is filled from scope by name and type, as for every function: `guild.rank` uses `protagonist`. Without one in scope it is an error.
 - A call that [makes a new thing](stored-data.md#making-one) never fills a key from scope.
-- A field of a thing always needs its dot: `club.bank`, never only `bank`. When a name after a dot could be several things, a field, what an entry gives and what an engine value offers win over a variable. A function that already takes such a value keeps its meaning in an existing formula, and the variable takes the name once a creator edits that formula. When a value fits two keys of a variable, as in `alice.friendship` with the keys `from` and `to`, the dot does not say which one, so it is an error. Then write both keys in a call.
+- A field of a thing always needs its dot: `club.bank`, never only `bank`. When a name after a dot could be several things, a field, what an entry gives and what an engine value offers win over a variable. A function that already takes such a value keeps its meaning in an existing formula, and the variable takes the name once a creator edits that formula. The dot fills the first key and never looks for one that fits. With the keys `from` and `to`, `alice.debt(bob)` is `debt(alice, bob)`. With the keys `guild` and `protagonist`, `alice.rank` is an error, since Alice is no guild: write `guild.rank(alice)`.
 
-In V1 the dot works for context parameters. Built and not merged: a variable after a dot, to read and to write, such as `victim.coins += 5`. Designed, not built: a variable called with its keys, such as `coins(alice)`, and a dot that fills the first ordinary parameter. See [the build graph](build-graph.md).
+In V1 the dot works for context parameters. Built and not merged: a variable after a dot, and a variable called with its keys, both to read and to write, such as `victim.coins += 5` and `rank(guild, alice) = Officer`. So is a dot that fills the first ordinary parameter, of a Definition such as `club.members` and of a function of an extension. See [the build graph](build-graph.md).
 
 ### Type fields
 
@@ -229,7 +229,7 @@ let crew = club.members
 club.drop()
 ```
 
-The links then know `title` and `crew`, and no longer `club` ([stored-data.md](stored-data.md#what-is-dropped-leaves-the-chain)). When a link uses a value that only the realm can decide, the chain waits for the realm first. Designed, not built: in V1 and in the chain pull requests a `let` stays inside the change, and nothing leaves the chain.
+The links then know `title` and `crew`, and no longer `club` ([stored-data.md](stored-data.md#what-is-dropped-leaves-the-chain)). When a link uses a value that only the realm can decide, the chain waits for the realm first. A function stays in the change. Built, not merged: in V1 a `let` stays inside the change, and nothing leaves the chain.
 
 `Settable` members come from `stored()` declarations and their keys fill from scope. Change operators are plain stdlib provider functions; the operations they produce are in [stored-data.md](stored-data.md#change-operations).
 
@@ -287,7 +287,7 @@ Core defines every context. Capability modules define none: engine values are ge
 | `DeadlineContext<T>` | The changes of a deadline event | `value`, and the variable's keys by their names |
 | `CalendarContext` | The changes of a [calendar event](stored-data.md#running-on-a-schedule) | `scheduled` alone |
 
-In V1 `InteractionContext` still promises a `protagonist`. Built and not merged: `InteractionContext` without one, and `PlayerContext` for one player. Variable and deadline events use that one. They work for a variable of a player and for one that everyone shares. For a shared one there is no player, so reading `protagonist` in their condition or changes is an error. Designed, not built: the keys of a variable by their names in `VariableContext`, `DeadlineContext` and `RequirementScope`, and other stored variables in a requirement. See [the build graph](build-graph.md).
+In V1 `InteractionContext` still promises a `protagonist`. Built and not merged: `InteractionContext` without one, and `PlayerContext` for one player. Variable and deadline events use that one. They work for every variable. One without a key called `protagonist` has no player, so reading `protagonist` in their condition or changes is an error. Built and not merged as well: the keys of a variable by their names in `VariableContext`, `DeadlineContext` and `RequirementScope`, and other stored variables in a requirement. See [the build graph](build-graph.md).
 
 `chain` in the context of a function, to say that a value is worked out for each run, is designed and not built. Books no longer need it, since what differs per run is an [input](book-composition.md#a-reusable-book).
 
@@ -438,7 +438,7 @@ Stdlib providers may call the existing Kotlin portable kernels (`sdk/typewriter-
 
 A provider declares an ordered value as `T : Comparable<T>`. Codegen turns that bound into `Ordered`, which the checker accepts for every type that has a `compareTo` of its own kind, so `max`, `clamp` and `sortedBy` work wherever `<` does. A code type gets such a `compareTo` only when its Kotlin type is `Comparable` to itself, which codegen checks.
 
-`follow` walks from one thing to the next (accepted 2026-12-27, not built). It is given the next one, or a list of them, and answers everything it can reach, each once:
+`follow` walks from one thing to the next (accepted 2026-12-27, built and not merged). It is given the next one, or a list of them, and answers everything it can reach, each once:
 
 ```
 guild.follow { it.overlord }                                   // every guild above this one
@@ -485,7 +485,7 @@ data class Definition<T>(
   value: protagonist.quests_done >= 10
   ```
 
-- **Functions about a party** are the same. `members`, with `club: Party`, is read as `club.members`. Designed, not built: it needs a [variable as a type](stored-data.md#one-value-or-the-thing), `.all` on a variable, and [one way to call](#one-way-to-call).
+- **Functions about a party** are the same. `members`, with `club: Party`, is read as `club.members`. It uses a [variable as a type](stored-data.md#one-value-or-the-thing), [`.all` on a variable](stored-data.md#who-is-in-it), and [one way to call](#one-way-to-call). Built and not merged.
 
   ```
   Definition "members" type: (club: Party) -> List<Protagonist>
@@ -533,7 +533,7 @@ when (npc.location) {
 - Type text uses one keyword form per declaration: `record { gold: Int, xp: Int }`, `union { Spawned(position: Position), NotSpawned }` (an enum is `union { Open, Closed }`), `Ref<Npc>`. Bindings use `let` everywhere: `if let quest = ... { }`, `when (let loc = ...) { }`.
 - Unrelated types are wrapped; there is no ad hoc `A | B`.
 - An unhandled union is a panel type error with quick fixes. `when` over a closed union is exhaustive against its case list, and live checks flag it when a case is added; an open type needs `else`.
-- `T?` stays the catalog nullable; `?.`, `?:` and `if let` work on null. A condition narrows only a name tested with `is`, inside that `if` or `when`. `killer != null` does not narrow yet. That a condition on a link narrows the values of that link is accepted and not built.
+- `T?` stays the catalog nullable; `?.`, `?:` and `if let` work on null. A condition narrows what it tested with `is` or against `null`, also a field such as `payment.amount`, for what comes after it: in `if` and its `else`, in an arm of `when`, and on the right of `&&` and `||`. A condition on a link does the same for the values of that link. It narrows nothing that can change in between, such as a variable the same changes write. Built and not merged; in V1 only a name tested with `is` narrows, inside that `if` or `when`.
 - Several return values are named results, an inline record type declared in a type position: `record { gold: Int, xp: Int }`, read with `let (gold, xp) = ...`.
 
 ### Exceptions

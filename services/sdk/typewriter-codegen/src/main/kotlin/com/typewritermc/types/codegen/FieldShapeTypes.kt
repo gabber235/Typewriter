@@ -542,6 +542,7 @@ private fun ScalarKind.configurationScope(native: TypeName): TypeName =
         ScalarKind.TIMESTAMP -> Api.TimestampField
         ScalarKind.DURATION -> Api.DurationField
         ScalarKind.UNIT -> Api.RecordField.parameterizedBy(UNIT, Api.GenericValueExpressions.parameterizedBy(UNIT))
+        ScalarKind.TYPE -> Api.RecordField.parameterizedBy(native, expressionScope(native))
         else -> unknownVariant(this)
     }
 
@@ -555,6 +556,7 @@ private fun ScalarKind.expressionScope(native: TypeName): TypeName =
         ScalarKind.TIMESTAMP -> Api.TimestampExpressions
         ScalarKind.DURATION -> Api.DurationExpressions
         ScalarKind.UNIT -> Api.GenericValueExpressions.parameterizedBy(UNIT)
+        ScalarKind.TYPE -> Api.GenericValueExpressions.parameterizedBy(native.copy(nullable = false))
         else -> unknownVariant(this)
     }
 
@@ -586,7 +588,7 @@ private fun ScalarKind.presentationControl(native: TypeName): TypeName =
             Api.DurationControl
         }
 
-        ScalarKind.UNIT -> {
+        ScalarKind.UNIT, ScalarKind.TYPE -> {
             Api.Control
         }
 

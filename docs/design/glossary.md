@@ -250,7 +250,7 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **Engine kind**: the engine artifact an engine runs (the topology `EngineTarget.engine_id`, such as `typewritermc:paper`); open to third party engines and stored once in the topology. Each kind supplies its session ids and its `SessionTimings`, among them the vacancy, and interactions stay inside one kind. See [live-data.md](live-data.md#session).
 
-**Equal starts**: starts of the same entry, for the same player, with the same values, in one tick. They count once only when they come straight from an event that one player actively caused, as with an autoclicker, which `Origin` tells. Everything else always runs: every later step of a chain, events a rule raises, variable changes, deadlines, calendar moments, ticks, events without a player, and events a player undergoes. Decided 2026-12-28, being built. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
+**Equal starts**: starts of the same entry, for the same player, with the same values, in one tick. They count once only when they come straight from an event that one player actively caused, as with an autoclicker, which `Origin` tells. Everything else always runs: every later step of a chain, events a rule raises, variable changes, deadlines, calendar moments, ticks, events without a player, and events a player undergoes. Decided 2026-12-28, built and not merged. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
 
 **`EnginePart`**: marker for a class or object an extension adds to an engine; KSP finds it by supertype and generates its `EnginePartProvider`, which asks for each constructor parameter by its class. See [events-and-handlers.md](events-and-handlers.md#engine-parts).
 
@@ -804,7 +804,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`VariableContext<T>`**: core formula context of an entry or requirement about one variable, providing the `value` a change left, the `previous` one, and the variable's keys. See [stored-data.md](stored-data.md#reacting-to-a-variable).
 
-**Variable Event**: event entry that runs on every change of one variable, on the realm, also with nobody online. It works for a variable of a player or of everyone; every other variable is designed, not built. See [stored-data.md](stored-data.md#reacting-to-a-variable).
+**Variable Event**: event entry that runs on every change of one variable, on the realm, also with nobody online. It works for every variable (built and not merged; V1 follows only one of a player or of everyone). See [stored-data.md](stored-data.md#reacting-to-a-variable).
 
 **Version layer**: a part of an extension or engine with `since`, loaded on that Minecraft release and newer, holding only what changed. See [engines.md](engines.md#version-layers).
 

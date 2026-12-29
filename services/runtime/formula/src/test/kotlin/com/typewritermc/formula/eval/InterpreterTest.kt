@@ -2,6 +2,9 @@ package com.typewritermc.formula.eval
 
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.NamedValue
+import com.typewritermc.formula.TextSpan
+import com.typewritermc.formula.check.EveryRow
+import com.typewritermc.formula.check.LocalRead
 import com.typewritermc.formula.testing.CoinsDefinition
 import com.typewritermc.formula.testing.EvaluationResource
 import com.typewritermc.formula.testing.EvaluationWorld
@@ -9,6 +12,7 @@ import com.typewritermc.formula.testing.boolean
 import com.typewritermc.formula.testing.decimal
 import com.typewritermc.formula.testing.double
 import com.typewritermc.formula.testing.evaluationDeferred
+import com.typewritermc.formula.testing.evaluationSite
 import com.typewritermc.formula.testing.failure
 import com.typewritermc.formula.testing.float
 import com.typewritermc.formula.testing.int
@@ -20,11 +24,13 @@ import com.typewritermc.formula.testing.rewardUse
 import com.typewritermc.formula.testing.run
 import com.typewritermc.formula.testing.setType
 import com.typewritermc.formula.testing.string
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import java.math.BigDecimal
+import java.util.concurrent.CancellationException
 
 val InterpreterTest by testSuite {
     for ((source, expected, value) in listOf(
@@ -95,6 +101,10 @@ val InterpreterTest by testSuite {
         Triple("[21, 12, 11, 22].maxByOrNull { it / 10 }", nullable(int), 21),
         Triple("[1].filter { it > 1 }.maxByOrNull { it }", nullable(int), null),
         Triple("[1].filter { it > 1 }.sorted()", listType(int), emptyList<Int>()),
+        Triple("3.follow { it > 0 ? it - 1 : null }", listType(int), listOf(2, 1, 0)),
+        Triple("1.follow { from -> [1, 2, 3].filter { it > from } }", listType(int), listOf(2, 3)),
+        // The start is reached only because something leads back to it.
+        Triple("1.follow { it % 3 + 1 }", listType(int), listOf(2, 3, 1)),
     )) {
         test("$source evaluates to $value") { run(source, expected) shouldBe Evaluation.Value(value) }
     }
@@ -119,6 +129,7 @@ val InterpreterTest by testSuite {
 
     test("a very long computation stops at the step limit") {
         run("(1..1000).sumOf { a -> (1..1000).sumOf { b -> 1 } }", int).failure shouldBe FormulaFailure.StepLimit
+        run("1.follow { it + 1 }.size", int).failure shouldBe FormulaFailure.StepLimit
     }
 
     test("a range costs no steps until it is walked, and walking it costs a step per item") {
@@ -262,6 +273,23 @@ val InterpreterTest by testSuite {
         test("a value still loading in $where leaves the evaluation without an answer") {
             val loading = EvaluationWorld(deferred = evaluationDeferred.mapValues { NoAnswerYet("The score is not loaded yet.") })
             shouldThrow<NoAnswerYet> { run(source, int, loading) }
+        }
+    }
+
+    test("rows wait for what they are asked by when that has no answer yet, or when nobody needs the answer any more") {
+        val rows = EveryRow(ResourceId("coins"), listType(int), TextSpan(0, 1), value = LocalRead("average", int, TextSpan(0, 1)))
+        for (stop in listOf(NoAnswerYet("The average is not loaded yet."), CancellationException("Nobody needs it."))) {
+            val world =
+                object : EvaluationEnvironment by EvaluationWorld().evaluating {
+                    override fun resolve(value: Any?): Any? = throw stop
+
+                    override fun everyRow(
+                        variable: ResourceId,
+                        keys: Map<String, Any?>,
+                        value: Any?,
+                    ): List<Any?> = error("Nothing may read the rows.")
+                }
+            shouldThrow<IllegalStateException> { with(world) { rows.evaluate(mapOf("average" to 1), evaluationSite) } } shouldBe stop
         }
     }
 

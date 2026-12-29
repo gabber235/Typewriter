@@ -78,6 +78,10 @@ sealed class DropDestination with _$DropDestination {
     Offset? anchor,
   }) = LinkFieldDestination;
 
+  /// A link of a chain: puts the dragged entry between its two ends.
+  const factory DropDestination.chainLink(skir.ValueLocation location) =
+      ChainLinkDestination;
+
   /// A tree group header: rewrites the grouped path field of every dragged
   /// resource.
   const factory DropDestination.regroup(skir.ValuePath field, String value) =
@@ -155,6 +159,10 @@ sealed class DropOffer with _$DropOffer {
     Offset? anchor,
   }) = LinkDropOffer;
 
+  /// Puts the dragged entry on the link of a chain at [location].
+  const factory DropOffer.putOnLink({required skir.ValueLocation location}) =
+      PutOnLinkDropOffer;
+
   /// Moves every dragged resource into the group [value] of [field].
   const factory DropOffer.regroup({
     required skir.ValuePath field,
@@ -164,6 +172,7 @@ sealed class DropOffer with _$DropOffer {
   String get label => switch (this) {
     OperationDropOffer(:final operation) => operation.presentation.label,
     LinkDropOffer() => "Link",
+    PutOnLinkDropOffer() => "Put on this link",
     RegroupDropOffer(:final value) =>
       value.isEmpty ? "Move out of groups" : "Move to $value",
   };
@@ -173,12 +182,13 @@ sealed class DropOffer with _$DropOffer {
     OperationDropOffer(:final operation) =>
       operation.drop?.hint ?? operation.presentation.label,
     LinkDropOffer() => "Link here",
-    RegroupDropOffer() => label,
+    PutOnLinkDropOffer() || RegroupDropOffer() => label,
   };
 
   String get icon => switch (this) {
     OperationDropOffer(:final operation) => operation.presentation.icon,
     LinkDropOffer() => "mdi:link-variant",
+    PutOnLinkDropOffer() => "mdi:source-commit",
     RegroupDropOffer() => "mdi:folder-move-outline",
   };
 
@@ -227,6 +237,7 @@ extension DropOffers on DropCandidateIndex {
                       ),
                 ],
         LinkFieldDestination() ||
+        ChainLinkDestination() ||
         RegroupDestination() => drag.localOffers(destination, document),
       };
       if (offers.isNotEmpty) return offers.sortedByCompare(_rank, _compareRank);
@@ -252,7 +263,9 @@ extension LocalDropOffers on ResourceDrag {
       switch (destination) {
         case ResourceDestination(:final id):
           if (droppable && !subjects.contains(id)) return null;
-        case LinkFieldDestination() || RegroupDestination():
+        case LinkFieldDestination() ||
+            ChainLinkDestination() ||
+            RegroupDestination():
           final offers = localOffers(destination, document);
           if (offers.isNotEmpty) {
             return offers.sortedByCompare(_rank, _compareRank);
@@ -271,6 +284,12 @@ extension LocalDropOffers on ResourceDrag {
     LinkFieldDestination(:final location, :final anchor) => [
       if (document.canLinkAll(location, subjects))
         DropOffer.link(location: location, anchor: anchor),
+    ],
+    ChainLinkDestination(:final location) => [
+      if (subjects case [final entry]
+          when document.leadsFrom(entry) &&
+              document.whyNotOnLink(entry, location) == null)
+        DropOffer.putOnLink(location: location),
     ],
     RegroupDestination(:final field, :final value) => [
       if (document.regroupedValues(this, field, value) case final values?
@@ -303,18 +322,26 @@ extension ResourceDropFacts on AuthoringDocument {
         _ => null,
       };
 
-  /// Whether [location] holds a collection of links rather than one link.
-  bool isLinkCollection(skir.ValueLocation location) {
+  /// The items a link is added as at [location], or null when that is not a
+  /// collection whose items hold one link each.
+  LinkItems? linkItemsAt(skir.ValueLocation location) {
     final record = resource(location.resource);
-    if (record == null) return false;
-    return catalog.collectionItemType(
-          catalog.valueTypeAt(
-            record.configuration,
-            location.path,
-            value: skir.DataValue.createRecord(fields: record.fields),
-          ),
-        ) !=
-        null;
+    if (record == null) return null;
+    final item = catalog.collectionItemType(
+      catalog.valueTypeAt(
+        record.configuration,
+        location.path,
+        value: skir.DataValue.createRecord(fields: record.fields),
+      ),
+    );
+    final link = catalog.onlyReferenceIn(item);
+    if (link == null) return null;
+    return LinkItems(
+      link: link,
+      record: link.segments.isEmpty
+          ? null
+          : selectionOfUse(catalog.namedUse(item)!),
+    );
   }
 
   /// The resources linked at or below [location].
@@ -329,19 +356,20 @@ extension ResourceDropFacts on AuthoringDocument {
   };
 
   /// Whether every one of [subjects] can be linked at [location] with its
-  /// declared counterpart. A single value field takes one resource; an
-  /// already linked resource and a resource owned elsewhere are not linked
-  /// again (moving between owners is an operation).
+  /// declared counterpart. A single value field takes one resource, and a
+  /// resource owned elsewhere is not linked (moving between owners is an
+  /// operation). An already linked resource is linked again only by items that
+  /// say more than where their link leads.
   bool canLinkAll(skir.ValueLocation location, List<skir.ResourceId> subjects) {
     if (subjects.isEmpty || subjects.contains(location.resource)) return false;
-    final collection = isLinkCollection(location);
-    if (!collection && subjects.length != 1) return false;
+    final items = linkItemsAt(location);
+    if (items == null && subjects.length != 1) return false;
     final linked = linkedAt(location);
-    final source = collection
-        ? location.item(skir.ItemId(value: "panel:drop:probe"))
-        : location;
+    final source =
+        items?.linkIn(location, skir.ItemId(value: "panel:drop:probe")) ??
+        location;
     for (final subject in subjects) {
-      if (linked.contains(subject)) return false;
+      if (items?.record == null && linked.contains(subject)) return false;
       final choice = automaticLink(this, catalog, source, subject);
       if (choice == null) return false;
       if (_ownsTarget(choice.plan) &&
@@ -421,16 +449,39 @@ String _joinPath(List<String> segments) =>
   return matches.length == 1 ? matches.single : null;
 }
 
-extension on skir.ValueLocation {
-  skir.ValueLocation item(skir.ItemId id) => skir.ValueLocation(
-    resource: resource,
-    path: skir.ValuePath(
-      segments: [
-        ...path.segments,
-        skir.PathSegment.createItem(id: id),
-      ],
-    ),
-  );
+/// How the items of one collection hold a link: each item at [link] below it.
+/// Items that are more than a link are of the type [record].
+@freezed
+abstract class LinkItems with _$LinkItems {
+  const factory LinkItems({
+    required skir.ValuePath link,
+    required skir.TypeSelection? record,
+  }) = _LinkItems;
+
+  const LinkItems._();
+
+  /// Where the item [id] of [collection] holds its link.
+  skir.ValueLocation linkIn(skir.ValueLocation collection, skir.ItemId id) =>
+      skir.ValueLocation(
+        resource: collection.resource,
+        path: skir.ValuePath(
+          segments: [
+            ...collection.path.segments,
+            skir.PathSegment.createItem(id: id),
+            ...link.segments,
+          ],
+        ),
+      );
+}
+
+/// A new item for a dropped link: what the Realm was asked to prepare, and what
+/// it prepared.
+@freezed
+abstract class PreparedLinkItem with _$PreparedLinkItem {
+  const factory PreparedLinkItem({
+    required skir.ValuePreparationRequest request,
+    required skir.PreparedValue prepared,
+  }) = _PreparedLinkItem;
 }
 
 /// Runs drop offers for one drag. Operation offers go through the same path
@@ -470,13 +521,31 @@ extension DropOfferRuns on DropOffer {
           ),
         );
       case LinkDropOffer(:final location, :final anchor):
+        final item = await _prepareItem(ref, drag.scope, document, location);
         if (!canMutate()) return;
         _report(
           ref,
           workspace.edit(
             label: "Link resources",
-            apply: (edit) =>
-                edit.linkDropped(location, drag.subjects, anchor: anchor),
+            apply: (edit) => edit.linkDropped(
+              location,
+              drag.subjects,
+              anchor: anchor,
+              item: item,
+            ),
+          ),
+        );
+      case PutOnLinkDropOffer(:final location):
+        final [entry] = drag.subjects;
+        final list = document.waysFrom(entry);
+        if (list == null) return;
+        final item = await _prepareItem(ref, drag.scope, document, list);
+        if (!canMutate()) return;
+        _report(
+          ref,
+          workspace.edit(
+            label: "Put on link",
+            apply: (edit) => edit.putOnLink(location, entry, item),
           ),
         );
       case RegroupDropOffer(:final field, :final value):
@@ -501,6 +570,29 @@ extension DropOfferRuns on DropOffer {
           ),
         );
     }
+  }
+
+  /// The start of a new item of the collection at [location], when its items
+  /// are more than a link.
+  Future<PreparedLinkItem?> _prepareItem(
+    WidgetRef ref,
+    AuthoringScope scope,
+    AuthoringDocument document,
+    skir.ValueLocation location,
+  ) async {
+    final record = document.linkItemsAt(location)?.record;
+    if (record == null) return null;
+    final request = skir.ValuePreparationRequest(
+      catalog: document.generation,
+      target: skir.PreparationTarget.wrapRecord(record),
+      suppliedValue: skir.DataValue.createRecord(fields: const []),
+    );
+    return PreparedLinkItem(
+      request: request,
+      prepared: await ref
+          .read(authoredResourceCommandsProvider(scope))
+          .prepareValue(request),
+    );
   }
 
   void _report(WidgetRef ref, EditStageResult result) {
@@ -582,23 +674,28 @@ skir.TypeUse? _withoutNullable(skir.TypeUse? type) => switch (type) {
 extension ResourceDropEdits on AuthoringEdit {
   /// Links every one of [subjects] at [location] with its declared
   /// counterpart, then places graph members around [anchor], in grid units.
-  void linkDropped(
+  /// [item] is what each link is added as where the items of [location] are
+  /// more than a link. Returns where each new link is stored.
+  List<skir.ValueLocation> linkDropped(
     skir.ValueLocation location,
     List<skir.ResourceId> subjects, {
     Offset? anchor,
+    PreparedLinkItem? item,
   }) {
     final checked =
         catalog ?? (throw StateError("The editor catalog is unavailable"));
     final document = toDocument();
-    final collection = document.isLinkCollection(location);
-    if (!collection && subjects.length != 1) {
+    final items = document.linkItemsAt(location);
+    if (items == null && subjects.length != 1) {
       throw StateError("This field links one resource");
     }
     final occupants = document.linkedAt(location);
+    final stored = <skir.ValueLocation>[];
     for (final subject in subjects) {
-      final source = collection
-          ? location.item(skir.ItemId(value: "panel:link:${const Uuid().v4()}"))
-          : location;
+      final id = skir.ItemId(value: "panel:link:${const Uuid().v4()}");
+      if (items?.record != null) _insertLinkItem(location, id, item);
+      final source = items?.linkIn(location, id) ?? location;
+      stored.add(source);
       final link =
           automaticLink(this, checked, source, subject) ??
           (throw StateError("The resource cannot be linked here"));
@@ -610,13 +707,13 @@ extension ResourceDropEdits on AuthoringEdit {
         ),
       );
     }
-    if (anchor == null) return;
+    if (anchor == null) return stored;
     final moving = [
       for (final subject in subjects)
         if (resource(subject)?.graphRect(checked) case final rect?)
           (subject, rect),
     ];
-    if (moving.isEmpty) return;
+    if (moving.isEmpty) return stored;
     final placed = const GraphIncrementalPlacer().placeGroup(
       obstacles: [
         for (final occupant in occupants)
@@ -628,6 +725,29 @@ extension ResourceDropEdits on AuthoringEdit {
     );
     for (var index = 0; index < moving.length; index++) {
       moveGraphPlacement(moving[index].$1, placed[index].x, placed[index].y);
+    }
+    return stored;
+  }
+
+  void _insertLinkItem(
+    skir.ValueLocation collection,
+    skir.ItemId id,
+    PreparedLinkItem? item,
+  ) {
+    if (item == null) throw StateError("The link item was not prepared");
+    final last = switch (read(collection)) {
+      PortablePathValue(:final value) => value.authoredItems?.lastOrNull?.id,
+      PortablePathUnavailable() => null,
+    };
+    final inserted = insertPrepared(
+      collection,
+      last,
+      id,
+      item.request,
+      item.prepared,
+    );
+    if (inserted case PortablePathUnavailable(:final message)) {
+      throw StateError(message);
     }
   }
 }

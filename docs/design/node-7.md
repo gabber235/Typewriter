@@ -102,7 +102,7 @@ across them. Adding a live listener must never alter whether a stored change hap
   Check root replacement in Changes and Kotlin, including a transaction which
   reconstructs the same record twice. Defer direct nested assignment syntax.
   The accepted [variable with fields](stored-data.md#variables) needs it, since
-  `club.bank += 50` writes one field. That is designed and not built.
+  `club.bank += 50` writes one field. That is built and not merged.
 - Reuse the common [ledger](../../services/runtime/formula/src/main/kotlin/com/typewritermc/formula/execution/StoredEvaluation.kt)
   for prediction and realm execution. Preserve ordinary assignment syntax.
   Keep Kotlin raiseTo and lowerTo as SDK conveniences. Formula max and min from 7a
@@ -115,7 +115,7 @@ across them. Adding a live listener must never alter whether a stored change hap
 On a variable, offer an ordered list of requirements, each a condition with an optional
 refusal message, using existing require semantics. Only value, previous, literals,
 pure deterministic providers and pure definitions over those inputs are in scope.
-Accepted on 2026-12-27 and not built: the keys and other stored variables join them, see
+Accepted on 2026-12-27, built and not merged: the keys and other stored variables join them, see
 [requirements](stored-data.md#requirements).
 Reject hidden mutable or live reads, writes, clock and random transitively at check time.
 Use the same checker for an unsaved edit and publication. Keep transaction-local
@@ -128,8 +128,10 @@ require at its written position for rules like “can afford the price before a 
   it can influence a following write. Retry conflicts against the new previous value.
 - Use the published default for absence on either side. Check defaults with both
   inputs equal at publication. Ordinary clear validates a return to default.
-  `value >= previous` therefore prevents clearing earned XP. Administrative reset,
-  forget and owner retirement end the lifetime and bypass gameplay requirements.
+  `value >= previous` therefore prevents clearing earned XP. Forget and owner
+  retirement end the lifetime and bypass gameplay requirements. An administrative reset
+  checks them (decided 2026-12-29, built and not merged), see
+  [resetting a player](stored-data.md#resetting-a-player).
   Publishing stricter rules leaves old rows readable. Validate the next write, allow
   repair, and explain this in the editor. No silent mass rewrite.
 - Put related values in one GuildFinances record. `value.balance >= -value.creditLimit`

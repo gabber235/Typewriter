@@ -7,6 +7,8 @@ import com.typewritermc.expression.MayBeMissing
 import com.typewritermc.expression.MissingPolicy
 import com.typewritermc.expression.configuration
 import com.typewritermc.expression.declaration
+import com.typewritermc.expression.eq
+import com.typewritermc.expression.field
 import com.typewritermc.expression.identity
 import com.typewritermc.expression.isNull
 import com.typewritermc.expression.literal

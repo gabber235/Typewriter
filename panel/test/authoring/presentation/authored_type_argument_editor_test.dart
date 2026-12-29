@@ -117,7 +117,7 @@ void main() {
         Builder(
           builder: (context) => FilledButton(
             onPressed: () async {
-              selected = await showAuthoredTypeUsePicker(
+              selected = await showTypeUsePicker(
                 context,
                 title: "Choose payload type",
                 catalog: catalog,
@@ -314,7 +314,7 @@ void main() {
         at: PanelLocation.component(
           Builder(
             builder: (context) => FilledButton(
-              onPressed: () => showAuthoredTypeUsePicker(
+              onPressed: () => showTypeUsePicker(
                 context,
                 title: "Choose payload type",
                 catalog: catalog,

@@ -1,6 +1,11 @@
 package com.typewritermc.realm.storage
 
 import com.surrealdb.Surreal
+import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.WaitingStart
+import com.typewritermc.stored.WaitingStarts
+import com.typewritermc.stored.waitingStarts
+import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
 import java.time.InstantSource
 import java.time.ZoneOffset
@@ -26,14 +31,21 @@ internal fun TestTimeSource.storedClock(): Clock {
 internal suspend fun storedDatabase(
     publication: String? = "publication",
     keptRefusals: Int = 10,
+    emptiedAtOnce: Int = 500,
     clock: Clock = Clock.systemUTC(),
     body: suspend (StoredRepository) -> Unit,
 ) {
     Surreal().use { database ->
         database.openTestDatabase("stored")
         database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
-        val store = StoredRepository(database, clock, keptRefusals)
+        val store = StoredRepository(database, clock, keptRefusals, emptiedAtOnce)
         if (publication != null) store.publication(publication)
         body(store)
     }
+}
+
+/** The links of events of nobody that wait until a server starts them. */
+internal fun StoredRepository.waiting(codec: StoredCodec): List<WaitingStart> {
+    val row = get(codec.wire(waitingStarts().place).address()) ?: return emptyList()
+    return (codec.record(DataValue.serializer.fromJson(row)) as WaitingStarts).starts
 }

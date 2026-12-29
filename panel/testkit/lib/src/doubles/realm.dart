@@ -246,6 +246,11 @@ final class FakeRealm {
   )?
   answerCompleteFormula;
 
+  /// The types that creators made, as an ask for them is answered. None by
+  /// default.
+  Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)?
+  answerOfferTypes;
+
   final _formulaCompletions = <skir.CompleteFormulaRequest>[];
 
   /// Every formula completion the Realm was asked for, in order.
@@ -289,6 +294,12 @@ final class FakeRealm {
     skir.ExplainFormulaRequest request,
   )?
   answerExplainFormula;
+
+  /// Answers which inputs would fix a formula; by default none.
+  Future<skir.PrepareInputFixesResponse> Function(
+    skir.PrepareInputFixesRequest request,
+  )?
+  answerPrepareInputFixes;
 
   final _collectionReads = <skir.ReadCollectionRequest>[];
 
@@ -735,6 +746,14 @@ final class FakeRealm {
             skir.FormulaExplanation.defaultInstance,
           ),
         ),
+    prepareInputFixes: (request) =>
+        answerPrepareInputFixes?.call(request) ??
+        _answer(
+          () => skir.PrepareInputFixesResponse.createFixes(items: const []),
+        ),
+    offerTypes: (request) =>
+        answerOfferTypes?.call(request) ??
+        _answer(() => skir.OfferTypesResponse.createOffered(types: const [])),
     watchSearch: (request) =>
         answerWatchSearch?.call(request) ??
         Stream.error(StateError("The Realm double has no search")),
@@ -995,7 +1014,9 @@ extension RealmPreparation on AuthoringDocument {
                   for (final field in catalog.fields(selectionOfUse(named)))
                     skir.FieldValue(
                       name: field.template.key,
-                      value: defaults.defaultValue(field.type),
+                      value:
+                          field.fallback?.value ??
+                          defaults.defaultValue(field.type),
                     ),
                 ],
               ),
@@ -1023,6 +1044,7 @@ extension RealmPreparation on AuthoringDocument {
                           (value) => value.name == field.template.key,
                         )
                         ?.value ??
+                    field.fallback?.value ??
                     defaults.defaultValue(field.type),
               ),
           ],

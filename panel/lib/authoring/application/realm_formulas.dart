@@ -40,6 +40,39 @@ Future<List<skir.FormulaCompletion>> completeRealmFormula({
   };
 }
 
+/// Asks the Realm which types that creators made can be chosen at [at], over
+/// the unsaved edits of [editing].
+///
+/// Nothing is offered while the saved state keeps changing.
+Future<List<skir.TypeUse>> offeredRealmTypes({
+  required RealmEditing editing,
+  required Future<skir.OfferTypesResponse> Function(
+    skir.OfferTypesRequest request,
+  )
+  offer,
+  required skir.ValueLocation at,
+}) async {
+  final response = await _askRealm(
+    editing,
+    (capture) => offer(
+      skir.OfferTypesRequest(
+        generation: capture.document.generation,
+        context: capture.context,
+        at: at,
+      ),
+    ),
+    refused: (response) =>
+        response is skir.OfferTypesResponse_staleObservationErrorWrapper ||
+        response is skir.OfferTypesResponse_catalogChangedErrorWrapper,
+  );
+  return switch (response) {
+    null || skir.OfferTypesResponse_invalidErrorWrapper() => const [],
+    skir.OfferTypesResponse_offeredWrapper(:final value) =>
+      value.types.toList(),
+    _ => throw ApiException.internalServerError(),
+  };
+}
+
 /// Asks the Realm for the text of the saved formula at [at] with every name it
 /// reads as it is called now, and where those stand, over the unsaved edits of [editing].
 ///
@@ -106,6 +139,44 @@ Future<skir.FormulaExplanation> explainRealmFormula({
     null || skir.ExplainFormulaResponse_invalidErrorWrapper() =>
       skir.FormulaExplanation.defaultInstance,
     skir.ExplainFormulaResponse_explanationWrapper(:final value) => value,
+    _ => throw ApiException.internalServerError(),
+  };
+}
+
+/// Asks the Realm for the inputs that would let the formula at [at] have its
+/// values for certain once it reads [source], over the unsaved edits of
+/// [editing].
+///
+/// The answer is empty where nothing can be fixed, or while the saved state
+/// keeps changing.
+Future<List<skir.FormulaInputFix>> prepareRealmInputFixes({
+  required RealmEditing editing,
+  required Future<skir.PrepareInputFixesResponse> Function(
+    skir.PrepareInputFixesRequest request,
+  )
+  prepare,
+  required skir.ValueLocation at,
+  required String source,
+}) async {
+  final response = await _askRealm(
+    editing,
+    (capture) => prepare(
+      skir.PrepareInputFixesRequest(
+        generation: capture.document.generation,
+        context: capture.context,
+        at: at,
+        source: source,
+      ),
+    ),
+    refused: (response) =>
+        response
+            is skir.PrepareInputFixesResponse_staleObservationErrorWrapper ||
+        response is skir.PrepareInputFixesResponse_catalogChangedErrorWrapper,
+  );
+  return switch (response) {
+    null || skir.PrepareInputFixesResponse_invalidErrorWrapper() => const [],
+    skir.PrepareInputFixesResponse_fixesWrapper(:final value) =>
+      value.items.toList(),
     _ => throw ApiException.internalServerError(),
   };
 }

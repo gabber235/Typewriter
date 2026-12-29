@@ -22,12 +22,14 @@ import com.typewritermc.engine.CompilationResult
 import com.typewritermc.engine.LoadedCompiledArtifact
 import com.typewritermc.engine.LoadedPublishedContent
 import com.typewritermc.engine.PUBLISHED_CONTENT_FORMAT_REVISION
+import com.typewritermc.engine.events.PublishedChains
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
 import com.typewritermc.engine.pages.DefinitionDraftType
 import com.typewritermc.engine.pages.StaticEntry
-import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.holds
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.staticPage
@@ -39,6 +41,7 @@ import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaReference
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
@@ -46,21 +49,22 @@ import com.typewritermc.formula.VarDefinition
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.EvaluationEnvironment
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
-import com.typewritermc.formula.values.path
+import com.typewritermc.formula.values.valuesOf
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
+import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.readNow
 import com.typewritermc.realm.checking.RealmCheckRuntime
-import com.typewritermc.realm.formula.DynamicOf
-import com.typewritermc.realm.formula.DynamicOutput
 import com.typewritermc.realm.operation.prepare
 import com.typewritermc.realm.operation.preview
 import com.typewritermc.realm.operation.shouldBePrepared
@@ -87,6 +91,8 @@ import com.typewritermc.testing.routes.name
 import com.typewritermc.testing.routes.stock
 import com.typewritermc.testkit.complete
 import com.typewritermc.testkit.ready
+import com.typewritermc.testkit.setup.SetupHolds
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.Ref
 import com.typewritermc.types.Type
 import com.typewritermc.types.function
@@ -272,6 +278,8 @@ suspend fun RealmFixture.publishToEngine(): EnginePublication =
                 view.catalog.extensions.functions,
                 view.catalog.formulaTypeNames,
                 view.catalog.formulaExtensions,
+                outputs =
+                    PublishedChains(graph, view.catalog.extensions.chains, view.catalog.checked, view.catalog.nativeBindings).available,
                 literals = view.catalog.extensions.literals,
             )
         EnginePublication(graph.resources.mapKeys { (key, _) -> key.source }, graph.values.exports, execution)
@@ -413,17 +421,34 @@ class FormulaPageBuilder internal constructor(
             .toSkir()
             .also { named[name] = it }
 
-    /** A Variable named [name] with one whole number for everyone, starting at [default] and held to [requirements]. */
+    /** A Variable named [name] with a whole number for each of [kept], starting at [default] and held to [requirements]. */
     fun variable(
         name: String,
         default: Var<Int, DefinitionScope> = Var.Value(0),
         requirements: List<Requirement<Int>> = emptyList(),
+        kept: List<Parameter> = emptyList(),
     ): ResourceId =
         elements
-            .variable<Unit, Int>(name, ScalarKind.UNIT.use, intUse) {
+            .variable<Any, Int>(name, ScalarKind.UNIT.use, intUse) {
                 this.name(name)
-                this.default(default)
+                this.holds(oneValue(intUse, default))
                 this.requirements(requirements)
+                keys(kept)
+            }.id
+            .toSkir()
+            .also { named[name] = it }
+
+    /** A variable named [name] that [holds] something for each set of its keys [kept]. */
+    fun holding(
+        name: String,
+        holds: SetupHolds,
+        kept: List<Parameter> = emptyList(),
+    ): ResourceId =
+        elements
+            .variable<Any, Any>(name, ScalarKind.UNIT.use, ScalarKind.UNIT.use) {
+                this.name(name)
+                this.holds(holds)
+                keys(kept)
             }.id
             .toSkir()
             .also { named[name] = it }
@@ -442,6 +467,9 @@ class FormulaPageBuilder internal constructor(
             }.id
             .toSkir()
             .also { named[name] = it }
+
+    /** The things of the variable [name], which can also be added after whatever names them. */
+    fun thingsOf(name: String): TypeUse = thingType(elements.idOf(name).toSkir())
 
     /** The type the custom type [build] declares on the Definition [name], as its values name it. */
     fun customTypeUse(
@@ -607,7 +635,7 @@ class FormulaReads internal constructor(
         realm.views.unobservedPin { pinned ->
             with(pinned.reads) {
                 val environment = SourceEvaluationEnvironment(this)
-                val evaluated = read(Evaluate(siteOf(resource)))
+                val evaluated = read(Evaluate(read(SiteOf(resource))))
                 val value = (evaluated as? Evaluation.Value)?.value
                 if (evaluated !is Evaluation.Value) throw AssertionError("${resource.value} gave $evaluated, not a value.")
                 environment.force(path.fold<String, Any?>(value) { holder, field -> environment.fieldIn(holder, field) })
@@ -621,7 +649,7 @@ class FormulaReads internal constructor(
     fun evaluation(
         resource: ResourceId,
         context: Map<String, Any?> = emptyMap(),
-    ): Evaluation<Any?> = realm.readNow(Evaluate(realm.evaluationSite(resource), context))
+    ): Evaluation<Any?> = realm.readNow(Evaluate(realm.readNow(SiteOf(resource)), context))
 
     /** Where the formula [source] stored on [resource] sits, and the value it computes. */
     fun site(
@@ -646,17 +674,12 @@ class FormulaReads internal constructor(
 }
 
 /** Where evaluating [resource] starts: its export, or the value its one formula computes. */
-private fun RealmFixture.evaluationSite(resource: ResourceId): ValueLocation =
-    exportOf(readNow(DynamicOf(resource)), resource) ?: readNow(FormulasOf(resource)).single().holder
-
-private fun exportOf(
-    said: DynamicOutput,
-    resource: ResourceId,
-): ValueLocation? = said.export?.path?.let { ValueLocation(resource = resource, path = it) }
-
-context(reads: RealmReads)
-private fun siteOf(resource: ResourceId): ValueLocation =
-    exportOf(reads.read(DynamicOf(resource)), resource) ?: reads.read(FormulasOf(resource)).single().holder
+private data class SiteOf(
+    val resource: ResourceId,
+) : RealmQuery<ValueLocation> {
+    context(reads: RealmReads)
+    override fun compute(): ValueLocation = valuesOf(reads).export(resource) ?: reads.read(FormulasOf(resource)).single().holder
+}
 
 /** Field [field] of an evaluated record, or of the resource a reference names, as a formula's field read gives it. */
 private fun EvaluationEnvironment.fieldIn(
@@ -900,3 +923,9 @@ fun changingCodeCatalog(withSilver: Boolean): RealmCatalog =
             )
         },
     )
+
+/** The keys of a variable, by name and type in the order a call gives them. */
+fun keyed(vararg keys: Pair<String, TypeUse>): List<Parameter> = keys.map { (name, type) -> Parameter(name, Type(type)) }
+
+/** What a variable has as its keys when it keeps something for each player. */
+val perPlayer: List<Parameter> = keyed("protagonist" to ProtagonistDefinition.id.use())

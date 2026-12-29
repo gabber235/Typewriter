@@ -435,6 +435,9 @@ extension CheckedFieldPresentationCatalog on CheckedEditorCatalog {
       skir.PresentationElement_bytesInputWrapper() => [
         skir.RepresentationKind.bytes,
       ],
+      skir.PresentationElement_typeInputWrapper() => [
+        skir.RepresentationKind.type,
+      ],
       skir.PresentationElement_durationInputWrapper() => [
         skir.RepresentationKind.duration,
       ],

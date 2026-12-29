@@ -464,6 +464,14 @@ class Graph extends HookConsumerWidget {
                               Surface.colorOf(context),
                             ),
                             visibleElements: visibleElements,
+                            visibleHandles: layout
+                                .visibleHandles(
+                                  visibleElements.map((placed) => placed.id),
+                                  viewportRect,
+                                  overscan: kGraphViewportOverscan,
+                                  retainedIds: {?focusedId},
+                                )
+                                .toList(growable: false),
                             buildChild: (placed) {
                               final element = placed.element;
                               return Builder(

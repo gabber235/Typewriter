@@ -104,9 +104,10 @@ data class Argument(
     override val span: TextSpan,
 ) : FormulaNode
 
-/** One assignment in a changes field. Compound operations use the existing typed binary operators. */
+/** One assignment in a changes field. With an [operation], as in `+=`, it writes what that makes of the row and [value]. */
 data class Assignment(
     val target: Expression,
+    val operation: BinaryOperator?,
     val value: Expression,
     val onlyIfAbsent: Boolean,
     override val span: TextSpan,

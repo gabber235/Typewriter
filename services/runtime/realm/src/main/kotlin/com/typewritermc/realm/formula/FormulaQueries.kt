@@ -164,10 +164,12 @@ private class HookRun(
     override fun scopeContents(block: ScopeBuilder.() -> Unit) = Level(ScopeTarget.Contents).block()
 
     override fun stored(
-        default: FieldPath,
+        holds: FieldPath,
         requirements: FieldPath?,
+        keys: FieldPath?,
     ) {
-        if (item == null) export = CompiledExport.StoredWrapper(StoredExport(default = default.path, requirements = requirements?.path))
+        if (item != null) return
+        export = CompiledExport.StoredWrapper(StoredExport(holds = holds.path, requirements = requirements?.path, keys = keys?.path))
     }
 
     override fun exports(block: ExportBuilder.() -> Unit) {

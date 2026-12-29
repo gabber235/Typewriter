@@ -333,6 +333,7 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
             roleFallbacks = context.roleFallbacks,
             resourceOperations = boundOperations.definitions,
             realmRoot = RealmRootDefinition.id,
+            chainInputs = collectedDynamics.chains.publishedInputs(published),
         )
     return CatalogAssembly(
         editorCatalog,

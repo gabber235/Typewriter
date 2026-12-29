@@ -7,8 +7,10 @@ import com.typewritermc.engine.events.CalendarEventEntryDefinition
 import com.typewritermc.engine.events.CancelableEventEntryDefinition
 import com.typewritermc.engine.events.DeadlineEventEntryDefinition
 import com.typewritermc.engine.events.EventEntryDefinition
+import com.typewritermc.engine.events.LinkDefinition
 import com.typewritermc.engine.events.VariableEventEntryDefinition
 import com.typewritermc.engine.values.testing.FixtureCatalog
+import com.typewritermc.events.WhenServerOff
 import com.typewritermc.extensions.basic.entries.sequence.actions.BurnPlayerActionEntryDefinition
 import com.typewritermc.extensions.basic.entries.sequence.actions.BurnPlayerAuthoring
 import com.typewritermc.extensions.basic.entries.sequence.actions.LinkDraw
@@ -28,8 +30,10 @@ import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeId
 import skirout.editor.v1.type_catalog.TypeSelection
 import kotlin.time.Duration.Companion.seconds
 
@@ -76,6 +80,12 @@ val EntryCreationTest by testSuite {
         create(WeightedLinkDefinition.id).literal("weight") shouldBe DataValue.integer(1.toBigInteger())
     }
 
+    test("a new entry runs whenever a chain gets there, and a new link always leads on") {
+        for (type in listOf(SimpleActionEntryDefinition.id, RandomGateEntryDefinition.id, LinkDefinition.id)) {
+            create(type).literal("condition") shouldBe DataValue.BooleanWrapper(true)
+        }
+    }
+
     test("a random gate starts by picking one link") {
         val gate = create(RandomGateEntryDefinition.id)
         gate.literal("amount") shouldBe DataValue.integer(1.toBigInteger())
@@ -103,6 +113,21 @@ val EntryCreationTest by testSuite {
 
     test("a deadline event waits for nothing until the creator says for what") {
         create(DeadlineEventEntryDefinition.id).literal("deadline") shouldBe DataValue.NULL
+    }
+
+    test("the links of an event about no player run on any server, and are skipped while none is on") {
+        for (event in listOf(VariableEventEntryDefinition.id, DeadlineEventEntryDefinition.id, CalendarEventEntryDefinition.id)) {
+            val created = create(event)
+            created.getValue("server") shouldBe DataValue.NULL
+            val whenOff =
+                created
+                    .getValue("whenOff")
+                    .shouldBeInstanceOf<DataValue.NamedWrapper>()
+                    .value.actualType.definition
+            whenOff.typeId
+                .shouldBeInstanceOf<TypeId.MemberWrapper>()
+                .value.name shouldBe WhenServerOff.Skip.name
+        }
     }
 
     test("no entry asks the creator to fill in changes before it can publish") {

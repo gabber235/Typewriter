@@ -1,6 +1,8 @@
 package com.typewritermc.realm.storage
 
+import skirout.editor.v1.event.ChainValue
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.typed_value.PortableValue
 import skirout.kernel.v1.resource_id.ResourceId
 import skirout.editor.v1.stored.StoredOutcome as WireOutcome
 
@@ -15,15 +17,18 @@ internal class StoredNotices private constructor(
     constructor(owners: Set<String>, sequence: Long) : this(owners.associateWith { sequence }, mutableListOf())
 
     fun offer(outcome: StoredOutcome) {
-        val present = since.filterValues { it < outcome.change }.keys
-        val told = outcome.event.owner?.let { owner -> present.filter { it == owner } } ?: present
-        if (told.isEmpty()) return
+        val owner = outcome.event.owner
+        if ((since[owner] ?: return) >= outcome.change) return
         waiting +=
             WireOutcome(
                 change = outcome.change,
                 entry = ResourceId(value = outcome.event.entry),
-                owners = told.map(DataValue.serializer::fromJsonCode),
+                owner = DataValue.serializer.fromJsonCode(owner),
                 refused = outcome.refusal,
+                given =
+                    outcome.event.given.map { (name, value) ->
+                        ChainValue(name = name, value = PortableValue.serializer.fromJsonCode(value))
+                    },
             )
     }
 

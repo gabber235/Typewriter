@@ -12,7 +12,9 @@ const _typeSearchResultType = SearchResultType(
 ///
 /// [id] must give each candidate a unique, non empty identity; [label] and the
 /// optional [display] metadata drive matching, sorting and the result rows.
-/// Completes with the chosen candidate, or null when the search is dismissed.
+/// Those of [later] are added when they are there. Without them, or when they
+/// fail, the search goes on with the others. Completes with the chosen
+/// candidate, or null when the search is dismissed.
 Future<T?> showTypeSearch<T extends Object>(
   BuildContext context, {
   required String searchHint,
@@ -20,6 +22,7 @@ Future<T?> showTypeSearch<T extends Object>(
   required String Function(T candidate) id,
   required String Function(T candidate) label,
   skir.TypeDisplay? Function(T candidate)? display,
+  Future<Iterable<T>>? later,
   String initialQuery = "",
   ValueChanged<String>? onQueryChanged,
   VoidCallback? onBack,
@@ -44,6 +47,8 @@ Future<T?> showTypeSearch<T extends Object>(
       );
     }
   }
+  // It can fail before the search listens to it.
+  later?.ignore();
   return showSearchModal<T>(
     context,
     (_, _) => SearchContribution(
@@ -51,6 +56,7 @@ Future<T?> showTypeSearch<T extends Object>(
         initialQuery: initialQuery,
         source: _TypeSearchSource(
           candidates: values,
+          later: later,
           id: id,
           label: label,
           display: display,
@@ -89,18 +95,21 @@ Future<T?> showTypeSearch<T extends Object>(
 final class _TypeSearchSource<T extends Object> implements SearchSource {
   _TypeSearchSource({
     required Iterable<T> candidates,
+    required this.later,
     required this.id,
     required this.label,
     required this.display,
-  }) : candidates = List<T>.unmodifiable(candidates);
+  }) : candidates = List<T>.of(candidates);
 
   final List<T> candidates;
+  final Future<Iterable<T>>? later;
   final String Function(T candidate) id;
   final String Function(T candidate) label;
   final skir.TypeDisplay? Function(T candidate)? display;
   final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
     sync: true,
   );
+  SearchQueryContext? _asked;
   bool _disposed = false;
 
   @override
@@ -110,11 +119,28 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
   List<QuerySelectorDefinition> get selectors => const [];
 
   @override
-  void initialize(SearchQueryContext context) => search(context);
+  void initialize(SearchQueryContext context) {
+    search(context);
+    unawaited(_addLater());
+  }
+
+  Future<void> _addLater() async {
+    final Iterable<T> added;
+    try {
+      added = await later ?? const [];
+    } on Object {
+      return;
+    }
+    if (_disposed) return;
+    final known = candidates.map(id).toSet();
+    candidates.addAll(added.where((candidate) => known.add(id(candidate))));
+    if (_asked case final context?) search(context);
+  }
 
   @override
   void search(SearchQueryContext context) {
     if (_disposed) return;
+    _asked = context;
     final term = context.normalizedQuery.trim().toLowerCase();
     final matches =
         candidates

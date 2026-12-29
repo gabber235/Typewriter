@@ -2,11 +2,10 @@ package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.Authoring
-import com.typewritermc.engine.events.Triggerable
+import com.typewritermc.engine.events.ActionEntry
+import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.complete
-import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
-import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.events.HasChat
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
@@ -16,6 +15,7 @@ import com.typewritermc.expression.literal
 import com.typewritermc.expression.orElse
 import com.typewritermc.extensions.basic.events.ShowMessageAction
 import com.typewritermc.extensions.basic.events.UsePlayerNameAction
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.EditorContext
@@ -42,11 +42,13 @@ class SimpleMessageActionEntry(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
-    override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>,
+    override val inputs: List<Parameter> = emptyList(),
+    override val condition: Var<Boolean, InteractionContext> = Var.Value(true),
+    override val triggers: List<Link> = emptyList(),
     val message: Var<String, InteractionContext> = Var.Value(""),
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
-    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
-) : Triggerable
+    override val refused: List<Link> = emptyList(),
+) : ActionEntry
 
 /** Sends the entry's message to the protagonist the chain runs for, then continues the chain. */
 @Rule
@@ -67,8 +69,8 @@ object SimpleMessageActionEntryInspector : Authoring {
             val text = message.input.plainValue()
             showIf({ text.isPlain }) {
                 val player = context.read(EditorContext.targetProtagonist)
-                val useName = emit(UsePlayerNameAction(player = player, into = message.input.boundPath()))
-                val show = emit(ShowMessageAction(player = player, text = text.value))
+                val useName = emit(UsePlayerNameAction(protagonist = player, into = message.input.boundPath()))
+                val show = emit(ShowMessageAction(protagonist = player, text = text.value))
                 val gap = Spacing(8.0)
                 padding(PresentationInsets(Spacing.NONE, gap, Spacing.NONE, gap)) {
                     wrap(spacing = gap, runSpacing = gap) {

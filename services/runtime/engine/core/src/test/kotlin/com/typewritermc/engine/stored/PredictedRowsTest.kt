@@ -3,6 +3,7 @@ package com.typewritermc.engine.stored
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EventEntry
+import com.typewritermc.engine.events.EventEntryFields
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.pages.Variable
@@ -19,16 +20,23 @@ import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.things
+import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.evaluationTime
+import com.typewritermc.formula.execution.thingType
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.IdDefinition
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.protocol.transport.generated.TRANSPORT_LIMITS
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.stored.BeginEngineRun
+import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.EngineRun
@@ -39,7 +47,10 @@ import com.typewritermc.stored.engineRun
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.Type
 import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.nullable
+import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -54,6 +65,7 @@ import skirout.editor.v1.stored.SubmittedCall
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValuePath
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.time.Duration
@@ -95,12 +107,13 @@ val PredictedRowsTest by testSuite {
                 ),
                 mapOf("protagonist" to input(first), "recipient" to input(second)),
             )
-        val view = StoredView(emptyMap(), mapOf(first to "first-life", second to "second-life"), 0L, true)
+        val view = StoredView(emptyMap(), mapOf(first to "first-life", second to "second-life"), 0L, true, seen = 9)
         codec.probe(codec.encode(write), view, WriteRun.first(Instant.EPOCH), values).refusal shouldBe
             com.typewritermc.stored.Refused("local guard")
         val captured = codec.capture(write, view, WriteRun.first(Instant.EPOCH), values)
         val submission = StoredSubmission.serializer.fromBytes(captured.payload.toByteString())
         submission.lifetimes.associate { it.owner to it.token } shouldBe view.lifetimes
+        submission.seen shouldBe 9
     }
 
     test("a write the transport cannot carry is refused before it could hold up later writes") {
@@ -202,6 +215,41 @@ val PredictedRowsTest by testSuite {
         }
     }
 
+    test("a drop shows at once: the thing and what it is a key of are gone, and what this server knows points to it is empty") {
+        val party = thingType(ResourceId("Party").toSkir())
+
+        fun act(
+            id: String,
+            changes: Formula,
+        ) = saidEntry(id).let { it.copy(value = (it.value as EventEntry<*>).copy(changes = Var.Computed(changes))) }
+        val making = "let made = Party(kills = 4)\nlatest = made\nmade.rank = 3\nother = 1"
+        val values =
+            FormulaPublication(
+                act("make", formula(making, "Party", "latest", "rank", "other")),
+                act("drop", formula("latest?.drop()", "latest")),
+                things("Party", listOf(Parameter("id", Type(IdDefinition.id.use()))), mapOf("kills" to (int to 0))),
+                variable<Any?>("latest", party.nullable(), null),
+                variable("rank", int, 0, listOf(Parameter("party", Type(party)))),
+                variable("other", int, 0),
+            ).content().values
+        val codec = StoredCodec(values.catalog, values.bindings)
+        val empty = StoredView(emptyMap(), emptyMap(), 0L, true)
+
+        fun call(entry: String) = codec.encode(Changes(entry, ValuePath.serializer.toJsonCode(EventEntryFields.changes.path), emptyMap()))
+        DurableOutbox(Files.createTempDirectory("drop").resolve("queue"), 4).use { outbox ->
+            outbox.admit(codec.capture(call("make"), empty, guarded = false, WriteRun.first(Instant.EPOCH), values).payload)
+            val made = codec.predicted(empty, outbox.predictions(), values)
+            made.size shouldBe 4
+            // The realm stored what was made, so nothing but the drop is still a prediction.
+            val stored = empty.copy(values = made)
+            DurableOutbox(Files.createTempDirectory("drop").resolve("after"), 4).use { after ->
+                after.admit(codec.capture(call("drop"), stored, guarded = false, WriteRun.first(Instant.EPOCH), values).payload)
+                val other = codec.wire(variableValue(ResourceIdentity<Variable<Unit, Any>>(ResourceId("other")), Unit).place)
+                codec.predicted(stored, after.predictions(), values) shouldBe mapOf(other to made.getValue(other))
+            }
+        }
+    }
+
     test("a predicted moment stays the one its write was admitted at, also once the realm decided it") {
         val spent = written("spent", instant, kotlin.time.Instant.fromEpochMilliseconds(0), "spent = now")
         val clock = TestClock()
@@ -280,12 +328,7 @@ private suspend fun <T : Any> written(
     @Suppress("UNCHECKED_CAST")
     val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(formula(changes, name)))
     val variable =
-        PublishedResource(
-            name,
-            VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, type)),
-            Variable<Unit, T>(Ref(ResourceId("page")), GraphPlacement(), name, Var.Value(default)),
-            export = VariableFields.default.path,
-        )
+        variable<T>(name, type, default)
     val publication = FormulaPublication(fixture.copy(value = entry), variable).content()
     val values = publication.values
     val codec = StoredCodec(values.catalog, values.bindings)

@@ -501,28 +501,38 @@ fun AuthoringRecord.typedAt(
 
 /**
  * Where a read of this record on [owner] toward [path] starts: the whole record under a complete type, or the known
- * field of a partial type [path] begins with. Null when the type does not resolve or no known field starts [path].
+ * field [path] begins with. A field the creator's choices alone decide starts there, so a bind that reads it never asks
+ * for the type it computes. Null when the type does not resolve or no known field starts [path].
  */
 fun AuthoringRecord.rootPosition(
     owner: ResourceId,
     path: ValuePath,
     catalog: CheckedCatalog,
 ): Position? {
+    val chosen = catalog.authoredTypeOf(configuration) as? Resolution.Ready
+    (chosen?.value as? ResourceType.Partial)?.let { known -> fieldPosition(owner, path, known)?.let { return it } }
     val type = catalog.typeOf(owner, configuration) as? Resolution.Ready ?: return null
-    val root = ValueLocation.of(owner)
     return when (val resolved = type.value) {
         is ResourceType.Complete -> {
             val use = checkNotNull(resolved.checked.use.named)
-            Position(use.use, DataValue.named(use, DataValue.RecordWrapper(payload)), root)
+            Position(use.use, DataValue.named(use, DataValue.RecordWrapper(payload)), ValueLocation.of(owner))
         }
 
         is ResourceType.Partial -> {
-            val first = path.segments.firstOrNull() as? PathSegment.FieldWrapper ?: return null
-            val name = first.value.name
-            val known = resolved.knownFields.singleOrNull { it.key == name } ?: return null
-            Position(known.type, known.effective(field(name)), root.field(name), depth = 1)
+            fieldPosition(owner, path, resolved)
         }
     }
+}
+
+/** The field [path] begins with, or null when [type] does not know it. */
+private fun AuthoringRecord.fieldPosition(
+    owner: ResourceId,
+    path: ValuePath,
+    type: ResourceType.Partial,
+): Position? {
+    val name = (path.segments.firstOrNull() as? PathSegment.FieldWrapper)?.value?.name ?: return null
+    val known = type.knownFields.singleOrNull { it.key == name } ?: return null
+    return Position(known.type, known.effective(field(name)), ValueLocation.of(owner).field(name), depth = 1)
 }
 
 /**

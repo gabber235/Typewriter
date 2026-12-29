@@ -1,5 +1,6 @@
 package com.typewritermc.engine.delivery.testing
 
+import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.engine.delivery.DeliveryTimings
 import com.typewritermc.engine.delivery.EngineActivation
 import com.typewritermc.engine.delivery.EngineDelivery
@@ -19,8 +20,11 @@ import com.typewritermc.engine.evidence.EngineEvidence
 import com.typewritermc.engine.live.ComputedLive
 import com.typewritermc.engine.observation.EngineObservation
 import com.typewritermc.engine.observation.ObservationTimings
+import com.typewritermc.engine.runtime.ManagedRuntimeScope
+import com.typewritermc.engine.runtime.testing.connectedDeploymentContext
 import com.typewritermc.engine.session.testing.HarnessEngine
 import com.typewritermc.engine.session.testing.SessionHarness
+import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
@@ -49,6 +53,7 @@ import com.typewritermc.services.libs.communicator.transport.MessageTransport
 import com.typewritermc.stored.StoredCodec
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -60,6 +65,7 @@ import kotlinx.coroutines.launch
 import skirout.editor.v1.watch.ContentReport
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -81,13 +87,19 @@ class DeliveryEngine private constructor(
     ticks: TickEnds?,
     hears: Set<KClass<out Event>>,
     codec: StoredCodec,
+    private val stored: EngineStoredData?,
 ) : AutoCloseable {
     private val messages = CopyOnWriteArrayList<String>()
     private val asked = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
     /** What the event runtime reads this engine's claims from. */
     val holding = InterleavedHolding(engine.keeper)
-    private val chains = Chains(work.of(WorkRuntime("engine")), sessions.store.scope, ticks)
+    private val chains =
+        Chains(
+            work.of(WorkRuntime("engine")),
+            CoroutineScope(sessions.store.scope.coroutineContext + (stored ?: EmptyCoroutineContext)),
+            ticks,
+        )
     private val rules =
         listOf(
             after(Said::class) { said, _ ->
@@ -148,6 +160,7 @@ class DeliveryEngine private constructor(
             OpenTelemetry.noop(),
             sessions.store.scope,
             DemandGrace(SessionHarness.DEMAND_GRACE, sessions.store.time),
+            stored = stored,
             delivery = delivery,
             observation = observation,
             evidence = evidence,
@@ -163,6 +176,7 @@ class DeliveryEngine private constructor(
         serving =
             sessions.store.scope.launch {
                 launch { observation.serve() }
+                if (stored != null) launch { with(ManagedRuntimeScope(this, DeploymentFacts())) { stored.register() } }
                 delivery.serve()
             }
     }
@@ -234,7 +248,7 @@ class DeliveryEngine private constructor(
 
         /**
          * Starts engine [id] with the sessions in [online] and [parts] beside its own rules on what it [hears], its messages
-         * going through [wrap].
+         * going through [wrap]. One that [stores] sends what it stores to the realm of the harness and follows it.
          */
         suspend fun start(
             sessions: SessionHarness,
@@ -245,6 +259,7 @@ class DeliveryEngine private constructor(
             timings: DeliveryTimings = TIMINGS,
             hears: Set<KClass<out Event>> = HEARS,
             codec: StoredCodec = CODEC,
+            stores: Boolean = false,
             wrap: (MessageTransport) -> MessageTransport = { it },
         ): DeliveryEngine {
             val engine = sessions.engine(id, online)
@@ -267,7 +282,9 @@ class DeliveryEngine private constructor(
                     timings,
                     sessions.store.clock(),
                 )
-            return DeliveryEngine(sessions, engine, delivery, messaging, work, parts, ticks, hears, codec)
+            val deployment = connectedDeploymentContext(id, serviceOf(id), messaging)
+            val stored = if (stores) EngineStoredData(deployment, sessions.store.scope, engine.keeper, codec) else null
+            return DeliveryEngine(sessions, engine, delivery, messaging, work, parts, ticks, hears, codec, stored)
         }
     }
 }

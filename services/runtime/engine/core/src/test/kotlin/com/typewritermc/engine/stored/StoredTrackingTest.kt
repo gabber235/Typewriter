@@ -7,11 +7,17 @@ import com.typewritermc.events.EventKey
 import com.typewritermc.stored.Added
 import com.typewritermc.stored.Because
 import com.typewritermc.stored.Changed
+import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Removed
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredSubscription
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.stored.KeptByReset
+import skirout.editor.v1.stored.PurgeStoredResponse
+import skirout.editor.v1.stored.StoredKeyValue
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 
 val StoredTrackingTest by testSuite {
@@ -33,11 +39,7 @@ val StoredTrackingTest by testSuite {
         val member = one.keys.single()
         val second = member.copy(role = "other")
         val group =
-            member.copy(
-                owner =
-                    skirout.editor.v1.stored.StoredOwner
-                        .GroupWrapper(listOf(codec.encode(player))),
-            )
+            member.copy(value = StoredKeyValue.GroupWrapper(listOf(codec.encode(player))))
         val pair = one.copy(keys = listOf(group, second))
         covers(one, pair) shouldBe true
         val queries = setOf(one, one.copy(keys = listOf(second)))
@@ -53,7 +55,9 @@ val StoredTrackingTest by testSuite {
             skirout.editor.v1.stored
                 .StoredLifetime(owner = owner, token = "previous")
         val missing = StoredView(emptyMap(), emptyMap(), 0, true, StoredDemand(owners = setOf(owner)))
-        val reset = skirout.editor.v1.stored.PurgeKind.RESET
+        val reset =
+            skirout.editor.v1.stored.PurgeKind
+                .ResetWrapper(skirout.editor.v1.stored.WhenRefused.BLOCK)
         val forget = skirout.editor.v1.stored.PurgeKind.FORGET
         missing.copy(ready = false).observedPurge(before, forget) shouldBe false
         missing.copy(demand = StoredDemand()).observedPurge(before, forget) shouldBe false
@@ -61,6 +65,13 @@ val StoredTrackingTest by testSuite {
         missing.observedPurge(before, reset) shouldBe false
         missing.copy(lifetimes = mapOf(owner to "previous")).observedPurge(before, reset) shouldBe false
         missing.copy(lifetimes = mapOf(owner to "renewed")).observedPurge(before, reset) shouldBe true
+    }
+
+    test("a reset that is blocked is refused with everything that blocks it") {
+        val place = StoredPlace.partial()
+        val blockers = listOf("XP is earned", "Stats stay", "XP is earned").map { KeptByReset(place = place, message = it) }
+        PurgeStoredResponse.BlockedWrapper(blockers).decision() shouldBe Refused("XP is earned; Stats stay")
+        PurgeStoredResponse.PurgedWrapper(blockers).decision() shouldBe Committed
     }
 
     test("a missing snapshot and pending work preserve tracking until an authoritative answer") {

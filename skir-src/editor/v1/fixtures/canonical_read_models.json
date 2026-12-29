@@ -18,27 +18,31 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/catalog.skir:DeclarationStatus.ready"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/catalog.skir:DeclarationStatus.ready"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/catalog.skir:DeclarationStatus.unavailable"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/catalog.skir:DeclarationStatus.unavailable"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -1101,6 +1105,80 @@
       "kind": "qualified",
       "value": {
         "namespace": "skir",
+        "name": "editor/v1/type_catalog.skir:ClosedCase"
+      }
+    },
+    "revision": 1
+  },
+  "representation": {
+    "kind": "record",
+    "value": {
+      "fields": [
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/type_catalog.skir:ClosedCase"
+                }
+              },
+              "revision": 1
+            },
+            "name": "type"
+          },
+          "type": {
+            "kind": "named",
+            "value": {
+              "definition": {
+                "type_id": {
+                  "kind": "qualified",
+                  "value": {
+                    "namespace": "skir",
+                    "name": "editor/v1/type_catalog.skir:NamedTypeTemplate"
+                  }
+                },
+                "revision": 1
+              }
+            }
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/type_catalog.skir:ClosedCase"
+                }
+              },
+              "revision": 1
+            },
+            "name": "name"
+          },
+          "type": {
+            "kind": "nullable",
+            "value": {
+              "value": {
+                "kind": "scalar",
+                "value": "text"
+              }
+            }
+          }
+        }
+      ],
+      "form": "concrete"
+    }
+  }
+},
+{
+  "id": {
+    "type_id": {
+      "kind": "qualified",
+      "value": {
+        "namespace": "skir",
         "name": "editor/v1/type_catalog.skir:ClosedCases"
       }
     },
@@ -1146,7 +1224,7 @@
                         "kind": "qualified",
                         "value": {
                           "namespace": "skir",
-                          "name": "editor/v1/type_catalog.skir:NamedTypeTemplate"
+                          "name": "editor/v1/type_catalog.skir:ClosedCase"
                         }
                       },
                       "revision": 1
@@ -1181,39 +1259,43 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:CollectionKind"
-                      }
-                    },
-                    "name": "list"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:CollectionKind"
+                        }
+                      },
+                      "name": "list"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:CollectionKind"
-                      }
-                    },
-                    "name": "set"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:CollectionKind"
+                        }
+                      },
+                      "name": "set"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -1317,39 +1399,45 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ContentKey.generated"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ContentKey.generated"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ContentKey.field"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ContentKey.field"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ContentKey.derived"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ContentKey.derived"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -1823,231 +1911,269 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.unfilled"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.unfilled"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.null"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.null"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.unit"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.unit"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.boolean"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.boolean"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.integer"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.integer"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.float"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.float"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.decimal"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.decimal"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.string_value"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.string_value"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.bytes"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.bytes"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.timestamp"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.timestamp"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.duration"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.duration"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.record"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.record"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.named"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.named"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.list_value"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.list_value"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.set_value"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.set_value"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.map_value"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.map_value"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.link"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.link"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.type_use"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.type_use"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DataValue.value_location"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:DataValue.value_location"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -3670,51 +3796,59 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:FieldPatternSegment.field"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:FieldPatternSegment.field"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:FieldPatternSegment.items"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:FieldPatternSegment.items"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:FieldPatternSegment.keys"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:FieldPatternSegment.keys"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:FieldPatternSegment.values"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:FieldPatternSegment.values"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -4021,39 +4155,43 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:FloatWidth"
-                      }
-                    },
-                    "name": "thirty_two"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:FloatWidth"
+                        }
+                      },
+                      "name": "thirty_two"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:FloatWidth"
-                      }
-                    },
-                    "name": "sixty_four"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:FloatWidth"
+                        }
+                      },
+                      "name": "sixty_four"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -4633,147 +4771,163 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:IntegerWidth"
-                      }
-                    },
-                    "name": "signed_eight"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:IntegerWidth"
+                        }
+                      },
+                      "name": "signed_eight"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:IntegerWidth"
-                      }
-                    },
-                    "name": "signed_sixteen"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:IntegerWidth"
+                        }
+                      },
+                      "name": "signed_sixteen"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:IntegerWidth"
-                      }
-                    },
-                    "name": "signed_thirty_two"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:IntegerWidth"
+                        }
+                      },
+                      "name": "signed_thirty_two"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:IntegerWidth"
-                      }
-                    },
-                    "name": "signed_sixty_four"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:IntegerWidth"
+                        }
+                      },
+                      "name": "signed_sixty_four"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:IntegerWidth"
-                      }
-                    },
-                    "name": "unsigned_eight"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:IntegerWidth"
+                        }
+                      },
+                      "name": "unsigned_eight"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:IntegerWidth"
-                      }
-                    },
-                    "name": "unsigned_sixteen"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:IntegerWidth"
+                        }
+                      },
+                      "name": "unsigned_sixteen"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:IntegerWidth"
-                      }
-                    },
-                    "name": "unsigned_thirty_two"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:IntegerWidth"
+                        }
+                      },
+                      "name": "unsigned_thirty_two"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "member",
-                  "value": {
-                    "owner": {
-                      "kind": "qualified",
-                      "value": {
-                        "namespace": "skir",
-                        "name": "editor/v1/type_catalog.skir:IntegerWidth"
-                      }
-                    },
-                    "name": "unsigned_sixty_four"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {
+                        "kind": "qualified",
+                        "value": {
+                          "namespace": "skir",
+                          "name": "editor/v1/type_catalog.skir:IntegerWidth"
+                        }
+                      },
+                      "name": "unsigned_sixty_four"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -6399,51 +6553,59 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:PathSegment.field"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:PathSegment.field"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:PathSegment.item"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:PathSegment.item"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:PathSegment.map_key"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:PathSegment.map_key"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:PathSegment.map_value"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:PathSegment.map_value"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -6760,39 +6922,45 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:RecordForm.concrete"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:RecordForm.concrete"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:RecordForm.open"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:RecordForm.open"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:RecordForm.closed"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:RecordForm.closed"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -7179,63 +7347,73 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:RepresentationTemplate.scalar"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:RepresentationTemplate.scalar"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:RepresentationTemplate.record"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:RepresentationTemplate.record"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:RepresentationTemplate.sequence"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:RepresentationTemplate.sequence"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:RepresentationTemplate.mapping"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:RepresentationTemplate.mapping"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:RepresentationTemplate.link"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:RepresentationTemplate.link"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -7583,39 +7761,45 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ResourceMatchTemplate.any_resource"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ResourceMatchTemplate.any_resource"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ResourceMatchTemplate.definition"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ResourceMatchTemplate.definition"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ResourceMatchTemplate.type"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ResourceMatchTemplate.type"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -7951,135 +8135,157 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.unit"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.unit"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.boolean"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.boolean"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.text"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.text"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.bytes"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.bytes"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.integer"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.integer"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.float"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.float"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.decimal"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.decimal"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.timestamp"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.timestamp"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.duration"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.duration"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.type"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.type"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:ScalarKind.value_location"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:ScalarKind.value_location"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -8901,51 +9107,59 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeId.declared"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeId.declared"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeId.qualified"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeId.qualified"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeId.member"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeId.member"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeId.content"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeId.content"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -9461,63 +9675,73 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeTemplate.parameter"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeTemplate.parameter"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeTemplate.named"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeTemplate.named"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeTemplate.nullable"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeTemplate.nullable"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeTemplate.scalar"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeTemplate.scalar"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeTemplate.function"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeTemplate.function"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -9865,51 +10089,59 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeUse.named"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeUse.named"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeUse.nullable"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeUse.nullable"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeUse.scalar"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeUse.scalar"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:TypeUse.function"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "qualified",
+                    "value": {
+                      "namespace": "skir",
+                      "name": "editor/v1/type_catalog.skir:TypeUse.function"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]
@@ -10522,25 +10754,29 @@
         "value": {
           "cases": [
             {
-              "definition": {
-                "type_id": {
-                  "kind": "declared",
-                  "value": {
-                    "value": "3845952a4d714e23ad55f07051669930"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "declared",
+                    "value": {
+                      "value": "3845952a4d714e23ad55f07051669930"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             },
             {
-              "definition": {
-                "type_id": {
-                  "kind": "declared",
-                  "value": {
-                    "value": "67ed1a5b0e534c05b8d233ef9783971b"
-                  }
-                },
-                "revision": 1
+              "type": {
+                "definition": {
+                  "type_id": {
+                    "kind": "declared",
+                    "value": {
+                      "value": "67ed1a5b0e534c05b8d233ef9783971b"
+                    }
+                  },
+                  "revision": 1
+                }
               }
             }
           ]

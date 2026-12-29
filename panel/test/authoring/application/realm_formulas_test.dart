@@ -133,6 +133,7 @@ void main() {
           span: skir.FormulaTextSpan(start: 0, end: 4),
           code: "formula_unknown_name",
           message: "`boun` is unknown",
+          needsInput: false,
         ),
       ],
       parts: const [],

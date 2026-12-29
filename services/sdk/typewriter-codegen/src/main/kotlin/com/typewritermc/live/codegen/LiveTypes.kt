@@ -40,6 +40,9 @@ internal class LiveType(
             .minus(declaration.liveKeys().toSet())
             .map(::field)
 
+    /** What a formula calls [key]: by the name of its type in a mirror, whose key says nothing about itself. */
+    fun formulaName(key: LiveField): String = if (declaration.isA(TypewriterApi.Mirror)) key.type.spokenName() else key.name
+
     /** What formulas read it by: a mirror by the name of its value, any other by its own. */
     val readerName: String get() = (mirrored?.simpleName?.asString() ?: name).replaceFirstChar { it.lowercase() }
 
