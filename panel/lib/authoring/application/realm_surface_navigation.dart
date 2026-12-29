@@ -377,7 +377,8 @@ final class ResourceCreationNavigationIntent {
       (_router.navigationRevision == _navigation ||
           _revealing && _router.navigationRevision == _navigation + 1);
 
-  /// Opens the created resource's surface and reveals its inspector.
+  /// Opens the created resource's surface and its inspector, ready to
+  /// type its first field, such as its name.
   Future<void> reveal(AuthoringResourceIdentifier resource) async {
     if (!isCurrent) return;
     _revealing = true;
@@ -395,6 +396,7 @@ final class ResourceCreationNavigationIntent {
             path: editorRootPath,
           ),
           presentation: skir.PresentationRole.inspector,
+          typing: true,
           isCurrent: () => isCurrent,
         );
   }

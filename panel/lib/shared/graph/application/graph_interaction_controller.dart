@@ -317,7 +317,9 @@ class GraphInteractionController extends ChangeNotifier
     _letGo();
     _resize = null;
     _keyboardPositions.clear();
-    _drag?.payload.retire();
+    if (_drag?.payload case final payload? when !payload.goesOn) {
+      payload.retire();
+    }
     _drag = null;
   }
 

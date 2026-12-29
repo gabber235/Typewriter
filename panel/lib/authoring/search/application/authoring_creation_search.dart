@@ -7,7 +7,7 @@ part "authoring_creation_search.freezed.dart";
 const authoringCreationSearchResultType = SearchResultType(
   id: "authoring.creation",
   rowRendererId: "authoring.creation",
-  label: "Create Resource",
+  label: "Create",
 );
 
 const createAuthoringResourceCommandId = SearchCommandId(
@@ -20,6 +20,9 @@ abstract class AuthoringCreationOption with _$AuthoringCreationOption {
     required skir.TypeDefinitionId type,
     required skir.TypeSelection configuration,
     required String label,
+
+    /// What it is one of, such as a Page.
+    @Default("") String kind,
     skir.TypeDisplay? display,
     @Default(SearchQueryContext.empty) SearchQueryContext query,
     String? disabledReason,
@@ -46,7 +49,6 @@ final class AuthoringCreationSearchSource
             .filterSelectors,
         if (!ref.read(selectedWorkingAuthoringDocumentProvider).hasValue)
           authoringTypeSelector,
-        onlyNewSelector,
       ]);
 
   /// How many show beside other results.
@@ -110,40 +112,45 @@ final class AuthoringCreationSearchSource
       return;
     }
     final catalog = document.catalog;
-    final misfit = switch (aim) {
-      final aim? when aim.holdsIn(document, _query) => aim.misfit,
+    final only = switch (aim) {
+      final aim? when aim.also != null && aim.holdsIn(document, _query) => aim,
       _ => null,
     };
     final term = _query.normalizedQuery.trim().toLowerCase();
     final options = <AuthoringCreationOption>[];
+    // A new resource goes in one place, which "or" and "not" do not name.
+    if (!(_query.selectorExpression?.joinedByAnd ?? true)) {
+      _snapshots.add(SearchSourceSnapshot.ready(nodes: const []));
+      return;
+    }
     for (final type in catalog.creatableTypes) {
       final configuration = catalog.beginSelection(type);
       if (!_query.matchesCreationType(catalog, configuration)) continue;
       if (!_query.matchesCreationScopes(catalog, configuration)) continue;
       for (final choice in catalog.creationChoices(type)) {
         if (term.isNotEmpty && !choice.matches(term)) continue;
-        final chosen = catalog.isFullyChosen(choice.configuration);
-        // No other filter can make this one possible.
-        if (!chosen && _query.onlyNew) continue;
+        // Nothing a person can do here makes these possible.
+        if (!catalog.isFullyChosen(choice.configuration)) continue;
+        if (only != null && !only.takes(catalog, choice)) continue;
+        final place = document.creationContext(
+          choice.configuration,
+          _query.selectorValues,
+        );
+        if (place is CreationUnfit) continue;
         options.add(
           AuthoringCreationOption(
             type: type,
             configuration: choice.configuration,
             label: choice.label,
+            kind: catalog.kindName(type),
             display: choice.display,
             query: _query,
-            disabledReason: !chosen
-                ? "This type requires concrete type arguments"
-                : misfit != null && !aim!.takes(catalog, choice)
-                ? misfit
-                : switch (document.creationContext(
-                    choice.configuration,
-                    _query.selectorValues,
-                  )) {
-                    CreationScopeUnmatched(:final scopes) =>
-                      scopes.unmatchedMessage(catalog),
-                    CreationScoped() => null,
-                  },
+            disabledReason: switch (place) {
+              CreationScopeUnmatched(:final scopes) => scopes.unmatchedMessage(
+                catalog,
+              ),
+              CreationScoped() || CreationUnfit() => null,
+            },
           ),
         );
       }
@@ -163,10 +170,12 @@ final class AuthoringCreationSearchSource
           if (options.isNotEmpty)
             SearchNode.section(
               id: "authoring.creation",
-              title: "Create Resource",
+              title: "Create",
               children: [
                 for (final option in options.take(
-                  _query.onlyNew ? options.length : _mostBesideOthers,
+                  _query.asksFor(createAction)
+                      ? options.length
+                      : _mostBesideOthers,
                 ))
                   SearchNode.result(
                     result: SearchResult(
@@ -198,7 +207,7 @@ SearchCommand createAuthoringResourceCommand({
   CreationAim? aim,
 }) => SearchCommand.single<AuthoringCreationOption>(
   id: createAuthoringResourceCommandId,
-  presentation: const SearchCommandPresentation(label: "Create"),
+  presentation: createAction.presentation,
   matcher: const SearchResultMatcher(authoringCreationSearchResultType),
   evaluate: (option, _) => option.disabledReason == null
       ? const SearchCommandState.enabled()
@@ -224,6 +233,11 @@ SearchCommand createAuthoringResourceCommand({
       case CreationScopeUnmatched(:final scopes):
         return SearchCommandResult.failed(
           message: scopes.unmatchedMessage(document.catalog),
+        );
+      case CreationUnfit():
+        return SearchCommandResult.failed(
+          message:
+              "${option.label} does not fit there. Choose another place for it.",
         );
       case CreationScoped(:final context):
         // The filter names the place, and two places can have one name.

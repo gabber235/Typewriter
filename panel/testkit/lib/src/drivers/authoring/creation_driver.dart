@@ -50,7 +50,8 @@ extension CreationDrivers on PanelDriver {
     );
     addTearDown(subscription.close);
     final controller = SourceController(
-      source: AuthoringCreationSearchSource(container.read(_refProvider)),
+      source: AuthoringCreationSearchSource(container.read(_refProvider))
+          .offering(createAction),
       baseSelectors: const [],
     )..triggerQuery();
     addTearDown(controller.dispose);

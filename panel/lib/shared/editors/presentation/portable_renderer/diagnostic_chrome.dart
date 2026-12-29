@@ -214,15 +214,18 @@ class PortableDiagnosticMessages extends StatelessWidget {
               ),
               child: Semantics(
                 liveRegion: true,
-                label: diagnostics.map((item) => item.message).join("\n"),
+                label: problemWords(diagnostics),
                 child: ExcludeSemantics(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (final diagnostic in diagnostics)
-                        Text(
+                        ProblemLine(
                           diagnostic.message,
+                          severe:
+                              diagnostic.severity ==
+                              skir.DiagnosticSeverity.error,
                           style: context.theme.textTheme.bodySmall?.copyWith(
                             color: diagnostic.severity.messageColor(
                               context,
@@ -338,9 +341,9 @@ class PortablePresentationChrome extends HookWidget {
               visible: diagnostics.isNotEmpty,
               maintainState: true,
               child: IgnorePointer(
-                child: Tooltip(
+                child: ProblemTip(
                   state: tooltip,
-                  message: diagnostics.map((item) => item.message).join("\n"),
+                  problems: diagnostics,
                   trigger: TooltipTriggerMode.manual,
                   excludeFromSemantics: true,
                   child: Semantics(

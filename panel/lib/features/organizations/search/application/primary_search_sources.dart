@@ -67,11 +67,17 @@ SearchContribution<void> _contribution(Ref ref, CreationAim? aim) {
     openOrganizationCommand(),
     createOrganizationCommand(),
   ];
-  sources.add(OrganizationsSearchSource(ref.valued(organizationsProvider)));
+  sources.add(
+    [
+      OrganizationsSearchSource(ref.valued(organizationsProvider))
+          .offering(openAction),
+      CreateOrganizationSearchSource().offering(createAction),
+    ].merged().inSection(id: "organizations", title: (_) => "Organizations"),
+  );
 
   if (organizationId != null) {
     final realms = ref.valued(realmsProvider);
-    sources.add(RealmsSearchSource(realms));
+    sources.add(RealmsSearchSource(realms).offering(openAction));
     commands.add(
       openRealmCommand(
         organizationId: organizationId,
@@ -92,7 +98,7 @@ SearchContribution<void> _contribution(Ref ref, CreationAim? aim) {
         initialQuery = document.placeFilter(place)?.text ?? "";
       }
       sources.addAll([
-        AuthoringCreationSearchSource(ref, aim: aim),
+        AuthoringCreationSearchSource(ref, aim: aim).offering(createAction),
         RealmAuthoringSearchSource(
               ref: ref,
               organizationId: organizationId,
@@ -100,7 +106,8 @@ SearchContribution<void> _contribution(Ref ref, CreationAim? aim) {
               hostContext: HostContext(activeResource: place),
             )
             .debounced(100.ms)
-            .inSection(id: "resources", title: (_) => "Resources"),
+            .inSection(id: "resources", title: (_) => "Resources")
+            .offering(openAction),
       ]);
       commands.addAll([
         ...openAuthoringCommands(organizationId, realmId),

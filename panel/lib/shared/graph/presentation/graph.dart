@@ -48,9 +48,11 @@ class GraphGuide extends ChangeNotifier {
 /// resulting snapshot.
 ///
 /// A click on the empty ground puts away the selection, and without one it
-/// shows all of the graph, as [BoardCommands.showAll] does. Dragging it moves
-/// the view, and with [HeldCommands.selectBox] held it selects what the box
-/// touches. While something lies outside, a [GraphMinimap] tells where.
+/// shows all of the graph, as [BoardCommands.showAll] does. Dragging it with the
+/// mouse selects what the box touches, and a finger moves the view, as
+/// [MovesByHand] does with the other buttons. Where nothing can be selected
+/// every drag moves it. While something lies outside, a [GraphMinimap] tells
+/// where.
 ///
 /// An element follows the hand that drags it, and the place it goes to is
 /// marked on the grid. It never lands on another one when there is a free place

@@ -207,6 +207,44 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft, platform: "web");
   });
 
+  testWidgets("a digit goes by where its key is on the keyboard", (
+    tester,
+  ) async {
+    const one = KeyChord(LogicalKeyboardKey.digit1);
+    const withShift = KeyChord(LogicalKeyboardKey.digit1, shift: true);
+    final pressed = <KeyChord?>[];
+    final answers = <(bool, bool)>[];
+    bool listen(KeyEvent event) {
+      if (event is! KeyDownEvent) return false;
+      if (event.physicalKey != PhysicalKeyboardKey.digit1) return false;
+      pressed.add(KeyChord.pressed(event));
+      answers.add((one.accepts(event), withShift.accepts(event)));
+      return false;
+    }
+
+    HardwareKeyboard.instance.addHandler(listen);
+    addTearDown(() => HardwareKeyboard.instance.removeHandler(listen));
+    Future<void> press(LogicalKeyboardKey writes) => tester.sendKeyEvent(
+      writes,
+      platform: "web",
+      physicalKey: PhysicalKeyboardKey.digit1,
+    );
+
+    // French: the key writes & and takes Shift for the digit.
+    await press(LogicalKeyboardKey.ampersand);
+    await tester.sendKeyDownEvent(
+      LogicalKeyboardKey.shiftLeft,
+      platform: "web",
+    );
+    await press(LogicalKeyboardKey.digit1);
+    // English: the key takes Shift for the exclamation mark.
+    await press(LogicalKeyboardKey.exclamation);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft, platform: "web");
+
+    expect(pressed, [one, withShift, withShift]);
+    expect(answers, [(true, false), (false, true), (false, true)]);
+  });
+
   test("a removed key leaves the command without a key", () {
     final bindings = defaults.without(
       ItemCommands.create,

@@ -108,7 +108,7 @@ class TimelineTrackPose {
   final double shown;
 }
 
-/// The part of the ruler that stands out, on its way to [first] and [last].
+/// The part of the ruler that is marked, on its way to [first] and [last].
 @immutable
 class TimelineSpan {
   const TimelineSpan({
@@ -139,6 +139,7 @@ class TimelineMotion {
   final _guides = <TimelineGuide, _Glide>{};
   var _started = false;
 
+  TimelineIdentifier? _spanOf;
   (int, int)? _span;
   final _spanStart = _Glide(0, pace: _held);
   final _spanEnd = _Glide(0, pace: _held);
@@ -207,14 +208,18 @@ class TimelineMotion {
     _forgetGone();
   }
 
-  /// Lets the part of the ruler from the first to the last frame of [span]
-  /// stand out, or none.
-  void point((int, int)? span, {required bool animate}) {
-    if (span == null) {
+  /// Marks the frames that [placed] covers on the ruler, or none.
+  ///
+  /// The marks follow it when it moves, and never travel from one element to
+  /// the next: they come in where they belong, at once when it is held.
+  void point(TimelinePlacedElement? placed, {required bool animate}) {
+    if (placed == null) {
       animate ? _spanShown.target = 0 : _spanShown.jump(0);
       return;
     }
-    final (first, last) = span;
+    final id = placed.element.id;
+    if (_spanOf != id) _spanShown.jump(0);
+    final (first, last) = _span = placed.frames;
     final jumps = !animate || _spanShown.value == 0;
     for (final (glide, to) in [
       (_spanStart, first.toDouble()),
@@ -222,8 +227,9 @@ class TimelineMotion {
     ]) {
       jumps ? glide.jump(to) : glide.target = to;
     }
+    _spanOf = id;
+    _spanShown.pace = placed.isPrimaryPreview ? _held : _presence;
     animate ? _spanShown.target = 1 : _spanShown.jump(1);
-    _span = span;
   }
 
   TimelineSpan? get span => switch (_span) {

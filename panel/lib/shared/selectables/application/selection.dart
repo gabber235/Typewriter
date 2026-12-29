@@ -88,6 +88,12 @@ class Selection extends _$Selection {
   /// Selects exactly [items].
   void selectAll(List<SelectableIdentifier> items) => _pick(_picked.all(items));
 
+  /// Selects what a box [touched], and with [HeldCommands.addWithBox] held also
+  /// what was selected before.
+  void takeBox(Iterable<SelectableIdentifier> touched) => selectAll(
+    {if (HeldCommands.addWithBox.isHeld) ...state, ...touched}.toList(),
+  );
+
   /// Removes [item] if it is currently selected.
   void unselect(SelectableIdentifier item) => unselectAll([item]);
 

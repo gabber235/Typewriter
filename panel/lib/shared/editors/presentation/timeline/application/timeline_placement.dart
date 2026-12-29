@@ -62,7 +62,8 @@ class TimelinePlacementEngine {
 
     // What a person holds is above what makes room for it.
     visibleElements = [
-      ..._withRoom(visibleElements).sortedBy<num>((it) => it.isPreview ? 1 : 0),
+      ..._amongOthers(visibleElements)
+          .sortedBy<num>((it) => it.isPreview ? 1 : 0),
     ];
 
     return TimelinePlacementResult(
@@ -73,18 +74,22 @@ class TimelinePlacementEngine {
     );
   }
 
-  /// Tells every one of [elements] how far the next in its lane is.
-  List<TimelinePlacedElement> _withRoom(List<TimelinePlacedElement> elements) {
+  /// Tells every one of [elements] what is before and after it in its lane.
+  List<TimelinePlacedElement> _amongOthers(
+    List<TimelinePlacedElement> elements,
+  ) {
     final lanes = groupBy(elements, (it) => (it.trackId, it.laneIndex));
-    final room = Map<TimelinePlacedElement, double>.identity();
+    final among = Map<TimelinePlacedElement, TimelinePlacedElement>.identity();
     for (final lane in lanes.values) {
       final ordered = lane.sortedBy<num>((it) => it.rect.left);
       for (final (index, placed) in ordered.indexed) {
-        final next = ordered.elementAtOrNull(index + 1);
-        if (next != null) room[placed] = next.rect.left - placed.rect.right;
+        among[placed] = placed.between(
+          index == 0 ? null : ordered[index - 1],
+          ordered.elementAtOrNull(index + 1),
+        );
       }
     }
-    return [for (final placed in elements) placed.withRoom(room[placed])];
+    return [for (final placed in elements) among[placed]!];
   }
 
   List<TimelineTrackPose> _tracksAtRest(

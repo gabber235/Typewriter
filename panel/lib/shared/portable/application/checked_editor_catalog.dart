@@ -627,6 +627,8 @@ final class CheckedEditorCatalog {
         enumCases(definition.id) == null;
   }
 
+  /// The concrete record types that count as [expected], with the arguments
+  /// [expected] already chose. What it leaves open stays open.
   List<skir.TypeSelection> concreteRecordSelections(
     skir.TypeSelection expected,
   ) {
@@ -641,9 +643,36 @@ final class CheckedEditorCatalog {
           !isNominalSubtype(published.definition.id, root)) {
         continue;
       }
-      selections.add(beginSelection(published.definition.id));
+      selections.add(_choosingLike(published, expected));
     }
     return selections;
+  }
+
+  /// [published] with the arguments that make it an [expected], where its
+  /// declaration passes one of its own parameters on.
+  skir.TypeSelection _choosingLike(
+    skir.PublishedType published,
+    skir.TypeSelection expected,
+  ) {
+    final definition = published.definition;
+    if (definition.id == expected.definition) return expected;
+    final ancestor = published.ancestorTemplates.firstWhereOrNull(
+      (ancestor) => ancestor.definition == expected.definition,
+    );
+    final passedOn = {
+      for (final (index, argument)
+          in (ancestor?.arguments ?? const <skir.TypeTemplate>[]).indexed)
+        if (argument case skir.TypeTemplate_parameterWrapper(:final value))
+          value: ?expected.chosenAt(index),
+    };
+    return skir.TypeSelection(
+      definition: definition.id,
+      arguments: [
+        for (final (index, parameter) in definition.parameters.indexed)
+          if (passedOn[parameter.key] case final type? when !parameter.derived)
+            skir.ChosenArgument(parameter: index, type: type),
+      ],
+    );
   }
 
   TypeArgumentChoice chooseArgument(

@@ -74,8 +74,8 @@ void main() {
       isTrue,
     );
 
-    await panel.tapOn(groupOf(BoardCommands.move));
-    expect(row(BoardCommands.move), findsOneWidget);
+    await panel.tapOn(groupOf(BoardCommands.zoomIn));
+    expect(row(BoardCommands.zoomIn), findsOneWidget);
     expect(row(ItemCommands.create), findsNothing);
   });
 

@@ -138,6 +138,31 @@ void main() {
     expect(timeline.commits.single.single.start, greaterThan(17));
   });
 
+  testWidgets("the ruler marks a cue once the pointer rests on it", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(CueTimeline(_cues)),
+    );
+    (int, int)? marked() =>
+        switch (tester.widget<TimelineRuler>(find.byType(TimelineRuler)).span) {
+          final span? => (span.first, span.last),
+          null => null,
+        };
+    final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(pointer.removePointer);
+    await pointer.addPointer(location: Offset.zero);
+    for (final id in [_scene, _start, _scene, _mark]) {
+      await pointer.moveTo(panel.item(id).rect.center);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(marked(), isNull, reason: "the pointer only passes $id");
+    }
+
+    await pointer.moveTo(panel.item(_scene).rect.center);
+    await panel.eventually(() => expect(marked(), (10, 20)));
+  });
+
   testWidgets("tapping a cue opens it", (tester) async {
     final timeline = CueTimeline(_cues);
     final panel = await tester.pumpPanel(

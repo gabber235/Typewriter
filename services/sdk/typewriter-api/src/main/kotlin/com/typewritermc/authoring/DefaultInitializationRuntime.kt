@@ -4,6 +4,8 @@ import com.typewritermc.authoring.record
 import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.VAR_DEFINITION
+import com.typewritermc.types.VAR_VALUE
 import com.typewritermc.types.actualType
 import com.typewritermc.types.bytes
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -22,6 +24,7 @@ import com.typewritermc.types.listValue
 import com.typewritermc.types.mapValue
 import com.typewritermc.types.member
 import com.typewritermc.types.named
+import com.typewritermc.types.namedUse
 import com.typewritermc.types.parts
 import com.typewritermc.types.payload
 import com.typewritermc.types.record
@@ -637,6 +640,8 @@ class DefaultInitializationRuntime(
         findings: MutableList<InitializationDiagnostic>,
         path: ValuePath,
     ): DataValue {
+        // What an author writes or computes starts as written, so making something never asks which of the two it is.
+        if (use.definition == VAR_DEFINITION) return namedDefault(VAR_VALUE.namedUse(use.arguments), context, findings, path)
         val checked =
             when (val resolution = catalog.resolve(use.use)) {
                 is Resolution.Invalid -> {

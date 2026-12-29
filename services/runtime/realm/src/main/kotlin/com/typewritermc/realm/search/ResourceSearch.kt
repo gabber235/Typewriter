@@ -6,28 +6,19 @@ import com.typewritermc.realm.authoring.SearchQuery
 import com.typewritermc.realm.authoring.SearchRank
 import com.typewritermc.realm.authoring.linksAtEnd
 import com.typewritermc.realm.catalog.ownershipRelationIds
-import com.typewritermc.types.catalog.CheckedCatalog
-import com.typewritermc.types.catalog.isSelectionReadableAs
-import com.typewritermc.types.use
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.AuthoringRecord
-import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
-import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * One search over every authored resource. An empty [query] finds all of them. [contexts] keeps those resources and what
- * they own, [roots] keeps the subtypes of any of them, and [target] what is readable as that type; an empty restriction
- * keeps everything. [among] keeps exactly those resources and nothing they own, where null keeps every resource and an
- * empty set none. [from] and [limit] take a range of the ordered matches.
+ * One search over every authored resource. An empty [query] finds all of them. [among] keeps exactly those resources and
+ * nothing they own, where null keeps every resource and an empty set none. [from] and [limit] take a range of the ordered
+ * matches.
  */
 internal data class ResourceSearch(
     val query: String = "",
-    val contexts: Set<ResourceId> = emptySet(),
-    val roots: Set<TypeDefinitionId> = emptySet(),
-    val target: NamedTypeUse? = null,
     val among: Set<ResourceId>? = null,
     val from: Int = 0,
     val limit: Int,
@@ -52,17 +43,21 @@ internal class ResourceSearchRange(
 )
 
 /**
- * Finds the resources of this view that [search] asks for, with the unsaved edits the view holds. Restrictions run before
- * any text is compared, and ranking over every match before the range is taken: the best match first, then by name, then
- * by resource ID. Without search text the resources follow their ID. The realm root is never found.
+ * Finds the resources of this view that [search] asks for, with the unsaved edits the view holds. The restriction runs
+ * before any text is compared, and ranking over every match before the range is taken: the best match first, then by name,
+ * then by resource ID. Without search text the resources follow their ID. The realm root is never found, since it is the
+ * shell itself, while its sections stay searchable for navigation.
  *
  * Search a captured view, since the first search of a saved view prepares the text of every resource.
  */
 internal fun AuthoringView.searchResources(search: ResourceSearch): ResourceSearchRange {
-    val owned = search.contexts.takeIf { it.isNotEmpty() }?.let(::ownershipClosure)
-    val searchable = SearchableTypes(catalog.checked, catalog.realmRoot, search.roots, search.target)
-    return rankedResources(search.query, search.from, search.limit, search.among) { id, record ->
-        (owned == null || id in owned) && record.configuration in searchable
+    val types = catalog.checked
+    val root = catalog.realmRoot
+    // Many resources share a configuration, so it is judged once.
+    val isRoot = HashMap<TypeDefinitionId, Boolean>()
+    return rankedResources(search.query, search.from, search.limit, search.among) { _, record ->
+        val type = record.configuration.definition
+        !isRoot.getOrPut(type) { type == root || types.isNominalSubtype(type, root) }
     }
 }
 
@@ -113,48 +108,39 @@ private class Found(
     val match: SearchMatch?,
 )
 
-/**
- * The configurations a search may find: a subtype of any of [roots] that is readable as [target], where no roots and no
- * target allow every type. Many resources share a configuration, so it is judged once.
- */
-private class SearchableTypes(
-    private val catalog: CheckedCatalog,
-    private val realmRoot: TypeDefinitionId,
-    private val roots: Set<TypeDefinitionId>,
-    private val target: NamedTypeUse?,
-) {
-    private val judged = HashMap<TypeSelection, Boolean>()
-
-    operator fun contains(configuration: TypeSelection): Boolean = judged.getOrPut(configuration) { allows(configuration) }
-
-    private fun allows(configuration: TypeSelection): Boolean {
-        val definition = configuration.definition
-        // The realm root is the shell itself, never a search result; sections stay searchable for navigation.
-        if (definition == realmRoot || catalog.isNominalSubtype(definition, realmRoot)) return false
-        if (roots.isNotEmpty() && roots.none { catalog.isNominalSubtype(definition, it) }) return false
-        return target == null || catalog.isSelectionReadableAs(configuration, target.use)
-    }
-}
-
 /** [contexts] and every resource their judged ownership links reach, first end to second. */
 internal fun AuthoringView.ownershipClosure(contexts: Set<ResourceId>): Set<ResourceId> =
-    reachedFrom(contexts, catalog.ownershipRelationIds, TraversalDirection.FORWARD)
+    reachedFrom(contexts, catalog.ownershipRelationIds.map { LinkStep(it, TraversalDirection.FORWARD) })
 
-/** [start] and every resource the judged links of [relations] reach from it in [direction], read node by node. */
+/** Following the judged links of [relation] in [direction]. */
+internal data class LinkStep(
+    val relation: RelationId,
+    val direction: TraversalDirection,
+)
+
+/** [start] and every resource that any number of [steps] reach from it, read node by node. */
 internal fun AuthoringView.reachedFrom(
     start: Set<ResourceId>,
-    relations: Set<RelationId>,
-    direction: TraversalDirection,
+    steps: List<LinkStep>,
+): Set<ResourceId> {
+    val reached = start.toMutableSet()
+    var pending = start
+    while (pending.isNotEmpty()) {
+        pending = steppedFrom(pending, steps).filterTo(linkedSetOf()) { reached.add(it) }
+    }
+    return reached
+}
+
+/** What one of [steps] reaches from any resource of [start]. */
+internal fun AuthoringView.steppedFrom(
+    start: Set<ResourceId>,
+    steps: List<LinkStep>,
 ): Set<ResourceId> =
     read { reads ->
-        val reached = start.toMutableSet()
-        val pending = ArrayDeque(start)
-        while (pending.isNotEmpty()) {
-            val resource = pending.removeFirst()
-            relations
-                .flatMap { with(reads) { linksAtEnd(resource, it, direction) } }
-                .map { if (direction == TraversalDirection.FORWARD) it.second else it.first }
-                .forEach { if (reached.add(it)) pending.addLast(it) }
+        start.flatMapTo(linkedSetOf()) { resource ->
+            steps.flatMap { step ->
+                with(reads) { linksAtEnd(resource, step.relation, step.direction) }
+                    .map { if (step.direction == TraversalDirection.FORWARD) it.second else it.first }
+            }
         }
-        reached
     }

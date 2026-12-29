@@ -1,6 +1,9 @@
 part of "resource_creation.dart";
 
-/// Owns pending values and choices until one synchronous workspace admission.
+/// Owns pending resources and choices until one synchronous workspace
+/// admission. What a person can fill in later is left open: the created
+/// resource shows it as a problem. It only asks where nothing can be made
+/// without an answer, such as which owner it joins.
 /// Reference pickers see a private graph containing unfinished dependencies.
 /// Question checkpoints restore that graph when stepping back, so abandoned
 /// answers cannot leak resources or inverse links into the admitted edit.
@@ -18,8 +21,6 @@ final class _ResourceCreationOperation {
   final bool Function() isCurrent;
   final Map<skir.ResourceId, _PendingCreation> _nodes = {};
   final List<ResolvedReference> _references = [];
-  final Map<skir.ValueLocation, ReferenceMaterialization> _embedded = {};
-  final Map<skir.ValueLocation, skir.DataValue> _values = {};
   CheckedEditorCatalog get catalog => base.catalog;
 
   bool _cancelled = false;
@@ -68,205 +69,57 @@ final class _ResourceCreationOperation {
       ),
       suppliedValue: skir.DataValue.createRecord(fields: request.supplied),
     );
-    final at = skir.ValueLocation(resource: request.id, path: editorRootPath);
-    await _prepare(
-      initialization,
-      at,
+    final prepared = await _prepare(initialization);
+    _nodes[request.id] = _PendingCreation(
+      request: request,
+      context: creationContext,
+      prepared: prepared,
+    );
+    await _resolveDefaults(
+      prepared.recordContent,
+      skir.ValueLocation(resource: request.id, path: editorRootPath),
       creationContext,
-      publish: (step) => _nodes[request.id] = _PendingCreation(
-        request: request,
-        context: creationContext,
-        step: step,
-      ),
+      previous: _questions.where((question) => question.presented).lastOrNull,
     );
     return request.id;
   }
 
+  /// How the Realm starts what [request] asks for, open where only a person
+  /// can say what it is.
   Future<skir.PreparedValue> _prepare(
     skir.ValuePreparationRequest request,
-    skir.ValueLocation at,
-    CreationContext creationContext, {
-    required void Function(skir.PrepareValueResult) publish,
-  }) async {
-    var step = await commands.prepareStep(
+  ) async {
+    final step = await commands.prepareStep(
       skir.PreparationOperation.wrapStart(request),
     );
-    final answered = <_CreationQuestion>[];
-    _CreationQuestion? retry;
-    while (true) {
-      _checkCurrent();
-      publish(step);
-      switch (step) {
-        case skir.PrepareValueResult_readyWrapper(:final value):
-          try {
-            await _resolveDefaults(
-              value.recordContent,
-              at,
-              creationContext,
-              previous:
-                  answered.lastOrNull ??
-                  _questions.where((question) => question.presented).lastOrNull,
-            );
-            return value;
-          } on _CreationBack catch (back) {
-            final index = answered.indexOf(back.target);
-            if (index < 0) rethrow;
-            back.target.restore();
-            step = back.target.step;
-            retry = back.target;
-            answered.removeRange(index, answered.length);
-          }
-        case skir.PrepareValueResult_unavailableErrorWrapper(:final value):
-          throw StateError(
-            value.findings.map((finding) => finding.message).join("\n"),
-          );
-        case skir.PrepareValueResult_catalogChangedErrorWrapper(:final value):
-          throw CatalogGenerationChanged(value);
-        case skir.PrepareValueResult_internalErrorWrapper():
-          throw ApiException.internalServerError();
-        case skir.PrepareValueResult_unknown():
-          throw StateError("Realm returned an unknown preparation outcome");
-        case skir.PrepareValueResult_needsInputWrapper(:final value):
-          final input = value.requiredInputs.firstOrNull;
-          if (input == null) {
-            throw StateError("Preparation cannot make progress");
-          }
-          final question =
-              retry ??
-              _checkpoint(
-                step,
-                answered.lastOrNull ??
-                    _questions
-                        .where((question) => question.presented)
-                        .lastOrNull,
-              );
-          retry = null;
-          _questions.add(question);
-          try {
-            final location = skir.ValueLocation(
-              resource: at.resource,
-              path: skir.ValuePath(
-                segments: [...at.path.segments, ...input.path.segments],
-              ),
-            );
-            final answer = await _answer(input, location, creationContext);
-            _checkCurrent();
-            step = await commands.prepareStep(
-              skir.PreparationOperation.createResume(
-                draft: value,
-                answers: [skir.InputAnswer(path: input.path, value: answer)],
-              ),
-            );
-            if (question.presented) answered.add(question);
-          } on _CreationBack catch (back) {
-            final index = answered.indexOf(back.target);
-            if (!identical(back.target, question) && index < 0) rethrow;
-            back.target.restore();
-            step = back.target.step;
-            retry = back.target;
-            if (index >= 0) answered.removeRange(index, answered.length);
-          } finally {
-            _questions.removeLast();
-          }
-      }
-    }
-  }
-
-  Future<skir.DataValue> _answer(
-    skir.RequiredInput input,
-    skir.ValueLocation location,
-    CreationContext creationContext,
-  ) async {
-    final view = _view();
-    final record = view.resource(location.resource)!;
-    if (catalog.referenceTypeAt(record, location.path) != null) {
-      final reference = await _chooseReference(location, creationContext);
-      _remember(reference);
-      final named = catalog.namedUse(input.expected);
-      if (named == null) {
-        throw StateError("The reference value type is unavailable");
-      }
-      final connection = reference.connection;
-      final opposite = switch (connection.counterpart) {
-        skir.CounterpartChoice_existingWrapper(:final value) =>
-          value.id.location.path,
-        null => null,
-        _ => throw StateError(
-          "The reference counterpart has no exact location",
+    _checkCurrent();
+    return switch (step) {
+      skir.PrepareValueResult_readyWrapper(:final value) => value,
+      skir.PrepareValueResult_needsInputWrapper(:final value) =>
+        skir.PreparedValue(content: value.content, findings: value.findings),
+      skir.PrepareValueResult_unavailableErrorWrapper(:final value) =>
+        throw CreationFailure(
+          "The Realm cannot make this. Update the extension it comes from, or "
+          "tell its developer.",
+          details: [for (final it in value.findings) "Reason: ${it.code}"],
         ),
-      };
-      return skir.DataValue.createNamed(
-        actualType: named,
-        payload: skir.DataValue.createLink(
-          endpoint: connection.source.id.endpoint,
-          target: skir.LinkTarget(
-            resource: connection.target,
-            opposite: opposite,
-          ),
-        ),
-      );
-    }
-    final named = catalog.namedUse(input.expected);
-    if (named != null) {
-      final expected = selectionOfUse(named);
-      if (catalog.isAbstractRecordSelection(expected)) {
-        final selection = await _chooseConcreteType(expected);
-        _checkCurrent();
-        if (selection == null) throw const _CreationCancelled();
-        final request = skir.ValuePreparationRequest(
-          catalog: base.generation,
-          target: skir.PreparationTarget.wrapRecord(selection),
-          suppliedValue: null,
-        );
-        final prepared = await _prepare(
-          request,
-          location,
-          creationContext,
-          publish: (step) {
-            _values[location] = step.materialized.recordContent.toCreationValue(
-              catalog,
-            );
-          },
-        );
-        _values.remove(location);
-        return prepared.recordContent.toCreationValue(catalog);
-      }
-    }
-    throw StateError("No value can be prepared for ${location.path}");
+      skir.PrepareValueResult_catalogChangedErrorWrapper(:final value) =>
+        throw CatalogGenerationChanged(value),
+      skir.PrepareValueResult_internalErrorWrapper() =>
+        throw ApiException.internalServerError(),
+      skir.PrepareValueResult_unknown() => throw StateError(
+        "Realm returned an unknown preparation outcome",
+      ),
+    };
   }
 
   AuthoringEdit _view() {
     final view = AuthoringEdit.fromDocument(base);
     for (final node in _nodes.values) {
-      view.create(node.request.id, node.step.materialized.recordContent);
+      view.create(node.request.id, node.prepared.recordContent);
     }
-    final overlays =
-        [
-          for (final materialization in _materializations(includePending: true))
-            (
-              location: materialization.location,
-              apply: (AuthoringEdit edit) =>
-                  edit.applyReferenceMaterialization(materialization),
-            ),
-          for (final entry in _values.entries)
-            (
-              location: entry.key,
-              apply: (AuthoringEdit edit) {
-                switch (edit.set(entry.key, entry.value)) {
-                  case PortablePathValue():
-                    break;
-                  case PortablePathUnavailable(:final message):
-                    throw StateError(message);
-                }
-              },
-            ),
-        ]..sort(
-          (left, right) => left.location.path.segments.length.compareTo(
-            right.location.path.segments.length,
-          ),
-        );
-    for (final overlay in overlays) {
-      overlay.apply(view);
+    for (final materialization in _materializations()) {
+      view.applyReferenceMaterialization(materialization);
     }
     for (final reference in _references) {
       view.applyResolvedReference(
@@ -439,11 +292,7 @@ final class _ResourceCreationOperation {
       return (existing.single.value as ExistingReference).reference;
     }
     if (candidates.isEmpty) {
-      throw StateError(
-        constrained
-            ? "The selected destination cannot accept this reference${reasons.isEmpty ? '' : ': ${reasons.join('; ')}'}"
-            : "No compatible reference destination is available${reasons.isEmpty ? '' : ': ${reasons.join('; ')}'}",
-      );
+      throw _noPlaceFor(view.resource(source.resource)!, reasons);
     }
     final presentationDocument = view.toDocument();
     final presentationIssues = ResourceIssues.evaluate(
@@ -455,8 +304,8 @@ final class _ResourceCreationOperation {
       presentationIssues: presentationIssues,
       searchHint: switch (plan.opposite.resource.definition) {
         final definition? =>
-          "Select or create ${catalog.typeSelectionName(catalog.beginSelection(definition))}",
-        null => "Select or create a resource",
+          "Choose or create a ${catalog.typeSelectionName(catalog.beginSelection(definition))}",
+        null => "Choose where it goes",
       },
     );
     _checkCurrent();
@@ -472,9 +321,20 @@ final class _ResourceCreationOperation {
       NewEmbeddedCounterpart(:final slot) => await _createCounterpart(
         plan,
         slot,
-        creationContext,
       ),
     };
+  }
+
+  CreationFailure _noPlaceFor(
+    skir.AuthoringRecord record,
+    List<String> reasons,
+  ) {
+    debugPrint("Nothing holds a new resource: ${reasons.join("; ")}");
+    final choice = catalog.creationChoice(record.configuration);
+    return CreationFailure(
+      "${choice.label} cannot be created here. Choose another place for it.",
+      details: const ["Reason: no_place"],
+    );
   }
 
   Iterable<ReferencePickerCandidate<ReferenceChoice>> _newResourceCandidates(
@@ -543,7 +403,6 @@ final class _ResourceCreationOperation {
   Future<ResolvedReference> _createCounterpart(
     PortableLinkPlan plan,
     PortableNewCounterpartChoice slot,
-    CreationContext creationContext,
   ) async {
     final view = _view();
     final owner = view.resource(slot.containing.resource)!;
@@ -591,18 +450,7 @@ final class _ResourceCreationOperation {
             request: request,
             prepared: prepared,
           );
-    final counterpartContext = CreationContext(
-      preferredResources: [
-        plan.source.source,
-        ...creationContext.preferredResources,
-      ],
-    );
-    final prepared = await _prepare(
-      request,
-      location,
-      counterpartContext,
-      publish: (step) => _embedded[location] = materialize(step.materialized),
-    );
+    final prepared = await _prepare(request);
     final candidates = catalog
         .referenceLocations(prepared.recordContent)
         .where((reference) => reference.endpoint == plan.opposite.id)
@@ -632,7 +480,6 @@ final class _ResourceCreationOperation {
         opposite: plan.source.id.location.path,
       ),
     );
-    _embedded.remove(location);
     return ResolvedReference(
       connection: skir.ConnectIntent(
         source: plan.source,
@@ -706,16 +553,7 @@ final class _ResourceCreationOperation {
       final step = steps[index];
       if (step.resolved()) continue;
       final question =
-          retry ??
-          _checkpoint(
-            skir.PrepareValueResult.wrapReady(
-              skir.PreparedValue(
-                content: skir.PreparedContent.wrapRecord(record),
-                findings: const [],
-              ),
-            ),
-            answered.lastOrNull?.$2 ?? previous,
-          );
+          retry ?? _checkpoint(answered.lastOrNull?.$2 ?? previous);
       retry = null;
       _questions.add(question);
       try {
@@ -912,9 +750,7 @@ final class _ResourceCreationOperation {
     if (candidates.length == 1) return reference(candidates.single);
     if (preferred.length == 1) return reference(preferred.single);
     if (candidates.isEmpty) {
-      throw StateError(
-        "No owner can hold this resource${reasons.isEmpty ? '' : ': ${reasons.join('; ')}'}",
-      );
+      throw _noPlaceFor(view.resource(member)!, reasons);
     }
     final presentationDocument = view.toDocument();
     final choice = await _showReferenceQuestion(
@@ -933,32 +769,17 @@ final class _ResourceCreationOperation {
     };
   }
 
-  Iterable<ReferenceMaterialization> _materializations({
-    bool includePending = false,
-  }) {
-    return <ReferenceMaterialization>{
-      for (final reference in _references) ...reference.materializations,
-      if (includePending) ..._embedded.values,
-    }.toList()..sort(
-      (left, right) => left.location.path.segments.length.compareTo(
-        right.location.path.segments.length,
-      ),
-    );
-  }
+  Iterable<ReferenceMaterialization> _materializations() =>
+      <ReferenceMaterialization>{
+        for (final reference in _references) ...reference.materializations,
+      }.toList()..sort(
+        (left, right) => left.location.path.segments.length.compareTo(
+          right.location.path.segments.length,
+        ),
+      );
 
-  void requireReady() {
+  void apply(AuthoringEdit edit, {required CanvasCenters seen}) {
     _checkCurrent();
-    if (_embedded.isNotEmpty ||
-        _values.isNotEmpty ||
-        _nodes.values.any(
-          (node) => node.step is! skir.PrepareValueResult_readyWrapper,
-        )) {
-      throw StateError("Creation still requires a value");
-    }
-  }
-
-  void apply(AuthoringEdit edit) {
-    requireReady();
     if (edit.generation != base.generation) throw const _CreationCancelled();
     for (final reference in _references) {
       final target = reference.connection.target;
@@ -993,7 +814,7 @@ final class _ResourceCreationOperation {
       }
     }
     for (final node in _nodes.values) {
-      edit.createPrepared(node.request.id, node.step.materialized);
+      edit.createPrepared(node.request.id, node.prepared);
     }
     for (final materialization in _materializations()) {
       edit.applyReferenceMaterialization(materialization);
@@ -1011,21 +832,9 @@ final class _ResourceCreationOperation {
       }
     }
     for (final node in _nodes.values) {
-      edit.placeCreatedResource(node.request);
+      edit.placeCreatedResource(node.request, seen: seen);
     }
     _checkCurrent();
-  }
-}
-
-extension on skir.AuthoringRecord {
-  skir.DataValue toCreationValue(CheckedEditorCatalog catalog) {
-    final actual =
-        catalog.completeUse(configuration) ??
-        (throw StateError("A prepared record must have a concrete type"));
-    return skir.DataValue.createNamed(
-      actualType: actual,
-      payload: skir.DataValue.createRecord(fields: fields),
-    );
   }
 }
 
@@ -1044,4 +853,16 @@ final class _DefaultReference {
 
   final bool Function() resolved;
   final Future<ResolvedReference> Function() resolve;
+}
+
+extension on skir.AuthoringRecord {
+  skir.DataValue toCreationValue(CheckedEditorCatalog catalog) {
+    final actual =
+        catalog.completeUse(configuration) ??
+        (throw StateError("A prepared record must have a concrete type"));
+    return skir.DataValue.createNamed(
+      actualType: actual,
+      payload: skir.DataValue.createRecord(fields: fields),
+    );
+  }
 }

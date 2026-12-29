@@ -455,6 +455,9 @@ sealed class SearchCommandExecutionState with _$SearchCommandExecutionState {
     required SearchCommandId command,
     required Set<String> resultIds,
     required String message,
+
+    /// What the support details say about it, see [DetailedFailure].
+    @Default([]) List<String> details,
   }) = SearchCommandFailed;
 }
 
