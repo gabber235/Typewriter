@@ -33,10 +33,12 @@ class TypewriterPanel extends HookConsumerWidget {
                   body: AppRequiredWidgets(
                     child: Responsive(
                       child: NoticeBoard(
-                        child: RequiredNatsConnection(
-                          child: FileDragsRegion(
-                            child: FirstLight(
-                              child: child ?? const SizedBox.shrink(),
+                        child: OffersSupportDetails(
+                          child: RequiredNatsConnection(
+                            child: FileDragsRegion(
+                              child: FirstLight(
+                                child: child ?? const SizedBox.shrink(),
+                              ),
                             ),
                           ),
                         ),

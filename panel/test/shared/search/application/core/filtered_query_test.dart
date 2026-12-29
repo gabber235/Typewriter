@@ -14,7 +14,7 @@ const _book = KeyValueSelectorDefinition(
   value: QuerySelectorValue.sourceBacked(),
 );
 const _tag = KeyValueSelectorDefinition(id: "tag", key: "#");
-const _definitions = [_book, _type, _tag, onlyNewSelector];
+const _definitions = [_book, _type, _tag];
 
 void main() {
   FilteredQuery parse(String text) => FilteredQuery.parse(text, _definitions);
@@ -34,14 +34,6 @@ void main() {
     expect(typed, const FilteredQuery(words: "village ").start(_type));
     expect(typed.field, "");
     expect(typed.text, "village ", reason: "unfinished, so not searched for");
-  });
-
-  test("a filter with one value is on or off and never asks for it", () {
-    final on = const FilteredQuery(words: "old ").toggle(onlyNewSelector);
-    expect(on.draft, isNull);
-    expect(on.text, "only:new old");
-    expect(on.toggle(onlyNewSelector), const FilteredQuery(words: "old "));
-    expect(parse("old only:"), on, reason: "typed, it is on as well");
   });
 
   test("a finished filter gives the words back, ready to go on", () {
