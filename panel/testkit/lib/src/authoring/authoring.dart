@@ -6,6 +6,8 @@ export "document_builder.dart";
 export "document_facts.dart";
 export "example_library.dart";
 export "example_realm.dart";
+export "example_values.dart";
+export "formatted_text.dart";
 export "formula_fixture.dart";
 export "inspector_fixture.dart";
 export "presentation/presentation.dart";

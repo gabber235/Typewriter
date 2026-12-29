@@ -25,8 +25,9 @@ void main() {
       knobs: {"Topology": "Shared ancestor"},
     );
 
-    expect(find.text("Quest"), findsOneWidget);
-    expect(find.text("Errand"), findsOneWidget);
+    // Once among the tags of the book, and once with what it brings.
+    expect(find.text("Quest"), findsNWidgets(2));
+    expect(find.text("Errand"), findsNWidgets(2));
     expect(find.text("Village"), findsNWidgets(2));
   });
 
@@ -52,7 +53,11 @@ void main() {
       knobs: {"Topology": "Branching"},
     );
 
-    Focus.of(tester.element(find.tooltip("Expand").last)).requestFocus();
+    final expand = find.descendant(
+      of: find.tooltip("Expand").last,
+      matching: find.byType(Icon),
+    );
+    Focus.of(tester.element(expand)).requestFocus();
     await panel.settle();
     await panel.press(LogicalKeyboardKey.enter);
 

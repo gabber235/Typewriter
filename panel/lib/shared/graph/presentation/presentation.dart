@@ -22,5 +22,7 @@ export "graph_signposts.dart";
 export "graph_surface.dart";
 export "graph_toolbar.dart";
 export "graph_trail_light.dart";
+export "graph_trail_motion.dart";
+export "graph_trail_notes.dart";
 export "resizable_element.dart";
 export "resizable_element_surface.dart";

@@ -12,28 +12,16 @@ class FormulaWords extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = DefaultTextStyle.of(context).style.merge(this.style);
-    final inks = FormulaInks.of(context);
-    return Text.rich(
-      TextSpan(
-        children: [
-          for (final (index, part) in text.split("`").indexed)
-            if (part.isNotEmpty)
-              if (index.isOdd)
-                inkedFormula(
-                  FormulaReading.of(part),
-                  inks.inWords,
-                  style: style.technical.strong.copyWith(
-                    fontStyle: FontStyle.normal,
-                  ),
-                )
-              else
-                TextSpan(text: part),
-        ],
-      ),
+    final inks = FormulaInks.of(context).inWords;
+    return TextWithCode(
+      text,
       style: style,
       maxLines: maxLines,
-      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      code: (code, style) => inkedFormula(
+        FormulaReading.of(code),
+        inks,
+        style: style.technical.strong.copyWith(fontStyle: FontStyle.normal),
+      ),
     );
   }
 }

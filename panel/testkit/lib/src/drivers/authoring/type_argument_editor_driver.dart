@@ -46,14 +46,14 @@ final class TypeArgumentEditorDriver extends ComponentDriver {
 
   /// Chooses the type [name] for the first argument that has none yet.
   Future<void> chooseNext(String name) async {
-    await tester.tap(find.text("Choose a type").first);
+    await tester.tap(find.text("Choose").first);
     await tester.pumpAndSettle();
     await TypeChooserDriver(tester).choose(name);
   }
 
   /// Asks the Realm to preview the changed arguments.
   Future<void> review() async {
-    await tester.tap(find.widgetWithText(Button, "Review type change"));
+    await tester.tap(find.widgetWithText(Button, "See what changes"));
     await tester.pumpAndSettle();
   }
 }

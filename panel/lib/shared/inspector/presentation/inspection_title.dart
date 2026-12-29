@@ -1,0 +1,208 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
+/// What the inspector is about: its picture, its name, and one line below.
+class InspectionTitle extends StatelessWidget {
+  InspectionTitle({
+    required this.picture,
+    required String title,
+    this.below,
+    super.key,
+  }) : title = InspectionName(title);
+
+  /// Shows a [title] of its own, such as a [NameField].
+  const InspectionTitle.custom({
+    required this.picture,
+    required this.title,
+    this.below,
+    super.key,
+  });
+
+  final Widget picture;
+  final Widget title;
+  final Widget? below;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: context.spacing.space3,
+    children: [
+      picture,
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            // As tall as with a button in it, so nothing moves when what the
+            // inspector is about changes.
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: ButtonSize.small.height),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                heightFactor: 1,
+                child: title,
+              ),
+            ),
+            ?below,
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// The name of what the inspector is about.
+class InspectionName extends StatelessWidget {
+  const InspectionName(this.name, {super.key});
+
+  final String name;
+
+  static TextStyle? styleOf(BuildContext context) =>
+      context.theme.textTheme.titleMedium;
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(header: true, child: Text(name, style: styleOf(context)));
+}
+
+/// The square with the icon of what the inspector is about, in its own color.
+class InspectionPicture extends StatelessWidget {
+  const InspectionPicture({required this.icon, required this.color, super.key});
+
+  final Widget icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200),
+    width: 40,
+    height: 40,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: context.shapes.mediumBorderRadius,
+    ),
+    child: IconTheme.merge(
+      data: IconThemeData(color: color.on(context), size: 22),
+      child: icon,
+    ),
+  );
+}
+
+/// The name as the title itself, which a person changes where it stands.
+///
+/// It looks like a title until someone points at it or is in it. Typing changes
+/// nothing yet: the new name counts once typing ends, so it is one step to
+/// undo. Escape and an empty name bring the old one back.
+class NameField extends HookWidget {
+  const NameField({
+    required this.name,
+    required this.onRenamed,
+    this.onTyping,
+    this.hint,
+    super.key,
+  });
+
+  final String name;
+
+  /// Shown while there is no name, such as what the thing is called without one.
+  final String? hint;
+
+  /// Null while the name cannot change.
+  final ValueChanged<String>? onRenamed;
+
+  /// Tells what is typed so far, and null once typing ends.
+  final ValueChanged<String?>? onTyping;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = useTextEditingController(text: name);
+    final hovered = useState(false);
+    final typing = useState(false);
+    useEffect(() {
+      if (!typing.value) text.text = name;
+      return null;
+    }, [name]);
+    void done(String typed) {
+      typing.value = false;
+      onTyping?.call(null);
+      final next = typed.trim();
+      if (next.isEmpty || next == name) {
+        text.text = name;
+      } else {
+        text.text = next;
+        onRenamed?.call(next);
+      }
+    }
+
+    final style = InspectionName.styleOf(context);
+    const inset = 6.0;
+    // The letters stand where those of a title without a field would.
+    return Transform.translate(
+      offset: const Offset(-inset, 0),
+      child: MouseRegion(
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: typing.value || (hovered.value && onRenamed != null)
+                ? WellColors.of(context).fill
+                : null,
+            borderRadius: context.shapes.mediumBorderRadius,
+          ),
+          child: EditorTextField(
+            controller: text,
+            readOnly: onRenamed == null,
+            semanticLabel: "Name",
+            entry: const TextEntry(wraps: true),
+            look: FieldLook(
+              hint: hint ?? "Give it a name",
+              shape: FieldShape(
+                compact: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: inset,
+                  vertical: 3,
+                ),
+                fill: typing.value || (hovered.value && onRenamed != null)
+                    ? null
+                    : Surface.colorOf(context),
+                text: style,
+                hint: style,
+              ),
+            ),
+            events: FieldEvents(
+              onEnter: () => typing.value = true,
+              onDismiss: () => text.text = name,
+            ),
+            onChanged: onTyping,
+            onDone: done,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Names a part of the inspector or of a card, right above it.
+class LabelledPart extends StatelessWidget {
+  const LabelledPart({required this.label, required this.child, super.key});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    spacing: context.spacing.space2,
+    children: [
+      Text(
+        label,
+        style: context.theme.textTheme.labelMedium?.copyWith(
+          color: Surface.secondaryForegroundOf(context),
+        ),
+      ),
+      child,
+    ],
+  );
+}

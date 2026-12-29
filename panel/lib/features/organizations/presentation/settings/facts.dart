@@ -66,7 +66,7 @@ class _SupportId extends StatelessWidget {
         icon: const Icon(Icons.copy_rounded),
         size: ButtonSize.small,
         onPressed: () async {
-          final teller = Notices.of(context);
+          final teller = Teller.of(context);
           await Clipboard.setData(ClipboardData(text: id));
           teller.done("Copied the ID");
         },

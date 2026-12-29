@@ -201,68 +201,43 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
       return _diagnostic("The menu has no available actions");
     }
     final label = _actionText(childScope, menu.label) ?? "Open menu";
-    final popup = menu.popup;
-    final constraints = _popupConstraints(childScope, popup);
-    final shape = _popupShape(context, childScope, popup);
-    return MenuAnchor(
-      animated: true,
-      style: MenuStyle(
-        minimumSize: constraints == null
-            ? null
-            : WidgetStatePropertyAll(
-                Size(constraints.minWidth, constraints.minHeight),
-              ),
-        maximumSize: constraints == null
-            ? null
-            : WidgetStatePropertyAll(
-                Size(constraints.maxWidth, constraints.maxHeight),
-              ),
-        padding: popup?.padding == null
-            ? null
-            : WidgetStatePropertyAll(_presentationInsets(popup!.padding)),
-        backgroundColor: popup?.fill == null
-            ? null
-            : WidgetStatePropertyAll(_color(context, childScope, popup!.fill)),
-        shape: shape == null ? null : WidgetStatePropertyAll(shape),
-      ),
-      menuChildren: [
-        for (final item in menu.items)
-          if (item.separator)
-            const Divider()
-          else
-            _EventAvailability(
-              actions: [?item.action],
-              scope: childScope,
-              builder: item.renderConfigured,
-            ),
-      ],
-      builder: (context, controller, child) {
-        void toggle() =>
-            controller.isOpen ? controller.close() : controller.open();
-        final strength = look.strength;
-        final onPressed = childScope.canExecuteAction ? toggle : null;
-        if (strength == null) {
-          return Button.icon(
+    return _EventAvailability(
+      actions: [for (final item in menu.items) ?item.action],
+      scope: childScope,
+      builder: (scope) => ContextMenuRegion(
+        enableGestures: false,
+        items: [
+          for (final item in menu.items)
+            if (item.separator) const MenuItem.divider() else item.entry(scope),
+        ],
+        builder: (context, controller, child) {
+          void toggle() =>
+              controller.isOpen ? controller.close() : controller.open();
+          final strength = look.strength;
+          final onPressed = childScope.canExecuteAction ? toggle : null;
+          if (strength == null) {
+            return Button.icon(
+              label: label,
+              tooltip: look.tooltip,
+              icon: const Icones("material-symbols:more-vert"),
+              size: look.size,
+              color: look.color,
+              states: look.states,
+              onPressed: onPressed,
+            );
+          }
+          return Button(
             label: label,
             tooltip: look.tooltip,
-            icon: const Icones("material-symbols:more-vert"),
+            trailing: const Icon(Icons.arrow_drop_down),
+            strength: strength,
             size: look.size,
             color: look.color,
             states: look.states,
             onPressed: onPressed,
           );
-        }
-        return Button(
-          label: label,
-          tooltip: look.tooltip,
-          trailing: const Icon(Icons.arrow_drop_down),
-          strength: strength,
-          size: look.size,
-          color: look.color,
-          states: look.states,
-          onPressed: onPressed,
-        );
-      },
+        },
+      ),
     );
   });
 }
@@ -420,63 +395,32 @@ OutlinedBorder? _popupShape(
   );
 }
 
-extension _ConfiguredMenuItemRendering on skir.MenuItem {
-  Widget renderConfigured(PortablePresentationScope scope) => HookBuilder(
-    builder: (context) {
-      final states = useWidgetStatesController();
-      final observation = useWidgetStateObservation(states);
-      return ValueListenableBuilder<Set<WidgetState>>(
-        valueListenable: observation,
-        builder: (context, observed, child) => PresentationInteractionScope(
-          value: PresentationInteraction.fromWidgetStates(observed)
-              .copyWith(readOnly: scope.readOnly),
-          child: Builder(
-            builder: (context) {
-              try {
-                final callback = action;
-                if (callback == null) {
-                  return _diagnostic("A menu action is missing");
-                }
-                final itemLabel = _actionText(scope, label)!;
-                final detail = _actionText(scope, description);
-                final unavailable = scope.unavailableReasonOf(callback);
-                final reason =
-                    unavailable ?? _actionText(scope, disabledReason);
-                final condition = _boolean(scope, enabledIf, fallback: true);
-                if (condition case _ResolvedFailure(:final message)) {
-                  return _diagnostic(message);
-                }
-                final enabled =
-                    scope.canExecuteActionFor(callback) &&
-                    (condition as _ResolvedValue<bool>).value;
-                return MenuItemButton(
-                  statesController: states,
-                  leadingIcon: icon == null
-                      ? null
-                      : PortablePresentationNodeRenderer(
-                          node: icon!,
-                          scope: scope,
-                        ),
-                  onPressed: enabled
-                      ? () => unawaited(scope.executeAction(callback))
-                      : null,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(itemLabel),
-                      if (detail != null) Text(detail),
-                      if (!enabled && reason != null) Text(reason),
-                    ],
-                  ),
-                );
-              } on PresentationValueFailure catch (failure) {
-                return _diagnostic(failure.message);
-              }
-            },
-          ),
-        ),
-      );
-    },
-  );
+extension _ConfiguredMenuItem on skir.MenuItem {
+  /// The entry a person sees. One that cannot be used says why.
+  MenuItem entry(PortablePresentationScope scope) {
+    final callback = action;
+    if (callback == null) {
+      throw const PresentationValueFailure("A menu action is missing");
+    }
+    final enabled = switch (_boolean(scope, enabledIf, fallback: true)) {
+      _ResolvedValue(:final value) =>
+        value && scope.canExecuteActionFor(callback),
+      _ResolvedFailure(:final message) => throw PresentationValueFailure(
+        message,
+      ),
+    };
+    final reason =
+        scope.unavailableReasonOf(callback) ??
+        _actionText(scope, disabledReason);
+    return MenuItem(
+      label: _actionText(scope, label)!,
+      detail: (enabled ? null : reason) ?? _actionText(scope, description),
+      icon: icon == null
+          ? null
+          : PortablePresentationNodeRenderer(node: icon!, scope: scope),
+      onPressed: enabled
+          ? () => unawaited(scope.executeAction(callback))
+          : null,
+    );
+  }
 }

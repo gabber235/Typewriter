@@ -357,7 +357,7 @@ void main() {
         fixture.value,
         skir.DataValue.wrapTimestamp(DateTime.utc(2026, 10, 13, 14, 30)),
       );
-      expect(find.text("The timestamp exceeds the maximum"), findsOneWidget);
+      expect(find.textContaining(" or earlier"), findsOneWidget);
       await panel.press(LogicalKeyboardKey.escape);
 
       final picked =
@@ -416,6 +416,68 @@ void main() {
       expect(fixture.value, skir.DataValue.wrapFloat(1.51));
     },
   );
+  group("a number between 0 and 10 in steps of 2", () {
+    Future<(EditedValue, PanelDriver)> show(WidgetTester tester) async {
+      final fixture = EditedValue.scalar(
+        skir.DataValue.wrapInteger("4"),
+        skir.ScalarKind.createInteger(width: skir.IntegerWidth.signedThirtyTwo),
+      );
+      final input =
+          (skir.NumericControl.mutable()
+                ..control = fixture.control
+                ..options =
+                    (skir.NumericInteractionOptions.mutable()
+                          ..minimum = integerLiteral(0)
+                          ..maximum = integerLiteral(10)
+                          ..step = integerLiteral(2))
+                        .toFrozen())
+              .toFrozen();
+      final panel = await fixture.show(
+        tester,
+        skir.PresentationElement.wrapNumericInput(input),
+      );
+      return (fixture, panel);
+    }
+
+    testWidgets("goes up and down with the arrows", (tester) async {
+      final (fixture, panel) = await show(tester);
+
+      await panel.fieldAt(0).focus();
+      await panel.press(LogicalKeyboardKey.arrowUp);
+      expect(fixture.value, skir.DataValue.wrapInteger("6"));
+      await panel.press(LogicalKeyboardKey.arrowDown);
+      await panel.press(LogicalKeyboardKey.arrowDown);
+      expect(fixture.value, skir.DataValue.wrapInteger("2"));
+    });
+
+    testWidgets("follows a drag on its icon and stops at its limits", (
+      tester,
+    ) async {
+      final (fixture, panel) = await show(tester);
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byIcon(Icons.numbers)),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(20, 0));
+      await drag.moveBy(const Offset(200, 0));
+      await panel.settle();
+      expect(fixture.value, skir.DataValue.wrapInteger("10"));
+      await drag.moveBy(const Offset(-600, 0));
+      await panel.settle();
+      expect(fixture.value, skir.DataValue.wrapInteger("0"));
+      await drag.up();
+    });
+
+    testWidgets("says which numbers it takes", (tester) async {
+      final (_, panel) = await show(tester);
+
+      await panel.fieldAt(0).type("12");
+      await panel.press(LogicalKeyboardKey.tab);
+      expect(find.text("Choose a number from 0 to 10"), findsOneWidget);
+    });
+  });
+
   testWidgets("toggle options preserve native checkbox keyboard operation", (
     tester,
   ) async {

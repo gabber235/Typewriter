@@ -75,6 +75,20 @@ final class RealmEditing implements Listenable {
       policy: policy,
     ),
   );
+
+  /// Edits [resources] as one: what changes in the first changes in all.
+  RealmEditingBinding attachTogether(List<skir.ResourceId> resources) =>
+      RealmEditingBinding(
+        this,
+        resources.first,
+        workspace.createGroup(
+          label: "Change ${resources.length} together",
+          key: EqualUnmodifiableListView(resources),
+          policy: EditorCommitPolicy.autosaveChanges,
+        ),
+        alsoIn: resources.skip(1).toList(growable: false),
+      );
+
   EditStageResult edit({
     required String label,
     required void Function(AuthoringEdit edit) apply,
@@ -172,7 +186,7 @@ final class RealmEditing implements Listenable {
       final current = workspace.inspectUnsubmitted(reviewed.group);
       if (!reviewed.matches(current)) {
         return const EditStageResult.rejected(
-          "These changes changed again. Review the current values",
+          "This was saved elsewhere again. Compare the new values",
           null,
         );
       }

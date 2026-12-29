@@ -31,10 +31,10 @@ extension SupportDetails on WidgetRef {
         ClipboardData(text: supportDetails(problem: problem)),
       );
       if (!context.mounted) return;
-      Notices.of(context).done("Support details copied");
+      Teller.of(context).done("Support details copied");
     } on Object catch (_) {
       if (!context.mounted) return;
-      Notices.of(context).problem("Could not copy the support details.");
+      Teller.of(context).problem("Could not copy the support details.");
     }
   }
 }

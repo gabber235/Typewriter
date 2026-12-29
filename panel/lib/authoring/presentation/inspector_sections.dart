@@ -77,27 +77,10 @@ final class _InspectorSections extends HookWidget {
         .toList();
     String title(skir.InspectorSectionId id) => binding.document.catalog
         .typeUseName(skir.TypeUse.wrapNamed(id.subjectType))
-        .titleCase();
-    Future<void> choose() async {
-      final id = await showAdvancedDialog<skir.InspectorSectionId>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const Text("Add configuration"),
-          children: [
-            for (final section in unused)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, section.id),
-                child: Text(title(section.id)),
-              ),
-          ],
-        ),
-      );
-      if (id != null && context.mounted) reveal(id);
-    }
-
+        .sentenceCase();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space2,
+      spacing: context.spacing.space4,
       children: [
         if (error != null)
           Row(
@@ -106,11 +89,12 @@ final class _InspectorSections extends HookWidget {
                 child: Text(
                   error is StateError
                       ? error.message
-                      : "Unable to load inspector sections",
+                      : "The shared values could not be loaded. "
+                            "What you see may be out of date.",
                 ),
               ),
               Button(
-                label: "Retry",
+                label: "Try again",
                 icon: const Icon(Icons.refresh),
                 strength: ButtonStrength.plain,
                 onPressed: () => retry.value++,
@@ -119,12 +103,13 @@ final class _InspectorSections extends HookWidget {
           ),
         if (expand == null &&
             sections.any((s) => s.writer == skir.InspectorWriter.configuration))
-          const SectionTitle(title: "Configurations"),
+          const SectionTitle(title: "Shared configuration"),
         for (final section in sections)
           if (expand != null || !unused.contains(section))
             Column(
               key: ValueKey(section.id),
               crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.space3,
               children: [
                 if (expand == null)
                   Text(
@@ -133,22 +118,19 @@ final class _InspectorSections extends HookWidget {
                   ),
                 for (final field in section.fields)
                   if (field.expandable)
-                    ExpansionTile(
+                    _FoldedFields(
                       key: ValueKey(field.path),
-                      tilePadding: EdgeInsets.zero,
-                      title: Text(field.label),
-                      children: [
-                        _InspectorSections(
-                          binding: binding,
-                          commands: commands,
-                          openResource: openResource,
-                          keepOpen: reveal,
-                          expand: skir.InspectorExpansion(
-                            section: section.id,
-                            path: field.path,
-                          ),
+                      label: field.label,
+                      child: _InspectorSections(
+                        binding: binding,
+                        commands: commands,
+                        openResource: openResource,
+                        keepOpen: reveal,
+                        expand: skir.InspectorExpansion(
+                          section: section.id,
+                          path: field.path,
                         ),
-                      ],
+                      ),
                     )
                   else
                     _InspectorField(
@@ -165,11 +147,25 @@ final class _InspectorSections extends HookWidget {
               ],
             ),
         if (expand == null && unused.isNotEmpty)
-          Button(
-            label: "Add configuration",
-            icon: const Icon(Icons.add),
-            strength: ButtonStrength.plain,
-            onPressed: ready ? choose : null,
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ContextMenuRegion(
+              enableGestures: false,
+              items: [
+                for (final section in unused)
+                  MenuItem(
+                    label: title(section.id),
+                    onPressed: () => reveal(section.id),
+                  ),
+              ],
+              builder: (context, menu, _) => Button(
+                label: "Change shared values here",
+                icon: const Icon(Icons.add),
+                strength: ButtonStrength.plain,
+                size: ButtonSize.small,
+                onPressed: ready ? ContextMenuRegion.onPress(menu) : null,
+              ),
+            ),
           ),
         if (styles.isNotEmpty)
           Align(
@@ -193,9 +189,64 @@ final class _InspectorSections extends HookWidget {
 
 extension on skir.InspectorField {
   String get label => switch (path.segments.last) {
-    skir.PathSegment_fieldWrapper(:final value) => value.name.titleCase(),
+    skir.PathSegment_fieldWrapper(:final value) => value.name.sentenceCase(),
     _ => "Value",
   };
+}
+
+/// Fields that belong together, which stay closed until someone needs them.
+final class _FoldedFields extends HookWidget {
+  const _FoldedFields({required this.label, required this.child, super.key});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = useState(false);
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          expanded: open.value,
+          child: Pressable(
+            onPressed: () => open.value = !open.value,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: controlHeight),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: context.theme.textTheme.labelMedium,
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: open.value ? 0.5 : 0,
+                    duration: motion,
+                    child: const Icon(Icons.expand_more_rounded, size: 18),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        ChangingSize(
+          duration: motion,
+          alignment: Alignment.topLeft,
+          child: open.value
+              ? Padding(
+                  padding: EdgeInsets.only(top: context.spacing.space2),
+                  child: child,
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
+    );
+  }
 }
 
 final class _InspectorField extends HookWidget {
@@ -223,18 +274,18 @@ final class _InspectorField extends HookWidget {
   final VoidCallback onChange;
 
   String source(skir.InspectorLayer? layer) {
-    if (layer == null) return "No value";
+    if (layer == null) return "Not set anywhere";
     final id = layer.at?.resource;
-    if (id == null) return "Extension default";
-    if (id == section.local) return "Overridden here";
+    if (id == null) return "The standard value";
+    if (id == section.local) return "Set here";
     final record = binding.document.resource(id);
     return record == null
-        ? "Shared source"
-        : binding.document.catalog.appearanceOf(record).label;
+        ? "From a shared configuration"
+        : "From ${binding.document.catalog.appearanceOf(record).name}";
   }
 
   String summary(skir.DataValue? stored) {
-    if (stored == null) return "No value";
+    if (stored == null) return "Nothing yet";
     final value = stored.authoredPayload;
     final formula = stored.authoredActualType == skir.formulaUse
         ? stored
@@ -244,7 +295,7 @@ final class _InspectorField extends HookWidget {
       return expression;
     }
     return switch (value) {
-      skir.DataValue.unfilled => "Unfinished",
+      skir.DataValue.unfilled => "Not filled in yet",
       skir.DataValue.null_ => "None",
       skir.DataValue_stringValueWrapper(:final value) =>
         value.isEmpty ? "Empty text" : value,
@@ -255,9 +306,9 @@ final class _InspectorField extends HookWidget {
       skir.DataValue_listValueWrapper(:final value) ||
       skir.DataValue_setValueWrapper(
         :final value,
-      ) => "${value.items.length} items",
+      ) => value.items.length == 1 ? "1 item" : "${value.items.length} items",
       skir.DataValue_mapValueWrapper(:final value) =>
-        "${value.rows.length} entries",
+        value.rows.length == 1 ? "1 entry" : "${value.rows.length} entries",
       _ => binding.document.catalog.typeUseName(field.type),
     };
   }
@@ -328,6 +379,7 @@ final class _InspectorField extends HookWidget {
             : media,
         child: Button.icon(
           focusNode: focus,
+          size: ButtonSize.small,
           label: tooltip,
           icon: Icon(icon),
           onPressed: enabled && !pending ? onPressed : null,
@@ -339,99 +391,131 @@ final class _InspectorField extends HookWidget {
       final linked = _links(layer);
       final label = Text(
         source(layer),
+        overflow: TextOverflow.ellipsis,
         style: theme.textTheme.bodySmall?.copyWith(
           color: linked
-              ? theme.colorScheme.primary
-              : theme.colorScheme.onSurfaceVariant,
+              ? context.colors.contentPrimary
+              : Surface.secondaryForegroundOf(context),
         ),
       );
       if (!linked) return label;
-      return Tooltip(
-        message: "Open source for ${field.label}",
-        child: InkWell(
-          focusNode: focus,
-          onTap: () => openResource!(layer.at!.resource),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(child: label),
-              SizedBox(width: context.spacing.space1),
-              const Icon(Icons.open_in_new, size: 14),
-            ],
-          ),
+      return Pressable(
+        focusNode: focus,
+        tooltip: "Go to where ${field.label} is set",
+        radius: 4,
+        onPressed: () => openResource!(layer.at!.resource),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: context.spacing.space1,
+          children: [
+            Flexible(child: label),
+            const Icon(Icons.arrow_outward_rounded, size: 14),
+          ],
         ),
       );
     }
 
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: context.spacing.space2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(field.label, style: theme.textTheme.labelMedium),
-                    Text(
-                      summary(first?.value),
-                      style: theme.textTheme.bodyLarge,
+    final others = field.layers.skip(1).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.space1,
+      children: [
+        Text(field.label, style: theme.textTheme.labelMedium),
+        Well(
+          enabled: editable,
+          reacts: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: controlHeight),
+            child: Row(
+              children: [
+                SizedBox(width: context.spacing.space3),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      vertical: context.spacing.space1,
                     ),
-                    if (first != null) origin(first, focus: originLink),
-                  ],
-                ),
-              ),
-              if (resettable)
-                action(
-                  focus: reset,
-                  tooltip: local
-                      ? "Reset ${field.label} to ${source(field.layers.elementAtOrNull(1))}"
-                      : "Pin ${field.label}",
-                  icon: local ? Icons.restart_alt : Icons.push_pin_outlined,
-                  onPressed: () => change(
-                    local
-                        ? skir.ConfigurationChange.unset
-                        : skir.ConfigurationChange.wrapPin(first!.value),
+                    // A value from elsewhere is quieter than one set here.
+                    child: Text(
+                      summary(first?.value),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: local
+                            ? null
+                            : Surface.secondaryForegroundOf(context),
+                      ),
+                    ),
                   ),
                 ),
-              if (editable)
-                action(
-                  focus: edit,
-                  tooltip: local
-                      ? "Edit ${field.label}"
-                      : "Override ${field.label}",
-                  icon: Icons.edit_outlined,
-                  onPressed: () => _edit(context, change),
-                ),
-            ],
+                if (resettable)
+                  action(
+                    focus: reset,
+                    tooltip: local
+                        ? "Stop setting ${field.label} here"
+                        : "Keep this ${field.label} here",
+                    icon: local ? Icons.restart_alt : Icons.push_pin_outlined,
+                    onPressed: () => change(
+                      local
+                          ? skir.ConfigurationChange.unset
+                          : skir.ConfigurationChange.wrapPin(first!.value),
+                    ),
+                  ),
+                if (editable)
+                  action(
+                    focus: edit,
+                    tooltip: local
+                        ? "Change ${field.label}"
+                        : "Set ${field.label} here",
+                    icon: Icons.edit_outlined,
+                    onPressed: () => _edit(context, change),
+                  ),
+              ],
+            ),
           ),
-          if (field.layers.length > 1)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Button(
+        ),
+        Row(
+          children: [
+            if (first != null)
+              Flexible(child: origin(first, focus: originLink)),
+            const Spacer(),
+            if (others.isNotEmpty)
+              Button(
                 focusNode: sources,
-                label: expanded.value ? "Hide sources" : "Show all sources",
-                icon: Icon(
-                  expanded.value ? Icons.expand_less : Icons.expand_more,
-                ),
+                label: expanded.value
+                    ? "Hide the rest"
+                    : others.length == 1
+                    ? "1 other value"
+                    : "${others.length} other values",
                 strength: ButtonStrength.plain,
                 size: ButtonSize.small,
                 onPressed: () => expanded.value = !expanded.value,
               ),
+          ],
+        ),
+        if (expanded.value && others.isNotEmpty) ...[
+          Text(
+            "Used in this order when nothing above is set",
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: Surface.secondaryForegroundOf(context),
             ),
-          if (expanded.value)
-            for (final layer in field.layers.skip(1))
-              Padding(
-                padding: EdgeInsets.only(left: context.spacing.space3),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Text(summary(layer.value)), origin(layer)],
+          ),
+          for (final layer in others)
+            Row(
+              spacing: context.spacing.space2,
+              children: [
+                Expanded(
+                  child: Text(
+                    summary(layer.value),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
                 ),
-              ),
+                Flexible(child: origin(layer)),
+              ],
+            ),
         ],
-      ),
+      ],
     );
   }
 
@@ -499,8 +583,8 @@ final class _InspectorField extends HookWidget {
                   PortablePresentationDiagnostic(
                     code: "override_changed",
                     message:
-                        "This value is not the saved one. Set the override and "
-                        "save it first, or cancel",
+                        "You changed this value. Set it here first, or cancel, "
+                        "and then take it from the server.",
                     severity: skir.DiagnosticSeverity.error,
                   ),
                 ]);
@@ -521,7 +605,7 @@ final class _InspectorField extends HookWidget {
             return PopScope(
               canPop: !sending.value,
               child: AlertDialog(
-                title: Text("Override ${field.label}"),
+                title: Text("${field.label}, only here"),
                 content: SizedBox(
                   width: 420,
                   child: SingleChildScrollView(
@@ -555,7 +639,7 @@ final class _InspectorField extends HookWidget {
                         : () => Navigator.pop(dialog),
                   ),
                   Button(
-                    label: "Set override",
+                    label: "Set it here",
                     strength: ButtonStrength.solid,
                     onPressed: sending.value || filling.value
                         ? null

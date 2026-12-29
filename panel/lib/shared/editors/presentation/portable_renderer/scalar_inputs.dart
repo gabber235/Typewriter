@@ -15,6 +15,11 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
       void Function(skir.DataValue? Function(PortablePresentationScope)),
     )?
     trailingBuilder,
+    Widget Function(
+      Widget leading,
+      void Function(skir.DataValue? Function(PortablePresentationScope)),
+    )?
+    leadingBuilder,
   }) {
     final current = scope.read(control.binding)?.authoredPayload;
     if (current == null) {
@@ -43,7 +48,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                   skir.InputAdornment_contentWrapper(:final value) => value,
                   _ => scope.associationFor(control).prefix?.node,
                 };
-                final leading = _entryLeading(
+                final plainLeading = _entryLeading(
                   context,
                   control,
                   content,
@@ -53,6 +58,10 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                 );
                 final suffix = _entrySuffix(content, scope);
                 final externalLeading = _interactiveAdornment(leadingNode);
+                final leading = plainLeading == null || externalLeading
+                    ? plainLeading
+                    : leadingBuilder?.call(plainLeading, mutate) ??
+                          plainLeading;
                 final externalSuffix = _interactiveAdornment(content?.suffix);
                 final diagnostics = PortableControlDiagnostics.of(context);
                 final outsideTrailing = <Widget>[
@@ -85,7 +94,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                       look: style.look.copyWith(
                         hint: _entryPlaceholder(content, scope) ?? format.hint,
                         help: current == skir.DataValue.unfilled
-                            ? "This value is Unfilled"
+                            ? "Not filled in yet"
                             : null,
                         leading: externalLeading ? null : leading,
                         trailing: [if (!externalSuffix) ?suffix],
@@ -194,6 +203,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                         selectsAll: input.entry?.selectAllOnFocus ?? false,
                         minLines: lines?.minimum ?? (multiple ? 3 : 1),
                         maxLines: multiple ? lines.maximum : 1,
+                        wraps: true,
                         keyboard: switch (options.purpose) {
                           skir.TextPurpose.email => TextInputType.emailAddress,
                           skir.TextPurpose.url => TextInputType.url,
@@ -312,7 +322,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
             expected: expected,
             text: normalized,
           ) ??
-          (throw const FormatException("Enter a valid number"));
+          (throw const FormatException("Write a number, such as 12"));
     }
 
     skir.DataValue? option(
@@ -349,6 +359,13 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
             0) {
       return _diagnostic("The numeric step must be positive");
     }
+    _NumberSteps stepsIn(PortablePresentationScope evaluation) => _NumberSteps(
+      step: option(input.options.step, evaluation),
+      expected: expected,
+      minimum: option(input.options.minimum, evaluation),
+      maximum: option(input.options.maximum, evaluation),
+    );
+    final editable = scope.enabled && !scope.readOnly;
     return _renderEntry(
       control: input.control,
       scope: scope,
@@ -357,30 +374,29 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
       content: input.content,
       mappings: input.mappings,
       entry: input.entry,
-      format: FieldFormat.by(
-        name: "number",
-        write: (value) =>
+      format: _NumberFormat(
+        limits: stepsIn(scope),
+        writes: (value) =>
             (portableNumericInputText(current: value, expected: expected) ?? "")
                 .replaceAll(".", symbols?.DECIMAL_SEP ?? "."),
-        read: parse,
-        entry: const TextEntry(
-          keyboard: TextInputType.numberWithOptions(
-            signed: true,
-            decimal: true,
-          ),
-        ),
-        check: (value) {
-          if (minimum != null &&
-              (comparePortableNumericValues(value, minimum) ?? 0) < 0) {
-            return "The number is below the minimum";
-          }
-          if (maximum != null &&
-              (comparePortableNumericValues(value, maximum) ?? 0) > 0) {
-            return "The number exceeds the maximum";
-          }
-          return null;
-        },
+        reads: parse,
       ),
+      leadingBuilder: (leading, mutate) {
+        skir.DataValue? start;
+        return _NumberScrub(
+          enabled: editable && current != skir.DataValue.unfilled,
+          onStart: () => start = null,
+          onMoved: (steps) => mutate((fresh) {
+            final from = start ??= fresh
+                .read(input.control.binding)
+                ?.authoredPayload;
+            return from == null
+                ? null
+                : stepsIn(fresh).move(from, steps) ?? from;
+          }),
+          child: leading,
+        );
+      },
       trailingBuilder: input.options.steppers == skir.NumericSteppers.inline
           ? (context, mutate) => Row(
               mainAxisSize: MainAxisSize.min,
@@ -389,66 +405,14 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                   Button.icon(
                     label: direction < 0 ? "Decrease" : "Increase",
                     icon: Icon(direction < 0 ? Icons.remove : Icons.add),
-                    onPressed: scope.enabled && !scope.readOnly
+                    onPressed: editable
                         ? () => mutate((fresh) {
                             final value = fresh
                                 .read(input.control.binding)
                                 ?.authoredPayload;
-                            if (value == null) return null;
-                            final step = input.options.step == null
-                                ? switch (value) {
-                                    skir.DataValue_floatWrapper() =>
-                                      skir.DataValue.wrapFloat(1),
-                                    skir.DataValue_decimalWrapper() =>
-                                      skir.DataValue.wrapDecimal("1"),
-                                    _ => skir.DataValue.wrapInteger("1"),
-                                  }
-                                : switch (fresh.evaluate(input.options.step!)) {
-                                    PortableExpressionAvailable(:final value) =>
-                                      value,
-                                    _ => null,
-                                  };
-                            if (step == null ||
-                                (comparePortableNumericValues(
-                                          step,
-                                          skir.DataValue.wrapInteger("0"),
-                                        ) ??
-                                        0) <=
-                                    0) {
-                              return null;
-                            }
-                            final minimum = option(
-                              input.options.minimum,
-                              fresh,
-                            );
-                            final maximum = option(
-                              input.options.maximum,
-                              fresh,
-                            );
-                            final replacement = stepPortableNumericValue(
-                              current: value,
-                              step: step,
-                              expected: expected,
-                              direction: direction,
-                            );
-                            if (replacement == null ||
-                                minimum != null &&
-                                    (comparePortableNumericValues(
-                                              replacement,
-                                              minimum,
-                                            ) ??
-                                            -1) <
-                                        0 ||
-                                maximum != null &&
-                                    (comparePortableNumericValues(
-                                              replacement,
-                                              maximum,
-                                            ) ??
-                                            1) >
-                                        0) {
-                              return null;
-                            }
-                            return replacement;
+                            return value == null
+                                ? null
+                                : stepsIn(fresh).move(value, direction);
                           })
                         : null,
                   ),

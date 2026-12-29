@@ -131,7 +131,7 @@ class InviteCard extends HookConsumerWidget {
       if (_time.problemIn(written.text) case final problem?) {
         throw ToldFailure(problem);
       }
-      final teller = Notices.of(context);
+      final teller = Teller.of(context);
       final container = ProviderScope.containerOf(context, listen: false);
       final options = JoinCodeOptions(
         singleUse: once.value,

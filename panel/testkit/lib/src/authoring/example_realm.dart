@@ -25,22 +25,28 @@ final class ExampleContent {
 
   /// Every resource below the realm root by its type and name, such as
   /// `Book: Market days`, in that order. Two that read the same are numbered.
-  late final List<(String, skir.ResourceId)> named = () {
+  late final List<(String, skir.ResourceId)> named = namesIn(document);
+
+  /// Every resource of [document] the way [named] names those of the town.
+  static List<(String, skir.ResourceId)> namesIn(AuthoringDocument document) {
     final counts = <String, int>{};
     return [
       for (final (name, id) in [
         for (final entry in document.entries.values)
-          if (entry.id != document.realmRoot) (nameOf(entry.id), entry.id),
+          if (entry.id != document.realmRoot)
+            (_nameIn(document, entry.id), entry.id),
       ].sortedBy((it) => it.$1))
         switch (counts[name] = (counts[name] ?? 0) + 1) {
           1 => (name, id),
           final count => ("$name ($count)", id),
         },
     ];
-  }();
+  }
 
   /// The type and name of [resource].
-  String nameOf(skir.ResourceId resource) {
+  String nameOf(skir.ResourceId resource) => _nameIn(document, resource);
+
+  static String _nameIn(AuthoringDocument document, skir.ResourceId resource) {
     final content = document.entry(resource)!.content;
     final catalog = document.catalog;
     final type = catalog.typeDefinitionName(content.configuration.definition);

@@ -44,8 +44,7 @@ class UserMenu extends HookConsumerWidget {
             await ref.signOutVoluntarily(context);
           } on Object catch (_) {
             if (!context.mounted) return;
-            Notices.of(context)
-                .problem("Could not sign out. Please try again.");
+            Teller.of(context).problem("Could not sign out. Please try again.");
           }
         },
       ),

@@ -73,7 +73,7 @@ final class _PickerFills {
         Color.alphaBlend(tint.withValues(alpha: strength), surface);
     final surface = Surface.colorOf(context);
     return _PickerFills(
-      closed: field ?? over(surface, dark ? 0.12 : 0.065),
+      closed: field ?? WellColors.of(context).fill,
       open: popup ?? field ?? over(surface, dark ? 0.06 : 0.035),
       query: switch ((field, popup)) {
         (null, _) => over(surface, dark ? 0.16 : 0.10),

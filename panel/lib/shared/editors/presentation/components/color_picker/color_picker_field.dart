@@ -207,9 +207,7 @@ class ColorPickerField extends HookConsumerWidget {
           ),
           look: look.copyWith(
             hint: mixed ? "Multiple colors" : look.hint,
-            help: !mixed && currentColor == null
-                ? "This value is Unfilled"
-                : null,
+            help: !mixed && currentColor == null ? "Not filled in yet" : null,
             leading: leading.isEmpty
                 ? null
                 : leading.length == 1

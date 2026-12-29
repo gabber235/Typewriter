@@ -684,7 +684,8 @@ private fun MutableList<PresentationNode>.addCollectionContent(content: skirout.
         .forEach(::add)
 }
 
-private fun PresentationElement.boundControl(): BoundControl? =
+/** The control of this element, or null when it shows something without editing it. */
+fun PresentationElement.boundControl(): BoundControl? =
     when (this) {
         is PresentationElement.DefaultPresentationWrapper -> value.control
         is PresentationElement.TextInputWrapper -> value.control

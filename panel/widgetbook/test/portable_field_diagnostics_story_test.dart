@@ -29,7 +29,7 @@ void main() {
 
     await panel.tapOn(find.tooltip("Collapse"));
     expect(panel.field("Title").exists, isFalse);
-    expect(find.tooltip("1 field diagnostic"), findsOneWidget);
+    expect(find.tooltip("1 problem"), findsOneWidget);
 
     await panel.tapOn(find.tooltip("Expand"));
     expect(panel.field("Title").value, "Fi");
@@ -43,7 +43,7 @@ void main() {
     );
 
     expect(panel.field("Title").exists, isFalse);
-    expect(find.tooltip("1 field diagnostic"), findsOneWidget);
+    expect(find.tooltip("1 problem"), findsOneWidget);
   });
 
   testWidgets("an objective count that is not a number keeps the draft and "
@@ -54,13 +54,13 @@ void main() {
     await objectives.type("-");
     // A person who may still be typing is not corrected at once.
     await tester.runStory(duration: const Duration(seconds: 2));
-    expect(panel.shows("Enter a valid number"), isTrue);
+    expect(panel.shows("Write a number, such as 12"), isTrue);
     expect(objectives.value, "-");
     expect(objectives.isFocused, isTrue);
 
     await objectives.type("7");
     await tester.runStory();
-    expect(panel.shows("Enter a valid number"), isFalse);
+    expect(panel.shows("Write a number, such as 12"), isFalse);
     expect(objectives.value, "7");
   });
 

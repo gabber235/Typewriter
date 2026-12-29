@@ -192,7 +192,7 @@ class RealmChangesContent extends HookConsumerWidget {
           openRealmChangesLocationProvider(scope, location).future,
         );
         if (!opened && context.mounted) {
-          Notices.of(context).problem("This resource is no longer available");
+          Teller.of(context).problem("This resource is no longer available");
         }
       },
     );

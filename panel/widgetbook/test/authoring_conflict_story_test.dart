@@ -47,7 +47,7 @@ void main() {
     await panel.tapOn(find.text("Keep mine"));
 
     expect(
-      panel.shows("These changes changed again. Review the current values"),
+      panel.shows("This was saved elsewhere again. Compare the new values"),
       isTrue,
     );
     expect(
@@ -102,7 +102,7 @@ void main() {
 
     expect(
       panel.shows(
-        "Current saved values are unavailable. Your edits are retained.",
+        "The saved values could not be loaded. Your changes are still here.",
       ),
       isTrue,
     );

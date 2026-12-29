@@ -237,7 +237,7 @@ final class PortableSearchInput extends HookWidget {
     );
     final outsideSuffix = _interactiveAdornment(inputContent?.suffix);
     final open = editing.value && editable;
-    final minimumHeight = _touchTargets || style.dense == false ? 48.0 : 40.0;
+    final minimumHeight = _touchTargets || style.dense == false ? 48.0 : 36.0;
     final summary = Semantics(
       button: true,
       enabled: editable,
@@ -409,7 +409,7 @@ final class PortableSearchInput extends HookWidget {
     }
     final items = current.authoredItems;
     if (items != null) return Text("${items.length} selected");
-    return Text(text ?? "Selected value");
+    return Text(text?.plainKey ?? "Selected value");
   }
 }
 

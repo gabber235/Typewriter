@@ -4,7 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// light behind it, in a light panel as well as in a dark one.
 ///
 /// Elements lose their own colors. What the trail did not reach is only a shade
-/// on the film, and what it reached lets the light through, the last of it
+/// on the film, and what it reached lets the light through, what is so now
 /// most. It works on whatever an element paints, so nobody who writes one has
 /// to do anything for it.
 @immutable
@@ -14,17 +14,18 @@ final class GraphFilm {
   static Color lightOf(GraphGlow glow) =>
       glow.broken ? FilmColors.broken : FilmColors.glow;
 
-  /// The ground and the ink of an element.
+  /// The ground and the ink of an element. What is so now lets the light
+  /// through, and what only happened does so a little.
   static (Color, Color) of(GraphGlow? glow) {
-    const quiet = (FilmColors.shade, FilmColors.faint);
-    if (glow == null) return quiet;
-    final (ground, ink) = (
-      Color.lerp(FilmColors.shade, FilmColors.tissue, 0.4 + 0.6 * glow.heat)!,
-      Color.lerp(FilmColors.faint, FilmColors.bone, 0.6 + 0.4 * glow.heat)!,
-    );
+    if (glow == null) return (FilmColors.shade, FilmColors.faint);
+    final there = glow.fresh == 0 ? 0.0 : 0.6 + 0.4 * glow.fresh;
     return (
-      Color.lerp(quiet.$1, ground, glow.shows)!,
-      Color.lerp(quiet.$2, ink, glow.shows)!,
+      Color.lerp(
+        Color.lerp(FilmColors.shade, FilmColors.tissue, there * 0.6),
+        FilmColors.lit,
+        glow.steady,
+      )!,
+      Color.lerp(FilmColors.faint, FilmColors.bone, max(there, glow.steady))!,
     );
   }
 

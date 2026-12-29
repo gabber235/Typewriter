@@ -98,6 +98,29 @@ A tab reads through the panel engine (`ReadEvidence`), which verifies the user a
 
 A permitted read starts or renews an inspection for 30 seconds. The panel groups pending reads and watches under a private grant for the tab and lane. It checks access again when a page returns. A refusal retires the grant and asks each recording engine to close its inspection by id. A delayed response cannot restore that grant, even if the viewer regains access. A fresh grant gets a new inspection id so a delayed close cannot end it. If the engine is unreachable the lease expires on its own. Recording ends and the window is discarded when the last inspection closes or expires.
 
+### What the panel shows
+
+The panel shows two lights. Their source decides which one, so no entry declares a kind.
+
+| Light | Means | Source |
+| --- | --- | --- |
+| Lit, without movement | True for the player now | A live value of the entry and the player: `InAudience`, `Running`, `ScenePlaying` |
+| Outline with its age, after one flash | Happened at a moment | Evidence records |
+| Light along a line, once | The step at one end caused the step at the other | `causes` of a record |
+
+A record without an end never counts as true now, because a finish can be missing from the window.
+
+A trigger is an entry with the event that came to it, so entering and leaving one audience are two triggers. The panel keeps the last path per player and trigger for as long as the tab is open, because the engine discards its window. A path stays until its trigger runs again for that player or a person clears it. Clearing leaves what is true now, and what the same run does afterwards still shows.
+
+The panel works on example data. It still needs:
+
+- An `InspectionAccess` part that lets somebody read evidence.
+- One watch for the live values of the entries on a page for one player, with `since`, the expected end of a wait such as `DelayDue.at`, and the value of the condition that keeps an audience out. `AudienceMember.since` stands beside `InAudience`, and no reason is kept for a false criterion.
+- The end of a step, joined to the occurrence that started it. `Running` has a `Step` and evidence has an `OccurrenceId`, and nothing links the two.
+- The entry and event at the root of a chain on each record. Without it a path whose first records were evicted has no trigger.
+- What an entry came to in words, such as the message that was read, and what its formulas gave. Evidence holds neither on purpose, so this needs a separate watch with its own permission.
+- The time on the engine beside each page. Ages compare `at` with the clock of the browser.
+
 ## Where the implementation belongs
 
 | Owner | Extend | Check before handing off |

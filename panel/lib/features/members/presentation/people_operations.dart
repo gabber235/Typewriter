@@ -74,7 +74,7 @@ abstract class PeopleOperation<S extends PeopleSelectable>
   @override
   Future<void> executeOn(WidgetRef ref) async {
     final context = ref.context;
-    final teller = Notices.of(context);
+    final teller = Teller.of(context);
     final container = ProviderScope.containerOf(context, listen: false);
     final selection = container
         .read(selectedProvider)
@@ -109,7 +109,7 @@ abstract class PeopleOperation<S extends PeopleSelectable>
 
   /// The menu is gone by the time it ends, so it tells everything itself.
   Future<void> _fromMenu(WidgetRef ref) async {
-    final teller = Notices.of(ref.context);
+    final teller = Teller.of(ref.context);
     try {
       await executeOn(ref);
       if (doneLabel case final done?) teller.done(done);

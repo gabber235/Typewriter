@@ -32,7 +32,9 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
         ),
       );
     }
-    if (control == null || position?.formulaCase == null) {
+    if (control == null ||
+        position?.formulaCase == null ||
+        !position!.holdsFormula && _givesWayToOnlyField(control, scope)) {
       return collectionContinuation(
         scope,
         available,
@@ -44,11 +46,11 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
     Widget switching(Widget editor) => _FormulaSwitch(
       scope: scope,
       reference: control.binding,
-      position: position!,
+      position: position,
       label: association.label,
       child: editor,
     );
-    if (position!.holdsFormula) {
+    if (position.holdsFormula) {
       return _CollectionEditorContinuation(
         owner: owner,
         scope: scope,
@@ -80,6 +82,20 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
       render: (context, headerBuilder) =>
           switching(plain.render(context, headerBuilder)),
     );
+  }
+
+  /// Whether the value at [control] shows as the one field it holds, which can
+  /// be a formula itself. Two switches beside one field would not say which
+  /// does what.
+  bool _givesWayToOnlyField(
+    skir.BoundControl control,
+    PortablePresentationScope scope,
+  ) {
+    final nested = scope.withConfiguredValue(control.binding);
+    if (nested == null) return false;
+    final only = _onlyField(_selectionFor(control.binding, scope), nested);
+    return only != null &&
+        scope.position(control.binding._field(only))?.formulaCase != null;
   }
 
   /// The label the plain editor of [control] would show, so switching to a
@@ -124,19 +140,15 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
       return editor;
     }
     final label = association.label;
-    return Builder(
-      builder: (context) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: context.spacing.space2,
-        children: [
-          Expanded(child: editor),
-          Button.icon(
-            label: label == null ? "Clear value" : "Clear $label",
-            icon: const Icon(Icons.clear),
-            onPressed: () => scope.write(control.binding, skir.DataValue.null_),
-          ),
-        ],
+    return LabelEnd(
+      label: label,
+      end: Button.icon(
+        label: label == null ? "Clear value" : "Clear $label",
+        size: ButtonSize.small,
+        icon: const Icon(Icons.clear),
+        onPressed: () => scope.write(control.binding, skir.DataValue.null_),
       ),
+      child: editor,
     );
   }
 
@@ -459,6 +471,12 @@ class _FormulaSwitch extends HookWidget {
       });
     }
 
+    final inside = Focus(
+      focusNode: around,
+      canRequestFocus: false,
+      skipTraversal: true,
+      child: child,
+    );
     return _FormulaSwitchTarget(
       target: target,
       child: RegisteredActionShortcuts(
@@ -471,28 +489,24 @@ class _FormulaSwitch extends HookWidget {
               onInvoke: (_) => change(),
             ),
         ],
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: context.spacing.space2,
-          children: [
-            Expanded(
-              child: Focus(
-                focusNode: around,
-                canRequestFocus: false,
-                skipTraversal: true,
-                child: child,
-              ),
-            ),
-            if (mayWrite)
-              Button.icon(
-                label: label == null ? use : "$use for $label",
-                command: FieldCommands.switchFormula,
-                selected: formula,
-                icon: const Icon(Icons.functions),
-                onPressed: change,
-              ),
-          ],
-        ),
+        child: mayWrite
+            ? LabelEnd(
+                label: label,
+                end: Button.icon(
+                  label: label == null ? use : "$use for $label",
+                  command: FieldCommands.switchFormula,
+                  size: ButtonSize.small,
+                  selected: formula,
+                  // Nearly every field has one, so it stays quiet until used.
+                  icon: Icon(
+                    Icons.functions,
+                    color: formula ? null : context.colors.contentSecondary,
+                  ),
+                  onPressed: change,
+                ),
+                child: inside,
+              )
+            : inside,
       ),
     );
   }

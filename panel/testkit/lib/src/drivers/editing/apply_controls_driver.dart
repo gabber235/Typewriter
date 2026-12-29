@@ -14,8 +14,8 @@ final class ApplyControlsDriver extends ComponentDriver {
     "Apply",
     "Discard",
     "Discard later edits",
-    "Retry",
-    "Refresh",
+    "Try again",
+    "Check again",
   };
 
   List<SemanticsNode> get _buttons => find.semantics

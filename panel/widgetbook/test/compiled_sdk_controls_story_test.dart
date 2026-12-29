@@ -15,7 +15,7 @@ void main() {
         knobs: {"Width": width},
       );
 
-      expect(panel.shows("Iconify"), isTrue);
+      expect(panel.shows("Icon library"), isTrue);
       expect(panel.shows("SVG"), isTrue);
       expect(panel.shows("Iconify identifier"), isFalse);
     });

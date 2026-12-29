@@ -115,10 +115,13 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     skir.DefaultPresentationElement element,
     PortablePresentationScope caller,
   ) {
-    if (element.presentationId != null) {
+    if (caller.isOpened(element.control.binding)) {
       return selectTypeDefault(element, caller);
     }
     final owner = caller.recordOwning(element.control.binding);
+    if (element.presentationId != null) {
+      return selectTypeDefault(element, caller, field: owner?.field);
+    }
     final checked = caller.catalog;
     if (owner != null && checked != null) {
       final selected = checked.fieldPresentation(
@@ -139,7 +142,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
           break;
       }
     }
-    return selectTypeDefault(element, caller, fallbackLabel: owner?.field);
+    return selectTypeDefault(element, caller, field: owner?.field);
   }
 
   EditorSelection selectInherited(
@@ -177,7 +180,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         inheritedScope: nested,
         local: request,
         localScope: caller,
-        fallbackLabel: owner.field,
+        field: owner.field,
       ),
     );
   }
@@ -185,19 +188,52 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
   EditorSelection selectTypeDefault(
     skir.DefaultPresentationElement element,
     PortablePresentationScope caller, {
-    String? fallbackLabel,
+    String? field,
   }) {
     final association = caller
         .associationFor(element.control)
-        .withFallbackLabel(fallbackLabel);
+        .withFallbackLabel(field);
     final controlScope = caller.copyWith(
       associatedControl: element.control,
       fieldAssociation: association,
     );
+    final expected = controlScope.expectedType(element.control.binding);
+    final opened = caller.isOpened(element.control.binding);
+    // Whether it is there at all comes before what it looks like: a type can
+    // only present a value that is there.
+    if (!opened &&
+        element.presentationId == null &&
+        expected is skir.TypeUse_nullableWrapper) {
+      return EditorSelection.ready(
+        node: skir.PresentationNode(
+          nodeId: "${node.nodeId}.optional",
+          properties: skir.PresentationProperties.defaultInstance,
+          element: skir.PresentationElement.wrapNullableInput(
+            skir.NullableControl(
+              control: element.control,
+              emptyText: null,
+              clearLabel: null,
+              valuePresentation: skir.PresentationNode(
+                nodeId: "${node.nodeId}.present",
+                properties: skir.PresentationProperties.defaultInstance,
+                element: skir.PresentationElement.createDefaultPresentation(
+                  control: _generatedControl(element.control.binding),
+                  presentationId: null,
+                ),
+                header: null,
+              ),
+            ),
+          ),
+          header: null,
+        ),
+        scope: controlScope,
+        fieldAssociation: association,
+      );
+    }
     final nested = controlScope.withConfiguredValue(element.control.binding);
     if (nested == null) {
       return const EditorSelection.failed(
-        "The default presentation binding is unavailable",
+        "This field cannot be shown here. What is saved in it stays.",
       );
     }
     final selection = _selectionFor(element.control.binding, controlScope);
@@ -228,17 +264,64 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         }
       }
     }
-    final generated = _defaultElement(
-      controlScope.expectedType(element.control.binding) ??
-          _typeUseForSelection(checked, selection),
-      element.control,
-      controlScope,
-    );
-    if (generated == null) {
-      return const EditorSelection.failed(
-        "No default presentation is available",
+    if (_kindChoice(element.control.binding, controlScope, nested)
+        case final choice?) {
+      return EditorSelection.ready(
+        node: choice,
+        scope: nested.withActivePresentation(_kindChoiceId),
+        fieldAssociation: association,
       );
     }
+    if (_onlyField(selection, nested) case final only?) {
+      // In a list, one of several kinds is known by its kind, not by what it
+      // holds. Elsewhere the name of the field stands above it.
+      final inList =
+          controlScope
+                  .location(element.control.binding)
+                  ?.path
+                  .segments
+                  .lastOrNull
+              is skir.PathSegment_itemWrapper;
+      final named = inList && association.label == null && selection != null
+          ? association.withFallbackLabel(
+              controlScope.kindNameOf(selection.definition),
+            )
+          : association;
+      return EditorSelection.ready(
+        node: skir.PresentationNode(
+          nodeId: "${node.nodeId}.$only",
+          properties: skir.PresentationProperties.defaultInstance,
+          element: skir.PresentationElement.createDefaultPresentation(
+            control: _generatedControl(element.control.binding._field(only)),
+            presentationId: null,
+          ),
+          header: null,
+        ),
+        scope: controlScope,
+        fieldAssociation: named,
+        // What is wrong with the record still shows here.
+        guidance: ScopedEditorGuidance(
+          control: element.control,
+          scope: controlScope.copyWith(
+            fieldAssociation: const ResolvedFieldAssociation(),
+          ),
+        ),
+      );
+    }
+    final generated =
+        _defaultElement(
+          (opened ? expected.withoutNullableWrappers : expected) ??
+              _typeUseForSelection(checked, selection),
+          element.control,
+          controlScope,
+        ) ??
+        // What the panel fills in itself, such as where a capture puts its
+        // result.
+        _fixedValue(
+          "This cannot be changed here",
+          element.control,
+          controlScope,
+        );
     return EditorSelection.ready(
       node: skir.PresentationNode(
         nodeId: "${node.nodeId}.default",
@@ -249,6 +332,58 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       scope: controlScope,
       fieldAssociation: association,
     );
+  }
+
+  /// The choice between the kinds of the type declared at [reference], for a
+  /// type that says nothing about how it is edited. Within it a kind shows its
+  /// own fields.
+  skir.PresentationNode? _kindChoice(
+    skir.BindingRef reference,
+    PortablePresentationScope scope,
+    PortablePresentationScope nested,
+  ) {
+    final declared = scope.expectedType(reference).withoutNullableWrappers;
+    final catalog = scope.catalog;
+    if (catalog == null ||
+        declared is! skir.TypeUse_namedWrapper ||
+        // A value and a formula are two ways to give the same thing.
+        declared.value.definition == skir.varDefinition ||
+        !catalog.hasKinds(declared.value.definition) ||
+        catalog.enumCases(declared.value.definition) != null ||
+        nested.isPresentedBy(_kindChoiceId) ||
+        _knownConcreteTypes(reference, scope).isEmpty) {
+      return null;
+    }
+    return skir.PresentationNode(
+      nodeId: "${node.nodeId}.kind",
+      properties: skir.PresentationProperties.defaultInstance,
+      element: skir.PresentationElement.wrapPolymorphicInput(
+        (skir.PolymorphicControl.defaultInstance.toMutable()
+              ..control = _generatedControl(
+                skir.BindingRef(
+                  bindingId: configuredValueBindingId,
+                  path: editorRootPath,
+                ),
+              ))
+            .toFrozen(),
+      ),
+      header: null,
+    );
+  }
+
+  /// The field of a record that holds nothing else, which then shows as that one
+  /// thing under the name of the record. A second label would only say how the
+  /// record is made.
+  String? _onlyField(
+    skir.TypeSelection? selection,
+    PortablePresentationScope scope,
+  ) {
+    final catalog = scope.catalog;
+    if (selection == null || catalog == null) return null;
+    final value = scope.bindings[configuredValueBindingId]?.value;
+    if (value?.authoredPayload is! skir.DataValue_recordWrapper) return null;
+    final fields = catalog.fields(selection);
+    return fields.length == 1 ? fields.single.template.key : null;
   }
 
   /// The presentation of the type with kinds declared at [reference], for a
@@ -291,6 +426,52 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     PortablePresentationScope childScope,
   ) => selectDefault(element, childScope).render();
 
+  /// The fields of [selection] no other part of its presentation shows, each
+  /// with where its value is.
+  Iterable<(String, skir.BindingRef)> _fieldsLeft(
+    CheckedEditorCatalog catalog,
+    skir.TypeSelection selection,
+    PortableInspectorClaims claims,
+    PortablePresentationScope scope,
+  ) sync* {
+    for (final field in catalog.fieldsInReadingOrder(selection)) {
+      final name = field.template.key;
+      if (claims.reservedFields.contains(name)) continue;
+      final reference = skir.BindingRef(
+        bindingId: configuredValueBindingId,
+        path: skir.ValuePath(
+          segments: [skir.PathSegment.createField(name: name)],
+        ),
+      );
+      if (!scope.isLeftOut(reference)) yield (name, reference);
+    }
+  }
+
+  /// Whether [item] shows the remaining fields while there are none, so it
+  /// takes no room, nor the gap before it.
+  bool _hasNothingLeft(
+    skir.PresentationNode item,
+    PortablePresentationScope scope,
+  ) {
+    final element = item.element;
+    final catalog = scope.catalog;
+    final selection = scope.configuredSelection;
+    if (element is! skir.PresentationElement_remainingFieldsWrapper ||
+        item.header != null ||
+        catalog == null ||
+        selection == null) {
+      return false;
+    }
+    final claims = scope.withRemainderExclusions(
+      scope.inspectorClaims(),
+      element.value,
+      item.nodeId,
+    );
+    return claims.problems.isEmpty &&
+        _renderInheritedInspector(scope, claims) == null &&
+        _fieldsLeft(catalog, selection, claims, scope).isEmpty;
+  }
+
   Widget _renderRemainingFields(
     BuildContext context,
     skir.RemainingFieldsElement element,
@@ -315,21 +496,31 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     }
     final inherited = _renderInheritedInspector(childScope, claims);
     if (inherited != null) return inherited;
-    final excluded = claims.reservedFields;
     final children = <Widget>[];
-    for (final field in checked.fields(selection)) {
-      if (excluded.contains(field.template.key)) continue;
-      final reference = skir.BindingRef(
-        bindingId: configuredValueBindingId,
-        path: skir.ValuePath(
-          segments: [skir.PathSegment.createField(name: field.template.key)],
-        ),
-      );
+    final numbers = <Widget>[];
+    void placeNumbers() {
+      if (numbers.isEmpty) return;
       children.add(
+        numbers.length == 1
+            ? numbers.single
+            : _NumbersBeside(children: [...numbers]),
+      );
+      numbers.clear();
+    }
+
+    for (final (field, reference) in _fieldsLeft(
+      checked,
+      selection,
+      claims,
+      childScope,
+    )) {
+      final small = childScope.isPlainNumber(reference);
+      if (!small) placeNumbers();
+      (small ? numbers : children).add(
         PortablePresentationNodeRenderer(
-          key: ValueKey("${node.nodeId}.${field.template.key}"),
+          key: ValueKey("${node.nodeId}.$field"),
           node: skir.PresentationNode(
-            nodeId: "${node.nodeId}.${field.template.key}.control",
+            nodeId: "${node.nodeId}.$field.control",
             properties: skir.PresentationProperties.defaultInstance,
             element: skir.PresentationElement.createDefaultPresentation(
               control: _generatedControl(reference),
@@ -341,9 +532,10 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         ),
       );
     }
+    placeNumbers();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space3,
+      spacing: context.spacing.space4,
       children: children,
     );
   }
@@ -429,7 +621,21 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
               .toFrozen(),
         );
       }
+      // A color is stored as a number nobody can read.
+      if (value.definition == expressionColorUse.definition) {
+        return skir.PresentationElement.wrapColorInput(
+          (skir.ColorControl.defaultInstance.toMutable()
+                ..control = control
+                ..includeAlpha = true)
+              .toFrozen(),
+        );
+      }
       return switch (representation) {
+        // It has one value only, which is what it is called.
+        skir.RepresentationTemplate_scalarWrapper(
+          value: skir.ScalarRepresentationTemplate(kind: skir.ScalarKind.unit),
+        ) =>
+          _fixedValue(catalog!.typeUseName(type), control, childScope),
         skir.RepresentationTemplate_scalarWrapper(:final value) =>
           _scalarDefaultElement(value.kind, control),
         skir.RepresentationTemplate_recordWrapper() =>
@@ -533,6 +739,35 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     return null;
   }
 
+  /// What a field without anything to choose says, such as the name of the only
+  /// value it can have. Without a label it stands below the choice that picked
+  /// it, where it would say the same twice.
+  skir.PresentationElement _fixedValue(
+    String said,
+    skir.BoundControl control,
+    PortablePresentationScope scope,
+  ) => skir.PresentationElement.wrapRecordInput(
+    skir.RecordControl(
+      control: control,
+      appearance: null,
+      content: null,
+      fieldPresentation: skir.PresentationNode(
+        nodeId: "${node.nodeId}.fixed",
+        properties: skir.PresentationProperties.defaultInstance,
+        element: skir.PresentationElement.wrapText(
+          (skir.TextContent.defaultInstance.toMutable()
+                ..value = skir.ExpressionNode.wrapLiteral(
+                  skir.DataValue.wrapStringValue(
+                    scope.associationFor(control).label == null ? "" : said,
+                  ),
+                ))
+              .toFrozen(),
+        ),
+        header: null,
+      ),
+    ),
+  );
+
   skir.PresentationElement? _scalarDefaultElement(
     skir.ScalarKind kind,
     skir.BoundControl control,
@@ -571,6 +806,13 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     };
   }
 }
+
+/// Stands for the choice of a kind the panel draws itself, so that it is not
+/// drawn again within that choice.
+final _kindChoiceId = skir.PresentationId(
+  namespace: "panel",
+  name: "kind_choice",
+);
 
 skir.BoundControl _generatedControl(skir.BindingRef reference) =>
     skir.BoundControl(

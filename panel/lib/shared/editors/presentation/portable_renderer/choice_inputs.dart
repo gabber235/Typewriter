@@ -19,6 +19,65 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
       true: _controlString(options?.trueLabel, scope) ?? "On",
       false: _controlString(options?.falseLabel, scope) ?? "Off",
     };
+    if (selected != null &&
+        options == null &&
+        input.appearance == null &&
+        scope.associationFor(input.control).prefix == null) {
+      if (scope.associationFor(input.control) case ResolvedFieldAssociation(
+        :final label?,
+        :final semanticLabel,
+      )) {
+        return Builder(
+          builder: (context) =>
+              label.trim() == _PortableHeaderTitle.maybeOf(context)?.trim()
+              ? _toggleWithWords(input, scope, labels, selected)
+              : _toggleOnLabel(
+                  input.control,
+                  scope,
+                  label: label,
+                  semanticLabel: semanticLabel ?? label,
+                  value: selected,
+                ),
+        );
+      }
+    }
+    return _toggleWithWords(input, scope, labels, selected);
+  }
+
+  /// A plain yes or no is one line: what it is about, and the switch.
+  Widget _toggleOnLabel(
+    skir.BoundControl control,
+    PortablePresentationScope scope, {
+    required String label,
+    required String semanticLabel,
+    required bool value,
+  }) => LabelEnd(
+    label: label,
+    end: Switch(
+      value: value,
+      semanticLabel: semanticLabel,
+      onChanged: scope.enabled && !scope.readOnly
+          ? (value) => scope.writePayload(
+              control.binding,
+              skir.DataValue.wrapBoolean(value),
+            )
+          : null,
+    ),
+    child: _controlFrame(
+      control,
+      scope,
+      const SizedBox.shrink(),
+      labelsInput: true,
+    ),
+  );
+
+  Widget _toggleWithWords(
+    skir.ToggleControl input,
+    PortablePresentationScope scope,
+    Map<bool, String> labels,
+    bool? selected,
+  ) {
+    final options = input.options;
     return _controlFrame(
       input.control,
       input.appearance == null
@@ -431,7 +490,7 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
         for (final value in cases)
           (
             id: value,
-            label: value,
+            label: value.sentenceCase(),
             value: skir.DataValue.createNamed(
               actualType: owner!.member(value),
               payload: skir.DataValue.unit,

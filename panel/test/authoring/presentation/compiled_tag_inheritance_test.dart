@@ -27,10 +27,7 @@ void main() {
         ),
       );
       expect(CompiledInheritanceSection(book: book).finder, findsNothing);
-      expect(
-        find.text(book ? "Direct Tags" : "Direct Parents"),
-        findsOneWidget,
-      );
+      expect(find.text(book ? "Tags" : "Parents"), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

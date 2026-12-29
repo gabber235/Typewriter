@@ -285,11 +285,14 @@ class _GraphView extends HookConsumerWidget {
         selected: selected,
         open: switch (draft.value) {
           final draft? => {draft.outlet.element, ...draft.targets},
-          null => holds ? null : graph.trail?.elements.keys.toSet(),
+          null => switch (graph.trail) {
+            // A trail that lights nothing leaves the page as it is.
+            final trail? when !holds && !trail.isEmpty =>
+              trail.elements.keys.toSet(),
+            _ => null,
+          },
         },
-        trail: draft.value == null
-            ? graph.trail?.lines.keys.toSet() ?? const {}
-            : const {},
+        trail: draft.value == null ? graph.trail?.lines ?? const {} : const {},
       ),
     );
 
@@ -849,6 +852,14 @@ class _GraphView extends HookConsumerWidget {
             layout: layout,
             viewport: viewport,
           ),
+          if (graph.noteOf case final noteOf? when !holds)
+            GraphTrailNotes(
+              trail: graph.trail,
+              film: filmed,
+              layout: layout,
+              viewport: viewport,
+              noteOf: noteOf,
+            ),
           if (!overview && !holds && draft.value == null)
             GraphSignposts(
               viewport: viewport,
@@ -1421,45 +1432,56 @@ class _GraphView extends HookConsumerWidget {
     }, [moves]);
   }
 
-  /// What the film shows and how much of the film. It stays on the film until
-  /// all of that is gone.
+  /// What the film shows and how much of the film. While the trail is empty the
+  /// graph looks as it always does. What was on the film stays there until all
+  /// of the film is gone.
   ({GraphTrail? trail, double film}) _useFilm(
     BuildContext context,
     GraphTrail? trail,
   ) {
     final still = MediaQuery.disableAnimationsOf(context);
+    final lit = trail != null && !trail.isEmpty;
     final clock = useAnimationController(
       duration: const Duration(milliseconds: 1000),
       reverseDuration: const Duration(milliseconds: 360),
-      initialValue: trail == null ? 0 : 1,
+      initialValue: lit ? 1 : 0,
     );
     final last = useRef(trail);
-    if (trail != null) last.value = trail;
+    if (trail != null && (lit || (last.value?.isEmpty ?? true))) {
+      last.value = trail;
+    }
+    // Something that happens on a graph in its own colors flashes at once, so
+    // the film is there sooner than when a person turns it on.
+    final wasOn = usePrevious(trail != null) ?? false;
     useEffect(() {
-      final to = trail == null ? 0.0 : 1.0;
-      still
-          ? clock.value = to
-          : unawaited(trail == null ? clock.reverse() : clock.forward());
+      if (still) {
+        clock.value = lit ? 1 : 0;
+      } else if (lit) {
+        unawaited(
+          clock.animateTo(
+            1,
+            duration: wasOn ? const Duration(milliseconds: 240) : null,
+          ),
+        );
+      } else {
+        unawaited(clock.reverse());
+      }
       return null;
-    }, [trail == null, still]);
+    }, [lit, still]);
     return (
       trail: _useMoving(last.value, still: still),
       film: Curves.easeInOutCubic.transform(useAnimation(clock)),
     );
   }
 
-  /// Lets the light travel when the trail goes on: along the line first, and
-  /// then into the element at its end.
+  /// Lets what the trail lights come and go softly. How light goes along it is
+  /// up to the [GraphTrailMotion].
   GraphTrail? _useMoving(GraphTrail? trail, {required bool still}) {
     final clock = useAnimationController(
-      duration: const Duration(milliseconds: 560),
+      duration: const Duration(milliseconds: 200),
       initialValue: 1,
     );
-    final turned = const Interval(
-      0.35,
-      1,
-      curve: Curves.easeOut,
-    ).transform(useAnimation(clock));
+    final turned = Curves.easeOut.transform(useAnimation(clock));
     final from = useRef(trail);
     final now = useRef(trail);
     if (now.value != trail) {

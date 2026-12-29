@@ -197,6 +197,9 @@ abstract class MenuItem with _$MenuItem {
   /// A nonnull [checked] marks the entry as one of several choices.
   const factory MenuItem({
     required String label,
+
+    /// Says more below the label, such as why it is unavailable.
+    String? detail,
     Widget? icon,
     Color? color,
     VoidCallback? onPressed,

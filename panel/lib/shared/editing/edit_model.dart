@@ -237,7 +237,7 @@ sealed class EditStageResult with _$EditStageResult {
 extension EditStagePresentation on EditStageResult {
   void report(BuildContext context) {
     if (this case EditStageRejected(:final message)) {
-      Notices.of(context).problem(message);
+      Teller.of(context).problem(message);
     }
   }
 }

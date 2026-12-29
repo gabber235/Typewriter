@@ -33,7 +33,7 @@ final class _IndexRedirectCoordinator {
         await WidgetsBinding.instance.endOfFrame;
         final context = router.navigatorKey.currentContext;
         if (context != null && context.mounted) {
-          Notices.of(context).problem(_message(reason));
+          Teller.of(context).problem(_message(reason));
         }
       } finally {
         _scheduled = false;
