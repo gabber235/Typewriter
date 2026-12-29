@@ -288,6 +288,8 @@ class TimelinePlacedElement {
     required this.frames,
     this.childrenRect,
     this.roomAfter = double.infinity,
+    this.joinsBefore = false,
+    this.joinsAfter = false,
     this.shownFrom = 0,
     this.shown = 1,
   });
@@ -308,23 +310,39 @@ class TimelinePlacedElement {
   /// The free pixels between its end and the next element in its lane.
   final double roomAfter;
 
+  /// Whether a segment ends right before it, without a frame between them.
+  final bool joinsBefore;
+
+  /// Whether a segment starts right after it.
+  final bool joinsAfter;
+
   /// How far into it the visible part begins, when it is scrolled half away.
   final double shownFrom;
 
-  TimelinePlacedElement withRoom(double? after) => after == null
-      ? this
-      : TimelinePlacedElement(
-          trackId: trackId,
-          element: element,
-          laneIndex: laneIndex,
-          rect: rect,
-          previewState: previewState,
-          childrenRect: childrenRect,
-          roomAfter: after,
-          shownFrom: shownFrom,
-          frames: frames,
-          shown: shown,
-        );
+  /// This between the elements [before] and [after] it in its lane.
+  TimelinePlacedElement between(
+    TimelinePlacedElement? before,
+    TimelinePlacedElement? after,
+  ) => TimelinePlacedElement(
+    trackId: trackId,
+    element: element,
+    laneIndex: laneIndex,
+    rect: rect,
+    previewState: previewState,
+    childrenRect: childrenRect,
+    roomAfter: after == null ? roomAfter : after.rect.left - rect.right,
+    joinsBefore: before?._joins(this) ?? false,
+    joinsAfter: after != null && _joins(after),
+    shownFrom: shownFrom,
+    frames: frames,
+    shown: shown,
+  );
+
+  bool _joins(TimelinePlacedElement next) =>
+      element is TimelineSegment &&
+      next.element is TimelineSegment &&
+      element.parentId == next.element.parentId &&
+      frames.$2 + 1 == next.frames.$1;
 
   bool get isPreview => previewState != TimelinePreviewState.none;
   bool get isPrimaryPreview => previewState == TimelinePreviewState.active;

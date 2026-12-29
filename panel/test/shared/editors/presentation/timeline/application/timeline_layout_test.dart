@@ -22,6 +22,32 @@ void main() {
       expect(placement.element("sibling_keyframe").laneIndex, 3);
     });
 
+    test("segments join when no frame is between them", () {
+      final placement = timeline()
+          .track(
+            elements: [
+              .segment("first", 0, 9),
+              .segment("touching", 10, 19),
+              .segment("a frame later", 21, 30),
+              .keyframe("moment", 31),
+            ],
+          )
+          .build()
+          .layout()
+          .placement();
+
+      expect(
+        [
+          for (final id in ["first", "touching", "a frame later", "moment"])
+            (
+              placement.element(id).joinsBefore,
+              placement.element(id).joinsAfter,
+            ),
+        ],
+        [(false, true), (true, false), (false, false), (false, false)],
+      );
+    });
+
     test("has lane height 1 when no segments and keyframes overlap", () {
       final data = timeline()
           .track(
