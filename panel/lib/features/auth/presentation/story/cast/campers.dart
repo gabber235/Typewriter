@@ -9,7 +9,7 @@ class Sorter {
     dirt = Joint(
       y: -10,
       z: 6,
-      boxes: [Box(0, -4, 0, 8, 8, 8, pixels.all("dirt"))],
+      boxes: [Box(0, -4, 0, 8, 8, 8, pixels.small("dirt"))],
     );
     // What a snowball leaves behind, and what she would never let go of.
     final patch = pixels.all("snow patch");
@@ -164,7 +164,12 @@ class Bed extends Thing {
 /// A chest with a lid that opens.
 class Chest extends Thing {
   factory Chest(Pixels pixels) {
-    final wood = Skin(pixels["chest"], top: pixels["chest inside"]);
+    final wood = Skin(
+      pixels["chest"],
+      back: pixels["chest side"],
+      left: pixels["chest side"],
+      top: pixels["chest inside"],
+    );
     final lid = Joint(
       y: 10,
       z: -7,
@@ -178,6 +183,8 @@ class Chest extends Thing {
           14,
           Skin(
             pixels["chest lid"],
+            back: pixels["chest lid side"],
+            left: pixels["chest lid side"],
             top: pixels["chest top"],
             bottom: pixels["chest inside"],
           ),

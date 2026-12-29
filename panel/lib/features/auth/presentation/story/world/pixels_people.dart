@@ -1,8 +1,40 @@
 part of "../story.dart";
 
-/// Everybody who came later than the mine. Each has a head, a body, arms and
-/// legs under their own name.
+/// How cloth, hair and skin fall in the pack. Everybody wears their own colors
+/// on these.
+class _Wardrobe {
+  _Wardrobe(_Pictures pictures)
+    : _man = pictures["steve"],
+      _woman = pictures["alex"],
+      _shirt = pictures["mobs_mc_zombie"];
+
+  final _Picture _man;
+  final _Picture _woman;
+  final _Picture _shirt;
+
+  /// Under the chin, the only skin of a whole side of a head. It is much darker
+  /// at its edge, which would look like dirt on a face.
+  _Paint face(int color) => _man.part(16, 0, 8, 8).toned(color, depth: 0.35);
+  _Paint hand(int color) => _man.part(44, 30, 4, 2).toned(color, depth: 0.6);
+
+  _Paint hair(int color, {bool top = false}) =>
+      _woman.part(top ? 8 : 24, top ? 0 : 8, 8, 8).toned(color, depth: 1.2);
+  _Paint chest(int color) => _shirt.part(20, 20, 8, 7).toned(color);
+  _Paint back(int color) => _shirt.part(32, 20, 8, 7).toned(color);
+  _Paint flank(int color) => _shirt.part(16, 20, 4, 7).toned(color);
+  _Paint shoulders(int color) => _man.part(44, 16, 4, 4).toned(color);
+  _Paint sleeve(int color, {bool side = false}) =>
+      _man.part(side ? 40 : 44, 20, 4, 7).toned(color);
+  _Paint trousers(int color, {bool side = false}) =>
+      _man.part(side ? 0 : 4, 20, 4, 9).toned(color);
+  _Paint shoe(int color, {bool side = false}) =>
+      _man.part(side ? 0 : 4, 30, 4, 2).toned(color);
+}
+
+/// Everybody who is alive. Each has a head, a body, arms and legs under their
+/// own name.
 void _paintPeople(_PixelSheet sheet) {
+  final wears = _Wardrobe(sheet.pictures);
   void person(
     String name, {
     required int skin,
@@ -10,32 +42,48 @@ void _paintPeople(_PixelSheet sheet) {
     required int shirt,
     required int trousers,
     required int shoes,
-    int? sleeves,
-    int seed = 0,
+    // How far down the arm a sleeve comes and the leg the trousers, and the
+    // color of a belt.
+    ({int sleeve, int ankle, int? belt}) cut = (
+      sleeve: 8,
+      ankle: 9,
+      belt: null,
+    ),
     // Where there is hair on the front and on the side of the head.
     bool Function(int x, int y)? front,
     bool Function(int x, int y)? side,
-    // What is special about the front, when it is.
+    // What is special about the front and the back, when it is.
     int? Function(int x, int y)? chest,
+    int? Function(int x, int y)? back,
     int? Function(int x, int y)? face,
   }) {
-    final skinned = _cloth(skin, seed + 1);
-    final hairy = _cloth(hair, seed + 2);
-    final cloth = _cloth(shirt, seed + 3);
-    final legs = _cloth(trousers, seed + 4);
-    final feet = _cloth(shoes, seed + 5);
-    final arms = _cloth(sleeves ?? shirt, seed + 6);
+    final (:sleeve, :ankle, :belt) = cut;
+    final skinned = wears.face(skin);
+    final hairy = wears.hair(hair);
+    final hand = wears.hand(skin);
     final onFront = front ?? (x, y) => y < 2 || (y == 2 && (x < 1 || x > 6));
     final onSide = side ?? (x, y) => y < 2 || (x < 4 && y < 6);
-    int body(int x, int y) => y > 9 ? legs(x, y) : cloth(x, y);
+
+    /// A side of the body: a shirt, a belt and the top of the trousers. What is
+    /// [special] has the folds of the shirt as well.
+    _Paint body(
+      _Paint Function(int color) shirted, [
+      int? Function(int x, int y)? special,
+    ]) => (x, y) {
+      if (y == 10 && belt != null) return belt;
+      final color = special?.call(x, y) ?? (y > 9 ? trousers : shirt);
+      return shirted(color)(x, y);
+    };
     sheet
-      ..paint(
-        "$name front",
-        8,
-        8,
-        (x, y) =>
-            face?.call(x, y) ?? (onFront(x, y) ? hairy(x, y) : skinned(x, y)),
-      )
+      ..paint("$name front", 8, 8, (x, y) {
+        if (face?.call(x, y) case final special?) {
+          return wears.hair(special)(x, y);
+        }
+        if (onFront(x, y)) return hairy(x, y);
+        // A nose, which is no more than its shade.
+        final nose = y == 5 && (x == 3 || x == 4);
+        return _shade(skinned(x, y), nose ? 0.86 : 1);
+      })
       ..paint(
         "$name side",
         8,
@@ -43,68 +91,121 @@ void _paintPeople(_PixelSheet sheet) {
         (x, y) => (onSide(x, y) ? hairy : skinned)(x, y),
       )
       ..paint("$name back", 8, 8, (x, y) => (y < 7 ? hairy : skinned)(x, y))
-      ..paint("$name top", 8, 8, hairy)
+      ..paint("$name top", 8, 8, wears.hair(hair, top: true))
       ..paint("$name bottom", 8, 8, skinned)
       ..paint("$name body front", 8, 12, (x, y) {
-        if (chest?.call(x, y) case final special?) return special;
         if (y == 0 && (x == 3 || x == 4)) return skinned(x, y);
-        return body(x, y);
+        return body(wears.chest, chest)(x, y);
       })
-      ..paint("$name body back", 8, 12, body)
-      ..paint("$name body side", 4, 12, body)
-      ..paint("$name body top", 8, 4, cloth)
-      ..paint("$name arm", 4, 12, (x, y) => y < 8 ? arms(x, y) : skinned(x, y))
-      ..paint("$name leg", 4, 12, (x, y) => y < 9 ? legs(x, y) : feet(x, y));
+      ..paint("$name body back", 8, 12, body(wears.back, back))
+      ..paint("$name body side", 4, 12, body(wears.flank))
+      ..paint("$name body top", 8, 4, wears.shoulders(shirt));
+    for (final (suffix, side) in const [("", false), (" side", true)]) {
+      final arm = wears.sleeve(shirt, side: side);
+      final leg = wears.trousers(trousers, side: side);
+      final shoe = wears.shoe(shoes, side: side);
+      sheet
+        ..paint(
+          "$name arm$suffix",
+          4,
+          12,
+          // A sleeve ends in a hem.
+          (x, y) => y < sleeve
+              ? _shade(arm(x, y), y == sleeve - 1 ? 0.8 : 1)
+              : hand(x, y),
+        )
+        ..paint(
+          "$name leg$suffix",
+          4,
+          12,
+          (x, y) => (y < ankle ? leg : shoe)(x, y),
+        );
+    }
   }
+
+  // The player: a miner in an orange shirt with braces, and a yellow helmet.
+  person(
+    "player",
+    skin: 0xD9A07A,
+    hair: 0x5B3724,
+    shirt: 0xD9622B,
+    trousers: 0x4A5C98,
+    shoes: 0x5A4030,
+    cut: (sleeve: 7, ankle: 8, belt: 0x3A2718),
+    front: (x, y) => y < 2 || (y == 2 && (x < 2 || x > 5)),
+    // The side goes from the back to the front.
+    side: (x, y) => y < 3 || (x < 4 && y < 6) || (x == 4 && y < 5),
+    chest: (x, y) {
+      if (y > 9 || x != 1 && x != 6) return null;
+      return y == 6 ? 0xE8C04A : 0x4A5C98;
+    },
+    back: (x, y) => y < 10 && (x == 2 || x == 5) ? 0x4A5C98 : null,
+  );
+  final helmet = sheet.pictures["gold_layer_1"].part(8, 0, 8, 8);
+  final yellow = helmet.toned(0xEDBB35, depth: 0.7);
+  sheet
+    ..paint(
+      "helmet",
+      10,
+      10,
+      (x, y) => y == 3 ? _shade(yellow(x, y), 0.72) : yellow(x, y),
+    )
+    ..paint(
+      "helmet top",
+      10,
+      10,
+      (x, y) => _shade(yellow(x, y), x == 4 || x == 5 ? 1.12 : 1),
+    );
 
   // The two who fish.
   person(
     "angler",
     skin: 0xE0AC85,
     hair: 0x7A4526,
-    shirt: 0xF0EBDD,
-    trousers: 0x3F5F8E,
-    shoes: 0x5B4028,
-    seed: 400,
+    shirt: 0xE6E0D0,
+    trousers: 0x4569A0,
+    shoes: 0x6B4B30,
     chest: (x, y) {
       if (y > 9) return null;
-      if (x == 1 || x == 6) return 0x3F5F8E;
-      return y > 5 && x > 1 && x < 6 ? 0x4A6CA0 : null;
+      if (x == 1 || x == 6) return 0x4569A0;
+      return y > 5 && x > 1 && x < 6 ? 0x4E74AE : null;
     },
+    back: (x, y) => y < 10 && (x == 1 || x == 6) ? 0x4569A0 : null,
   );
   person(
     "rival",
     skin: 0xB67A52,
     hair: 0xC9C5BC,
     shirt: 0xA23B34,
-    trousers: 0x5A4B3A,
-    shoes: 0x3B3023,
-    seed: 410,
+    trousers: 0x6A5844,
+    shoes: 0x4B3D2D,
     front: (x, y) => y < 1 || (y == 1 && (x < 2 || x > 5)),
     // A beard all around the mouth.
-    face: (x, y) => y > 4 && !(y == 6 && x > 1 && x < 6)
-        ? _shade(0xC9C5BC, _dice(x, y, 419) > 0.7 ? 0.9 : 1)
-        : null,
+    face: (x, y) => y > 4 && !(y == 6 && x > 1 && x < 6) ? 0xC9C5BC : null,
     side: (x, y) => y < 1 || (x < 3 && y < 5) || (y > 4 && x > 4),
     chest: (x, y) => y < 10 && (x % 3 == 1 || y % 4 == 2) ? 0x7E2B27 : null,
+    back: (x, y) => y < 10 && (x % 3 == 1 || y % 4 == 2) ? 0x7E2B27 : null,
   );
+  final rubber = sheet.pictures["leather_layer_1"].part(24, 8, 8, 6);
+  final boot = rubber.toned(0xCBA834);
   sheet.paint("boot", 16, 16, (x, y) {
     if (y == 0) return 0xE6C64A;
-    return y == 5 ? 0x4B5A24 : _cloth(0xC9A62F, 418)(x, y);
+    return y == 5 ? 0x5F6B30 : boot(x, y);
   });
+
   // Ann, who is not afraid, and the one in armor.
   person(
     "ann",
     skin: 0xC98F66,
-    hair: 0x2E2320,
+    hair: 0x40302B,
     shirt: 0xE2C072,
     trousers: 0x8A6A44,
-    shoes: 0x5C4027,
-    sleeves: 0xC98F66,
-    seed: 420,
+    shoes: 0x6A4C30,
+    cut: (sleeve: 3, ankle: 9, belt: null),
     front: (x, y) => y < 2 || (x == 0 && y < 7) || (x == 7 && y < 7),
     side: (x, y) => y < 2 || x < 6,
     chest: (x, y) => y == 7 ? 0x7A4A2C : null,
+    back: (x, y) => y == 7 ? 0x7A4A2C : null,
   );
   const plate = 0x5ADFD8;
   person(
@@ -114,7 +215,6 @@ void _paintPeople(_PixelSheet sheet) {
     shirt: plate,
     trousers: 0x4BCBC6,
     shoes: 0x37AFAE,
-    seed: 430,
     front: (x, y) => y < 3 || x == 0 || x == 7,
     side: (x, y) => true,
     chest: (x, y) {
@@ -124,10 +224,9 @@ void _paintPeople(_PixelSheet sheet) {
       return x == 4 && y < 7 ? 0x37AFAE : null;
     },
   );
-  sheet.paint("plate", 16, 16, (x, y) {
-    if (y == 0) return 0xB6FFF8;
-    return _shade(plate, _dice(x, y, 439) > 0.8 ? 0.9 : 1);
-  });
+  final armor = helmet.toned(plate, depth: 0.8);
+  sheet.paint("plate", 16, 16, (x, y) => y == 0 ? 0xB6FFF8 : armor(x, y));
+
   // The two at the camp, one of them in pyjamas.
   person(
     "toby",
@@ -136,75 +235,17 @@ void _paintPeople(_PixelSheet sheet) {
     shirt: 0x8FB4DC,
     trousers: 0x8FB4DC,
     shoes: 0xEDBE97,
-    seed: 440,
     chest: (x, y) => y < 10 && x == 4 && y.isOdd ? 0xF4F6FA : null,
   );
   person(
     "nora",
     skin: 0x8A5A3C,
-    hair: 0x231A18,
+    hair: 0x3A2B28,
     shirt: 0x4F9A63,
-    trousers: 0x3B3F52,
+    trousers: 0x4C5270,
     shoes: 0xD9D6CE,
-    seed: 450,
     front: (x, y) => y < 3 || (y == 3 && (x == 0 || x == 7)),
     side: (x, y) => y < 3 || (x < 5 && y < 7),
     chest: (x, y) => y > 5 && y < 9 && x > 1 && x < 6 ? 0x41834F : null,
   );
-
-  // Loom, tall and thin and as dark as the night.
-  final dark = _cloth(0x1B1722, 460);
-  sheet
-    ..paint("loom", 8, 12, dark)
-    ..paint("loom portrait", 8, 8, (x, y) {
-      if (y == 4 && x != 0 && x != 3 && x != 4 && x != 7) {
-        return x == 2 || x == 5 ? 0xFFE6FF : 0xE07BFF;
-      }
-      return dark(x, y);
-    })
-    ..paint("loom limb", 2, 30, dark)
-    ..paint("loom inside", 8, 8, (_, _) => 0x6A2A9E)
-    ..paint("eye violet", 4, 4, (_, _) => 0xE07BFF)
-    ..paint("eye bright", 4, 4, (_, _) => 0xFFE6FF)
-    ..paint("mouth violet", 4, 4, (_, _) => 0x8E4DB8)
-    // A carved pumpkin with the head inside, two pixels wider than that.
-    ..paint("mask side", 10, 10, _gourd)
-    ..paint(
-      "mask top",
-      10,
-      10,
-      (x, y) => x > 3 && x < 6 && y > 3 && y < 6 ? 0x6E7A2E : _gourd(x, y),
-    )
-    ..paint("mask front", 10, 10, (x, y) {
-      const carved = [
-        "..........",
-        "..........",
-        ".oo....oo.",
-        ".ooo..ooo.",
-        "..oo..oo..",
-        "..........",
-        ".o......o.",
-        ".oo.oo.oo.",
-        "..oooooo..",
-        "..........",
-      ];
-      if (carved[y][x] == "o") return y.isEven ? 0x2B1606 : 0x3A1E08;
-      return _gourd(x, y);
-    })
-    // What flies at night to who does not sleep.
-    ..paint("dusk", 16, 16, (x, y) {
-      final spot = _dice(x, y, 470);
-      if (spot > 0.93) return 0x7F93CC;
-      return _shade(0x4A5C94, 0.88 + _spots(x, y, 4, 4, 471) * 0.26);
-    })
-    ..paint("dusk pale", 16, 16, (x, y) {
-      final rib = x % 5 == 0;
-      return rib ? 0x54669E : _shade(0x7C90C4, 0.94 + _dice(x, y, 472) * 0.1);
-    })
-    ..paint("eye green", 4, 4, (_, _) => 0x9BFF5C);
-}
-
-int _gourd(int x, int y) {
-  if (x % 4 == 1) return 0xB9660F;
-  return _dice(x, y, 463) > 0.7 ? 0xDB8420 : 0xE28F2B;
 }

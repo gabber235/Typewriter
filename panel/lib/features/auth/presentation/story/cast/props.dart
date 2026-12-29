@@ -11,7 +11,11 @@ Thing looseBlock(Pixels pixels, String name, {double shines = 0}) => Thing(
         16,
         16,
         16,
-        Skin(pixels[name], top: pixels.maybe("$name top")),
+        Skin(
+          pixels[name],
+          top: pixels.maybe("$name top"),
+          bottom: pixels.maybe("$name bottom"),
+        ),
         shines: shines,
       ),
     ],
@@ -19,28 +23,39 @@ Thing looseBlock(Pixels pixels, String name, {double shines = 0}) => Thing(
   round: 0.72,
 );
 
-Thing lantern(Pixels pixels) => Thing(
-  Joint(
-    boxes: [
-      Box(
-        0,
-        0,
-        0,
-        6,
-        7,
-        6,
-        Skin(pixels["lantern"], top: pixels["lantern top"]),
-        shines: 1,
+/// A lantern with a flame that never holds still.
+class Lantern extends Thing {
+  factory Lantern(Pixels pixels) {
+    final flames = [
+      for (var flame = 0; flame < _flames; flame++)
+        Skin(pixels["lantern $flame"], top: pixels["lantern top"]),
+    ];
+    final glass = Box(0, 0, 0, 6, 7, 6, flames.first, shines: 1);
+    return Lantern._(
+      Joint(
+        boxes: [
+          glass,
+          Box(0, 7, 0, 4, 2, 4, pixels.all("lantern top"), shines: 0.3),
+        ],
       ),
-      Box(0, 7, 0, 4, 2, 4, pixels.all("lantern top"), shines: 0.3),
-    ],
-  ),
-  round: 0.3,
-);
+      glass,
+      flames,
+    );
+  }
+
+  Lantern._(super.body, this._glass, this._skins) : super(round: 0.3);
+
+  final Box _glass;
+  final List<Skin> _skins;
+
+  /// Shows the flame as it is after that many seconds.
+  void burn(double life) => _glass.skin =
+      _skins[(_dice((life * 5).floor(), 0, 230) * _flames).floor()];
+}
 
 /// A cart of twenty by sixteen pixels. It goes along its own z.
 Thing minecart(Pixels pixels) {
-  final iron = Skin(pixels["cart"], top: pixels["cart top"]);
+  final iron = Skin(pixels["cart"], top: pixels["cart rim"]);
   return Thing(
     Joint(
       boxes: [
@@ -251,7 +266,7 @@ Thing plant(Pixels pixels, String name, {int high = 1, double turn = 0}) =>
               turn: turn + side,
               boxes: [
                 for (var up = 0; up < high; up++)
-                  Box(0, up * 16, 0, 16, 16, 1, pixels.all(name), item: true),
+                  Box(0, up * 16, 0, 16, 16, 0, pixels.all(name), item: true),
               ],
             ),
         ],

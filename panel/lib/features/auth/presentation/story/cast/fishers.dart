@@ -151,7 +151,7 @@ Thing bobber(Pixels pixels) => Thing(
 Thing bucket(Pixels pixels) => Thing(
   Joint(
     boxes: [
-      Box(0, 0, 0, 7, 8, 7, Skin(pixels["iron"], top: pixels["water 0"])),
+      Box(0, 0, 0, 7, 8, 7, Skin(pixels["bucket"], top: pixels["bucket top"])),
     ],
   ),
   round: 0.3,
