@@ -300,7 +300,14 @@ void main() {
     );
 
     final faults = <String, List<String>>{};
-    for (final (name, resource) in values) {
+    for (final (index, (name, resource)) in values.indexed) {
+      // Closed inspectors are only collected while real time passes. Without it
+      // they add up to several gigabytes.
+      if (index % 40 == 0) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)),
+        );
+      }
       open.value = resource;
       await tester.pump(const Duration(milliseconds: 60));
       final shown = {

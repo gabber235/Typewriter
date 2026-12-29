@@ -105,30 +105,34 @@ final class _AuthoredTypeArgumentEditorState
             duration: const Duration(milliseconds: 200),
             alignment: Alignment.topLeft,
             child: changed
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    spacing: context.spacing.space2,
-                    children: [
-                      Button(
-                        label: "Keep it as it was",
-                        strength: ButtonStrength.plain,
-                        size: ButtonSize.small,
-                        onPressed: _working
-                            ? null
-                            : () => setState(() {
-                                _selection = widget.selection;
-                                _error = null;
-                              }),
-                      ),
-                      Button(
-                        label: "See what changes",
-                        size: ButtonSize.small,
-                        strength: ButtonStrength.solid,
-                        onPressed: _working || !widget.enabled
-                            ? null
-                            : () => _preview(_selection),
-                      ),
-                    ],
+                ? SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: context.spacing.space2,
+                      runSpacing: context.spacing.space1,
+                      children: [
+                        Button(
+                          label: "Keep it as it was",
+                          strength: ButtonStrength.plain,
+                          size: ButtonSize.small,
+                          onPressed: _working
+                              ? null
+                              : () => setState(() {
+                                  _selection = widget.selection;
+                                  _error = null;
+                                }),
+                        ),
+                        Button(
+                          label: "See what changes",
+                          size: ButtonSize.small,
+                          strength: ButtonStrength.solid,
+                          onPressed: _working || !widget.enabled
+                              ? null
+                              : () => _preview(_selection),
+                        ),
+                      ],
+                    ),
                   )
                 : const SizedBox(width: double.infinity),
           ),

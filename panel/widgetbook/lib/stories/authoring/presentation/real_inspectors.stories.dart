@@ -348,10 +348,12 @@ Widget severalSelectedUseCase(BuildContext context) {
     "Simple Message Action Entry: storm_warning",
     "Simple Message Action Entry: welcome",
   ];
+  const tags = ["Tag: Harbour", "Tag: Quest", "Tag: World"];
   final selected = context.knobs.object.dropdown(
     label: "Selected",
     options: const {
-      "Three tags": ["Tag: Harbour", "Tag: Quest", "Tag: World"],
+      "Three tags": tags,
+      "Three tags, choosing one color for all": tags,
       "Three messages": messages,
       "Three messages, choosing one value for all": messages,
       "A book and a tag": ["Book: Market days", "Tag: Quest"],

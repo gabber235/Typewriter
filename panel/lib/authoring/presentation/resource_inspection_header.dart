@@ -68,6 +68,9 @@ class _OneTitle extends ConsumerWidget {
             PortablePathValue(:final value) => value.authoredString,
             _ => null,
           };
+    final named = field == null
+        ? null
+        : skir.ValueLocation(resource: resource, path: field);
     final workspace = ref.watch(realmEditingProvider(scope));
     final owner = document.relations.parents[resource]?.singleOrNull;
     final around = owner == null ? null : document.resource(owner);
@@ -82,15 +85,22 @@ class _OneTitle extends ConsumerWidget {
           Expanded(
             child: field == null || name == null
                 ? InspectionName(appearance.name)
-                : NameField(
-                    key: ValueKey(resource),
-                    name: name,
-                    hint: name.trim().isEmpty ? appearance.name : null,
-                    onRenamed: (name) => workspace.edit(
-                      label: "Rename",
-                      apply: (edit) => edit.set(
-                        skir.ValueLocation(resource: resource, path: field),
-                        skir.DataValue.wrapStringValue(name),
+                : PortableLocationRevealScope(
+                    presentation: skir.PresentationRole.inspector,
+                    controller: ref.watch(realmLocationRevealProvider(scope)),
+                    child: PortableLocationTarget(
+                      location: named,
+                      child: NameField(
+                        key: ValueKey(resource),
+                        name: name,
+                        hint: name.trim().isEmpty ? appearance.name : null,
+                        onRenamed: (name) => workspace.edit(
+                          label: "Rename",
+                          apply: (edit) => edit.set(
+                            named!,
+                            skir.DataValue.wrapStringValue(name),
+                          ),
+                        ),
                       ),
                     ),
                   ),

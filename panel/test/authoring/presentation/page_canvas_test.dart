@@ -168,6 +168,8 @@ void main() {
     ]);
     tester.testTextInput.enterText("Glow in the dark");
     await panel.settle();
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.settle();
     expect(
       panel.workingDocument.catalog
           .appearanceOf(panel.workingDocument.resource(created)!)
