@@ -8,9 +8,10 @@ const _cell = 40.0;
 Widget _graphOf({
   int across = 3,
   int down = 3,
+  double width = 800,
   Widget Function(String id)? body,
 }) => SizedBox(
-  width: 800,
+  width: width,
   height: 600,
   child: Graph(
     framing: GraphFraming.overview,
@@ -152,7 +153,95 @@ void main() {
     expect(near, lessThan(film.restsAt(first.inflate(4))));
   });
 
-  testWidgets("only what is new falls onto a page that stands", (tester) async {
+  /// The place of the dot in a cell, counted from the first element.
+  Offset dotAt(WidgetTester tester, int column, int row) {
+    final first = _placeOf(tester, "0 0");
+    return first.topLeft + Offset(column + 0.5, row + 0.5) * (first.width / 2);
+  }
+
+  /// Dots at the corners are as strong as they get once they are there.
+  void expectNoneDimmed(WidgetTester tester, ArrivalFilm film) {
+    // It is large before it is pale, so it shows as strong as it gets at once.
+    int growsStrongIn(Offset dot) {
+      final seen = [
+        for (var frame = 0; frame < film.length; frame++)
+          film.lightAt(frame, dot),
+      ];
+      final strong = seen.indexWhere((light) => light <= seen.min + 2);
+      return strong - seen.indexWhere((light) => light < seen.first - 2);
+    }
+
+    for (final (column, row) in const [(-10, -2), (-6, -2), (0, -2), (22, 7)]) {
+      expect(
+        growsStrongIn(dotAt(tester, column, row)),
+        lessThanOrEqualTo(1),
+        reason: "the dot at $column $row",
+      );
+    }
+  }
+
+  testWidgets("no light dims the dots, near or far", (tester) async {
+    final film = await tester.filmArrival(_graphOf(width: 1500));
+    expectNoneDimmed(tester, film);
+  });
+
+  Future<void> expectCoverDoesNotDim(WidgetTester tester, Widget cover) async {
+    final loaded = ValueNotifier(false);
+    addTearDown(loaded.dispose);
+    final film = await tester.filmArrival(
+      ValueListenableBuilder(
+        valueListenable: loaded,
+        builder: (context, loaded, _) => StateSwitch(
+          content: loaded ? _graphOf(width: 1500) : null,
+          cover: loaded ? null : cover,
+        ),
+      ),
+      during: (frame) async => loaded.value = true,
+    );
+    expectNoneDimmed(tester, film);
+  }
+
+  testWidgets("a cover gives way to the dots as they come", (tester) async {
+    await expectCoverDoesNotDim(
+      tester,
+      const ColoredBox(
+        color: Colors.white,
+        child: SizedBox(width: 1500, height: 600),
+      ),
+    );
+  });
+
+  testWidgets("a cover of shapes gives way to the dots as well", (
+    tester,
+  ) async {
+    await expectCoverDoesNotDim(
+      tester,
+      const Ghost(child: SizedBox(width: 1500, height: 600)),
+    );
+  });
+
+  testWidgets("a card covers the dots below it from its first frame", (
+    tester,
+  ) async {
+    final film = await tester.filmArrival(_graphOf());
+    for (final id in const ["0 0", "1 1", "2 2"]) {
+      final place = _placeOf(tester, id);
+      // The dot in its first cell, and a place of the card without one.
+      final dot = place.topLeft + Offset(place.width / 4, place.height / 2);
+      final between = dot + Offset(place.width / 8, 0);
+      for (var frame = film.firstAt(between); frame < film.length; frame++) {
+        expect(
+          film.lightAt(frame, dot),
+          closeTo(film.lightAt(frame, between), 3),
+          reason: "$id in frame $frame",
+        );
+      }
+    }
+  });
+
+  testWidgets("a new element falls onto a page that stands, with its shadow", (
+    tester,
+  ) async {
     final more = ValueNotifier(false);
     addTearDown(more.dispose);
     await tester.filmArrival(
@@ -161,19 +250,56 @@ void main() {
         builder: (context, more, _) => _graphOf(down: more ? 3 : 2),
       ),
     );
-    final before = _placeOf(tester, "0 0");
-    more.value = true;
-    await tester.pump();
-    var frames = 0;
-    while (tester.hasRunningAnimations && frames++ < 60) {
-      await tester.pump(ArrivalFilm.frame);
+    final known = _placeOf(tester, "0 1");
+    final film = await tester.filmChange(() => more.value = true);
+    final place = _placeOf(tester, "0 2");
+    final below = place.bottomCenter + Offset(place.width / 8, 12);
+    final lights = [
+      for (var frame = 0; frame < film.length; frame++)
+        film.lightAt(frame, below),
+    ];
+    expect(lights.min, lessThan(lights.last - 5), reason: "its shadow");
+    expect(
+      [
+        for (var frame = 0; frame < film.length; frame++)
+          film.shows(frame, _beside(place)),
+      ],
+      contains(true),
+      reason: "it is nearer first",
+    );
+    expect(_placeOf(tester, "0 1"), known);
+    for (var frame = 0; frame < film.length; frame++) {
+      expect(film.shows(frame, _beside(known)), isFalse);
+      expect(film.shows(frame, known.center), isFalse);
+    }
+  });
+
+  testWidgets("a new element covers the dots below it, and lands when chosen", (
+    tester,
+  ) async {
+    final more = ValueNotifier(false);
+    addTearDown(more.dispose);
+    await tester.filmArrival(
+      ValueListenableBuilder(
+        valueListenable: more,
+        builder: (context, more, _) => _graphOf(down: more ? 3 : 2),
+      ),
+      selection: {TestSelectableIdentifier(id: "0 2")},
+    );
+    final film = await tester.filmChange(() => more.value = true);
+    final place = _placeOf(tester, "0 2");
+    expect([
+      for (var frame = 0; frame < film.length; frame++)
+        film.shows(frame, _beside(place)),
+    ], contains(true));
+    final dot = place.topLeft + Offset(place.width / 4, place.height / 2);
+    final between = dot + Offset(place.width / 8, 0);
+    for (var frame = 1; frame < film.length; frame++) {
       expect(
-        tester.layers.whereType<TransformLayer>().where(
-          (layer) => (layer.transform?.getMaxScaleOnAxis() ?? 1) > 1.001,
-        ),
-        hasLength(lessThanOrEqualTo(3)),
+        film.lightAt(frame, dot),
+        closeTo(film.lightAt(frame, between), 3),
+        reason: "frame $frame",
       );
-      expect(_placeOf(tester, "0 0"), before);
     }
   });
 

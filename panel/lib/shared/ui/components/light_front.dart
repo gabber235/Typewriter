@@ -29,6 +29,7 @@ class LightSweep extends StatelessWidget {
     this.rising,
     this.least = 0,
     this.inPlace = false,
+    this.place,
     super.key,
   });
 
@@ -45,6 +46,9 @@ class LightSweep extends StatelessWidget {
 
   /// Whether [child] grows out of its own shapes, so nothing in it may move.
   final bool inPlace;
+
+  /// What takes turns with it in the same place.
+  final LightPlace? place;
   final Widget child;
 
   /// How far the front is on its way while [presence] of something stands on
@@ -59,6 +63,7 @@ class LightSweep extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _LightHolder(
     inPlace: inPlace,
+    place: place,
     child: child,
     builder: (light, child) => _BoxSweep(
       presence: presence,
@@ -69,6 +74,12 @@ class LightSweep extends StatelessWidget {
       child: child,
     ),
   );
+}
+
+/// A place where one thing gives way to another, each in a [LightSweep] of its
+/// own. When a wave draws the one that comes, the other goes along with it.
+class LightPlace {
+  final _lights = <_Light>{};
 }
 
 /// A [LightSweep] for a sliver. The front crosses all that is left of the
@@ -241,7 +252,7 @@ class _Light extends ChangeNotifier {
   /// How long the ground at one place takes, and how far behind it the things
   /// there start, as shares of the whole.
   static const _groundEach = 0.24;
-  static const _lead = 0.12;
+  static const _lead = 0.17;
 
   /// With ground on it the wave crosses the whole page, so what lies there comes
   /// along with the ground around it.
@@ -258,11 +269,53 @@ class _Light extends ChangeNotifier {
   double groundAt(double along) =>
       clampDouble((_rising - along * _groundPace) / _groundEach, 0, 1);
 
-  double risenAt(double along) => clampDouble(
-    (_rising - clampDouble(_lead + along * _groundPace, 0, _lastStart)) / _each,
-    0,
-    1,
+  double risenAt(double along) =>
+      clampDouble((_rising - _startsAt(along)) / _each, 0, 1);
+
+  double _startsAt(double along) =>
+      clampDouble(_lead + along * _groundPace, 0, _lastStart);
+
+  /// How much of the ground below something that starts [along] the wave can be
+  /// seen. It is gone just before that shows, so nothing shines through it.
+  double uncoveredAt(double along) => max(
+    clampDouble((_startsAt(along) - _rising) / ArrivalFeel.groundClears, 0, 1),
+    Landing.uncoveredAt(risenAt(along)),
   );
+
+  /// The light goes ahead of the wave over a ground, so the ground is never
+  /// dimmed: it comes by being drawn.
+  ({Offset from, Offset to}) get _aheadOfWave {
+    const way = Offset(_across, 1);
+    final from = way * (reached / alongOf(way));
+    return (from: from, to: from + way * (_ahead / alongOf(way)));
+  }
+
+  /// Whether it draws a ground now. A page that waits to come does not yet.
+  bool get _draws => grounds.isNotEmpty && brings && _rising > 0;
+
+  /// The light that draws the ground in this one, which can be another one
+  /// around or in it, such as that of a page around what it loads.
+  _Light? get _drawsHere => [this, ...?place?._lights]
+      .expand((light) => light.grounds)
+      .expand((ground) => ground._pageLight._lights)
+      .firstWhereOrNull((light) => light._draws);
+
+  LightPlace? _place;
+  LightPlace? get place => _place;
+  set place(LightPlace? value) {
+    if (_place == value) return;
+    _place?._lights.remove(this);
+    _place = value?.._lights.add(this);
+  }
+
+  @override
+  void dispose() {
+    place = null;
+    super.dispose();
+  }
+
+  /// How far ahead of the wave the light begins, along it.
+  static const _ahead = 500.0;
 
   /// Where the wave starts, and how fast it goes. All of one arrival share it.
   ({double from, double pace})? _wave;
@@ -405,15 +458,19 @@ class _LightHolder extends HookWidget {
     required this.inPlace,
     required this.child,
     required this.builder,
+    this.place,
   });
 
   final bool inPlace;
+  final LightPlace? place;
   final Widget child;
   final Widget Function(_Light light, Widget child) builder;
 
   @override
   Widget build(BuildContext context) {
-    final light = useMemoized(_Light.new)..inPlace = inPlace;
+    final light = useMemoized(_Light.new)
+      ..inPlace = inPlace
+      ..place = place;
     useEffect(() => light.dispose, [light]);
     return builder(
       light,
@@ -474,6 +531,10 @@ abstract class _RenderArriving extends RenderProxyBox {
 
   bool _arrives = false;
 
+  /// How far it is when it comes by itself, on a page that stands. Null when it
+  /// does not.
+  double? get _coming => null;
+
   void _follow() {
     for (final light in _lights) {
       light.addListener(_moved);
@@ -488,7 +549,7 @@ abstract class _RenderArriving extends RenderProxyBox {
   }
 
   void _moved() {
-    final brings = _lights.any((light) => light.brings);
+    final brings = _coming != null || _lights.any((light) => light.brings);
     if (!brings) _taken = false;
     final arrives = brings && !_taken;
     if (!arrives && !_arrives) return;
@@ -517,8 +578,10 @@ abstract class _RenderArriving extends RenderProxyBox {
   }
 
   /// How far it is in its turn, from 0 to 1.
-  double get share =>
-      _lights.fold(1, (share, light) => min(share, light.shareOf(this)));
+  double get share => _lights.fold(
+    _coming ?? 1,
+    (share, light) => min(share, light.shareOf(this)),
+  );
 
   /// How visible it is while it arrives.
   final _shown = LayerHandle<OpacityLayer>();
@@ -702,6 +765,7 @@ mixin _Swept on RenderObject {
 
   void _moved() {
     final value = _presence.value;
+    if (value <= 0 || value >= 1) _wave = null;
     final composited = (value > 0 || _least > 0) && value < 1;
     if (_composited != composited) {
       _composited = composited;
@@ -732,14 +796,43 @@ mixin _Swept on RenderObject {
   /// Shadows and focus rings reach a little out of the place.
   static const _around = 64.0;
 
-  ({Offset from, Offset to}) get _front => ShimmerLight.frontOver(
-    const Offset(_around, _around) & region,
-    LightSweep.wayOf(_presence.value, _side),
-  );
+  /// Whose wave this goes along with, for as long as it is on its way.
+  _Light? _wave;
+
+  /// Where the front is, or null when it is past everything here.
+  ({Offset from, Offset to})? get _front {
+    const inset = Offset(_around, _around);
+    final turned = switch (_side) {
+      LightSide.behind => AnimationStatus.reverse,
+      LightSide.ahead => AnimationStatus.forward,
+    };
+    if (_presence.status != turned) {
+      _wave ??= _light._drawsHere;
+    } else {
+      _wave = null;
+    }
+    if (_wave case final wave?) {
+      if (!wave.brings) return null;
+      final (:from, :to) = wave._aheadOfWave;
+      final here = wave == _light
+          ? Matrix4.identity()
+          : wave._sweep!.getTransformTo(this);
+      return (
+        from: MatrixUtils.transformPoint(here, from) + inset,
+        to: MatrixUtils.transformPoint(here, to) + inset,
+      );
+    }
+    return ShimmerLight.frontOver(
+      inset & region,
+      LightSweep.wayOf(_presence.value, _side),
+    );
+  }
 
   /// How much the front still has to bring at [place].
   double missingAt(Offset place) {
-    final (:from, :to) = _front;
+    final front = _front;
+    if (front == null) return 0;
+    final (:from, :to) = front;
     final edge = to - from;
     final past = place + const Offset(_around, _around) - from;
     return clampDouble(
@@ -775,8 +868,13 @@ mixin _Swept on RenderObject {
       );
       return;
     }
-    final mask = (offset & region).inflate(_around);
     final front = _front;
+    if (front == null) {
+      layer = null;
+      if (_side == LightSide.behind) paint(context, offset);
+      return;
+    }
+    final mask = (offset & region).inflate(_around);
     // Only how opaque they are matters.
     final there = _solid;
     final gone = _solid.withValues(alpha: _least);

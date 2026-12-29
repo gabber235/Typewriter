@@ -34,6 +34,9 @@ abstract final class ArrivalFeel {
   /// How large a dot of the ground gets as the wave passes.
   static const dotSwells = 2.4;
 
+  /// How long before something lands the dots below it start to go.
+  static const groundClears = 0.06;
+
   /// When the first row of a timeline starts, and how much later the last one
   /// may be.
   static const rowsLead = 0.06;
@@ -103,6 +106,14 @@ class Landing {
       0,
     )..scaleByDouble(scale, scale, 1, 1);
   }
+
+  /// How much of the ground below something that is at [share] can be seen. It
+  /// comes back where that is see-through.
+  static double uncoveredAt(double share) => clampDouble(
+    (share - ArrivalFeel.touches) / (1 - ArrivalFeel.touches),
+    0,
+    1,
+  );
 
   /// How large a dot of the ground is, for how far the wave there is. It
   /// swells out of nothing and shrinks back to 1.
@@ -205,7 +216,8 @@ class ArrivalRow {
 
 /// Something that falls onto the page as it arrives: a little nearer at first,
 /// and with a shadow that closes below it. The order is that of [Rises], and
-/// like that it only moves along with a [LightSweep] around it.
+/// like that it moves along with a [LightSweep] around it. What is new on a page
+/// that stands is [coming] by itself.
 ///
 /// It can be used from the start. Once a person presses it, or [taken] says
 /// they are at it already, it stands in its place at once.
@@ -217,6 +229,7 @@ class Lands extends StatelessWidget {
     this.shape,
     this.room = double.infinity,
     this.taken = false,
+    this.coming,
     super.key,
   });
 
@@ -234,6 +247,10 @@ class Lands extends StatelessWidget {
   /// How far it can get out of its place before something cuts it off.
   final double room;
   final bool taken;
+
+  /// How far it is on its way when it is new here, from 0 to 1. It lands even
+  /// when it is [taken], since what a person makes is chosen at once.
+  final double? coming;
   final Widget child;
 
   @override
@@ -251,6 +268,7 @@ class Lands extends StatelessWidget {
             : ArrivalFeel.shadowShowsLight,
       ),
       taken: taken,
+      coming: coming,
       child: _LightScope(lights: const [], beyond: lights, child: child),
     );
   }
@@ -295,6 +313,7 @@ class _Landing extends SingleChildRenderObjectWidget {
     required this.room,
     required this.shadow,
     required this.taken,
+    required this.coming,
     required super.child,
   });
 
@@ -305,6 +324,7 @@ class _Landing extends SingleChildRenderObjectWidget {
   final double room;
   final Color shadow;
   final bool taken;
+  final double? coming;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -313,7 +333,8 @@ class _Landing extends SingleChildRenderObjectWidget {
         ..shape = shape
         ..room = room
         ..shadow = shadow
-        .._taken = taken;
+        ..coming = coming
+        .._taken = taken && coming == null;
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) {
@@ -323,8 +344,9 @@ class _Landing extends SingleChildRenderObjectWidget {
       ..within = within
       ..shape = shape
       ..room = room
-      ..shadow = shadow;
-    if (taken) landing.take();
+      ..shadow = shadow
+      ..coming = coming;
+    if (taken && coming == null) landing.take();
   }
 }
 
@@ -335,6 +357,15 @@ class _RenderLanding extends _RenderArriving {
   ShapeBorder? shape;
   double room = double.infinity;
   late Color shadow;
+
+  @override
+  double? _coming;
+  double? get coming => _coming;
+  set coming(double? value) {
+    if (_coming == value) return;
+    _coming = value;
+    _moved();
+  }
 
   Landing get _now {
     final along = this.along;
