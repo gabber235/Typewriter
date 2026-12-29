@@ -168,7 +168,7 @@ drop(club)               club.drop()
 - A call that [makes a new thing](stored-data.md#making-one) never fills a key from scope.
 - A field of a thing always needs its dot: `club.bank`, never only `bank`. When a name after a dot could be several things, a field, what an entry gives and what an engine value offers win over a variable. A function that already takes such a value keeps its meaning in an existing formula, and the variable takes the name once a creator edits that formula. The dot fills the first key and never looks for one that fits. With the keys `from` and `to`, `alice.debt(bob)` is `debt(alice, bob)`. With the keys `guild` and `protagonist`, `alice.rank` is an error, since Alice is no guild: write `guild.rank(alice)`.
 
-In V1 the dot works for context parameters. Built and not merged: a variable after a dot, and a variable called with its keys, both to read and to write, such as `victim.coins += 5` and `rank(guild, alice) = Officer`. So is a dot that fills the first ordinary parameter of a Definition, such as `club.members`. Designed, not built: the same for a function of an extension. See [the build graph](build-graph.md).
+In V1 the dot works for context parameters. Built and not merged: a variable after a dot, and a variable called with its keys, both to read and to write, such as `victim.coins += 5` and `rank(guild, alice) = Officer`. So is a dot that fills the first ordinary parameter, of a Definition such as `club.members` and of a function of an extension. See [the build graph](build-graph.md).
 
 ### Type fields
 

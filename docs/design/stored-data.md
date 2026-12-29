@@ -357,6 +357,7 @@ Party.all.filter { it.bank > 100 }                              // with fields, 
 ```
 
 - A `filter` with `==` on a key or the value fetches only those rows, also as one part of an `and`. Any other reads them all, and the editor says so. For the value that works for a thing, another identity, text, a whole number, yes or no, and a choice. A field of a thing is stored inside it, so `Party.all.filter { it.bank == 100 }` reads them all.
+- Reading them all takes about 1 ms for each row, measured in memory: a write whose requirement reads `joined.all` without a `filter` took 9.2 s with 10,000 rows. With a `filter` on the value it took 23 ms.
 - `.all` is always every row, never those of one player. A row from before the variable had its present keys is left out.
 - In a change, the rows are as the lines above it leave them.
 - A key cannot be called `value` or `previous`, since a row, a requirement and an event use those names for what is kept.
