@@ -96,7 +96,7 @@ too, so the author waits for the one selected by then. The stack writes the game
 `$STACK_GAME_ENGINE/active`, and the author's credentials let it read engine reports and no other row.
 
 The game stack also deploys a test only extension, the game bridge (`services/testing/game-bridge`), which
-reports the stored values the engine applied and resets stored players. Only the game stack's Realm host
+reports the stored values the engine applied and wipes stored players. Only the game stack's Realm host
 deploys it (`installGameExtensions`, run by xtask's game Realm host build), so no other stack or Paper runs
 it, and the playtest plugin and pool stay free of Typewriter code.
 

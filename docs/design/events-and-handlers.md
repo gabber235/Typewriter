@@ -379,7 +379,7 @@ Accepted costs: a chain starts up to one tick after its event, while the verdict
 
 Open for the plan: the real names and shapes of the worker and the effect queue (the design so far only sketched them, and they must not become magic types); and how a handler's live reads reach step 2: KSP knows its parameters, and `FormulaReads` knows its fields at publish, so writers can run before the chain ([formula-language.md](formula-language.md#what-a-formula-reads)).
 
-Built so far: `Chains` parks every chain start until Paper's `ServerTickEndEvent` (`TickEnds`), merges all equal starts with equal context (being changed to only those straight from an event the player causes, see step 1), and runs each chain in its own coroutine on at most four workers of the engine's dispatcher; a chain that starts a chain parks it for the next tick end, so a trigger loop runs one hop per tick. Mirror writers run before that tick's chains start and `Rechecks` is the one recheck worker. The effect queue is not built.
+Built so far: `Chains` parks every chain start until Paper's `ServerTickEndEvent` (`TickEnds`), merges equal starts with equal context (built and not merged: only those straight from an event the player causes, see step 1), and runs each chain in its own coroutine on at most four workers of the engine's dispatcher; a chain that starts a chain parks it for the next tick end, so a trigger loop runs one hop per tick. Mirror writers run before that tick's chains start and `Rechecks` is the one recheck worker. The effect queue is not built.
 
 Folia (decided 2026-11-03): the first version targets Paper's server wide tick end. Picking up queued chain starts stays one small piece of the Paper engine, so the design does not block Folia. Folia later replaces only that piece, with a next tick task per active player, because no per region tick end hook was found. Expected cost there, not measured: one post per active player per tick, and chains start up to one tick later.
 
@@ -441,7 +441,7 @@ data class InputValue<T>(override val input: String, val value: Var<T, Interacti
 - `RandomGateEntry` is `Triggerable` and `Changing`. Its ways are `WeightedLink(link, weight)`.
 - An event entry is `Linking` and `Changing`, so no link fits it.
 - A link leads to an entry of its own book, or of a book it [imports](book-composition.md#imports). Into a [reusable book](book-composition.md#a-reusable-book) it leads only through a use and one of its [inlets](book-composition.md#inlets-and-outlets). Whether a book has errors never depends on who links into it from outside: at the border only the inputs of an entry count, and nothing from before the border can be read behind it by name. In V1 a link can be made to an entry of any book, which is a mistake that node 13 fixes together with the imports.
-- Deleting an entry removes the whole links that lead to it, and so does unlinking two entries. Clearing only where a link leads keeps the link, so another entry can be chosen. The review of a delete has to say first which formulas used its values (not built yet).
+- Deleting an entry removes the whole links that lead to it, and so does unlinking two entries. Clearing only where a link leads keeps the link, so another entry can be chosen. The review of a delete says first which formulas used its values (built and not merged).
 
 ### Inputs and values
 
@@ -542,7 +542,7 @@ Context is a typed bag of values that passes along the chain. An entry can add t
 - **What an entry gave** is keyed by that entry and the name (`smith_question.chosen.index`, short form `chosen.index` when only one is reachable). A second visit to the same entry replaces what it gave before.
 - **Chain wide records** are keyed by type and describe the chain as a whole (its [seed](#the-seed-of-a-chain), the interacting entity instance). The newest wins.
 - **What a link filled in** is kept by the entry it led to and the input, so that entry and all behind it can read it. A later visit to the entry replaces it.
-- **What a drop removed** (not built) is gone for everything behind it, see [What is dropped leaves the chain](stored-data.md#what-is-dropped-leaves-the-chain).
+- **What a drop removed** (built and not merged) is gone for everything behind it, see [What is dropped leaves the chain](stored-data.md#what-is-dropped-leaves-the-chain).
 
 An entry declares what it gives through `produces { }` in its `dynamic()` ([formula-language.md](formula-language.md)); a Kotlin entry gets that call generated from its declaration. It always gives what it declares. A value that can be missing has a type that says so, such as `Item?`. An extension's entry declares what it takes away beside it.
 

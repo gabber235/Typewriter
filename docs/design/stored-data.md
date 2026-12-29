@@ -22,7 +22,7 @@ An identity is something stored data can be about, and that can end. A creator m
 | An extension's own (`Island`) | Something an extension owns, such as an island of another plugin: `data class Island(val id: UUID) : Identity`. Only the extension can end it. |
 | A use of a book (`Gate`) | One [use](book-composition.md#a-use) of a reusable book. The path of uses is part of the identity of each [copy](book-composition.md#publishing), and what a copy saves is kept under it. It ends when the use is deleted. |
 
-`Identity` is a catalog parent type. Every type above has it as a parent, so the catalog, KSP, and realm admission can all ask "is this an identity?" the same way. Built today: `Protagonist`, `Session`, `Engine`, and an entry (`ResourceIdentity`). `Step`, `Interaction` and `Holder` belong to the interactions, which are being designed again, so do not build from them. The others are designed and not built.
+`Identity` is a catalog parent type. Every type above has it as a parent, so the catalog, KSP, and realm admission can all ask "is this an identity?" the same way. Built today: `Protagonist`, `Session`, `Engine`, and an entry (`ResourceIdentity`). Built and not merged: what a variable with fields holds, such as `Party`. `Step`, `Interaction` and `Holder` belong to the interactions, which are being designed again, so do not build from them. The others are designed and not built.
 
 ### Identities end
 
@@ -87,13 +87,13 @@ A key is a name and a type. It is one of:
 | --- | --- | --- |
 | An identity. In Kotlin also a `Set` of one | `protagonist: Protagonist`, `club: Party` | The value goes with it |
 | `Id` | `id: Id` | Never by itself. Typewriter fills it, see [Making one](#making-one) |
-| Text, a whole number, a world, or a choice from a list the creator made | `name: String`, `world: World` | Never |
+| Any other value that stays the same for ever, such as text, a whole number, a world, or a choice from a list the creator made | `name: String`, `world: World` | Never |
 
 A key must stay the same value for ever, so a number with a fraction, a list, an item, or a record that holds one of those is refused. KSP refuses such a Kotlin type at build time, and the realm reports it on a variable. A record or a choice that holds an identity is refused too, since nothing would find its rows when that identity ends: make the identity a key of its own. KSP accepts identities only, so the other keys are for variables.
 
 - **Text** is kept exactly, so `Red` and `red` are two keys. More than 256 characters is refused.
 - **Names are never stored.** A row knows its only key by a fixed role, each of several by the id of its list item, and a choice by its id. So renaming a variable, a key or a choice keeps what is stored, and so does changing the order of the keys.
-- **Adding or removing a key**, or giving it another type, reads other rows. The old rows stay, and are found again when that change is undone. One of several keys that is removed and made again by hand is a new key, so it does not find them.
+- **Adding or removing a key**, or giving it another type, reads other rows. The old rows stay, and are found again when that change is undone. One of several keys that is removed and made again by hand is a new key, so it does not find them. An old row cannot refuse anything: when the party it points to is dropped, it is emptied without asking its requirements, since no formula can reach it to solve that.
 
 ### Owners and lifetime
 
@@ -315,7 +315,7 @@ The engine counts a pending submission against its subjects through decision rec
 
 ## Variables
 
-A **Variable** is creator declared data on a static page. It is the one way for a creator to store something, whether that is a player's coins, a party with a bank, or a faction. There is no separate group. Accepted 2026-12-27; what is built is under [Variables: not built](#variables-not-built).
+A **Variable** is creator declared data on a static page. It is the one way for a creator to store something, whether that is a player's coins, a party with a bank, or a faction. There is no separate group. Accepted 2026-12-27; what is built is under [Variables: what is built](#variables-what-is-built).
 
 - **Keys** say which one it is: none for one that everyone shares, or the [keys above](#keys).
 - **Holds** says what is in it: **one value** of a type with a default, or **fields**, each with a type and a default. The list of fields may be empty, for a thing that only has to exist.
@@ -343,9 +343,12 @@ Variables are for data. Anything computed is a formula function instead: `protag
 let c = alice.coins       // the number 120
 alice.coins += 5          // c is still 120
 
-let club = alice.party
-club.bank += 50           // the bank of that party
+if let club = alice.party {
+    club.bank += 50       // the bank of that party
+}
 ```
+
+The `if let` is there because Alice may be in no party.
 
 - The name of a variable with fields is also a type. That is how a player points to a party: `party`, keyed by `protagonist`, holds a `Party?`.
 - Keys never change. Fields change one at a time: `club.bank = 0`. They are never replaced all at once, so `alice.stats = bob.stats` is an error.
@@ -435,11 +438,11 @@ A book can use a variable of another book only when it imports that book (decide
 - **The examples in this record are about one book**, unless they say otherwise.
 - **How an imported name is written** and what an import brings along belong to [imports](book-composition.md#imports), node 13. In V1 a formula finds only the names of its own book, but a field that selects a variable offers those of every book. That is a mistake, and node 13 brings the check together with the imports.
 
-### Variables: not built
+### Variables: what is built
 
 What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, except what is named as built and not merged below:
 
-- **Ending an entry's identity when it is unpublished** is the rule above, but the realm does not do it yet.
+- **Ending what a publication removes** is the rule above, but the realm does not do it yet. That is the identity of an entry that is unpublished, and the things of a variable that is removed. Their rows stay stored.
 
 Built and not merged:
 
@@ -736,5 +739,4 @@ Errors block publication; warnings never do.
 ## Open
 
 - **Deleting a fast schedule, to improve after node 11.** Publishing the delete of a Calendar Event is refused while one of its moments runs ([Running on a schedule](#running-on-a-schedule)). In a game run on 2026-12-28 a schedule of one second was busy for about half of each second, so about half of such deletes would be refused and the creator has to publish again. Wanted: the creator publishes once, the moment that runs finishes, no new one starts, and then the event goes. How is not designed.
-- How the panel edits a variable's fields.
 - Stored reads as query graph inputs (type plus partial key), so a stored commit reruns the realm checks and searches that read it (layer 10, [closed-beta-roadmap.md](closed-beta-roadmap.md)).

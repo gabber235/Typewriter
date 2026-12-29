@@ -804,7 +804,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`VariableContext<T>`**: core formula context of an entry or requirement about one variable, providing the `value` a change left, the `previous` one, and the variable's keys. See [stored-data.md](stored-data.md#reacting-to-a-variable).
 
-**Variable Event**: event entry that runs on every change of one variable, on the realm, also with nobody online. It works for a variable of a player or of everyone; every other variable is designed, not built. See [stored-data.md](stored-data.md#reacting-to-a-variable).
+**Variable Event**: event entry that runs on every change of one variable, on the realm, also with nobody online. It works for every variable (built and not merged; V1 follows only one of a player or of everyone). See [stored-data.md](stored-data.md#reacting-to-a-variable).
 
 **Version layer**: a part of an extension or engine with `since`, loaded on that Minecraft release and newer, holding only what changed. See [engines.md](engines.md#version-layers).
 

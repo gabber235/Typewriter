@@ -287,7 +287,7 @@ Core defines every context. Capability modules define none: engine values are ge
 | `DeadlineContext<T>` | The changes of a deadline event | `value`, and the variable's keys by their names |
 | `CalendarContext` | The changes of a [calendar event](stored-data.md#running-on-a-schedule) | `scheduled` alone |
 
-In V1 `InteractionContext` still promises a `protagonist`. Built and not merged: `InteractionContext` without one, and `PlayerContext` for one player. Variable and deadline events use that one. They work for a variable of a player and for one that everyone shares. For a shared one there is no player, so reading `protagonist` in their condition or changes is an error. Designed, not built: the keys of a variable by their names in `VariableContext`, `DeadlineContext` and `RequirementScope`, and other stored variables in a requirement. See [the build graph](build-graph.md).
+In V1 `InteractionContext` still promises a `protagonist`. Built and not merged: `InteractionContext` without one, and `PlayerContext` for one player. Variable and deadline events use that one. They work for every variable. One without a key called `protagonist` has no player, so reading `protagonist` in their condition or changes is an error. Built and not merged as well: the keys of a variable by their names in `VariableContext`, `DeadlineContext` and `RequirementScope`, and other stored variables in a requirement. See [the build graph](build-graph.md).
 
 `chain` in the context of a function, to say that a value is worked out for each run, is designed and not built. Books no longer need it, since what differs per run is an [input](book-composition.md#a-reusable-book).
 

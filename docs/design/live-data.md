@@ -603,7 +603,7 @@ All checks form one list. Errors block publication; warnings and info never bloc
 **Build time (KSP)**
 
 - unresolvable handler parameters
-- key fields that are not identities. Stored data will also take `Id`, text, whole numbers, worlds and choices ([stored-data.md](stored-data.md#keys)), which is designed and not built
+- key fields that are not identities. A variable of a creator also takes `Id`, text, whole numbers, worlds and choices ([stored-data.md](stored-data.md#keys)), and the realm checks those
 - designed, not built: live access in wire verdicts (14), two live anchors, and command nodes whose event fields do not match the path arguments (5)
 - incomplete capability implementations
 - Kotlin exhaustiveness
