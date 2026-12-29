@@ -113,7 +113,7 @@ final class RealmEditingBinding extends ChangeNotifier {
           case skir.AuthoringActionResult_previewWrapper(:final value):
             if (value.invocationId != invocation.invocationId ||
                 value.inputRevision != capture.revision ||
-                value.confirmation != null) {
+                value.consequence != null) {
               throw const EditPreparationFailure(
                 "This preview does not match the requested change.",
               );

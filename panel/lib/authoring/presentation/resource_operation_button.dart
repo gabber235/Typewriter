@@ -8,12 +8,16 @@ class ResourceOperationButton extends StatelessWidget {
   const ResourceOperationButton({
     required this.presentation,
     this.disabledReason,
+    this.hold,
     this.onInvoke,
     super.key,
   });
 
   final skir.OperationPresentation presentation;
   final String? disabledReason;
+
+  /// Asks a person to hold the button before it runs.
+  final ButtonHold? hold;
   final VoidCallback? onInvoke;
 
   @override
@@ -35,7 +39,10 @@ class ResourceOperationButton extends StatelessWidget {
         skir.ButtonVariant.text => ButtonStrength.plain,
         _ => ButtonStrength.soft,
       },
-      color: destructive ? context.colors.danger : null,
+      color: destructive || hold?.weight == HoldWeight.permanent
+          ? context.colors.danger
+          : null,
+      hold: hold,
       onPressed: onPressed,
     );
   }

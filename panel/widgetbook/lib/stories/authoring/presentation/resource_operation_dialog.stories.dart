@@ -9,7 +9,7 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// The dialogs an action on a resource opens before it runs: press Copy to in
 /// the inspector of the selected entry. The Realm asks what it still needs to
-/// know, asks to confirm, or says why it cannot do it.
+/// know, or says why it cannot do it. An action can also ask to be read first.
 @widgetbook.UseCase(
   name: "Resource action dialogs",
   type: ResourceOperationSurface,
@@ -18,18 +18,19 @@ import "package:widgetbook_workspace/support/story.dart";
 Widget resourceOperationDialogUseCase(BuildContext context) {
   final answer = context.knobs.object.segmented(
     label: "The Realm",
-    options: const ["Asks a question", "Asks to confirm", "Refuses"],
+    options: const ["Asks a question", "Has to be read", "Refuses"],
     initialOption: "Asks a question",
   );
   final copyTo = RealmOperation(
     "CopyTo",
     label: "Copy to",
     group: skir.OperationGroup.organize,
-    confirmation: answer == "Asks to confirm"
-        ? const RealmConfirmation(
-            title: "Copy to another page",
-            message: "Copy the selected entry to Village evening?",
-            confirm: "Copy",
+    consequence: answer == "Has to be read"
+        ? const RealmConsequence.forGood(
+            outcome: "Village evening gets a second gatekeeper.",
+            readFirst:
+                "Players who already spoke to the first one meet the copy as "
+                "somebody new. Their answers stay with the first one.",
           )
         : null,
     effect: (_) {},
@@ -44,7 +45,7 @@ Widget resourceOperationDialogUseCase(BuildContext context) {
         compiledEntryFirstId,
       ),
     ]),
-    if (answer != "Asks to confirm")
+    if (answer != "Has to be read")
       _AnswersActions(refuses: answer == "Refuses"),
   ], at: realmSurface(compiledEntryPageId));
 }

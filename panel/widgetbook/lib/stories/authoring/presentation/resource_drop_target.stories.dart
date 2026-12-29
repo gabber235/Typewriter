@@ -182,7 +182,6 @@ final _offers = [
           group: skir.OperationGroup.organize,
           order: order,
           tone: skir.HeaderActionTone.neutral,
-          confirmation: null,
           inspector: skir.OperationInspector.hidden,
           shortcut: null,
         ),

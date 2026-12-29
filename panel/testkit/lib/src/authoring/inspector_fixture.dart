@@ -227,7 +227,7 @@ final class InspectorFixture extends Trait {
           invocationId: request.invocation.invocationId,
           inputRevision: request.inputRevision,
           edit: edit.prepare(),
-          confirmation: null,
+          consequence: null,
           selection: skir.OperationSelectionEffect.unchanged,
         );
       };

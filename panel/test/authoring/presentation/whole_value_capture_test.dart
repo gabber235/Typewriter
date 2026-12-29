@@ -59,6 +59,7 @@ AuthoringDocument _gift({
       appearance: null,
       action: action,
       secondary: secondary,
+      consequence: null,
     ),
   );
   final layouts = {
@@ -70,6 +71,7 @@ AuthoringDocument _gift({
           icon: textLiteral("mdi:crosshairs-gps"),
           label: textLiteral("Use targeted block"),
           action: ask("UseTargetedSpot", _spot),
+          consequence: null,
         ),
       ]),
       remaining,

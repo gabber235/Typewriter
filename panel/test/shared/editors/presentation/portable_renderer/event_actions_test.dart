@@ -47,6 +47,7 @@ void main() {
       appearance: null,
       action: sayHello(),
       secondary: const [],
+      consequence: null,
     ),
   );
 
@@ -141,6 +142,7 @@ void main() {
           semanticLabel: textLiteral("Say hello"),
           appearance: null,
           action: sayHello(),
+          consequence: null,
         ),
       ),
       find.byType(Button),
@@ -314,8 +316,10 @@ void main() {
             icon: textLiteral("material-symbols:chat"),
             label: textLiteral("Say hello"),
             action: sayHello(),
+            consequence: null,
           ),
         ],
+        consequence: null,
       ),
     );
     final host = BoundPresentationHost(

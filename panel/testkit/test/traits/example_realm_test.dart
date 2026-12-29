@@ -346,11 +346,7 @@ void main() {
     final book = created().single;
 
     await panel.resources.selectOnly([book]);
-    await panel.press(LogicalKeyboardKey.delete);
-    await panel.dialog.choose(
-      "Delete",
-      message: "Everything inside goes too. Undo brings it back.",
-    );
+    await tester.holdKey(LogicalKeyboardKey.delete, weight: HoldWeight.light);
     await panel.eventually(() => expect(created(), isEmpty));
 
     await panel.tapOn(find.text("Undo"));

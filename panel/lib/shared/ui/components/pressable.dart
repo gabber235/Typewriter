@@ -12,6 +12,7 @@ class Pressable extends HookWidget {
     this.label,
     this.tooltip,
     this.command,
+    this.hold,
     this.selected,
     this.fill,
     this.color,
@@ -33,6 +34,10 @@ class Pressable extends HookWidget {
   /// Does the same as pressing it. The [tooltip] shows its keys.
   final Command? command;
 
+  /// Asks a person to hold it, like [Button.hold]. What the hold does then
+  /// stands where the [tooltip] would.
+  final PressableHold? hold;
+
   /// Whether what it switches is on, or null when it switches nothing.
   final bool? selected;
   final Color? fill;
@@ -46,7 +51,10 @@ class Pressable extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final focused = useState(false);
+    final hovered = useState(false);
     final down = useState(false);
+    final keys = useMemoized(HoldKeys.new);
+    final hold = this.hold;
     final available = onPressed != null;
     final still = MediaQuery.disableAnimationsOf(context);
     final corners = BorderRadius.circular(radius);
@@ -89,6 +97,7 @@ class Pressable extends HookWidget {
       enabled: available,
       selected: selected,
       label: label,
+      hint: hold?.hold.spoken(hold.label),
       excludeSemantics: label != null,
       onTap: onPressed,
       child: surface,
@@ -98,32 +107,65 @@ class Pressable extends HookWidget {
       focusNode: focusNode,
       onFocusChange: onFocusChange,
       onShowFocusHighlight: (on) => focused.value = on,
+      onShowHoverHighlight: (on) => hovered.value = on,
       mouseCursor: available
           ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
-            onPressed?.call();
+            hold == null ? onPressed?.call() : keys.press();
             return null;
           },
         ),
       },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTapDown: available ? (_) => down.value = true : null,
-        onTapUp: available ? (_) => down.value = false : null,
-        onTapCancel: () => down.value = false,
-        onTap: onPressed,
-        child: spoken,
-      ),
+      child: hold == null
+          ? GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTapDown: available ? (_) => down.value = true : null,
+              onTapUp: available ? (_) => down.value = false : null,
+              onTapCancel: () => down.value = false,
+              onTap: onPressed,
+              child: spoken,
+            )
+          : HoldArea(
+              hold: hold.hold,
+              label: hold.label,
+              color: hold.color,
+              near: available && (hovered.value || focused.value),
+              onHeld: onPressed,
+              keys: keys,
+              elsewhere: hold.elsewhere,
+              radius: radius,
+              child: spoken,
+            ),
     );
     return Semantics(
       container: true,
-      child: tooltip == null
+      child: tooltip == null || hold != null
           ? pressable
           : Tooltip(message: tooltip!, command: command, child: pressable),
     );
   }
+}
+
+/// How a person holds a [Pressable].
+@immutable
+final class PressableHold {
+  const PressableHold(
+    this.hold, {
+    required this.label,
+    required this.color,
+    this.elsewhere,
+  });
+
+  final ButtonHold hold;
+
+  /// What holding it does, such as "Delete".
+  final String label;
+  final Color color;
+
+  /// The same action, held by its keys from another place.
+  final ActionHold? elsewhere;
 }

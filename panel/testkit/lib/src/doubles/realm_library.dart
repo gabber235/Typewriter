@@ -905,6 +905,7 @@ CheckedEditorCatalog libraryCatalog({
                       ],
                     ),
                     appearance: null,
+                    consequence: null,
                     icon: null,
                     secondary: const [],
                   ),

@@ -28,6 +28,10 @@ abstract class SelectionOperation {
   /// operations of different groups; null groups operations together.
   Object? get menuGroup => null;
 
+  /// Asks a person to hold whatever starts this operation, or null when a
+  /// press is enough.
+  ButtonHold? get hold => null;
+
   /// Returns whether this operation is valid for [selection].
   ///
   /// Callers use this as a fast, side effect free availability check. An empty

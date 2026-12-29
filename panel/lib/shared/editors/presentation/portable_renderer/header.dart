@@ -360,6 +360,15 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
             continue;
           }
           final label = (labelResult as _ResolvedValue<String>).value;
+          final told = _consequence(value.consequence);
+          if (told case _ResolvedFailure(:final message)) {
+            resolved.add(
+              _failureItem(context, message, placement, currentOrder),
+            );
+            continue;
+          }
+          final consequence =
+              (told as _ResolvedValue<ActionConsequence?>).value;
           final iconName = _resolvedString(value.icon);
           final tooltipResult = value.tooltip == null
               ? _ResolvedValue(label)
@@ -398,15 +407,16 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                 context,
                 buttonContext,
                 value.action,
-                // Holding the button was the answer.
-                null,
+                _readFirst(label, consequence),
                 destructive: destructive,
               );
-              final hold = _holdFor(value.action, value.confirmation);
+              final hold = consequence?.pressHold();
               final icon = iconName == null
                   ? const Icon(Icons.more_horiz)
                   : Icones(iconName);
-              final color = destructive ? context.colors.danger : null;
+              final color = destructive || (consequence?.isForGood ?? false)
+                  ? context.colors.danger
+                  : null;
               if (pinned) {
                 return Button.icon(
                   focusNode: focusNode,
@@ -442,10 +452,12 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
           if (visible case _ResolvedValue(value: false)) continue;
           final label = _string(scope, value.label);
           final checked = _boolean(scope, value.checked);
-          final failure = switch ((visible, label, checked)) {
-            (_ResolvedFailure(:final message), _, _) => message,
-            (_, _ResolvedFailure(:final message), _) => message,
-            (_, _, _ResolvedFailure(:final message)) => message,
+          final told = _consequence(value.consequence);
+          final failure = switch ((visible, label, checked, told)) {
+            (_ResolvedFailure(:final message), _, _, _) => message,
+            (_, _ResolvedFailure(:final message), _, _) => message,
+            (_, _, _ResolvedFailure(:final message), _) => message,
+            (_, _, _, _ResolvedFailure(:final message)) => message,
             _ => null,
           };
           if (failure != null) {
@@ -456,6 +468,8 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
           }
           final labelValue = (label as _ResolvedValue<String>).value;
           final checkedValue = (checked as _ResolvedValue<bool>).value;
+          final consequence =
+              (told as _ResolvedValue<ActionConsequence?>).value;
           final enabledResult = _boolean(
             scope,
             value.enabledIf,
@@ -478,18 +492,34 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                   },
           };
           final checkbox = Builder(
-            builder: (checkboxContext) => Checkbox(
-              value: checkedValue,
-              semanticLabel: labelValue,
-              onChanged: enabled
-                  ? (_) => _invokeAction(
-                      context,
-                      checkboxContext,
-                      value.action,
-                      value.confirmation,
-                    )
-                  : null,
-            ),
+            builder: (checkboxContext) {
+              void toggle() => _invokeAction(
+                context,
+                checkboxContext,
+                value.action,
+                _readFirst(labelValue, consequence),
+              );
+              // A checkbox flips at a click, so one to hold is a button.
+              if (consequence?.pressHold() case final hold?) {
+                return Button.icon(
+                  label: labelValue,
+                  icon: Icon(
+                    checkedValue
+                        ? Icons.check_box_rounded
+                        : Icons.check_box_outline_blank_rounded,
+                  ),
+                  selected: checkedValue,
+                  color: _consequenceColor(context, consequence),
+                  hold: hold,
+                  onPressed: enabled ? toggle : null,
+                );
+              }
+              return Checkbox(
+                value: checkedValue,
+                semanticLabel: labelValue,
+                onChanged: enabled ? (_) => toggle() : null,
+              );
+            },
           );
           resolved.add(
             _AuthoredHeaderItem(
@@ -653,24 +683,20 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
         _ => null,
       };
 
-  /// How long a person holds an action that asks to be sure. A change to the
-  /// draft can be undone, so a short hold will do.
-  ButtonHold? _holdFor(
-    skir.EditorAction action,
-    skir.HeaderActionConfirmation? confirmation,
-  ) {
-    if (confirmation == null) return null;
-    final outcome = _resolvedString(confirmation.message) ?? "";
-    return action is skir.EditorAction_localWrapper
-        ? ButtonHold.light(outcome)
-        : ButtonHold.heavy(outcome);
+  /// What [consequence] says here, or why that cannot be told.
+  _Resolved<ActionConsequence?> _consequence(skir.Consequence? consequence) {
+    try {
+      return _ResolvedValue(scope.consequenceOf(consequence));
+    } on PresentationValueFailure catch (failure) {
+      return _ResolvedFailure(failure.message);
+    }
   }
 
   void _invokeAction(
     BuildContext declarationContext,
     BuildContext occurrenceContext,
     skir.EditorAction action,
-    skir.HeaderActionConfirmation? confirmation, {
+    _ReadFirst? readFirst, {
     bool destructive = false,
   }) {
     final menu = _CollectionMenuInvocation.maybeOf(occurrenceContext);
@@ -686,7 +712,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
       _runAction(
         declarationContext,
         action,
-        confirmation,
+        readFirst,
         destructive: destructive,
         actionRow: row,
         removalRow: local ? row : null,
@@ -699,7 +725,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
   Future<void> _runAction(
     BuildContext context,
     skir.EditorAction editorAction,
-    skir.HeaderActionConfirmation? confirmation, {
+    _ReadFirst? readFirst, {
     bool destructive = false,
     _CollectionRowBinding? actionRow,
     _CollectionRowBinding? removalRow,
@@ -707,41 +733,20 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
     VoidCallback? closeMenu,
   }) async {
     closeMenu?.call();
-    if (confirmation != null) {
-      final title = _resolvedString(confirmation.title);
-      final message = _resolvedString(confirmation.message);
-      final label = _resolvedString(confirmation.confirmationLabel);
-      if (title == null || message == null || label == null) {
-        scope.reportStatus?.call("The action confirmation is unavailable");
-        return;
-      }
-      final confirmed = await showAdvancedDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: Text(message),
-          actions: [
-            Button(
-              label: "Cancel",
-              strength: ButtonStrength.plain,
-              onPressed: () => Navigator.of(context).pop(false),
-            ),
-            Button(
-              label: label,
-              strength: ButtonStrength.solid,
-              color: context.colors.danger,
-              onPressed: () => Navigator.of(context).pop(true),
-            ),
-          ],
-        ),
+    if (readFirst case (:final label, :final consequence)?) {
+      final agreed = await ConsequenceDialog.ask(
+        context,
+        label: label,
+        consequence: consequence,
+        destructive: destructive,
       );
-      if (confirmed != true) return;
+      if (!agreed) return;
     }
     if (!context.mounted) return;
     final recovery = removalRow?.focus;
     if (recovery != null &&
         recovery.matchesLocalRemoval(removalRow!.row, scope, editorAction)) {
-      if (closeMenu != null || confirmation != null) {
+      if (closeMenu != null || readFirst != null) {
         await WidgetsBinding.instance.endOfFrame;
         if (!context.mounted) return;
       }
@@ -758,6 +763,14 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
     await scope.executeAction(editorAction);
   }
 }
+
+typedef _ReadFirst = ({String label, ActionConsequence consequence});
+
+/// What a person reads before the action called [label], if anything.
+_ReadFirst? _readFirst(String label, ActionConsequence? consequence) =>
+    consequence?.readFirst == null
+    ? null
+    : (label: label, consequence: consequence!);
 
 final class _PortableHeaderTitle extends InheritedWidget {
   const _PortableHeaderTitle({required this.title, required super.child});

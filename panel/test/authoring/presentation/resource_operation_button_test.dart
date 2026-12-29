@@ -26,7 +26,6 @@ void main() {
           icon: _icon,
           group: skir.OperationGroup.destructive,
           order: 0,
-          confirmation: null,
           tone: skir.HeaderActionTone.destructive,
         );
         final operation = ResourceSelectionOperation(
@@ -59,6 +58,7 @@ void main() {
               drop: null,
             ),
             availability: skir.OperationAvailability.enabled,
+            consequence: null,
           ),
         );
         await tester.pumpPanel(
@@ -110,7 +110,6 @@ void main() {
                   icon: _icon,
                   group: skir.OperationGroup.destructive,
                   order: 0,
-                  confirmation: null,
                   tone: tone,
                 ),
                 disabledReason: disabledReason,

@@ -27,6 +27,7 @@ void main() {
           appearance: null,
           icon: null,
           secondary: const [],
+          consequence: null,
         ),
       );
       final fixture = authoredListInput(
@@ -2712,6 +2713,7 @@ final _actionNode = presentationNode(
               appearance: null,
               icon: null,
               secondary: const [],
+              consequence: null,
             ),
           ),
         ),
@@ -2810,7 +2812,7 @@ final _overflowHeaderNode = skir.PresentationNode(
           visibleIf: null,
           enabledIf: null,
           tone: skir.HeaderActionTone.neutral,
-          confirmation: null,
+          consequence: null,
           placement: skir.HeaderActionPlacement.end,
         ),
     ],
