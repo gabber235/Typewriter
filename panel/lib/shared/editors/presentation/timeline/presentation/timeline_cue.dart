@@ -408,6 +408,7 @@ class _Told extends StatelessWidget {
               ],
             ),
           );
+    if (own == null) return told;
     return AnimatedSwitcher(
       duration: TimelineCue._change,
       layoutBuilder: (now, before) =>
