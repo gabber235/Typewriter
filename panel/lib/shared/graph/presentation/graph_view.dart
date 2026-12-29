@@ -292,6 +292,10 @@ class _GraphView extends HookConsumerWidget {
       _ when selected.length == 1 => selected.single,
       _ => null,
     };
+
+    /// Whether a person works with it, who does not wait for it to land.
+    bool isUsed(GraphIdentifier id) =>
+        selected.contains(id) || focusedId.value == id.id || goal.value == id;
     final walk = useMemoized(GraphWalk.new);
     void go(GraphIdentifier to) {
       if (standsOn case final from?) walk.went(from, to);
@@ -641,8 +645,18 @@ class _GraphView extends HookConsumerWidget {
                   buildChild: (placed) => built.widget(
                     placed,
                     // A new graph can answer in another way.
-                    [data, interaction.movingIds.contains(placed.id)],
-                    () => _item(placed, interaction, hovered),
+                    [
+                      data,
+                      interaction.movingIds.contains(placed.id),
+                      isUsed(placed.id),
+                    ],
+                    () => _item(
+                      placed,
+                      interaction,
+                      hovered,
+                      carrier: baseLayout.carrierOf(placed),
+                      used: isUsed(placed.id),
+                    ),
                   ),
                 ),
               ),
@@ -924,8 +938,10 @@ class _GraphView extends HookConsumerWidget {
   Widget _item(
     GraphPlacedElement placed,
     GraphInteractionController interaction,
-    ValueNotifier<GraphIdentifier?> hovered,
-  ) {
+    ValueNotifier<GraphIdentifier?> hovered, {
+    required GraphPlacedElement? carrier,
+    required bool used,
+  }) {
     final element = placed.element;
     Widget child = Builder(builder: element.builder);
     if (graph.onElementsResized case final commit?) {
@@ -961,11 +977,34 @@ class _GraphView extends HookConsumerWidget {
         child: GestureDetector(
           excludeFromSemantics: true,
           onTap: element.takesFocus ? () {} : null,
-          child: RepaintBoundary(
-            child: Opacity(opacity: placed.presence, child: child),
+          child: Lands(
+            along: (carrier ?? placed).id,
+            within: carrier?.bounds.shift(-placed.position),
+            // Words only, or a part that lies flat on another one, cast none.
+            shape: carrier != null || !element.takesFocus
+                ? null
+                : element.sketch?.shape ??
+                      const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                      ),
+            taken: used,
+            child: RepaintBoundary(child: _comes(placed, child)),
           ),
         ),
       ),
+    );
+  }
+
+  /// What is new on a page that stands lands as well. What goes only fades.
+  Widget _comes(GraphPlacedElement placed, Widget child) {
+    final presence = placed.presence;
+    final landing = data.keyedElements.containsKey(placed.id)
+        ? Landing.at(presence)
+        : null;
+    return Transform(
+      transform:
+          landing?.onto(Offset.zero & placed.bounds.size) ?? Matrix4.identity(),
+      child: Opacity(opacity: landing?.shown ?? presence, child: child),
     );
   }
 

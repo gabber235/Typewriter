@@ -326,6 +326,17 @@ class GraphLayoutResult {
     ];
   }();
 
+  /// What [placed] stands in, such as the card of a host with its parts, or
+  /// null when it stands by itself.
+  GraphPlacedElement? carrierOf(GraphPlacedElement placed) =>
+      placed.element.priority == 0
+      ? null
+      : paintOrder.firstWhereOrNull(
+          (other) =>
+              other.element.priority < placed.element.priority &&
+              placed.element.inside(other.element),
+        );
+
   GraphPlacedEdge? edge(String id) =>
       _allEdges.firstWhereOrNull((placed) => placed.edge.id == id);
 

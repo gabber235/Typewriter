@@ -134,7 +134,18 @@ class TimelineTrackHeaders extends StatelessWidget {
                           left: style.headerPadding,
                           right: style.headerPadding / 2,
                           height: min(trackLayout.rows.heightOf(0), highest),
-                          child: trackLayout.track.header(context),
+                          child: Lands(
+                            along: ArrivalRow(trackLayout.track.id),
+                            // The plane begins right beside it.
+                            room: style.headerPadding / 2,
+                            taken: sizing.controller.inUse.contains(
+                              trackLayout.track.id,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: context.shapes.mediumBorderRadius,
+                            ),
+                            child: trackLayout.track.header(context),
+                          ),
                         ),
                       ],
                     ),
