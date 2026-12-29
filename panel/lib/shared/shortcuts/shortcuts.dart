@@ -5,6 +5,7 @@ export "adaptive_single_activator.dart";
 export "command_list.dart";
 export "commands.dart";
 export "custom_keys.dart";
+export "held_change.dart";
 export "held_press.dart";
 export "key_bindings.dart";
 export "key_change.dart";

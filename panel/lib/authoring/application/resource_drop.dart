@@ -51,6 +51,16 @@ abstract class ResourceDrag with _$ResourceDrag implements GraphDragData {
   };
 }
 
+/// What a person drags right now, so that what takes it can show itself.
+@Riverpod(keepAlive: true)
+class ResourceInHand extends _$ResourceInHand {
+  @override
+  ResourceDrag? build() => null;
+
+  ResourceDrag? get held => state;
+  set held(ResourceDrag? drag) => state = drag;
+}
+
 /// A dragged tree group: the hierarchy path field its members are grouped by
 /// and the group's path.
 @freezed

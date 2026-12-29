@@ -27,7 +27,9 @@ class TimelineMoveMode extends InteractionMode
       priority: 20,
       onDirection: invokeCurrentModeDirection,
     ),
-    escapeToNormalAction(onInvoke: (_) => _invokeTimelineCommitIntent()),
+    escapeToNormalAction(
+      onInvoke: (_) => _invokeInTimeline(const TimelineCommitIntent()),
+    ),
   ];
 
   @override
@@ -58,7 +60,16 @@ class TimelineResizeMode extends InteractionMode
       priority: 20,
       onDirection: invokeCurrentModeDirection,
     ),
-    escapeToNormalAction(onInvoke: (_) => _invokeTimelineCommitIntent()),
+    ActionShortcut.direction(
+      command: BoardCommands.resizeBoth,
+      priority: 20,
+      onDirection: (_, direction) => _invokeInTimeline(
+        TimelineResizeIntent(direction: direction, both: true),
+      ),
+    ),
+    escapeToNormalAction(
+      onInvoke: (_) => _invokeInTimeline(const TimelineCommitIntent()),
+    ),
   ];
 
   @override
@@ -66,14 +77,11 @@ class TimelineResizeMode extends InteractionMode
       TimelineResizeIntent(direction: direction);
 }
 
-/// Dispatches the commit intent from the currently focused Flutter context.
+/// Dispatches [intent] from the currently focused Flutter context.
 ///
 /// If focus has no context, the request is ignored because there is no actions
 /// scope that can own the session. The focused timeline supplies the handler.
-void _invokeTimelineCommitIntent() {
-  final currentFocus = FocusManager.instance.primaryFocus;
-  if (currentFocus?.context == null) {
-    return;
-  }
-  Actions.invoke(currentFocus!.context!, TimelineCommitIntent());
+void _invokeInTimeline(Intent intent) {
+  final context = FocusManager.instance.primaryFocus?.context;
+  if (context != null) Actions.invoke(context, intent);
 }

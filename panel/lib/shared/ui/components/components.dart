@@ -53,6 +53,7 @@ export "page_action.dart";
 export "page_arrival.dart";
 export "page_heading.dart";
 export "page_switch.dart";
+export "painted_shape.dart";
 export "panel_effects.dart";
 export "panel_root.dart";
 export "panel_sheet.dart";

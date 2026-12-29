@@ -10,6 +10,8 @@ class TimelinePlane extends MultiChildRenderObjectWidget {
     required this.placement,
     required this.viewport,
     required this.style,
+    this.guides = const {},
+    this.guideColor = Colors.transparent,
     super.key,
     super.children,
   });
@@ -18,12 +20,18 @@ class TimelinePlane extends MultiChildRenderObjectWidget {
   final TimelineViewport viewport;
   final TimelineStyle style;
 
+  /// The frames to mark across all tracks, with how strongly.
+  final Map<TimelineGuide, double> guides;
+  final Color guideColor;
+
   @override
   RenderObject createRenderObject(BuildContext context) {
     return RenderTimelinePlane(
       timelinePlacement: placement,
       viewport: viewport,
       style: style,
+      guides: guides,
+      guideColor: guideColor,
     );
   }
 
@@ -35,7 +43,9 @@ class TimelinePlane extends MultiChildRenderObjectWidget {
     renderObject
       ..timelinePlacement = placement
       ..viewport = viewport
-      ..style = style;
+      ..style = style
+      ..guides = guides
+      ..guideColor = guideColor;
   }
 }
 
@@ -84,11 +94,31 @@ class RenderTimelinePlane extends RenderBox
     required this._timelinePlacement,
     required this._viewport,
     required this._style,
+    required this._guides,
+    required this._guideColor,
   });
 
   TimelinePlacementResult _timelinePlacement;
   TimelineViewport _viewport;
   TimelineStyle _style;
+  Map<TimelineGuide, double> _guides;
+  Color _guideColor;
+
+  Map<TimelineGuide, double> get guides => _guides;
+
+  set guides(Map<TimelineGuide, double> value) {
+    if (mapEquals(_guides, value)) return;
+    _guides = value;
+    markNeedsPaint();
+  }
+
+  Color get guideColor => _guideColor;
+
+  set guideColor(Color value) {
+    if (_guideColor == value) return;
+    _guideColor = value;
+    markNeedsPaint();
+  }
 
   TimelinePlacementResult get timelinePlacement => _timelinePlacement;
 
@@ -148,6 +178,26 @@ class RenderTimelinePlane extends RenderBox
     _paintGrid(canvas, offset);
 
     defaultPaint(context, offset);
+    _paintGuides(context.canvas, offset);
+  }
+
+  void _paintGuides(Canvas canvas, Offset offset) {
+    for (final MapEntry(key: guide, value: shown) in _guides.entries) {
+      final x =
+          offset.dx +
+          (guide.moment
+              ? viewport.frameCenterToPixel(guide.frame)
+              : viewport.frameToPixel(guide.frame)) -
+          viewport.horizontalOffset;
+      if (x < offset.dx || x > offset.dx + size.width) continue;
+      canvas.drawLine(
+        Offset(x, offset.dy),
+        Offset(x, offset.dy + size.height),
+        Paint()
+          ..color = _guideColor.withValues(alpha: 0.9 * shown)
+          ..strokeWidth = 1.5,
+      );
+    }
   }
 
   void _paintTracks(Canvas canvas, Offset offset) {
@@ -166,7 +216,13 @@ class RenderTimelinePlane extends RenderBox
       if (!rect.overlaps(screenRect)) continue;
       final visibleRect = rect.intersect(screenRect);
       canvas
-        ..drawRect(visibleRect, Paint()..color = track.backgroundColor)
+        ..drawRect(
+          visibleRect,
+          Paint()
+            ..color = track.backgroundColor.withValues(
+              alpha: track.backgroundColor.a * track.shown,
+            ),
+        )
         ..drawLine(rect.bottomLeft, rect.bottomRight, dividerPaint);
     }
   }
@@ -200,7 +256,7 @@ class RenderTimelinePlane extends RenderBox
 
   void _paintGrid(Canvas canvas, Offset offset) {
     // The ruler has the steps between them.
-    final majorStep = _tickStep(
+    final majorStep = _style.tickStep(
       _viewport.pixelsPerFrame,
       _style.gridMajorMinSpacing,
     );
@@ -221,15 +277,6 @@ class RenderTimelinePlane extends RenderBox
         paint,
       );
     }
-  }
-
-  int _tickStep(double pixelsPerFrame, double minSpacing) {
-    for (final step in _style.gridTickSteps) {
-      if (step * pixelsPerFrame >= minSpacing) {
-        return step;
-      }
-    }
-    return _style.gridTickSteps.last;
   }
 
   @override

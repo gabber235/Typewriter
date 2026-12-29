@@ -58,18 +58,32 @@ class TimelineTrackHeaders extends StatelessWidget {
               (element) => element.isVisible(viewport),
             ))
               Positioned(
+                key: ValueKey(trackLayout.track.id),
                 top: trackLayout.top - viewport.verticalOffset,
                 left: 0,
                 right: 0,
                 height: trackLayout.height,
-                child: Container(
-                  padding: EdgeInsets.all(style.headerPadding),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: style.palette.headerDivider),
+                // Its card stands beside the first lane, so the row can grow
+                // below it while it stays where it is.
+                child: ClipRect(
+                  // Nothing is cut off a card that stands still.
+                  clipBehavior: trackLayout.shown < 1
+                      ? Clip.hardEdge
+                      : Clip.none,
+                  child: Opacity(
+                    opacity: trackLayout.shown,
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          top: style.trackPadding,
+                          left: style.headerPadding,
+                          right: style.headerPadding / 2,
+                          height: style.laneHeight,
+                          child: trackLayout.track.header(context),
+                        ),
+                      ],
                     ),
                   ),
-                  child: trackLayout.track.header(context),
                 ),
               ),
           ],

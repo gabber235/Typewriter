@@ -296,6 +296,7 @@ class Troupe {
       nz /= long;
       final pixels = box.skin.on(side);
       final (across, down) = switch (side) {
+        _ when box.skin.whole => (pixels.width, pixels.height),
         Side.front || Side.back => (box.wide, box.high),
         Side.left || Side.right => (box.deep, box.high),
         Side.top || Side.bottom => (box.wide, box.deep),
@@ -330,7 +331,8 @@ class Troupe {
     }
   }
 
-  /// An item is its drawing a few times behind each other, so it has a side.
+  /// An item is its drawing with an edge around every pixel, as somebody holds
+  /// it in the game. A plant has no depth, and so no edges.
   static void _drawItem(
     Box box,
     Float64List at,
@@ -338,45 +340,109 @@ class Troupe {
     Light light,
     Triangles to,
   ) {
-    const slices = 4;
-    final front = _sides[Side.front.index];
     final pixels = box.skin.front;
-    // From the slice that is the furthest away to the nearest.
-    final nears = _faces(at, Side.front, lens.shot.eye);
-    final o = front[0] * 3;
-    var nx = at[o] - at[o - 12];
-    var ny = at[o + 1] - at[o - 11];
-    var nz = at[o + 2] - at[o - 10];
-    final long = sqrt(nx * nx + ny * ny + nz * nz) * (nears ? 1 : -1);
-    nx /= long;
-    ny /= long;
-    nz /= long;
-    for (var slice = 0; slice < slices; slice++) {
-      final part = slice / (slices - 1);
-      final along = nears ? part : 1 - part;
-      final edge = slice < slices - 1 ? 0.62 : 1.0;
-      for (var i = 0; i < 4; i++) {
-        // The corner behind one is four before it.
-        final c = front[i] * 3;
-        final x = at[c - 12] + (at[c] - at[c - 12]) * along;
-        final y = at[c - 11] + (at[c + 1] - at[c - 11]) * along;
-        final z = at[c - 10] + (at[c + 2] - at[c - 10]) * along;
-        _lit(light, x, y, z, nx, ny, nz, box.shines);
+    final eye = lens.shot.eye;
+    // Its top left, and from there across, down and to its back.
+    final [o, right, _, low] = [
+      for (final corner in _sides[Side.front.index]) corner * 3,
+    ];
+    final (x, y, z) = (at[o], at[o + 1], at[o + 2]);
+    final (ux, uy, uz) = (at[right] - x, at[right + 1] - y, at[right + 2] - z);
+    final (vx, vy, vz) = (at[low] - x, at[low + 1] - y, at[low + 2] - z);
+    // The corner behind one is four before it.
+    final (wx, wy, wz) = (at[o - 12] - x, at[o - 11] - y, at[o - 10] - z);
+
+    /// Shows the pixels between [left] and [last], [top] and [bottom] as a side
+    /// that looks along a normal. Its corners are parts of the way across, down
+    /// and back.
+    void show(
+      double nx,
+      double ny,
+      double nz,
+      List<(double, double, double)> corners, {
+      required double left,
+      required double top,
+      required double last,
+      required double bottom,
+    }) {
+      final long = sqrt(nx * nx + ny * ny + nz * nz);
+      if (long == 0) return;
+      for (final (i, (u, v, w)) in corners.indexed) {
+        final px = x + ux * u + vx * v + wx * w;
+        final py = y + uy * u + vy * v + wy * w;
+        final pz = z + uz * u + vz * v + wz * w;
+        _lit(light, px, py, pz, nx / long, ny / long, nz / long, box.shines);
         to.corner(
           i,
-          lens.right(x, y, z),
-          lens.up(x, y, z),
-          lens.away(x, y, z),
-          i == 0 || i == 3 ? pixels.left + 0.02 : pixels.right - 0.02,
-          i < 2 ? pixels.top + 0.02 : pixels.bottom - 0.02,
-          _color[0] * edge,
-          _color[1] * edge,
-          _color[2] * edge,
+          lens.right(px, py, pz),
+          lens.up(px, py, pz),
+          lens.away(px, py, pz),
+          pixels.left + (i == 0 || i == 3 ? left + 0.02 : last - 0.02),
+          pixels.top + (i < 2 ? top + 0.02 : bottom - 0.02),
+          _color[0],
+          _color[1],
+          _color[2],
           _seen,
         );
       }
       to.side(lens);
     }
+
+    /// How far who looks is along one of its ways, and from its top left.
+    double looks(double dx, double dy, double dz) =>
+        (eye.x - x) * dx + (eye.y - y) * dy + (eye.z - z) * dz;
+    final wide = pixels.width;
+    final high = pixels.height;
+    if (box.deep > 0) {
+      // From the furthest edge to the nearest, so each covers the ones behind.
+      final fromRight = looks(ux, uy, uz) > (ux * ux + uy * uy + uz * uz) / 2;
+      for (var i = 0; i < wide; i++) {
+        final column = (fromRight ? i : wide - 1 - i).toDouble();
+        final u = (column + (fromRight ? 1 : 0)) / wide;
+        final sign = fromRight ? 1.0 : -1.0;
+        show(
+          ux * sign,
+          uy * sign,
+          uz * sign,
+          [(u, 0, 0), (u, 0, 1), (u, 1, 1), (u, 1, 0)],
+          left: column,
+          last: column + 1,
+          top: 0,
+          bottom: high,
+        );
+      }
+      final fromBelow = looks(vx, vy, vz) > (vx * vx + vy * vy + vz * vz) / 2;
+      for (var i = 0; i < high; i++) {
+        final row = (fromBelow ? i : high - 1 - i).toDouble();
+        final v = (row + (fromBelow ? 1 : 0)) / high;
+        final sign = fromBelow ? 1.0 : -1.0;
+        show(
+          vx * sign,
+          vy * sign,
+          vz * sign,
+          [(0, v, 0), (1, v, 0), (1, v, 1), (0, v, 1)],
+          left: 0,
+          last: wide,
+          top: row,
+          bottom: row + 1,
+        );
+      }
+    }
+    final nx = vy * uz - vz * uy;
+    final ny = vz * ux - vx * uz;
+    final nz = vx * uy - vy * ux;
+    final sign = looks(nx, ny, nz) > 0 ? 1.0 : -1.0;
+    final w = sign > 0 ? 0.0 : 1.0;
+    show(
+      nx * sign,
+      ny * sign,
+      nz * sign,
+      [(0, 0, w), (1, 0, w), (1, 1, w), (0, 1, w)],
+      left: 0,
+      last: wide,
+      top: 0,
+      bottom: high,
+    );
   }
 
   /// The shadow of everything on the back wall, where [cast] puts each point.

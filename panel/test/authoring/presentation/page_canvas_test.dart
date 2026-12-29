@@ -98,12 +98,12 @@ void main() {
       "Ask about the light",
       last.center + Offset(0, last.height * 3),
     );
-    // The choice opens where the pointer is, and is ready to be searched.
-    final at = last.center + Offset(0, last.height * 3);
-    final menu = tester.getRect(find.byType(ChoiceMenu));
-    expect(menu.inflate(16).contains(at), isTrue, reason: "$menu holds $at");
-    expect(menu.height, lessThan(400));
-    await tester.enterText(find.byType(EditableText).last, "random gate");
+    expect(panel.queryBar.filters, [
+      "Page: Arrival at the quay",
+      "Type: Sequence entry",
+      "Only new",
+    ], reason: "a line leads to less than what a page can hold");
+    await panel.queryBar.type("random gate");
     await panel.settle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await panel.settle();
@@ -115,6 +115,44 @@ void main() {
     expect(panel.workingDocument.entries, hasLength(entries));
     expect(after(panel, "ask_about_the_light"), before);
   });
+
+  testWidgets(
+    "New element opens the main search on what the page can hold, and "
+    "what is chosen lands on the page",
+    (tester) async {
+      final panel = await openPage(tester);
+      final inPage = panel.workingDocument.relations.children[_page]!.length;
+
+      await panel.tapOn(find.text("New element"));
+
+      expect(panel.queryBar.filters, ["Page: Arrival at the quay", "Only new"]);
+      expect(panel.search.result("Welcome").isShown, isFalse);
+      await panel.queryBar.type("random gate");
+      await panel.settle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await panel.settle();
+      expect(
+        panel.workingDocument.relations.children[_page],
+        hasLength(inPage + 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "without its filter the search that New element opened finds what "
+    "exists too",
+    (tester) async {
+      final panel = await openPage(tester);
+      await panel.tapOn(find.text("New element"));
+
+      await panel.queryBar.removeFilter("Only new");
+      await tester.pump(const Duration(milliseconds: 200));
+      await panel.settle();
+
+      expect(panel.queryBar.filters, ["Page: Arrival at the quay"]);
+      expect(panel.search.result("Welcome").isShown, isTrue);
+    },
+  );
 
   testWidgets("a card dragged elsewhere keeps its place on the page", (
     tester,

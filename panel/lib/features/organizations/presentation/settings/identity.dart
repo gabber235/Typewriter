@@ -21,11 +21,9 @@ class _LookStage extends StatelessWidget {
         borderRadius: context.shapes.largeBorderRadius,
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          side,
-          context.spacing.space8,
-          side,
-          context.spacing.space6,
+        padding: EdgeInsets.symmetric(
+          horizontal: side,
+          vertical: context.spacing.space8,
         ),
         child: Center(
           child: ConstrainedBox(
@@ -75,11 +73,7 @@ class _NameField extends HookConsumerWidget {
             formatters: identifierInputFormatters,
           ),
           semanticLabel: "Name",
-          look: FieldLook(
-            hint: "Name",
-            help: needs ?? "Everyone in the organization sees it.",
-            error: draft.nameRefusal,
-          ),
+          look: FieldLook(hint: "Name", help: needs, error: draft.nameRefusal),
           onChanged: ref.read(organizationDraftingProvider.notifier).rename,
           onSubmitted: (_) => onApply(),
         ),

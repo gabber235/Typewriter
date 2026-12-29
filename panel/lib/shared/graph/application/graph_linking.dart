@@ -38,14 +38,12 @@ abstract interface class GraphLinking {
   void cut(GraphEdge line);
 
   /// Lets a person choose something new that [outlet] leads to, which stands at
-  /// [at], in cells of the grid. The choice opens at the global [pointer]. In
-  /// [into], it comes between both ends of that line. Null when nothing new can
-  /// follow.
+  /// [at], in cells of the grid. In [into], it comes between both ends of that
+  /// line. Null when nothing new can follow.
   Future<void> Function(
     BuildContext context,
     GraphOutlet outlet,
     Offset at, {
-    required Offset pointer,
     GraphEdge? into,
   })?
   get create;
@@ -72,8 +70,6 @@ abstract class GraphLinkDraft with _$GraphLinkDraft {
     /// Where the pointer is, in the scene.
     required Offset pointer,
 
-    /// Where it is on the screen.
-    @Default(Offset.zero) Offset global,
     GraphEdge? line,
 
     /// What the line would lead to now.

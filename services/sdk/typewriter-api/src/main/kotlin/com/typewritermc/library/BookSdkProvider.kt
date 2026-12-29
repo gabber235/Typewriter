@@ -29,7 +29,6 @@ import com.typewritermc.presentation.TextStyle
 import com.typewritermc.presentation.asPresentationColor
 import com.typewritermc.presentation.brightnessColor
 import com.typewritermc.presentation.createResource
-import com.typewritermc.presentation.focusRing
 import com.typewritermc.presentation.hoverLift
 import com.typewritermc.presentation.icon
 import com.typewritermc.presentation.literalColor
@@ -171,31 +170,29 @@ object BookItemPresentation : Authoring {
             val tags = bookTags()
             // The grid gives every item its whole cell; the volume keeps its size in the middle of it.
             align(PresentationAlignment.CENTER) {
-                focusRing(accent) {
-                    hoverLift {
-                        stackedCard(accent = accent, width = 175.0, height = 250.0) {
-                            column(cross = CrossAxisAlignment.STRETCH, spacing = Spacing(10.0)) {
-                                fixed { align(PresentationAlignment.CENTER_START) { icon(appearance.icon, IconOptions(size = 28.0)) } }
-                                // Takes the room in the middle, so that every title starts at the same height.
-                                flexible(fit = FlexFit.TIGHT) {
-                                    text(
-                                        appearance.label,
-                                        style =
-                                            TextStyle(
-                                                sizing = TextSizing.Exact(literal(15.0)),
-                                                weight = FontWeight(700),
-                                                lineHeight = 1.25,
-                                            ),
-                                        paragraph =
-                                            textParagraph(
-                                                maxLines = 4,
-                                                overflow = PresentationTextOverflow.ELLIPSIS,
-                                                softWrap = true,
-                                            ),
-                                    )
-                                }
-                                fixed { bookTagChips(tags, limit = 3) }
+                hoverLift {
+                    stackedCard(accent = accent, width = 175.0, height = 250.0) {
+                        column(cross = CrossAxisAlignment.STRETCH, spacing = Spacing(10.0)) {
+                            fixed { align(PresentationAlignment.CENTER_START) { icon(appearance.icon, IconOptions(size = 28.0)) } }
+                            // Takes the room in the middle, so that every title starts at the same height.
+                            flexible(fit = FlexFit.TIGHT) {
+                                text(
+                                    appearance.label,
+                                    style =
+                                        TextStyle(
+                                            sizing = TextSizing.Exact(literal(15.0)),
+                                            weight = FontWeight(700),
+                                            lineHeight = 1.25,
+                                        ),
+                                    paragraph =
+                                        textParagraph(
+                                            maxLines = 4,
+                                            overflow = PresentationTextOverflow.ELLIPSIS,
+                                            softWrap = true,
+                                        ),
+                                )
                             }
+                            fixed { bookTagChips(tags, limit = 3) }
                         }
                     }
                 }

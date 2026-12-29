@@ -28,7 +28,7 @@ class OrganizationLook extends StatelessWidget {
         height: _standingHeight,
         child: _LookCard(identity: identity, name: name, picture: picture),
       ),
-      SizedBox(height: context.spacing.space5),
+      SizedBox(height: context.spacing.space8),
       ExcludeInteraction(excluding: !enabled, child: PictureField(picture)),
     ],
   );

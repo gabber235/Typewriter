@@ -271,8 +271,11 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
               Positioned.fill(
                 child: IgnorePointer(
                   child: Center(
-                    child: _EmptyGraph(
-                      editable: childScope.enabled && !childScope.readOnly,
+                    child: _EmptyPlane(
+                      hint: childScope.enabled && !childScope.readOnly
+                          ? "What you create stands here as a card. Drag from "
+                                "the edge of a card to say what comes next."
+                          : null,
                     ),
                   ),
                 ),
@@ -308,14 +311,15 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         ),
       );
     }
-    return Timeline(
+    final timeline = Timeline(
       data: TimelineData(tracks: tracks),
       style: layout.appearance == null
           ? null
           : _resourceTimelineStyle(context, childScope, layout.appearance!),
       onElementsCommited: childScope.enabled && !childScope.readOnly
           ? (changes) async {
-              _reportResourcesWrite(
+              // It keeps showing where they were put until this is settled.
+              await _writeResources(
                 childScope,
                 host.moveTimelineElements([
                   for (final change in changes)
@@ -329,11 +333,28 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
             }
           : null,
     );
+    if (tracks.isNotEmpty) return timeline;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        timeline,
+        IgnorePointer(
+          child: Center(
+            child: _EmptyPlane(
+              hint: childScope.enabled && !childScope.readOnly
+                  ? "Every track you create gets a row. What happens on it "
+                        "stands along the frames."
+                  : null,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   /// A track header: the member through its item presentation and the
-  /// application's member interaction, like every other layout, beside the
-  /// track's membership menu.
+  /// application's member interaction, like every other layout. The menu of the
+  /// track lies over it, and shows once a person turns to it.
   Widget _resourceTimelineHeader(
     BuildContext context,
     PortableResourceMember member,
@@ -346,53 +367,86 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
       childScope,
       host.removeMember(member, delete: delete, context: childScope.invocation),
     );
-    return Row(
-      children: [
-        Expanded(
-          // Track headers can be narrower than an item row; the item keeps
-          // a usable width and is clipped instead of overflowing.
-          child: ConstraintsTransformBox(
+    final wrapped = KeyedSubtree(
+      key: ValueKey(member.resource),
+      child: _wrapResourceItem(
+        context,
+        view,
+        member,
+        _resourceItem(context, member, view),
+      ),
+    );
+    // Track headers can be narrower than what a type draws itself, which keeps
+    // a usable width and is clipped instead of overflowing. A card fits always.
+    final item = _isCard(view, member)
+        ? wrapped
+        : ConstraintsTransformBox(
             alignment: AlignmentDirectional.centerStart,
             clipBehavior: Clip.hardEdge,
             constraintsTransform: (constraints) => constraints.copyWith(
               minWidth: 0,
               maxWidth: max(constraints.maxWidth, _minimumTrackItemWidth),
             ),
-            child: KeyedSubtree(
-              key: ValueKey(member.resource),
-              child: _wrapResourceItem(
-                context,
-                view,
-                member,
-                _resourceItem(context, member, view),
-              ),
-            ),
-          ),
+            child: wrapped,
+          );
+    if (!editable) return item;
+    final more = ContextMenuRegion(
+      enableGestures: false,
+      items: [
+        MenuItem(
+          label: "Take off this timeline",
+          icon: const Icon(Icons.link_off_rounded),
+          onPressed: () => remove(delete: false),
         ),
-        if (editable)
-          ContextMenuRegion(
-            enableGestures: false,
-            items: [
-              MenuItem(
-                label: "Take off this timeline",
-                icon: const Icon(Icons.link_off_rounded),
-                onPressed: () => remove(delete: false),
-              ),
-              MenuItem(
-                label: "Delete",
-                icon: const Icon(Icons.delete_rounded),
-                color: context.colors.contentDanger,
-                onPressed: () => remove(delete: true),
-              ),
-            ],
-            builder: (context, controller, _) => Button.icon(
-              label: "More for ${member.appearance.name}",
-              icon: const Icon(Icons.more_horiz_rounded),
-              selected: controller.isOpen,
-              onPressed: ContextMenuRegion.onPress(controller),
-            ),
-          ),
+        MenuItem(
+          label: "Delete",
+          icon: const Icon(Icons.delete_rounded),
+          color: context.colors.contentDanger,
+          onPressed: () => remove(delete: true),
+        ),
       ],
+      builder: (context, controller, _) => Button.icon(
+        label: "More for ${member.appearance.name}",
+        icon: const Icon(Icons.more_horiz_rounded),
+        selected: controller.isOpen,
+        onPressed: ContextMenuRegion.onPress(controller),
+      ),
+    );
+    return RevealScope(
+      child: LayoutBuilder(
+        builder: (context, constraints) =>
+            constraints.maxWidth < _roomyTrackHeader
+            ? Row(
+                children: [
+                  Expanded(child: item),
+                  Revealed(child: more),
+                ],
+              )
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  item,
+                  PositionedDirectional(
+                    end: context.spacing.space2,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: Revealed(
+                        // A ground of its own keeps it readable over a long
+                        // name.
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: context.colors.surfaceEmphasized,
+                            borderRadius: context.shapes.smallBorderRadius,
+                          ),
+                          child: more,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 
@@ -421,6 +475,8 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
           context,
           view.members,
           GridView.builder(
+            // A page opens where it was left.
+            key: bounded ? const PageStorageKey("members") : null,
             shrinkWrap: !bounded,
             physics: bounded ? null : const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.all(spacing).copyWith(
@@ -516,19 +572,14 @@ Widget _resourceItem(
   final projected = member.resourceProjection;
   // The lines of a sidebar all look the same, whatever they stand for.
   final navigates = parent.role == skir.PresentationRole.navigator;
-  final selected = navigates
-      ? null
-      : parent.catalog?.selectPresentation(
-          projected.configuration,
-          skir.PresentationRole.item,
-        );
+  final selected = navigates ? null : _itemOf(view, member);
+  final card = _isCard(view, member);
   final content = switch (selected) {
-    // A type that says how it looks itself is drawn that way. What it only
-    // takes over from a wider type says less than a card can.
-    _
-        when view.layout == PortableResourcesLayoutKind.graph &&
-            !_hasOwnItem(selected, projected.configuration) =>
-      _resourceNode(parent, member, problems ?? projected.diagnostics),
+    _ when card => _resourceNode(
+      parent,
+      member,
+      problems ?? projected.diagnostics,
+    ),
     SelectedEditorPresentation() => PortablePresentationNodeRenderer(
       node: selected.material.layout,
       scope: parent.forResourcePresentation(projected, selected),
@@ -563,9 +614,44 @@ Widget _resourceItem(
         value: projected.value,
       ),
     ],
-    child: content,
+    child: navigates || card ? content : _ItemRing(child: content),
   );
 }
+
+/// Shows where the keyboard is, close around the item whatever it looks like.
+/// An item presentation says nothing about it.
+class _ItemRing extends StatelessWidget {
+  const _ItemRing({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ShapeRing(
+    shown: PresentationInteractionScope.of(context).focused,
+    child: child,
+  );
+}
+
+EditorPresentationSelection? _itemOf(
+  PortableResourcesView view,
+  PortableResourceMember member,
+) => view.scope.catalog?.selectPresentation(
+  member.resourceProjection.configuration,
+  skir.PresentationRole.item,
+);
+
+/// Whether [member] is drawn as a card. A type that says how it looks itself is
+/// drawn that way. What it only takes over from a wider type says less than a
+/// card can.
+bool _isCard(PortableResourcesView view, PortableResourceMember member) =>
+    switch (view.layout) {
+      PortableResourcesLayoutKind.graph ||
+      PortableResourcesLayoutKind.timeline => !_hasOwnItem(
+        _itemOf(view, member),
+        member.resourceProjection.configuration,
+      ),
+      _ => false,
+    };
 
 bool _hasOwnItem(
   EditorPresentationSelection? selected,
@@ -686,11 +772,12 @@ class _EmptyResources extends StatelessWidget {
   );
 }
 
-/// Says what a canvas is for while it has nothing on it.
-class _EmptyGraph extends StatelessWidget {
-  const _EmptyGraph({required this.editable});
+/// Says what a canvas or a timeline is for while it has nothing on it.
+class _EmptyPlane extends StatelessWidget {
+  const _EmptyPlane({required this.hint});
 
-  final bool editable;
+  /// How a person begins, null when they cannot.
+  final String? hint;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -706,10 +793,9 @@ class _EmptyGraph extends StatelessWidget {
             textAlign: TextAlign.center,
             style: context.theme.textTheme.titleMedium,
           ),
-          if (editable)
+          if (hint case final hint?)
             Text(
-              "What you create stands here as a card. Drag from the edge of a "
-              "card to say what comes next.",
+              hint,
               textAlign: TextAlign.center,
               style: context.theme.textTheme.bodyMedium?.copyWith(
                 color: context.colors.contentSecondary,
@@ -1102,17 +1188,23 @@ int _compareOrderKeys(skir.DataValue? left, skir.DataValue? right) {
 /// The narrowest width a timeline track header lays its member out at.
 const _minimumTrackItemWidth = 72.0;
 
+/// The width from which the menu of a track lies over its header.
+const _roomyTrackHeader = 150.0;
+
 void _reportResourcesWrite(
   PortablePresentationScope scope,
   PortablePresentationWriteResult result,
 ) {
-  unawaited(
-    scope.operations.run(
-      key: const PortableOperationKey.status(),
-      operation: () => result,
-    ),
-  );
+  unawaited(_writeResources(scope, result));
 }
+
+Future<void> _writeResources(
+  PortablePresentationScope scope,
+  PortablePresentationWriteResult result,
+) => scope.operations.run(
+  key: const PortableOperationKey.status(),
+  operation: () => result,
+);
 
 TimelineElement? _timelineElement(
   BuildContext context,
