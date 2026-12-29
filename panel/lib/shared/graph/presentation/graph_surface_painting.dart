@@ -29,6 +29,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     around((canvas) {
       _paintLabels(canvas, edges);
       _paintNames(canvas);
+      _paintCalls(canvas);
       _paintMarks(canvas);
     });
   }
@@ -356,24 +357,31 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       words.width * _pixel,
       words.height * _pixel,
     );
-    final taken = <Rect>[];
+    // The one a person looks at has all of its name, and the others make room.
+    final pointed = graphLayout.placementsById[marks.pointed];
+    final whole = pointed?.element.sketch == null
+        ? null
+        : _word(pointed!.element.sketch!.label, 12, 320, 600);
+    final taken = [if (whole != null) aboveOf(pointed!, whole)];
     bool free(Rect area) => !taken.any(area.inflate(4 * _pixel).overlaps);
     for (final placed in graphLayout.landmarks) {
+      if (placed.id == marks.pointed) continue;
       final label = placed.element.sketch!.label;
       var words = _word(label, 12, 180, 600);
       var area = _abovePlaced(aboveOf(placed, words));
       if (!free(area)) {
         // Between others it takes the room there is.
-        final whole = aboveOf(placed, words);
+        final wide = aboveOf(placed, words);
         final end = graphLayout.paintOrder
             .map((placed) => placed.bounds)
             .followedBy(taken)
-            .where(whole.overlaps)
+            .where(wide.overlaps)
             .map((other) => other.left)
-            .fold(whole.right, min);
-        final room = (end - whole.left) / _pixel - 4;
+            .fold(wide.right, min);
+        final room = (end - wide.left) / _pixel - 4;
         if (room < 48) continue;
-        words = _word(label, 12, room.floorToDouble(), 600);
+        // In steps, so a zoom does not cut it again in every frame.
+        words = _word(label, 12, (room / 8).floorToDouble() * 8, 600);
         area = aboveOf(placed, words);
         if (!free(area)) continue;
       }
@@ -381,12 +389,38 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       taken.add(area);
       _paintName(canvas, words, area, shows, ground: 0.85);
     }
-    // The one a person looks at has all of its name, over any other.
-    if (graphLayout.placementsById[marks.pointed] case final placed?) {
-      final label = placed.element.sketch?.label;
-      if (label == null) return;
-      final words = _word(label, 12, 320, 600);
-      _paintName(canvas, words, aboveOf(placed, words), shows, ground: 1);
+    if (whole != null) {
+      _paintName(canvas, whole, taken.first, shows, ground: 1);
+    }
+  }
+
+  /// What calls for a look has a dot that never gets too small to see. Its
+  /// card tells about it, which answers a pointer from afar too.
+  void _paintCalls(Canvas canvas) {
+    double showsOf(GraphPlacedElement placed) =>
+        placed.presence *
+        _opennessOf(placed.id) *
+        (visibleIds.contains(placed.id) ? 1 - detail : 1);
+    final radius = max(7.0, 4 * _pixel);
+    for (final placed in graphLayout.paintOrder) {
+      final sketch = placed.element.sketch;
+      final mark = sketch?.mark;
+      if (sketch == null || mark == null) continue;
+      if (!placed.isVisibleIn(viewport.inflate(radius))) continue;
+      final shows = showsOf(placed);
+      if (shows <= 0) continue;
+      final at = placed.bounds.topRight;
+      canvas
+        ..drawCircle(
+          at,
+          radius + 1.5 * _pixel,
+          Paint()..color = style.ground.withValues(alpha: shows),
+        )
+        ..drawCircle(
+          at,
+          radius,
+          Paint()..color = mark.withValues(alpha: mark.a * shows),
+        );
     }
   }
 
@@ -461,19 +495,31 @@ extension _GraphSurfacePainting on RenderGraphSurface {
   }
 
   TextPainter _word(String text, double size, double room, double weight) =>
-      _words[(text, size, room, weight)] ??= TextPainter(
-        text: TextSpan(
-          text: text,
-          style: style.label.copyWith(
-            fontSize: size,
-            // The font is variable, so only its axis changes the weight.
-            fontVariations: [.weight(weight)],
-          ),
-        ),
-        maxLines: 1,
-        ellipsis: "…",
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: room);
+      _words[(text, size, room, weight)] ??= _cutWord(text, size, room, weight);
+
+  TextPainter _cutWord(String text, double size, double room, double weight) {
+    final shown = text.shortened((shown) {
+      final words = _line(shown, size, weight)..layout();
+      final fits = words.width <= room;
+      words.dispose();
+      return fits;
+    });
+    return _line(shown, size, weight)..layout(maxWidth: room);
+  }
+
+  TextPainter _line(String text, double size, double weight) => TextPainter(
+    text: TextSpan(
+      text: text,
+      style: style.label.copyWith(
+        fontSize: size,
+        // The font is variable, so only its axis changes the weight.
+        fontVariations: [.weight(weight)],
+      ),
+    ),
+    maxLines: 1,
+    ellipsis: "…",
+    textDirection: TextDirection.ltr,
+  );
 
   void _paintWords(Canvas canvas, TextPainter words, Offset at, double shows) {
     if (shows <= 0) return;

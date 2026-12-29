@@ -44,10 +44,42 @@ extension RealmDestinations on AuthoringDocument {
           link.first,
   };
 
-  Set<skir.ResourceId> _linkable(skir.ResourceId subject) => {
-    for (final other in entries.keys)
-      if (other != subject && _holderOf(subject, other) != null) other,
-  };
+  /// Every resource that [_holderOf] finds a field for, asked at once since a
+  /// page holds hundreds.
+  Set<skir.ResourceId> _linkable(skir.ResourceId subject) {
+    final linkable = <skir.ResourceId>{};
+    final foreign = <skir.EndpointId, skir.RelationContract>{};
+    for (final relation in _linking.values) {
+      final own = _linkFields(subject, relation);
+      if (own.isEmpty) {
+        foreign[relation.first.id] = relation;
+      } else if (own.length == 1) {
+        linkable.addAll(
+          _targets(own.single)
+              .where((target) => !_closesCircle(own.single, relation, target)),
+        );
+      }
+    }
+    for (final MapEntry(key: other, value: record) in resources.entries) {
+      if (linkable.contains(other)) continue;
+      final fields = catalog
+          .referenceCollections(record)
+          .where((field) => foreign.containsKey(field.endpoint))
+          .groupListsBy((field) => field.endpoint);
+      for (final MapEntry(key: endpoint, value: same) in fields.entries) {
+        if (same.length != 1) continue;
+        final field = skir.ValueLocation(
+          resource: other,
+          path: same.single.path,
+        );
+        if (_takes(field, foreign[endpoint]!, subject)) {
+          linkable.add(other);
+          break;
+        }
+      }
+    }
+    return linkable..remove(subject);
+  }
 
   /// The field that would hold a link between [subject] and [other], and the
   /// resource it would name: one of the subject, else one of the other when the
@@ -114,9 +146,16 @@ extension RealmDestinations on AuthoringDocument {
     skir.ValueLocation field,
     skir.RelationContract relation,
     skir.ResourceId target,
+  ) =>
+      _targets(field, [target]).isNotEmpty &&
+      !_closesCircle(field, relation, target);
+
+  bool _closesCircle(
+    skir.ValueLocation field,
+    skir.RelationContract relation,
+    skir.ResourceId target,
   ) {
-    if (_targets(field, [target]).isEmpty) return false;
-    if (!relation.families.contains(_acyclic)) return true;
+    if (!relation.families.contains(_acyclic)) return false;
     final reached = <skir.ResourceId>{};
     final pending = [target];
     while (pending.isNotEmpty) {
@@ -128,7 +167,7 @@ extension RealmDestinations on AuthoringDocument {
             link.second,
       ]);
     }
-    return !reached.contains(field.resource);
+    return reached.contains(field.resource);
   }
 
   static final _acyclic = skir.RelationFamilyId(value: "relation.acyclic");

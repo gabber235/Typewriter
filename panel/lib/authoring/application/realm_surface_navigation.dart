@@ -64,8 +64,21 @@ skir.ResourceId? routedSection(Ref ref, AuthoringScope scope) {
 enum ResourceSurfaceLayout {
   workspace,
 
+  /// A workspace that is one graph, which runs on to the edge of the page.
+  canvas,
+
   /// For a type that declares no workspace.
   inspector,
+}
+
+extension on CheckedEditorCatalog {
+  bool isCanvas(skir.TypeSelection type) =>
+      switch (selectPresentation(type, skir.PresentationRole.workspace)) {
+        SelectedEditorPresentation(:final material) =>
+          material.layout.onlyResources?.layout
+              is skir.ResourcesLayout_graphWrapper,
+        _ => false,
+      };
 }
 
 /// The layout of [resource]'s surface in [scope], or null while the resource
@@ -85,7 +98,9 @@ ResourceSurfaceLayout? resourceSurfaceLayout(
               record.configuration,
               skir.PresentationRole.workspace,
             ) =>
-          ResourceSurfaceLayout.workspace,
+          value.catalog.isCanvas(record.configuration)
+              ? ResourceSurfaceLayout.canvas
+              : ResourceSurfaceLayout.workspace,
         _? => ResourceSurfaceLayout.inspector,
         null => null,
       },
@@ -103,7 +118,7 @@ abstract class ResourceCreationField with _$ResourceCreationField {
     required skir.ValueLocation owner,
     required skir.TypeDefinitionId type,
 
-    /// The action label, such as "New Page".
+    /// The action label, such as "New page".
     required String label,
   }) = _ResourceCreationField;
 }
@@ -129,7 +144,7 @@ List<ResourceCreationField> resourceCreationFields(
         ResourceCreationField(
           owner: skir.ValueLocation(resource: resource, path: field.path),
           type: memberType,
-          label: "New ${catalog.typeDefinitionName(memberType)}",
+          label: "New ${catalog.typeDefinitionName(memberType).inSentence}",
         ),
   ];
 }

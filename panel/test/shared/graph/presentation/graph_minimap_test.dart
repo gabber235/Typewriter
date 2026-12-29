@@ -73,6 +73,64 @@ void main() {
     });
   }
 
+  testWidgets("a held element goes along on the map", (tester) async {
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        SizedBox(
+          width: 700,
+          height: 500,
+          child: Graph(
+            data: GraphData(
+              cellSize: 20,
+              elements: [
+                graphNode(
+                  "first",
+                  cells: 4,
+                  body: const DraggableGraphNode("First", id: "first"),
+                ),
+                node("Last", 100, 60),
+              ],
+              edges: const [],
+            ),
+            onElementsMoved: (_) {},
+          ),
+        ),
+      ),
+    );
+    Rect? held() {
+      Rect? at;
+      for (final paint in tester.widgetList<CustomPaint>(map)) {
+        final canvas = TestRecordingCanvas();
+        paint.painter!.paint(canvas, tester.getSize(map.first));
+        final drawn = [
+          for (final call in canvas.invocations)
+            if (call.invocation.memberName == #drawRRect)
+              call.invocation.positionalArguments.first as RRect,
+        ];
+        // What is held has a layer with nothing else in it.
+        if (drawn.length == 1) at = drawn.single.outerRect;
+      }
+      return at;
+    }
+
+    expect(held(), isNull);
+    final hand = await panel.graph.grab("First");
+    await hand.moveBy(const Offset(30, 0));
+    await tester.pump();
+    await tester.pump();
+    final before = held()!;
+    await hand.moveBy(const Offset(200, 0));
+    await tester.pump();
+    await tester.pump();
+    expect(held()!.left, greaterThan(before.left));
+    expect(held()!.top, before.top);
+
+    await hand.up();
+    await panel.settle();
+    expect(held(), isNull);
+  });
+
   testWidgets("the map is not there while everything shows", (tester) async {
     await show(tester, near);
     expect(shown(tester), 0);

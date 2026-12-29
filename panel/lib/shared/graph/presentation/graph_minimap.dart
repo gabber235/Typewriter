@@ -12,6 +12,7 @@ class GraphMinimap extends HookWidget {
     required this.layout,
     required this.viewport,
     required this.size,
+    this.hold,
     this.above = 0,
     super.key,
   });
@@ -21,6 +22,9 @@ class GraphMinimap extends HookWidget {
 
   /// The place of the graph on the page.
   final Size size;
+
+  /// How far a person moved the elements that they hold.
+  final ValueListenable<GraphHold>? hold;
 
   /// The room below it that something else takes.
   final double above;
@@ -153,6 +157,23 @@ class GraphMinimap extends HookWidget {
                               plain: colors.contentSecondary,
                               shadow: colors.shadow,
                             ),
+                            // A layer of its own, so a drag never paints the
+                            // rest of the map again.
+                            child: switch (hold) {
+                              final hold? when layout.movingIds.isNotEmpty =>
+                                RepaintBoundary(
+                                  child: CustomPaint(
+                                    size: map,
+                                    painter: _HeldPainter(
+                                      layout: layout,
+                                      toMap: toMap,
+                                      hold: hold,
+                                      plain: colors.contentSecondary,
+                                    ),
+                                  ),
+                                ),
+                              _ => null,
+                            },
                           ),
                         ),
                       ),
@@ -166,6 +187,71 @@ class GraphMinimap extends HookWidget {
       ),
     );
   }
+}
+
+/// The map tells where things are; the graph itself is what a person reads.
+const _quiet = 0.65;
+
+void _paintElement(
+  Canvas canvas,
+  GraphPlacedElement placed,
+  Rect rect,
+  Color plain,
+) {
+  // One item stays apart from the next, however small they get.
+  final shown = rect.deflate(min(0.5, rect.shortestSide / 6));
+  final color = placed.element.color ?? plain;
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      shown,
+      Radius.circular(min(2.5, shown.shortestSide / 3)),
+    ),
+    Paint()
+      ..color = color.withValues(alpha: color.a * _quiet * placed.presence),
+  );
+}
+
+/// The elements in the hand of a person, where they hold them now.
+class _HeldPainter extends CustomPainter {
+  _HeldPainter({
+    required this.layout,
+    required this.toMap,
+    required this.hold,
+    required this.plain,
+  }) : super(repaint: hold);
+
+  final GraphLayoutResult layout;
+  final Matrix4 toMap;
+  final ValueListenable<GraphHold> hold;
+  final Color plain;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final id in layout.movingIds) {
+      final placed = layout.placementsById[id];
+      if (placed == null || !placed.element.takesFocus) continue;
+      final rect = MatrixUtils.transformRect(
+        toMap,
+        placed.bounds.shift(hold.value.by),
+      );
+      // The map only grows after the drop, so beyond it they wait at its edge.
+      final at = Offset(
+        clampDouble(rect.left, 0, max(0, size.width - rect.width)),
+        clampDouble(rect.top, 0, max(0, size.height - rect.height)),
+      );
+      _paintElement(canvas, placed, at & rect.size, plain);
+    }
+  }
+
+  @override
+  bool? hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(_HeldPainter old) =>
+      !identical(old.layout, layout) ||
+      old.toMap != toMap ||
+      old.hold != hold ||
+      old.plain != plain;
 }
 
 class _MapPainter extends CustomPainter {
@@ -192,9 +278,6 @@ class _MapPainter extends CustomPainter {
   final Color shadow;
 
   static const _corner = Radius.circular(10);
-
-  /// The map tells where things are; the graph itself is what a person reads.
-  static const _quiet = 0.65;
 
   /// So much of the lit part stays on the map when a person went far away.
   static const _leftOver = 10.0;
@@ -229,18 +312,12 @@ class _MapPainter extends CustomPainter {
     canvas.drawRRect(frame, Paint()..color = light.withValues(alpha: 0.09));
     for (final placed in layout.paintOrder) {
       if (!placed.element.takesFocus) continue;
-      final rect = MatrixUtils.transformRect(toMap, placed.bounds);
-      // One item stays apart from the next, however small they get.
-      final shown = rect.deflate(min(0.5, rect.shortestSide / 6));
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          shown,
-          Radius.circular(min(2.5, shown.shortestSide / 3)),
-        ),
-        Paint()
-          ..color = (placed.element.color ?? plain).withValues(
-            alpha: (placed.element.color?.a ?? 1) * _quiet * placed.presence,
-          ),
+      if (layout.movingIds.contains(placed.id)) continue;
+      _paintElement(
+        canvas,
+        placed,
+        MatrixUtils.transformRect(toMap, placed.bounds),
+        plain,
       );
     }
     canvas

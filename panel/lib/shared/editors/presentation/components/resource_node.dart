@@ -31,8 +31,8 @@ class ResourceNode extends StatelessWidget {
   /// The height from which there is room for more than a name and a fact.
   static const roomy = 84.0;
 
-  /// What is wrong with it, in words.
-  final List<String> problems;
+  /// What is wrong with it.
+  final List<PortablePresentationDiagnostic> problems;
 
   /// What every card stands out with from the canvas.
   static Color groundOf(BuildContext context) => context.isDarkMode
@@ -56,7 +56,7 @@ class ResourceNode extends StatelessWidget {
     };
     return Semantics(
       label: appearance.name,
-      hint: [fact ?? kind, ...problems].join(". "),
+      hint: [fact ?? kind, ?problemWords(problems)].join(". "),
       excludeSemantics: true,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
@@ -104,9 +104,7 @@ class ResourceNode extends StatelessWidget {
       size: tile,
     );
     if (size.width < 96) {
-      return Center(
-        child: Tooltip(message: appearance.name, child: icon),
-      );
+      return _told(whole: false, child: Center(child: icon));
     }
     final under = fact ?? kind;
     final nameStyle = text.bodyMedium?.copyWith(
@@ -137,6 +135,17 @@ class ResourceNode extends StatelessWidget {
         !long &&
         line + MediaQuery.textScalerOf(context).scale(12) * 1.3 <= free;
     measured.dispose();
+    final name = appearance.name.shortened((shown) {
+      final words = TextPainter(
+        text: TextSpan(text: shown, style: nameStyle),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: long ? 2 : 1,
+      )..layout(maxWidth: max(0, room));
+      final fits = !words.didExceedMaxLines;
+      words.dispose();
+      return fits;
+    });
     final named = tall && size.width >= 160 ? exits : const <String, double>{};
     final card = Padding(
       padding: EdgeInsetsDirectional.fromSTEB(8, 6, named.isEmpty ? 10 : 84, 6),
@@ -162,7 +171,7 @@ class ResourceNode extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      appearance.name,
+                      name,
                       maxLines: long ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: nameStyle,
@@ -183,19 +192,38 @@ class ResourceNode extends StatelessWidget {
               ),
             ),
           ),
-          if (problems.isNotEmpty)
-            Tooltip(
-              message: problems.join("\n"),
-              child: Icones(
-                "material-symbols:error-rounded",
-                color: colors.contentDanger,
-                size: 18,
-              ),
+          if (problemColor(context, problems) case final color?)
+            Icones(
+              problems.areSevere
+                  ? "material-symbols:error-rounded"
+                  : "material-symbols:warning-rounded",
+              color: color,
+              size: 18,
             ),
         ],
       ),
     );
-    if (named.isEmpty) return card;
+    return _told(
+      whole: name == appearance.name,
+      child: named.isEmpty ? card : _withExits(context, card, named, size),
+    );
+  }
+
+  /// Tells a person who points at it what the card has no room for: its name
+  /// when that does not show [whole], and what is wrong with it.
+  Widget _told({required bool whole, required Widget child}) {
+    final words = [if (!whole) appearance.name, ?problemWords(problems)];
+    return words.isEmpty
+        ? child
+        : Tooltip(message: words.join("\n"), child: child);
+  }
+
+  Widget _withExits(
+    BuildContext context,
+    Widget card,
+    Map<String, double> named,
+    Size size,
+  ) {
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -214,11 +242,11 @@ class ResourceNode extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textScaler: MediaQuery.textScalerOf(context)
                     .clamp(maxScaleFactor: 1.3),
-                style: text.bodySmall?.copyWith(
+                style: context.theme.textTheme.bodySmall?.copyWith(
                   fontSize: 12,
                   height: 1.2,
                   fontVariations: const [.weight(600)],
-                  color: colors.contentSecondary,
+                  color: context.colors.contentSecondary,
                 ),
               ),
             ),
@@ -227,3 +255,22 @@ class ResourceNode extends StatelessWidget {
     );
   }
 }
+
+extension on List<PortablePresentationDiagnostic> {
+  bool get areSevere =>
+      any((it) => it.severity == skir.DiagnosticSeverity.error);
+}
+
+/// The color that calls for a look at [problems], or null without any.
+Color? problemColor(
+  BuildContext context,
+  List<PortablePresentationDiagnostic> problems,
+) => switch (problems) {
+  [] => null,
+  _ when problems.areSevere => context.colors.contentDanger,
+  _ => context.colors.contentWarning,
+};
+
+/// What [problems] say, each once, or null without any.
+String? problemWords(List<PortablePresentationDiagnostic> problems) =>
+    {for (final problem in problems) problem.message}.join("\n").nullIfEmpty;

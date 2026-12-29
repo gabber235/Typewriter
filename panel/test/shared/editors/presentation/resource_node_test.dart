@@ -31,7 +31,14 @@ void main() {
               ),
               kind: "Message",
               fact: "You carry 25 coins",
-              problems: problems,
+              problems: [
+                for (final problem in problems)
+                  PortablePresentationDiagnostic(
+                    code: "test",
+                    message: problem,
+                    severity: skir.DiagnosticSeverity.error,
+                  ),
+              ],
               exits: exits,
             ),
           ),
@@ -66,6 +73,26 @@ void main() {
   testWidgets("a card tells what is wrong with its entry", (tester) async {
     await show(tester, "welcome", problems: ["The message is empty"]);
     expect(find.byTooltip("The message is empty"), findsOne);
+  });
+
+  testWidgets("names that start the same stay apart when they are cut", (
+    tester,
+  ) async {
+    const start = "the_keeper_of_the_old_lighthouse_on_the_rocks_asks_about";
+    Future<String> shown(String name) async {
+      await show(tester, name);
+      return tester.widgetList<Text>(find.byType(Text)).first.data!;
+    }
+
+    final morning = await shown("${start}_morning");
+    final evening = await shown("${start}_evening");
+    expect(morning, allOf(startsWith("The "), endsWith(" morning")));
+    expect(evening, endsWith(" evening"));
+    expect(
+      find.byTooltip("${start}_evening".readable),
+      findsOne,
+      reason: "pointing at it tells the whole name",
+    );
   });
 
   testWidgets("the first letter of its kind stands in for an icon that cannot "

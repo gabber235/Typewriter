@@ -373,6 +373,28 @@ AsyncValue<ResourceIssues> resourceIssues(Ref ref, AuthoringScope scope) {
   );
 }
 
+/// What is wrong in a realm by the resource that it is about. Stays equal while
+/// nothing about that changes, so an edit leaves alone what shows it.
+@freezed
+abstract class RealmProblems with _$RealmProblems {
+  const factory RealmProblems([
+    @Default(<skir.ResourceId, List<PortablePresentationDiagnostic>>{})
+    Map<skir.ResourceId, List<PortablePresentationDiagnostic>> of,
+  ]) = _RealmProblems;
+}
+
+@riverpod
+RealmProblems realmProblems(Ref ref, AuthoringScope scope) {
+  final issues = ref.watch(resourceIssuesProvider(scope)).value;
+  final found = <skir.ResourceId, List<PortablePresentationDiagnostic>>{};
+  for (final issue in issues?.findings ?? const <ResourceIssue>[]) {
+    if (issue.primary case final at?) {
+      (found[at.resource] ??= []).add(issue.diagnostic);
+    }
+  }
+  return RealmProblems(found);
+}
+
 // Matches the server's intrinsic publication findings, separate from configured rules.
 final _publicationDiagnosticOrigin = skir.RuleOrigin(
   owner: skir.TypeDefinitionId(

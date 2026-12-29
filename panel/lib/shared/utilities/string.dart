@@ -30,6 +30,39 @@ extension StringX on String {
 
   static final _written = RegExp(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$");
 
+  /// The name of a kind of thing within a sentence or on a button, such as the
+  /// `event entry` of "New event entry". Names in capitals, such as NPC, stay.
+  String get inSentence => replaceAllMapped(
+    RegExp(r"(?<!\p{L})\p{Lu}(?=\p{Ll})", unicode: true),
+    (first) => first[0]!.toLowerCase(),
+  );
+
+  /// This name, cut in its middle until it [fits]. Names that belong together
+  /// start the same, so the end is what tells them apart: its last word stays
+  /// whole where it can.
+  String shortened(bool Function(String shown) fits) {
+    if (fits(this)) return this;
+    final letters = characters;
+    final last =
+        letters.length - letters.takeLastWhile((it) => it != " ").length;
+    String cut(int kept) {
+      final word = letters.length - last;
+      final whole = last > 0 && word <= kept - 2;
+      final tail = whole ? word : kept ~/ 2;
+      final head = letters.take(kept - tail).toString().trimRight();
+      return "$head…${whole ? " " : ""}"
+          "${letters.takeLast(tail).toString().trimLeft()}";
+    }
+
+    var fitting = 2;
+    var tooLong = letters.length;
+    while (tooLong - fitting > 1) {
+      final middle = (fitting + tooLong) ~/ 2;
+      fits(cut(middle)) ? fitting = middle : tooLong = middle;
+    }
+    return tooLong <= 2 ? this : cut(fitting);
+  }
+
   String? get nullIfEmpty => isEmpty ? null : this;
 
   /// Replaces [prefix] only when it occurs at the start of this string.
