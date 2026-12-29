@@ -1,8 +1,8 @@
 package com.typewritermc.discovery
 
 import com.typewritermc.configuration.CollectedConfiguration
-import com.typewritermc.library.PageDefinition
-import com.typewritermc.library.PageRules
+import com.typewritermc.events.PriorityAuthoring
+import com.typewritermc.events.PriorityDefinition
 import com.typewritermc.testkit.origin
 import com.typewritermc.types.qualified
 import de.infix.testBalloon.framework.core.testSuite
@@ -16,24 +16,24 @@ import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 
 val FieldDefaultsTest by testSuite {
-    val page =
-        (PageDefinition.declaration.representation as RepresentationTemplate.RecordWrapper)
+    val base =
+        (PriorityDefinition.declaration.representation as RepresentationTemplate.RecordWrapper)
             .value.fields
             .single { it.owner.name == "priority" }
 
     fun child(
         name: String,
         vararg parents: FieldDeclaration,
-    ) = page.copy(
-        owner = FieldOwner(definition = TypeDefinitionId.qualified("test", name), name = page.owner.name),
+    ) = base.copy(
+        owner = FieldOwner(definition = TypeDefinitionId.qualified("test", name), name = base.owner.name),
         overrides = parents.map { it.owner },
     )
 
-    val left = child("left", page)
-    val right = child("right", page)
+    val left = child("left", base)
+    val right = child("right", base)
     val both = child("both", left, right)
     val definitions =
-        listOf(page, left, right, both).map {
+        listOf(base, left, right, both).map {
             TypeDefinition.partial(
                 id = it.owner.definition,
                 representation = RepresentationTemplate.createRecord(fields = listOf(it), form = RecordForm.OPEN),
@@ -45,7 +45,7 @@ val FieldDefaultsTest by testSuite {
             definitions,
             suppliers.mapIndexed { index, field ->
                 CollectedOwnedConfiguration(
-                    OwnedConfiguration(origin("supplier$index"), field.owner.definition, PageRules.rules),
+                    OwnedConfiguration(origin("supplier$index"), field.owner.definition, PriorityAuthoring.rules),
                     CollectedConfiguration(emptyList(), emptyList(), mapOf("priority" to DataValue.IntegerWrapper("0"))),
                 )
             },
@@ -66,11 +66,11 @@ val FieldDefaultsTest by testSuite {
                 definitions,
                 listOf(
                     CollectedOwnedConfiguration(
-                        OwnedConfiguration(origin("base"), page.owner.definition, PageRules.rules),
+                        OwnedConfiguration(origin("base"), base.owner.definition, PriorityAuthoring.rules),
                         CollectedConfiguration(emptyList(), emptyList(), mapOf("priority" to DataValue.IntegerWrapper("0"))),
                     ),
                     CollectedOwnedConfiguration(
-                        OwnedConfiguration(origin("child"), left.owner.definition, PageRules.rules),
+                        OwnedConfiguration(origin("child"), left.owner.definition, PriorityAuthoring.rules),
                         CollectedConfiguration(emptyList(), emptyList(), initializers = mapOf("priority" to { ++calls })),
                     ),
                 ),
@@ -81,11 +81,11 @@ val FieldDefaultsTest by testSuite {
     }
 
     test("a diamond counts a shared fallback once") {
-        defaults(page).winner() shouldBe page.owner
+        defaults(base).winner() shouldBe base.owner
     }
 
     test("an override masks a more distant declaration reached through the other parent") {
-        defaults(page, left).winner() shouldBe left.owner
+        defaults(base, left).winner() shouldBe left.owner
     }
 
     test("unrelated defaults conflict even when their values agree") {

@@ -10,20 +10,27 @@ import com.typewritermc.events.KEPT_VALUE
 import com.typewritermc.formula.Deferred
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.RecordValue
+import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.CatalogEvaluationEnvironment
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
+import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.eval.refTo
 import com.typewritermc.formula.execution.HoldsOf
+import com.typewritermc.formula.execution.Overridden
+import com.typewritermc.formula.execution.OverrideFormulas
+import com.typewritermc.formula.execution.OverrideReader
 import com.typewritermc.formula.execution.ThingField
 import com.typewritermc.formula.execution.VariableHolds
 import com.typewritermc.formula.execution.VariableKey
+import com.typewritermc.formula.execution.VariablePart
 import com.typewritermc.formula.execution.fieldsType
 import com.typewritermc.formula.execution.keyOf
 import com.typewritermc.formula.execution.madeBy
 import com.typewritermc.formula.execution.rowOf
 import com.typewritermc.formula.execution.rowType
+import com.typewritermc.formula.execution.takenKey
 import com.typewritermc.formula.execution.thing
 import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.execution.variableKeys
@@ -75,6 +82,8 @@ class SourceEvaluationEnvironment private constructor(
     private val time: (() -> Instant)?,
     private val rolls: Rolls,
     private val naming: Boolean = false,
+    /** Told what overrides make of each variable a formula asks that of, while changes are only tried here. */
+    private val trying: ((VariablePart, Overridden?) -> Unit)? = null,
 ) : CatalogEvaluationEnvironment(values.catalog, values.bindings) {
     constructor(
         reads: QueryReads<ValueSource>,
@@ -192,21 +201,101 @@ class SourceEvaluationEnvironment private constructor(
     override fun exported(
         resource: ResourceId,
         keys: Map<String, Any?>,
+        asked: ReadAs?,
     ): Any? {
         val at = values.export(resource.toSkir()) ?: return refTo(resource)
         val context = if (keys.isEmpty()) context else context + keys
         if (values.writable(at.resource)) {
             val place = values.variablePlace(resource, context, this)
             if (reads.read(HoldsOf(at.resource)) is VariableHolds.Things) return thingValue(place)
-            values.storedValue(place, at, reads)?.let { return it }
+            val holds = reads.read(HoldsOf(at.resource)) as VariableHolds.One
+            return readAs(asked, VariablePart(resource, place, holds.type, holds.default) { context[it.name] }) {
+                values.storedValue(place, at, reads) ?: default(at, context)
+            }
         }
         return default(at, context)
+    }
+
+    /** The value of [part] that is [asked] for: [saved], or what the overrides in force make of that. */
+    private fun readAs(
+        asked: ReadAs?,
+        part: VariablePart,
+        saved: () -> Any?,
+    ): Any? {
+        if (asked == ReadAs.SAVED || (asked == null && (trying != null || values.readsSaved))) return saved()
+        val taken = if (values.taken.isEmpty()) null else values.takenKey(part).takeIf { it in values.taken }
+        val changed =
+            if (taken == null) {
+                overridden(part, saved).also { trying?.invoke(part, it) }
+            } else {
+                // The entry asked this where it ran, so that decides, also when nothing changed it there.
+                values.taken[taken]?.let { Overridden(it.toFormulaValue(part.type, part.default, catalog)) }
+            }
+        return if (changed == null && asked != ReadAs.OVERRIDDEN) saved() else changed?.value
+    }
+
+    /**
+     * This one while changes are only tried, given [context] and with what is stored in [values]: a name alone reads what is
+     * saved, also in a Definition.
+     */
+    internal fun trying(
+        values: ValueReads,
+        context: Map<String, Any?>,
+        told: (VariablePart, Overridden?) -> Unit,
+    ) = SourceEvaluationEnvironment(reads, values, context, time, rolls, trying = told)
+
+    /** What the overrides in force make of [part], which is [saved], or null when none is. */
+    private fun overridden(
+        part: VariablePart,
+        saved: () -> Any?,
+    ): Overridden? {
+        val here = values.overrides ?: return values.told(part)
+        return OverrideReader(here, part, this, values, OverrideFormulas(here, this, values, reads, time, run)).read(saved)
+    }
+
+    /** Each value of the row at [place] that overrides in force change, by the id of its field, with what they make of it. */
+    internal fun overriddenAt(place: Place): Map<String, Pair<VariablePart, Overridden>> {
+        val thing = place.thing()
+        val variable = thing.variable
+        val keyOf = { key: VariableKey -> values.keyOf(thing, key, this) }
+        val parts: List<Pair<VariablePart, () -> Any?>> =
+            when (val holds = reads.read(HoldsOf(variable.toSkir()))) {
+                null -> {
+                    emptyList()
+                }
+
+                is VariableHolds.One -> {
+                    val at = checkNotNull(values.export(variable.toSkir()))
+                    val keys by lazy { values.variableKeys(variable).associate { it.name to keyOf(it) } }
+                    val saved = { values.storedValue(place, at, reads) ?: default(at, context + keys) }
+                    listOf(VariablePart(variable, place, holds.type, holds.default, keyOf = keyOf) to saved)
+                }
+
+                is VariableHolds.Things -> {
+                    val row = values.storedFields(place)
+                    // One that was never made, or that ended, is no thing to change.
+                    if (row == null && values.madeBy(variable) != null) return emptyMap()
+                    holds.fields.map { field ->
+                        val saved = {
+                            row?.values?.get(field.id)?.toFormulaValue(field.type, field.default, catalog) ?: default(field)
+                        }
+                        VariablePart(variable, place, field.type, field.default, field.id, keyOf) to saved
+                    }
+                }
+            }
+        return parts.mapNotNull { (part, saved) -> overridden(part, saved)?.let { part.field to (part to it) } }.toMap()
     }
 
     private fun default(
         at: ValueLocation,
         context: Map<String, Any?>,
-    ): Any? = with(reads) { evaluated(at, context, time, run) }.orThrowDependency(at)
+    ): Any? {
+        val site = if (trying == null) null else reads.read(FormulasIn(at)).firstOrNull { it.holder == at }
+        // What is remembered of a Definition was worked out with every name alone read as it is now.
+        val tree = site?.let { reads.read(CheckFormula(it.at)) }?.takeIf { it.problems.isEmpty() }?.tree
+        val given = if (tree == null) with(reads) { evaluated(at, context, time, run) } else with(this) { tree.evaluate(context, site.at) }
+        return given.orThrowDependency(at)
+    }
 
     /** The thing whose fields the row at [place] keeps, whether or not one was written yet. */
     internal fun thingValue(place: Place): Any? {
@@ -224,16 +313,19 @@ class SourceEvaluationEnvironment private constructor(
         variable: ResourceId,
         thing: Any,
         name: String,
+        asked: ReadAs?,
     ): Any? {
         // Nothing is stored of a thing while its rules are tried on what it starts with, which is a record of that.
         (thing as? RecordValue)?.takeIf { it.type == fieldsType(variable.toSkir()) }?.let { return it.fields[name] }
         val held = thing(variable, thing)
         values.variableKeys(variable).firstOrNull { it.name == name }?.let { return values.keyOf(held, it, this) }
         val field = checkNotNull(field(variable, name)) { "The checker found $name in what ${resourceName(variable)} holds." }
-        val row = values.storedFields(values.rowOf(held))
+        val place = values.rowOf(held)
+        val row = values.storedFields(place)
         if (row == null && values.madeBy(variable) != null) dropped(variable)
-        val stored = row?.values?.get(field.id) ?: return default(field)
-        return stored.toFormulaValue(field.type, field.default, catalog)
+        return readAs(asked, VariablePart(variable, place, field.type, field.default, field.id) { values.keyOf(held, it, this) }) {
+            row?.values?.get(field.id)?.toFormulaValue(field.type, field.default, catalog) ?: default(field)
+        }
     }
 
     override fun everyRow(

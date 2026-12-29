@@ -1,14 +1,21 @@
 package com.typewritermc.realm.storage
 
 import com.typewritermc.events.DeadlineSubscriberFields
+import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.ReadRow
 import com.typewritermc.formula.execution.variableRows
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineId
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.stored.serverOn
+import com.typewritermc.stored.toldOverrides
 import com.typewritermc.types.toResourceId
+import com.typewritermc.types.toSkir
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -47,11 +54,16 @@ internal data class DeadlineSubscription(
 internal fun ExecutionValues.waitingFor(variable: ResourceId): List<DeadlineSubscription> =
     waiting[variable].orEmpty().map { DeadlineSubscription(it, variable) }
 
-/** The moment this event waits for while its variable holds [value], which is none without one. */
+/** The moment this event waits for while its variable reads as [row], which is none without one. */
 internal fun DeadlineSubscription.moment(
     published: ExecutionValues,
-    value: Any?,
-): Instant? = value?.let { published.deadline(entry, variable, it) }?.toJavaInstant()?.truncatedTo(ChronoUnit.MILLIS)
+    row: ReadRow,
+): Instant? =
+    row
+        .takeUnless { it.isEmpty }
+        ?.let { published.deadline(entry, variable, it) }
+        ?.toJavaInstant()
+        ?.truncatedTo(ChronoUnit.MILLIS)
 
 /**
  * Runs the entries that wait for a moment a variable says, once when it has passed. The write that stored the value
@@ -67,7 +79,29 @@ internal class DeadlineEvents(
 ) : StoredWorkPolicy {
     override fun accepts(key: String) = key.startsWith(DeadlineSubscription.PREFIX) || key.startsWith(CHECK)
 
-    override suspend fun changed(event: StoredInvalidation): List<StoredDependent> = emptyList()
+    /** What a server told counts no longer once it is off, so whatever waited for a moment of that waits for the saved one again. */
+    override suspend fun changed(event: StoredInvalidation): List<StoredDependent> {
+        if (event.changes.none { (address, row) -> row == null && address.declaration == serverOn }) return emptyList()
+        val published = load(repository.publication() ?: return emptyList(), catalog)
+        if (published.waiting.keys.none(published.overriding::containsKey)) return emptyList()
+        return told()
+            .mapNotNull { row -> readable("What was told") { published.rowOfVariable(codec.place(row.wire())) } }
+            .groupBy { (it.declaration as Declaration.Content).resource.toSkir() }
+            .filterKeys(published.waiting::containsKey)
+            .flatMap { (variable, places) ->
+                val addresses = places.map { codec.wire(it).address() }
+                checks(published, variable, addresses.associateWith(repository::get))
+            }
+    }
+
+    /** Every row servers told something about. */
+    private fun told(): Sequence<StoredAddress> =
+        generateSequence(repository.rows(toldOverrides, null, TOLD_PAGE)) { page ->
+            if (page.finished) null else repository.rows(toldOverrides, page.cursor, TOLD_PAGE)
+        }.flatMap { it.rows.keys }
+
+    private val serverOn by lazy { codec.wire(serverOn(ANY).place).address().declaration }
+    private val toldOverrides by lazy { codec.wire(toldOverrides(ANY).place).address().declaration }
 
     override suspend fun deadlines(publication: String): Set<String> {
         val published = load(publication, catalog)
@@ -112,8 +146,9 @@ internal class DeadlineEvents(
     private fun checks(
         published: ExecutionValues,
         variable: ResourceId,
-        rows: Map<StoredAddress, JsonElement>,
+        rows: Map<StoredAddress, JsonElement?>,
     ): List<StoredDependent> {
+        val now = published.withStoredRows(now = null, stored = ViewRows(repository::get, repository::query))
         val held = repository.deadlines(rows.keys).associate { (it.address to it.subscription) to it.at }
         val candidates =
             rows.flatMap { (address, row) ->
@@ -121,8 +156,12 @@ internal class DeadlineEvents(
             }
         val refused = repository.refused(candidates.map { it.key })
         return candidates
-            .filter { it.key in refused || !it.agrees(published, held[it.address to it.subscription.encoded]) }
-            .mapNotNull { check ->
+            .filter { check ->
+                check.key in refused ||
+                    !check.agrees(
+                        held[check.address to check.subscription.encoded],
+                    ) { it.moment(published, now.reads(check.address, check.row)) }
+            }.mapNotNull { check ->
                 val owners = check.address.owners.associateWith { repository.lifetime(it) ?: return@mapNotNull null }
                 StoredDependent(check.key, owners, after = mapOf(check.address to check.row))
             }
@@ -131,16 +170,22 @@ internal class DeadlineEvents(
     private class Check(
         val subscription: DeadlineSubscription,
         val address: StoredAddress,
-        val row: JsonElement,
+        val row: JsonElement?,
     ) {
         val key = CHECK + pair(subscription.encoded, address.encoded)
 
         /** A deadline that cannot be read never agrees, so that the work of this check says why. */
-        fun agrees(
-            published: ExecutionValues,
+        inline fun agrees(
             held: Instant?,
-        ): Boolean = readOr({ subscription.moment(published, published.decode(address, row)) == held }) { false }
+            moment: (DeadlineSubscription) -> Instant?,
+        ): Boolean = readOr({ moment(subscription) == held }) { false }
     }
+
+    /** What the [row] at [address] reads as by now, with what is told about it as [published] reads that. */
+    private fun ExecutionValues.reads(
+        address: StoredAddress,
+        row: JsonElement?,
+    ) = ReadRow(row?.let { decode(address, it) }, toldAt(codec.place(address.wire())))
 
     override suspend fun evaluate(
         work: StoredWork,
@@ -157,10 +202,10 @@ internal class DeadlineEvents(
             }
         val subscription = DeadlineSubscription.decode(encoded)
         if (subscription !in published.waitingFor(subscription.variable)) return
-        val row = view.get(address)
-        val moments =
-            view.answered { mapOf(encoded to subscription.moment(published, row?.let { published.decode(address, it) })) } ?: return
-        if (row == null || deadline == null || moments[encoded] != deadline.at) {
+        val rows = published.seenBy(view, clock.evaluationTime())
+        val row = view.answered { rows.reads(address, view.get(address)) } ?: return
+        val moments = view.answered { mapOf(encoded to subscription.moment(published, row)) } ?: return
+        if (deadline == null || moments[encoded] != deadline.at) {
             view.arm(address, moments)
         } else {
             run(Passed(work, deadline, subscription, row), view, published)
@@ -171,7 +216,7 @@ internal class DeadlineEvents(
         val work: StoredWork,
         val deadline: StoredDeadline,
         val subscription: DeadlineSubscription,
-        val row: JsonElement,
+        val row: ReadRow,
     )
 
     private fun run(
@@ -184,7 +229,7 @@ internal class DeadlineEvents(
         val execution = published.seenBy(view, now.toKotlinInstant())
         val (given, changes) =
             view.answered {
-                val given = execution.passed(codec.place(address.wire()), published.decode(address, passed.row))
+                val given = execution.passed(codec.place(address.wire()), passed.row)
                 // Nothing runs a moment twice, so unlike a change that a closed book ignores, this is said.
                 check(given.protagonist == null || StoredFieldReads(execution, view).bookApplies(entry, given.reads)) {
                     "The book of ${published.nameOf(entry)} did not apply when its deadline passed"
@@ -204,6 +249,10 @@ internal class DeadlineEvents(
     private companion object {
         const val SCAN = "deadline-scan:"
         const val CHECK = "deadline-check:"
+        const val TOLD_PAGE = 256
+
+        /** Rows of one type share a declaration, whoever they are about. */
+        val ANY = Engine(EngineId("any"))
 
         fun pair(
             first: String,

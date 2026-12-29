@@ -8,6 +8,7 @@ import com.typewritermc.engine.live.LiveValue
 import com.typewritermc.engine.observation.LiveAll
 import com.typewritermc.engine.observation.LiveQuery
 import com.typewritermc.engine.observation.RemoteState
+import com.typewritermc.engine.overrides.OverridesHere
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
@@ -20,6 +21,7 @@ import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaOutput
+import com.typewritermc.formula.execution.EngineOverrides
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
@@ -255,6 +257,8 @@ private class EngineValueReads(
     override val hasStoredValues: Boolean get() = true
 
     override val hasLiveValues: Boolean get() = true
+
+    override val overrides: EngineOverrides = OverridesHere(reads)
 
     override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = reads.read(LiveValue(key))
 

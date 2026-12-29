@@ -189,6 +189,7 @@ internal fun Checker.member(
 ): CheckedExpression {
     caret?.reach(name, expected) { CaretPlace.Member(target, safe, scope) }
     if (target.type == ERROR) return Invalid(ERROR, span)
+    askedAs(target, name, span)?.let { return it }
     val reader = (target as? FunctionCall)?.function?.orNull
     if (reader != null && name.text == OR_NULL) return target.copy(function = reader, type = target.type.orNull(), span = span)
     if (target.type.isNullable && !safe) {

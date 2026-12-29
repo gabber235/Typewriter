@@ -10,6 +10,8 @@ import com.typewritermc.types.Many
 import com.typewritermc.types.One
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
+import com.typewritermc.types.TypewriterDisplay
+import com.typewritermc.types.TypewriterType
 
 /** What a stored row, a requirement and an event call the one value a variable keeps. */
 const val KEPT_VALUE: String = "value"
@@ -34,12 +36,48 @@ interface StoredVariable : Entry {
 
 /**
  * An entry the realm runs once for every change of [variable], which holds a [T], whether or not a player is there to
- * see it.
+ * see it. [runsWhen] says what counts as one.
  */
 interface VariableSubscriber<T> : Entry {
     val variable: Ref<VariableLinks.Subscriber, StoredVariable>
+    val runsWhen: RunsWhen
     val condition: Var<Boolean, VariableContext<T>>
     val changes: Var<Changes, VariableContext<T>>
+}
+
+/**
+ * What starts an entry that follows a variable. Its `value` and `previous` are what the variable reads as with its overrides,
+ * except for one that runs when it is [Saved].
+ */
+@TypewriterType(id = "1e30d356ff0e42debb8cd4616c8677c7")
+sealed interface RunsWhen {
+    /** The variable reads as something else, because of a save or of an override. A save an override hides is no change. */
+    @TypewriterDisplay(name = "It reads differently", description = "A save or an override changes what the variable reads as.")
+    data object ReadsDifferently : RunsWhen
+
+    /** A change is saved, whatever the overrides make of it. */
+    @TypewriterDisplay(name = "A save changes it", description = "Something is saved, whatever overrides make of it.")
+    data object Saved : RunsWhen
+
+    /** [override] starts to be in force, or without one the first of any does. */
+    @TypewriterDisplay(name = "An override begins", description = "The variable was as saved, and now an override changes it.")
+    data class OverrideBegins(
+        val override: Ref<ChosenOverrides.Event, VariableOverride<*>>? = null,
+    ) : RunsWhen
+
+    /** [override] is in force no longer, or without one the last of any is not. */
+    @TypewriterDisplay(name = "An override ends", description = "The last override ended, and the variable is as saved again.")
+    data class OverrideEnds(
+        val override: Ref<ChosenOverrides.Event, VariableOverride<*>>? = null,
+    ) : RunsWhen
+}
+
+/** The override an event waits for to begin or to end. */
+@ReferenceContract("8a72054315c94d66b0090e918d9c615b")
+interface ChosenOverridesContract {
+    interface Event : Many<VariableSubscriber<*>>
+
+    interface Override : Many<VariableOverride<*>>
 }
 
 @ReferenceContract("63592f04f6184bdc9096491419ce4242")
@@ -53,6 +91,7 @@ interface VariableLinksContract {
 object VariableSubscriberAuthoring : Authoring {
     val subscriber =
         VariableSubscriberDefinition.rules {
+            runsWhen { initialize { RunsWhen.ReadsDifferently } }
             condition { initialize { true } }
             changes { initialize { Changes.NONE } }
         }

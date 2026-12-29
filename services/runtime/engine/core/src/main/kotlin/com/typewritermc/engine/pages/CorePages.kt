@@ -59,7 +59,6 @@ data class SequencePage(
     override val book: Ref<BookPages.Page, Book>,
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
-    override val priority: Int = 0,
     override val elements: List<Ref<PageElements.Page, SequenceEntry>> = emptyList(),
 ) : Page,
     GraphLayout
@@ -70,7 +69,6 @@ data class StaticPage(
     override val book: Ref<BookPages.Page, Book>,
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
-    override val priority: Int = 0,
     override val elements: List<Ref<PageElements.Page, StaticEntry>> = emptyList(),
 ) : Page,
     GraphLayout
@@ -81,7 +79,6 @@ data class ScenePage(
     override val book: Ref<BookPages.Page, Book>,
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
-    override val priority: Int = 0,
     override val elements: List<Ref<PageElements.Page, SceneEntry>> = emptyList(),
 ) : Page
 
@@ -91,7 +88,6 @@ data class ManifestPage(
     override val book: Ref<BookPages.Page, Book>,
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
-    override val priority: Int = 0,
     override val elements: List<Ref<PageElements.Page, ManifestEntry>> = emptyList(),
 ) : Page,
     GraphLayout

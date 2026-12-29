@@ -31,7 +31,6 @@ import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
-import com.typewritermc.engine.pages.SequencePageDefinition
 import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.runtime.testing.edge
 import com.typewritermc.engine.runtime.testing.key
@@ -53,6 +52,7 @@ import com.typewritermc.engine.values.testing.sequencePage
 import com.typewritermc.events.Context
 import com.typewritermc.events.EventContext
 import com.typewritermc.events.Param
+import com.typewritermc.events.PriorityDefinition
 import com.typewritermc.events.RealmSettings
 import com.typewritermc.events.RecordScope
 import com.typewritermc.events.configuration
@@ -65,7 +65,6 @@ import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.values.OwnerChain
 import com.typewritermc.library.BookDefinition
 import com.typewritermc.library.BookPages
-import com.typewritermc.library.PageDefinition
 import com.typewritermc.library.condition
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
@@ -250,14 +249,14 @@ val EngineEvaluationTest by testSuite {
         appearance.x() shouldBe 12
     }
 
-    test("the execution catalog keeps the default declared on the page contract") {
+    test("the execution catalog keeps the default a style declares") {
         val catalog = FormulaPublication(book("main", Var.Value(true))).content().values.catalog
-        val page = (catalog.resolve(SequencePageDefinition.id.use()) as Resolution.Ready).value
-        page.schema.fields
-            .single { it.key == "priority" }
+        val style = (catalog.resolve(PriorityDefinition.id.use()) as Resolution.Ready).value
+        style.schema.fields
+            .single()
             .fallback
             ?.owner
-            ?.definition shouldBe PageDefinition.id
+            ?.definition shouldBe PriorityDefinition.id
     }
 
     test("a publication moves a page to its new owner without retaining its old chain") {

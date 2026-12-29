@@ -8,9 +8,14 @@ import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
+import com.typewritermc.engine.overrides.during
+import com.typewritermc.engine.overrides.name
+import com.typewritermc.engine.overrides.overrideEntry
+import com.typewritermc.engine.overrides.result
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
+import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.sequencePage
@@ -23,6 +28,9 @@ import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.toldOf
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
@@ -54,9 +62,15 @@ import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.KeepServerOn
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Requirement
+import com.typewritermc.stored.ServerRun
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.TellOverrides
+import com.typewritermc.stored.ToldOverrides
+import com.typewritermc.stored.ToldValue
+import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
@@ -65,6 +79,7 @@ import com.typewritermc.time.DateDefinition
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.nullable
+import com.typewritermc.types.timestamp
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -91,6 +106,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TestTimeSource
+import kotlin.time.toKotlinInstant
+import com.typewritermc.types.ResourceId as AuthorResourceId
 
 private val SMITHS_CUSTOMER = Protagonist(PrincipalId("minecraft", "customer"))
 private const val WHILE_FORGING = "if (value.stage == Forging) value.end else null"
@@ -103,6 +120,7 @@ private class Waiting(
     val changes: String,
 )
 
+private val OPENING = mapOf("opening" to Waiting("fair", "value", "racks += 1"))
 private val FINISHED = Waiting("order", WHILE_FORGING, FINISH)
 
 /** The published smithy, and what each of its parts is called there. */
@@ -136,6 +154,7 @@ private class ForgingRealm(
     private var writes = 0L
     private val codec = StoredCodec(smithy.published.catalog, smithy.published.bindings)
     val owner = codec.encode(SMITHS_CUSTOMER).ownerKey()
+    val lobby = codec.encode(LOBBY.engine).ownerKey()
     private var runtime = start()
 
     private fun start() =
@@ -153,15 +172,26 @@ private class ForgingRealm(
         runtime.install(publication)
     }
 
+    /** The realm's view of who can write here: the customer and the server `lobby`. */
+    private fun view() =
+        store.view(checkNotNull(store.publication()), listOf(owner, lobby).associateWith { checkNotNull(store.lifetime(it)) })
+
     /** What the changes of the event entry [name] make of the customer's values now. */
     fun attempt(name: String): StoredView {
         val values = published(store.publication())
         val at = ValueLocation(resource = smithy.named.getValue(name), path = EventEntryFields.changes.path)
         val event = OutputName(at.resource.toResourceId(), "event").slot to FixtureHappening(SMITHS_CUSTOMER)
-        val changes = values.read(at, mapOf(event)) as Changes
-        val view = store.view(checkNotNull(store.publication()), mapOf(owner to checkNotNull(store.lifetime(owner))))
+        return attempt(values.read(at, mapOf(event)) as Changes, name)
+    }
+
+    private fun attempt(
+        write: Write,
+        name: String,
+    ): StoredView {
+        val values = published(store.publication())
+        val view = view()
         val active = StoredCodec(values.catalog, values.bindings)
-        view.execute(active, active.encode(changes), WriteRun("write:$name:${writes + 1}", clock.instant()), values)
+        view.execute(active, active.encode(write), WriteRun("write:$name:${writes + 1}", clock.instant()), values)
         return view
     }
 
@@ -170,6 +200,25 @@ private class ForgingRealm(
         store.commit(StoredSubmission("engine", writes + 1), view.result()).also { if (it is StoredCommit.Decided) writes++ }
 
     fun act(name: String): Attempt = (submit(attempt(name)) as StoredCommit.Decided).decision
+
+    /** Has the server `lobby` tell that `fair` reads as the moment after [passed] because of an override, or as saved without one. */
+    fun tellFair(passed: Duration?) {
+        val moment = passed?.let { DataValue.timestamp(clock.instant().toKotlinInstant() + it) }
+        val values = moment?.let { mapOf("" to ToldValue(DataValue.serializer.toJsonCode(it), listOf(AuthorResourceId("override")))) }
+        val fair = variableValue(ResourceIdentity<Variable<Unit, Any>>(smithy.named.getValue("fair").toResourceId()), Unit).place
+        write(TellOverrides(LOBBY, listOf(ToldOverrides(checkNotNull(toldOf(fair)), listOf(LOBBY), values.orEmpty()))))
+    }
+
+    /** Lets [passed] go by while the server `lobby` stays on. */
+    suspend fun whileOn(passed: Duration) =
+        repeat((passed / KEPT_EVERY).toInt()) {
+            after(KEPT_EVERY)
+            write(KeepServerOn(LOBBY))
+        }
+
+    private fun write(write: Write) {
+        submit(attempt(write, "server")) shouldBe StoredCommit.Decided(Committed)
+    }
 
     suspend fun drain() = withTimeout(30_000) { while (runtime.step()) Unit }
 
@@ -218,6 +267,8 @@ private class ForgingRealm(
 
     private companion object {
         const val LOOKS = 6
+        val KEPT_EVERY = 20.seconds
+        val LOBBY = ServerRun(Engine(EngineId("lobby")), "first")
         val STAGE = Regex("Idle|Forging|Ready")
     }
 }
@@ -356,6 +407,14 @@ private suspend fun smithy(
                             "delivery" to fieldKey(named.getValue("Order")),
                             "fair" to ScalarKind.TIMESTAMP.use,
                         )
+                    pages.manifestPage("overrides") {
+                        elements.overrideEntry<Instant>("postponed", ScalarKind.TIMESTAMP.use) {
+                            this.name("postponed")
+                            variable = variables.getValue("fair")
+                            during(Var.Value(true))
+                            result(Var.Computed(Formula("value + 1.days")))
+                        }
+                    }
                     // The one name from another book, which only a stored reference reaches.
                     val elsewhere = named.filterKeys { it == "tired" }
                     pages.sequencePage("counter") {
@@ -412,6 +471,7 @@ private suspend fun Smithy.onRealm(
             storedDatabase("first", clock = clock) { store ->
                 ForgingRealm(this, lease as RealmCatalogLease, store, time, clock) { if (it == "first") first else later }.use { realm ->
                     store.admit(realm.owner)
+                    store.admit(realm.lobby)
                     realm.drain()
                     realm.body()
                 }
@@ -756,8 +816,58 @@ val DeadlineEventsTest by testSuite {
         }
     }
 
+    test("an event waits for the moment an override says, and for the saved one again once that ends") {
+        smithy("fair-override", events = OPENING) { smithy ->
+            smithy.onRealm {
+                act("announce")
+                tellFair(5.minutes)
+                whileOn(4.minutes)
+                shared("racks") shouldBe null
+                whileOn(1.minutes)
+                shared("racks") shouldBe 1
+
+                tellFair(null)
+                whileOn(4.minutes)
+                shared("racks") shouldBe 1
+                whileOn(1.minutes)
+                shared("racks") shouldBe 2
+            }
+        }
+    }
+
+    test("a moment that comes back after an override runs once, whether it passed before the override or during it") {
+        smithy("fair-back", events = OPENING) { smithy ->
+            for (passedBefore in listOf(true, false)) {
+                smithy.onRealm {
+                    act("announce")
+                    if (passedBefore) after(10.minutes)
+                    tellFair(1.days)
+                    if (!passedBefore) whileOn(11.minutes)
+                    shared("racks") shouldBe if (passedBefore) 1 else null
+
+                    tellFair(null)
+                    after(0.seconds)
+                    shared("racks") shouldBe 1
+                }
+            }
+        }
+    }
+
+    test("the saved moment counts again when the server that said another one is gone, even without saying so") {
+        smithy("fair-gone", events = OPENING) { smithy ->
+            smithy.onRealm {
+                act("announce")
+                tellFair(1.days)
+                whileOn(9.minutes)
+                shared("racks") shouldBe null
+                after(2.minutes)
+                shared("racks") shouldBe 1
+            }
+        }
+    }
+
     test("a deadline everyone shares changes things once, and leaves its links waiting once for a server") {
-        smithy("fair", events = mapOf("opening" to Waiting("fair", "value", "racks += 1"))) { smithy ->
+        smithy("fair", events = OPENING) { smithy ->
             smithy.onRealm {
                 act("announce")
                 after(9.minutes)

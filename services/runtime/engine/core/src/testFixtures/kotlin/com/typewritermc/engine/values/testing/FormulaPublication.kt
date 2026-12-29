@@ -10,6 +10,8 @@ import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.replace
 import com.typewritermc.authoring.root
+import com.typewritermc.configurations.Configurations
+import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.CatalogAssembly
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.CatalogContributions
@@ -369,8 +371,8 @@ fun computedPart(
     )
 
 /**
- * A formula whose [names] each reference the resource of that id, at its first occurrence in [source], as the realm
- * stores a bound name.
+ * A formula whose [names] each reference the resource of that id, as the realm stores a bound name: at its first
+ * occurrence in [source], and at the next one for every time it is named again.
  */
 fun formula(
     source: String,
@@ -378,9 +380,14 @@ fun formula(
 ): Formula =
     Formula(
         source,
-        names.map { name ->
-            val start = source.indexOf(name)
-            require(start >= 0) { "$name does not occur in $source." }
+        names.mapIndexed { index, name ->
+            val before = names.take(index).count { it == name }
+            val start =
+                (0..before).fold(-1) { last, _ ->
+                    source.indexOf(name, last + 1).also {
+                        require(it >= 0) { "$name does not occur in $source." }
+                    }
+                }
             FormulaReference(TextSpan(start, start + name.length), Ref<ContentReferences.Source, Resource>(ResourceId(name)))
         },
     )
@@ -552,7 +559,7 @@ class FormulaPublication(
     private val catalog: FixtureCatalog = FixtureCatalog.CORE,
 ) {
     private val assembly = catalog.assembly.with(resources.flatMap { it.computed })
-    val graph: CompiledResourceGraph = assembly.assemble(resources.toList(), edges)
+    val graph: CompiledResourceGraph = assembly.assemble(resources.toList() + resources.toList().configurations(), edges)
 
     /** This publication as the engine applies it, under the id [publication], its formulas calling what [formulas] gives. */
     fun content(
@@ -579,6 +586,12 @@ class FormulaPublication(
         )
     }
 }
+
+/** The empty section of configurations of a realm that sets none, or nothing when these have one. */
+private fun List<PublishedResource>.configurations(): List<PublishedResource> =
+    listOf(PublishedResource("configurations", ConfigurationsDefinition.typeUse, Configurations())).filter {
+        none { it.value is Configurations }
+    }
 
 /** This catalog with the types that published content [computed], as an engine that admits it has. */
 private fun CatalogAssembly.with(computed: List<TypeDefinition>): CatalogAssembly {

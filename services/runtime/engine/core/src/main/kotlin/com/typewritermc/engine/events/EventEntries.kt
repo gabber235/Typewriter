@@ -9,6 +9,7 @@ import com.typewritermc.events.EventContext
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Output
+import com.typewritermc.events.Prioritized
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Supplied
 import com.typewritermc.events.Verdict
@@ -53,7 +54,8 @@ data class CancelableEventEntry<E : CancelableEvent>(
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
     override val refused: List<Link> = emptyList(),
 ) : Linking,
-    Changing
+    Changing,
+    Prioritized
 
 /** An event entry about this event starts its chain while its condition holds. */
 @Rule

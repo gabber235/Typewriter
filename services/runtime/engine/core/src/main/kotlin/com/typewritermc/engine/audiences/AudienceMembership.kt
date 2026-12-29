@@ -120,20 +120,9 @@ private data class Membership(
     private fun answer(): LiveAnswer<InAudience> {
         val entry = reads.read(AppliedContent).entry(node)?.entry as? AudienceEntry ?: return LiveAnswer.Absent(Because.Tracking)
         if (!reads.read(AppliesTo(node, protagonist))) return LiveAnswer.Absent(Because.Value)
-        outsideParents()?.let { return LiveAnswer.Absent(it) }
+        outsideParents(protagonist, node)?.let { return LiveAnswer.Absent(it) }
         val absent = if (entry is FormulaAudienceEntry) unmet() else null
         return absent?.let { LiveAnswer.Absent(it) } ?: LiveAnswer.Present(InAudience(protagonist, node))
-    }
-
-    /** Why no parent holds the protagonist, or null for a root and while one does. One real leave makes it a real leave. */
-    context(reads: QueryReads<EngineState>)
-    private fun outsideParents(): Because? {
-        val parents = reads.read(AudienceParents)[node] ?: return null
-        val answers = parents.map { parent -> answerOf { reads.read(LiveValue(InAudienceKey(protagonist, parent))) } }
-        val known = answers.filterIsInstance<RuleAnswer.Ready<LiveAnswer<InAudience>>>().map { it.value }
-        if (known.any { it is LiveAnswer.Present }) return null
-        if (known.size < answers.size) throw NotLoaded("The parents of ${node.resource.value}")
-        return if (known.any { it == LiveAnswer.Absent(Because.Value) }) Because.Value else Because.Tracking
     }
 
     /** Why the criterion does not hold, or null while it does. */
@@ -165,7 +154,21 @@ private data class Membership(
     }
 }
 
-/** The entries that name each audience entry as a child. A root is not in it. */
+/** Why no parent of [node] holds [protagonist], or null for one without parents and while one does. One real leave makes it a real leave. */
+context(reads: QueryReads<EngineState>)
+internal fun outsideParents(
+    protagonist: Protagonist,
+    node: ResourceIdentity<*>,
+): Because? {
+    val parents = reads.read(AudienceParents)[node] ?: return null
+    val answers = parents.map { parent -> answerOf { reads.read(LiveValue(InAudienceKey(protagonist, parent))) } }
+    val known = answers.filterIsInstance<RuleAnswer.Ready<LiveAnswer<InAudience>>>().map { it.value }
+    if (known.any { it is LiveAnswer.Present }) return null
+    if (known.size < answers.size) throw NotLoaded("The parents of ${node.resource.value}")
+    return if (known.any { it == LiveAnswer.Absent(Because.Value) }) Because.Value else Because.Tracking
+}
+
+/** The audiences that name each entry as a child. A root is not in it. */
 internal data object AudienceParents : Query<EngineState, Map<ResourceIdentity<*>, List<ResourceIdentity<AudienceEntry>>>> {
     @Suppress("UNCHECKED_CAST")
     context(reads: QueryReads<EngineState>)
@@ -174,7 +177,7 @@ internal data object AudienceParents : Query<EngineState, Map<ResourceIdentity<*
             .read(EntriesOf(AudienceEntry::class, null))
             .flatMap { parent ->
                 (parent.entry as AudienceEntry).children.map { child ->
-                    ResourceIdentity<AudienceEntry>(child.target) to parent.id as ResourceIdentity<AudienceEntry>
+                    ResourceIdentity<AudienceChild>(child.target) to parent.id as ResourceIdentity<AudienceEntry>
                 }
             }.groupBy({ it.first }, { it.second })
 }

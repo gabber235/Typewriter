@@ -7,6 +7,8 @@ import com.typewritermc.events.KEPT_VALUE
 import com.typewritermc.events.PREVIOUS_VALUE
 import com.typewritermc.events.VARIABLE_CHANGE
 import com.typewritermc.events.VARIABLE_MOMENT
+import com.typewritermc.events.VariableOverrideDefinition
+import com.typewritermc.events.VariableOverrideFields
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.check.fieldsRead
@@ -35,9 +37,14 @@ import skirout.kernel.v1.resource_id.ResourceId
 internal data class AboutVariable(
     val variable: ResourceId,
     val fields: List<ValuePath>,
+    /** Whether what they call `value` is the thing itself when the variable holds fields, and not one of those. */
+    val asThing: Boolean = true,
 )
 
-/** Which formulas of [resource], a [type], are about a variable: its own requirements, or those of an event that follows one. */
+/**
+ * Which formulas of [resource], a [type], are about a variable: its own requirements, those of an event that follows one, or
+ * those of an override of one.
+ */
 internal fun ValueReads.aboutVariable(
     resource: ResourceId,
     type: TypeDefinitionId,
@@ -56,6 +63,11 @@ internal fun ValueReads.aboutVariable(
 
         catalog.isNominalSubtype(type, DeadlineSubscriberDefinition.id) -> {
             following(DeadlineSubscriberFields.variable.path, listOf(DeadlineSubscriberFields.changes.path))
+        }
+
+        catalog.isNominalSubtype(type, VariableOverrideDefinition.id) -> {
+            val reads = listOf(VariableOverrideFields.during.path, VariableOverrideFields.result.path)
+            following(VariableOverrideFields.variable.path, reads)?.copy(asThing = false)
         }
 
         else -> {

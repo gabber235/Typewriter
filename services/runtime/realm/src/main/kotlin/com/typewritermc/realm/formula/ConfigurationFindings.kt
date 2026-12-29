@@ -2,6 +2,7 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.of
 import com.typewritermc.configurations.ConfigurationsDefinition
+import com.typewritermc.configurations.isOn
 import com.typewritermc.formula.values.ConfigurationProblems
 import com.typewritermc.formula.values.ConfigurationSources
 import com.typewritermc.formula.values.ResourceKey
@@ -9,6 +10,7 @@ import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.Singletons
 import com.typewritermc.realm.authoring.extensions
+import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.named
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -24,7 +26,7 @@ internal data class ConfigurationFindings(
         val uses = extensions.configurations
         if (uses.isEmpty()) return emptyList()
         val owner = RealmValueReads(reads).resourceType(resource)?.use?.named ?: return emptyList()
-        val slots = uses[owner] ?: return emptyList()
+        val slots = uses.filter { it.use.isOn(owner, tracked().typeCatalog) }.ifEmpty { return emptyList() }
         val section = reads.read(Singletons.row(ConfigurationsDefinition.id))?.values?.singleOrNull() ?: return emptyList()
         return slots.flatMap { slot ->
             val sources = ConfigurationSources(section, slot.use.style.use, resource)

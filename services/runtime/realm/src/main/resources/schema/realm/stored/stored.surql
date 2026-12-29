@@ -153,6 +153,7 @@ DEFINE FIELD OVERWRITE subscription ON stored_deadline TYPE string;
 DEFINE FIELD OVERWRITE address ON stored_deadline TYPE string;
 DEFINE FIELD OVERWRITE at ON stored_deadline TYPE int;
 DEFINE FIELD OVERWRITE armed ON stored_deadline TYPE bool;
+DEFINE FIELD OVERWRITE ran ON stored_deadline TYPE array<string>;
 DEFINE FIELD OVERWRITE schedule ON stored_deadline TYPE option<string>;
 DEFINE FIELD OVERWRITE owners ON stored_deadline TYPE string;
 DEFINE FIELD OVERWRITE owner_keys ON stored_deadline TYPE array<string>;

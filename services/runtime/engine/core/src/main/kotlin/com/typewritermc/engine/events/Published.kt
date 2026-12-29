@@ -9,7 +9,7 @@ import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass
 
 /**
- * One published entry as handlers see it: [priority] is inherited from its page, [about] is the event its type argument
+ * One published entry as handlers see it: [priority] is what its configurations say, [about] is the event its type argument
  * names (`CancelableEventEntry<BlockBreak>` is about `BlockBreak`), and [book] is the book of its page, whose condition
  * decides whom it applies to; null when its page is not known, so it applies to everyone.
  */

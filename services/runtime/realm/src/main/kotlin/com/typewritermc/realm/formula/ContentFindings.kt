@@ -5,6 +5,7 @@ import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.GoesOnForPlayersDefinition
 import com.typewritermc.events.StartsOnServerDefinition
 import com.typewritermc.events.StoredVariableDefinition
+import com.typewritermc.events.VariableOverrideDefinition
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.check.CheckedFormula
@@ -101,7 +102,7 @@ internal data class ContentFindings(
 
 /**
  * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], what is wrong
- * with its requirements, its keys and what it holds, with how it follows or waits for a variable, with the server its links run
+ * with its requirements, its keys and what it holds, with how it follows, waits for or overrides a variable, with the server its links run
  * on, with the list it goes on for, and with its inputs and those its links fill in. The graph keeps a result and its reads for
  * every resource, so each kind is asked here, once it applies, and costs every other resource no result of its own.
  */
@@ -125,6 +126,9 @@ internal data class EntryFindings(
             }
             if (authored.typeCatalog.isNominalSubtype(type, DeadlineSubscriberDefinition.id)) {
                 addAll(reads.read(DeadlineEventFindings(resource)))
+            }
+            if (authored.typeCatalog.isNominalSubtype(type, VariableOverrideDefinition.id)) {
+                addAll(reads.read(OverrideFindings(resource)))
             }
             if (authored.typeCatalog.isNominalSubtype(type, StartsOnServerDefinition.id)) {
                 addAll(reads.read(EventServerFindings(resource)))

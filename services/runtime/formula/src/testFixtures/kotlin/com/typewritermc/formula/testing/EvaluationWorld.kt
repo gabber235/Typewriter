@@ -13,6 +13,7 @@ import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaEnvironment
+import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.eval.CatalogEvaluationEnvironment
 import com.typewritermc.formula.eval.Evaluation
@@ -292,6 +293,7 @@ class EvaluationWorld(
             override fun exported(
                 resource: ResourceId,
                 keys: Map<String, Any?>,
+                asked: ReadAs?,
             ): Any? = resource(resource).value
 
             override fun typeName(id: TypeDefinitionId): String? =

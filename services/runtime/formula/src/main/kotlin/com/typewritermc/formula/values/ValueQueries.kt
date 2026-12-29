@@ -5,6 +5,8 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.events.KEPT_VALUE
+import com.typewritermc.events.VariableOverrideDefinition
+import com.typewritermc.events.VariableOverrideFields
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.InputValueDefinition
 import com.typewritermc.formula.LINK_CONDITION
@@ -16,6 +18,7 @@ import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.FormulaCompletion
 import com.typewritermc.formula.check.FormulaNames
 import com.typewritermc.formula.check.FormulaReads
+import com.typewritermc.formula.check.PROTAGONIST_SLOT
 import com.typewritermc.formula.check.ReadPart
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.check
@@ -26,6 +29,7 @@ import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.FunctionValue
 import com.typewritermc.formula.eval.evaluate
+import com.typewritermc.formula.execution.AboutVariable
 import com.typewritermc.formula.execution.HoldsOf
 import com.typewritermc.formula.execution.VariableHolds
 import com.typewritermc.formula.execution.aboutVariable
@@ -34,15 +38,18 @@ import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.types.field
 import com.typewritermc.types.named
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
+import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.PathSegment
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -88,26 +95,42 @@ data class FormulasOf(
         val sites = record.formulaSites(resource, values.catalog)
         val about = values.aboutVariable(resource, record.configuration.definition) ?: return sites
         return sites.map { site ->
+            if (site.isKeyLine(record.configuration.definition, values)) return@map site.inside()
             val follows =
                 about.fields.any { field ->
                     site.at.path.segments
                         .startsWith(field.segments)
                 }
-            if (follows) values.about(about.variable, site) else site
+            if (follows) values.about(about, site) else site
         }
     }
 }
 
+/** Whether this formula says which key an override is about. */
+private fun FormulaSite.isKeyLine(
+    type: TypeDefinitionId,
+    values: ValueReads,
+): Boolean =
+    at.path.segments.startsWith(VariableOverrideFields.keys.path.segments) &&
+        values.catalog.isNominalSubtype(type, VariableOverrideDefinition.id)
+
+/** This formula of a key, which calls the player inside the audience its override hangs under `protagonist`. */
+private fun FormulaSite.inside(): FormulaSite {
+    val player = FunctionParameterUse(name = PROTAGONIST_SLOT, type = ProtagonistDefinition.id.use())
+    return copy(expected = expected.copy(context = expected.context + player))
+}
+
 /**
- * This formula of a requirement or an event about [variable], which also reads the keys of that by name. With fields its
+ * This formula of a requirement, an event or an override [about] a variable, which also reads the keys of that by name. With fields its
  * value is a thing, which has a name of its own, so `value` can be compared and what is asked of a thing can be asked of it.
  */
 context(reads: QueryReads<ValueSource>)
 private fun ValueReads.about(
-    variable: ResourceId,
+    about: AboutVariable,
     site: FormulaSite,
 ): FormulaSite {
-    val isThing = reads.read(HoldsOf(variable)) is VariableHolds.Things
+    val variable = about.variable
+    val isThing = about.asThing && reads.read(HoldsOf(variable)) is VariableHolds.Things
     val own = site.expected.context.map { if (isThing && it.name == KEPT_VALUE) it.copy(type = thingType(variable)) else it }
     val keys = variableKeys(variable.toResourceId()).map { FunctionParameterUse(name = it.name, type = it.type) }
     return site.copy(expected = site.expected.copy(context = own + keys.filter { key -> own.none { it.name == key.name } }))

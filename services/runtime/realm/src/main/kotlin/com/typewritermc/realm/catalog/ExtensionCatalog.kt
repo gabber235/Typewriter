@@ -26,7 +26,7 @@ class ExtensionCatalog internal constructor(
     /** The loaded formula providers' functions, the core functions and those that read what servers report, by name. */
     internal val functions: Map<String, List<FormulaFunction>>,
     private val leases: List<ProviderLease>,
-    configurationUses: List<OwnedConfigurationUse>,
+    internal val configurations: List<OwnedConfigurationUse>,
 ) : AutoCloseable {
     internal val hooks: List<DynamicHook> = dynamics.hooks
 
@@ -41,7 +41,6 @@ class ExtensionCatalog internal constructor(
 
     /** The values the extensions let formulas write out by name. */
     internal val literals: LiteralNames = dynamics.literals
-    internal val configurations = configurationUses.groupBy { it.use.owner }
 
     override fun close() = leases.asReversed().closeAll()
 }
@@ -68,7 +67,7 @@ internal fun collectExtensions(
             dynamics = dynamics,
             functions = (formulas.map { it.function } + CoreFormulas.functions + dynamics.reported.functions).groupBy { it.name },
             leases = leases,
-            configurationUses = configurationUses,
+            configurations = configurationUses,
         )
     }.onFailure { failure -> leases.asReversed().closeAll(failure) }
         .getOrThrow()

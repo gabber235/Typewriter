@@ -5,6 +5,7 @@ import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.workSubjects
+import com.typewritermc.engine.overrides.OverrideTelling
 import com.typewritermc.engine.runtime.storedIO
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.NotLoaded
@@ -107,6 +108,7 @@ class EngineStoredData(
     private var published: PublishedValues? = null
     private val queries = linkedSetOf<StoredRows>()
     private val starts = MutableStateFlow<ServerStarts?>(null)
+    private val telling = MutableStateFlow<OverrideTelling?>(null)
 
     internal fun ownerKey(owner: Identity) = identities.encode(owner)
 
@@ -129,6 +131,8 @@ class EngineStoredData(
         runtime.coroutineScope.launch { next.values.collect { current.value = it } }
         // It ends with this activation and looks again at what waits with the next one.
         runtime.coroutineScope.launch { starts.collectLatest { it?.follow() } }
+        // The next one tells everything again, as another run of this server.
+        runtime.coroutineScope.launch { telling.collectLatest { it?.follow() } }
     }
 
     private suspend fun end(activation: StoredActivation) {
@@ -190,6 +194,14 @@ class EngineStoredData(
     internal fun starts(published: (ResourceIdentity<Entry>) -> Entry?): ServerStarts? {
         if (context.identity.placement != RuntimePlacement.PRIMARY_ENGINE) return null
         return ServerStarts(holding.engine, waiting, this, context.host.work, published).also { starts.value = it }
+    }
+
+    /** Tells the realm what the overrides in [graph] do, or null on an engine that is no server, such as the panel's. */
+    internal fun telling(graph: EngineGraph): OverrideTelling? {
+        if (context.identity.placement != RuntimePlacement.PRIMARY_ENGINE) return null
+        val lifetimes =
+            values.map { it.lifetimes }.distinctUntilChanged().map { known -> { owner: Identity -> known[identities.encode(owner)] } }
+        return OverrideTelling(holding.engine, graph, this, lifetimes).also { telling.value = it }
     }
 
     /** What the realm made of changes of variables. Reads already see what each of them wrote. */

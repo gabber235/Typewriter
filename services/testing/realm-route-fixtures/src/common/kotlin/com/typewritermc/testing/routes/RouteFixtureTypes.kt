@@ -66,7 +66,6 @@ data class FixtureGraphPage(
     override val book: Ref<BookPages.Page, Book>,
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
-    override val priority: Int = 0,
     override val elements: List<Ref<PageElements.Page, FixtureGraphEntry>> = emptyList(),
 ) : Page,
     GraphLayout
@@ -77,7 +76,6 @@ data class FixtureTimelinePage(
     override val book: Ref<BookPages.Page, Book>,
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
-    override val priority: Int = 0,
     override val elements: List<Ref<PageElements.Page, Entry>> = emptyList(),
 ) : Page
 

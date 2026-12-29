@@ -9,7 +9,10 @@ import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.check.FormulaReads
+import com.typewritermc.formula.execution.EngineOverrides
+import com.typewritermc.formula.execution.Overridden
 import com.typewritermc.formula.execution.StoredFields
+import com.typewritermc.formula.execution.VariablePart
 import com.typewritermc.formula.execution.defaultOf
 import com.typewritermc.formula.execution.storedExport
 import com.typewritermc.formula.execution.storedFields
@@ -51,6 +54,18 @@ interface ValueReads {
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
 
     fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
+
+    /** The overrides variables are read with, or null where they read as what is saved, which `Changes` always do. */
+    val overrides: EngineOverrides? get() = null
+
+    /** Whether a name alone reads what is saved, as it does while changes are made and judged. */
+    val readsSaved: Boolean get() = false
+
+    /** What overrides made of variables where the changes that run here came from, by [takenKey]. Null is one that none changed. */
+    val taken: Map<String, DataValue?> get() = emptyMap()
+
+    /** What the servers that are on told of [part], or null when none of their overrides changes it. Only the realm asks this. */
+    fun told(part: VariablePart): Overridden? = null
 
     /** What the formulas at [place] of [entry] can read of the entries a chain passes. */
     fun outputs(

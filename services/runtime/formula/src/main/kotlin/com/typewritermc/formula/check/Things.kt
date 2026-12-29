@@ -42,6 +42,12 @@ internal fun Checker.writtenBy(
     target: CheckedExpression,
     span: TextSpan,
 ): ResourceId? {
+    val asked = (target as? ResourceRead)?.asked ?: (target as? ThingRead)?.asked
+    if (asked != null) {
+        val whole = written(target.span).removeSuffix(".${asked.word}")
+        report(span, "formula_not_writable", "A change is always to what is saved, so write `$whole` without `.${asked.word}`")
+        return null
+    }
     when (target) {
         is ResourceRead -> {
             if (target.id in writable.orEmpty()) {

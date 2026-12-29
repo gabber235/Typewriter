@@ -7,6 +7,7 @@ import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.runsWhen
 import com.typewritermc.engine.events.server
 import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.events.variableEventEntry
@@ -17,6 +18,7 @@ import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.variable
+import com.typewritermc.events.RunsWhen
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
 import com.typewritermc.formula.Formula
@@ -66,6 +68,7 @@ private class Following(
     val greets: Boolean = false,
     /** The condition of an entry behind it, whose findings go by `after` and the name of the event. */
     val after: String? = null,
+    val runsWhen: RunsWhen = RunsWhen.ReadsDifferently,
 )
 
 /** What this variable holds, as its own content says. */
@@ -153,6 +156,7 @@ private suspend fun <T> findingsOf(
                                     .variableEventEntry<Any, Any>(key, ScalarKind.UNIT.use, followed.valueType()) {
                                         this.name(key)
                                         variable = followed
+                                        runsWhen(following.runsWhen)
                                         following.condition?.let { condition(Var.Computed(Formula(it))) }
                                         following.server?.let { server(Engine(EngineId(it))) }
                                         triggers(listOfNotNull(greet.takeIf { following.greets }, after).map { linkTo(it) })
@@ -197,6 +201,14 @@ val VariableEventFindingsTest by testSuite {
             "there" to Following("everyone", "if (value > 3) { rounds += 1 }"),
             "back" to Following("rounds", "everyone -= 1"),
         ) shouldBe mapOf("into" to emptyList(), "there" to back("everyone"), "back" to back("rounds"))
+    }
+
+    test("a save cannot start an event that waits for an override, so such an event may change what it follows") {
+        problemsOf(
+            "event-override-cycle",
+            "begins" to Following("kills", "kills += 1", runsWhen = RunsWhen.OverrideBegins()),
+            "ends" to Following("trophies", "trophies += 1", runsWhen = RunsWhen.OverrideEnds()),
+        ) shouldBe mapOf("begins" to emptyList(), "ends" to emptyList())
     }
 
     test("an event of what everyone shares cannot need a player") {

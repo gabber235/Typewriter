@@ -5,6 +5,7 @@ import com.typewritermc.engine.Root
 import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.Event
+import com.typewritermc.events.Prioritized
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.Book
@@ -17,7 +18,7 @@ import skirout.editor.v1.compiled_content.CompiledResourceKey
 import kotlin.reflect.KClass
 
 /**
- * The content of one applied publication: every published entry of [graph] with its page's priority and book and the
+ * The content of one applied publication: every published entry of [graph] with its priority, the book of its page and the
  * event its type argument names, the [values] the engine graph reads entry values from, and the [chains] through them.
  */
 class CompiledContent(
@@ -36,7 +37,7 @@ class CompiledContent(
             PublishedEntry(
                 ResourceIdentity(key.source.toResourceId(), InstancePath(key.context.instancePath.segments)),
                 entry,
-                page?.priority ?: 0,
+                if (entry is Prioritized) values.execution.priorityOf(key.source) else 0,
                 about,
                 page?.book?.target?.let { ResourceIdentity<Book>(it, InstancePath(key.context.instancePath.segments)) },
             )

@@ -2,7 +2,13 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
+import com.typewritermc.events.VariableOverrideFields
+import com.typewritermc.formula.check.NamedResource
+import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.check.namedResources
+import com.typewritermc.formula.execution.KeptPart
+import com.typewritermc.formula.execution.keptParts
+import com.typewritermc.formula.execution.overriddenField
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulaSite
@@ -34,17 +40,32 @@ internal data class LiveSelfReads(
     override fun compute(): List<ContentFinding> {
         val itself = ValueLocation.of(resource)
         if (!decidesLive(resource) || !reads.read(NeedsItself(itself))) return emptyList()
-        return reads.read(FormulasOf(resource)).mapNotNull { site ->
-            val through = needsOf(site).filter { reads.read(NeedsItself(it)) }
-            if (through.isEmpty()) return@mapNotNull null
-            ContentFinding(
-                code = "live_reads_itself",
-                message = "This formula needs a live value that it decides itself.",
-                at = site.at,
-                related = through - itself,
-            )
-        }
+        return bookCircle() +
+            reads.read(FormulasOf(resource)).mapNotNull { site ->
+                val through = needsOf(site).filter { reads.read(NeedsItself(it)) }
+                if (through.isEmpty()) return@mapNotNull null
+                ContentFinding(
+                    code = "live_reads_itself",
+                    message = overriddenBy(resource)?.let { circle(it) } ?: "This formula needs a live value that it decides itself.",
+                    at = site.at,
+                    related = through - itself,
+                )
+            }
     }
+
+    /** The condition of a book is no formula of its overrides, so a circle through it is told where the variable is chosen. */
+    context(reads: RealmReads)
+    private fun bookCircle(): List<ContentFinding> {
+        val condition = bookConditionOf(resource)?.takeIf { reads.read(NeedsItself(it)) } ?: return emptyList()
+        val variable = overriddenBy(resource) ?: return emptyList()
+        val at = VariableOverrideFields.variable.path.on(resource)
+        val message = "The condition of this book needs `${nameOf(variable)}`, which this override only changes while that holds."
+        return listOf(ContentFinding("override_circle", message, at, related = listOf(condition)))
+    }
+
+    context(reads: RealmReads)
+    private fun circle(variable: ResourceId): String =
+        "This leads back to `${nameOf(variable)}`, which this override changes, so it has no answer."
 }
 
 /**
@@ -67,10 +88,8 @@ private data class NeedsItself(
                 }.forEach { site -> needsOf(site).forEach { reads.read(NeedsItself(it)) } }
         }
         if (whole) {
-            relations
-                .filter { RelationFamilyId(value = LIVE_NEEDS_RELATION_FAMILY_ID) in it.families }
-                .flatMap { linksAtEnd(at.resource, it.id, TraversalDirection.REVERSE) }
-                .forEach { reads.read(NeedsItself(ValueLocation.of(it.first))) }
+            liveParentsOf(at.resource).forEach { reads.read(NeedsItself(ValueLocation.of(it))) }
+            bookConditionOf(at.resource)?.let { reads.read(NeedsItself(it)) }
         }
         return false
     }
@@ -78,7 +97,10 @@ private data class NeedsItself(
     override fun onCycle(members: Set<GraphKey<*>>): Boolean = true
 }
 
-/** What the formula at [site] needs: the value a resource it names gives, the field it reads of it, or else what is live about it. */
+/**
+ * What the formula at [site] needs: the value a resource it names gives, the field it reads of it, or else what is live about
+ * it. What a variable reads as also needs every override of it.
+ */
 context(reads: RealmReads)
 private fun needsOf(site: FormulaSite): List<ValueLocation> {
     val values = valuesOf(reads)
@@ -87,10 +109,30 @@ private fun needsOf(site: FormulaSite): List<ValueLocation> {
         ?.tree
         ?.namedResources()
         .orEmpty()
-        .map { named ->
+        .flatMap { named ->
             val id = named.id.toSkir()
-            values.export(id) ?: ValueLocation.of(id).let { whole -> named.field?.let(whole::field) ?: whole }
+            if (values.writable(id)) return@flatMap keptBy(named)
+            listOf(values.export(id) ?: ValueLocation.of(id).let { whole -> named.field?.let(whole::field) ?: whole })
         }.distinct()
+}
+
+/** What reading [named], a variable, needs: the default of its one value or of the field it reads, and the overrides of that. */
+context(reads: RealmReads)
+private fun keptBy(named: NamedResource): List<ValueLocation> {
+    val part = partOf(named) ?: return emptyList()
+    if (named.asked == ReadAs.SAVED) return listOf(part.default)
+    return listOf(part.default) + changedBy(named).map { ValueLocation.of(it) }
+}
+
+context(reads: RealmReads)
+private fun partOf(named: NamedResource): KeptPart? =
+    keptParts(named.id.toSkir()).firstOrNull { it.name == (if (named.isKept) named.field else "") }
+
+/** The overrides that change what [named], a variable or a field of one, reads as. */
+context(reads: RealmReads)
+internal fun changedBy(named: NamedResource): List<ResourceId> {
+    val part = partOf(named) ?: return emptyList()
+    return overridesOf(named.id.toSkir()).filter { valuesOf(reads).overriddenField(it) == part.id }
 }
 
 context(reads: RealmReads)
@@ -99,3 +141,13 @@ private fun decidesLive(resource: ResourceId): Boolean {
     val type = authored.configuredType(resource) ?: return false
     return authored.typeCatalog.isNominalSubtype(type, DecidesLiveDefinition.id)
 }
+
+/** What the live values about [resource] need by where it is, as the audiences right above an audience or an override. */
+context(reads: RealmReads)
+internal fun liveParentsOf(resource: ResourceId): List<ResourceId> =
+    relations
+        .filter { LIVE_NEEDS in it.families }
+        .flatMap { linksAtEnd(resource, it.id, TraversalDirection.REVERSE) }
+        .map { it.first }
+
+internal val LIVE_NEEDS = RelationFamilyId(value = LIVE_NEEDS_RELATION_FAMILY_ID)

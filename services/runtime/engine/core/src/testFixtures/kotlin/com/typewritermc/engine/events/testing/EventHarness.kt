@@ -18,6 +18,7 @@ import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.StoredView
+import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.ComputedRules
@@ -190,6 +191,10 @@ class EventHarness(
     /** The follow reports [changes] about followed sessions, in order; returns once the runtime applied each. */
     suspend fun report(vararg changes: PresenceChange) = changes.forEach { holding.report(it) }
 
+    /** What this engine is called, and the graph its runtime works everything out in. */
+    val engine: Engine get() = holding.engine
+    val graph: EngineGraph get() = runtime.graph
+
     /** Reads [key] in the runtime's engine graph, as the engine's own queries do. */
     fun <T> read(key: GraphKey<T>): T = runtime.graph.read(key)
 
@@ -314,7 +319,7 @@ private class TestContent(
     override fun entry(id: ResourceIdentity<*>): PublishedEntry<*>? = published.firstOrNull { it.id == id }
 }
 
-/** [entry] as published on a page of [priority], about [about]. */
+/** [entry] as published with [priority], about [about]. */
 fun <E : Entry> published(
     entry: E,
     about: KClass<out Event>? = null,

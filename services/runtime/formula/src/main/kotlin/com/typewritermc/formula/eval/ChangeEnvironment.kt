@@ -3,6 +3,7 @@ package com.typewritermc.formula.eval
 import com.typewritermc.discovery.ReportedAnswer
 import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.formula.check.CheckedChanges
+import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.execution.StoredFields
 import com.typewritermc.identity.Engine
 import com.typewritermc.stored.GuardedTransaction
@@ -76,6 +77,9 @@ fun interface VariableRows {
     ): Unit = error("Nothing is dropped here.")
 }
 
+/** Whether changes do not work this out themselves, since it came with them from the server that ran the entry. */
+private val ReadAs?.isTaken: Boolean get() = this == ReadAs.CURRENT || this == ReadAs.OVERRIDDEN
+
 /** The transaction owns mutations; every read uses the environment refreshed after the previous assignment. */
 internal class ChangeEnvironment(
     private val transaction: GuardedTransaction,
@@ -124,7 +128,9 @@ internal class ChangeEnvironment(
     override fun exported(
         resource: ResourceId,
         keys: Map<String, Any?>,
+        asked: ReadAs?,
     ): Any? {
+        if (asked.isTaken) return base().exported(resource, keys, asked)
         val variable = variables.row(resource, keys) ?: return base().exported(resource, keys)
         return transaction.read(variable.address)?.let(variable.toFormula) ?: variable.default()
     }
@@ -133,7 +139,9 @@ internal class ChangeEnvironment(
         variable: ResourceId,
         thing: Any,
         name: String,
+        asked: ReadAs?,
     ): Any? {
+        if (asked.isTaken) return base().partOf(variable, thing, name, asked)
         val field = variables.field(variable, thing, name) ?: return base().partOf(variable, thing, name)
         return field.read(transaction.read(field.address))
     }

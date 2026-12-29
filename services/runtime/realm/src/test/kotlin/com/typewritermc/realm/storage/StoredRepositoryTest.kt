@@ -366,7 +366,7 @@ val StoredRepositoryTest by testSuite {
             val row = StoredAddress("stats")
             val made = store.view("publication", emptyMap())
             made.set(row, JsonPrimitive(1))
-            made.subscribe(row, StoredFollowing(listOf(StoredFollower("event"))))
+            made.subscribe(row, StoredFollowing(setOf(row), listOf("event")))
             store.commit(StoredSubmission("engine", 1), made.result()) shouldBe StoredCommit.Decided(Committed)
 
             fun schedule(change: StoredInvalidation) =

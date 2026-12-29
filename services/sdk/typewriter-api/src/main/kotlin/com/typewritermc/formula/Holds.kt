@@ -1,9 +1,14 @@
 package com.typewritermc.formula
 
 import com.typewritermc.authoring.AuthoredReads
+import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.boundPath
 import com.typewritermc.authoring.orNull
 import com.typewritermc.types.TypewriterType
+import com.typewritermc.types.use
+import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
 
 /** What a variable holds for each set of its keys. */
 @TypewriterType(id = "5a0c7d0f7c0b4d7c9e0e6b0c1b8f4a21")
@@ -63,4 +68,25 @@ fun HoldsDraft.heldFields(): List<Pair<String, TypeUse>> {
                 ?.singleOrNull()
         if (name == null || type == null) null else name to type
     }
+}
+
+/** The type of the field whose item in the list is [id] of what is held [at] a place, or null while that has no such field. */
+@OptIn(GeneratedSdkApi::class)
+context(reads: AuthoredReads)
+fun heldFieldType(
+    at: ValueLocation,
+    id: String,
+): TypeUse? {
+    val holds = reads.binding(boundPath<HoldsDraft>(at, HoldsDefinition.id.use())).orNull()?.let(::HoldsDraft)
+    if (holds?.isThing != true) return null
+    val field =
+        FieldsDraft(holds.binding)
+            .fields
+            .orNull()
+            ?.item(ItemId(value = id))
+            ?.orNull() ?: return null
+    return field.actualType
+        .orNull()
+        ?.arguments
+        ?.singleOrNull()
 }

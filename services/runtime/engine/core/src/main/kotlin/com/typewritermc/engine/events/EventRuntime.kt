@@ -268,6 +268,8 @@ class EventRuntime(
 
     private val liveEvents = LiveEvents(graph, afters + verdicts, parts.values.live, bindings, shapes, fire = ::tellNow)
 
+    private val telling = stored?.telling(graph)
+
     /** What the rules here want of the sources of other engines. */
     private val ruleWants =
         RuleWants(
@@ -395,7 +397,11 @@ class EventRuntime(
     init {
         val sampled = if (chains.ticked) emptyList() else listOf(::sampleOnWorker)
         answering = graph.answerOn(scope, rechecks::during)
-        rechecks.start(scope, sampled + listOf({ demandAnew(graph) }, liveEvents::settle) + listOfNotNull(observation?.let { it::settle }))
+        rechecks.start(
+            scope,
+            sampled + listOf({ demandAnew(graph) }, liveEvents::settle) +
+                listOfNotNull(telling?.let { it::settle }, observation?.let { it::settle }),
+        )
         evidence.moved = ::followEvidence
     }
 
@@ -549,6 +555,7 @@ class EventRuntime(
         rechecks.close()
         answering.close()
         liveEvents.close()
+        telling?.close()
         following.close()
         reading.cancel()
         sessions.close()
@@ -1724,7 +1731,7 @@ class EventRuntime(
         }
 
     private companion object {
-        /** The priority of a handler's verdict when no entry gave it: below every page. */
+        /** The priority of a handler's verdict when no entry gave it: below every entry. */
         const val EXTENSION_PRIORITY = Int.MIN_VALUE
 
         val NO_RULE = failed("no_rule", "Nothing on the server reacts to this now.")

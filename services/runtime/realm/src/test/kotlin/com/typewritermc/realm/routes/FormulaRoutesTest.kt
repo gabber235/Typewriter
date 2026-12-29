@@ -214,7 +214,8 @@ val FormulaRoutesTest by testSuite {
             body.problems shouldBe emptyList()
             body.parts shouldContain FormulaTextPart(span = span(0, 5), type = "Int", from = null)
 
-            wire.explained(explaining(demo.total, "")) shouldBe FormulaExplanation(problems = emptyList(), parts = emptyList())
+            wire.explained(explaining(demo.total, "")) shouldBe
+                FormulaExplanation(problems = emptyList(), parts = emptyList(), notes = emptyList())
         }
     }
 

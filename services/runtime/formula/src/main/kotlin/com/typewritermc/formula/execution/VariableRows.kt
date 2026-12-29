@@ -62,8 +62,12 @@ import skirout.kernel.v1.resource_id.ResourceId
 // What a variable keeps, read from its content, and how its rows are found. Prediction, the realm and every formula go
 // through here, so they mean the same row.
 
-/** One key of a variable: what a formula calls it and gives it, and what the rows call it, which stays when it is renamed. */
+/**
+ * One key of a variable: what a formula calls it and gives it, and what the rows call it, which stays when it is renamed. The
+ * rows call an only key the same whichever it is, and its [id] is that of its item in the list of keys.
+ */
 internal data class VariableKey(
+    val id: String,
     val role: String,
     val name: String,
     val type: TypeUse,
@@ -75,7 +79,10 @@ internal sealed interface VariableHolds {
     data class One(
         val type: TypeUse,
         val default: ValueLocation,
-    ) : VariableHolds
+    ) : VariableHolds {
+        /** What stands for this value where a field has its id. */
+        val id: String get() = ""
+    }
 
     /** The [fields] of a thing. */
     data class Things(
@@ -252,7 +259,7 @@ internal fun ValueReads.variableKeys(id: com.typewritermc.types.ResourceId): Lis
     val path = storedExport(id.toSkir())?.keys ?: return emptyList()
     val list = value(ValueLocation(resource = id.toSkir(), path = path)) as? Availability.Available
     val listed = list?.value.parameters()
-    return listed.map { VariableKey(if (listed.size == 1) ONLY_KEY else it.id, it.name, it.type) }
+    return listed.map { VariableKey(it.id, if (listed.size == 1) ONLY_KEY else it.id, it.name, it.type) }
 }
 
 /** Whether the variable [resource] keeps something for each of its keys, and not one value for everyone. */
@@ -287,7 +294,8 @@ private fun ValueReads.rowOf(
 fun ValueReads.variableRows(id: com.typewritermc.types.ResourceId): Declaration.Content =
     Declaration.Content(id, checkNotNull(storedExport(id.toSkir())) { "Only a variable has rows" }.holds)
 
-private fun ValueReads.keyValue(
+/** [given], what a formula gave as [key], as the rows hold it. */
+internal fun ValueReads.keyValue(
     key: VariableKey,
     given: Any?,
     environment: SourceEvaluationEnvironment,

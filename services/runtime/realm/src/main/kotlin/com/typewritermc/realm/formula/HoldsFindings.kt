@@ -7,6 +7,7 @@ import com.typewritermc.events.StoredVariableFields
 import com.typewritermc.formula.Fields
 import com.typewritermc.formula.HeldField
 import com.typewritermc.formula.chain.parameters
+import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.execution.holdsFields
 import com.typewritermc.formula.execution.variableRows
 import com.typewritermc.formula.execution.variablesOfThings
@@ -59,6 +60,13 @@ internal data class HoldsFindings(
     ): ContentFinding? {
         val name = (read(at) as? DataValue.StringValueWrapper)?.value ?: return null
         if (name.isBlank()) return ContentFinding(FIELD_NAME, "A field needs a name.", at)
+        if (ReadAs.of(name) != null) {
+            return ContentFinding(
+                FIELD_NAME,
+                "`$name` right behind a variable says which value of it you want, so no field can be called that.",
+                at,
+            )
+        }
         val other = taken.putIfAbsent(name, "Another field")
         if (other != null) return ContentFinding(FIELD_NAME, "$other is already called `$name`.", at)
         if (valuesOf(reads).names(at, name).none { isKeyedByThis(it) }) return null

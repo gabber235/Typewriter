@@ -2,11 +2,13 @@ package com.typewritermc.formula.execution
 
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.descendants
+import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.eval.FieldBinding
 import com.typewritermc.formula.eval.VariableBinding
 import com.typewritermc.formula.eval.VariableRows
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
+import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.toFormulaValue
 import com.typewritermc.identity.Id
@@ -32,7 +34,7 @@ import skirout.editor.v1.type_catalog.TypeUse
  * [locals]. The published content stays as [environment] reads it, and [now] reads every variable as changed so far.
  */
 internal class StoredVariableRows(
-    private val values: ExecutionValues,
+    private val values: ValueReads,
     private val tx: ThingTransaction,
     private val reads: QueryReads<ValueSource>,
     private val environment: SourceEvaluationEnvironment,
@@ -51,7 +53,7 @@ internal class StoredVariableRows(
             address(place),
             toFormula = { binding.toValueAny(it, now) },
             toNative = { requireNotNull(now.native(holds.type, it)) },
-        ) { now.exported(variable, keys) }
+        ) { now.exported(variable, keys, ReadAs.SAVED) }
     }
 
     override fun field(

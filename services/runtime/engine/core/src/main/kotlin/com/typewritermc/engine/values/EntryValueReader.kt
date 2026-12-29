@@ -24,7 +24,9 @@ import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.FunctionValue
 import com.typewritermc.formula.eval.call
 import com.typewritermc.formula.eval.evaluationTime
+import com.typewritermc.formula.execution.AskedOverrides
 import com.typewritermc.formula.execution.captureChanges
+import com.typewritermc.formula.execution.takenAlong
 import com.typewritermc.formula.execution.variableOfThing
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
@@ -303,7 +305,7 @@ internal class FieldRead(
         if (site?.changes == true) {
             val checked = facts.read(CheckFormula(site.at, defaultsOf))
             val slots = site.given + checked?.reads?.undeclaredSlots.orEmpty()
-            return changes(slots, checked, environment, instance, contextOf)
+            return changes(facts, site, slots, checked, environment, instance, contextOf)
         }
         // Every part of the value is evaluated in this one context.
         val context = inputs(facts, sites).associate { it.name to readable(it, contextOf(it, environment), facts, environment) }
@@ -366,6 +368,8 @@ internal class FieldRead(
     /** Capture inputs now. The stored transaction evaluates the changes when the chain completes. */
     context(values: QueryReads<EngineState>)
     private fun changes(
+        facts: QueryReads<EngineState>,
+        site: FormulaSite,
         slots: List<FunctionParameterUse>,
         checked: CheckedFormula?,
         environment: SourceEvaluationEnvironment,
@@ -373,9 +377,12 @@ internal class FieldRead(
         contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
     ): Changes {
         if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
-        return captureChanges(at, slots, { bindingOf(it) }, instance) { slot, codec ->
-            codec.fromValueAny(contextOf(slot, environment), environment)
-        }
+        val given = slots.associate { it.name to contextOf(it, environment) }
+        val captured =
+            captureChanges(at, slots, { bindingOf(it) }, instance) { slot, codec -> codec.fromValueAny(given[slot.name], environment) }
+        if (facts.read(AskedOverrides(site.at, savedAlone = true)).isEmpty()) return captured
+        val locals = slots.associate { it.name to readable(it, given[it.name], facts, environment) }
+        return captured.copy(overridden = with(facts) { checked.takenAlong(environment, locals, site.at) })
     }
 
     context(values: QueryReads<EngineState>)
