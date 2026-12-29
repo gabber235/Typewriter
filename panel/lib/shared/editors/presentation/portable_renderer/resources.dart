@@ -621,6 +621,7 @@ Widget _resourceNode(
   final type = projected.configuration;
   return ResourceNode(
     appearance: member.appearance,
+    named: parent.catalog?.isNamed(type, member.appearance) ?? true,
     kind: resourceKind(parent.catalog?.typeSelectionName(type) ?? ""),
     fact: resourceFact(projected.value),
     flow: member.flow,

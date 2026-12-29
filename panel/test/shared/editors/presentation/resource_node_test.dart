@@ -12,7 +12,8 @@ void main() {
     List<String> problems = const [],
     double height = 50,
     double width = 200,
-    String fact = "You carry 25 coins",
+    String? fact = "You carry 25 coins",
+    bool named = true,
     String icon = "material-symbols:category",
   }) => tester.pumpPanel(
     const [],
@@ -31,6 +32,7 @@ void main() {
                 icon: skir.Icon.wrapIconify(icon),
               ),
               kind: "Message",
+              named: named,
               fact: fact,
               problems: [
                 for (final problem in problems)
@@ -51,6 +53,22 @@ void main() {
     final panel = await show(tester, "the_quay");
     expect(panel.shows("The quay"), isTrue);
     expect(panel.shows("You carry 25 coins"), isTrue);
+  });
+
+  testWidgets("a card without a name shows its kind once, softer than a name", (
+    tester,
+  ) async {
+    Color? colorOf(String words) =>
+        tester.widget<Text>(find.text(words)).style?.color;
+    await show(tester, "message", fact: null);
+    expect(find.text("Message"), findsExactly(2));
+
+    await show(tester, "Quay", fact: null);
+    final name = colorOf("Quay");
+    await show(tester, "Message", named: false, fact: null);
+
+    expect(find.text("Message"), findsOne);
+    expect(colorOf("Message"), isNot(name));
   });
 
   testWidgets("enlarged text never leaves the card", (tester) async {
