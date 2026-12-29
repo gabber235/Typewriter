@@ -83,25 +83,27 @@ class PlaceBar extends HookConsumerWidget {
       const [],
     );
     final ticker = useSingleTickerProvider();
+    // The bar stays when a person goes to another Realm.
+    final openAt = useRef<ValueChanged<int>?>(null)
+      ..value = (index) {
+        final place = ref
+            .read(keptPlacesProvider(scope))
+            .elementAtOrNull(index)
+            ?.place;
+        if (place == null) return;
+        unawaited(
+          ref.read(placeTravelProvider(scope).notifier).go(place)
+          // The bar of the place that opened has the drag now.
+          .whenComplete(() {
+            if (context.mounted) held.value = null;
+          }),
+        );
+      };
     final waits = useMemoized(
       () => HeldStill<int>(
         vsync: ticker,
-        onFull: (index) {
-          final place = ref
-              .read(keptPlacesProvider(scope))
-              .elementAtOrNull(index)
-              ?.place;
-          if (place == null) return;
-          unawaited(
-            ref.read(placeTravelProvider(scope).notifier).go(place)
-            // The bar of the place that opened has the drag now.
-            .whenComplete(() {
-              if (context.mounted) held.value = null;
-            }),
-          );
-        },
+        onFull: (index) => openAt.value?.call(index),
       ),
-      [scope],
     );
     useEffect(() => waits.dispose, [waits]);
     // The spots draw how far it is. Only whether it shows is for this.
