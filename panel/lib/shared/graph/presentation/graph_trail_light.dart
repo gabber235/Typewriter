@@ -169,7 +169,7 @@ class _TrailPainter extends CustomPainter {
       if (gone <= 0 || gone > 1.5) continue;
       _paintComet(
         canvas,
-        line.path,
+        line,
         Curves.easeInOut.transform(min(1, gone)),
         fades: 1 - clampDouble((gone - 1) * 2, 0, 1),
       );
@@ -178,14 +178,14 @@ class _TrailPainter extends CustomPainter {
 
   void _paintComet(
     Canvas canvas,
-    List<Offset> corners,
+    GraphPlacedEdge line,
     double gone, {
     required double fades,
   }) {
-    final metric = roundedPath(
-      corners,
-      radius: 12,
-    ).computeMetrics().firstOrNull;
+    final (:way, head: arrow) = line.edge.path == null
+        ? arrowedLine(line.path, pixel: 1 / moves.value.getMaxScaleOnAxis())
+        : (way: line.path, head: null);
+    final metric = roundedPath(way, radius: 12).computeMetrics().firstOrNull;
     if (metric == null) return;
     final head = metric.length * gone;
     for (final (part, wide, strength) in const [
@@ -201,6 +201,18 @@ class _TrailPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round
           ..strokeWidth = wide
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+      );
+    }
+    // The arrowhead takes the light over in its own shape.
+    final arrived = clampDouble((gone - 0.9) / 0.1, 0, 1);
+    if (arrow != null && arrived > 0) {
+      canvas.drawPath(
+        arrow,
+        Paint()
+          ..color = FilmColors.bone.withValues(
+            alpha: 0.9 * arrived * fades * film,
+          )
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1),
       );
     }
     final point = metric.getTangentForOffset(head)?.position;

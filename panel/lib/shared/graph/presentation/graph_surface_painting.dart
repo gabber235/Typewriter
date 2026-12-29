@@ -292,34 +292,18 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       canvas.drawPath(roundedPath(corners, radius: 12), paint);
       return;
     }
-    final end = corners.last;
-    final way = end - corners[corners.length - 2];
-    if (way.distance == 0) {
+    final (:way, :head) = arrowedLine(corners, pixel: _pixel);
+    if (head == null) {
       canvas.drawPath(roundedPath(corners, radius: 12), paint);
       return;
     }
-    final along = way / way.distance;
-    final aside = Offset(-along.dy, along.dx);
-    final length = min(max(9.0, 4.5 * _pixel), way.distance * 0.7);
-    final tip = end - along * min(3, way.distance * 0.1);
-    final base = tip - along * length;
     canvas
       ..drawPath(
-        roundedPath([...corners.take(corners.length - 1), base], radius: 12),
+        roundedPath(way, radius: 12),
         paint..strokeCap = StrokeCap.butt,
       )
       ..drawPath(
-        Path()
-          ..moveTo(tip.dx, tip.dy)
-          ..lineTo(
-            base.dx + aside.dx * length * 0.52,
-            base.dy + aside.dy * length * 0.52,
-          )
-          ..lineTo(
-            base.dx - aside.dx * length * 0.52,
-            base.dy - aside.dy * length * 0.52,
-          )
-          ..close(),
+        head,
         Paint()
           ..color = color
           ..strokeWidth = 1.5

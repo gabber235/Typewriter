@@ -469,6 +469,33 @@ class RenderGraphSurface extends RenderBox
   }
 }
 
+/// The line along [corners] up to the arrowhead at its end, and that head, or
+/// null when there is no room to point anywhere. [pixel] is one on screen, in
+/// the scene.
+({List<Offset> way, Path? head}) arrowedLine(
+  List<Offset> corners, {
+  required double pixel,
+}) {
+  if (corners.length < 2) return (way: corners, head: null);
+  final end = corners.last;
+  final last = end - corners[corners.length - 2];
+  if (last.distance == 0) return (way: corners, head: null);
+  final along = last / last.distance;
+  final aside = Offset(-along.dy, along.dx);
+  final length = min(max(9.0, 4.5 * pixel), last.distance * 0.7);
+  final tip = end - along * min(3, last.distance * 0.1);
+  final base = tip - along * length;
+  return (
+    way: [...corners.take(corners.length - 1), base],
+    head: Path()
+      ..addPolygon([
+        tip,
+        base + aside * length * 0.52,
+        base - aside * length * 0.52,
+      ], true),
+  );
+}
+
 /// A line along [corners] that turns with [radius], or tighter where the way
 /// between two corners is short.
 Path roundedPath(List<Offset> corners, {required double radius}) {
