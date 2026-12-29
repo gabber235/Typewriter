@@ -64,6 +64,7 @@ export "popup_focus_hold.dart";
 export "popups.dart";
 export "presentation_interaction_scope.dart";
 export "pressable.dart";
+export "problem_sign.dart";
 export "responsive.dart";
 export "revealed_actions.dart";
 export "review_card.dart";

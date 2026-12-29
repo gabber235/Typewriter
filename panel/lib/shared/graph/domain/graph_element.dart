@@ -20,9 +20,15 @@ abstract class GraphSketch with _$GraphSketch {
     /// Its outline.
     required ShapeBorder shape,
 
-    /// The color of a dot on it that calls for a look, however far away.
+    /// The color of a [ProblemSign] on it, however far away.
     Color? mark,
   }) = _GraphSketch;
+
+  /// The middle of the sign, from the top right corner, and how large it is on
+  /// the element itself. An element with a sign of its own has it there too, so
+  /// nothing moves as one becomes the other.
+  static const markAt = Offset(-9, 1);
+  static const markRadius = 12.0;
 }
 
 /// Renderable node in a [GraphData] snapshot.

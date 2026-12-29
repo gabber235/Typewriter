@@ -189,7 +189,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                       context,
                       member.appearance,
                       flow: member.flow,
-                      mark: problemColor(context, problemsOf(member)),
+                      mark: problemColor(problemsOf(member)),
                     ),
                     builder: (context) {
                       final presentation = _resourceItem(

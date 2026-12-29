@@ -89,24 +89,53 @@ final _changes = <void Function(AuthoringEdit edit)>[
   },
 ];
 
-/// What the review of the realm finds shows on the cards, and as a dot on them
-/// from afar.
+AuthoringDocument? _troubled;
+
+/// [document] with cards on [page] that have nothing wrong.
+AuthoringDocument _amongSound(
+  AuthoringDocument document,
+  skir.ResourceId page,
+) {
+  final edit = AuthoringEdit.fromDocument(document);
+  final sound = <skir.ResourceId>[];
+  for (final (index, name) in const [
+    "follows_the_coast",
+    "crosses_the_bridge",
+    "meets_the_ferryman",
+    "waits_for_the_tide",
+    "asks_for_the_way_back",
+    "rests_at_the_inn",
+  ].indexed) {
+    final id = skir.ResourceId(value: "entry:sound_$index");
+    edit
+      ..create(id, blankOf(exampleResource(": calm_sea")))
+      ..set(_nameOf(id), skir.DataValue.wrapStringValue(name))
+      ..moveGraphPlacement(id, index % 3 * 5, index < 3 ? -2 : 2);
+    sound.add(id);
+  }
+  edit.linkDropped(
+    skir.ValueLocation(resource: page, path: editorRootPath.field("elements")),
+    sound,
+  );
+  return edit.toDocument();
+}
+
+/// What the review of the realm finds shows on the cards, near and far. Some
+/// cards of the same colors have nothing wrong, and must not look as if.
 @widgetbook.UseCase(name: "Entries with problems", type: Graph, path: _path)
 Widget entriesWithProblemsUseCase(BuildContext context) {
   final content = ExampleRealm.troubled;
   final page = content.named
       .firstWhere((it) => it.$1.endsWith(": The fork in the road"))
       .$2;
+  final document = _troubled ??= _amongSound(content.document, page);
   return Story(
     [
       signedIn(ada, organization: acme),
-      exampleRealm(content: content.document, review: content.review),
+      exampleRealm(content: document, review: content.review),
     ],
     at: PanelLocation.route(
-      const RealmRouteTree().surface(
-        showcaseScope,
-        content.document.open(page),
-      ),
+      const RealmRouteTree().surface(showcaseScope, document.open(page)),
     ),
   );
 }

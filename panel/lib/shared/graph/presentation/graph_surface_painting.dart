@@ -481,26 +481,21 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         placed.presence *
         _opennessOf(placed.id) *
         (visibleIds.contains(placed.id) ? 1 - detail : 1);
-    final radius = max(7.0, 4 * _pixel);
+    final radius = max(GraphSketch.markRadius, 8 * _pixel);
     for (final placed in graphLayout.paintOrder) {
-      final sketch = placed.element.sketch;
-      final mark = sketch?.mark;
-      if (sketch == null || mark == null) continue;
+      final mark = placed.element.sketch?.mark;
+      if (mark == null) continue;
       if (!placed.isVisibleIn(viewport.inflate(radius))) continue;
       final shows = showsOf(placed);
       if (shows <= 0) continue;
-      final at = placed.bounds.topRight;
-      canvas
-        ..drawCircle(
-          at,
-          radius + 1.5 * _pixel,
-          Paint()..color = style.ground.withValues(alpha: shows),
-        )
-        ..drawCircle(
-          at,
-          radius,
-          Paint()..color = mark.withValues(alpha: mark.a * shows),
-        );
+      ProblemSign.paint(
+        canvas,
+        placed.bounds.topRight + GraphSketch.markAt,
+        radius,
+        color: mark,
+        shadow: style.shadow,
+        shows: shows,
+      );
     }
   }
 

@@ -121,6 +121,49 @@ void main() {
     expect(find.byTooltip(name.readable), findsNothing);
   });
 
+  testWidgets("a sign stands on a card with a problem and on no other", (
+    tester,
+  ) async {
+    await show(tester, "welcome");
+    expect(find.byType(ProblemSign), findsNothing);
+
+    await show(tester, "welcome", problems: ["`coins` is unknown"]);
+    await tester.pumpAndSettle();
+    final card = tester.getRect(find.byType(ResourceNode));
+    final sign = tester.getRect(find.byType(ProblemSign));
+    expect(sign.overlaps(card), isTrue);
+    expect(sign.top, lessThan(card.top), reason: "it breaks the outline");
+  });
+
+  testWidgets("a card tells its problems each on a line, with the names as in "
+      "a formula", (tester) async {
+    await show(
+      tester,
+      "welcome",
+      problems: ["`coins` is unknown", "Expected a value", "Expected a value"],
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(ResourceNode)));
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+
+    expect(find.byType(ProblemLine), findsNWidgets(2));
+    expect(find.byTooltip("coins is unknown\nExpected a value"), findsOne);
+    final said = tester.widget<RichText>(
+      find.byWidgetPredicate(
+        (it) => it is RichText && it.text.toPlainText() == "coins is unknown",
+      ),
+    );
+    TextStyle? styleOf(String part) => said.text
+        .getSpanForPosition(
+          TextPosition(offset: said.text.toPlainText().indexOf(part)),
+        )
+        ?.style;
+    expect(styleOf("coins")?.color, isNotNull);
+    expect(styleOf("coins")?.color, isNot(styleOf("is")?.color));
+  });
+
   test("white reads on a card of any color", () {
     for (var hue = 0.0; hue < 360; hue += 15) {
       for (final lightness in [0.2, 0.5, 0.8]) {

@@ -8,6 +8,7 @@ class Tooltip extends HookConsumerWidget {
   const Tooltip({
     required this.message,
     required this.child,
+    this.words,
     this.command,
     this.state,
     this.trigger = TooltipTriggerMode.longPress,
@@ -18,6 +19,9 @@ class Tooltip extends HookConsumerWidget {
 
   /// What it says. Without any words there is no tooltip.
   final String message;
+
+  /// Stands on the card instead of [message], which a screen reader still says.
+  final Widget? words;
   final Command? command;
 
   /// Shows it from elsewhere, such as when the keyboard comes to [child].
@@ -79,12 +83,14 @@ class Tooltip extends HookConsumerWidget {
               spacing: context.spacing.space2,
               children: [
                 Flexible(
-                  child: Text(
-                    message,
-                    style: Theme.of(context).textTheme.labelMedium!
-                        .copyWith(color: context.colors.contentPrimary)
-                        .merge(look.text),
-                  ),
+                  child:
+                      words ??
+                      Text(
+                        message,
+                        style: Theme.of(context).textTheme.labelMedium!
+                            .copyWith(color: context.colors.contentPrimary)
+                            .merge(look.text),
+                      ),
                 ),
                 if (keys) CommandKeysDisplay(command, size: 11),
               ],
