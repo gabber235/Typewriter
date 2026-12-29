@@ -139,16 +139,7 @@ internal class DeadlineEvents(
         fun agrees(
             published: ExecutionValues,
             held: Instant?,
-        ): Boolean {
-            try {
-                return subscription.moment(published, published.decode(address, row)) == held
-            } catch (_: IllegalArgumentException) {
-                return false
-            } catch (unreadable: IllegalStateException) {
-                if (unreadable is CancellationException) throw unreadable
-                return false
-            }
-        }
+        ): Boolean = readOr({ subscription.moment(published, published.decode(address, row)) == held }) { false }
     }
 
     override suspend fun evaluate(

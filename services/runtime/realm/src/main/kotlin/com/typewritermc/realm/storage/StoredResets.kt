@@ -226,7 +226,7 @@ private class JudgedReset(
         val row = view.stored(address)?.let(DataValue.serializer::fromJson) ?: return null
         val place = codec.place(address.wire())
         return readable("What is reset at ${place.declaration}") {
-            val (before, after) = listOf(previous(row), next(row)).map { left -> left?.let { codec.decodeRow(execution, place, it) } }
+            val (before, after) = listOf(previous(row), next(row)).map { left -> left?.let { codec.judgedRow(execution, place, it) } }
             StoredWrite(place, before, after)
         }
     }

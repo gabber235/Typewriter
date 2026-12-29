@@ -1,11 +1,14 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.authoring.of
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.execution.thingType
 import com.typewritermc.identity.IdDefinition
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
+import com.typewritermc.realm.testing.settle
+import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.textUse
 import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
@@ -20,8 +23,12 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
 import com.typewritermc.stored.Kept as Given
@@ -47,6 +54,8 @@ private val town = { id: (String) -> ResourceId ->
         "tokens" to KeptVariable(keyed("protagonist" to player)),
         "worth" to KeptVariable(keyed("from" to player)),
         "visits" to KeptVariable(keyed("place" to textUse)),
+        "member" to KeptVariable(keyed("protagonist" to player), oneValue(thingType(id("Party")).nullable(), nothing)),
+        "meal" to KeptVariable(keyed("place" to textUse), oneValue(moment.nullable(), nothing)),
         "seen" to KeptVariable(),
         "paid" to KeptVariable(),
     )
@@ -122,6 +131,34 @@ val FollowedVariablesTest by testSuite {
             kept.drain()
             kept.held("paid") shouldBe 1
             kept.refusals.shouldBeEmpty()
+        }
+    }
+
+    test("an event can drop a thing that somebody points to who only began after the event") {
+        val acts = mapOf("make" to "latest = Party()", "score" to scored("club.kills += 1"), "join" to "member = latest")
+        val follows = { _: (String) -> ResourceId -> mapOf("disband" to Followed("Party", "value.drop()", "value.kills == 1")) }
+        keeping("followed-newcomer", town, acts, beside = KeptBeside(follows = follows)) { kept ->
+            for (act in listOf("make", "score")) kept.act(act) shouldBe Committed
+            kept.act("join", BOB) shouldBe Committed
+            kept.drain()
+            for (name in listOf("Party", "member")) kept.rows(name) shouldBe 0
+            kept.refusals.shouldBeEmpty()
+        }
+    }
+
+    test("a moment of a row from before its variable got another key is refused once, with why") {
+        val acts = mapOf("cook" to "meal(\"the mill\") = now + 1.minutes")
+        val follows = { _: (String) -> ResourceId -> mapOf("served" to Followed("meal", "seen += 1", deadline = "value")) }
+        keeping("followed-new-key", town, acts, beside = KeptBeside(follows = follows)) { kept ->
+            kept.act("cook") shouldBe Committed
+            kept.drain()
+            commit(kept.addingKey("meal", like = "tokens")).shouldBeCommitted()
+            settle()
+            kept.publish()
+            kept.now = Instant.ofEpochSecond(61)
+            kept.drain()
+            kept.refusals.single() shouldContain "This was made before it had the key"
+            kept.held("seen") shouldBe null
         }
     }
 

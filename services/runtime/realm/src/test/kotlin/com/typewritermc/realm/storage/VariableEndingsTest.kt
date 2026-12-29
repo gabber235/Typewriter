@@ -1,5 +1,6 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.authoring.of
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
@@ -7,9 +8,12 @@ import com.typewritermc.formula.execution.thingType
 import com.typewritermc.identity.IdDefinition
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
 import com.typewritermc.realm.testing.listType
+import com.typewritermc.realm.testing.settle
+import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.textUse
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
@@ -21,8 +25,11 @@ import com.typewritermc.types.functionUse
 import com.typewritermc.types.nullable
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 private val CAROL = Protagonist(PrincipalId("minecraft", "carol"))
@@ -117,6 +124,63 @@ val VariableEndingsTest by testSuite {
                 kept.rows(name) shouldBe
                     rows
             }
+        }
+    }
+
+    test("rows that nothing can read any more do not keep what they point to") {
+        val acts = mapOf("make" to MAKE, "join" to JOIN, "drop" to DROP)
+        keeping("drop-unreadable", parties, acts) { kept ->
+            for (act in listOf("make", "join")) kept.act(act) shouldBe Committed
+            commit(
+                EditIntent.createDeleteResource(id = kept.named("party")),
+                *kept.holding("open", oneValue(intUse, Var.Value(0))),
+                kept.changing("make", "latest = Party()"),
+                kept.changing("join", "latest = null"),
+            ).shouldBeCommitted()
+            settle()
+            kept.publish()
+
+            kept.act("drop") shouldBe Committed
+
+            kept.rows("Party") shouldBe 0
+            kept.drain()
+            kept.refusals.shouldBeEmpty()
+        }
+    }
+
+    test("a row from before its variable got another key refuses no drop, and is empty when that key goes again") {
+        val acts = mapOf("make" to MAKE, "settle" to "home = latest", "drop" to DROP, "look" to "seen = if (home == null) 1 else 2")
+        keeping("drop-new-key", parties, acts) { kept ->
+            for (act in listOf("make", "settle")) kept.act(act) shouldBe Committed
+            commit(kept.addingKey("home", like = "rank")).shouldBeCommitted()
+            settle()
+            kept.publish()
+
+            kept.act("drop") shouldBe Committed
+
+            kept.rows("Party") shouldBe 0
+            commit(EditIntent.createRemove(at = ValueLocation.of(kept.named("home"), KEYS), item = ADDED)).shouldBeCommitted()
+            settle()
+            kept.publish()
+            kept.act("look") shouldBe Committed
+            kept.held("seen") shouldBe 1
+            kept.drain()
+            kept.rows("home") shouldBe 0
+        }
+    }
+
+    test("a Definition can lose what it gives with every change, so a check of it tells nothing about a later line") {
+        val acts =
+            mapOf(
+                "stored" to "if (latest != null) latest.kills += 1",
+                "computed" to "if (reigning != null) reigning.kills += 1",
+            )
+        val functions = { id: (String) -> ResourceId ->
+            mapOf("reigning" to KeptFunction(thingType(id("Party")).nullable(), "latest"))
+        }
+        keeping("drop-computed", parties, acts, beside = KeptBeside(functions = functions)) { kept ->
+            acts.keys.associateWith { act -> "formula_nullable_read" in errorsOn(kept.named(act)).map { it.code } } shouldBe
+                mapOf("stored" to false, "computed" to true)
         }
     }
 

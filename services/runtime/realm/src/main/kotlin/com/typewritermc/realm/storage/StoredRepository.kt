@@ -488,7 +488,6 @@ internal class StoredRepository(
         kept: Set<StoredAddress> = emptySet(),
     ) {
         val before = endBindings(affected, kept)
-        before.keys.forEach { delete("stored_value", it.encoded) }
         val lifetimes =
             (affected + before.keys.flatMap { it.owners }).associateWith {
                 checkNotNull(record("stored_owner", it).string("lifetime"))
@@ -560,19 +559,29 @@ internal class StoredRepository(
             .inTransaction { transaction ->
                 if (!transaction.holds(owner, lifetime, reset)) return@inTransaction false
                 val last = transaction.lastChange()
-                transaction.restate(reset.evaluation, last + 1)
+                transaction.restate(reset.evaluation)
                 transaction.apply(reset.evaluation)
                 transaction.purge(reset.judges.scope.affected, forget = false, last, reset.remains.kept.keys)
                 true
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 
-    /** Stores the rows [evaluation] leaves as they were again, as of the change numbered [at], so that they keep what they point to. */
-    private fun Transaction.restate(
+    /** Stores the rows [evaluation] leaves as they were again, so that they keep what they point to when its owner ends. */
+    private fun Transaction.restate(evaluation: StoredEvaluation) {
+        val same = evaluation.changes.filter { (address, row) -> evaluation.expected[address] == row }
+        journalEmptied(same.keys, evaluation)
+        val at = lastChange() + 1
+        same.forEach { (address, row) -> if (row != null) put(address, row, evaluation.mentions[address].orEmpty(), at) }
+    }
+
+    /** Whoever writes [rows] calls this first: a row that was not cleaned up yet became empty before, which is a change of its own. */
+    private fun Transaction.journalEmptied(
+        rows: Set<StoredAddress>,
         evaluation: StoredEvaluation,
-        at: Long,
-    ) = evaluation.changes
-        .filter { (address, row) -> evaluation.expected[address] == row }
-        .forEach { (address, row) -> if (row != null) put(address, row, evaluation.mentions[address].orEmpty(), at) }
+        led: Set<String> = emptySet(),
+    ) {
+        val outdated = stored(rows).filter { it.outdated }
+        if (outdated.isNotEmpty()) journal(emptied(outdated, evaluation, led))
+    }
 
     /** Makes what [finds] finds read as empty, and tells whoever reads such rows at once. */
     private fun Transaction.empty(
@@ -641,7 +650,6 @@ internal class StoredRepository(
         if (ended.isEmpty()) return emptyMap()
         val gone = ended.flatMapTo(linkedSetOf()) { listOf(it.identity, it.row.encoded) }
         val taken = endBindings(gone)
-        taken.keys.forEach { delete("stored_value", it.encoded) }
         for (waiting in rows("SELECT * FROM stored_invalidation WHERE subscribers != '{}';")) {
             val followers = decodeSubscribers(checkNotNull(waiting.string("subscribers")))
             val left = followers.filterKeys { address -> address.within.none(gone::contains) }
@@ -654,24 +662,28 @@ internal class StoredRepository(
         return taken
     }
 
-    /** Ends everything that was still to run for [affected], and gives every row of theirs but the [kept] ones. */
+    /**
+     * Deletes every row of [affected] but the [kept] ones, with everything that was still to run for them, and gives what those
+     * rows held. One that already reads as empty goes too, and held nothing.
+     */
     private fun Transaction.endBindings(
         affected: Set<String>,
         kept: Set<StoredAddress> = emptySet(),
     ): Map<StoredAddress, JsonElement> {
         val owners = affected.toList()
-        val before = linkedMapOf<StoredAddress, JsonElement>()
-        before += read(rows("${ListLookup.ValueOwners.asking("*")};", mapOf("owners" to owners))).present()
         val theirs = mapOf("owner_keys" to owners)
-        for (claim in rows("${ListLookup.ProductionOwners.asking("VALUE address")};", theirs)) {
-            val address = StoredAddress.decode(claim.getString())
-            get(address)?.let { before[address] = it }
-        }
+        val claimed =
+            rows("${ListLookup.ProductionOwners.asking("VALUE address")};", theirs).mapTo(hashSetOf()) {
+                StoredAddress.decode(it.getString())
+            }
+        val found = read(rows("${ListLookup.ValueOwners.asking("*")};", mapOf("owners" to owners))) + stored(claimed)
+        val going = found.filter { it.address !in kept }
+        going.forEach { delete("stored_value", it.address.encoded) }
         for (lookup in ENDING_WITH_OWNER) query("DELETE (${lookup.asking("VALUE id")});", theirs).take(0)
         // A row that stays still waits for its moments.
         val ending = "${ListLookup.DeadlineOwners.asking("VALUE id")} AND address NOT IN \$kept"
         query("DELETE ($ending);", theirs + ("kept" to kept.map { it.encoded })).take(0)
-        return before - kept
+        return going.present()
     }
 
     /** Pages are durable until explicitly acknowledged after all affected bindings have been scheduled. */
@@ -791,6 +803,9 @@ internal class StoredRepository(
             .inTransaction { transaction ->
                 val current = transaction.record("stored_invalidation", invalidation.id.toString())
                 if (current.isNone || current.isNull || current.string("cursor") != invalidation.cursor) return@inTransaction false
+                // What ended since it was read took the followers of its rows with it.
+                val followers = decodeSubscribers(checkNotNull(current.string("subscribers")))
+                if (followers != invalidation.subscribers) return@inTransaction false
                 for (binding in (page.bindings + seeds).distinctBy { it.key }) {
                     val dependent = binding.copy(before = invalidation.before + binding.before)
                     val admission = transaction.enqueue(dependent, invalidation.id, led = invalidation.led)
@@ -1109,7 +1124,7 @@ internal class StoredRepository(
     ): Refused? =
         maintainedFailure(evaluation.changes.keys)
             ?: Refused("Owner lifetime began after the event").takeIf {
-                evaluation.changes.keys.flatMap { it.owners }.any { owner ->
+                (evaluation.changes.keys - evaluation.emptied).flatMap { it.owners }.any { owner ->
                     checkNotNull(record("stored_owner", owner).long("since")) > work.earliest
                 }
             }
@@ -1175,7 +1190,7 @@ internal class StoredRepository(
     ): Boolean {
         if (record("stored_work", work.key).string("token") != work.token) return false
         if (ownerFailure(evaluation) != null || !valid(evaluation)) return false
-        return work.owners.all { (owner, lifetime) -> record("stored_owner", owner).string("lifetime") == lifetime }
+        return lifetimesHold(work.owners)
     }
 
     private fun Transaction.production(
@@ -1353,13 +1368,12 @@ internal class StoredRepository(
         return if (claims.isEmpty()) null else Refused("Stored value is maintained by a rule")
     }
 
+    private fun Transaction.lifetimesHold(owners: Map<String, String>): Boolean =
+        owners.all { (owner, lifetime) -> record("stored_owner", owner).string("lifetime") == lifetime }
+
+    /** Why [evaluation] can never be stored. The end of an owner it only found makes it no longer [valid] instead. */
     private fun Transaction.ownerFailure(evaluation: StoredEvaluation): Refused? {
-        if (evaluation.owners.any { (owner, lifetime) ->
-                record("stored_owner", owner).string("lifetime") != lifetime
-            }
-        ) {
-            return Refused("Owner lifetime ended")
-        }
+        if (!lifetimesHold(evaluation.owners.filterKeys(evaluation.submitted::contains))) return Refused("Owner lifetime ended")
         if (evaluation.expected.keys
                 .flatMap { it.owners }
                 .any { it !in evaluation.owners && it !in evaluation.absentOwners }
@@ -1445,6 +1459,7 @@ internal class StoredRepository(
         if (!providersCurrent(evaluation.providers)) return false
         check(evaluation.expected.keys.containsAll(evaluation.changes.keys)) { "Every mutation must validate its target" }
         if (record("stored_state", "publication").string("value") != evaluation.publication) return false
+        if (!lifetimesHold(evaluation.owners)) return false
         if (evaluation.absentOwners.any { record("stored_owner", it).string("lifetime") != null }) return false
         val readiness = mutableMapOf<StoredAddress, Boolean>()
         if (evaluation.reads.any { pending(it, emptySet(), readiness) }) return false
@@ -1463,9 +1478,7 @@ internal class StoredRepository(
         val last = lastChange()
         val taken = take(evaluation.ended)
         val different = evaluation.changes.filter { (address, next) -> address in taken || evaluation.expected[address] != next }
-        // A row that was not cleaned up yet became empty before this changes it, which is a change of its own.
-        val outdated = stored(different.keys).filter { it.outdated }
-        if (outdated.isNotEmpty()) journal(emptied(outdated, evaluation, led))
+        journalEmptied(different.keys, evaluation, led)
         different.forEach { (address, value) ->
             if (value == null) {
                 delete("stored_value", address.encoded)

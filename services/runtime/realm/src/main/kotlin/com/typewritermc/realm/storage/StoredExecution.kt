@@ -1,5 +1,6 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.execution.decodeRow
 import com.typewritermc.formula.execution.encodeRow
@@ -16,6 +17,7 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.toSkir
 import kotlinx.serialization.json.JsonElement
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import java.time.Instant
 import java.util.concurrent.CancellationException
@@ -38,11 +40,15 @@ internal fun StoredView.execute(
 ) {
     val guarded = execution?.run { guarded.mapTo(linkedSetOf(), ::declarationOf) }.orEmpty()
     val evaluation =
-        codec.ledger(execution, run, directRows) { thing -> mentioning(thing.ownerKey(), guarded).map { it.wire() } }
+        codec.ledger(execution, run, directRows) { thing ->
+            // What nothing can read any more is left to the cleanup, so that it never refuses the end of what it points to.
+            mentioning(thing.ownerKey(), guarded).map { it.wire() }.filter { canRead(codec, execution, it) }
+        }
     val result = answered { codec.evaluate(call, evaluation) } ?: return
     result.refusal?.let { require(false, it.message) }
     requireReporter(result, reporter)
     kept = result.kept
+    emptied = result.emptied.mapTo(hashSetOf()) { codec.wire(it).address() }
     val subscribed =
         execution?.let {
             SubscribedChanges(
@@ -58,6 +64,26 @@ internal fun StoredView.execute(
     }
     if (result.ended.isNotEmpty()) end(codec, execution, result, guarded)
     subscribed?.bind()
+}
+
+private fun StoredView.canRead(
+    codec: StoredCodec,
+    execution: ExecutionValues?,
+    row: StoredPlace,
+): Boolean =
+    readable("What is stored at ${row.declaration}") {
+        directRows.row(row)?.let { codec.judgedRow(execution, codec.place(row), it) }
+        true
+    } == true
+
+/** The [row] at [place] for a requirement, which cannot judge one from before a key of its variable changed. */
+internal fun StoredCodec.judgedRow(
+    execution: ExecutionValues?,
+    place: Place,
+    row: DataValue,
+): Any? {
+    check(execution?.hasPresentKeys(place) != false) { "This was made before its variable had its present keys" }
+    return decodeRow(execution, place, row)
 }
 
 /** Stores [value] at [place], which belongs to someone the call names unless it may be [anyone]. */
@@ -124,23 +150,27 @@ internal fun StoredView.leave(
     run: WriteRun,
     execution: ExecutionValues?,
 ) {
+    val places =
+        rows.keys.mapNotNull { address -> readable("A key of ${address.declaration}") { address to codec.place(address.wire()) } }.toMap()
+
     fun read(rows: Map<StoredAddress, JsonElement?>): Map<Place, Any?> =
-        rows.entries.associate { (address, row) ->
-            val place = codec.place(address.wire())
+        places.entries.associate { (address, place) ->
             val read = "What is left at ${place.declaration}"
-            place to row?.let { readable(read) { codec.decodeRow(execution, place, DataValue.serializer.fromJson(it)) } }
+            place to rows[address]?.let { readable(read) { codec.decodeRow(execution, place, DataValue.serializer.fromJson(it)) } }
         }
     val left = read(rows)
     val found = read(rows.mapValues { (address, _) -> stored(address) })
     val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, RowChanges(found, left, left)) }
     for ((address, row) in rows) {
-        val place = codec.place(address.wire())
+        val place = places[address]
         val mentions =
-            row?.let {
-                readable("What ${place.declaration} points to") { codec.mentions(execution, place, DataValue.serializer.fromJson(it)) }
+            row?.takeIf { place != null }?.let {
+                val read = "What ${address.declaration} points to"
+                readable(read) { codec.mentions(execution, checkNotNull(place), DataValue.serializer.fromJson(it)) }
             }
         set(address, row, mentions.orEmpty())
         previous(address, row)
+        if (place == null) continue
         val moments = execution?.let { readable("The moments of ${place.declaration}") { it.moments(place, left[place]) } }
         moments?.let { arm(address, it) }
     }
@@ -271,14 +301,25 @@ private class RowChanges(
 internal fun <T : Any> readable(
     what: String,
     read: () -> T?,
-): T? =
+): T? = readOr(read) { failure -> unreadable(what, failure) }
+
+/**
+ * What [read] gives, or [otherwise] when what is stored or published has no answer: a value that does not fit, or a formula
+ * that failed. An answer that is only not there yet stops whoever asks, as a cancellation does.
+ */
+internal inline fun <T> readOr(
+    read: () -> T,
+    otherwise: (RuntimeException) -> T,
+): T =
     try {
         read()
     } catch (failure: IllegalArgumentException) {
-        unreadable(what, failure)
+        otherwise(failure)
+    } catch (failure: FailedEvaluation) {
+        otherwise(failure)
     } catch (failure: IllegalStateException) {
         if (failure is CancellationException) throw failure
-        unreadable(what, failure)
+        otherwise(failure)
     }
 
 private fun unreadable(

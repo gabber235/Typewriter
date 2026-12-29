@@ -1,7 +1,10 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.authoring.root
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.execution.Mention
+import com.typewritermc.identity.PROTAGONIST_TYPE_ID
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.BookContext
@@ -9,6 +12,7 @@ import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.waitingStarts
 import com.typewritermc.testing.routes.FixtureBalance
 import com.typewritermc.testing.routes.FixtureGiven
 import com.typewritermc.testing.routes.FixtureNotice
@@ -24,6 +28,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValuePath
 
 val StoredRuleRuntimeTest by testSuite {
     test("withdrawing a rule retires its output without needing another input write") {
@@ -322,6 +327,38 @@ val StoredRuleRuntimeTest by testSuite {
                                 ),
                             )
                     }
+                }
+            }
+        }
+    }
+
+    test("a row with a key of a type that is no longer installed is cleaned up like any other") {
+        val active = RealmCatalog(artifacts = listOf(RealmCatalog.engineCore)).activate("stored-unknown-key")
+        active.owner.use {
+            active.lease.use { lease ->
+                val codec = StoredCodec(lease.checked, lease.nativeBindings)
+                val player = codec.encode(Protagonist(PrincipalId("minecraft", "gone"))).ownerKey()
+                val unknown = player.replace(PROTAGONIST_TYPE_ID, PROTAGONIST_TYPE_ID.reversed())
+                shouldThrow<RuntimeException> { codec.identity(DataValue.serializer.fromJsonCode(unknown)) }
+                storedDatabase { store ->
+                    for (owner in listOf(player, unknown)) store.admit(owner)
+                    val row =
+                        codec.wire(waitingStarts().place).address().let {
+                            StoredAddress(
+                                it.declaration,
+                                mapOf("1owner" to setOf(unknown)),
+                            )
+                        }
+                    val view = store.view("publication", emptyMap())
+                    view.set(row, DataValue.serializer.toJson(DataValue.StringValueWrapper("points to them")))
+                    val pointing = mapOf(row to listOf(Mention(setOf(player), ValuePath.root, leavesNull = false)))
+                    store.commit(StoredSubmission("engine", 1), view.result().copy(mentions = pointing)) shouldBe
+                        StoredCommit.Decided(Committed)
+                    store.purge(player, forget = true) shouldBe true
+                    StoredRuleRuntime(store, lease as RealmCatalogLease).use { runtime ->
+                        withTimeout(5_000) { while (runtime.step()) Unit }
+                    }
+                    store.count(row.declaration) shouldBe 0
                 }
             }
         }

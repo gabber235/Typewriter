@@ -6,7 +6,10 @@ import com.typewritermc.formula.execution.thingType
 import com.typewritermc.identity.IdDefinition
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
+import com.typewritermc.realm.testing.settle
+import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Refused
 import com.typewritermc.testkit.setup.SetupField
 import com.typewritermc.testkit.setup.fields
 import com.typewritermc.testkit.setup.oneValue
@@ -40,7 +43,7 @@ private val belongings = { id: (String) -> ResourceId ->
         "Party" to
             KeptVariable(
                 keyed("id" to IdDefinition.id.use()),
-                fields(SetupField("leader", player.nullable(), nobody)),
+                fields(SetupField("leader", player.nullable(), nobody), SetupField("deputy", player.nullable(), nobody)),
                 rules = mapOf("value.leader != null" to "A party needs a leader"),
             ),
         "latest" to KeptVariable(emptyList(), oneValue(party.nullable(), nobody)),
@@ -68,6 +71,9 @@ private val belongings = { id: (String) -> ResourceId ->
                 fields(SetupField("ends", ScalarKind.TIMESTAMP.use.nullable(), nobody), number("used")),
                 rules = mapOf("value.used >= previous.used" to "Boosts are counted"),
             ),
+        "hero" to KeptVariable(emptyList(), oneValue(player.nullable(), nobody)),
+        "rival" to KeptVariable(perPlayer, oneValue(player.nullable(), nobody)),
+        "mate" to KeptVariable(keyed("pet" to pet), oneValue(player.nullable(), nobody)),
         "floor" to KeptVariable(),
         "score" to KeptVariable(perPlayer, rules = mapOf("value >= floor" to "Too low")),
         "seen" to KeptVariable(),
@@ -168,6 +174,92 @@ val PlayerResetTest by testSuite {
             kept.resetKeeping(ALICE) shouldBe mapOf("star" to needed, "Pet" to needed, "bond" to "A bond only grows")
             kept.act("look", BOB) shouldBe Committed
             kept.held("seen") shouldBe 304
+        }
+    }
+
+    test("a row from before its variable got another key goes with a reset, whatever a requirement says") {
+        keeping("reset-new-key", belongings, mapOf("play" to "xp = 7")) { kept ->
+            kept.act("play") shouldBe Committed
+            commit(kept.addingKey("xp", like = "mood")).shouldBeCommitted()
+            settle()
+            kept.publish()
+            kept.reset(ALICE)
+            kept.rows("xp") shouldBe 0
+        }
+    }
+
+    test("a row that already reads as empty goes with its owner too, and starts nothing after that") {
+        val acts =
+            mapOf(
+                "stand" to "hero = protagonist",
+                "face" to "rival = hero\nlet pet = Pet(protagonist)\npet.mate = hero\nshown = pet",
+                "part" to "shown?.drop()",
+            )
+        val follows = { _: (String) -> ResourceId ->
+            mapOf(
+                "feud" to Followed("rival", "floor += 1"),
+                "widow" to Followed("mate", "seen += 1"),
+            )
+        }
+        keeping("reset-emptied", belongings, acts, beside = KeptBeside(follows = follows)) { kept ->
+            suspend fun after(
+                counted: Map<String, String>,
+                end: suspend () -> Unit,
+            ) {
+                kept.act("stand", BOB) shouldBe Committed
+                kept.act("face") shouldBe Committed
+                kept.drain()
+                val before = counted.values.associateWith { kept.held(it) }
+                kept.wipe(BOB)
+                end()
+                for (name in counted.keys) kept.rows(name) shouldBe 0
+                kept.drain()
+                counted.values.associateWith { kept.held(it) } shouldBe before
+            }
+            val all = mapOf("rival" to "floor", "mate" to "seen")
+            after(all) { kept.wipe(ALICE) }
+            after(all) { kept.reset(ALICE) }
+            after(mapOf("mate" to "seen")) { kept.act("part") shouldBe Committed }
+        }
+    }
+
+    test("what a reset keeps still tells who follows it what an earlier end emptied in it") {
+        val acts = mapOf("stand" to "hero = protagonist", "found" to "latest = Party(leader = protagonist, deputy = hero)")
+        val follows = { _: (String) -> ResourceId -> mapOf("vacant" to Followed("Party", "seen += 1", "value.deputy == null")) }
+        keeping("reset-tells", belongings, acts, beside = KeptBeside(follows = follows)) { kept ->
+            kept.act("stand", BOB) shouldBe Committed
+            kept.act("found") shouldBe Committed
+            kept.drain()
+            kept.held("seen") shouldBe null
+            kept.delete(BOB)
+            kept.resetKeeping(ALICE) shouldBe mapOf("Party" to "A party needs a leader")
+            kept.drain()
+            kept.held("seen") shouldBe 1
+        }
+    }
+
+    test("a change is refused when who made it ended meanwhile, and only tried again when somebody it found did") {
+        val acts =
+            mapOf(
+                "play" to "coins = 40",
+                "count" to "seen = coins.all.size",
+                "stand" to "hero = protagonist",
+                "reward" to "let best = hero\nif (best != null) best.coins += 5",
+            )
+        keeping("reset-meanwhile", belongings, acts) { kept ->
+            for (who in listOf(ALICE, BOB)) kept.act("play", who) shouldBe Committed
+            kept.act("count", beforeCommit = { kept.wipe(BOB) }) shouldBe Committed
+            kept.held("seen") shouldBe 1
+
+            kept.act("stand", BOB) shouldBe Committed
+            val again: suspend () -> Unit = {
+                kept.wipe(BOB)
+                kept.act("stand", BOB) shouldBe Committed
+            }
+            kept.act("reward", beforeCommit = again) shouldBe Refused("Missing owner lifetime")
+            kept.held("coins", BOB) shouldBe null
+
+            kept.act("count", beforeCommit = { kept.wipe(ALICE) }) shouldBe Refused("Owner lifetime ended")
         }
     }
 

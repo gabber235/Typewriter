@@ -152,6 +152,10 @@ internal data class StoredEvaluation(
     val previous: Map<StoredAddress, JsonElement?> = emptyMap(),
     /** What it gives whoever made it. */
     val kept: Map<String, PortableValue> = emptyMap(),
+    /** Those of the [owners] it was made for. It found the others only while it was evaluated. */
+    val submitted: Set<String> = owners.keys,
+    /** The changed rows that only lost what this ended, whoever they belong to. */
+    val emptied: Set<StoredAddress> = emptySet(),
 ) {
     /** What whoever made it is told once it is stored. */
     val decision: Attempt get() = refusal ?: if (kept.isEmpty()) Committed else Kept(kept)
@@ -297,6 +301,9 @@ internal class StoredView(
 
     /** What the changes made here keep for whoever made them. */
     var kept: Map<String, PortableValue> = emptyMap()
+
+    /** The rows it changes only because what they pointed to ended. */
+    var emptied: Set<StoredAddress> = emptySet()
     private var production: StoredProduction? = null
     private val pending = mutableSetOf<StoredAddress>()
     private val providers = mutableMapOf<String, String>()
@@ -614,6 +621,8 @@ internal class StoredView(
             ended.toList(),
             previous.toMap(),
             kept,
+            submittedOwners,
+            emptied,
         )
 }
 

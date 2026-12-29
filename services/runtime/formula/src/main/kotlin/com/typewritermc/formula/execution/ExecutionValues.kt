@@ -748,6 +748,12 @@ class ExecutionValues(
         }
     }
 
+    /** Whether the row at [place] has the keys its variable has by now. No formula finds one that is from before a key changed. */
+    fun hasPresentKeys(place: Place): Boolean {
+        val variable = (place.declaration as? Declaration.Content)?.resource ?: return true
+        return variableKeys(variable).mapTo(hashSetOf()) { it.role } == place.keys.keys
+    }
+
     /** Transaction rows retain native Kotlin values; formula representations exist only inside evaluation. */
     fun decode(
         place: Declaration.Content,

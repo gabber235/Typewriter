@@ -361,6 +361,33 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
+    test("a change that was read before its thing ended starts nothing for that thing any more") {
+        storedDatabase { store ->
+            val row = StoredAddress("stats")
+            val made = store.view("publication", emptyMap())
+            made.set(row, JsonPrimitive(1))
+            made.subscribe(row, StoredFollowing(listOf(StoredFollower("event"))))
+            store.commit(StoredSubmission("engine", 1), made.result()) shouldBe StoredCommit.Decided(Committed)
+
+            fun schedule(change: StoredInvalidation) =
+                store.advanceInvalidation(
+                    change,
+                    store.dependencyPage(change, 10),
+                    change.subscribers.keys.map { StoredDependent("event", emptyMap(), after = change.changes) },
+                )
+            val read = store.invalidations(1).single()
+            val drop = store.view("publication", emptyMap())
+            drop.mentioning("thing", emptySet())
+            drop.stored(row)
+            drop.end("thing", row, emptySet())
+            store.commit(StoredSubmission("engine", 2), drop.result()) shouldBe StoredCommit.Decided(Committed)
+
+            schedule(read) shouldBe false
+            while (true) schedule(store.invalidations(1).firstOrNull() ?: break) shouldBe true
+            store.work(10).shouldBeEmpty()
+        }
+    }
+
     test("a delayed occurrence cannot write to a recipient reset since the event") {
         storedDatabase { store ->
             store.admit("recipient")
@@ -671,7 +698,7 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
-    test("an owned read cannot cross a reset even when the value becomes equal again") {
+    test("a write that read an owner before their reset is evaluated again, even when the value becomes equal again") {
         storedDatabase { store ->
             val lifetime = store.admit("player")
             val address = StoredAddress("coins", mapOf("owner" to setOf("player")))
@@ -685,7 +712,7 @@ val StoredRepositoryTest by testSuite {
             val replacement = store.view("publication", mapOf("player" to store.admit("player")))
             replacement.set(address, JsonPrimitive(1))
             store.commit(StoredSubmission("replacement", 1), replacement.result()) shouldBe StoredCommit.Decided(Committed)
-            store.commit(StoredSubmission("old", 1), old.result()) shouldBe StoredCommit.Decided(Refused("Owner lifetime ended"))
+            store.commit(StoredSubmission("old", 1), old.result()) shouldBe StoredCommit.Retry
             store.view("publication", emptyMap()).get(StoredAddress("global")) shouldBe null
         }
     }

@@ -93,15 +93,7 @@ internal fun StoredView.followed(
 internal val FollowedValues.protagonist: Protagonist? get() = reads[PROTAGONIST_SLOT] as? Protagonist
 
 /** What [read] gives, or null with this evaluation refused when it cannot be answered. */
-internal fun <T : Any> StoredView.answered(read: () -> T?): T? =
-    try {
-        read()
-    } catch (failure: IllegalArgumentException) {
-        refuse(failure)
-    } catch (failure: IllegalStateException) {
-        if (failure is CancellationException) throw failure
-        refuse(failure)
-    }
+internal fun <T : Any> StoredView.answered(read: () -> T?): T? = readOr(read, this::refuse)
 
 private fun StoredView.refuse(failure: RuntimeException): Nothing? {
     require(false, failure.message ?: "Stored operation is unavailable")

@@ -73,8 +73,11 @@ val StoredWireTest by testSuite {
         val follower = StoredStream("engine", first)
         val snapshot = follower.snapshot()
         snapshot.changes.single().place shouldBe place
+        // A step that waits for a change waits for the number in the journal of the realm.
+        snapshot.seen shouldBe 10L
         val changed = follower.advance(first.copy(sequence = 14, prefix = 3, rows = emptyMap()))
         changed.sequence shouldBe snapshot.sequence + 1
+        changed.seen shouldBe 14L
         changed.changes.single().value shouldBe null
         changed.decidedThrough shouldBe 3L
         val heartbeat = follower.advance(first.copy(sequence = 14, prefix = 3, rows = emptyMap()))

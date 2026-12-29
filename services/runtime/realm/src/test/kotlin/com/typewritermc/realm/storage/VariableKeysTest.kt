@@ -104,12 +104,6 @@ private val ODD_TEXTS =
 /** [text] as a formula writes it, with every character spelled out. */
 private fun quoted(text: String) = text.map { "\\u" + it.code.toString(16).padStart(4, '0') }.joinToString("", "\"", "\"")
 
-private val KEYS = ValuePath.root.field("keys")
-
-/** The keys of the variable [resource] as saved, each with the id it keeps. */
-private fun RealmFixture.keysOf(resource: ResourceId): List<ListItem> =
-    (record(resource).valueAt(KEYS)?.unwrapNamed() as DataValue.ListValueWrapper).value.items
-
 /** Gives the key at [index] of the variable [resource] the name [name]. */
 private fun RealmFixture.renameKey(
     resource: ResourceId,

@@ -28,6 +28,7 @@ import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.engine.pages.variableValue
+import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaDefinition
 import com.typewritermc.formula.Parameter
@@ -150,12 +151,14 @@ internal class Kept(
         val codec = StoredCodec(values.catalog, values.bindings)
         val owner = codec.encode(who).ownerKey()
         store.admit(owner)
+        // Whoever makes a change says once who it is for and what they had seen, however often the realm evaluates it.
+        val submitted = mapOf(owner to checkNotNull(store.lifetime(owner)))
+        val seen = store.follow("engine", emptyList(), emptySet()).sequence
         val changes = codec.encode((values.read(at, mapOf(event)) as Changes).copy(keeps = keeps))
         val run = WriteRun("write:${++runs}", now)
 
         fun evaluated(): StoredEvaluation {
-            val seen = store.follow("engine", emptyList(), emptySet()).sequence
-            val view = store.view("first", mapOf(owner to checkNotNull(store.lifetime(owner))), seen = seen)
+            val view = store.view("first", submitted, seen = seen)
             view.execute(codec, changes, run, values)
             return view.result()
         }
@@ -281,6 +284,16 @@ internal class Kept(
         )
     }
 
+    /** The edit after which the variable [name] has one more key, which is as the last one of [like] and has the id [ADDED]. */
+    fun addingKey(
+        name: String,
+        like: String,
+    ): EditIntent {
+        val last = realm.keysOf(named(name)).last().id
+        val key = realm.keysOf(named(like)).last().copy(id = ADDED)
+        return EditIntent.createInsert(at = ValueLocation.of(named(name), KEYS), after = last, item = key)
+    }
+
     /** The edit after which the changes [act] are [source]. */
     fun changing(
         act: String,
@@ -352,11 +365,17 @@ internal class Followed(
     val after: String? = null,
 )
 
-/** A Definition of the function [type] that gives what [source] says. */
+/** A Definition of [type] with the formula [source]: it is that function, or gives what that works out. */
 internal class KeptFunction(
     val type: TypeUse,
     val source: String,
-)
+) {
+    /** What the Definition holds when its formula names what is [named]. */
+    fun value(named: Map<String, ResourceId>): Var<Any?, DefinitionScope> {
+        val formula = boundFormula(source, named)
+        return if (type is TypeUse.FunctionWrapper) Var.Value(formula) else Var.Computed(formula)
+    }
+}
 
 /** Variables that each hold a whole number for their keys. */
 internal fun numbers(variables: Map<String, List<Parameter>>): ((String) -> ResourceId) -> Map<String, KeptVariable> =
@@ -418,7 +437,7 @@ internal suspend fun keeping(
                                 elements
                                     .definition<Any?>(key, function.type) {
                                         this.name(key)
-                                        value(Var.Value(boundFormula(function.source, named)))
+                                        value(function.value(named))
                                     }.id
                                     .toSkir()
                         }
@@ -437,6 +456,13 @@ internal suspend fun keeping(
         storedDatabase("first", emptiedAtOnce = emptiedAtOnce) { store -> body(Kept(this, named, store).also { it.publish() }) }
     }
 }
+
+internal val ADDED = ItemId(value = "added")
+internal val KEYS = ValuePath.root.field("keys")
+
+/** The keys of the variable [resource] as saved, each with the id it keeps. */
+internal fun RealmFixture.keysOf(resource: ResourceId): List<ListItem> =
+    (record(resource).valueAt(KEYS)?.unwrapNamed() as DataValue.ListValueWrapper).value.items
 
 /** An event called [name] that makes the changes [source], which read what is [named]. */
 private fun SetupList<SequenceEntry>.act(
