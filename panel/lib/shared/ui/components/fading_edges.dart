@@ -23,6 +23,8 @@ class FadingEdges extends HookWidget {
     }
 
     final (:above, :below) = beyond.value;
+    // Only how solid it is counts for a mask.
+    final solid = context.colors.contentPrimary;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (moved) => follow(moved.metrics, moved.depth),
       child: NotificationListener<ScrollUpdateNotification>(
@@ -35,10 +37,10 @@ class FadingEdges extends HookWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                _solid.withValues(alpha: 1 - above),
-                _solid,
-                _solid,
-                _solid.withValues(alpha: 1 - below),
+                solid.withValues(alpha: 1 - above),
+                solid,
+                solid,
+                solid.withValues(alpha: 1 - below),
               ],
               stops: [0, reach, 1 - reach, 1],
             ).createShader(bounds);
@@ -48,7 +50,4 @@ class FadingEdges extends HookWidget {
       ),
     );
   }
-
-  /// Only how solid it is counts for a mask.
-  static const _solid = Colors.black;
 }
