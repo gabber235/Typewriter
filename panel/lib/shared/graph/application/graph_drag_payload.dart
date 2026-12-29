@@ -15,7 +15,12 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
   /// The last global pointer position of the drag, reported by its source.
   /// Drop targets read it instead of the avatar position, which follows the
   /// grab point.
-  Offset? pointer;
+  Offset? get pointer => _at.value;
+  set pointer(Offset? at) => _at.value = at;
+
+  /// The [pointer] for who follows it.
+  ValueListenable<Offset?> get at => _at;
+  final _at = ValueNotifier<Offset?>(null);
 
   /// Where a person took hold of the element, from its top left corner.
   Offset grabbedAt = Offset.zero;

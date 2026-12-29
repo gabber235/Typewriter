@@ -55,10 +55,10 @@ abstract class ResourceDrag with _$ResourceDrag implements GraphDragData {
 @Riverpod(keepAlive: true)
 class ResourceInHand extends _$ResourceInHand {
   @override
-  ResourceDrag? build() => null;
+  GraphDragPayload<ResourceDrag>? build() => null;
 
-  ResourceDrag? get held => state;
-  set held(ResourceDrag? drag) => state = drag;
+  GraphDragPayload<ResourceDrag>? get held => state;
+  set held(GraphDragPayload<ResourceDrag>? drag) => state = drag;
 }
 
 /// A dragged tree group: the hierarchy path field its members are grouped by
