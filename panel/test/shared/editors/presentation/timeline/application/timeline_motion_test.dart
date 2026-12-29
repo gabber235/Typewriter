@@ -75,6 +75,46 @@ void main() {
     expect(motion.tracks, hasLength(1));
   });
 
+  group("the marks on the ruler", () {
+    TimelinePlacedElement at(
+      int from, {
+      String id = "cue",
+      bool held = false,
+    }) => TimelinePlacedElement(
+      trackId: const TimelineIdentifier("first"),
+      element: TimelineElementDsl.segment(id, from, from + 20).build(null),
+      laneIndex: 0,
+      rect: Rect.zero,
+      previewState: held
+          ? TimelinePreviewState.active
+          : TimelinePreviewState.none,
+      frames: (from, from + 20),
+    );
+    const step = Duration(milliseconds: 16);
+
+    test("come in where they belong, also right after another element", () {
+      final motion = TimelineMotion()
+        ..point(at(0), animate: true)
+        ..finish()
+        ..point(at(60, id: "next"), animate: true)
+        ..tick(step);
+
+      expect(motion.span?.start, 60);
+      expect(motion.span?.shown, lessThan(0.5));
+    });
+
+    test("follow what is held", () {
+      final motion = TimelineMotion()
+        ..point(at(0, held: true), animate: true)
+        ..finish()
+        ..point(at(10, held: true), animate: true)
+        ..tick(step);
+
+      expect(motion.span?.start, inExclusiveRange(0, 10));
+      expect(motion.span?.shown, 1);
+    });
+  });
+
   test("everything is in its place at once with reduced motion", () {
     final motion = following(scene())..to(scene(from: 40), animate: false);
 

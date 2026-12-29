@@ -22,6 +22,9 @@ typedef TimelineCommit = Future<void> Function(
   List<TimelineCommitPayload> changes,
 );
 
+/// How long the pointer rests on an element before the ruler marks it.
+const _rest = Duration(milliseconds: 260);
+
 /// The room below the last track, for the button that floats over the page.
 const _roomBelow = 96.0;
 
@@ -188,13 +191,27 @@ class Timeline extends HookConsumerWidget {
               }
 
               final pointed = useState<TimelineIdentifier?>(null);
+              final resting = useRef<Timer?>(null);
+              useEffect(
+                () =>
+                    () => resting.value?.cancel(),
+                const [],
+              );
+              void point(TimelineIdentifier? id) {
+                if (id != null && id == pointed.value) return;
+                resting.value?.cancel();
+                pointed.value = null;
+                if (id == null) return;
+                resting.value = Timer(_rest, () => pointed.value = id);
+              }
+
               // What is held counts, also when the pointer runs ahead of it.
               final spanning =
                   placement.visibleElements.firstWhereOrNull(
                     (placed) => placed.isPrimaryPreview,
                   ) ??
                   placement.placementById[pointed.value];
-              motion.point(spanning?.frames, animate: moves);
+              motion.point(spanning, animate: moves);
               controller.keepMoving();
 
               final plane = TimelinePlaneSurface(
@@ -207,7 +224,7 @@ class Timeline extends HookConsumerWidget {
                 snappingFor: (id) => TimelineSnapping(data, held: {id}),
                 resolveResize: (edge) => data.resizeOf(edge, layout),
                 neighbourOf: (edge) => data.neighbourOf(edge, layout),
-                onPoint: (id) => pointed.value = id,
+                onPoint: point,
                 key: planeGlobalKey,
               );
 

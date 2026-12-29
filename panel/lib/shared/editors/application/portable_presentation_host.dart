@@ -346,11 +346,4 @@ abstract interface class PortableResourcesHost {
     List<PortableTimelineChange> changes, {
     required PortableInvocationContext context,
   });
-
-  /// Unlinks [member] from the bound field, or deletes it when [delete].
-  PortablePresentationWriteResult removeMember(
-    PortableResourceMember member, {
-    required bool delete,
-    required PortableInvocationContext context,
-  });
 }

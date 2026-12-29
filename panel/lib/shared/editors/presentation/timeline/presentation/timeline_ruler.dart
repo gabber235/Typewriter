@@ -64,16 +64,6 @@ class _TimelineRulerPainter extends CustomPainter {
     final background = Paint()..color = style.palette.rulerBackground;
     canvas.drawRect(Offset.zero & size, background);
 
-    final minorStep = style.tickStep(
-      viewport.pixelsPerFrame,
-      style.gridMinorMinSpacing,
-    );
-    final majorStep = style.tickStep(
-      viewport.pixelsPerFrame,
-      style.gridMajorMinSpacing,
-    );
-    final startFrame = (viewport.visibleStartFrame ~/ minorStep) * minorStep;
-
     final divider = Paint()
       ..color = style.palette.headerDivider
       ..strokeWidth = 1;
@@ -83,24 +73,29 @@ class _TimelineRulerPainter extends CustomPainter {
       divider,
     );
 
-    for (
-      var frame = startFrame;
-      frame <= viewport.visibleEndFrame + majorStep;
-      frame += minorStep
-    ) {
-      final x = viewport.frameToPixel(frame) - viewport.horizontalOffset;
-      final isMajor = frame % majorStep == 0;
-      final linePaint = Paint()
-        ..color = isMajor ? style.palette.gridMajor : style.palette.gridMinor
-        ..strokeWidth = isMajor ? 1.2 : 1;
-      final top = size.height - (isMajor ? 14 : 7);
-      canvas.drawLine(Offset(x, top), Offset(x, size.height), linePaint);
-
-      if (!isMajor) continue;
+    final line = Paint();
+    final ticks = style
+        .gridAt(viewport.pixelsPerFrame)
+        .between(viewport.visibleStartFrame, viewport.visibleEndFrame);
+    for (final tick in ticks) {
+      final x = viewport.frameToPixel(tick.frame) - viewport.horizontalOffset;
+      canvas.drawLine(
+        Offset(x, size.height - 6 - 8 * tick.large),
+        Offset(x, size.height),
+        line
+          ..color = style.palette.lineOf(tick)
+          ..strokeWidth = 1 + 0.2 * tick.large,
+      );
+      if (tick.large == 0) continue;
       TextPainter(
           text: TextSpan(
-            text: "$frame",
-            style: textStyle?.copyWith(color: style.palette.textMuted),
+            text: "${tick.frame}",
+            style: textStyle?.copyWith(
+              color: style.palette.textMuted.withValues(
+                // A number is soon readable or not there.
+                alpha: style.palette.textMuted.a * min(1, tick.large * 2.5),
+              ),
+            ),
           ),
           textDirection: TextDirection.ltr,
         )

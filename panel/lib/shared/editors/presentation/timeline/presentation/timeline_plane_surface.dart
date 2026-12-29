@@ -30,7 +30,7 @@ class TimelinePlaneSurface extends HookWidget {
   final TimelineResize? Function(TimelineEdge edge) resolveResize;
   final TimelineEdge? Function(TimelineEdge edge) neighbourOf;
 
-  /// Tells which element the pointer is on, or null when it leaves one.
+  /// Tells which element the pointer moves on, or null when it leaves one.
   final ValueChanged<TimelineIdentifier?> onPoint;
 
   @override
@@ -139,6 +139,7 @@ class TimelinePlaneSurface extends HookWidget {
                         container: true,
                         child: MouseRegion(
                           onEnter: (_) => onPoint(placed.element.id),
+                          onHover: (_) => onPoint(placed.element.id),
                           onExit: (_) => onPoint(null),
                           child: _Comes(
                             shown: placed.shown,

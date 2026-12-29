@@ -93,15 +93,26 @@ void main() {
     expect(visibleFieldValues(), contains("Up the stairs"));
   });
 
-  testWidgets("a track offers to come off the timeline or to be deleted", (
-    tester,
-  ) async {
-    final panel = await tester.pumpStory(sceneUseCase);
+  for (final (kind, name) in const [
+    ("track", "The player's eyes"),
+    ("block", "Up the stairs"),
+  ]) {
+    testWidgets("a right click on a $kind deletes it", (tester) async {
+      final panel = await tester.pumpStory(sceneUseCase);
 
-    await tester.tap(find.byTooltip("More for The player's eyes").first);
-    await tester.runStory();
+      final menu = await panel.item(name).contextMenu();
+      await tester.runStory();
+      expect(menu.entries, ["Open", "Delete"]);
+      await menu.choose("Delete");
+      await tester.runStory();
+      await panel.dialog.choose(
+        "Delete",
+        message: "Delete the selected resources?",
+      );
+      await tester.runStory();
 
-    expect(panel.shows("Take off this timeline"), isTrue);
-    expect(panel.shows("Delete"), isTrue);
-  });
+      expect(panel.shows(name), isFalse);
+      expect(panel.shows("Climbs the stairs"), isTrue);
+    });
+  }
 }
