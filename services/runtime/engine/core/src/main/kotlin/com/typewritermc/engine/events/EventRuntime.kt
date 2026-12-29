@@ -307,6 +307,10 @@ class EventRuntime(
                     guard: suspend () -> Delivered.Failed?,
                 ) = this@EventRuntime.deliver(delivery, guard)
 
+                override suspend fun awaitStored(change: Long) {
+                    stored?.awaitSeen(change)
+                }
+
                 override suspend fun idleReason(delivery: Delivery) = this@EventRuntime.idleReason(delivery)
             },
         )
@@ -686,21 +690,47 @@ class EventRuntime(
 
     /**
      * Sends [event], which runs here for the sessions in [ranFor], to the other holders of [subject], in the order of the
-     * calls, and records whoever did not take it. A step of a chain goes to one of them, with what it is [arriving] with.
+     * calls, and records whoever did not take it.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     private fun forward(
         event: Event,
         subject: Identity,
         lineage: Lineage,
         ranFor: Set<Session>,
         raised: OccurrenceEvidence,
-        arriving: Arriving? = null,
+    ) = answered(event, subject, delivery?.forward(event, subject, lineage, ranFor, raised), ranHere = ranFor.isNotEmpty())
+
+    /**
+     * Sends the step [event] of a chain, [arriving] with what the chain brings along, to an engine that holds [subject]
+     * once the realm decided what this engine stored so far. So it finds there at least what the chain stored.
+     */
+    private suspend fun leave(
+        event: Event,
+        subject: Identity,
+        lineage: Lineage,
+        raised: OccurrenceEvidence,
+        arriving: Arriving,
     ) {
-        val sent = delivery?.forward(event, subject, lineage, ranFor, raised, arriving) ?: return
-        sent.invokeOnCompletion { failure ->
+        if (delivery == null) return
+        val deadline = delivery.deadline()
+        // Never less than what the chain had seen when it came here, also when this engine keeps no stored data itself.
+        var seen = arriving.context.seen
+        val late = delivery.waits.behind(deadline) { seen = maxOf(seen, stored?.settled() ?: 0) }
+        if (late != null) return raised.record(EvidenceStep.Dropped, late.reason.code)
+        val brought = Arriving(arriving.context.with(Seen(seen)), arriving.published)
+        answered(event, subject, delivery.forward(event, subject, lineage, emptySet(), raised, brought, deadline), ranHere = false)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun answered(
+        event: Event,
+        subject: Identity,
+        sent: Deferred<SendResult>?,
+        ranHere: Boolean,
+    ) {
+        sent?.invokeOnCompletion { failure ->
             when (failure) {
-                null -> dropped.forwarded(event, subject, sent.getCompleted(), ranHere = ranFor.isNotEmpty())
+                null -> dropped.forwarded(event, subject, sent.getCompleted(), ranHere)
                 is CancellationException -> Unit
                 else -> log.log(Level.WARNING, "${nameOf(event)} could not be sent on.", failure)
             }
@@ -1270,7 +1300,7 @@ class EventRuntime(
                 val raised = raised(step.event, started)
                 chains.start(lineage.here, nameOf(step.event), step.key(causedBy, started), evidence = raised) {
                     val player = checkNotNull(step.event.identity)
-                    forward(step.event, player, started, ranFor = emptySet(), raised, Arriving(step.context, published))
+                    leave(step.event, player, started, raised, Arriving(step.context, published))
                 }
             }
         }

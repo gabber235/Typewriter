@@ -4,7 +4,9 @@ import com.typewritermc.engine.events.ChainSeed
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventOrigin
 import com.typewritermc.engine.events.PublishedChains
+import com.typewritermc.engine.events.Seen
 import com.typewritermc.engine.events.givenFrom
+import com.typewritermc.engine.events.seen
 import com.typewritermc.events.Context
 import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.evidence.OccurrenceId
@@ -63,6 +65,7 @@ internal class StepCodec(
             filled = context.filled.toWire(),
             chainSeed = seed.chain,
             stepSeed = seed.step,
+            seen = context.seen,
         )
     }
 
@@ -77,7 +80,11 @@ internal class StepCodec(
     ): ArrivedStep? {
         val entry = published.entry(entryOf(codec.identity(step.entry))) ?: return null
         val chains = published.chainsOrFail()
-        val start = Context.EMPTY.with(occurrence).with(ChainSeed(step.chainSeed, step.stepSeed))
+        val start =
+            Context.EMPTY
+                .with(occurrence)
+                .with(ChainSeed(step.chainSeed, step.stepSeed))
+                .with(Seen(step.seen))
         val given =
             step.outputs.fold(start) { context, of ->
                 val producer = entryOf(codec.identity(of.entry))

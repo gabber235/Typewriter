@@ -150,6 +150,9 @@ object EvidenceReasons {
     /** Something the entry or the link needs was dropped while the chain was on its way. */
     const val THING_DROPPED: String = "thing_dropped"
 
+    /** What the chain stored did not reach the server the entry goes on in time. */
+    const val DATA_BEHIND: String = "data_behind"
+
     /** The entry is not in the publication. */
     const val ENTRY_NOT_PUBLISHED: String = "entry_not_published"
 

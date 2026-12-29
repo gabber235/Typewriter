@@ -65,6 +65,8 @@ val EventInboxTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                         return CompletableDeferred()
                     }
 
+                    override suspend fun awaitStored(change: Long) = Unit
+
                     override suspend fun idleReason(delivery: Delivery): Delivered.Failed? = null
 
                     override fun refused(

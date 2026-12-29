@@ -3,6 +3,7 @@ package com.typewritermc.engine.delivery
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.Lineage
+import com.typewritermc.engine.events.seen
 import com.typewritermc.engine.events.stillHolds
 import com.typewritermc.engine.evidence.OccurrenceEvidence
 import com.typewritermc.events.ActionRequest
@@ -11,6 +12,7 @@ import com.typewritermc.events.Delivered
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.Origin
+import com.typewritermc.evidence.EvidenceReasons
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Identity
@@ -52,6 +54,9 @@ internal interface EventTarget {
         guard: suspend () -> Delivered.Failed?,
     ): Deferred<Delivered>
 
+    /** Waits until what rules read here covers [change] of the realm. */
+    suspend fun awaitStored(change: Long)
+
     /** Why no rule here would run for [delivery] now, or null when one could. Runs none and resolves no value for one. */
     suspend fun idleReason(delivery: Delivery): Delivered.Failed?
 }
@@ -84,6 +89,8 @@ internal class Admission(
     private val clock: Clock,
     private val stopping: StateFlow<Boolean>,
 ) {
+    private val waits = Waits(clock, stopping)
+
     /**
      * Queues [delivery], or gives why not at once. It is for its [claims][Delivery.claims] only: a session that is gone when the chain starts gets nothing, also when it is held again by then.
      */
@@ -119,6 +126,11 @@ internal class Admission(
     private suspend fun refusalAtStart(delivery: Delivery): Delivered.Failed? {
         // Permission is asked only for a target that is still there, and asking takes time, so both hold again after it.
         outdated(delivery)?.let { return it }
+        val seen = delivery.brought?.seen ?: 0
+        if (seen > 0) {
+            waits.behind(delivery.deadline) { target.awaitStored(seen) }?.let { return it }
+            outdated(delivery)?.let { return it }
+        }
         if (delivery.occurrence.source != OccurrenceSource.RealmHost) return null
         return if (permitted(delivery)) outdated(delivery) else NOT_PERMITTED
     }
@@ -143,6 +155,7 @@ internal class Admission(
 internal val MOVED = failed("session_moved", "The session is no longer on the engine the event was sent to.")
 internal val EXPIRED = failed("expired", "The event reached the engine too late.")
 internal val STOPPING = failed("engine_stopping", "The engine is stopping.")
+internal val BEHIND = failed(EvidenceReasons.DATA_BEHIND, "What the chain stored did not reach the engine in time.")
 private val NOT_PERMITTED = failed("not_permitted", "The user may not send the event.")
 
 internal fun unavailable(refusal: EmitRefusal): EventAvailability = EventAvailability.RefusedWrapper(refusal)

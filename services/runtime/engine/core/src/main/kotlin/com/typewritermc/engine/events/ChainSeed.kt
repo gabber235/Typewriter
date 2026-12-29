@@ -41,9 +41,19 @@ internal data class ChainSeed(
     }
 }
 
-/** What this carries apart from what it rolls from. Starts that carry the same are equal, whichever event each came from. */
+/**
+ * The last [change] of the realm a chain has seen, as its [Context] carries it from one server to the next. It covers all
+ * the chain stored before it left the last one.
+ */
+internal data class Seen(
+    val change: Long,
+)
+
+internal val Context.seen: Long get() = get(Seen::class)?.change ?: 0
+
+/** What this carries apart from what it rolls from and has seen. Starts that carry the same are equal, whichever event each came from. */
 internal val Context.carried: Any
-    get() = listOf(all.filterNotTo(linkedSetOf<Any>()) { it is OccurrenceId || it is ChainSeed }, outputs, filled)
+    get() = listOf(all.filterNotTo(linkedSetOf<Any>()) { it is OccurrenceId || it is ChainSeed || it is Seen }, outputs, filled)
 
 /**
  * What this step draws from: the same numbers for the same step of the same event, and others each time a chain starts

@@ -86,6 +86,9 @@ struct ChainStep(84130008) {
   /// What the chain and this step of it draw their chances from.
   chain_seed: string;
   step_seed: string;
+  /// The last change of the realm the chain can have read when it left, which covers all it stored itself.
+  /// The destination asks nothing about the entry before it has that change too.
+  seen: int64;
 }
 
 /// What a destination runs.

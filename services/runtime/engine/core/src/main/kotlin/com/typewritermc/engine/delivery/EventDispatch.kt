@@ -31,11 +31,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 import skirout.editor.v1.event.ClaimedSession
 import skirout.editor.v1.event.DeliverEventRequest
@@ -54,7 +50,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
-import kotlin.time.toKotlinDuration
 import skirout.kernel.v1.session_id.EngineId as WireEngineId
 
 /**
@@ -122,6 +117,7 @@ internal class EventDispatch(
     private val clock: Clock,
     private val stopping: StateFlow<Boolean>,
 ) {
+    private val waits = Waits(clock, stopping)
     private val lanes = Lanes()
     private val steps = StepCodec(codec)
 
@@ -253,7 +249,7 @@ internal class EventDispatch(
         to.turn.leave()
         // Read directly when it is known, as a wait of no time would lose it.
         if (running.isCompleted) return running.await()
-        return before(sending.deadline) { running.await() } ?: Delivered.Unknown
+        return waits.before(sending.deadline) { running.await() } ?: Delivered.Unknown
     }
 
     /** This event for this engine, which [to] names. */
@@ -307,7 +303,7 @@ internal class EventDispatch(
                 refused("wrong_target", "The named session is not one of the event's subject.")
             }
 
-            !left(sending.deadline).isPositive() -> {
+            !waits.left(sending.deadline).isPositive() -> {
                 refused("expired", "The event was sent too late to run.")
             }
 
@@ -333,7 +329,7 @@ internal class EventDispatch(
             } else {
                 sending.deadline
             }
-        return before(until) { untilStopping { graph.await(HoldsOf(sending.subject)) } }
+        return waits.before(until) { waits.untilStopping { graph.await(HoldsOf(sending.subject)) } }
     }
 
     /** The engines that hold the [wanted] sessions, the one that has held one longest first and this one last. */
@@ -505,7 +501,7 @@ internal class EventDispatch(
                 else -> failed("engine_unreachable", "The engine did not take the event in time.")
             }
 
-        private fun left(): Duration = left(sending.deadline)
+        private fun left(): Duration = waits.left(sending.deadline)
 
         private suspend fun backOff() {
             val pausing = minOf(pause, left().coerceAtLeast(Duration.ZERO))
@@ -515,22 +511,6 @@ internal class EventDispatch(
             pause = minOf(pause * 2, timings.backoffMost)
         }
     }
-
-    private fun left(deadline: Instant): Duration =
-        java.time.Duration
-            .between(clock.instant(), deadline)
-            .toKotlinDuration()
-
-    // The send is counted as work while it waits here.
-    @Suppress("ForbiddenMethodCall/engineWaits")
-    private suspend fun <T : Any> before(
-        deadline: Instant,
-        wait: suspend () -> T?,
-    ): T? = withTimeoutOrNull(left(deadline).coerceAtLeast(Duration.ZERO)) { wait() }
-
-    /** What [wait] gives, or null once the deployment stops. */
-    private suspend fun <T : Any> untilStopping(wait: suspend () -> T): T? =
-        merge(flow<T?> { emit(wait()) }, stopping.filter { it }.map { null }).first()
 
     /** One hold of an engine on a session, and the run of the engine that made it. */
     private data class Claim(

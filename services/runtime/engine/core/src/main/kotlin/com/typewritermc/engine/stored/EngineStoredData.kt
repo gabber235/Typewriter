@@ -207,6 +207,14 @@ class EngineStoredData(
         return values.map { it.lifetimes[key] }.distinctUntilChanged()
     }
 
+    /** Waits until the realm decided all that was stored here so far, and gives the last change this engine knows by then. */
+    internal suspend fun settled(): Long = active.value?.settled() ?: values.value.seen
+
+    /** Waits until reads see [change] of the realm. */
+    internal suspend fun awaitSeen(change: Long) {
+        values.first { it.seen >= change }
+    }
+
     suspend fun purge(
         owner: Identity,
         kind: PurgeKind,
@@ -395,6 +403,12 @@ private class StoredActivation(
                 Refused(refused.message.orEmpty())
             }
         }
+
+    /** As [EngineStoredData.settled]. What is admitted after this began is not waited for. */
+    suspend fun settled(): Long {
+        val admitted = outbox.admittedThrough
+        return authoritative.first { it.through >= admitted }.seen
+    }
 
     private fun transport(session: HostedMessagingSession) =
         NatsStoredTransport(
