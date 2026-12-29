@@ -209,6 +209,13 @@ extension RealmStructureCatalog on CheckedEditorCatalog {
     );
   }
 
+  /// Whether the realm creates [selection] itself, so that nobody can create or
+  /// delete one: its root, its sections and the values of the game.
+  bool isCreatedByRealm(skir.TypeSelection selection) =>
+      isRealmRoot(selection) ||
+      isRealmSection(selection) ||
+      nominalDefinitions(selection).contains(snapshot.gameValue);
+
   /// Whether resources of [definition] fit [endpoint] by definition alone:
   /// a nominal subtype of the definition it names, and every resource when it
   /// names none.
@@ -245,14 +252,12 @@ extension RealmStructureCatalog on CheckedEditorCatalog {
   }
 
   /// Concrete resource types a person may create, in catalog order:
-  /// everything except the realm root and its sections, which the realm
-  /// creates itself. Derived once per catalog.
+  /// everything the realm does not create itself. Derived once per catalog.
   Set<skir.TypeDefinitionId> get creatableTypes =>
       _creatableTypes[this] ??= Set.unmodifiable(
-        concreteResourceTypes.where((type) {
-          final selection = beginSelection(type);
-          return !isRealmRoot(selection) && !isRealmSection(selection);
-        }),
+        concreteResourceTypes.where(
+          (type) => !isCreatedByRealm(beginSelection(type)),
+        ),
       );
 
   /// The link fields through which resources of [selection] own others, in

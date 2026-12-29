@@ -563,6 +563,7 @@ CheckedEditorCatalog libraryCatalog({
         owner: skir.DeclarationOwner.defaultInstance,
         target: target,
         roles: [role],
+        priority: 0,
       ),
     );
     materials.add(

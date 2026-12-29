@@ -338,6 +338,7 @@ _PageFixture _pageFixture() {
       ),
     ],
     realmRoot: skir.TypeDefinitionId.defaultInstance,
+    gameValue: skir.TypeDefinitionId.defaultInstance,
     presentations: [for (final item in inspectorPresentations) item.$1],
     presentationMaterials: [for (final item in inspectorPresentations) item.$2],
     configuration: const [],

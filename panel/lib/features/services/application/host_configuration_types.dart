@@ -137,6 +137,7 @@ final _hostConfigurationCatalog = skir.EditorCatalog(
   relations: const [],
   endpointBindings: const [],
   realmRoot: skir.TypeDefinitionId.defaultInstance,
+  gameValue: skir.TypeDefinitionId.defaultInstance,
   recommendations: const [],
   roleFallbacks: const [],
 

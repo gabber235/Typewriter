@@ -5,7 +5,6 @@ import "package:typewriter_testkit/src/authoring/application/catalog_fixtures.da
 import "package:typewriter_testkit/src/authoring/document_builder.dart";
 import "package:typewriter_testkit/src/authoring/formula_fixture.dart";
 import "package:typewriter_testkit/src/shared/editors/presentation/compiled_sdk_control_fixture.dart";
-import "package:typewriter_testkit/src/shared/editors/presentation/inherited_inspector_layout_fixture.dart";
 import "package:typewriter_testkit/src/shared/editors/presentation_builders.dart";
 import "package:typewriter_testkit/src/shared/portable/presentation_catalog.dart";
 import "package:typewriter_testkit/src/shared/portable/values.dart";
