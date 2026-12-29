@@ -10,6 +10,7 @@ class Easel {
 
   late Canvas _canvas;
   late Rect _stage;
+  late Rect _inside;
   late Lens lens;
   late Light light;
 
@@ -29,6 +30,7 @@ class Easel {
     scene.play(take);
     _canvas = canvas;
     _stage = stage;
+    _inside = inside;
     light = scene.light;
     lens = Lens(
       scene.shot,
@@ -413,9 +415,12 @@ class Easel {
     final wide = text.pixelsWide;
     final pixel = max(
       1,
-      (_stage.width * 0.78 / wide).clamp(0, _stage.height * 0.02),
+      (min(_stage.width * 0.78, _inside.width) / wide).clamp(
+        0,
+        _stage.height * 0.02,
+      ),
     );
-    final middle = Offset(_stage.center.dx, _stage.top + _stage.height * high);
+    final middle = Offset(_inside.center.dx, _stage.top + _stage.height * high);
     _canvas
       ..save()
       ..translate(middle.dx, middle.dy)

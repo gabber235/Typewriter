@@ -1122,7 +1122,7 @@ class LakeScene extends Scene {
     final (winner, caught) = take.chosen == 0 ? (you, rival) : (rival, you);
     return [
       if (t < _Lake.tugs + 0.4) winner.actor,
-      if (t > _Lake.flies - 0.6 && t < _Lake.twitches - 0.5) caught.actor,
+      if (t > _Lake.heaves[1] && t < _Lake.twitches - 0.5) caught.actor,
     ];
   }
 
