@@ -269,11 +269,12 @@ class PlaceBar extends HookConsumerWidget {
       stopAsking();
     }
 
-    Widget area(Widget child) => PlaceDropArea<int>(
+    Widget area(Widget child, {String? says}) => PlaceDropArea<int>(
       scope: scope,
       aimAt: spotAt,
       onHeld: hold,
       onPlace: actions.pin,
+      says: says,
       builder: (context, _) => child,
     );
 
@@ -334,13 +335,23 @@ class PlaceBar extends HookConsumerWidget {
               },
           ],
         );
+        final aimed = held.value?.aim;
+        final says = switch (aimed == null ? null : panel.spots[aimed]) {
+          PlaceSpot(:final look?, :final does) => switch (waits.target == aimed
+              ? "Opens"
+              : does) {
+            final does? => "$does ${look.name}",
+            null => null,
+          },
+          _ => null,
+        };
         return Stack(
           children: [
             Positioned(
               left: origin.dx,
               top: origin.dy,
               child: !asking.value
-                  ? area(panel)
+                  ? area(panel, says: says)
                   : RegisteredActionShortcuts(
                       shortcuts: [
                         ActionShortcut(
