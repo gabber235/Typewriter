@@ -2,7 +2,7 @@ import "dart:io";
 
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_panel/features/auth/presentation/story/story.dart";
 
 /// Every picture of the stories is drawn by our own code. One that comes from
 /// elsewhere asks for its maker and license, so none may slip in.
