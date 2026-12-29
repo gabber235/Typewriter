@@ -13,17 +13,18 @@ class _LampBoard extends StatelessWidget {
   static const _widest = 360.0;
 
   String get _about {
+    const service =
+        "A service is a program that connects to Typewriter, like a Minecraft server.";
     if (amount == 0) {
-      return "Servers and bots that you connect get a lamp here";
+      return "$service Open Services to connect a server.";
     }
     final dark = [
       for (final service in services)
         if (!service.on) service.name,
     ];
     return dark.isEmpty
-        ? "Every service answers right now"
-        : "${_someOf(dark)} ${dark.length == 1 ? "does" : "do"} not answer "
-              "right now";
+        ? service
+        : "$service ${_someOf(dark)} ${dark.length == 1 ? "is" : "are"} offline.";
   }
 
   @override
@@ -31,9 +32,11 @@ class _LampBoard extends StatelessWidget {
     final texts = context.theme.textTheme;
     final spacing = context.spacing;
     return _Explained(
-      says: amount == 0
-          ? "No services yet"
-          : "${_amount(online)} of ${_countOf(amount, "service")} online",
+      says: switch (amount) {
+        0 => "No services.",
+        1 => online == 1 ? "1 service online." : "1 service offline.",
+        _ => "${_amount(online)} of ${_amount(amount)} services online.",
+      },
       about: _about,
       child: Bone.ground(
         radius: context.shapes.large,
