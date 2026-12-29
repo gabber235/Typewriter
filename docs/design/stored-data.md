@@ -124,7 +124,7 @@ When a requirement refuses any part of it, the whole reset is blocked by default
 | Alice leads party Red, without a requirement on `leader` | Red has no leader |
 | The same, and Red requires `value.leader != null` | Alice still leads Red |
 
-- In a reset that goes on, what a requirement refuses keeps its value, and the rest is reset in the same transaction. The answer names what stayed and why, so that the panel can show it.
+- In a reset that goes on, what a requirement refuses keeps its value, and the rest is reset in the same transaction (decided 2026-12-29). The answer names what stayed and why, so that the panel can show it.
 - The result is judged as a whole, with the values that stayed in place. What the requirement of such a value reads stays too when it would fail without it. When that cannot be made to hold, nothing is reset.
 - A requirement that did not hold before the reset keeps nothing.
 - A value that stays still waits for its moments. A moment that passed right before the reset, and that the realm did not handle yet, is lost with the other pending work.
@@ -437,9 +437,8 @@ A book can use a variable of another book only when it imports that book (decide
 
 ### Variables: not built
 
-What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, except what is named as built and not merged below. The largest parts first:
+What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, except what is named as built and not merged below:
 
-- **The choice of a variable as a type in the panel.** The type picker offers only types from code, so a creator cannot pick `Party` for the field `party` yet.
 - **Ending an entry's identity when it is unpublished** is the rule above, but the realm does not do it yet.
 
 Built and not merged:
@@ -451,6 +450,7 @@ Built and not merged:
 - **[Requirements](#requirements) that read keys and other variables**, checked on what the whole write leaves.
 - **[Events](#reacting-to-a-variable) for every variable**, which give their links its keys, `value` and `previous`, and a [`let`](formula-language.md#changes-fields) that goes on to the links.
 - **[What is dropped leaves the chain](#what-is-dropped-leaves-the-chain)**, except that the trace does not say yet which entry dropped it.
+- **The choice of a variable as a type in the panel.** The type picker offers every variable with fields and every definition that holds a type, by the names a formula there can use. The realm gives them. The type is stored by id, so its name follows a rename.
 - **[Resetting a player](#resetting-a-player)** with requirements, and the wipe for game verification.
 - **Text, whole number, world and choice keys**, any number of them, given in a call or left out. A change finds a row while it runs, from any value that can be a key, as in `victim.coins += 5` and `players.forEach { it.coins += 25 }`. V1 has one row for each variable, found before the body.
 
