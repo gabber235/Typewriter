@@ -100,6 +100,13 @@ internal sealed interface CaretPlace {
         val family: String? = null,
     ) : CaretPlace
 
+    /** A name of the imported book that goes by [book]. */
+    data class InBook(
+        val book: String,
+        /** Whether only a type can stand there. */
+        val wantsType: Boolean = false,
+    ) : CaretPlace
+
     /** A type, or one of the cases of [cases]. */
     data class Type(
         val cases: TypeUse?,

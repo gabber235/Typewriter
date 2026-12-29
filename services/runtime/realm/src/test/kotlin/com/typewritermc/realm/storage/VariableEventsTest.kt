@@ -26,9 +26,12 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.BookImport
 import com.typewritermc.library.BookSetup
+import com.typewritermc.library.Imports
 import com.typewritermc.library.book
 import com.typewritermc.library.condition
+import com.typewritermc.library.imports
 import com.typewritermc.library.library
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.realm.routeFixtureCatalog
@@ -50,6 +53,7 @@ import com.typewritermc.testing.routes.ClearVariable
 import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
 import com.typewritermc.testkit.setup.oneValue
+import com.typewritermc.types.Ref
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.fits
 import com.typewritermc.types.toResourceId
@@ -173,7 +177,9 @@ private suspend fun hunting(
                                 .toSkir()
                     }
                 }
+                val camp = books.idOf("camp")
                 books.book("hunt") {
+                    imports(Imports(books = listOf(BookImport(Ref(camp)))))
                     book(named)
                     val stored =
                         pages.staticPage("score") {

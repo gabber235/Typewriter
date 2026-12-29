@@ -74,6 +74,13 @@ class SourceFormulaEnvironment(
             values.names(at, name).map { it.toResourceId() }
         }
 
+    override fun inBook(
+        book: String,
+        name: String,
+    ): List<AuthorResourceId>? = at?.let { values.namesInBook(it, book, name) }?.map { it.toResourceId() }
+
+    override fun bookOf(target: AuthorResourceId): String? = at?.let { values.bookOf(it, target.toSkir()) }
+
     override fun functions(name: String): List<FormulaFunction> = values.functions[name].orEmpty()
 
     override fun reference(target: AuthorResourceId): ReferencedValue? {

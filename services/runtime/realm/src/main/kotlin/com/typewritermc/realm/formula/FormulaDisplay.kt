@@ -6,10 +6,14 @@ import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.isMember
 import com.typewritermc.formula.check.statedOver
+import com.typewritermc.formula.syntax.readName
 import com.typewritermc.formula.syntax.writtenName
 import com.typewritermc.formula.values.FormulasOf
+import com.typewritermc.formula.values.OwnerChain
+import com.typewritermc.realm.authoring.ImportedBooks
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.importerOf
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -108,7 +112,9 @@ private fun StoredFormula.shownFor(
     reference: StoredReference,
     at: ValueLocation,
 ): ShownName {
-    val current = reference.nameAt(at)?.let { writtenAt(reference.at, it) }
+    val named = reference.target?.takeIf { reference.key == null && reference.output == null }
+    val current =
+        if (named != null) nameShown(reference.at, named.toSkir(), at) else reference.inputName()?.let { writtenAt(reference.at, it) }
     val name = current ?: textAt(reference.at)
     val entry = current?.let { entryBefore(reference, at) }
     // A hole without braces ends where a plain name does.
@@ -116,11 +122,10 @@ private fun StoredFormula.shownFor(
     return ShownName(name, entry, braced)
 }
 
-/** What the formula at [at] calls the target of this reference now, or null when it has no name of its own. */
+/** What the entry this reference takes an input of calls it now, or null when it is no input. */
 context(reads: RealmReads)
-private fun StoredReference.nameAt(at: ValueLocation): String? {
+private fun StoredReference.inputName(): String? {
     val entry = target?.takeIf { key == null }?.toSkir() ?: return null
-    val output = output ?: return at.nameOf(entry)
     return reads.read(InputsOf(entry)).firstOrNull { it.key == output }?.name
 }
 
@@ -144,6 +149,22 @@ private fun StoredFormula.entryBefore(
 }
 
 /**
+ * What stands at [span] for [target] in the formula at [at]: its name now, behind that of its book where the creator wrote it
+ * so. A target that came into the book of the formula itself no longer has a book to name. Null when it is out of scope.
+ */
+context(reads: RealmReads)
+private fun StoredFormula.nameShown(
+    span: TextSpan,
+    target: ResourceId,
+    at: ValueLocation,
+): String? {
+    val name = at.nameOf(target) ?: return null
+    val book = if (readName(textAt(span))?.book == null) null else at.bookOf(target)
+    val parts = listOfNotNull(book, name).map { writtenAt(span, it) ?: return null }
+    return parts.joinToString(".")
+}
+
+/**
  * [name] as this source can write it at [span], or null when no source can. A plain name right against another word, which
  * only the backticks of the old one kept apart, keeps backticks.
  */
@@ -159,13 +180,32 @@ private fun StoredFormula.writtenAt(
 /** The name a formula at this location sees for [target]: the nearest level that holds it, with what that level includes. Null when it is out of scope. */
 context(reads: RealmReads)
 internal fun ValueLocation.nameOf(target: ResourceId): String? =
-    levelsAt(this).firstNotNullOfOrNull { level ->
-        withIncludes(level)
-            .flatMap {
-                reads
-                    .read(ScopeHolders.row(HolderKey(it, target)))
-                    .orEmpty()
-                    .values
-                    .flatten()
-            }.minOrNull()
-    }
+    levelsAt(this).firstNotNullOfOrNull { nameOn(it, target) } ?: nameOn(importedBooksWith(target).flatMap { contentsOf(it) }, target)
+
+context(reads: RealmReads)
+private fun nameOn(
+    levels: Collection<LevelKey>,
+    target: ResourceId,
+): String? =
+    levels
+        .flatMap {
+            reads
+                .read(ScopeHolders.row(HolderKey(it, target)))
+                .orEmpty()
+                .values
+                .flatten()
+        }.minOrNull()
+
+/** The books imported at this location that hold [target]. */
+context(reads: RealmReads)
+private fun ValueLocation.importedBooksWith(target: ResourceId): List<ResourceId> {
+    val imported = importerOf(resource)?.let { reads.read(ImportedBooks(it)) }.orEmpty()
+    return reads.read(OwnerChain(target)).filter { it in imported }
+}
+
+/** What the imported book that holds [target] goes by at this location, the first of its names, or null when none does. */
+context(reads: RealmReads)
+internal fun ValueLocation.bookOf(target: ResourceId): String? {
+    val holders = importedBooksWith(target)
+    return bookNamesAt(this).filterValues { books -> books.any { it in holders } }.keys.minOrNull()
+}

@@ -1,5 +1,7 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.authoring.edit.isWithin
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.GoesOnForPlayersDefinition
@@ -15,6 +17,7 @@ import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.formula.values.FormulaRun
+import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
@@ -23,7 +26,9 @@ import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.realm.authoring.EngineCoverageOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.titleOf
 import com.typewritermc.realm.authoring.tracked
+import com.typewritermc.realm.authoring.unimportedUses
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -47,7 +52,7 @@ data class ContentFinding(
 
 /**
  * What a creator sees of one resource's content. One reporter per fact: a hook that failed on it, each structure rule
- * it breaks, each way it cannot follow its variable, each value that does not fit its schema or its Kotlin type refuses, each broken link it holds, each emptied reference once per distinct name at a formula, and
+ * it breaks, each way it cannot follow its variable, each value that does not fit its schema or its Kotlin type refuses, each broken link it holds, each book it uses without importing it, each emptied reference once per distinct name at a formula, and
  * each problem the checker found, each formula whose evaluation failed by itself, each that needs a live value it decides, and each that rolls where
  * nothing rolls it again, each formula that would give an owner, and each that repeats a key or element. The checker stays silent on an
  * emptied reference, so it is reported once, here; a value that needed something missing or broken elsewhere is silent,
@@ -100,9 +105,32 @@ internal data class ContentFindings(
 }
 
 /**
- * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], what is wrong
- * with its requirements, its keys and what it holds, with how it follows or waits for a variable, with the server its links run
- * on, with the list it goes on for, and with its inputs and those its links fill in. The graph keeps a result and its reads for
+ * One finding for each place in [resource] that uses something of a book it does not import. A name in one of its formulas
+ * counts at that formula, however often the formula uses the book. The imports to change are related.
+ */
+context(reads: RealmReads)
+private fun importFindings(resource: ResourceId): List<ContentFinding> {
+    val uses = unimportedUses(resource).ifEmpty { return emptyList() }
+    val sites = reads.read(FormulasOf(resource))
+    return uses
+        .map { use -> use.copy(at = sites.firstOrNull { use.at.isWithin(it.at) }?.at ?: use.at) }
+        .distinct()
+        .map { (missing, at) ->
+            val book = titleOf(missing.book)?.let { "the book \"$it\"" } ?: "a book without a title"
+            ContentFinding(
+                code = "book_not_imported",
+                message = "This uses something of $book, which is not among the imports here. Import that book to use it.",
+                at = at,
+                related = listOf(ValueLocation.of(missing.importer).field("imports")),
+            )
+        }
+}
+
+/**
+ * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], what it uses of
+ * books it does not import, what is wrong with its requirements, its keys and what it holds, with how it follows or waits
+ * for a variable, with the server its links run on, with the list it goes on for, and with its inputs and those its links
+ * fill in. The graph keeps a result and its reads for
  * every resource, so each kind is asked here, once it applies, and costs every other resource no result of its own.
  */
 internal data class EntryFindings(
@@ -115,6 +143,7 @@ internal data class EntryFindings(
         val type = authored.configuredType(resource) ?: return emptyList()
         return buildList {
             noEngineRuns(type)?.let(::add)
+            addAll(importFindings(resource))
             if (valuesOf(reads).requirements(resource) != null) addAll(reads.read(RequirementFindings(resource)))
             if (authored.typeCatalog.isNominalSubtype(type, StoredVariableDefinition.id)) {
                 addAll(reads.read(KeyFindings(resource)))

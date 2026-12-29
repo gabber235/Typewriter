@@ -69,7 +69,18 @@ internal class RealmValueReads(
     override fun names(
         at: ValueLocation,
         name: String,
-    ): List<ResourceId> = reads.read(NameAt(at, name))
+    ): List<ResourceId> = reads.read(NameAt(at, name)).orEmpty()
+
+    override fun namesInBook(
+        at: ValueLocation,
+        book: String,
+        name: String,
+    ): List<ResourceId>? = reads.read(NameAt(at, name, book))
+
+    override fun bookOf(
+        at: ValueLocation,
+        target: ResourceId,
+    ): String? = with(reads) { at.bookOf(target) }
 
     override fun outputs(
         entry: ResourceId,

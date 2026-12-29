@@ -33,11 +33,12 @@ internal class GraphAnswers(
     private val view: AuthoringView,
     private val work: GraphWork,
 ) {
-    /** What [name] means where the formula at [at] looks it up. */
+    /** What [name] means where the formula at [at] looks it up, behind the name of a [book] when there is one. */
     fun meaning(
         at: ValueLocation,
         name: String,
-    ): List<ResourceId> = view.answers.nameAt(view, at, name, work)
+        book: String?,
+    ): List<ResourceId>? = view.answers.nameAt(view, at, name, book, work)
 
     /** Whether [resource] sits on a cycle of [relation]'s links. */
     fun onCycle(
@@ -85,7 +86,7 @@ internal fun AuthoringFacts.holds(
     evidence.all { entry ->
         when (entry) {
             is CheckEvidence.FactWrapper -> actual(entry.value) == entry.value
-            is CheckEvidence.ScopeWrapper -> answers.meaning(entry.value.at, entry.value.name) == entry.value.expected
+            is CheckEvidence.ScopeWrapper -> with(entry.value) { answers.meaning(at, name, book) == expected }
             is CheckEvidence.CycleWrapper -> answers.onCycle(entry.value.resource, entry.value.relation) == entry.value.expected
             is CheckEvidence.ChainWrapper -> answers.chain(entry.value.entry, entry.value.place.toFormulaPlace()) == entry
             is CheckEvidence.MissedWrapper -> answers.missed(entry.value.entry) == entry

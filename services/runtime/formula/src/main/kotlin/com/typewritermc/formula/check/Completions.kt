@@ -37,6 +37,12 @@ interface FormulaNames {
     /** Every name scope holds at any level, whatever it means there. */
     fun scopeNames(): Set<String>
 
+    /** What every imported book goes by. */
+    fun bookNames(): Set<String> = emptySet()
+
+    /** Every name of the imported book that goes by [book]. */
+    fun namesIn(book: String): Set<String> = emptySet()
+
     fun functionNames(): Set<String>
 
     fun typeNames(): Set<String>
@@ -137,6 +143,7 @@ private fun Checker.offersAt(
     when (place) {
         is CaretPlace.Value -> ValueOffers(this, place.scope, expected, names).all(keywords = !inShortHole)
         is CaretPlace.Member -> memberOffers(place, names)
+        is CaretPlace.InBook -> bookOffers(place, names)
         is CaretPlace.Written -> writtenOffers(place, names)
         is CaretPlace.Type -> typeOffers(place.cases, names)
         is CaretPlace.QualifiedType -> qualifiedTypeOffers(place.qualifier, names)
@@ -162,7 +169,7 @@ private class ValueOffers(
     private val taken = locals + eventFields.keys + cases.map { it.label }
 
     fun all(keywords: Boolean): List<Offer> =
-        localOffers() + eventFieldOffers() + cases + resourceOffers() + outputOffers() + engineOffers() + functionOffers() +
+        localOffers() + eventFieldOffers() + cases + resourceOffers() + bookOffers() + outputOffers() + engineOffers() + functionOffers() +
             constructorOffers() +
             familyOffers() + if (keywords) keywordOffers() else emptyList()
 
@@ -182,6 +189,23 @@ private class ValueOffers(
         (names.scopeNames() - taken).filter { bindings(it) == 1 }.mapNotNull { name ->
             environment.inScope(name).singleOrNull()?.let { checker.resourceOffer(name, it) }
         }
+
+    /** Each imported book by its name, and behind it what several books have under one name. */
+    private fun bookOffers(): List<Offer> {
+        val shared = (names.scopeNames() - taken).filter { environment.inScope(it).size > 1 }
+        return names.bookNames().filter(::isFree).flatMap { book ->
+            val written = writtenName(book)
+            listOf(Offer(book, CompletionKind.Value, type = null, detail = "Book")) +
+                shared.mapNotNull { name ->
+                    val target = environment.inBook(book, name)?.singleOrNull() ?: return@mapNotNull null
+                    checker.resourceOffer(name, target)?.copy(
+                        label = "$book.$name",
+                        written = "$written.${writtenName(name)}",
+                        words = listOf(book, name),
+                    )
+                }
+        }
+    }
 
     /** Each output by its name where that means one thing, and after its entry elsewhere. */
     private fun outputOffers(): List<Offer> =
@@ -260,6 +284,16 @@ private class ValueOffers(
         type: TypeUse?,
     ) = Offer(word, CompletionKind.Keyword, type, detail = null, written = word)
 }
+
+/** What the book before the dot holds under a name of its own. */
+private fun Checker.bookOffers(
+    place: CaretPlace.InBook,
+    names: FormulaNames,
+): List<Offer> =
+    names
+        .namesIn(place.book)
+        .mapNotNull { name -> environment.inBook(place.book, name)?.singleOrNull()?.let { resourceOffer(name, it) } }
+        .filter { !place.wantsType || it.kind == CompletionKind.Type }
 
 private fun Checker.resourceOffer(
     name: String,

@@ -140,6 +140,19 @@ interface ValueReads {
         name: String,
     ): List<ResourceId>
 
+    /** The resources [name] means in the book that goes by [book] where the formula at [at] sits, or null when none does. */
+    fun namesInBook(
+        at: ValueLocation,
+        book: String,
+        name: String,
+    ): List<ResourceId>? = null
+
+    /** What the imported book that brings [target] in goes by where the formula at [at] sits, or null for none. */
+    fun bookOf(
+        at: ValueLocation,
+        target: ResourceId,
+    ): String? = null
+
     /**
      * Where the value [resource] exports sits, or null when it exports none and naming it gives a reference. A variable of
      * one value exports its default, and one with fields the whole of what it holds.

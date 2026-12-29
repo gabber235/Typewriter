@@ -1,7 +1,11 @@
 package com.typewritermc.formula.check
 
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.TextSpan
+import com.typewritermc.formula.syntax.Expression
+import com.typewritermc.formula.syntax.Member
 import com.typewritermc.formula.syntax.Name
+import com.typewritermc.formula.syntax.writtenName
 import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.TypeUse
@@ -122,17 +126,18 @@ private fun Checker.meaning(
     scope: Scope,
 ): Named {
     caret?.reach(name, expected) { CaretPlace.Value(scope) }
-    scope.find(name.text)?.let { bound -> return local(name, bound) }
+    if (name.book == null) scope.find(name.text)?.let { bound -> return local(name, bound) }
     referenceAt[name.span]?.let { stored ->
         val target = stored.target ?: return emptied(name, stored.output)
         val output = stored.output ?: return resource(name, target, scope)
         return storedOutput(name, OutputName(target, output))
     }
+    val candidates = candidates(name)
+    if (name.book != null) return undeclared(name, candidates, emptyList())
     eventField(name, scope)?.let { field ->
         answer(name, NameMeaning.Parameter, emptyList())
         return Named.Value(field)
     }
-    val candidates = environment.inScope(name.text)
     caseNamed(name.text, expected)?.let { case ->
         answer(name, NameMeaning.Case, candidates)
         return Named.Case(case)
@@ -155,13 +160,58 @@ private fun Checker.meaning(
     return undeclared(name, candidates, outputs.ifEmpty { outputsNamed(name.text, fields = true) })
 }
 
+/** The resources [name] can bind to: those of the book it is written behind, else those in scope. */
+internal fun Checker.candidates(name: Name): List<ResourceId> =
+    name.book?.let { environment.inBook(it, name.text).orEmpty() } ?: environment.inScope(name.text)
+
+/**
+ * `party.coins` as the one name it is where `party` is an imported book, or null for a plain member read. Everything else
+ * called `party` wins from a book, so an import never changes what a formula already says. A saved name says itself that it
+ * is one, whatever its book goes by now.
+ */
+internal fun Checker.behindBook(
+    expression: Expression,
+    scope: Scope,
+    expected: TypeUse? = null,
+): Name? {
+    val member = (expression as? Member)?.takeUnless { it.safe } ?: return null
+    val book = member.target as? Name ?: return null
+    val whole =
+        behindBook(book, member.name, member.span) { scope.find(book.text) != null || isEventField(book.text, scope) } ?: return null
+    caret?.reach(book) { CaretPlace.Value(scope) }
+    caret?.reach(member.name, expected) { CaretPlace.InBook(book.text) }
+    return whole
+}
+
+/** [behindBook] for a [book] and the [name] behind it that together stand at [span]. */
+internal fun Checker.behindBook(
+    book: Name,
+    name: Name,
+    span: TextSpan,
+    isLocal: () -> Boolean,
+): Name? {
+    val whole = Name(name.text, span, book.text)
+    if (span in referenceAt) return whole
+    if (book.span in referenceAt || isLocal() || isNamed(book.text)) return null
+    if (environment.extensions().any { it.answers(listOf(book.text)) }) return null
+    if (environment.inBook(book.text, name.text) != null) return whole
+    bookless[book.span] = name.text
+    return null
+}
+
+/** [expression] as a name, also one behind its book, or null when it is anything else. */
+internal fun Checker.asName(
+    expression: Expression,
+    scope: Scope,
+): Name? = expression as? Name ?: behindBook(expression, scope)
+
 /** [name] where nothing is called so. It can still be `engine`, which any real name wins from, also an ambiguous one. */
 private fun Checker.undeclared(
     name: Name,
     candidates: List<ResourceId>,
     offered: List<OutputName>,
 ): Named {
-    if (candidates.isEmpty() && offered.isEmpty()) {
+    if (name.book == null && candidates.isEmpty() && offered.isEmpty()) {
         engineNamed(name)?.let { engine ->
             answer(name, NameMeaning.Parameter, emptyList())
             return Named.Value(engine)
@@ -224,24 +274,48 @@ internal fun Checker.emptied(
     name: Name,
     output: String? = null,
 ): Named {
-    answer(name, NameMeaning.Deleted(name.text, output), if (output == null) environment.inScope(name.text) else emptyList())
+    answer(name, NameMeaning.Deleted(name.text, output), if (output == null) candidates(name) else emptyList())
     return Named.Nothing
 }
 
+/** Reports that [name] means nothing or several things. After a dot it takes [keys], which have to follow it once its book stands before it. */
 internal fun Checker.unknown(
     name: Name,
     candidates: List<ResourceId>,
     outputs: List<OutputName> = emptyList(),
+    keys: List<TextSpan> = emptyList(),
 ) {
     if (outputs.isNotEmpty() && candidates.size + outputs.size > 1) {
         val message = "Several things are named `${name.text}` here; write the entry it comes from first, as in `entry.${name.text}`"
         report(name.span, "formula_ambiguous_name", message)
     } else if (candidates.size > 1) {
-        report(name.span, "formula_ambiguous_name", "Several things are named `${name.text}` here; qualify which one")
+        report(name.span, "formula_ambiguous_name", "Several things are named `${name.text}` here; ${sayingWhich(name, candidates, keys)}")
+    } else if (name.book != null) {
+        report(name.span, "formula_unknown_name", "The book `${name.book}` has nothing named `${name.text}`")
     } else {
         report(name.span, "formula_unknown_name", "`${name.text}` is unknown")
     }
 }
+
+/** How to write which of [candidates] the ambiguous [name] means, where writing its book in front of it tells them apart. */
+private fun Checker.sayingWhich(
+    name: Name,
+    candidates: List<ResourceId>,
+    keys: List<TextSpan>,
+): String {
+    val given = if (keys.isEmpty()) "" else keys.joinToString(prefix = "(", postfix = ")") { written(it) }
+    val books = if (name.book == null) candidates.map(environment::bookOf) else emptyList()
+    val forms =
+        books
+            .filterNotNull()
+            .distinct()
+            .sorted()
+            .map { quoted("${writtenName(it)}.${writtenName(name.text)}$given") }
+    return if (forms.size == candidates.size) "write ${forms.joinToString(" or ")}" else "rename one of them"
+}
+
+/** [code] as a message shows it. Code that itself has backticks stands between double ones. */
+private fun quoted(code: String): String = if ('`' in code) "`` $code ``" else "`$code`"
 
 internal fun Checker.answer(
     name: Name,
@@ -250,5 +324,6 @@ internal fun Checker.answer(
     outputs: List<OutputName> = emptyList(),
     key: String? = null,
 ) {
-    trace.names += NameAnswer(name.span, name.text, meaning, candidates, outputs, key)
+    val member = bookless[name.span].takeIf { meaning == NameMeaning.Unknown && key == null }
+    trace.names += NameAnswer(name.span, name.text, meaning, candidates, outputs, key, name.book, member)
 }

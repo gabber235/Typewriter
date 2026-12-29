@@ -279,7 +279,7 @@ internal fun skirout.editor.v1.type_catalog.ValuePath.rootField(): String? =
 
 /**
  * Whether [resource] gets a content subject: it stores a formula, a hook failed on it, it does not fit its schema, a
- * Kotlin type refuses a value in it, it holds a broken link, its structure is broken, it cannot follow its variable, or
+ * Kotlin type refuses a value in it, it holds a broken link, its structure is broken, it uses a book it does not import, it cannot follow its variable, or
  * no engine runs its entry type. Its own query, so discovery reruns per resource and stops on an equal answer.
  */
 internal data class HoldsContent(
@@ -299,33 +299,43 @@ internal data class HoldsContent(
 
 /**
  * What [name] means at a formula: the resources at the nearest level that has it, that level's own names and the names
- * of every level it includes together. The firewall between a scope and a formula: a changed scope reruns this, and
- * only a changed answer reruns the formula. It reads one row of each index per level it visits, so a name changed
- * elsewhere in a level never reruns it.
+ * of every level it includes together. With a [book] it is what the imported book that goes by that has, or null when none
+ * does. The firewall between a scope and a formula: a changed scope reruns this, and only a changed answer reruns the
+ * formula. It reads one row of each index per level it visits, so a name changed elsewhere in a level never reruns it. The
+ * imported books are one read together, only for a name nothing nearer has.
  */
 internal data class NameAt(
     val at: ValueLocation,
     val name: String,
-) : RealmQuery<List<ResourceId>>,
+    val book: String? = null,
+) : RealmQuery<List<ResourceId>?>,
     EvidenceEntry {
     context(reads: RealmReads)
-    override fun compute(): List<ResourceId> =
-        levelsAt(at)
-            .firstNotNullOfOrNull { level ->
-                withIncludes(level)
-                    .flatMapTo(
-                        sortedSetOf(compareBy { it.value }),
-                    ) {
-                        reads
-                            .read(ScopeNames.row(it.named(name)))
-                            .orEmpty()
-                            .values
-                            .flatten()
-                    }.takeIf { it.isNotEmpty() }
-                    ?.toList()
-            }.orEmpty()
+    override fun compute(): List<ResourceId>? {
+        if (book !=
+            null
+        ) {
+            return bookNamesAt(at)[book]?.let { books -> books.flatMap { reads.read(NamesInBook(it))[name].orEmpty() }.inOrder() }
+        }
+        return levelsAt(at).firstNotNullOfOrNull { level -> held(level).takeIf { it.isNotEmpty() } }
+            ?: importedNamesAt(at)[name].orEmpty().inOrder()
+    }
+
+    /** What [level] has under this name. */
+    context(reads: RealmReads)
+    private fun held(level: Set<LevelKey>): List<ResourceId> =
+        level
+            .flatMap {
+                reads
+                    .read(ScopeNames.row(it.named(name)))
+                    .orEmpty()
+                    .values
+                    .flatten()
+            }.inOrder()
+
+    private fun Collection<ResourceId>.inOrder(): List<ResourceId> = distinct().sortedBy { it.value }
 
     /** One entry for the whole scope: a check that looked [name] up depends on its answer, not on every name beside it. */
     context(reads: RealmReads)
-    override fun entry(): CheckEvidence = CheckEvidence.createScope(at = at, name = name, expected = reads.read(this))
+    override fun entry(): CheckEvidence = CheckEvidence.createScope(at = at, name = name, expected = reads.read(this), book = book)
 }

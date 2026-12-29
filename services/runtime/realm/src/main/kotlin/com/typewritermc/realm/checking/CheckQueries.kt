@@ -213,4 +213,9 @@ internal fun CheckSubject.failedRun(
  * formula scopes' name lookup and value reads.
  */
 fun checkingServices(limits: ViewReadLimits = ViewReadLimits()): RealmServices =
-    RealmServices(RealmSelectionPredicateEvaluator(), limits, names = { at, name -> NameAt(at, name) }, values = FormulaValues)
+    RealmServices(
+        RealmSelectionPredicateEvaluator(),
+        limits,
+        names = { at, name, book -> NameAt(at, name, book) },
+        values = FormulaValues,
+    )

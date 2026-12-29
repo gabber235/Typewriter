@@ -100,20 +100,23 @@ internal fun Checker.changing(changes: Expression): Changing {
         parts.filterIsInstance<Assignment>().mapNotNullTo(hashSetOf()) {
             it.target
                 .written()
-                ?.let(referenceAt::get)
+                .firstNotNullOfOrNull(referenceAt::get)
                 ?.target
         },
         parts.any { it is Call && it.droppedTarget() != null },
     )
 }
 
-/** Where the name stands of the variable a change of this writes, as in `alice.party` and `rank(guild, alice)`. */
-private fun Expression.written(): TextSpan? =
+/**
+ * Where the name can stand of the variable a change of this writes, as in `alice.party` and `rank(guild, alice)`. A dot is
+ * part of the name when a book stands before it.
+ */
+private fun Expression.written(): List<TextSpan> =
     when (this) {
-        is Name -> span
-        is Member -> name.span
+        is Name -> listOf(span)
+        is Member -> listOf(span, name.span)
         is Call -> callee.written()
-        else -> null
+        else -> emptyList()
     }
 
 /**

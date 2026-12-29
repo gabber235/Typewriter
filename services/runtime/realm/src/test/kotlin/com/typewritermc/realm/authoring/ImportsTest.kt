@@ -19,7 +19,6 @@ import com.typewritermc.library.BookImport
 import com.typewritermc.library.BookTags
 import com.typewritermc.library.Importer
 import com.typewritermc.library.Imports
-import com.typewritermc.library.ImportsDefinition
 import com.typewritermc.library.Tag
 import com.typewritermc.library.TagDefinition
 import com.typewritermc.library.TagFields
@@ -31,6 +30,7 @@ import com.typewritermc.library.tags
 import com.typewritermc.library.taxonomy
 import com.typewritermc.realm.edit.layer
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.imports
 import com.typewritermc.realm.testing.itemIds
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.withSetup
@@ -228,7 +228,4 @@ private fun RealmFixture.importersOf(book: SetupHandle<Book>): Set<SetupHandle<I
 private suspend fun RealmFixture.imports(
     importer: SetupHandle<Importer>,
     imports: Imports,
-) {
-    val at = ValueLocation.of(importer.id.toSkir()).field("imports")
-    commit(EditIntent.createSetValue(at = at, value = encoder.encode(ImportsDefinition.id.use(), imports))).shouldBeCommitted()
-}
+) = commit(imports(importer.id.toSkir(), imports)).shouldBeCommitted()
