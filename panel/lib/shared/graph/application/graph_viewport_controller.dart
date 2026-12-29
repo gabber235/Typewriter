@@ -368,6 +368,42 @@ class GraphViewportController {
   }
 }
 
+/// How a person left a graph: what stood in the middle, how large, and what
+/// was selected. Another size of window shows the same.
+///
+/// It lives in the [PageStorage] around the graph, beside the scroll offsets
+/// Flutter keeps there.
+@immutable
+class GraphCamera {
+  const GraphCamera({
+    required this.center,
+    required this.scale,
+    required this.selected,
+  });
+
+  static const _key = "graph camera";
+
+  static GraphCamera? leftAt(BuildContext context) =>
+      PageStorage.maybeOf(context)?.readState(context, identifier: _key)
+          as GraphCamera?;
+
+  final Offset center;
+  final double scale;
+  final Set<GraphIdentifier> selected;
+
+  void leave(BuildContext context) =>
+      PageStorage.maybeOf(context)?.writeState(context, this, identifier: _key);
+
+  Matrix4 over(Size viewport) => Matrix4.identity()
+    ..translateByDouble(
+      viewport.width / 2 - center.dx * scale,
+      viewport.height / 2 - center.dy * scale,
+      0,
+      1,
+    )
+    ..scaleByDouble(scale, scale, scale, 1);
+}
+
 /// Creates and disposes a viewport controller for the current hook.
 GraphViewportController useGraphViewportController({
   required TickerProvider tickerProvider,

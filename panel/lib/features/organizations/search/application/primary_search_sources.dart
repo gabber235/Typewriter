@@ -8,7 +8,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// parameters add realm discovery and authoring operations respectively.
 /// Commands produce host effects so this application boundary owns navigation
 /// and selection while search sources remain independent of the router.
-PaletteRequest<void> buildPrimarySearchRequest(Ref ref) {
+///
+/// With an [aim] the search opens on what can be created for it.
+PaletteRequest<void> buildPrimarySearchRequest(Ref ref, {CreationAim? aim}) {
   final organizationId = ref.read(organizationIdProvider);
   final realmId = ref.read(realmIdProvider);
   final searchables = [
@@ -52,11 +54,11 @@ PaletteRequest<void> buildPrimarySearchRequest(Ref ref) {
           buildAuthoringCreationSearchResultItem,
     },
     openableSections: true,
-    contributionBuilder: _builder,
+    contributionBuilder: (ref) => _contribution(ref, aim),
   );
 }
 
-SearchContribution<void> _builder(Ref ref) {
+SearchContribution<void> _contribution(Ref ref, CreationAim? aim) {
   final organizationId = ref.read(organizationIdProvider);
   final realmId = ref.read(realmIdProvider);
   final sources = <SearchSource>[];
@@ -84,11 +86,13 @@ SearchContribution<void> _builder(Ref ref) {
       );
       final place = ref.read(routedResourceProvider(scope));
       final document = ref.read(selectedWorkingAuthoringDocumentProvider).value;
-      if (place != null && document != null) {
+      if (document != null && aim != null) {
+        initialQuery = "${aim.query(document)} ";
+      } else if (place != null && document != null) {
         initialQuery = document.placeFilter(place)?.text ?? "";
       }
       sources.addAll([
-        AuthoringCreationSearchSource(ref),
+        AuthoringCreationSearchSource(ref, aim: aim),
         RealmAuthoringSearchSource(
               ref: ref,
               organizationId: organizationId,
@@ -100,7 +104,7 @@ SearchContribution<void> _builder(Ref ref) {
       ]);
       commands.addAll([
         ...openAuthoringCommands(organizationId, realmId),
-        createAuthoringResourceCommand(ref: ref, scope: scope),
+        createAuthoringResourceCommand(ref: ref, scope: scope, aim: aim),
       ]);
     }
   }

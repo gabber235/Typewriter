@@ -8,7 +8,17 @@ abstract class GraphSketch with _$GraphSketch {
   const factory GraphSketch({
     required String label,
     required Color ground,
-    required Color accent,
+
+    /// The color of its name.
+    required Color ink,
+
+    /// The middle of the left end of its name on the element itself, and how
+    /// large it is there. From there it grows as the rest goes away.
+    required Offset labelAt,
+    required double labelSize,
+
+    /// Its outline.
+    required ShapeBorder shape,
 
     /// The color of a dot on it that calls for a look, however far away.
     Color? mark,

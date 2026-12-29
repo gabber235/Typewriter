@@ -120,6 +120,7 @@ class TimelineCue extends HookConsumerWidget {
               ),
               outlineColor: outlineColor,
               outlineWidth: outlineWidth,
+              gripColor: ink,
               child: inside
                   ? Padding(
                       padding: EdgeInsets.only(

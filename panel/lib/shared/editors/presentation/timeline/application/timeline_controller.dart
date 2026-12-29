@@ -81,17 +81,24 @@ class InfiniteFrameConstraint implements FrameConstraint {
 /// pointer movement is interpreted from the gesture origin. The controller
 /// owns these drafts temporarily. Committing or cancelling clears that state.
 sealed class TimelinePreview {
+  const TimelinePreview();
+
   TimelineIdentifier get id;
   int get originalStartFrame;
   int get originalEndFrame;
   int get startFrame;
   int get endFrame;
 
+  /// The frames it moved, on whichever side.
+  int get change => startFrame == originalStartFrame
+      ? endFrame - originalEndFrame
+      : startFrame - originalStartFrame;
+
   TimelinePreview update(int frameDelta);
 }
 
 /// Draft move that preserves duration within an optional parent boundary.
-class MoveTimelinePreview implements TimelinePreview {
+class MoveTimelinePreview extends TimelinePreview {
   MoveTimelinePreview({
     required this.id,
     required this.startFrame,
@@ -144,7 +151,7 @@ class MoveTimelinePreview implements TimelinePreview {
 }
 
 /// Draft change to a segment start, retaining its current end frame.
-class ResizeStartTimelinePreview implements TimelinePreview {
+class ResizeStartTimelinePreview extends TimelinePreview {
   ResizeStartTimelinePreview({
     required this.id,
     required this.startFrame,
@@ -183,7 +190,7 @@ class ResizeStartTimelinePreview implements TimelinePreview {
 }
 
 /// Draft change to a segment end, never allowing it before its start.
-class ResizeEndTimelinePreview implements TimelinePreview {
+class ResizeEndTimelinePreview extends TimelinePreview {
   ResizeEndTimelinePreview({
     required this.id,
     required this.startFrame,
@@ -250,7 +257,21 @@ class TimelineController extends ChangeNotifier {
     _pixelsPerFrame,
   ];
 
-  final Map<TimelineIdentifier, TimelinePreview> _previewsById = {};
+  /// Everything on its way to its place. It moves with this controller.
+  final TimelineMotion motion = TimelineMotion();
+
+  var _previews = const <TimelinePreview>[];
+
+  /// What a person let go, until the caller has it in its data.
+  var _landing = const <TimelinePreview>[];
+
+  /// The segment that goes along while a person asks for it.
+  TimelinePreview? _neighbour;
+  var _together = false;
+  TimelineSnapping? _snapping;
+  var _guides = const <TimelineGuide>{};
+  double? _maxHorizontalOffset;
+  double? _maxVerticalOffset;
 
   late final Ticker _ticker;
   Duration _lastElapsedDuration = Duration.zero;
@@ -259,9 +280,29 @@ class TimelineController extends ChangeNotifier {
   double get horizontalOffset => _horizontalOffset.value;
   double get verticalOffset => _verticalOffset.value;
   double get pixelsPerFrame => _pixelsPerFrame.value;
-  bool get inPreview => _previewsById.isNotEmpty;
+  bool get inPreview => _previews.isNotEmpty;
 
-  List<TimelinePreview> get previews => _previewsById.values.toList();
+  List<TimelinePreview> get previews => _previews;
+
+  /// What the layout shows instead of the data.
+  List<TimelinePreview> get shownPreviews => inPreview ? _previews : _landing;
+
+  /// Where what a person holds rests on something.
+  Set<TimelineGuide> get guides => _guides;
+
+  /// The edge under the pointer, which both segments it touches can show.
+  final pointedEdge = ValueNotifier<TimelinePointedEdge?>(null);
+
+  /// How far a person can scroll. What is there already may be further.
+  void setExtent({required double horizontal, required double vertical}) {
+    _maxHorizontalOffset = max(0, horizontal);
+    _maxVerticalOffset = max(0, vertical);
+  }
+
+  /// Runs until everything is in its place, also when it is built now.
+  void keepMoving() {
+    if (motion.moves) _startTicker();
+  }
 
   void _startTicker() {
     if (_ticker.isActive) return;
@@ -277,8 +318,16 @@ class TimelineController extends ChangeNotifier {
 
   void panBy({double dx = 0, double dy = 0, bool animate = true}) {
     if (dx == 0 && dy == 0) return;
-    final nextHorizontalOffset = max(0.0, _horizontalOffset.target + dx);
-    final nextVerticalOffset = max(0.0, _verticalOffset.target + dy);
+    final nextHorizontalOffset = _within(
+      _horizontalOffset.target,
+      dx,
+      _maxHorizontalOffset,
+    );
+    final nextVerticalOffset = _within(
+      _verticalOffset.target,
+      dy,
+      _maxVerticalOffset,
+    );
     if (nextHorizontalOffset == _horizontalOffset.target &&
         nextVerticalOffset == _verticalOffset.target) {
       return;
@@ -293,6 +342,9 @@ class TimelineController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  double _within(double offset, double by, double? most) =>
+      (offset + by).clamp(0.0, max(offset, most ?? double.infinity));
 
   void zoomAt({
     required double localDx,
@@ -322,6 +374,14 @@ class TimelineController extends ChangeNotifier {
       _horizontalOffset.value = nextHorizontalOffset;
       notifyListeners();
     }
+  }
+
+  /// Shows what [look] shows, at once.
+  void show(TimelineLook look) {
+    _horizontalOffset.value = look.horizontalOffset;
+    _verticalOffset.value = look.verticalOffset;
+    _pixelsPerFrame.value = look.pixelsPerFrame;
+    notifyListeners();
   }
 
   /// Fits nonempty timeline content into ready viewport geometry.
@@ -372,61 +432,141 @@ class TimelineController extends ChangeNotifier {
     return true;
   }
 
-  void centerOn(TimelineViewport viewport, TimelinePlacedElement element) {
-    final elementRect = element.rect;
-    final targetOffset = elementRect.center;
-    final targetHorizontalOffset = max(
-      0.0,
-      targetOffset.dx - viewport.planeWidth / 2,
+  /// Scrolls no further than it takes to show [element] with some room.
+  void reveal(TimelineViewport viewport, TimelinePlacedElement element) {
+    double shownFrom(double offset, double size, double from, double to) {
+      final room = min(48.0, size / 4);
+      if (from - room < offset || to - from + 2 * room > size) {
+        return max(0, from - room);
+      }
+      return max(offset, to + room - size);
+    }
+
+    // Where it is going, since it may still be on its way.
+    final (first, last) = element.frames;
+    final rect = element.element is TimelineKeyframe
+        ? element.rect
+        : Rect.fromLTRB(
+            viewport.frameToPixel(first),
+            element.rect.top,
+            viewport.frameToPixel(last + 1),
+            element.rect.bottom,
+          );
+    final horizontal = shownFrom(
+      _horizontalOffset.target,
+      viewport.planeWidth,
+      rect.left,
+      rect.right,
     );
-    final targetVerticalOffset = max(
-      0.0,
-      targetOffset.dy - viewport.planeHeight / 2,
+    final vertical = shownFrom(
+      _verticalOffset.target,
+      viewport.planeHeight,
+      rect.top,
+      rect.bottom,
     );
-    _horizontalOffset.target = targetHorizontalOffset;
-    _verticalOffset.target = targetVerticalOffset;
+    if (horizontal == _horizontalOffset.target &&
+        vertical == _verticalOffset.target) {
+      return;
+    }
+    _horizontalOffset.target = horizontal;
+    _verticalOffset.target = vertical;
     _startTicker();
   }
 
-  /// Starts a replacement draft session for the selected elements.
+  /// Starts to edit [previews], and drops an edit that was not finished.
   ///
-  /// Existing previews are discarded. Call [finishInteractionSession] to hand
-  /// drafts to the persistence owner, or [cancelInteraction] to restore the
-  /// source projection without a commit.
-  void startInteractionSession({required List<TimelinePreview> previews}) {
-    _previewsById
-      ..clear()
-      ..addEntries(previews.map((preview) => MapEntry(preview.id, preview)));
+  /// A [neighbour] goes along for as long as [updateInteraction] is told to
+  /// move both. [snapping] pulls to what is around.
+  void startInteractionSession({
+    required List<TimelinePreview> previews,
+    TimelinePreview? neighbour,
+    TimelineSnapping? snapping,
+  }) {
+    _previews = List.unmodifiable(previews);
+    _landing = const [];
+    _neighbour = neighbour;
+    _together = false;
+    _snapping = snapping;
+    _guides = const {};
     notifyListeners();
   }
 
-  void updateInteraction(double deltaPixels) {
-    if (_previewsById.isEmpty) return;
-
-    final frameDelta = (deltaPixels / _pixelsPerFrame.target).round();
-    _previewsById.updateAll(
-      (id, seedPreview) => seedPreview.update(frameDelta),
+  /// Moves the edit to [deltaPixels] from where it started.
+  ///
+  /// [together] takes the neighbour along, and letting go of it puts that back.
+  /// With a [rulerStep] the edit is pulled to what is near, and without one it
+  /// goes free.
+  void updateInteraction(
+    double deltaPixels, {
+    bool together = false,
+    int? rulerStep,
+  }) {
+    if (_previews.isEmpty) return;
+    final own = [
+      for (final preview in _previews)
+        if (!_together || preview.id != _neighbour?.id) preview,
+    ];
+    _together = together && _neighbour != null;
+    final wanted = deltaPixels / _pixelsPerFrame.target;
+    final snapping = rulerStep == null ? null : _snapping;
+    final delta =
+        snapping?.deltaFor(
+          own,
+          wanted,
+          pixelsPerFrame: _pixelsPerFrame.target,
+          rulerStep: rulerStep!,
+        ) ??
+        wanted.round();
+    _previews = List.unmodifiable(
+      _alike([...own, if (_together) _neighbour!], delta),
     );
+    _guides = snapping?.guidesFor(_previews, rulerStep: rulerStep!) ?? const {};
     notifyListeners();
   }
 
-  /// Returns the current drafts and clears the session before persistence.
+  /// Moves all of [previews] by [delta], or by as much as every one can, so
+  /// two that touch keep touching.
+  List<TimelinePreview> _alike(List<TimelinePreview> previews, int delta) {
+    final moved = [for (final preview in previews) preview.update(delta)];
+    final possible = moved
+        .map((it) => it.change)
+        .minByOrNull((it) => it.abs())!;
+    return possible == delta
+        ? moved
+        : [for (final preview in previews) preview.update(possible)];
+  }
+
+  /// Ends the edit and returns it for the caller to save.
   ///
-  /// An empty result means no active edit exists. The caller must handle any
-  /// persistence failure because this controller has already discarded the
-  /// transient session.
+  /// The timeline goes on showing it until [landed], so nothing jumps back
+  /// while the caller takes it over.
   List<TimelinePreview> finishInteractionSession() {
-    if (_previewsById.isEmpty) return const [];
-    final sessionPreviews = previews;
-    _previewsById.clear();
-    notifyListeners();
-    return sessionPreviews;
+    final finished = _previews;
+    if (finished.isEmpty) return const [];
+    _landing = finished;
+    _endSession();
+    return finished;
   }
 
-  /// Drops the active drafts without producing a commit payload.
+  /// The data has what was let go, or never will.
+  void landed() {
+    if (_landing.isEmpty) return;
+    _landing = const [];
+    notifyListeners();
+  }
+
+  /// Drops the edit. Everything glides back to where the data has it.
   void cancelInteraction() {
-    if (_previewsById.isEmpty) return;
-    _previewsById.clear();
+    if (_previews.isEmpty) return;
+    _endSession();
+  }
+
+  void _endSession() {
+    _previews = const [];
+    _neighbour = null;
+    _together = false;
+    _snapping = null;
+    _guides = const {};
     notifyListeners();
   }
 
@@ -434,7 +574,7 @@ class TimelineController extends ChangeNotifier {
     final delta = elapsed - _lastElapsedDuration;
     _lastElapsedDuration = elapsed;
     final animations = _animations;
-    if (animations.none((a) => a.isAnimating)) {
+    if (animations.none((a) => a.isAnimating) && !motion.moves) {
       _ticker.stop();
       return;
     }
@@ -442,6 +582,7 @@ class TimelineController extends ChangeNotifier {
     for (final animation in animations) {
       animation.tick(delta);
     }
+    motion.tick(delta);
 
     notifyListeners();
   }
@@ -449,8 +590,32 @@ class TimelineController extends ChangeNotifier {
   @override
   void dispose() {
     _ticker.dispose();
+    pointedEdge.dispose();
     super.dispose();
   }
+}
+
+/// How a person left a timeline: where it was scrolled and zoomed. It lives in
+/// the [PageStorage] around it, beside the scroll offsets Flutter keeps there.
+@immutable
+class TimelineLook {
+  TimelineLook.of(TimelineController controller)
+    : horizontalOffset = controller._horizontalOffset.target,
+      verticalOffset = controller._verticalOffset.target,
+      pixelsPerFrame = controller._pixelsPerFrame.target;
+
+  static const _key = "timeline look";
+
+  static TimelineLook? leftAt(BuildContext context) =>
+      PageStorage.maybeOf(context)?.readState(context, identifier: _key)
+          as TimelineLook?;
+
+  final double horizontalOffset;
+  final double verticalOffset;
+  final double pixelsPerFrame;
+
+  void leave(BuildContext context) =>
+      PageStorage.maybeOf(context)?.writeState(context, this, identifier: _key);
 }
 
 /// Creates and disposes a controller with the widget's ticker lifecycle.

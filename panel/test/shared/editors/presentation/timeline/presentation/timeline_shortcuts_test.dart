@@ -62,6 +62,34 @@ void main() {
     });
   }
 
+  testWidgets(
+    "Alt and an arrow resize a cue together with the one it touches",
+    (tester) async {
+      final timeline = CueTimeline(const [
+        ..._cues,
+        CueSpec.segment("After", track: "Track", from: 21, to: 30),
+      ], selectable: true);
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(timeline),
+      );
+      await panel.tabTo(_cue);
+      await panel.press(LogicalKeyboardKey.space);
+      await panel.pressShifted(LogicalKeyboardKey.keyR);
+
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await panel.press(LogicalKeyboardKey.escape);
+
+      expect(timeline.commits.single, [
+        (id: _cue, start: 10, end: 22),
+        (id: "After", start: 23, end: 30),
+      ]);
+    },
+  );
+
   testWidgets("a timeline its caller cannot save offers no edit mode", (
     tester,
   ) async {

@@ -44,7 +44,7 @@ class RecentPlaces extends _$RecentPlaces {
   List<RecentPlace> build(AuthoringScope scope) {
     final user = ref.watch(userIdProvider).value;
     if (user == null) return const [];
-    return switch (_read(
+    return switch (readKept(
       ref.watch(deviceStorageProvider),
       storageKey(user, scope),
     )) {
@@ -129,7 +129,7 @@ class OutlineFolders extends _$OutlineFolders {
   Map<String, bool> build(AuthoringScope scope, skir.ResourceId resource) {
     final user = ref.watch(userIdProvider).value;
     if (user == null) return const {};
-    final saved = _read(
+    final saved = readKept(
       ref.watch(deviceStorageProvider),
       storageKey(user, scope, resource),
     );
@@ -163,7 +163,7 @@ class OutlineFolders extends _$OutlineFolders {
 }
 
 /// What is kept at [key], or null when it cannot be read.
-Object? _read(LocalStorage storage, String key) {
+Object? readKept(LocalStorage storage, String key) {
   try {
     return jsonDecode(storage.getItem(key) ?? "null");
   } on FormatException {

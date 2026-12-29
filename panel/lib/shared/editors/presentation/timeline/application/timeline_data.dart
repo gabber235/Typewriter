@@ -285,9 +285,11 @@ class TimelinePlacedElement {
     required this.laneIndex,
     required this.rect,
     required this.previewState,
+    required this.frames,
     this.childrenRect,
     this.roomAfter = double.infinity,
     this.shownFrom = 0,
+    this.shown = 1,
   });
 
   final TimelineIdentifier trackId;
@@ -296,6 +298,12 @@ class TimelinePlacedElement {
   final Rect rect;
   final Rect? childrenRect;
   final TimelinePreviewState previewState;
+
+  /// The first and the last frame it covers on the whole timeline.
+  final (int, int) frames;
+
+  /// How far it came in, from 0 to 1.
+  final double shown;
 
   /// The free pixels between its end and the next element in its lane.
   final double roomAfter;
@@ -314,17 +322,9 @@ class TimelinePlacedElement {
           childrenRect: childrenRect,
           roomAfter: after,
           shownFrom: shownFrom,
+          frames: frames,
+          shown: shown,
         );
-
-  /// The first and the last frame it covers on the whole timeline.
-  (int, int) framesAt(double pixelsPerFrame) {
-    if (element is TimelineKeyframe) {
-      final frame = (rect.center.dx / pixelsPerFrame - 0.5).round();
-      return (frame, frame);
-    }
-    final start = (rect.left / pixelsPerFrame).round();
-    return (start, start + element.frameDuration);
-  }
 
   bool get isPreview => previewState != TimelinePreviewState.none;
   bool get isPrimaryPreview => previewState == TimelinePreviewState.active;
@@ -344,21 +344,24 @@ class TimelineElementBuildData {
     required this.style,
     required this.controller,
     required this.onCommitPreview,
-    required this.resolveMovePreviews,
-    required this.resolveResizePreviews,
+    required this.resolveMovePreview,
+    required this.snappingFor,
+    required this.resolveResize,
+    required this.neighbourOf,
   });
 
   final TimelinePlacedElement placed;
   final TimelineStyle style;
   final TimelineController controller;
-  final Future<void> Function(List<TimelinePreview> previews) onCommitPreview;
-  final List<MoveTimelinePreview> Function(TimelineIdentifier id)
-  resolveMovePreviews;
-  final List<TimelinePreview> Function(
-    TimelineIdentifier id,
-    TimelineInteractionMode mode,
-  )
-  resolveResizePreviews;
+  final Future<void> Function() onCommitPreview;
+  final MoveTimelinePreview? Function(TimelineIdentifier id) resolveMovePreview;
+  final TimelineResize? Function(TimelineEdge edge) resolveResize;
+
+  /// What pulls the element with this id while a person drags it.
+  final TimelineSnapping Function(TimelineIdentifier id) snappingFor;
+
+  /// The edge that another one touches.
+  final TimelineEdge? Function(TimelineEdge edge) neighbourOf;
 
   TimelineElement get element => placed.element;
   bool get isPreview => placed.isPreview;

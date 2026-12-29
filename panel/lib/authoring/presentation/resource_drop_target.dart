@@ -587,6 +587,7 @@ class ResourceDragSource extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dragSource = useGraphDragSource(context, drag);
     final offered = dragSource.payload;
+    final inHand = ref.watch(resourceInHandProvider.notifier);
     // Where the pointer is changes on every move, and is nothing to a card.
     final insideGraph = useListenableSelector(
       dragSource.state,
@@ -634,11 +635,13 @@ class ResourceDragSource extends HookConsumerWidget {
           (_, _) {},
         );
         dragSource.begin(offered);
+        inHand.held = drag;
       },
       onDragUpdate: (details) => dragSource.update(offered, details),
       onDragEnd: (details) {
         if (lifted) CardLetGo(details.offset).dispatch(context);
         dragSource.end(offered);
+        inHand.held = null;
         candidates.value?.close();
         candidates.value = null;
       },

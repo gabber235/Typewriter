@@ -9,14 +9,15 @@ class Sorter {
     dirt = Joint(
       y: -10,
       z: 6,
-      boxes: [Box(0, -4, 0, 8, 8, 8, pixels.all("dirt"))],
+      boxes: [Box(0, -4, 0, 8, 8, 8, pixels.small("dirt"))],
     );
-    // What a snowball leaves behind, and what she would never let go of.
+    // What a snowball leaves behind on her hair, and what she would never let go of.
     final patch = pixels.all("snow patch");
     snow = [
-      Box(-0.5, 5, 4.3, 7, 3, 0.6, patch),
-      Box(2.5, 0, 4.3, 3, 2, 0.6, patch),
-      Box(-2.5, 0, 4.3, 2, 1, 0.6, patch),
+      Box(0, 8, 0, 8, 1, 8, patch),
+      Box(-1, 9, 0, 4, 1, 5, patch),
+      Box(-2, 6, 4.3, 4, 2, 0.6, patch),
+      Box(1.5, 7, 4.3, 3, 1, 0.6, patch),
     ];
     actor = _grown(pixels, "nora", inHand: dirt, onHead: snow);
   }
@@ -164,7 +165,12 @@ class Bed extends Thing {
 /// A chest with a lid that opens.
 class Chest extends Thing {
   factory Chest(Pixels pixels) {
-    final wood = Skin(pixels["chest"], top: pixels["chest inside"]);
+    final wood = Skin(
+      pixels["chest"],
+      back: pixels["chest side"],
+      left: pixels["chest side"],
+      top: pixels["chest inside"],
+    );
     final lid = Joint(
       y: 10,
       z: -7,
@@ -178,6 +184,8 @@ class Chest extends Thing {
           14,
           Skin(
             pixels["chest lid"],
+            back: pixels["chest lid side"],
+            left: pixels["chest lid side"],
             top: pixels["chest top"],
             bottom: pixels["chest inside"],
           ),

@@ -13,6 +13,7 @@ void main() {
     tester,
   ) async {
     final panel = await tester.pumpStory(authoredTypePickerUseCase);
+    await tester.runStory();
 
     for (final type in ["Sequence", "Static", "Scene", "Manifest"]) {
       expect(panel.search.result(type).isShown, isTrue, reason: type);

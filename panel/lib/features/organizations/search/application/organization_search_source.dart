@@ -46,7 +46,7 @@ final class OrganizationsSearchSource(
   Stream<SearchSourceSnapshot> get snapshots => _snapshotsController.stream;
 
   @override
-  List<QuerySelectorDefinition> get selectors => const [];
+  List<QuerySelectorDefinition> get selectors => const [onlyNewSelector];
 
   @override
   void initialize(SearchQueryContext context) {
@@ -107,6 +107,11 @@ final class OrganizationsSearchSource(
 
     final result = _index.search(term: context.normalizedQuery, limit: 10);
     final hits = result.hits
+        .where(
+          (hit) =>
+              !context.onlyNew ||
+              hit.id == createOrganizationSearchResultType.id,
+        )
         .map(createSearchResult)
         .map((r) => SearchNode.result(result: r))
         .toList();

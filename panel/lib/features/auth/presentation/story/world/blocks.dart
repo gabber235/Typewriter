@@ -71,10 +71,10 @@ class Blocks {
       for (final side in _sidesOfBlock) {
         final (nx, ny, nz, _, _, _, _, _, _) = side;
         if (!air.contains((x + nx, y + ny, z + nz))) continue;
-        final flat = ny != 0;
-        final pixels = flat
-            ? _pixels.maybe("$block top") ?? _pixels[block]
-            : _pixels[block];
+        final pixels =
+            (ny < 0 ? _pixels.maybe("$block bottom") : null) ??
+            (ny != 0 ? _pixels.maybe("$block top") : null) ??
+            _pixels[block];
         // Natural blocks turn, so nobody sees the same one over and over.
         final turns = _natural.contains(block) && _dice(x, y * 7 + z, 5) > 0.5;
         (_layers[layer?.call(x, y, z) ?? 0] ??= []).add(
@@ -293,6 +293,13 @@ class Blocks {
     for (final face in seen) {
       final at = face.corners;
       final parts = at.length ~/ 4;
+      final far = sqrt(face.far);
+      final facing =
+          (face.nx * (eye.x - face.x) +
+              face.ny * (eye.y - face.y) +
+              face.nz * (eye.z - face.z)) /
+          far;
+      final (:left, :top, :size) = _PixelSheet.fitFor(lens, far, facing);
       for (var i = 0; i < 4; i++) {
         final c = i * parts;
         final x = at[c];
@@ -307,8 +314,8 @@ class Blocks {
           lens.right(x, y, z),
           lens.up(x, y, z),
           lens.away(x, y, z),
-          at[c + 4],
-          at[c + 5],
+          left + at[c + 4] * size,
+          top + at[c + 5] * size,
           _color[0],
           _color[1],
           _color[2],

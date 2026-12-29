@@ -98,7 +98,7 @@ void main() {
   ) async {
     final panel = await tester.pumpStory(sceneUseCase);
 
-    await tester.tap(find.byTooltip("More for Camera").first);
+    await tester.tap(find.byTooltip("More for The player's eyes").first);
     await tester.runStory();
 
     expect(panel.shows("Take off this timeline"), isTrue);

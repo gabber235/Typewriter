@@ -273,6 +273,13 @@ sealed class QuerySelectorValue with _$QuerySelectorValue {
     SourceBackedSelectorValue() => const [],
   };
 
+  /// The value of a filter that has only one, so it is on or off and never asks
+  /// what it should be.
+  String? get onlyValue => switch (this) {
+    EnumSelectorValue(possibleValues: [final value]) => value,
+    _ => null,
+  };
+
   /// Combines matching policies, unioning enum candidates. Incompatible policy
   /// kinds fail instead of widening validation to free text.
   QuerySelectorValue merge(QuerySelectorValue other) {
