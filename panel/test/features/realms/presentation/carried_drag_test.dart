@@ -206,6 +206,33 @@ void main() {
     );
   });
 
+  testWidgets("let go while it still glides back, it lands from there", (
+    tester,
+  ) async {
+    final (panel, drag, _) = await carry(tester);
+    final tree = tester.getRect(find.byType(ResourceTree));
+    await drag.moveTo(tree.center);
+    await pass(tester, 400);
+    final canvas = tester.getRect(find.byType(Graph));
+    await drag.moveTo(Offset(canvas.left + 300, canvas.center.dy + 140));
+    await pass(tester, 40);
+    final hand = tester.getRect(find.byType(LiftedCard));
+    final home = Offset(canvas.left + 300, canvas.center.dy + 140) - _grip;
+    expect((hand.topLeft - home).distance, greaterThan(30));
+
+    await drag.up();
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(milliseconds: 5));
+      if (find.byType(LiftedCard).evaluate().isEmpty &&
+          GraphDriver(tester).hasNode("Welcome")) {
+        break;
+      }
+    }
+    final first = GraphDriver(tester).rectOf("Welcome");
+    expect(first.topLeft, offsetMoreOrLessEquals(hand.topLeft, epsilon: 12));
+    await panel.settle();
+  });
+
   testWidgets("dropped on the name of a page it waits there in the middle, "
       "selected", (tester) async {
     final panel = await open(tester, arrival);

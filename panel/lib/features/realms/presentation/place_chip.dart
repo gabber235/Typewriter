@@ -79,17 +79,23 @@ class PlaceChip extends StatelessWidget {
     return width == 0 ? 0 : width + between;
   }
 
-  /// How wide the chip of [look] is: enough for its name, up to where a very
-  /// long one fades out.
-  static double widthOf(BuildContext context, PlaceLook look, int index) {
+  /// How wide [name] is in full.
+  static double nameWidthOf(BuildContext context, String name) {
     final painter = TextPainter(
-      text: TextSpan(text: look.name, style: styleOf(context)),
+      text: TextSpan(text: name, style: styleOf(context)),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
-    final name = painter.width.ceilToDouble() + 2;
+    final width = painter.width.ceilToDouble() + 2;
     painter.dispose();
+    return width;
+  }
+
+  /// How wide the chip of [look] is: enough for its name, up to where a very
+  /// long one fades out.
+  static double widthOf(BuildContext context, PlaceLook look, int index) {
+    final name = nameWidthOf(context, look.name);
     final most = MediaQuery.textScalerOf(context).scale(14) / 14 * 180;
     return side * 2 + icon + _keyOf(context, index) + between + min(name, most);
   }
@@ -294,13 +300,13 @@ class PlaceDropArea<T extends Object> extends HookConsumerWidget {
         final place = placeOf(held.data);
         final at = aimAt(pointerOf(held));
         aim.value = null;
+        final taken = switch (held.data) {
+          final GraphDragPayload<ResourceDrag> offered => offered.claim(),
+          _ => true,
+        };
+        // It still knows how long it was held here.
+        if (taken && place != null && at != null) onPlace(place, at);
         onHeld?.call(null);
-        if (place == null || at == null) return;
-        if (held.data case final GraphDragPayload<ResourceDrag> offered
-            when !offered.claim()) {
-          return;
-        }
-        onPlace(place, at);
       },
       builder: (context, _, _) => ReadWhileHolding(
         whole: true,

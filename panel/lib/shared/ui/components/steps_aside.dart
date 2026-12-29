@@ -6,6 +6,7 @@ class Carrying extends InheritedWidget {
     required this.carries,
     required super.child,
     this.pointer,
+    this.aside,
     super.key,
   });
 
@@ -14,11 +15,17 @@ class Carrying extends InheritedWidget {
   /// Where the pointer is, for what moves along with it.
   final ValueListenable<Offset?>? pointer;
 
+  /// How far what shows is from where the hand has it, asked when it counts.
+  final ValueGetter<Offset>? aside;
+
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<Carrying>()?.carries ?? false;
 
   static ValueListenable<Offset?>? pointerOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<Carrying>()?.pointer;
+
+  static ValueGetter<Offset>? asideOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<Carrying>()?.aside;
 
   @override
   bool updateShouldNotify(Carrying old) =>

@@ -28,17 +28,23 @@ class HeldStill<T extends Object> {
   T? get target => _target;
   T? _target;
 
+  /// What a person waits for right now: they rested over it and still hold it
+  /// there. It is null again as soon as they go on.
+  ValueListenable<T?> get due => _due;
+  final _due = ValueNotifier<T?>(null);
+
   /// Tells that the pointer is [at] now, over [thing] or over nothing to wait
   /// for.
   void over(T? thing, [Offset at = Offset.zero]) {
     if (thing == _over && (at - _at).distance <= _trembles) return;
     _rest?.cancel();
     if (_fill.value > 0) unawaited(_fill.reverse());
+    _due.value = null;
     _over = thing;
     _at = at;
     if (thing == null) return;
     _rest = Timer(rests, () {
-      _target = thing;
+      _target = _due.value = thing;
       _fill.forward(from: 0).whenComplete(() {
         if (!_fill.isCompleted || _over != thing) return;
         onFull(thing);
@@ -49,5 +55,6 @@ class HeldStill<T extends Object> {
   void dispose() {
     _rest?.cancel();
     _fill.dispose();
+    _due.dispose();
   }
 }
