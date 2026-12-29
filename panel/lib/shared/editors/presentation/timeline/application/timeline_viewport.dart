@@ -37,11 +37,12 @@ class TimelineViewport {
     return max(visibleStartFrame, frame + overscanFrames);
   }
 
-  double frameToPixel(int frame) {
+  /// Takes a part of a frame too, for what is on its way.
+  double frameToPixel(num frame) {
     return frame * pixelsPerFrame;
   }
 
-  double frameCenterToPixel(int frame) {
+  double frameCenterToPixel(num frame) {
     return frameToPixel(frame) + pixelsPerFrame / 2;
   }
 

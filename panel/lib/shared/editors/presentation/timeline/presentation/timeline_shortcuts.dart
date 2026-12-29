@@ -3,8 +3,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Builds context sensitive navigation, zoom, and edit mode shortcuts.
 ///
 /// Edit mode activation requires [canCommit] and a focused selectable element.
-/// The returned actions start previews or change viewport state; committing is
-/// keyboard mode completion uses [TimelineCommitIntent]. Pointer surfaces
+/// The returned actions start previews or change viewport state; keyboard mode
+/// completion uses [TimelineCommitIntent]. Pointer surfaces
 /// finish previews directly, with both paths delegating to the timeline caller.
 List<ActionShortcut> buildTimelineShortcuts({
   required bool canCommit,
@@ -15,13 +15,9 @@ List<ActionShortcut> buildTimelineShortcuts({
   required TimelineLayoutResult layout,
   required TimelinePlacementResult placement,
   required GlobalKey planeGlobalKey,
-  required List<MoveTimelinePreview> Function(TimelineIdentifier id)
-  resolveMovePreviews,
-  required List<TimelinePreview> Function(
-    TimelineIdentifier id,
-    TimelineInteractionMode mode,
-  )
-  resolveResizePreviews,
+  required MoveTimelinePreview? Function(TimelineIdentifier id)
+  resolveMovePreview,
+  required TimelineResize? Function(TimelineEdge edge) resolveResize,
   required ValueNotifier<double> totalDelta,
 }) {
   // Edits start from normal mode only, so starting one never drops another
@@ -34,7 +30,7 @@ List<ActionShortcut> buildTimelineShortcuts({
         controller: controller,
         placement: placement,
         viewport: viewport,
-        resolveResizePreviews: resolveResizePreviews,
+        resolveResize: resolveResize,
         totalDelta: totalDelta,
       );
 
@@ -48,7 +44,7 @@ List<ActionShortcut> buildTimelineShortcuts({
           controller: controller,
           placement: placement,
           viewport: viewport,
-          resolveMovePreviews: resolveMovePreviews,
+          resolveMovePreview: resolveMovePreview,
           totalDelta: totalDelta,
         ),
         priority: 10,
@@ -118,20 +114,23 @@ Object? _invokeTimelineMoveModeActivate({
   required TimelineController controller,
   required TimelinePlacementResult placement,
   required TimelineViewport viewport,
-  required List<MoveTimelinePreview> Function(TimelineIdentifier id)
-  resolveMovePreviews,
+  required MoveTimelinePreview? Function(TimelineIdentifier id)
+  resolveMovePreview,
   required ValueNotifier<double> totalDelta,
 }) {
   final identifier = _focusedTimelineId();
-  if (identifier == null) return null;
+  final preview = identifier == null ? null : resolveMovePreview(identifier);
+  if (preview == null) return null;
 
-  ref.read(currentInteractionModeProvider.notifier).setMode(TimelineMoveMode());
-  controller.startInteractionSession(previews: resolveMovePreviews(identifier));
+  ref
+      .read(currentInteractionModeProvider.notifier)
+      .setMode(const TimelineMoveMode());
+  controller.startInteractionSession(previews: [preview]);
   totalDelta.value = 0;
 
   final element = placement.placementById[identifier];
   if (element != null) {
-    controller.centerOn(viewport, element);
+    controller.reveal(viewport, element);
   }
   return null;
 }
@@ -142,27 +141,31 @@ void _startResizeMode({
   required TimelineController controller,
   required TimelinePlacementResult placement,
   required TimelineViewport viewport,
-  required List<TimelinePreview> Function(
-    TimelineIdentifier id,
-    TimelineInteractionMode mode,
-  )
-  resolveResizePreviews,
+  required TimelineResize? Function(TimelineEdge edge) resolveResize,
   required ValueNotifier<double> totalDelta,
 }) {
   final identifier = _focusedTimelineId();
   if (identifier == null) return;
+  final resize = resolveResize(
+    TimelineEdge(
+      identifier,
+      atStart: edge == TimelineInteractionMode.resizeStart,
+    ),
+  );
+  if (resize == null) return;
 
   ref
       .read(currentInteractionModeProvider.notifier)
       .setMode(TimelineResizeMode(mode: edge));
   controller.startInteractionSession(
-    previews: resolveResizePreviews(identifier, edge),
+    previews: [resize.own],
+    neighbour: resize.neighbour,
   );
   totalDelta.value = 0;
 
   final element = placement.placementById[identifier];
   if (element != null) {
-    controller.centerOn(viewport, element);
+    controller.reveal(viewport, element);
   }
 }
 

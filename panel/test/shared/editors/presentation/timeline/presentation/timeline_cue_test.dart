@@ -8,19 +8,19 @@ void main() {
       name: "dragging a segment moves it",
       cue: _scene,
       startEdge: false,
-      committed: (id: _scene, start: 15, end: 25),
+      committed: (id: _scene, start: 13, end: 23),
     ),
     (
       name: "dragging a segment's start edge resizes it",
       cue: _scene,
       startEdge: true,
-      committed: (id: _scene, start: 15, end: 20),
+      committed: (id: _scene, start: 13, end: 20),
     ),
     (
       name: "dragging a keyframe moves it",
       cue: _mark,
       startEdge: false,
-      committed: (id: _mark, start: 15, end: 15),
+      committed: (id: _mark, start: 13, end: 13),
     ),
   ];
   for (final drag in drags) {
@@ -45,12 +45,12 @@ void main() {
       // The first movement only wins the drag; it moves nothing.
       await gesture.moveBy(const Offset(kTouchSlop + 2, 0));
       await tester.pump();
-      await gesture.moveBy(Offset(5 * pixelsPerFrame, 0));
+      await gesture.moveBy(Offset(3 * pixelsPerFrame, 0));
 
       await panel.eventually(
         () => expect(
           panel.item(drag.cue).rect.left - before.left,
-          closeTo(5 * pixelsPerFrame, 1),
+          closeTo(3 * pixelsPerFrame, 1),
           reason: "the cue shows where the drag takes it",
         ),
       );
@@ -64,6 +64,79 @@ void main() {
       ]);
     });
   }
+
+  for (final (name, inset, alt, committed) in [
+    (
+      "the edge of a segment moves by itself",
+      8.0,
+      false,
+      [(id: _after, start: 26, end: 40)],
+    ),
+    (
+      "the seam between two segments moves both",
+      1.0,
+      false,
+      [(id: _after, start: 26, end: 40), (id: _scene, start: 10, end: 25)],
+    ),
+    (
+      "holding Alt moves both from anywhere on the edge",
+      8.0,
+      true,
+      [(id: _after, start: 26, end: 40), (id: _scene, start: 10, end: 25)],
+    ),
+  ]) {
+    testWidgets(name, (tester) async {
+      final timeline = CueTimeline(const [
+        ..._cues,
+        CueSpec.segment(_after, track: "Scenes", from: 21, to: 40),
+      ]);
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(timeline),
+      );
+      final pixelsPerFrame = panel.item(_scene).rect.width / 11;
+      if (alt) await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+
+      final gesture = await tester.startGesture(
+        panel.item(_after).rect.centerLeft + Offset(inset, 0),
+      );
+      await gesture.moveBy(const Offset(kTouchSlop + 2, 0));
+      await tester.pump();
+      await gesture.moveBy(Offset(5 * pixelsPerFrame, 0));
+      await gesture.up();
+      if (alt) await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await panel.settle();
+
+      expect(timeline.commits, [committed]);
+    });
+  }
+
+  testWidgets("the timeline scrolls along with a drag at its side", (
+    tester,
+  ) async {
+    final timeline = CueTimeline(_cues);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(timeline),
+    );
+    final plane = tester.getRect(find.byType(TimelinePlane));
+    final gesture = await tester.startGesture(panel.item(_scene).rect.center);
+    await gesture.moveBy(const Offset(kTouchSlop + 2, 0));
+    await gesture.moveTo(
+      Offset(plane.right - 4, panel.item(_scene).rect.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+    final start = panel.item(_start).rect.left;
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(panel.item(_scene).rect.center.dx, lessThan(plane.right));
+    expect(panel.item(_start).rect.left, lessThan(start - 50));
+    await gesture.up();
+    await panel.settle();
+    expect(timeline.commits.single.single.start, greaterThan(17));
+  });
 
   testWidgets("tapping a cue opens it", (tester) async {
     final timeline = CueTimeline(_cues);
@@ -81,6 +154,7 @@ void main() {
 }
 
 const _scene = "Scene";
+const _after = "After";
 const _start = "Start";
 const _mark = "Mark";
 
