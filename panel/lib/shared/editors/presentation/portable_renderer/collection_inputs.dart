@@ -83,7 +83,6 @@ extension _PortableCollectionInputRendering
       fallbackHeader: () => _generatedCollectionHeader(
         childScope.associationFor(control).label ?? "Items",
       ),
-      contained: false,
       allowAdd: allowAdd,
       content: content,
       addLabel: linkControl == null ? "Add item" : "Add link",
@@ -137,7 +136,9 @@ extension _PortableCollectionInputRendering
               editor: editor,
               scope: childScope,
               owner: node,
-              generatedHeader: () => _generatedEntryHeader("Item ${index + 1}"),
+              generatedHeader: () => _generatedEntryHeader(
+                childScope.summaryOf(item.value) ?? "Item ${index + 1}",
+              ),
               initiallyNeedsRepair:
                   item.value.authoredPayload == skir.DataValue.unfilled,
               controls: [
@@ -156,7 +157,7 @@ extension _PortableCollectionInputRendering
                       icon: _operationGlyph(
                         content?.reorderIcon,
                         childScope,
-                        const Icon(Icons.drag_handle),
+                        const Icon(Icons.drag_indicator_rounded, size: 18),
                       ),
                     ),
                   ),
@@ -180,8 +181,7 @@ extension _PortableCollectionInputRendering
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (items.isEmpty)
-                _collectionEmpty(context, childScope, content, "No items"),
+              if (items.isEmpty) _collectionEmpty(context, childScope, content),
               sequence,
             ],
           ),
@@ -268,7 +268,6 @@ extension _PortableCollectionInputRendering
       fallbackHeader: () => _generatedCollectionHeader(
         childScope.associationFor(control.control).label ?? "Entries",
       ),
-      contained: false,
       allowAdd: control.allowAdd,
       content: control.content,
       addLabel: "Add entry",
@@ -282,12 +281,7 @@ extension _PortableCollectionInputRendering
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (rows.isEmpty)
-              _collectionEmpty(
-                context,
-                childScope,
-                control.content,
-                "No entries",
-              ),
+              _collectionEmpty(context, childScope, control.content),
             for (final (index, row) in rows.indexed)
               _renderMapRow(
                 context,
@@ -384,7 +378,9 @@ extension _PortableCollectionInputRendering
       scope: childScope,
       owner: node,
       generatedHeader: () => _generatedEntryHeader(
-        row.key.collectionKeyTitle ?? "Entry ${rowIndex + 1}",
+        row.key.collectionKeyTitle ??
+            childScope.summaryOf(row.key) ??
+            "Entry ${rowIndex + 1}",
       ),
       initiallyNeedsRepair:
           row.key.authoredPayload == skir.DataValue.unfilled ||
@@ -445,6 +441,17 @@ double _collectionSpacing(
   return value;
 }
 
+extension on skir.CollectionAppearance {
+  /// Whether its items get a look. Without one they stand on what is around
+  /// them: a box without room inside would cut them off at its edges, and one
+  /// around a single field would be a box in a box.
+  bool get looksItems =>
+      itemBackground != null ||
+      itemBorder != null ||
+      itemPadding != null ||
+      itemShadows.isNotEmpty;
+}
+
 Widget _collectionSurface(
   BuildContext context,
   skir.CollectionAppearance? appearance,
@@ -452,6 +459,8 @@ Widget _collectionSurface(
   skir.PresentationNode node,
   Widget child,
 ) => DepthBox(
+  // One step away from what is around the list, so it always stands out.
+  depth: (DepthContainer.maybeOf(context)?.depth ?? 0) + 1,
   child: appearance == null
       ? child
       : _PresentationSurface(
@@ -474,17 +483,23 @@ Widget _collectionEmpty(
   BuildContext context,
   PortablePresentationScope scope,
   skir.CollectionContent? content,
-  String fallback,
-) => Padding(
-  padding: EdgeInsets.only(bottom: context.spacing.space2),
-  child: content?.empty == null
-      ? Text(
-          _operationText(scope, content?.emptyText, fallback),
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: context.colors.contentSecondary),
-        )
-      : PortablePresentationNodeRenderer(node: content!.empty!, scope: scope),
-);
+) {
+  final said = _operationText(scope, content?.emptyText, "");
+  // The heading says already that nothing is there.
+  if (content?.empty == null && said.isEmpty) return const SizedBox.shrink();
+  return Padding(
+    padding: EdgeInsets.only(bottom: context.spacing.space2),
+    child: content?.empty == null
+        ? Text(
+            said,
+            style: context.theme.textTheme.bodySmall?.copyWith(
+              color: context.colors.contentSecondary,
+            ),
+          )
+        : PortablePresentationNodeRenderer(node: content!.empty!, scope: scope),
+  );
+}
+
 Widget _mapGuidance(
   PortablePresentationScope scope,
   skir.ExpressionNode? label,

@@ -18,7 +18,7 @@ void main() {
     );
     expect(panel.shows("Details are visible"), isTrue);
 
-    await panel.tapOn(find.bySemanticsLabel("On"));
+    await panel.tapOn(find.byType(Switch));
 
     expect(panel.shows("Details are hidden"), isTrue);
   });

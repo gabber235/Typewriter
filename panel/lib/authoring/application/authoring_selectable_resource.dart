@@ -89,21 +89,72 @@ final class AuthoringSelectableResource
   @override
   List<SelectionCapability> get capabilities => const [];
 
+  @override
+  bool get hasInspection => workspace.document.catalog.selectPresentation(
+    resource.content.configuration,
+    skir.PresentationRole.inspector,
+  ) is! MissingEditorPresentation;
+
   /// The side inspector knows the routed resource, so `active_resource` and
   /// the routed member state reach it as they reach the main surface.
   @override
   InspectionContent buildInspection(InspectionBindingScope owners) =>
       InspectionContent(
+        header: ResourceInspectionHeader(
+          scope: id.scope,
+          resources: [id.resourceId],
+        ),
         body: Consumer(
           key: ValueKey((id.resourceId, skir.PresentationRole.inspector)),
-          builder: (context, ref, _) => AuthoredResourceInspection(
-            resource: id.resourceId,
-            workspace: workspace,
-            commands: commands,
-            routedResource: ref.watch(routedResourceProvider(id.scope)),
-            openResource: (target) =>
-                ref.read(realmSurfaceNavigationProvider).open(id.scope, target),
+          builder: (context, ref, _) => PresentationEnvironment(
+            host: HostContext(titledField: _titledField)
+                .within(PresentationEnvironment.hostOf(context)),
+            child: FindFieldKey(
+              scope: id.scope,
+              resource: id.resourceId,
+              child: AuthoredResourceInspection(
+                resource: id.resourceId,
+                workspace: workspace,
+                commands: commands,
+                routedResource: ref.watch(routedResourceProvider(id.scope)),
+                openResource: (target) => ref
+                    .read(realmSurfaceNavigationProvider)
+                    .open(id.scope, target),
+              ),
+            ),
           ),
         ),
       );
+
+  @override
+  InspectionContent? buildSharedInspection(
+    List<InspectableSelectable> selection,
+  ) {
+    final resources = selection.whereType<AuthoringSelectableResource>();
+    if (resources.length != selection.length ||
+        resources.any((it) => it.id.scope != id.scope)) {
+      return null;
+    }
+    final chosen = [for (final it in resources) it.id.resourceId];
+    return InspectionContent(
+      header: ResourceInspectionHeader(scope: id.scope, resources: chosen),
+      body: Consumer(
+        key: ValueKey(EqualUnmodifiableListView(chosen)),
+        builder: (context, ref, _) => SeveralResourcesInspection(
+          resources: chosen,
+          workspace: workspace,
+          commands: commands,
+          openResource: (target) =>
+              ref.read(realmSurfaceNavigationProvider).open(id.scope, target),
+        ),
+      ),
+    );
+  }
+
+  /// The name, which the header shows and changes.
+  skir.ValueLocation? get _titledField => switch (workspace.document.catalog
+      .nameFieldOf(resource.content.configuration)) {
+    final field? => skir.ValueLocation(resource: id.resourceId, path: field),
+    null => null,
+  };
 }

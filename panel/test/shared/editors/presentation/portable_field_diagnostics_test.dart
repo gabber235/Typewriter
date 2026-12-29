@@ -79,6 +79,35 @@ void main() {
     expect(operations.value.outcomes, hasLength(2));
   });
 
+  testWidgets("what a problem names is written as code", (tester) async {
+    final operations = PortableOperationResults();
+    addTearDown(operations.dispose);
+    await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        PortableDiagnosticPreview(
+          operations: operations,
+          child: PortableDiagnosticSource(
+            diagnostics: [
+              invalidValueDiagnostic([_title], message: "`coins` is unknown"),
+            ],
+            observations: const [],
+            child: PortableDiagnosticFrame(
+              target: _title,
+              value: null,
+              label: "Title",
+              child: const SizedBox(width: 200, height: 20),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.textContaining("`"), findsNothing);
+    expect(find.text("coins is unknown"), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp("`")), findsNothing);
+  });
+
   for (final isDark in [false, true]) {
     for (final severity in [
       skir.DiagnosticSeverity.information,
@@ -87,8 +116,8 @@ void main() {
       final name = severity == skir.DiagnosticSeverity.warning
           ? "warning"
           : "information message";
-      testWidgets("a ${isDark ? "dark" : "light"} $name reads well on the "
-          "fill it gives its field", (tester) async {
+      testWidgets("a ${isDark ? "dark" : "light"} $name reads well "
+          "below its field", (tester) async {
         final operations = PortableOperationResults();
         addTearDown(operations.dispose);
         final diagnostic = invalidValueDiagnostic([_title])
@@ -113,13 +142,10 @@ void main() {
         );
 
         final surface = Surface.colorOf(tester.element(find.text("Title")));
-        final fill = paintedBackgroundBehind(
-          tester.paragraphOf(diagnostic.message),
-        );
         expect(
           wcagContrast(
             tester.paragraphOf(diagnostic.message).text.style!.color!,
-            Color.alphaBlend(fill, surface),
+            surface,
           ),
           greaterThanOrEqualTo(4.5),
         );
@@ -285,7 +311,7 @@ void main() {
       final panel = await tester.showRenderer(host);
       await panel.fieldAt(0).typeAndRest("-");
       // The feedback shows once, between the edited field and its duplicate.
-      final feedback = find.text("Enter a valid number");
+      final feedback = find.text("Write a number, such as 12");
       expect(feedback, findsOneWidget);
       expect(
         tester.getTopLeft(feedback).dy,
@@ -300,7 +326,7 @@ void main() {
       expect(current, skir.DataValue.wrapInteger("3"));
       expect(writes, 0);
       await panel.fieldAt(0).type("7");
-      expect(find.text("Enter a valid number"), findsNothing);
+      expect(find.text("Write a number, such as 12"), findsNothing);
       expect(panel.fieldAt(0).isFocused, isTrue);
       expect(current, skir.DataValue.wrapInteger("7"));
       expect(writes, 1);

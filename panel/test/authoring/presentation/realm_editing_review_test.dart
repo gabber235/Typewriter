@@ -32,7 +32,7 @@ void main() {
 
     await panel.tapOn(find.text("Review changes"));
 
-    expect(panel.conflictReview.column("Your proposal"), ["Mine"]);
+    expect(panel.conflictReview.column("Yours"), ["Mine"]);
     expect(panel.conflictReview.column("Saved now"), ["Theirs"]);
     expect(panel.dialog.showing("Keep mine"), isTrue);
   });

@@ -171,9 +171,9 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         .read(authoredResourceCommandsProvider(scope!))
         .readCollection(request);
     final page = observation.relations.ownerOf(resource);
-    final run = scope == null || page == null
+    final xray = scope == null || page == null
         ? null
-        : ref.watch(pageRunProvider(scope, page));
+        : ref.watch(pageXRayProvider(scope, page));
     AuthoredResourceCommands commands() =>
         ref.read(authoredResourceCommandsProvider(scope!));
     final formulas = scope == null
@@ -182,8 +182,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             complete: (request) => commands().completeFormula(request),
             display: (request) => commands().displayFormula(request),
             explain: (request) => commands().explainFormula(request),
-            values: (entry) =>
-                run?.of(entry) == null ? null : run!.valuesOf(entry),
+            values: (entry) => xray?.valuesOf(entry),
           );
     final host = useMemoized(
       () => selected is SelectedEditorPresentation
@@ -229,7 +228,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       formulas: formulas,
     );
     if (record == null) {
-      return _diagnostic(context, "The authored resource is absent");
+      return _diagnostic(context, "This was deleted");
     }
     final presentation = switch (selected) {
       SelectedEditorPresentation() => _renderSelected(
@@ -241,18 +240,30 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             HostContext(activeResource: routedResource),
         searchHistoryNamespace: workScope.searchHistoryNamespace,
       ),
+      // The library, for one, holds things and has nothing of its own.
+      MissingEditorPresentation()
+          when role == skir.PresentationRole.inspector =>
+        Text(
+          "Nothing to fill in here. What it holds is on its own page.",
+          style: context.theme.textTheme.bodyMedium?.copyWith(
+            color: Surface.secondaryForegroundOf(context),
+          ),
+        ),
       MissingEditorPresentation() => _diagnostic(
         context,
-        "No presentation is available for this authored resource",
+        "The panel does not know how to show this. Your work is safe. Update "
+        "the extension it comes from and open it again.",
       ),
       ConflictingEditorPresentation(:final candidates) => _diagnostic(
         context,
-        "The authored resource has ${candidates.length} conflicting presentations",
+        "${candidates.length} extensions each want to show this in their own "
+        "way, so it is not shown. Turn one of them off.",
       ),
-      null => _diagnostic(context, "The authored resource is absent"),
+      null => _diagnostic(context, "This was deleted"),
       UnavailableEditorPresentation(:final presentation) => _diagnostic(
         context,
-        "Presentation ${presentation.namespace}:${presentation.name} is unavailable",
+        "This cannot be shown because ${presentation.name} of "
+        "${presentation.namespace} does not work. Update that extension.",
       ),
     };
     if (scope == null) return presentation;

@@ -38,19 +38,24 @@ abstract class GraphLight with _$GraphLight {
     /// are as they are. The others step back.
     Set<GraphIdentifier>? open,
 
-    /// The lines of a [GraphTrail], which are lit whatever a person looks at.
-    @Default(<String>{}) Set<String> trail,
+    /// The lines of a [GraphTrail], which are lit whatever a person looks at,
+    /// each with how fresh it is.
+    @Default(<String, double>{}) Map<String, double> trail,
   }) = _GraphLight;
 
   const GraphLight._();
 
   static const none = GraphLight();
 
-  bool lights(GraphEdge line) =>
-      trail.contains(line.id) ||
+  bool lights(GraphEdge line) => shareOf(line) > 0;
+
+  /// How much light [line] has, from 0 to 1.
+  double shareOf(GraphEdge line) =>
       (edge == null
           ? elements.contains(line.source) || elements.contains(line.target)
-          : line.id == edge);
+          : line.id == edge)
+      ? 1
+      : trail[line.id] ?? 0;
 
   bool lightsAny(Iterable<GraphPlacedEdge> lines) =>
       lines.any((placed) => lights(placed.edge));

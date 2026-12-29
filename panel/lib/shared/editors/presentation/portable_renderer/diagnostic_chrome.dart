@@ -78,12 +78,7 @@ class PortableDiagnosticFrame extends HookWidget {
           descendants: quiet.value ? const [] : summary.descendants,
         );
         final severity = effective.highestSeverity;
-        final color = severity?.color(context);
         final labelColor = severity?.labelColor(context);
-        final colors = context.theme.colorScheme;
-        final fill = severity == skir.DiagnosticSeverity.error
-            ? colors.errorContainer
-            : color?.withValues(alpha: 0.18);
         final hasLabel =
             (label != null && label!.isNotEmpty) ||
             (description != null && description!.isNotEmpty);
@@ -129,50 +124,30 @@ class PortableDiagnosticFrame extends HookWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (labelTrailing case final trailing?
-                when label != null && label!.isNotEmpty)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: context.spacing.space2,
-                children: [
-                  Expanded(child: title),
-                  trailing,
-                ],
-              )
-            else
-              title,
-            if (hasLabel) const SizedBox(height: 6),
-            AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 120),
-              decoration: BoxDecoration(
-                color: fill ?? context.colors.surface.withValues(alpha: 0),
-                borderRadius: context.shapes.mediumBorderRadius,
+            if (hasLabel)
+              _LabelLine(
+                label: label,
+                title: title,
+                trailing: label == null || label!.isEmpty
+                    ? null
+                    : labelTrailing,
               ),
-              padding: severity == null
-                  ? EdgeInsets.zero
-                  : EdgeInsets.all(context.spacing.space2),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PortableControlDiagnostics(
-                    identity: identity,
-                    invalid: severity == skir.DiagnosticSeverity.error,
-                    onValidationChanged: reportParseMessage,
-                    child: NotificationListener<AwaitsFirstLetter>(
-                      onNotification: (field) {
-                        quiet.value = field.waits;
-                        return true;
-                      },
-                      child: child,
-                    ),
-                  ),
-                  PortableDiagnosticMessages(diagnostics: direct, fill: fill),
-                ],
+            _LabelEndsBelow(
+              label: label,
+              child: PortableControlDiagnostics(
+                identity: identity,
+                invalid: severity == skir.DiagnosticSeverity.error,
+                onValidationChanged: reportParseMessage,
+                child: NotificationListener<AwaitsFirstLetter>(
+                  onNotification: (field) {
+                    quiet.value = field.waits;
+                    return true;
+                  },
+                  child: child,
+                ),
               ),
             ),
+            PortableDiagnosticMessages(diagnostics: direct),
           ],
         );
       },
@@ -201,15 +176,9 @@ class PortableControlDiagnostics extends InheritedWidget {
 }
 
 class PortableDiagnosticMessages extends StatelessWidget {
-  const PortableDiagnosticMessages({
-    required this.diagnostics,
-    this.fill,
-    super.key,
-  });
+  const PortableDiagnosticMessages({required this.diagnostics, super.key});
   final List<PortablePresentationDiagnostic> diagnostics;
 
-  /// What the owner paints behind the messages, over the current surface.
-  final Color? fill;
   @override
   Widget build(BuildContext context) {
     return ElasticMessageSwitcher(
@@ -217,11 +186,7 @@ class PortableDiagnosticMessages extends StatelessWidget {
           ? const SizedBox.shrink()
           : Padding(
               key: ValueKey(PortableDiagnosticSummary(direct: diagnostics)),
-              padding: EdgeInsets.only(
-                top: context.spacing.space1,
-                left: context.spacing.space2,
-                right: context.spacing.space2,
-              ),
+              padding: EdgeInsets.only(top: context.spacing.space1),
               child: Semantics(
                 liveRegion: true,
                 label: problemWords(diagnostics),
@@ -237,10 +202,7 @@ class PortableDiagnosticMessages extends StatelessWidget {
                               diagnostic.severity ==
                               skir.DiagnosticSeverity.error,
                           style: context.theme.textTheme.bodySmall?.copyWith(
-                            color: diagnostic.severity.messageColor(
-                              context,
-                              fill: fill,
-                            ),
+                            color: diagnostic.severity.messageColor(context),
                           ),
                         ),
                     ],
@@ -258,20 +220,13 @@ class PortableDiagnosticHeaderMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = {...summary.direct, ...summary.descendants}.length;
-    final label = count == 1
-        ? "1 field diagnostic"
-        : "$count field diagnostics";
+    final label = count == 1 ? "1 problem" : "$count problems";
     return Tooltip(
       message: label,
       child: Semantics(
         label: label,
         child: Icon(
-          switch (summary.highestSeverity?.kind) {
-            skir.DiagnosticSeverity_kind.informationConst => Icons.info_outline,
-            skir.DiagnosticSeverity_kind.warningConst =>
-              Icons.warning_amber_rounded,
-            _ => Icons.error_outline,
-          },
+          (summary.highestSeverity ?? skir.DiagnosticSeverity.error).icon,
           size: 18,
           color: summary.highestSeverity?.color(context),
         ),

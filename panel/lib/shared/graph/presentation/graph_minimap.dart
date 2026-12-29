@@ -209,6 +209,7 @@ void _paintElement(
   Rect rect,
   Color plain, {
   Color? film,
+  GraphGlow? glow,
   double amount = 0,
 }) {
   // One item stays apart from the next, however small they get.
@@ -228,6 +229,25 @@ void _paintElement(
             placed.presence,
       ),
   );
+  if (glow == null || amount == 0) return;
+  final light = GraphFilm.lightOf(glow);
+  // Full for what is so now and a ring for what happened, as on the graph.
+  for (final (share, color, ring) in [
+    (glow.steady, FilmColors.bone, false),
+    (glow.fresh, light, true),
+  ]) {
+    if (share == 0) continue;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        ring ? shown.inflate(1) : shown,
+        const Radius.circular(2),
+      ),
+      Paint()
+        ..color = color.withValues(alpha: share * amount * placed.presence)
+        ..style = ring ? PaintingStyle.stroke : PaintingStyle.fill
+        ..strokeWidth = 1,
+    );
+  }
 }
 
 /// The elements in the hand of a person, where they hold them now.
@@ -341,14 +361,8 @@ class _MapPainter extends CustomPainter {
         placed,
         MatrixUtils.transformRect(toMap, placed.bounds),
         plain,
-        film: switch (trail?.elements[placed.id]) {
-          final glow? => Color.lerp(
-            FilmColors.faint,
-            GraphFilm.lightOf(glow),
-            glow.shows,
-          ),
-          null => FilmColors.faint,
-        },
+        film: FilmColors.faint,
+        glow: trail?.elements[placed.id],
         amount: film,
       );
     }

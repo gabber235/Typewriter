@@ -9,10 +9,10 @@ const _icon =
     '<path fill="currentColor" d="M4 4h16v16H4z"/></svg>';
 
 void main() {
-  for (final (variant, strength) in [
-    (skir.ButtonVariant.filled, ButtonStrength.solid),
-    (skir.ButtonVariant.outlined, ButtonStrength.soft),
-    (skir.ButtonVariant.text, ButtonStrength.plain),
+  for (final variant in [
+    skir.ButtonVariant.filled,
+    skir.ButtonVariant.outlined,
+    skir.ButtonVariant.text,
   ]) {
     testWidgets(
       "${variant.kind.name} shows the declared icon on the button and in the "
@@ -73,7 +73,11 @@ void main() {
           ),
         );
         final buttonFinder = find.byType(Button);
-        expect(tester.widget<Button>(buttonFinder).strength, strength);
+        expect(
+          tester.widget<Button>(buttonFinder).strength,
+          ButtonStrength.plain,
+          reason: "Taking something away is never the loudest thing to do",
+        );
         expect(
           semanticsButton("Delete").getSemanticsData().hint,
           "Destructive",

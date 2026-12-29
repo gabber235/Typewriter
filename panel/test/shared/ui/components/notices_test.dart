@@ -10,7 +10,7 @@ void main() {
     panel = await tester.showComponent(
       Builder(
         builder: (context) {
-          notices = Notices.of(context);
+          notices = Teller.of(context);
           return const SizedBox.shrink();
         },
       ),
@@ -53,7 +53,7 @@ void main() {
           },
         ),
       );
-      Notices.of(here).problem("The player left");
+      Teller.of(here).problem("The player left");
       await panel.settle();
       return tester.getTopLeft(find.text("The player left")).dy;
     }
@@ -157,7 +157,7 @@ void main() {
       tester,
     ) async {
       await openThing(tester);
-      Notices.of(thing).done("Copied");
+      Teller.of(thing).done("Copied");
       await panel.settle();
       expect(pointsAtThing(tester, "Copied"), isTrue);
       await tester.tap(find.text("Elsewhere"), warnIfMissed: false);
@@ -168,7 +168,7 @@ void main() {
     testWidgets("what can be undone waits in the corner once a person goes "
         "on", (tester) async {
       await openThing(tester);
-      Notices.of(thing).done("Filled", undo: () => undone.add("Filled"));
+      Teller.of(thing).done("Filled", undo: () => undone.add("Filled"));
       await panel.settle();
       expect(pointsAtThing(tester, "Filled"), isTrue);
       await tester.tap(find.text("Elsewhere"), warnIfMissed: false);
@@ -189,12 +189,12 @@ void main() {
       }
 
       await openThing(tester);
-      Notices.of(thing).done("Filled", undo: () => undone.add("first"));
+      Teller.of(thing).done("Filled", undo: () => undone.add("first"));
       await panel.settle();
       await undoKeys();
       expect(undone, ["first"]);
 
-      Notices.of(thing).done("Filled", undo: () => undone.add("second"));
+      Teller.of(thing).done("Filled", undo: () => undone.add("second"));
       await panel.settle();
       await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
       await panel.settle();

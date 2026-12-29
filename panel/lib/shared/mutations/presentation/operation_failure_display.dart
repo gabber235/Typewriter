@@ -10,7 +10,7 @@ extension FutureExt<T> on Future<T> {
   Future<T> catchApiExceptionsAndDisplay(BuildContext context) {
     return catchError((error, stackTrace) {
       if (!context.mounted) return;
-      Notices.of(context).problem(error.toString());
+      Teller.of(context).problem(error.toString());
     }, test: (error) => error is ApiException || error is SubmissionException);
   }
 }

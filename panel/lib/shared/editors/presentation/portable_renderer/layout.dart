@@ -56,17 +56,20 @@ class _Folded extends StatelessWidget {
 
 extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
   Widget _renderChildren(
+    BuildContext context,
     skir.ChildrenElement element,
     PortablePresentationScope childScope, {
     required bool fillAvailableSpace,
   }) => switch (element) {
     skir.ChildrenElement_columnWrapper(:final value) => _axis(
+      context,
       value,
       childScope,
       vertical: true,
       fillAvailableSpace: fillAvailableSpace,
     ),
     skir.ChildrenElement_rowWrapper(:final value) => _axis(
+      context,
       value,
       childScope,
       vertical: false,
@@ -90,7 +93,26 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
     _ => _diagnostic("Children layout ${element.kind.name} is not implemented"),
   };
 
+  /// The space a layout asks for. One that asks for none still keeps its fields
+  /// apart: fields that touch read as one.
+  double _fieldGap(
+    BuildContext context,
+    skir.AxisChildrenElement element, {
+    required bool vertical,
+  }) {
+    final asked = element.layout.spacing;
+    if (asked != 0) return asked;
+    final shown = [for (final child in element.children) ?child.shown];
+    if (!shown.any((child) => child.holdsFields)) return asked;
+    if (!vertical) return context.spacing.space2;
+    // Rows of small fields, such as a position, belong together.
+    return shown.every((child) => child.isFieldRow || child.isRemainder)
+        ? context.spacing.space2
+        : context.spacing.space4;
+  }
+
   Widget _axis(
+    BuildContext context,
     skir.AxisChildrenElement element,
     PortablePresentationScope childScope, {
     required bool vertical,
@@ -98,7 +120,7 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
     double? spacing,
     Widget Function(skir.PresentationNode, Widget)? decorateItem,
   }) {
-    final gap = spacing ?? element.layout.spacing;
+    final gap = spacing ?? _fieldGap(context, element, vertical: vertical);
     if (spacing != null && (!spacing.isFinite || spacing < 0)) {
       throw const PresentationValueFailure(
         "Collection spacing must be finite and nonnegative",
@@ -119,6 +141,12 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
           vertical && fillAvailableSpace && element.children.length == 1;
       var first = true;
       for (final child in element.children) {
+        if (child.shown case final node?
+            when childScope.leavesOut(node) ||
+                _isHidden(node, childScope) ||
+                _hasNothingLeft(node, childScope)) {
+          continue;
+        }
         if (!first && gap > 0) {
           children.add(
             SizedBox(
@@ -175,6 +203,18 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
       ),
     );
   }
+
+  /// Whether [node] shows nothing now, so nothing keeps room for it either.
+  bool _isHidden(skir.PresentationNode node, PortablePresentationScope scope) =>
+      switch (node.element) {
+        skir.PresentationElement_conditionalWrapper(:final value)
+            when value.whenFalse == null && node.header == null =>
+          switch (_boolean(scope, value.condition)) {
+            _ResolvedValue(:final value) => !value,
+            _ResolvedFailure() => false,
+          },
+        _ => false,
+      };
 
   Widget _renderConditional(
     skir.ConditionalElement element,
@@ -691,3 +731,51 @@ Widget _renderDivider(
   indent: _displayDimension(scope, appearance.indent),
   endIndent: _displayDimension(scope, appearance.endIndent),
 );
+
+extension on skir.AxisChild {
+  skir.PresentationNode? get shown => switch (this) {
+    skir.AxisChild_fixedWrapper(:final value) => value,
+    skir.AxisChild_flexibleWrapper(:final value) => value.child,
+    _ => null,
+  };
+}
+
+extension on skir.PresentationNode {
+  bool get isRemainder => switch (element) {
+    skir.PresentationElement_remainingFieldsWrapper() => true,
+    _ => false,
+  };
+
+  bool get isFieldRow => switch (element) {
+    skir.PresentationElement_childrenWrapper(
+      value: skir.ChildrenElement_rowWrapper(:final value),
+    ) =>
+      value.children.any((child) => child.shown?.holdsFields ?? false),
+    _ => false,
+  };
+
+  /// What is inside a layout around one single thing, which looks the same as
+  /// that thing alone.
+  skir.PresentationNode get sole => switch (element) {
+    skir.PresentationElement_childrenWrapper(
+      value: skir.ChildrenElement_rowWrapper(:final value) ||
+          skir.ChildrenElement_columnWrapper(:final value),
+    )
+        when header == null && value.children.length == 1 =>
+      value.children.single.shown?.sole ?? this,
+    _ => this,
+  };
+
+  /// Whether a person fills something in here.
+  bool get holdsFields =>
+      boundControl != null ||
+      isRemainder ||
+      switch (element) {
+        skir.PresentationElement_childrenWrapper(
+          value: skir.ChildrenElement_rowWrapper(:final value) ||
+              skir.ChildrenElement_columnWrapper(:final value),
+        ) =>
+          value.children.any((child) => child.shown?.holdsFields ?? false),
+        _ => false,
+      };
+}

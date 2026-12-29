@@ -77,7 +77,7 @@ class ResourceNode extends StatelessWidget {
     final shape = ResourceCardShape(flow);
     return Semantics(
       label: _title,
-      hint: [?_detail, ?problemWords(problems)].join(". "),
+      hint: [?_detail, ?problemWords(problems)?.withoutCodeMarks].join(". "),
       excludeSemantics: true,
       child: _Signed(
         severe: problems.isEmpty ? null : problems.areSevere,

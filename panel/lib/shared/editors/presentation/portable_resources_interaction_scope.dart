@@ -30,6 +30,9 @@ abstract class PortableGraphCompanion with _$PortableGraphCompanion {
     /// The way something took through the members.
     GraphTrail? trail,
 
+    /// What stands under a member while the [trail] shows.
+    Widget? Function(BuildContext context, skir.ResourceId member)? noteOf,
+
     /// What is wrong with the members, beyond what their own values tell.
     @Default(<skir.ResourceId, List<PortablePresentationDiagnostic>>{})
     Map<skir.ResourceId, List<PortablePresentationDiagnostic>> problems,

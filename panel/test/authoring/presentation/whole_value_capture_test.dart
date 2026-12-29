@@ -376,7 +376,7 @@ void main() {
     await panel.activateWithKeyboard(find.text("Use held item"));
     await panel.settle();
     expect(read(_itemPlace), _itemOf("Plain", "Cake"));
-    await panel.field("title").submit("Bun");
+    await panel.field("Title").submit("Bun");
     expect(read(_itemPlace), _itemOf("Plain", "Bun"));
   });
 
@@ -513,28 +513,28 @@ void main() {
       configures: "spot",
     );
     final asked = answer({"UseSpot": _at(8)});
-    await panel.tapOn(find.tooltip("Edit Spot"));
+    await panel.tapOn(find.tooltip("Change Spot"));
     final button = inDialog(find.text("Use position"));
 
     await panel.activateWithKeyboard(button);
     await panel.settle();
     expect(asked, [_spotPlace]);
     expect(read(_spotPlace), _at(8));
-    expect(double.parse(panel.field("x").value), 8);
+    expect(double.parse(panel.field("X").value), 8);
     expect(panel.holdsFocus(button), isTrue);
 
     await panel.undoLastFill();
     expect(read(_spotPlace), _at(1));
-    expect(double.parse(panel.field("x").value), 1);
+    expect(double.parse(panel.field("X").value), 1);
 
-    await panel.field("x").submit("5");
+    await panel.field("X").submit("5");
     await panel.activateWithKeyboard(button);
     await panel.settle();
     expect(asked, [_spotPlace]);
     expect(read(_spotPlace), _at(1));
-    expect(double.parse(panel.field("x").value), 5);
+    expect(double.parse(panel.field("X").value), 5);
     expect(
-      inDialog(find.textContaining("This value is not the saved one")),
+      inDialog(find.textContaining("You changed this value")),
       findsWidgets,
     );
   });
@@ -549,7 +549,7 @@ void main() {
       overridden: false,
     );
     final asked = answer({"UseSpot": _at(8)});
-    await panel.tapOn(find.tooltip("Override Spot"));
+    await panel.tapOn(find.tooltip("Set Spot here"));
 
     expect(
       inDialog(find.tooltip("Only a field of a saved resource can be filled")),
@@ -575,7 +575,7 @@ void main() {
       ),
       configures: "item",
     );
-    await panel.tapOn(find.tooltip("Edit Item"));
+    await panel.tapOn(find.tooltip("Change Item"));
 
     expect(
       inDialog(find.tooltip("This field takes another kind of value")),
@@ -591,7 +591,7 @@ void main() {
     );
 
     expect(find.text("Plain"), findsNothing);
-    await panel.field("title").submit("Cake");
+    await panel.field("Title").submit("Cake");
     expect(read(_itemPlace), _itemOf("Plain", "Cake"));
   });
 }

@@ -225,17 +225,16 @@ class ReviewRow extends HookWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                TextWithCode(
                   title,
                   style: texts.labelLarge?.copyWith(
                     color: context.colors.contentPrimary,
                   ),
                 ),
                 if (detail case final detail?)
-                  Text(
+                  TextWithCode(
                     detail,
                     maxLines: opened ? null : 4,
-                    overflow: opened ? null : TextOverflow.ellipsis,
                     style: texts.bodySmall?.copyWith(
                       color: context.colors.contentSecondary,
                     ),

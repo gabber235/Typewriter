@@ -208,7 +208,7 @@ void main() {
       );
       await panel.fieldAt(0).typeAndRest("-");
 
-      final message = tester.paragraphOf("Enter a valid number");
+      final message = tester.paragraphOf("Write a number, such as 12");
       expect(message.text.style?.color, const Color(0xFFBB2535));
       expect(value, skir.DataValue.wrapFloat(1.5));
     },

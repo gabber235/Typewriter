@@ -178,7 +178,7 @@ final class AuthoredGraphLinking implements GraphLinking {
       },
     );
     if (aim == null) {
-      return Notices.of(context).problem("Nothing new can follow here");
+      return Teller.of(context).problem("Nothing new can follow here");
     }
     await ref.askForResource(context: ref.context, aim: aim);
   }

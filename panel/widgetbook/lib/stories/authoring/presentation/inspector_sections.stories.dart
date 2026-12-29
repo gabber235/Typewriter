@@ -14,10 +14,11 @@ import "package:widgetbook_workspace/support/story.dart";
   path: "Inspector/Whole inspector",
 )
 Widget sharedConfigurationsUseCase(BuildContext context) {
-  final shown = context.knobs.object.segmented(
+  final shown = context.knobs.object.dropdown(
     label: "Inspected",
     options: const [
       "Uses a configuration",
+      "Uses one for a part of it",
       "Uses none",
       "Section of configurations",
       "Creating a configuration",
@@ -27,14 +28,19 @@ Widget sharedConfigurationsUseCase(BuildContext context) {
   final ofSection =
       shown == "Section of configurations" ||
       shown == "Creating a configuration";
-  final fixture = InspectorFixture(applied: shown == "Uses a configuration");
+  final forPart = shown == "Uses one for a part of it";
+  final fixture = InspectorFixture(
+    applied: shown == "Uses a configuration" || forPart,
+    nested: forPart,
+  );
   return Story(
     [signedIn(ada, organization: acme), fixture],
     presses: [
       if (shown == "Creating a configuration") ...[
-        Press.on("New configuration"),
-        Press.first<SimpleDialogOption>(),
+        Press.on("New shared configuration"),
+        Press.on("Dialogue"),
       ],
+      if (forPart) Press.on("Speech"),
     ],
     at: PanelLocation.component(
       SizedBox(

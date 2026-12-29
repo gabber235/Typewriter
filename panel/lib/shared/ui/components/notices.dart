@@ -69,6 +69,16 @@ final class Notice {
 final class Teller {
   const Teller._(this._notices, this._place);
 
+  /// Tells things about what [place] shows. It may outlive that place, for an
+  /// answer that comes after it is gone.
+  factory Teller.of(BuildContext place) => Teller._(
+    ProviderScope.containerOf(
+      place,
+      listen: false,
+    ).read(noticesProvider.notifier),
+    place,
+  );
+
   final Notices _notices;
   final BuildContext _place;
 
@@ -91,16 +101,6 @@ class Notices extends _$Notices {
 
   @override
   List<Notice> build() => const [];
-
-  /// Tells things about what [place] shows. It may outlive that place, for an
-  /// answer that comes after it is gone.
-  static Teller of(BuildContext place) => Teller._(
-    ProviderScope.containerOf(
-      place,
-      listen: false,
-    ).read(noticesProvider.notifier),
-    place,
-  );
 
   void dismiss(Notice notice) {
     if (!ref.mounted || !state.contains(notice)) return;

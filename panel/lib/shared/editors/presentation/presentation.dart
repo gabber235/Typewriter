@@ -2,6 +2,7 @@ library;
 
 export "components/components.dart";
 export "connections/portable_connections.dart";
+export "field_stand_ins.dart";
 export "formula/formula.dart";
 export "formula_display_scope.dart";
 export "portable_location_reveal.dart";

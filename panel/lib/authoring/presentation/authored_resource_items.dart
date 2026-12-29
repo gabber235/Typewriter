@@ -269,16 +269,18 @@ class _AuthoredResourcesLayoutState
     );
     final page = _scope.resource;
     final onCanvas = widget.view.layout == PortableResourcesLayoutKind.graph;
-    final run = page != null && onCanvas
-        ? ref.watch(pageRunProvider(widget.authoringScope, page))
+    final onTimeline =
+        widget.view.layout == PortableResourcesLayoutKind.timeline;
+    final xray = page != null && (onCanvas || onTimeline)
+        ? ref.watch(pageXRayProvider(widget.authoringScope, page))
         : null;
     final problems = onCanvas
         ? ref.watch(realmProblemsProvider(widget.authoringScope))
         : const RealmProblems();
     return _AuthoredResourcesScope(
       resources: resources,
-      run: run,
-      members: widget.view.members,
+      xray: xray,
+      nameOf: _nameOf,
       problems: problems,
       graph: (edges) => PortableGraphCompanion(
         linking: switch (widget.view.location) {
@@ -294,7 +296,10 @@ class _AuthoredResourcesLayoutState
           ),
           _ => null,
         },
-        trail: run?.trail(edges),
+        trail: xray?.trail(edges),
+        noteOf: xray == null
+            ? null
+            : (context, member) => _noteOf(xray, member),
         problems: problems.of,
       ),
       child: ResourceOperationSurface(
@@ -309,10 +314,60 @@ class _AuthoredResourcesLayoutState
                 onInvoke: (_) {},
               ),
           ],
-          child: SelectionOperationShortcuts(child: widget.child),
+          child: SelectionOperationShortcuts(
+            child: XRayKeyed(
+              xray: onCanvas ? xray : null,
+              onClear: () => clearPageXRay(ref, widget.authoringScope, page!),
+              child: TimelinePlays(
+                playhead: xray?.playhead,
+                child: widget.child,
+              ),
+            ),
+          ),
         ),
       ),
     );
+  }
+
+  /// What a resource of the realm is called, on this page or elsewhere.
+  String? _nameOf(skir.ResourceId resource) =>
+      widget.view.members
+          .firstWhereOrNull((it) => it.resource == resource)
+          ?.appearance
+          .name ??
+      ref
+          .read(resourceAppearanceProvider(widget.authoringScope, resource))
+          ?.name;
+
+  Widget? _noteOf(PageXRay xray, skir.ResourceId member) {
+    final state = xray.states[member];
+    final visits = xray.visitsOf(member);
+    if (!XRayNote.speaks(state, visits)) return null;
+    final relations = ref
+        .read(workingAuthoringDocumentProvider(widget.authoringScope))
+        .value
+        ?.relations;
+    return XRayNote(
+      name: _nameOf(member),
+      state: state,
+      visits: visits,
+      pageOf: (entry) => switch (relations?.ownerOf(entry)) {
+        final page? => _nameOf(page),
+        null => null,
+      },
+      onGo: (entry) => _scope.openResource?.call(entry),
+      onClear: _clear,
+    );
+  }
+
+  void _clear(Iterable<XRayTrigger> triggers) {
+    final player = ref.read(chosenPlayerProvider(widget.authoringScope));
+    if (player == null) return;
+    ref
+        .read(
+          xRayMemoriesProvider(widget.authoringScope, player.player).notifier,
+        )
+        .clear(triggers);
   }
 }
 
@@ -321,15 +376,15 @@ class _AuthoredResourcesScope extends InheritedWidget {
     required this.resources,
     required this.graph,
     required super.child,
-    required this.members,
+    required this.nameOf,
     required this.problems,
-    this.run,
+    this.xray,
   });
   final AuthoredResourcesContext resources;
-  final List<PortableResourceMember> members;
+  final String? Function(skir.ResourceId resource) nameOf;
   final RealmProblems problems;
   final PortableGraphCompanion Function(List<PortableResourceEdge> edges) graph;
-  final PageRun? run;
+  final PageXRay? xray;
 
   static AuthoredResourcesContext? of(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>()
@@ -340,20 +395,18 @@ class _AuthoredResourcesScope extends InheritedWidget {
       .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>()
       ?.graph;
 
-  /// [child] with what the entry [id] did in the run that shows.
-  static Widget ran(
+  /// [child] with what the X-ray tells about the entry [id].
+  static Widget seen(
     BuildContext context,
     skir.ResourceId id, {
     required Widget child,
   }) {
     final scope = context
         .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>();
-    return RunStepLayer(
-      step: scope?.run?.of(id),
-      nameOf: (entry) => scope?.members
-          .firstWhereOrNull((it) => it.resource == entry)
-          ?.appearance
-          .name,
+    return XRayLayer(
+      xray: scope?.xray,
+      entry: id,
+      nameOf: scope?.nameOf ?? (_) => null,
       problems: scope?.problems.of[id] ?? const [],
       child: child,
     );
@@ -362,7 +415,7 @@ class _AuthoredResourcesScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_AuthoredResourcesScope oldWidget) =>
       resources != oldWidget.resources ||
-      run != oldWidget.run ||
+      xray != oldWidget.xray ||
       problems != oldWidget.problems;
 }
 
@@ -695,7 +748,7 @@ class AuthoredGraphItem extends HookConsumerWidget {
             still: writing,
             builder: (context, hover) => Semantics(
               selected: selected,
-              child: _AuthoredResourcesScope.ran(
+              child: _AuthoredResourcesScope.seen(
                 context,
                 resource,
                 child: written
@@ -710,7 +763,7 @@ class AuthoredGraphItem extends HookConsumerWidget {
                     : content(hover),
               ),
             ),
-            look: _AuthoredResourcesScope.ran(
+            look: _AuthoredResourcesScope.seen(
               context,
               resource,
               child: ShapeShadow(child: content(ResourceDropHover.idle)),

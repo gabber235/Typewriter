@@ -75,9 +75,13 @@ class EditorTextField extends HookWidget {
 
   static const _copiedShows = Duration(milliseconds: 1600);
 
+  /// How far one long line grows the field before it scrolls.
+  static const _mostWrappedLines = 8;
+
   @override
   Widget build(BuildContext context) {
     final isSingleLine = entry.maxLines == 1;
+    final wraps = isSingleLine && entry.wraps && !entry.hidden;
     final controller =
         this.controller ?? useTextEditingController(text: displayText ?? text);
     final defaultInputFieldController = useInputFieldController(
@@ -290,8 +294,8 @@ class EditorTextField extends HookWidget {
                 ? TextInputAction.done
                 : TextInputAction.newline,
             textAlign: shape.align,
-            minLines: entry.minLines,
-            maxLines: entry.maxLines,
+            minLines: wraps ? 1 : entry.minLines,
+            maxLines: wraps ? _mostWrappedLines : entry.maxLines,
             keyboardType: isSingleLine
                 ? entry.keyboard
                 : TextInputType.multiline,

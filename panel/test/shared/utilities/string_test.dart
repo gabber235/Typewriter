@@ -21,6 +21,24 @@ void main() {
       });
     });
 
+    group("sentenceCase", () {
+      for (final (name, said) in [
+        ("spawnLocation", "Spawn location"),
+        ("sound_id", "Sound id"),
+        ("Direct Parents", "Direct parents"),
+        ("x", "X"),
+        ("", ""),
+      ]) {
+        test("reads '$name' as '$said'", () {
+          expect(name.sentenceCase(), said);
+        });
+      }
+
+      test("keeps a name in capitals", () {
+        expect("Shown to NPC".sentenceCase(), "Shown to NPC");
+      });
+    });
+
     test("inSentence writes a kind as a part of a sentence", () {
       expect("Element".inSentence, "element");
       expect("Event Entry".inSentence, "event entry");
@@ -104,6 +122,28 @@ void main() {
       test("returns whitespace string unchanged", () {
         expect(" ".nullIfEmpty, " ");
       });
+    });
+
+    group("plainKey", () {
+      test("says a name out of the game in words", () {
+        expect("minecraft:night_vision".plainKey, "Night vision");
+      });
+
+      test("says where a name from somewhere else comes from", () {
+        expect("harbour:oil_lamp".plainKey, "Oil lamp (harbour)");
+      });
+
+      test("leaves any other text alone", () {
+        expect("Keeper: hello".plainKey, "Keeper: hello");
+        expect("minecraft:_".plainKey, "minecraft:_");
+      });
+    });
+
+    test("withoutMarkup keeps the words and what is not a tag", () {
+      expect(
+        "<gold>Mind <#ff0000>the</#ff0000> step</gold>, 1 < 2".withoutMarkup,
+        "Mind the step, 1 < 2",
+      );
     });
   });
 }

@@ -70,6 +70,7 @@ sealed class Command {
   /// never be its key. Every other command rests until they are done.
   bool get helpsTyping =>
       _place == CommandPlace.search ||
+      _place == CommandPlace.formulaEditor ||
       _mode == CommandMode.typing ||
       intent?.intent is CancelIntent;
 
@@ -252,6 +253,9 @@ enum CommandPlace {
   picker,
   field,
 
+  /// The large editor of a formula, which covers the page it came from.
+  formulaEditor,
+
   /// The tree of a book in the sidebar.
   outline,
 
@@ -273,7 +277,7 @@ enum CommandPlace {
     outline => {list, search, field},
     list => {search, picker, field},
     picker => {field},
-    search => {field},
+    search || formulaEditor => {field},
     board => {timeline, list},
     timeline || field || organizations => const {},
   };

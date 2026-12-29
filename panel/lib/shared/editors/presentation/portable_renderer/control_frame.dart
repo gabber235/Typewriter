@@ -152,17 +152,21 @@ Widget _tellingAssociation(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (effectiveLabel != null || description != null)
-                ExcludeSemantics(
-                  child: LabeledMessage(
-                    label: effectiveLabel,
-                    message: description,
-                    labelStyle: style.labelStyle,
-                    messageStyle: style.descriptionStyle,
+                _LabelLine(
+                  label: effectiveLabel,
+                  title: ExcludeSemantics(
+                    child: LabeledMessage(
+                      label: effectiveLabel,
+                      message: description,
+                      labelStyle: style.labelStyle,
+                      messageStyle: style.descriptionStyle,
+                    ),
                   ),
                 ),
-              if (effectiveLabel != null || description != null)
-                const SizedBox(height: 6),
-              content(summary.direct),
+              _LabelEndsBelow(
+                label: effectiveLabel,
+                child: content(summary.direct),
+              ),
             ],
           ),
         );
@@ -197,11 +201,3 @@ Widget _semanticInput(
     ),
   ),
 );
-
-Widget? _fieldLabel(
-  skir.BoundControl control,
-  PortablePresentationScope scope,
-) {
-  final label = scope.associationFor(control).label;
-  return label == null || label.isEmpty ? null : Text(label);
-}

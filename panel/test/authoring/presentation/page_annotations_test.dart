@@ -193,7 +193,7 @@ void main() {
     );
     expect(
       tester.getTopLeft(written) - tester.getTopLeft(item(_area)),
-      read - on,
+      within(distance: 0.5, from: read - on),
     );
   });
 

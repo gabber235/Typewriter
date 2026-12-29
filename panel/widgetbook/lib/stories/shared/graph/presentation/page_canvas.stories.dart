@@ -1,5 +1,3 @@
-import "dart:math" as math;
-
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
@@ -7,7 +5,9 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/authoring/busy_page.dart";
+import "package:widgetbook_workspace/data/authoring/harbour_game.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
 
@@ -142,112 +142,89 @@ Widget entriesWithProblemsUseCase(BuildContext context) {
   );
 }
 
+/// Everything a player can do on this page happens with a button below it, and
+/// the time runs on. What is so now is lit. What happened keeps an outline.
 @widgetbook.UseCase(name: "X-ray follows a player", type: XRayCard, path: _path)
-Widget xRayOnCanvasUseCase(BuildContext context) => _page(
-  40,
-  traits: [
+Widget xRayOnCanvasUseCase(BuildContext context) => Story(
+  [
+    signedIn(ada, organization: acme),
+    exampleRealm(content: harbourPage),
     playersOnline(const ["Steve"]),
     remembersPlayer("Steve"),
-    const _Runs(),
+    harbourPlays,
   ],
   states: WorldStates(
-    names: const ["Joins", "Greeted", "Weather", "Storm", "Asks", "Breaks"],
-    current: (ref) => ref.watch(_stepProvider),
-    go: (world, state) =>
-        world.container.read(_stepProvider.notifier).go(state),
+    names: [for (final act in HarbourAct.values) act.label],
+    current: (ref) => ref.watch(harbourAct).index,
+    go: (world, state) => world.container
+        .read(harbourGame.notifier)
+        .act(HarbourAct.values[state]),
+  ),
+  at: PanelLocation.route(
+    const RealmRouteTree().surface(
+      showcaseScope,
+      harbourPage.open(arrivalPage),
+    ),
   ),
 );
 
-final _stepProvider = NotifierProvider<_Step, int>(_Step.new);
-
-/// How far the player came.
-final class _Step extends Notifier<int> {
-  @override
-  int build() => 3;
-
-  void go(int step) {
-    if (state != step) state = step;
-  }
-}
-
-/// The game tells what it runs for the player Steve on the page.
-final class _Runs extends Trait {
-  const _Runs();
-
-  @override
-  Slot get slot => const Slot("runs");
-
-  @override
-  String get description => "runs";
-
-  @override
-  void applyTo(WorldBuilder world) => world.overrides.add(
-    pageRunProvider.overrideWith(
-      (ref, arguments) => ref.watch(xRayProvider(arguments.$1))
-          ? _runUntil(ref.watch(_stepProvider))
-          : null,
-    ),
-  );
-}
-
-/// The way of the player up to step [count], where the last one goes wrong when
-/// there is nothing after it.
-PageRun _runUntil(int count) {
-  // When it began, and how long it took.
-  final way = [
-    (": steps_ashore", "Steve joined", 0, 0),
-    (": welcome", "Welcome ashore. You carry 25 coins.", 100, 4000),
-    (": weather", "Went to Storm warning", 4200, 40),
-    (
-      ": storm_warning",
-      "Black clouds gather behind the lighthouse.",
-      4300,
-      5200,
-    ),
-    (
-      ": ask_about_the_light",
-      "Ask the keeper why the light went out.",
-      9700,
-      0,
-    ),
-  ];
-  final now = math.min(count, way.length - 1);
-  final broke = count > now;
-  final began = clock.now().subtract(
-    Duration(milliseconds: way[now].$3 + 3000),
-  );
-  return PageRun(
-    player: "Steve",
-    steps: [
-      for (final (index, (name, shown, after, took))
-          in way.take(now + 1).indexed)
-        RunStep(
-          entry: exampleResource(name),
-          from: index == 0 ? null : exampleResource(way[index - 1].$1),
-          after: index == 0
-              ? null
-              : Duration(milliseconds: after - way[index - 1].$3),
-          state: switch (index == now) {
-            false => RunStepState.done,
-            true when broke => RunStepState.failed,
-            true => RunStepState.running,
-          },
-          at: began.add(Duration(milliseconds: after)),
-          until: index == now && !broke
-              ? null
-              : began.add(Duration(milliseconds: after + took)),
-          shown: index == now && broke
-              ? "The keeper is not in this world."
-              : shown,
-          gave: switch (index) {
-            1 => const {"player.name": "Steve", "coins": "25"},
-            2 => const {"weather": "Storm"},
-            _ => const {},
-          },
-        ),
+/// The newest path reads first, and the others are there for who looks.
+@widgetbook.UseCase(name: "X-ray with many paths", type: XRayKey, path: _path)
+Widget manyPathsUseCase(BuildContext context) {
+  final document = _pageOf(300);
+  return _page(
+    300,
+    traits: [
+      playersOnline(const ["Steve"]),
+      remembersPlayer("Steve"),
+      playerSeen((_) => _seen[document] ??= manyPaths(document, 20)),
     ],
   );
 }
+
+final _seen = Expando<PlayerXRay>();
+
+/// All that a card tells to who points at it: what is so now, why something is
+/// not, what happened and by which other paths, and what went wrong.
+@widgetbook.UseCase(name: "X-ray tells of a card", type: XRayStory, path: _path)
+Widget xRayTellsUseCase(BuildContext context) => Story(
+  const [],
+  at: PanelLocation.component(
+    HookBuilder(
+      builder: (context) {
+        final page = useMemoized(toldOfCards);
+        return Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(context.spacing.space6),
+            child: Wrap(
+              spacing: context.spacing.space4,
+              runSpacing: context.spacing.space4,
+              children: [
+                for (final entry in cardsTold)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: FilmColors.card,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.all(context.spacing.space4),
+                      child: XRayStory(
+                        name: cardName(entry),
+                        player: page.player,
+                        state: page.states[entry],
+                        visits: page.visitsOf(entry),
+                        nameOf: cardName,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  ),
+);
 
 @widgetbook.UseCase(
   name: "A scene on its timeline",
@@ -279,6 +256,9 @@ Widget crowdedSceneUseCase(BuildContext context) => Story(
     realm(books: [_lighthouse], pages: _aroundTheScene, scenes: [_storm]),
     operations(const [RealmOperation.delete()]),
   ],
+  presses: context.knobs.boolean(label: "Tall tracks")
+      ? [for (var press = 0; press < 2; press++) Press.on("Taller tracks")]
+      : const [],
   at: PanelLocation.route(
     const RealmRouteTree().surface(
       showcaseScope,
@@ -286,6 +266,86 @@ Widget crowdedSceneUseCase(BuildContext context) => Story(
     ),
   ),
 );
+
+/// A cutscene that plays for the player: it is lit where it is now, and only for
+/// as long as that lasts.
+@widgetbook.UseCase(name: "X-ray in a scene", type: Timeline, path: _path)
+Widget playingSceneUseCase(BuildContext context) => Story(
+  [
+    signedIn(ada, organization: acme),
+    realm(books: [_lighthouse], pages: _aroundTheScene, scenes: [_lampGoesOut]),
+    operations(const [RealmOperation.delete()]),
+    playersOnline(const ["Steve"]),
+    remembersPlayer("Steve"),
+    playerSeen(
+      (ref) => switch (ref.watch(_sceneProvider)) {
+        final playhead? => PlayerXRay(scenes: {_lampGoesOut.sceneId: playhead}),
+        null => const PlayerXRay(),
+      },
+    ),
+  ],
+  states: WorldStates(
+    names: const ["Plays", "Waits for the player", "Is over"],
+    current: (ref) => switch (ref.watch(_sceneProvider)?.plays) {
+      null => 2,
+      final plays => plays ? 0 : 1,
+    },
+    go: (world, state) =>
+        world.container.read(_sceneProvider.notifier).go(state),
+  ),
+  at: PanelLocation.route(
+    const RealmRouteTree().surface(
+      showcaseScope,
+      SurfaceTarget.resource(routed: _lampGoesOut.sceneId),
+    ),
+  ),
+);
+
+final _sceneProvider = NotifierProvider<_ScenePlays, TimelinePlayhead?>(
+  _ScenePlays.new,
+);
+
+/// The scene from its beginning, again and again until a person stops it.
+final class _ScenePlays extends Notifier<TimelinePlayhead?> {
+  static const _frames = 330;
+
+  Timer? _end;
+
+  @override
+  TimelinePlayhead? build() {
+    ref.onDispose(() => _end?.cancel());
+    return _from(0);
+  }
+
+  TimelinePlayhead _from(int frame) {
+    _end?.cancel();
+    _end = Timer(
+      Duration(
+        milliseconds:
+            (_frames - frame) * 1000 ~/ TimelinePlayhead.framesPerSecond,
+      ),
+      () => state = _from(0),
+    );
+    return TimelinePlayhead(player: "Steve", frame: frame, since: clock.now());
+  }
+
+  void go(int step) {
+    final now = state?.at(clock.now()).floor() ?? 0;
+    if (step == 0) {
+      state = _from(now);
+      return;
+    }
+    _end?.cancel();
+    state = step == 2
+        ? null
+        : TimelinePlayhead(
+            player: "Steve",
+            frame: now,
+            since: clock.now(),
+            plays: false,
+          );
+  }
+}
 
 /// The book of the page with entries above, with the same pages around it.
 final _lighthouse = book("The drowned lighthouse")
@@ -382,6 +442,12 @@ final _storm = scene(
   book: _lighthouse,
   chapter: "Act 1.The harbour.The lighthouse",
   tracks: [
+    // Too short for its name on one line, which tall tracks have room for.
+    track(
+      "The dog",
+      kind: "personTrack",
+      cues: [cue("Barks at the waves", kind: "personCue", from: 150, to: 178)],
+    ),
     ..._lampGoesOut.tracks.take(4),
     track(
       "Narrator",
@@ -410,7 +476,6 @@ final _storm = scene(
     for (final (name, what, from, to) in const [
       ("The fisherman", "Rows ashore", 0, 120),
       ("The mayor", "Looks away", 80, 210),
-      ("The dog", "Barks", 150, 190),
     ])
       track(
         name,

@@ -48,7 +48,7 @@ Future<void> _chooseLink({
       },
       hint:
           _entryPlaceholder(control.inputContent, scope) ??
-          "Search linked resources",
+          "Search what to link",
       fieldStyle: PaletteFieldStyle(
         look: style.look,
         defaultIcon: control.inputContent?.leading != skir.InputAdornment.none,

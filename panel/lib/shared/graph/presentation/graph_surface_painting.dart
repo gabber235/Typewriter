@@ -37,12 +37,10 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         );
       }
       _paintEdges(canvas, edges, drawing);
-      if (film > 0) _paintGlow(canvas);
       _paintSketches(canvas, drawing);
     });
     _paintChildren(context, offset);
     around((canvas) {
-      if (film > 0) _paintRims(canvas);
       _paintLabels(canvas, edges, drawing);
       _paintGroundTitles(canvas, drawing);
       _paintNames(canvas, drawing);
@@ -70,52 +68,6 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         ],
       ),
   );
-
-  Iterable<(GraphPlacedElement, GraphGlow)> get _glowing sync* {
-    for (final placed in graphLayout.paintOrder) {
-      final glow = _glowOf(placed.id);
-      if (glow == null || !placed.isVisibleIn(viewport.inflate(40))) continue;
-      yield (placed, glow);
-    }
-  }
-
-  /// The light that shines past what glows.
-  void _paintGlow(Canvas canvas) {
-    for (final (placed, glow) in _glowing) {
-      final shows = film * placed.presence * glow.shows * glow.heat;
-      final shape = _shapeOf(placed.id, placed.bounds);
-      for (final (reach, strength) in const [(30.0, 0.34), (9.0, 0.5)]) {
-        canvas.drawPath(
-          shape,
-          Paint()
-            ..color = GraphFilm.lightOf(glow)
-                .withValues(alpha: strength * shows)
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, reach),
-        );
-      }
-    }
-  }
-
-  /// The edge of what glows is denser, as of anything that is not flat.
-  void _paintRims(Canvas canvas) {
-    for (final (placed, glow) in _glowing) {
-      final shows =
-          film * placed.presence * glow.shows * (0.25 + 0.75 * glow.heat);
-      final shape = _shapeOf(placed.id, placed.bounds);
-      canvas
-        ..save()
-        ..clipPath(shape)
-        ..drawPath(
-          shape,
-          Paint()
-            ..color = GraphFilm.lightOf(glow).withValues(alpha: 0.95 * shows)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 7
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-        )
-        ..restore();
-    }
-  }
 
   void _paintDots(Canvas canvas, PageDrawing? drawing) {
     final cellSize = graphLayout.data.cellSize;
@@ -258,7 +210,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
   ) {
     final any = light.lightsAny(edges);
     final anyBefore = lightBefore.lightsAny(edges);
-    double lit(GraphLight by, GraphEdge edge) => by.lights(edge) ? 1 : 0;
+    double lit(GraphLight by, GraphEdge edge) => by.shareOf(edge);
     double quiet(GraphLight by, GraphEdge edge, {required bool any}) =>
         !by.lights(edge) && (any || by.open != null) ? 0.35 : 1;
     // Comparing whole lines would cost more than drawing them.
@@ -292,7 +244,10 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         style.ground,
         Color.lerp(
           placed.edge.color.withValues(alpha: 1),
-          style.light,
+          // On the film only what came along a line lights it like that.
+          light.trail.containsKey(placed.edge.id)
+              ? style.light
+              : Color.lerp(style.light, FilmColors.faint, film),
           lights[placed]!,
         ),
         shows,
@@ -666,7 +621,8 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       if (!area.overlaps(viewport)) continue;
       taken.add(area);
       // On the film only the way that glows is told out loud.
-      final quiet = film * 0.55 * (1 - (_glowOf(placed.id)?.shows ?? 0));
+      final glow = _glowOf(placed.id) ?? const GraphGlow();
+      final quiet = film * 0.55 * (1 - max(glow.steady, glow.fresh));
       _paintName(
         canvas,
         words,

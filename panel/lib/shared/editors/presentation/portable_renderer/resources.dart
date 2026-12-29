@@ -177,6 +177,13 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
           },
           linking: companion?.linking,
           trail: companion?.trail,
+          noteOf: switch (companion?.noteOf) {
+            final noteOf? => (context, id) => noteOf(
+              context,
+              skir.ResourceId(value: id.id),
+            ),
+            null => null,
+          },
           canvasBuilder: interactions?.canvasBuilder == null
               ? null
               : (context, ground, canvas) =>

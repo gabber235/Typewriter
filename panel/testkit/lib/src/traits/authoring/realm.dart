@@ -3,6 +3,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/authoring/application/application.dart";
 import "package:typewriter_testkit/src/authoring/example_realm.dart";
+import "package:typewriter_testkit/src/authoring/example_values.dart";
+import "package:typewriter_testkit/src/authoring/formatted_text.dart";
 import "package:typewriter_testkit/src/core/trait.dart";
 import "package:typewriter_testkit/src/core/world.dart";
 import "package:typewriter_testkit/src/doubles/realm.dart";
@@ -142,7 +144,7 @@ List<Trait> adaServing(AuthoringDocument document, {String name = "Main"}) => [
 ///
 /// The Realm has the [definitions] of [ExampleRealm.shipped] unless given.
 /// [content] on them replaces what they come with, such as an
-/// [exampleLibrary], and [review] is what the
+/// [exampleLibrary] or an [exampleRealmWith] more in it, and [review] is what the
 /// Realm said when asked to publish it.
 Trait exampleRealm({
   String name = "Main",
@@ -232,9 +234,95 @@ final class _RemoteChange extends Trait {
   );
 }
 
+/// Someone else saves [change] just before the first save of the panel arrives,
+/// so that save is a conflict.
+Trait someoneElseSavesFirst(void Function(AuthoringEdit edit) change) =>
+    _SomeoneElseSavesFirst(change);
+
+final class _SomeoneElseSavesFirst extends Trait {
+  const _SomeoneElseSavesFirst(this.change);
+
+  final void Function(AuthoringEdit edit) change;
+
+  @override
+  Slot get slot => const Slot("someone else saves first");
+
+  @override
+  String get description => "someoneElseSavesFirst";
+
+  @override
+  void applyTo(WorldBuilder world) =>
+      world.onStart((started) => started.requireRealm.savedFirst = change);
+}
+
+/// The person at the panel changes [resource] with [mine] as it opens, while
+/// someone else just saved [theirs], so it opens with a conflict to settle.
+Trait bothChange(
+  skir.ResourceId resource, {
+  required void Function(AuthoringEdit edit) mine,
+  required void Function(AuthoringEdit edit) theirs,
+}) => _BothChange(resource, mine, theirs);
+
+final class _BothChange extends Trait {
+  const _BothChange(this.resource, this.mine, this.theirs);
+
+  final skir.ResourceId resource;
+  final void Function(AuthoringEdit edit) mine;
+  final void Function(AuthoringEdit edit) theirs;
+
+  @override
+  Slot get slot => const Slot("both change");
+
+  @override
+  String get description => "bothChange($resource)";
+
+  @override
+  void applyTo(WorldBuilder world) => world.onStart((started) {
+    final container = started.container;
+    final realm = started.requireRealm;
+    realm.savedFirst = theirs;
+    final editing = realmEditingProvider(realm.scope);
+    // Work that is not saved yet keeps the panel from going anywhere, so it
+    // waits until the page is there and edits.
+    final waiting = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      if (!container.read(editing.exists) ||
+          container.read(userIdProvider).value == null) {
+        return;
+      }
+      final form = container.read(editing).attach(resource);
+      if (!form.control.canEdit) return form.dispose();
+      timer.cancel();
+      form.edit(label: "Change", apply: mine);
+      started.addCleanup(form.dispose);
+      unawaited(form.save());
+    });
+    started.addCleanup(waiting.cancel);
+  });
+}
+
 /// The Realm answers saves only when the test does, through
 /// [FakeRealm.saves]: a slow, refused or lost reply.
 const Trait heldSaves = _HeldSaves();
+
+/// The Realm shows formatted text the way a player reads it.
+const Trait formatsText = _FormatsText();
+
+final class _FormatsText extends Trait {
+  const _FormatsText();
+
+  @override
+  Slot get slot => const Slot("computations");
+
+  @override
+  String get description => "formatsText";
+
+  @override
+  void applyTo(WorldBuilder world) => world.onStart(
+    (started) =>
+        started.requireRealm.answerComputation = (_, payload) async =>
+            formattedText(payload.authoredString ?? ""),
+  );
+}
 
 /// Every other Realm of the organization opens as well, with the same content.
 const Trait everyRealmOpens = _EveryRealmOpens();

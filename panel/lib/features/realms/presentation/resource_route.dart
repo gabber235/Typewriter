@@ -72,7 +72,7 @@ class ResourcePage extends ConsumerWidget {
       return;
     }
     final name = before!.value!.catalog.appearanceOf(record).name;
-    Notices.of(context).problem("Somebody deleted $name");
+    Teller.of(context).problem("Somebody deleted $name");
     unawaited(
       ref
           .read(realmSurfaceNavigationProvider)

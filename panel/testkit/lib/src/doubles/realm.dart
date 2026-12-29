@@ -328,6 +328,10 @@ final class FakeRealm {
   /// the Realm confirms each one after [latency].
   bool holdSaves = false;
 
+  /// What someone else saves just before the next save of the panel arrives,
+  /// which the Realm then refuses as a conflict.
+  void Function(AuthoringEdit edit)? savedFirst;
+
   /// The error the next refresh of the saved document fails with; null
   /// lets refreshes read the saved document.
   Object? refreshFailure;
@@ -802,6 +806,16 @@ final class FakeRealm {
             first == commit.edit
                 ? _committedReply
                 : _submissionReused(commit.submission.key),
+          ),
+        ),
+      );
+    } else if (savedFirst case final change?) {
+      savedFirst = null;
+      remoteChange(change);
+      unawaited(
+        _reply(
+          () => save.reject(
+            skir.CommitPreparedEditResponse.wrapConflictError(const []),
           ),
         ),
       );

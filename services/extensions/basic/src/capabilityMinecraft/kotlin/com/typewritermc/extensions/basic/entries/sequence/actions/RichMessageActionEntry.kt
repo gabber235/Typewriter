@@ -15,7 +15,6 @@ import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
 import com.typewritermc.expression.literal
-import com.typewritermc.expression.orElse
 import com.typewritermc.extensions.basic.events.ShowRichMessageAction
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
@@ -24,12 +23,12 @@ import com.typewritermc.presentation.PresentationInsets
 import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.emit
 import com.typewritermc.presentation.plainValue
-import com.typewritermc.presentation.resourceHeading
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
+import skirout.editor.v1.presentation.CrossAxisAlignment
 
 /** Sends [message] to the player with its colours, clicks and hovers. */
 @TypewriterType(id = "85cd2c73df434a6485c4022f9e9e7c27")
@@ -61,17 +60,14 @@ object RichMessageActionEntryInspector : Authoring {
 
     val richMessageActionEntryView =
         RichMessageActionEntryDefinition.presentation {
-            resourceHeading(
-                title = expressions.name.orElse(literal("Unnamed action")),
-                color = literal(RichMessageActionEntryDefinition.display.color),
-            )
+            message { label("Message") }
             val text = message.input.plainValue()
             // Only a plain message has one look. What a formula gives can differ for each player.
             showIf({ text.isPlain }) {
                 val player = context.read(EditorContext.targetProtagonist)
                 val gap = Spacing(8.0)
                 padding(PresentationInsets(Spacing.NONE, gap, Spacing.NONE, gap)) {
-                    column(spacing = gap) {
+                    column(spacing = gap, cross = CrossAxisAlignment.START) {
                         computedText(previewRichTextCapability, text.value)
                         button(literal("Show to player"), emit(ShowRichMessageAction(player = player, text = text.value)))
                     }
