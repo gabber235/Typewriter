@@ -5,6 +5,10 @@ import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.engine.runtime.ManagedRuntimeScope
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
+import com.typewritermc.loader.api.work.InFlightWork
+import com.typewritermc.loader.api.work.WorkRuntime
+import com.typewritermc.loader.api.work.WorkSubject
+import com.typewritermc.loader.api.work.countedIn
 import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
@@ -25,15 +29,28 @@ import com.typewritermc.stored.engineRun
 import com.typewritermc.stored.replace
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.type_catalog.ValuePath
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 private val server = Engine(EngineId("server"))
 
@@ -153,6 +170,43 @@ val ServerReportsTest by testSuite {
             runCurrent()
             realm.levels("mining") shouldBe listOf(1, 1)
             realm.run shouldBe "run"
+        }
+    }
+
+    test("a report that is still being made holds up no player, while a reload still waits for it") {
+        withContext(Dispatchers.Default) {
+            val work = InFlightWork()
+            val runtime = work.of(WorkRuntime("engine"))
+            val scope = CoroutineScope(Dispatchers.Default.countedIn(runtime, "engine task") + Job())
+            val realm = MemoryRealm()
+            val making = CompletableDeferred<Unit>()
+            val made = CountDownLatch(1)
+            val slow =
+                object : Reporter<Level> by Levels("mining", flowOf(1)) {
+                    override fun write(
+                        report: Level,
+                        run: String,
+                    ): GuardedWrite {
+                        making.complete(Unit)
+                        check(made.await(10, TimeUnit.SECONDS)) { "The test never let the report go on." }
+                        return ReportLevel(report, run)
+                    }
+                }
+            try {
+                with(ManagedRuntimeScope(scope, DeploymentFacts())) { reports(realm, "run", slow).register() }
+                withTimeout(10.seconds) { making.await() }
+
+                runtime.awaitIdle(setOf(WorkSubject("minecraft", "player")), 1.seconds)
+                // A reload waits for all work of its host, whoever it is for.
+                work.count shouldBe 1
+
+                made.countDown()
+                withTimeout(10.seconds) { while (work.count > 0) delay(1.milliseconds) }
+                realm.levels("mining") shouldBe listOf(1)
+            } finally {
+                made.countDown()
+                scope.cancel()
+            }
         }
     }
 
