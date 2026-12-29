@@ -92,6 +92,23 @@ val PaperAdditionsTest by testSuite {
             )
     }
 
+    test("what Paper writes under a path a module links lands in the folder the run names for it, beside the module's own files") {
+        val paper = Files.createTempDirectory("paper")
+        val memory = Files.createTempDirectory("memory")
+        val typewriter =
+            addition(
+                files = mapOf("plugins/Typewriter/artifacts/engine.jar" to "engine"),
+                links = mapOf("plugins/Typewriter/runtime" to "\${STACK_GAME_RUNTIME}"),
+            )
+
+        PaperAdditions(listOf(typewriter), run = mapOf("STACK_GAME_RUNTIME" to "$memory/game-paper")).copyInto(paper)
+        val state = paper.resolve("plugins/Typewriter/runtime/primary_engine/state").createDirectories()
+        Files.writeString(state.resolve("outbox"), "waiting")
+
+        memory.resolve("game-paper/primary_engine/state/outbox").readText() shouldBe "waiting"
+        paper.resolve("plugins/Typewriter/artifacts/engine.jar").readText() shouldBe "engine"
+    }
+
     test("a build whose modules add nothing leaves Paper's folder and environment as the framework sets them, and awaits nothing") {
         val paper = Files.createTempDirectory("paper")
 

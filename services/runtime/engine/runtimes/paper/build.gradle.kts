@@ -119,12 +119,14 @@ dependencies {
 // suite in, which publishes these values in the suite's environment. The loader writes its
 // registration token where the stack's engine binder waits for it. The binder binds the loader as the
 // Paper engine of the stack's Realm and marks it active once the backend reports that engine active,
-// which the operator's topology shows too; no player joins before.
+// which the operator's topology shows too; no player joins before. What the engine stores goes where the
+// stack says, which is in memory when the machine can: a shared disk that hangs would hold up the scenarios.
 gamePaper {
     pluginJars.from(loaderPlugin)
     environment.put("TYPEWRITER_CONFIG_FILE", fromRun("TYPEWRITER_CONFIG_FILE"))
     environment.put("TYPEWRITER_REGISTRATION_TOKEN_FILE", "${fromRun("STACK_GAME_ENGINE")}/registration-token")
     environment.put("TYPEWRITER_STORED_VALUES_FILE", "${fromRun("STACK_GAME_ENGINE")}/stored-values")
+    links.put("plugins/Typewriter/runtime", fromRun("STACK_GAME_RUNTIME"))
     awaits.put("the backend to report Typewriter's engine on this Paper active", "${fromRun("STACK_GAME_ENGINE")}/active")
 }
 
