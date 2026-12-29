@@ -433,6 +433,52 @@ void main() {
       }
     }
   });
+
+  testWidgets("a line stays at the end of its rod, also of one that falls", (
+    tester,
+  ) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = LakeScene(pixels);
+    final faults = <String, double>{};
+    var held = 0;
+    var fallen = 0;
+    for (var chosen = 0; chosen < 2; chosen++) {
+      for (var at = 0.0; at < TheBigOne.flies + 0.4; at += 1 / 60) {
+        scene.play(Take(at: at, life: at, chosen: chosen));
+        // Where the thin end of every rod is drawn, in a hand or falling.
+        final drawn = <Spot>[];
+        for (final thing in scene.things) {
+          if (!thing.shown) continue;
+          thing.whole.visit(thing.place, (box, place) {
+            if (box.wide == 0.7 && box.high == 8) drawn.add(place(0, 0.5, 0));
+          });
+        }
+        for (final (index, line) in [scene.yourLine, scene.hisLine].indexed) {
+          final loses = at >= TheBigOne.chosen && index != chosen;
+          final falls = loses && at > TheBigOne.heaves[1] + 0.05;
+          final last = line.whole.joints.last;
+          final end = loses
+              ? line.on(last, 0, last.boxes.first.high)
+              : line.on(line.whole.joints.first);
+          if (drawn.isEmpty) continue;
+          final tip = drawn.reduce(
+            (a, b) => _far(a, end) < _far(b, end) ? a : b,
+          );
+          // Once it is under the water it lets go.
+          if (falls && end.y < LakeScene.level) continue;
+          if (falls && drawn.length < 2) continue;
+          final name = "$chosen: line $index at ${at.toStringAsFixed(2)}";
+          if (line.shown) {
+            falls ? fallen++ : held++;
+            if (_far(tip, end) > 1) faults[name] = _far(tip, end);
+          }
+        }
+      }
+    }
+    expect(held, greaterThan(2000));
+    expect(fallen, greaterThan(20));
+    expect(faults, isEmpty);
+  });
 }
 
 /// Only some things of a scene, and nothing of its set.

@@ -124,7 +124,7 @@ void _paintBelongings(_PixelSheet sheet) {
     ..paint("reel", 4, 4, metal.toned(0xBDC0C6))
     ..paint("crank", 4, 4, (_, _) => 0x3A3C42)
     ..paint("hook", 4, 4, (x, y) => x + y < 3 ? 0xEDEEF0 : 0xA8ABB2)
-    ..paint("cord", 1, 16, (_, _) => 0x2A2A30)
+    ..paint("cord", 1, 16, (_, _) => 0x9A9184)
     ..paint("snowball", 14, 14, pictures["snowball"].part(1, 1, 14, 14).at)
     ..paint("diamond", 8, 7, pictures["diamond"].part(4, 6, 8, 7).at);
 }
