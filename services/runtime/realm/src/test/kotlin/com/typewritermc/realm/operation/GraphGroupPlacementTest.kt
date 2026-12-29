@@ -17,8 +17,9 @@ val GraphGroupPlacementTest by testSuite {
     }
 
     test("an anchor is a place a creator saw, so a neighbour does not move the group") {
-        val neighbour = GraphPlacement(0, 0, 4, 1)
-        val placed = GraphGroupPlacement.place(listOf(GraphPlacement(30, 9, 4, 1)), listOf(neighbour), PlacementAnchor(6.0, 0.5))
+        val group = listOf(GraphPlacement(30, 9, 4, 1))
+        val neighbour = listOf(GraphPlacement(0, 0, 4, 1))
+        val placed = GraphGroupPlacement.place(group.cards(), neighbour.cards(), PlacementAnchor(6.0, 0.5))
         placed shouldBe listOf(GraphPlacement(4, 0, 4, 1))
     }
 
@@ -49,10 +50,7 @@ val GraphGroupPlacementTest by testSuite {
     test("a card may be placed on a carrier, clear of the cards already on it") {
         val area = GraphMember(GraphPlacement(0, 0, 20, 20), carries = true)
         val resident = GraphMember(GraphPlacement(8, 8, 4, 2))
-        val placed =
-            GraphGroupPlacement
-                .place(listOf(GraphMember(GraphPlacement(0, 0, 4, 2))), listOf(area, resident), PlacementAnchor(10.0, 9.0))
-                .single()
+        val placed = GraphGroupPlacement.place(listOf(resident), listOf(area, resident), null).single()
 
         placed.intersectsWithGap(resident.placement) shouldBe false
         (placed.x in 0..16 && placed.y in 0..18) shouldBe true
