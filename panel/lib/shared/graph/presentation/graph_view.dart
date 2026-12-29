@@ -344,10 +344,15 @@ class _GraphView extends HookConsumerWidget {
     final box = useState<Rect?>(null);
     final boxStart = useRef<Offset?>(null);
     final boxing = box.value != null;
+    // A box drawn on a carrier means what lies there, so it takes the carrier
+    // only when all of it is in the box.
+    bool boxes(Rect area, GraphPlacedElement placed) => placed.element.carries
+        ? area.expandToInclude(placed.bounds) == area
+        : placed.bounds.overlaps(area);
     List<GraphPlacedElement> boxed() => switch (box.value) {
       final area? => [
         for (final placed in baseLayout.placementsById.values)
-          if (placed.element.takesFocus && placed.bounds.overlaps(area)) placed,
+          if (placed.element.takesFocus && boxes(area, placed)) placed,
       ],
       null => const [],
     };
@@ -762,7 +767,7 @@ class _GraphView extends HookConsumerWidget {
     Set<GraphIdentifier>? among,
   }) => layout.paintOrder.reversed.firstWhereOrNull(
     (placed) =>
-        placed.element.takesFocus &&
+        placed.element.blocks &&
         // A line only has to come near, but it must not cover its own start.
         placed.bounds.inflate(among == null ? 0 : 14).contains(at) &&
         (among?.contains(placed.id) ?? true),
@@ -1045,12 +1050,14 @@ class _GraphView extends HookConsumerWidget {
     final hold = useValueNotifier(GraphHold.none);
     final cells = useRef<(int, int)?>(null);
     final latest = useRef(base)..value = base;
+    final glow = useGroundGlow(hold);
     useEffect(() {
       void follow() {
         final moving = interaction.movingIds;
         if (moving.isEmpty) {
           cells.value = null;
-          hold.value = GraphHold.none;
+          hold.value = GraphHold(grounds: hold.value.grounds);
+          glow(const {});
           return;
         }
         final layout = latest.value;
@@ -1061,18 +1068,17 @@ class _GraphView extends HookConsumerWidget {
           return;
         }
         cells.value = now;
-        final slots = _slots(
-          layout.data,
-          interaction.landing(layout.data),
-          moving,
-        );
+        final landing = interaction.landing(layout.data);
+        final slots = _slots(layout.data, landing, moving);
         hold.value = GraphHold(
           by: by,
           slots: slots,
           guides: moving.length == 1
               ? graphGuides(layout, slots.values.single, except: moving)
               : const [],
+          grounds: hold.value.grounds,
         );
+        glow(GraphCarriers(layout.data.elements).grounds(moving, landing));
       }
 
       interaction.hand.addListener(follow);

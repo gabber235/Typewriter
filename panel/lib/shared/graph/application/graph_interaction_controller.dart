@@ -13,6 +13,10 @@ class GraphInteractionController extends ChangeNotifier
   var _releasedAt = Offset.zero;
   GraphResizePreview? _resize;
   final Map<GraphIdentifier, (int, int)> _keyboardPositions = {};
+
+  /// What the keyboard moves, with all that lay on it when it began, so it
+  /// takes along nothing that it only comes over.
+  ({Set<GraphIdentifier> chosen, Set<GraphIdentifier> all})? _keyboardLoad;
   GraphDragSession? _drag;
   bool _closed = false;
   bool _disposed = false;
@@ -47,38 +51,21 @@ class GraphInteractionController extends ChangeNotifier
 
   /// The whole cells to go to a place where what moves covers nothing. It is
   /// where a drop puts it: the nearest free place, or right under the pointer
-  /// when there is none near.
+  /// when there is none near. A carrier covers nothing and may be covered.
   (int, int) landing(GraphData data) {
     final wanted = moveDelta(data.cellSize);
     if (_movingIds.isEmpty) return wanted;
-    GraphGridRect gridOf(GraphElement it) =>
-        GraphGridRect(x: it.x, y: it.y, width: it.width, height: it.height);
     final moving = [
       for (final id in _movingIds)
-        if (data.keyedElements[id] case final element? when element.takesFocus)
-          gridOf(element),
+        if (data.keyedElements[id] case final element? when element.blocks)
+          element.place,
     ];
     final others = [
       for (final element in data.elements)
-        if (element.takesFocus && !_movingIds.contains(element.id))
-          gridOf(element),
+        if (element.blocks && !_movingIds.contains(element.id)) element.place,
     ];
-    // One element may stand inside another, but not over its edge.
-    bool holds(GraphGridRect outer, GraphGridRect inner) =>
-        inner.x >= outer.x &&
-        inner.y >= outer.y &&
-        inner.right <= outer.right &&
-        inner.bottom <= outer.bottom &&
-        outer != inner;
-    bool free(int dx, int dy) => moving.every((card) {
-      final there = card.translate(dx, dy);
-      return !others.any(
-        (other) =>
-            there.overlaps(other) &&
-            !holds(other, there) &&
-            !holds(there, other),
-      );
-    });
+    bool free(int dx, int dy) =>
+        moving.every((card) => !others.any(card.translate(dx, dy).overlaps));
     if (free(wanted.$1, wanted.$2)) return wanted;
     final near = [
       for (var dx = -4; dx <= 4; dx++)
@@ -92,7 +79,7 @@ class GraphInteractionController extends ChangeNotifier
     return wanted;
   }
 
-  /// Starts moving [origin], selected elements, and elements contained by them.
+  /// Starts moving [origin], selected elements, and what lies on them.
   ///
   /// The origin must exist in [data]. The method clears the previous pointer
   /// offset and starts the movement preview.
@@ -102,18 +89,14 @@ class GraphInteractionController extends ChangeNotifier
     required Set<GraphIdentifier> selectedIds,
   }) {
     if (_closed) return;
-    final originElement = data.keyedElements[origin];
-    if (originElement == null) return;
+    if (!data.keyedElements.containsKey(origin)) return;
 
-    final selectedElements = <GraphElement>{
+    _movingIds = GraphCarriers(data.elements).withLoad({
       if (selectedIds.contains(origin))
-        ...selectedIds.map((id) => data.keyedElements[id]).nonNulls,
-      originElement,
-    };
-    _movingIds = {
-      for (final element in data.elements)
-        if (selectedElements.any(element.inside)) element.id,
-    };
+        for (final id in selectedIds)
+          if (data.keyedElements.containsKey(id)) id,
+      origin,
+    });
     _hand.value = Offset.zero;
     notifyListeners();
   }
@@ -199,7 +182,8 @@ class GraphInteractionController extends ChangeNotifier
     notifyListeners();
   }
 
-  /// Produces absolute positions for keyboard movement of [ids].
+  /// Produces absolute positions for keyboard movement of [ids] and what lies
+  /// on them.
   ///
   /// Repeated steps accumulate from the last emitted position rather than the
   /// unchanged [data] snapshot, allowing the caller to commit each step while
@@ -211,8 +195,14 @@ class GraphInteractionController extends ChangeNotifier
     required int dy,
   }) {
     if (_closed) return const [];
-    _keyboardPositions.removeWhere((id, _) => !ids.contains(id));
-    return ids
+    var load = _keyboardLoad;
+    if (load == null || !setEquals(load.chosen, ids)) {
+      load = (chosen: ids, all: GraphCarriers(data.elements).withLoad(ids));
+      _keyboardLoad = load;
+    }
+    final moving = load.all;
+    _keyboardPositions.removeWhere((id, _) => !moving.contains(id));
+    return moving
         .map((id) {
           final element = data.keyedElements[id];
           if (element == null) return null;
@@ -228,6 +218,7 @@ class GraphInteractionController extends ChangeNotifier
   /// Drops accumulated keyboard positions and resumes from the next snapshot.
   void resetKeyboardMovement() {
     _keyboardPositions.clear();
+    _keyboardLoad = null;
   }
 
   /// Produces absolute dimensions for keyboard resizing of [ids].

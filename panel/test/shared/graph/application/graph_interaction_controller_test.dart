@@ -135,12 +135,12 @@ void main() {
       },
     );
 
-    test("moves a group and its contained elements with grid snapping", () {
+    test("moves a carrier and what lies on it with grid snapping", () {
       final controller = GraphInteractionController();
       final data = GraphData(
         cellSize: 50,
         elements: [
-          graphElement("group", x: 1, y: 1, width: 4, height: 4),
+          graphElement("group", x: 1, y: 1, width: 4, height: 4, carries: true),
           graphElement("child", x: 2, y: 2, width: 1, height: 1),
           graphElement("outside", x: 8, y: 8, width: 1, height: 1),
         ],
@@ -161,6 +161,59 @@ void main() {
         GraphMoveCommitPayload(id: GraphIdentifier("child"), x: 4, y: 2),
       ]);
       expect(controller.movingIds, isEmpty);
+      controller.dispose();
+    });
+
+    test("the keyboard moves a carrier with what lay on it when it began", () {
+      final controller = GraphInteractionController();
+      GraphData graph(int moved) => GraphData(
+        cellSize: 50,
+        elements: [
+          graphElement("area", x: moved, width: 4, height: 4, carries: true),
+          graphElement("on", x: 1 + moved, y: 1),
+          graphElement("beside", x: 4, y: 1),
+        ],
+        edges: const [],
+      );
+      List<(String, int)> step(GraphData data) => [
+        for (final change in controller.moveSelection(
+          data: data,
+          ids: {const GraphIdentifier("area")},
+          dx: 1,
+          dy: 0,
+        ))
+          (change.id.id, change.x),
+      ];
+
+      expect(step(graph(0)), [("area", 1), ("on", 2)]);
+      // Now it lies over the other card, which stays where it is.
+      expect(step(graph(1)), [("area", 2), ("on", 3)]);
+      controller.dispose();
+    });
+
+    test("a card lands on a carrier but beside another card", () {
+      final controller = GraphInteractionController();
+      final data = GraphData(
+        cellSize: 50,
+        elements: [
+          graphElement("area", width: 8, height: 8, carries: true),
+          graphElement("resident", x: 2, y: 2, width: 2),
+          graphElement("card", x: 20, y: 2, width: 2),
+        ],
+        edges: const [],
+      );
+      void hold(Offset by) => controller
+        ..beginMove(
+          data: data,
+          origin: const GraphIdentifier("card"),
+          selectedIds: const {},
+        )
+        ..updateMove(by);
+
+      hold(const Offset(-15 * 50, 0));
+      expect(controller.landing(data), (-15, 0));
+      hold(const Offset(-18 * 50, 0));
+      expect(controller.landing(data), isNot((-18, 0)));
       controller.dispose();
     });
 

@@ -100,6 +100,39 @@ void main() {
     },
   );
 
+  test("a line runs straight over a carrier and does not go around it", () {
+    GraphElement element(String id, int x, int y, {bool carries = false}) =>
+        GraphElement(
+          id: GraphIdentifier(id),
+          x: x,
+          y: y,
+          width: 4,
+          height: carries ? 7 : 1,
+          carries: carries,
+          builder: (_) => const SizedBox.shrink(),
+        );
+    final placed = const GraphLayoutEngine().build(
+      data: GraphData(
+        cellSize: 50,
+        elements: [
+          element("ground", 6, -3, carries: true),
+          element("a", 0, 0),
+          element("b", 12, 0),
+        ],
+        edges: const [
+          GraphEdge(
+            id: "line",
+            source: GraphIdentifier("a"),
+            target: GraphIdentifier("b"),
+            color: Colors.grey,
+          ),
+        ],
+      ),
+    );
+
+    expect({for (final corner in placed.edges.single.path) corner.dy}, {25.0});
+  });
+
   test("a label steps aside for a line that comes to run through it", () {
     final labeled = layout(
       {"a": (0, 0), "b": (12, 0)},

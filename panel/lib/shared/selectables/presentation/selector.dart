@@ -155,6 +155,7 @@ class Selector extends HookConsumerWidget {
     required this.builder,
     required this.focusNode,
     this.onDoubleTap,
+    this.onActivate,
     super.key,
   });
 
@@ -170,6 +171,9 @@ class Selector extends HookConsumerWidget {
 
   /// Optional callback for a double tap without changing selection semantics.
   final VoidCallback? onDoubleTap;
+
+  /// What activating it from the keyboard does instead of selecting it.
+  final VoidCallback? onActivate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -350,10 +354,13 @@ class Selector extends HookConsumerWidget {
                     mouseCursor: SystemMouseCursors.click,
                     actions: {
                       ActivateIntent: CallbackAction(
-                        onInvoke: (_) => activate(
-                          (selection) =>
-                              selection.selectOrRelease(selectableId),
-                        ),
+                        onInvoke: (_) => switch (onActivate) {
+                          final instead? => instead(),
+                          null => activate(
+                            (selection) =>
+                                selection.selectOrRelease(selectableId),
+                          ),
+                        },
                       ),
                     },
                     child: PixelScaleTransition(

@@ -11,6 +11,7 @@ export "graph_corner.dart";
 export "graph_drag.dart";
 export "graph_drag_target_surface.dart";
 export "graph_glide.dart";
+export "graph_ground_glow.dart";
 export "graph_guides.dart";
 export "graph_intents.dart";
 export "graph_labels.dart";

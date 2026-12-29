@@ -38,7 +38,7 @@ void main() {
     });
   }
 
-  testWidgets("dragging a container moves elements fully inside it", (
+  testWidgets("dragging a carrier moves what lies on it, in one change", (
     tester,
   ) async {
     final (:panel, :moves, resizes: _) = await tester.pumpCommittingGraph([
@@ -47,6 +47,7 @@ void main() {
         x: 1,
         y: 1,
         cells: 4,
+        carries: true,
         body: const DraggableGraphNode("Parent"),
       ),
       graphNode(

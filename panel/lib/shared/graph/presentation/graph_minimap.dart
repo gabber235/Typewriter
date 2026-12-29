@@ -192,6 +192,9 @@ class GraphMinimap extends HookWidget {
 /// The map tells where things are; the graph itself is what a person reads.
 const _quiet = 0.65;
 
+/// What others lie on never hides them.
+const _ground = 0.2;
+
 void _paintElement(
   Canvas canvas,
   GraphPlacedElement placed,
@@ -207,7 +210,12 @@ void _paintElement(
       Radius.circular(min(2.5, shown.shortestSide / 3)),
     ),
     Paint()
-      ..color = color.withValues(alpha: color.a * _quiet * placed.presence),
+      ..color = color.withValues(
+        alpha:
+            color.a *
+            (placed.element.carries ? _ground : _quiet) *
+            placed.presence,
+      ),
   );
 }
 
