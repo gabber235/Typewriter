@@ -308,6 +308,14 @@ class MeadowScene extends Scene {
     for (final (x, z) in const [(-8, -14), (16, -13), (-17, -13), (2, -17)]) {
       blocks.spruce(x, _top(x, z), z, high: 8);
     }
+    for (final (x, z, wide) in const [
+      (4.8, 5.8, 2.3),
+      (-2.6, 7.2, 2.4),
+      (-8.5, 3.0, 2.6),
+      (7.5, -2.5, 2.6),
+    ]) {
+      blocks.shadeOver(x, z, wide, from: _sun);
+    }
     blocks.build(
       inside: (0, 3, 6),
       outside: true,
@@ -428,7 +436,8 @@ class MeadowScene extends Scene {
     _rings.clear();
     light = Light(
       lamps: [_sun],
-      strengths: const [1.05],
+      strengths: const [1.25],
+      air: 0.8,
       tint: StoryColors.dayAir,
     );
     _pathLies(take);

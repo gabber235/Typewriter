@@ -11,6 +11,9 @@ const _darkIron = 0x4C5160;
 const _jewel = 0x2FCB78;
 const _water = 0x35B4EC;
 
+/// Still water in white light. There is room above it for the waves.
+const _mirror = 0xD2D2D2;
+
 /// What a wall looks like through the water before it. The brown of the ground
 /// would turn gray there.
 const _wet = 0x2FA7C9;
@@ -31,7 +34,7 @@ void _paintBlocks(_PixelSheet sheet) {
   _paintGround(block, kinds);
   _paintRock(sheet, block, kinds);
   _paintWood(block);
-  _paintPlants(block, kinds);
+  _paintPlants(sheet, block, kinds);
   _paintTrack(block);
 
   // The light on still water: strokes that get longer and shorter where they
@@ -58,6 +61,14 @@ void _paintBlocks(_PixelSheet sheet) {
     block("water $turn", water(turn));
   }
   block("water block", water(3));
+  // One that mirrors has the color of what is in it, so it has none itself.
+  for (var turn = 0; turn < _waters; turn++) {
+    final still = water(turn);
+    block("mirror $turn", (x, y) {
+      final lit = (still(x, y) >> 16 & 0xFF) - (_water >> 16);
+      return _blend(_mirror, 0xFFFFFF, lit / 90);
+    });
+  }
 }
 
 typedef _Block = void Function(String name, _Paint color);
@@ -123,9 +134,18 @@ void _paintGround(_Block block, _Kinds kinds) {
   kinds("grass", side);
   kinds("sand", sand);
   block("dirt wet", through(soil(0)));
-  block("grass wet", through(side(0)));
+  // Its upper edge comes out of the water.
+  final bank = through(side(0));
+  block("grass wet", (x, y) => y < 2 ? _tone(_grass, 0.8) : bank(x, y));
   final shallow = sand(0);
   block("sand wet", (x, y) => _blend(shallow(x, y), _wet, 0.2));
+  // The same sand with some stones in it, so it goes over into the rest.
+  final stones = _strewn(0xF2DDA4, 95, const [
+    [" -- ", "-==-", " == "],
+    ["-- ", "==-"],
+    ["--"],
+  ], often: 0.5);
+  block("gravel wet", (x, y) => _blend(stones(x, y), _wet, 0.2));
   block("red wool", _strewn(0xE0403A, 61, _knit, cell: (5, 4)));
   block("white wool", _strewn(0xF3F2EC, 62, _knit, cell: (5, 4)));
 }
@@ -147,6 +167,22 @@ void _paintRock(_PixelSheet sheet, _Block block, _Kinds kinds) {
   _Paint rock(int kind) =>
       _strewn(_rockGray, 71 + kind, chips, cell: (8, 5), often: 0.46);
   kinds("stone", rock);
+  // A floor is seen from the side, which presses its marks together. It has
+  // fewer of them, and they are wider and quieter.
+  kinds(
+    "stone top",
+    (kind) => _strewn(
+      _rockGray,
+      76 + kind,
+      const [
+        ["------  ", "--------", "   ---- "],
+        ["++++++  ", " +++++++"],
+        [",,,,,,  ", ",,,,,,,,", "  ,,,,, "],
+      ],
+      cell: (8, 8),
+      often: 0.5,
+    ),
+  );
   kinds(
     "deepslate",
     (kind) => _strewn(
@@ -166,17 +202,15 @@ void _paintRock(_PixelSheet sheet, _Block block, _Kinds kinds) {
     0x8B8784,
     91 + kind,
     const [
-      [" ++ ", "+::-", "::--", " == "],
-      ["+++", "::-", "=="],
-      ["-,,-", "-,-=", " == "],
-      ["++:-", "==="],
+      [" ++  ", "+::: ", ":::--", " --- "],
+      [" ::: ", ":::--", " --  "],
+      [" ,,, ", ",,,--", " --- "],
+      ["++:  ", ":::- ", " --  "],
     ],
-    cell: (5, 5),
-    often: 0.95,
+    cell: (8, 5),
+    often: 0.75,
   );
   kinds("gravel", pebbles);
-  final drowned = pebbles(0);
-  block("gravel wet", (x, y) => _blend(drowned(x, y), 0x8CCFD6, 0.7));
 
   // Two rows of large bricks. Each has light on its upper edge.
   block("deepslate bricks", (x, y) {
@@ -400,7 +434,7 @@ void _paintWood(_Block block) {
 }
 
 /// Leaves, flowers and what else grows.
-void _paintPlants(_Block block, _Kinds kinds) {
+void _paintPlants(_PixelSheet sheet, _Block block, _Kinds kinds) {
   // Bunches with light on their top and their own shade below.
   const bunches = [
     [" +++ ", "++++:", "++:--", " -== "],
@@ -486,29 +520,42 @@ void _paintPlants(_Block block, _Kinds kinds) {
     ],
     const {...leaf, "Y": 0xFFE158, "y": 0xFFC933, "o": 0xF29A26},
   );
-  // Three next to each other: pixels 0 to 3, 5 to 10 and 11 to 15.
-  drawn(
-    "reed",
-    const [
-      ".Lm...SLm....Lm.",
-      ".Lm....Lms...Lm.",
-      ".Lm....Lm.S..Lm.",
-      ".lj....Lm....Lm.",
-      ".Lm....Lm....Lm.",
-      "SLm....Lm....lj.",
-      ".Lm....lj..S.Lm.",
-      ".Lm....Lm..sSLm.",
-      ".Lm....Lm....Lm.",
-      ".Lm....Lm....Lm.",
-      ".LmS...Lm....Lm.",
-      ".lj...sLm....Lm.",
-      ".Lm..S.Lm....lj.",
-      ".Lm....Lm....LmS",
-      ".Lm....lj....Lm.",
-      ".Lm....Lm....Lm.",
-    ],
-    const {...leaf, "L": 0x9ADB62, "m": 0x5FB04C, "l": 0xCDEFA0, "j": 0x3F8A40},
-  );
+  // Three next to each other: pixels 0 to 3, 5 to 10 and 11 to 15. The knots of
+  // each part above another are somewhere else.
+  const reed = [
+    ".Lm...SLm....Lm.",
+    ".Lm....Lms...Lm.",
+    ".Lm....Lm.S..Lm.",
+    ".lj....Lm....Lm.",
+    ".Lm....Lm....Lm.",
+    "SLm....Lm....lj.",
+    ".Lm....lj..S.Lm.",
+    ".Lm....Lm..sSLm.",
+    ".Lm....Lm....Lm.",
+    ".Lm....Lm....Lm.",
+    ".LmS...Lm....Lm.",
+    ".lj...sLm....Lm.",
+    ".Lm..S.Lm....lj.",
+    ".Lm....Lm....LmS",
+    ".Lm....lj....Lm.",
+    ".Lm....Lm....Lm.",
+  ];
+  for (final (kind, green) in const [0x4F9145, 0x6CAA48, 0x8ABF50].indexed) {
+    sheet.paint(kind == 0 ? "reed" : "reed $kind", 16, 48, (x, y) {
+      final letter = reed[(y + (y ~/ 16) * 5) % 16][x];
+      // They stand close, so less light gets down between them.
+      final deep = -2.2 * pow(y / 47, 1.4) + 0.4;
+      return switch (letter) {
+        "L" => _tone(green, deep + 0.5),
+        "m" => _tone(green, deep - 1.2),
+        "l" => _tone(green, deep + 1.6),
+        "j" => _tone(green, deep - 2.2),
+        "S" => _tone(green, deep),
+        "s" => _tone(green, deep - 1.2),
+        _ => _clear,
+      };
+    });
+  }
 
   // Dark stripes that run down in waves.
   const waves = [0, 0, 1, 1, 1, 0, 0, -1, -1, 0, 0, 1, 1, 0, -1, -1];

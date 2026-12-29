@@ -38,6 +38,7 @@ part "world/pixels_blocks.dart";
 part "world/pixels_creatures.dart";
 part "world/pixels_people.dart";
 part "world/pixels_things.dart";
+part "world/shade.dart";
 part "world/sky.dart";
 part "world/trees.dart";
 part "world/troupe.dart";
