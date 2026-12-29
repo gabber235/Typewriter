@@ -117,9 +117,13 @@ private fun ResourceFilter.requireBounded() {
         count(1)
         when (filter) {
             is ResourceFilter.AllWrapper -> filter.value.forEach { visit(it, level + 1) }
+
             is ResourceFilter.AnyWrapper -> filter.value.forEach { visit(it, level + 1) }
+
             is ResourceFilter.NotWrapper -> visit(filter.value.filter, level + 1)
+
             is ResourceFilter.LinksWrapper -> count(filter.value.ends.size + filter.value.through.size)
+
             is ResourceFilter.TypeWrapper, is ResourceFilter.WithinWrapper, is ResourceFilter.SavedWrapper,
             is ResourceFilter.Unknown,
             -> Unit

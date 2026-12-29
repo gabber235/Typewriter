@@ -7,7 +7,7 @@ import "package:typewriter_testkit/testing.dart";
 /// The inspector on the definitions the engine and its extensions publish.
 void main() {
   testWidgets("a field is named the way a person says it", (tester) async {
-    await _inspect(tester, "Simple Message Action Entry: keeper_thanks");
+    await _inspect(tester, "Simple Message Action: keeper_thanks");
 
     for (final (said, written) in [
       ("Refused", "refused"),
@@ -22,7 +22,7 @@ void main() {
   testWidgets("what makes an element what it is comes before where it sits", (
     tester,
   ) async {
-    await _inspect(tester, "Simple Message Action Entry: keeper_thanks");
+    await _inspect(tester, "Simple Message Action: keeper_thanks");
 
     double top(String label) => tester.getTopLeft(find.text(label).first).dy;
     expect(top("Message"), lessThan(top("Triggers")));
@@ -44,21 +44,21 @@ void main() {
   ) async {
     final panel = await _inspect(
       tester,
-      "Simple Message Action Entry: keeper_thanks",
+      "Simple Message Action: keeper_thanks",
     );
 
     expect(panel.field("Name").value, "keeper_thanks");
     expect(
       panel.inspector.texts.join("\n"),
       stringContainsInOrder([
-        "Simple message action entry in",
+        "Simple message action in",
         "The keeper's request",
       ]),
     );
     expect(panel.inspector.operations, [
       "Open",
-      "Delete",
       "Duplicate",
+      "Delete",
       "More actions",
     ]);
     await panel.inspector.run("More actions");
@@ -71,7 +71,7 @@ void main() {
   ) async {
     final panel = await _inspect(
       tester,
-      "Simple Message Action Entry: keeper_thanks",
+      "Simple Message Action: keeper_thanks",
     );
     String? saved() => panel.container
         .read(realmEditingProvider(_scope))
@@ -81,7 +81,7 @@ void main() {
           panel.container
               .read(realmEditingProvider(_scope))
               .document
-              .resource(_named("Simple Message Action Entry: keeper_thanks"))!,
+              .resource(_named("Simple Message Action: keeper_thanks"))!,
         )
         .label;
 
@@ -366,7 +366,7 @@ void main() {
   testWidgets("a value someone else saved first asks which one stays", (
     tester,
   ) async {
-    const name = "Simple Message Action Entry: ask_about_the_light";
+    const name = "Simple Message Action: ask_about_the_light";
     final message = authoredFieldLocation(_named(name), ["message", "value"]);
     final panel = await _inspect(
       tester,
@@ -391,6 +391,64 @@ void main() {
       () => expect(panel.field("Message").value, "Theirs"),
     );
     expect(find.text("Review changes"), findsNothing);
+  });
+
+  testWidgets("a conflict on the open page is asked about once", (
+    tester,
+  ) async {
+    const page = "Sequence: The keeper's request";
+    final resource = _named(page);
+    final panel = await _inspect(
+      tester,
+      page,
+      traits: [
+        bothChange(
+          resource,
+          mine: (edit) => edit.set(
+            authoredFieldLocation(resource, ["priority"]),
+            skir.DataValue.wrapInteger("5"),
+          ),
+          theirs: (edit) => edit.set(
+            authoredFieldLocation(resource, ["priority"]),
+            skir.DataValue.wrapInteger("2"),
+          ),
+        ),
+      ],
+    );
+
+    await panel.eventually(
+      () => expect(find.text("Review changes"), findsWidgets),
+    );
+    await panel.settle();
+    expect(find.text("Review changes"), findsOneWidget);
+  });
+
+  testWidgets("a lowered sheet on a phone shows its actions whole", (
+    tester,
+  ) async {
+    final panel = await _inspect(
+      tester,
+      "Simple Message Action: keeper_thanks",
+      traits: [window(const Size(390, 844))],
+    );
+
+    await panel.eventually(() => expect(panel.inspector.isOpen, isTrue));
+    await panel.eventually(
+      () => expect(find.byType(InspectorOperations), findsOneWidget),
+    );
+    await panel.settle();
+    final actions = tester.getRect(find.byType(InspectorOperations));
+    expect(actions.height, greaterThan(0));
+    // The card cuts off what does not fit, and is smaller than the sheet.
+    final card = tester.getRect(
+      find
+          .ancestor(
+            of: find.byType(InspectorOperations),
+            matching: find.byType(ClipRRect),
+          )
+          .first,
+    );
+    expect(actions.bottom, lessThanOrEqualTo(card.bottom));
   });
 
   group("several at once", () {
@@ -437,9 +495,9 @@ void main() {
       tester,
     ) async {
       const messages = [
-        "Simple Message Action Entry: calm_sea",
-        "Simple Message Action Entry: storm_warning",
-        "Simple Message Action Entry: welcome",
+        "Simple Message Action: calm_sea",
+        "Simple Message Action: storm_warning",
+        "Simple Message Action: welcome",
       ];
       final panel = await _inspect(
         tester,

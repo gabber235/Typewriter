@@ -162,7 +162,7 @@ Widget textFieldsUseCase(BuildContext context) => _inspecting(
   options: {
     "A formatted message": "Rich Message Action: keeper_shouts",
     "A short text": "Switch Server Action: sail_away",
-    "A message with a value in it": "Simple Message Action Entry: welcome",
+    "A message with a value in it": "Simple Message Action: welcome",
   },
 );
 
@@ -226,7 +226,7 @@ Widget linksAndListsUseCase(BuildContext context) => _inspecting(
   context,
   options: {
     "Tags of a book": "Book: The drowned lighthouse",
-    "What happens next": "Simple Message Action Entry: ask_about_the_light",
+    "What happens next": "Simple Message Action: ask_about_the_light",
     "One of several": "Random Gate: weather",
     "What changes": "Simple Action: pay_reward",
   },
@@ -244,8 +244,8 @@ Widget unfinishedValuesUseCase(BuildContext context) => _inspecting(
   content: ExampleRealm.troubled,
   options: {
     "A formula that is half written": "Simple Action: pays_the_toll",
-    "A name nobody made": "Simple Message Action Entry: reads_the_sign",
-    "Another message": "Simple Message Action Entry: lights_a_fire",
+    "A name nobody made": "Simple Message Action: reads_the_sign",
+    "Another message": "Simple Message Action: lights_a_fire",
     "An event": "Event: asks_the_way",
   },
 );
@@ -276,7 +276,7 @@ Widget nothingFilledInUseCase(BuildContext context) => _inspecting(
   path: "Inspector/Problems and conflicts",
 )
 Widget changedBySomeoneElseUseCase(BuildContext context) {
-  const message = "Simple Message Action Entry: ask_about_the_light";
+  const message = "Simple Message Action: ask_about_the_light";
   final resource = _named(ExampleRealm.document, message);
   return _inspecting(
     context,
@@ -344,9 +344,9 @@ Widget pageChangedBySomeoneElseUseCase(BuildContext context) {
 )
 Widget severalSelectedUseCase(BuildContext context) {
   const messages = [
-    "Simple Message Action Entry: calm_sea",
-    "Simple Message Action Entry: storm_warning",
-    "Simple Message Action Entry: welcome",
+    "Simple Message Action: calm_sea",
+    "Simple Message Action: storm_warning",
+    "Simple Message Action: welcome",
   ];
   const tags = ["Tag: Harbour", "Tag: Quest", "Tag: World"];
   final selected = context.knobs.object.dropdown(
@@ -378,9 +378,7 @@ Widget severalSelectedUseCase(BuildContext context) {
 )
 Widget onItsWayUseCase(BuildContext context) => _inspecting(
   context,
-  options: const {
-    "A message": "Simple Message Action Entry: ask_about_the_light",
-  },
+  options: const {"A message": "Simple Message Action: ask_about_the_light"},
   traits: const [realmDocumentLoads],
 );
 

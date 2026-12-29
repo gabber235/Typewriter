@@ -152,7 +152,11 @@ val SavedSearchRoutesTest by testSuite {
                     val titles = titles("title")
 
                     suspend fun found(search: ResourceId) =
-                        wire.read(readRequest(filter = ResourceFilter.SavedWrapper(search), limit = 200)).found.first.mapTo(sortedSetOf(), titles::getValue)
+                        wire
+                            .read(
+                                readRequest(filter = ResourceFilter.SavedWrapper(search), limit = 200),
+                            ).found.first
+                            .mapTo(sortedSetOf(), titles::getValue)
 
                     found(shelves.books) shouldBe setOf("Tagged", "Sided", "Drafted", "Plain")
                     found(shelves.quests) shouldBe setOf("Tagged", "Sided", "Drafted")
@@ -180,7 +184,10 @@ val SavedSearchRoutesTest by testSuite {
                         val record = stored.getValue(target).with(field, stored.getValue(source).field(field)!!)
                         val request =
                             readRequest(filter = ResourceFilter.SavedWrapper(search), edited = mapOf(target to record), limit = 200)
-                        return wire.read(request).found.first.mapTo(sortedSetOf(), titles::getValue)
+                        return wire
+                            .read(request)
+                            .found.first
+                            .mapTo(sortedSetOf(), titles::getValue)
                     }
 
                     // Quests now asks for "not Draft", so what is inside it changes too.
@@ -266,7 +273,11 @@ val SavedSearchRoutesTest by testSuite {
                     val names = titles("name")
 
                     suspend fun found(search: ResourceId) =
-                        wire.read(readRequest(filter = ResourceFilter.SavedWrapper(search), limit = 200)).found.first.mapTo(sortedSetOf(), names::getValue)
+                        wire
+                            .read(
+                                readRequest(filter = ResourceFilter.SavedWrapper(search), limit = 200),
+                            ).found.first
+                            .mapTo(sortedSetOf(), names::getValue)
 
                     found(open) shouldBe setOf("Harvest")
                     found(elsewhere) shouldBe setOf("Dragon", "Lost")

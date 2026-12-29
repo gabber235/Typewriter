@@ -62,8 +62,8 @@ void main() {
     expect(chain.itemsOf(document, "Smith"), hasLength(2));
   });
 
-  testWidgets("deleting an entry first shows the links that go with it and the "
-      "formulas that read it", (tester) async {
+  testWidgets("deleting an entry another formula reads first shows the links "
+      "that go with it and that formula", (tester) async {
     final chain = ChainFixture({
       "Start": const [ChainLink("Take")],
       "Take": const [ChainLink("Check")],
@@ -79,9 +79,9 @@ void main() {
     await panel.openSurface(chain.page);
 
     await panel.item("Take").select();
-    await panel.press(LogicalKeyboardKey.delete);
+    await panel.inspector.holdOperation("Delete");
 
-    const question = "Delete the selected resources?";
+    const question = "Formulas here use its values and will not work";
     expect(panel.dialog.showing(question), isTrue);
     for (final told in [
       "Link from Start to Take",
@@ -90,9 +90,25 @@ void main() {
     ]) {
       expect(panel.dialog.showing(told), isTrue, reason: told);
     }
-    await panel.dialog.choose("Delete", message: question);
+    expect(panel.working.resource(chain.entry("Take")), isNotNull);
+    await panel.dialog.hold("Delete", message: question);
 
     expect(panel.working.resource(chain.entry("Take")), isNull);
+  });
+
+  testWidgets("holding is enough to delete an entry that no formula reads", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      ...adaServing(chain.document),
+      operations(const [RealmOperation.delete()]),
+    ]);
+    await panel.openSurface(chain.page);
+
+    await panel.item("Too poor").select();
+    await panel.inspector.holdOperation("Delete");
+
+    expect(panel.working.resource(chain.entry("Too poor")), isNull);
   });
 
   testWidgets("an entry dropped on the links of another becomes a link that is "

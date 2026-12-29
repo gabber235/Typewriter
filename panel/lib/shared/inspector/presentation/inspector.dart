@@ -83,32 +83,49 @@ class MobileInspector extends HookConsumerWidget {
   const MobileInspector({required this.child, super.key});
   final Widget child;
 
-  /// What the sheet shows before it is pulled up: its handle and what is
-  /// selected.
-  static const _peek = 108.0;
+  /// The height of the handle to pull the sheet up with.
+  static const _handle = 24.0;
+
+  /// What stays free around the card in the sheet.
+  static const _margin = EdgeInsets.all(8);
+
+  /// What the sheet shows before it is known how tall what is selected is.
+  static const _least = 84.0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => LayoutBuilder(
-    builder: (context, constraints) => _InspectorSheet(
-      peek: (_peek / max(1, constraints.maxHeight)).clamp(0.1, 0.5),
-      child: child,
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Before it is pulled up, the sheet shows its handle and all of what is
+    // selected and can be done with it.
+    final header = useState(0.0);
+    final peek = _margin.vertical + _handle + max(_least, header.value);
+    return LayoutBuilder(
+      builder: (context, constraints) => _InspectorSheet(
+        peek: (peek / max(1, constraints.maxHeight)).clamp(0.1, 0.5),
+        onHeaderHeight: (height) => header.value = height,
+        child: child,
+      ),
+    );
+  }
 }
 
 class _InspectorSheet extends HookConsumerWidget {
-  const _InspectorSheet({required this.peek, required this.child});
+  const _InspectorSheet({
+    required this.peek,
+    required this.onHeaderHeight,
+    required this.child,
+  });
 
   /// The part of the height the sheet takes before it is pulled up.
   final double peek;
+  final ValueChanged<double> onHeaderHeight;
   final Widget child;
 
   void _move(
     BuildContext context,
-    DraggableScrollableController controller, {
-    required bool shown,
-  }) {
-    final size = shown ? peek : 0.0;
+    DraggableScrollableController controller,
+    double size,
+  ) {
+    final shown = size > 0;
     final motion = _paneMotion(context, shown: shown);
     if (motion == Duration.zero) return controller.jumpTo(size);
     unawaited(
@@ -120,6 +137,8 @@ class _InspectorSheet extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hasSelection = ref.watch(hasInspectableSelectionProvider);
     final controller = useDraggableScrollableController();
+    // What a move that starts later goes to, as the height may change until then.
+    final low = useRef(peek)..value = peek;
 
     // Ensure that after a resize the modal will show up. Reads the selection
     // when it fires: one captured at mount would close a sheet the user
@@ -129,7 +148,7 @@ class _InspectorSheet extends HookConsumerWidget {
       (timer) => _move(
         context,
         controller,
-        shown: ref.read(hasInspectableSelectionProvider),
+        ref.read(hasInspectableSelectionProvider) ? low.value : 0,
       ),
       repeat: false,
     );
@@ -137,7 +156,7 @@ class _InspectorSheet extends HookConsumerWidget {
     useEffect(
       () {
         if (controller.isAttached) {
-          _move(context, controller, shown: hasSelection);
+          _move(context, controller, hasSelection ? peek : 0);
         }
         return null;
       },
@@ -148,6 +167,29 @@ class _InspectorSheet extends HookConsumerWidget {
         MediaQuery.of(context).size.width,
       ],
     );
+
+    // Only a sheet that was open can be closed by pulling it down.
+    final opened = useRef(false);
+
+    // A sheet that is down goes along when what it shows gets taller or lower.
+    final before = usePrevious(peek);
+    useEffect(() {
+      if (before != null &&
+          hasSelection &&
+          controller.isAttached &&
+          controller.size <= before + 0.01) {
+        // After this frame the sheet goes to the stop that is nearest, which is
+        // closed while it still opens, so this comes right after that.
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => scheduleMicrotask(() {
+            if (context.mounted && controller.isAttached) {
+              _move(context, controller, low.value);
+            }
+          }),
+        );
+      }
+      return null;
+    }, [peek]);
 
     return Stack(
       children: [
@@ -165,8 +207,11 @@ class _InspectorSheet extends HookConsumerWidget {
         ),
         NotificationListener<DraggableScrollableNotification>(
           onNotification: (notification) {
-            if (notification.extent <= notification.minExtent &&
+            if (notification.extent >= peek * 0.9) opened.value = true;
+            if (opened.value &&
+                notification.extent <= notification.minExtent &&
                 notification.shouldCloseOnMinExtent) {
+              opened.value = false;
               ref.read(selectionProvider.notifier).clear();
             }
             return false;
@@ -195,18 +240,24 @@ class _InspectorSheet extends HookConsumerWidget {
                       borderRadius: context.shapes.mediumBorderRadius,
                     ),
                     child: Section(
+                      margin: MobileInspector._margin,
                       child: CustomScrollView(
                         controller: scrollController,
                         slivers: [
                           const SliverPersistentHeader(
                             pinned: true,
-                            delegate: DraggableSheetHandleDelegate(extent: 24),
+                            delegate: DraggableSheetHandleDelegate(
+                              extent: MobileInspector._handle,
+                            ),
                           ),
                           PinnedHeaderSliver(
                             child: Builder(
                               builder: (context) => ColoredBox(
                                 color: Surface.colorOf(context),
-                                child: const _InspectorHeader(topRoom: 0),
+                                child: _HeightTold(
+                                  onHeight: onHeaderHeight,
+                                  child: const _InspectorHeader(topRoom: 0),
+                                ),
                               ),
                             ),
                           ),
@@ -232,6 +283,41 @@ class _InspectorSheet extends HookConsumerWidget {
         ),
       ],
     );
+  }
+}
+
+/// Tells how tall its child is, once that is known and each time it changes.
+class _HeightTold extends SingleChildRenderObjectWidget {
+  const _HeightTold({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  _RenderHeightTold createRenderObject(BuildContext context) =>
+      _RenderHeightTold(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHeightTold renderObject,
+  ) => renderObject.onHeight = onHeight;
+}
+
+class _RenderHeightTold extends RenderProxyBox {
+  _RenderHeightTold(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _told;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (height == _told) return;
+    _told = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (attached && _told == height) onHeight(height);
+    });
   }
 }
 
@@ -565,6 +651,7 @@ class InspectorOperations extends HookConsumerWidget {
               .toList();
 
     if (operations.isEmpty) return const SizedBox.shrink();
+    final shown = operations.take(_shown);
     final rest = operations.skip(_shown);
 
     return Semantics(
@@ -575,7 +662,10 @@ class InspectorOperations extends HookConsumerWidget {
         spacing: context.spacing.space1,
         runSpacing: context.spacing.space1,
         children: [
-          for (final operation in operations.take(_shown))
+          for (final operation in [
+            ...shown.where((operation) => !operation.destroys),
+            ...shown.where((operation) => operation.destroys),
+          ])
             operation.inspectorButton(selected),
           if (rest.isNotEmpty)
             ContextMenuRegion(

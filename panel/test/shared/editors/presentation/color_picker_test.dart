@@ -57,7 +57,7 @@ void main() {
 
     await panel.field("").typeAndRest("123");
 
-    expect(find.textContaining("six RGB or eight ARGB"), findsOneWidget);
+    expect(find.textContaining("Write a color such as"), findsOneWidget);
     expect(panel.field("").value, "123");
     expect(color(), initial);
   });

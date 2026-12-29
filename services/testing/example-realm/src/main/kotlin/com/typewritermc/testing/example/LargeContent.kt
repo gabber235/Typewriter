@@ -2,7 +2,9 @@ package com.typewritermc.testing.example
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.HierarchyPath
+import com.typewritermc.engine.events.Triggerable
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.chapter
@@ -31,7 +33,6 @@ import com.typewritermc.setup.SetupList
 import com.typewritermc.setup.setup
 import com.typewritermc.types.Color
 import com.typewritermc.types.Icon
-import com.typewritermc.types.Ref
 import com.typewritermc.types.use
 
 /** The most answers of one conversation, each a row of the graph. */
@@ -290,28 +291,28 @@ private fun SetupList<SequenceEntry>.conversation(
             .map { (row, steps) ->
                 steps
                     .sortedDescending()
-                    .fold(emptySet<SetupHandle<SequenceEntry>>()) { next, step ->
+                    .fold(emptyList<SetupHandle<Triggerable>>()) { next, step ->
                         val said =
                             simpleMessageActionEntry("said-$index-$step") {
                                 placement = GraphPlacement(x = 10 + step / ANSWERS * 5, y = top + row * 3, width = 4)
                                 name("${speaker}_${TALK[step % TALK.size]}_${step + 1}")
-                                triggers = next
+                                triggers = next.map { linkTo(it) }
                                 message(Var.Value(LINES[(index + step) % LINES.size]))
                                 handle
                             }
-                        setOf(said)
+                        listOf(said)
                     }.single()
             }
     val choice =
         randomGateEntry("choice-$index") {
             placement = GraphPlacement(x = 5, y = top, width = 4)
             name("${speaker}_picks_an_answer")
-            links(answers.mapIndexed { row, answer -> WeightedLink(Ref(answer.id), row + 1) })
+            links(answers.mapIndexed { row, answer -> WeightedLink(linkTo(answer), row + 1) })
             handle
         }
     eventEntry<PlayerJoin>("met-$index", PlayerJoinDefinition.id.use()) {
         placement = GraphPlacement(x = 0, y = top, width = 4)
         name("meets_$speaker")
-        triggers = setOf(choice)
+        triggers = listOf(linkTo(choice))
     }
 }

@@ -89,7 +89,11 @@ private class StoredFilterFields(
     private fun parts(): List<ResourceFilter> = fields.field("parts").itemValues().map { storedFilter(it, onGone) }
 
     private fun ends(name: String): List<EndpointId> =
-        fields.field(name).itemValues().mapNotNull { it.textOrNull() }.map { EndpointId(value = it) }
+        fields
+            .field(name)
+            .itemValues()
+            .mapNotNull { it.textOrNull() }
+            .map { EndpointId(value = it) }
 }
 
 /** The type a filter stores as [text], the `canonicalText` of its definition ID. */
@@ -100,6 +104,9 @@ private fun DataValue.linkedResource(): ResourceId? = (unwrapNamed() as? DataVal
 
 private fun DataValue.textOrNull(): String? = (unwrapNamed() as? DataValue.StringValueWrapper)?.value
 
-private fun DataValue?.itemValues(): List<DataValue> = (this?.unwrapNamed() as? DataValue.ListValueWrapper)?.items.orEmpty().map { it.value }
+private fun DataValue?.itemValues(): List<DataValue> =
+    (this?.unwrapNamed() as? DataValue.ListValueWrapper)?.items.orEmpty().map {
+        it.value
+    }
 
 private val NOTHING = ResourceFilter.AnyWrapper(emptyList())

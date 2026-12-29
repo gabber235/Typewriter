@@ -43,7 +43,7 @@ class _CharacterForm extends HookWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: context.spacing.space8,
         children: [
-          _Part("Around the text: an icon, a unit, a button", [
+          _Part("Around the text: an icon, a button", [
             const EditorTextField(
               semanticLabel: "Name",
               text: "Old Fisherman",
@@ -104,14 +104,7 @@ class _CharacterForm extends HookWidget {
             ),
             _Seconds(
               label: "Walking pause",
-              differing: [
-                if (speed.value == null) ...const [
-                  (owner: "Old Fisherman", value: "4 seconds"),
-                  (owner: "Baker", value: "12 seconds"),
-                  (owner: "Guard", value: "12 seconds"),
-                  (owner: "Merchant", value: null),
-                ],
-              ],
+              mixed: speed.value == null,
               value: speed.value,
               onChanged: (value) => speed.value = value,
             ),
@@ -209,28 +202,24 @@ class _Seconds extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
-    this.differing = const [],
+    this.mixed = false,
   });
 
   final String label;
   final int? value;
 
-  /// What each selected character has, while they differ.
-  final List<({String owner, String? value})> differing;
+  /// Whether the selected characters differ.
+  final bool mixed;
   final ValueChanged<int?> onChanged;
 
   @override
   Widget build(BuildContext context) => ValidatedTextField<int>(
     semanticLabel: label,
     value: value,
-    mixed: differing.isNotEmpty,
+    mixed: mixed,
     format: _seconds,
-    look: FieldLook(
-      leading: const Icones(Ic.round_timer, size: 18),
-      trailing: const [FieldUnit("seconds")],
-      card: differing.isEmpty ? null : DifferingValues(differing),
-    ),
+    look: const FieldLook(leading: Icones(Ic.round_timer, size: 18)),
     onChanged: onChanged,
-    onCleared: differing.isNotEmpty ? null : () => onChanged(null),
+    onCleared: mixed ? null : () => onChanged(null),
   );
 }

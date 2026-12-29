@@ -158,31 +158,23 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets("a field for several things tells what each of them holds", (
+  testWidgets("a field tells what is worth knowing before it changes", (
     tester,
   ) async {
     final panel = await tester.showComponent(
       const EditorTextField(
         semanticLabel: "Pause",
-        look: FieldLook(
-          card: DifferingValues([
-            (owner: "Fisherman", value: "4"),
-            (owner: "Baker", value: "12"),
-            (owner: "Guard", value: "12"),
-            (owner: "Merchant", value: null),
-          ]),
-        ),
+        look: FieldLook(card: Text("The baker waits 12")),
       ),
     );
-    final both = find.text("Baker, Guard");
-    expect(both, findsNothing);
+    final told = find.text("The baker waits 12");
+    expect(told, findsNothing);
     await panel.press(LogicalKeyboardKey.tab);
-    expect(both, findsOne);
-    expect(find.text("Empty"), findsOne);
+    expect(told, findsOne);
     await panel.press(LogicalKeyboardKey.enter);
-    expect(both, findsOne, reason: "they matter most while typing");
+    expect(told, findsOne, reason: "it matters most while typing");
     await panel.press(LogicalKeyboardKey.escape);
-    expect(both, findsOne);
+    expect(told, findsOne);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   for (final (name, look) in const [
