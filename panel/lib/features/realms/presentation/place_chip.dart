@@ -200,12 +200,33 @@ class PlaceDragSource extends StatelessWidget {
   }
 }
 
+/// A place a person holds over a [PlaceDropArea], and what is under it there.
+@immutable
+class HeldPlace<T extends Object> {
+  const HeldPlace({
+    required this.place,
+    required this.aim,
+    required this.at,
+    required this.carried,
+  });
+
+  final RealmPlace place;
+  final T? aim;
+
+  /// Where the pointer is on the screen.
+  final Offset at;
+  final bool carried;
+}
+
 /// Takes what a person drags as a place: any resource, wherever it is dragged
 /// from, or a place they kept already.
 ///
 /// [aimAt] tells what lies under the pointer, and [builder] gets that while
 /// something is held over it. [onHeld] hears what is held there too, and null
 /// once it is gone. [onPlace] gets it once it is let go.
+///
+/// [HeldPlace.carried] is set for a resource, which can be dropped anywhere. A
+/// kept place that gets another number only belongs here.
 class PlaceDropArea<T extends Object> extends HookConsumerWidget {
   const PlaceDropArea({
     required this.scope,
@@ -217,7 +238,7 @@ class PlaceDropArea<T extends Object> extends HookConsumerWidget {
   });
 
   final AuthoringScope scope;
-  final void Function(({RealmPlace place, T? aim})? held)? onHeld;
+  final ValueChanged<HeldPlace<T>?>? onHeld;
   final T? Function(Offset global) aimAt;
   final void Function(RealmPlace place, T aim) onPlace;
   final Widget Function(BuildContext context, T? aim) builder;
@@ -244,8 +265,16 @@ class PlaceDropArea<T extends Object> extends HookConsumerWidget {
       onMove: (held) {
         final place = placeOf(held.data);
         if (place == null) return;
-        aim.value = aimAt(pointerOf(held));
-        onHeld?.call((place: place, aim: aim.value));
+        final at = pointerOf(held);
+        aim.value = aimAt(at);
+        onHeld?.call(
+          HeldPlace(
+            place: place,
+            aim: aim.value,
+            at: at,
+            carried: held.data is GraphDragPayload,
+          ),
+        );
       },
       onLeave: (_) {
         aim.value = null;

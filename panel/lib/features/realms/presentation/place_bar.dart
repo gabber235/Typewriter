@@ -43,7 +43,8 @@ class PinAsked extends _$PinAsked {
 ///
 /// It opens and shows every number while something is dragged over it, and when
 /// a person asks for a number with the pin. It lies over the page then, so
-/// nothing below it moves.
+/// nothing below it moves. A pinned place opens when something is held still
+/// over it, and the drag goes on there.
 class PlaceBar extends HookConsumerWidget {
   const PlaceBar({required this.scope, required this.resource, super.key});
 
@@ -73,7 +74,7 @@ class PlaceBar extends HookConsumerWidget {
     );
     useEffect(() => curve.dispose, [curve]);
     final asking = useState(false);
-    final held = useState<({RealmPlace place, int? aim})?>(null);
+    final held = useState<HeldPlace<int>?>(null);
     final turned = useState<int?>(null);
     final leaving = useRef<Timer?>(null);
     useEffect(
@@ -81,6 +82,32 @@ class PlaceBar extends HookConsumerWidget {
           () => leaving.value?.cancel(),
       const [],
     );
+    final ticker = useSingleTickerProvider();
+    // The bar stays when a person goes to another Realm.
+    final openAt = useRef<ValueChanged<int>?>(null)
+      ..value = (index) {
+        final place = ref
+            .read(keptPlacesProvider(scope))
+            .elementAtOrNull(index)
+            ?.place;
+        if (place == null) return;
+        unawaited(
+          ref.read(placeTravelProvider(scope).notifier).go(place)
+          // The bar of the place that opened has the drag now.
+          .whenComplete(() {
+            if (context.mounted) held.value = null;
+          }),
+        );
+      };
+    final waits = useMemoized(
+      () => HeldStill<int>(
+        vsync: ticker,
+        onFull: (index) => openAt.value?.call(index),
+      ),
+    );
+    useEffect(() => waits.dispose, [waits]);
+    // The spots draw how far it is. Only whether it shows is for this.
+    useListenableSelector(waits.filling, () => waits.filling.isDismissed);
     final still = MediaQuery.disableAnimationsOf(context);
     final open = asking.value || held.value != null;
     useEffect(() {
@@ -134,14 +161,72 @@ class PlaceBar extends HookConsumerWidget {
           ),
           _ => null,
         };
-    void hold(({RealmPlace place, int? aim})? now) {
+
+    /// Whether the place at [index] is somewhere else a person can go with
+    /// what they hold.
+    bool opens(int? index) {
+      final place = index == null ? null : kept.elementAtOrNull(index)?.place;
+      return place != null &&
+          document != null &&
+          place.existsIn(document) &&
+          place.open != ref.read(routedResourceProvider(scope));
+    }
+
+    void hold(HeldPlace<int>? over) {
       leaving.value?.cancel();
-      if (now != null) {
-        held.value = now;
+      if (over == null) {
+        waits.over(null);
+        leaving.value = Timer(_stay, () => held.value = null);
         return;
       }
-      leaving.value = Timer(_stay, () => held.value = null);
+      held.value = over;
+      final aim = over.aim;
+      waits.over(over.carried && opens(aim) ? aim : null, over.at);
     }
+
+    // A drag that came along from another page is over the row already, where
+    // it was open a moment ago.
+    useEffect(() {
+      final drag = ref.read(resourceInHandProvider);
+      if (drag == null || !drag.goesOn) return null;
+      void check() {
+        final box = bar.currentContext?.findRenderObject();
+        final at = drag.pointer;
+        if (!context.mounted || box is! RenderBox) return;
+        final room =
+            box.localToGlobal(Offset.zero) &
+            Size(box.size.width, layoutOf(box).size.height + around.vertical);
+        final now = ref.read(workingAuthoringDocumentProvider(scope)).value;
+        final place = now == null
+            ? null
+            : RealmPlace.of(now, drag.value.primary.resourceId);
+        if (place != null && drag.canHover && at != null && room.contains(at)) {
+          if (held.value != null) return;
+          opening.value = 1;
+          held.value = HeldPlace(
+            place: place,
+            aim: spotAt(at),
+            at: at,
+            carried: true,
+          );
+          return;
+        }
+        drag.at.removeListener(check);
+        drag.removeListener(check);
+        if (held.value != null) hold(null);
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        drag.at.addListener(check);
+        drag.addListener(check);
+        check();
+      });
+      return () {
+        drag.at.removeListener(check);
+        drag.removeListener(check);
+      };
+    }, const []);
 
     void stopAsking() {
       if (!asking.value) return;
@@ -189,6 +274,10 @@ class PlaceBar extends HookConsumerWidget {
           closedHeight: PlaceChip.heightOf(context),
           incoming: incoming == null ? null : PlaceLook.of(document, incoming),
           aim: held.value == null ? turned.value : held.value?.aim,
+          opens: switch (waits.target) {
+            final at? => (at: at, filling: waits.filling),
+            null => null,
+          },
           onPressed: asks ? choose : null,
           onTurned: (index) => turned.value = index,
           first: free ?? 0,

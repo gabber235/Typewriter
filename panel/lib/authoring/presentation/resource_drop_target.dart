@@ -595,6 +595,7 @@ class ResourceDragSource extends HookConsumerWidget {
     );
     useListenable(offered);
     final candidates = useRef<ProviderSubscription<Object?>?>(null);
+    final pointer = useRef(0);
     useEffect(
       () =>
           () => candidates.value?.close(),
@@ -602,10 +603,10 @@ class ResourceDragSource extends HookConsumerWidget {
     );
     // A drag cannot outlive the source's mutation access.
     useEffect(() {
-      if (enabled || !offered.isDragging) return null;
+      if (enabled || !offered.isDragging || offered.goesOn) return null;
       // Ending notifies the graph, which must not rebuild during this build.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (offered.isDragging) dragSource.end(offered);
+        if (offered.isDragging && !offered.goesOn) dragSource.end(offered);
       });
       return null;
     }, [enabled]);
@@ -617,7 +618,7 @@ class ResourceDragSource extends HookConsumerWidget {
       to: Overlay.of(context, rootOverlay: true).context,
     );
     final providers = ProviderScope.containerOf(context);
-    return Draggable<GraphDragPayload<ResourceDrag>>(
+    final source = Draggable<GraphDragPayload<ResourceDrag>>(
       data: offered,
       key: ObjectKey(offered),
       maxSimultaneousDrags: 1,
@@ -635,13 +636,13 @@ class ResourceDragSource extends HookConsumerWidget {
           (_, _) {},
         );
         dragSource.begin(offered);
-        inHand.held = offered;
+        inHand.take(offered, pointer: pointer.value);
       },
       onDragUpdate: (details) => dragSource.update(offered, details),
       onDragEnd: (details) {
         if (lifted) CardLetGo(details.offset).dispatch(context);
         dragSource.end(offered);
-        inHand.held = null;
+        inHand.letGo(offered);
         candidates.value?.close();
         candidates.value = null;
       },
@@ -659,24 +660,15 @@ class ResourceDragSource extends HookConsumerWidget {
             UncontrolledProviderScope(
               container: providers,
               child: ExcludeFocus(
-                child:
-                    feedback?.call(context) ??
-                    Consumer(
-                      builder: (context, ref, _) {
-                        final appearance = ref.watch(
-                          resourceAppearanceProvider(
-                            drag.scope,
-                            drag.primary.resourceId,
-                          ),
-                        );
-                        return ResourceDragFeedback(
-                          label: appearance?.name ?? "Resource",
-                          icon: appearance?.icon,
-                          accent: appearance?.accentColor,
-                          count: drag.subjects.length,
-                        );
-                      },
-                    ),
+                child: switch (feedback) {
+                  final feedback? when !offered.goesOn => feedback(context),
+                  // The page that drew it is gone.
+                  _? => Transform.translate(
+                    offset: offered.grabbedAt + const Offset(14, 12),
+                    child: _DraggedCard(offered.value),
+                  ),
+                  null => _DraggedCard(offered.value),
+                },
               ),
             ),
           );
@@ -691,6 +683,29 @@ class ResourceDragSource extends HookConsumerWidget {
         opacity: 1,
         child: ShapeLeftBehind(gone: false, child: child),
       ),
+    );
+    return Listener(
+      onPointerDown: (event) => pointer.value = event.pointer,
+      child: source,
+    );
+  }
+}
+
+class _DraggedCard extends ConsumerWidget {
+  const _DraggedCard(this.drag);
+
+  final ResourceDrag drag;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appearance = ref.watch(
+      resourceAppearanceProvider(drag.scope, drag.primary.resourceId),
+    );
+    return ResourceDragFeedback(
+      label: appearance?.name ?? "Resource",
+      icon: appearance?.icon,
+      accent: appearance?.accentColor,
+      count: drag.subjects.length,
     );
   }
 }
