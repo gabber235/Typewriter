@@ -9,7 +9,6 @@ void _paintBlocks(_PixelSheet sheet) {
   void block(String name, _Paint color) => sheet.paint(name, 16, 16, color);
 
   for (final (name, picture) in const [
-    ("gravel", "gravel"),
     ("dirt", "dirt"),
     ("sand", "sand"),
     ("deepslate", "mcl_deepslate"),
@@ -55,12 +54,22 @@ void _paintBlocks(_PixelSheet sheet) {
   // Along the wall, as rock lies in the game. In the pack it goes up and down.
   final rock = pictures["stone"];
   block("stone", (x, y) => rock.at(y, x));
-  final ore = pictures["emerald_ore"];
-  block("emerald ore", (x, y) {
+  // Many small gems, each in a hollow of the rock.
+  final ore = pictures["mcl_deepslate_emerald_ore"];
+  bool gem(int x, int y) {
     final own = ore.at(x, y);
-    final green = (own >> 8 & 0xFF) - (own >> 16 & 0xFF);
-    return green > 12 ? _shade(own, 1.3) : rock.at(y, x);
+    return (own >> 8 & 0xFF) - (own >> 16 & 0xFF) > 24;
+  }
+
+  block("emerald ore", (x, y) {
+    if (gem(x, y)) return _shade(ore.at(x, y), 1.35);
+    final hollow =
+        gem(x + 1, y) || gem(x + 15, y) || gem(x, y + 1) || gem(x, y + 15);
+    return _shade(rock.at(y, x), hollow ? 0.62 : 1);
   });
+
+  // Gray as in the game. In the pack it is as brown as the wood of a track.
+  block("gravel", pictures["gravel"].toned(0x7B7672, depth: 0.8));
 
   /// Between the leaves it is dark, for there are more behind them.
   _Paint leaves(String name, int color) {
@@ -75,8 +84,8 @@ void _paintBlocks(_PixelSheet sheet) {
   block("spruce leaves", leaves("leaves_spruce", 0x4A7A50));
 
   // It shines, which light alone cannot make it do.
-  final gem = pictures["emerald_block"];
-  int emerald(int x, int y) => _shade(gem.at(x, y), 1.35);
+  final jewel = pictures["emerald_block"];
+  int emerald(int x, int y) => _shade(jewel.at(x, y), 1.35);
   block("emerald block", emerald);
   final smooth = pictures["mcl_deepslate_polished"];
   final chiseled = pictures["mcl_deepslate_chiseled"];
@@ -93,14 +102,14 @@ void _paintBlocks(_PixelSheet sheet) {
     });
 
   // The pack has a bend from below to the right, and here it goes up.
-  // The iron is lighter than in the pack, or it is lost on the gravel.
+  // Both are lighter than in the pack, or they are lost on the gravel.
   _Paint rail(String name) {
     final picture = pictures[name];
     return (x, y) {
       final own = picture.at(x, y);
       if (own == _clear) return _clear;
       final iron = (own >> 16 & 0xFF) - (own & 0xFF) < 16;
-      return iron ? _shade(own, 2.2) : own;
+      return _shade(own, iron ? 2.8 : 1.5);
     };
   }
 
@@ -114,7 +123,7 @@ void _paintBlocks(_PixelSheet sheet) {
   for (var turn = 0; turn < _waters; turn++) {
     block(
       "water $turn",
-      water.part(0, turn * 16, 16, 16).toned(0x4A82D8, depth: 1.05),
+      water.part(0, turn * 16, 16, 16).toned(0x4A82D8, depth: 0.6),
     );
   }
   block("water block", water.part(0, 0, 16, 16).toned(0x4A82D8, depth: 2.4));

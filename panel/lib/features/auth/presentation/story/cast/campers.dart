@@ -11,12 +11,13 @@ class Sorter {
       z: 6,
       boxes: [Box(0, -4, 0, 8, 8, 8, pixels.small("dirt"))],
     );
-    // What a snowball leaves behind, and what she would never let go of.
+    // What a snowball leaves behind on her hair, and what she would never let go of.
     final patch = pixels.all("snow patch");
     snow = [
-      Box(-0.5, 5, 4.3, 7, 3, 0.6, patch),
-      Box(2.5, 0, 4.3, 3, 2, 0.6, patch),
-      Box(-2.5, 0, 4.3, 2, 1, 0.6, patch),
+      Box(0, 8, 0, 8, 1, 8, patch),
+      Box(-1, 9, 0, 4, 1, 5, patch),
+      Box(-2, 6, 4.3, 4, 2, 0.6, patch),
+      Box(1.5, 7, 4.3, 3, 1, 0.6, patch),
     ];
     actor = _grown(pixels, "nora", inHand: dirt, onHead: snow);
   }

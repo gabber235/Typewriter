@@ -67,6 +67,9 @@ extension WaterOnEasel on Easel {
       final (ex, ey, ez) = (eye.x - cx - 0.5, eye.y - y, eye.z - cz - 0.5);
       final far = sqrt(ex * ex + ey * ey + ez * ez);
       final (:left, :top, :size) = _PixelSheet.fitFor(lens, far, ey / far);
+      // Some are turned around, so the waves do not run on from block to block.
+      final turnsX = _dice(cx, cz, 225) < 0.5;
+      final turnsZ = _dice(cx, cz, 226) < 0.5;
       for (final (i, (dx, dz)) in const [
         (0, 0),
         (1, 0),
@@ -84,8 +87,12 @@ extension WaterOnEasel on Easel {
           lens.right(x, y, z),
           lens.up(x, y, z),
           lens.away(x, y, z),
-          left + (dx == 0 ? pixels.left + 0.02 : pixels.right - 0.02) * size,
-          top + (dz == 0 ? pixels.top + 0.02 : pixels.bottom - 0.02) * size,
+          left +
+              ((dx == 0) != turnsX ? pixels.left + 0.02 : pixels.right - 0.02) *
+                  size,
+          top +
+              ((dz == 0) != turnsZ ? pixels.top + 0.02 : pixels.bottom - 0.02) *
+                  size,
           color[0] * water.shade.r,
           color[1] * water.shade.g,
           color[2] * water.shade.b,
