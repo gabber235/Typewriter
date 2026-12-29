@@ -28,13 +28,13 @@ class _Notices extends HookWidget {
 
     void fill() {
       final place = "step ${++filled.value}";
-      final here = Notices.of(step.currentContext!);
+      final here = Teller.of(step.currentContext!);
       here.done("Filled $place", undo: () => here.done("Took back $place"));
     }
 
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        Notices.of(context).problem("The harbor is no longer available");
+        Teller.of(context).problem("The harbor is no longer available");
         fill();
       });
       return null;
@@ -55,14 +55,14 @@ class _Notices extends HookWidget {
           ),
           Button(
             label: "Finish in the background",
-            onPressed: () => Notices.of(context).done(
+            onPressed: () => Teller.of(context).done(
               "Filled the last step",
-              undo: () => Notices.of(context).done("Took back the last step"),
+              undo: () => Teller.of(context).done("Took back the last step"),
             ),
           ),
           Button(
             label: "Lose the organization",
-            onPressed: () => Notices.of(context).problem(
+            onPressed: () => Teller.of(context).problem(
               "The organization could not be opened because your membership "
               "ended while this page was loading",
             ),
@@ -82,5 +82,5 @@ class _Told extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Button(label: label, onPressed: () => tell(Notices.of(context)));
+      Button(label: label, onPressed: () => tell(Teller.of(context)));
 }

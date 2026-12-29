@@ -24,7 +24,7 @@ Future<T> tellingFailures<T>(
   required String unsure,
   bool placeStays = true,
 }) async {
-  final notices = Notices.of(place);
+  final notices = Teller.of(place);
   try {
     return await action(const ToldFailures());
   } on Exception catch (error, stackTrace) {

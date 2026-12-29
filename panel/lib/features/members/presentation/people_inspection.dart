@@ -248,7 +248,7 @@ class MemberRolesEditor extends ConsumerWidget {
     skir.OrganizationRole role, {
     required bool holds,
   }) async {
-    final teller = Notices.of(context);
+    final teller = Teller.of(context);
     try {
       await ref
           .read(memberRoleChangesProvider.notifier)

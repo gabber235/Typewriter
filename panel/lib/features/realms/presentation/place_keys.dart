@@ -42,7 +42,7 @@ class PlaceActions {
       return;
     }
     _kept.takeOut(index);
-    Notices.of(context)
+    Teller.of(context)
         .problem("${kept.name} was deleted, so ${index + 1} is free again");
   }
 
@@ -110,7 +110,7 @@ class PlaceActions {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final at = shownAt?.call(place) ?? context;
       if (!at.mounted) return;
-      Notices.of(at).done(
+      Teller.of(at).done(
         message,
         undo: () =>
             container.read(keptPlacesProvider(scope).notifier).restore(before),

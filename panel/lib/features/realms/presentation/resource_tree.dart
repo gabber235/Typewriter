@@ -488,7 +488,7 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     final next = _lines
         .skip(_lines.indexOf(item) + 1)
         .firstWhereOrNull((line) => !line.members.any(gone.contains));
-    final notices = Notices.of(context);
+    final notices = Teller.of(context);
     final history = ref.read(realmUndoProvider(_scope));
     await deletion.executeOn(ref);
     if (!mounted) return;

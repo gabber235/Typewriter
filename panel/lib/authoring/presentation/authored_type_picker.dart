@@ -262,7 +262,7 @@ final class _TypeUseCompositionPickerState
       case TypeArgumentAccepted(:final selection):
         setState(() => _selection = selection);
       case TypeArgumentRejected(:final message):
-        Notices.of(context).problem(message);
+        Teller.of(context).problem(message);
     }
   }
 }

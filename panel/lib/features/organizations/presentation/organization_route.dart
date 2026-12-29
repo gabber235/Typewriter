@@ -160,7 +160,7 @@ void _tell(
   List<skir.Organization> founded,
 ) {
   for (final organization in founded) {
-    Notices.of(context).done(
+    Teller.of(context).done(
       "You are the founder of ${organization.name.formatted} now. Its "
       "settings are in the sidebar.",
     );

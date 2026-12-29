@@ -30,7 +30,7 @@ class OrganizationSettingsPage extends HookConsumerWidget {
       if (!strayed) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
-        Notices.of(context).problem(
+        Teller.of(context).problem(
           "Only the founder can open the settings of this organization.",
         );
         unawaited(_toPeople(context));
