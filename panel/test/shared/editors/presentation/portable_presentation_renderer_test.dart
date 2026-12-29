@@ -1709,7 +1709,7 @@ void main() {
     );
 
     expect(
-      find.text("The selected concrete type is unavailable"),
+      find.text("Nothing on this server offers a kind for this yet."),
       findsNothing,
     );
     expect(find.text("The invoked presentation is unavailable"), findsNothing);

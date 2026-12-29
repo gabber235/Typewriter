@@ -46,11 +46,10 @@ AuthoringDocument exampleRealmWith(Iterable<ExampleResource> added) {
   final catalog = ExampleRealm.catalog;
   final edit = AuthoringEdit.fromDocument(ExampleRealm.document);
   for (final (index, it) in added.indexed) {
-    final definition = ExampleRealm.starts.keys.firstWhere(
-      (id) => catalog.typeDefinitionName(id) == it.type,
+    final selection = ExampleRealm.starts.keys.firstWhere(
+      (start) => catalog.typeDefinitionName(start.definition) == it.type,
       orElse: () => throw StateError("No type is called ${it.type}"),
     );
-    final selection = selectionOfDefinition(definition);
     edit.create(
       it.id,
       skir.AuthoringRecord(
@@ -110,8 +109,7 @@ extension on CheckedEditorCatalog {
   ) {
     final starts = {
       for (final field
-          in ExampleRealm.starts[selection.definition] ??
-              const <skir.FieldValue>[])
+          in ExampleRealm.starts[selection] ?? const <skir.FieldValue>[])
         field.name: field.value,
     };
     final fields = this.fields(selection);

@@ -34,7 +34,7 @@ extension _PortableStructuredInputRendering
     });
     final selected = selectedIndex < 0 ? null : choices[selectedIndex];
     if (current == null || choices.isEmpty) {
-      return _diagnostic("The selected concrete type is unavailable");
+      return _diagnostic("Nothing on this server offers a kind for this yet.");
     }
     final nested = selected?.presentation == null
         ? null

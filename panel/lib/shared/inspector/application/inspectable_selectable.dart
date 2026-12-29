@@ -32,6 +32,10 @@ abstract class InspectableSelectable<I extends SelectableIdentifier>
     extends Selectable<I> {
   const InspectableSelectable();
 
+  /// Whether there is anything to see or change about it. A place that only
+  /// holds other things opens no inspector, so its page keeps the room.
+  bool get hasInspection => true;
+
   List<PortableMultiInspectionSurface> get portableMultiInspectionSurfaces =>
       const [];
 

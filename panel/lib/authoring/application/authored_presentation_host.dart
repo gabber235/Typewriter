@@ -158,14 +158,8 @@ final class AuthoredPresentationHost extends ChangeNotifier
     if (checked.snapshot.generation != observation.generation) {
       throw StateError("The authoring catalog is unavailable");
     }
-    final payload = skir.DataValue.createRecord(fields: record.fields);
     final complete = checked.completeUse(record.configuration);
-    final value = switch (complete) {
-      final value? => checked.withDefaults(
-        skir.DataValue.createNamed(actualType: value, payload: payload),
-      ),
-      null => payload,
-    };
+    final value = _recordValue(record);
     final schema = switch (complete) {
       final value? => CompletePortablePresentationBinding(
         skir.TypeUse.wrapNamed(value),
@@ -255,12 +249,13 @@ final class AuthoredPresentationHost extends ChangeNotifier
           );
   }
 
+  /// What a presentation reads of [record], and what a write compares with to
+  /// see whether that changed meanwhile.
   skir.DataValue _recordValue(skir.AuthoringRecord record) {
     final payload = skir.DataValue.createRecord(fields: record.fields);
     return switch (authored.catalog.completeUse(record.configuration)) {
-      final value? => skir.DataValue.createNamed(
-        actualType: value,
-        payload: payload,
+      final value? => authored.catalog.withDefaults(
+        skir.DataValue.createNamed(actualType: value, payload: payload),
       ),
       null => payload,
     };

@@ -66,6 +66,8 @@ final class RealmSeed {
     this.saved,
     this.starts = const {},
     this.operations = const [],
+    this.answers,
+    this.review,
   });
 
   final String name;
@@ -89,6 +91,13 @@ final class RealmSeed {
 
   /// The operations the content's own catalog declares.
   final List<RealmOperation> operations;
+
+  /// What the Realm of the content answers about its formulas.
+  final RealmAnswers? answers;
+
+  /// What the Realm says about publishing the content; null when there is
+  /// nothing to publish.
+  final skir.PublicationView? review;
 
   /// The document the Realm starts with.
   AuthoringDocument get document =>
@@ -186,6 +195,8 @@ final class World {
         document: seed.document,
         operations: [...seed.operations, ...builder.operations],
         starts: seed.starts,
+        answers: seed.answers,
+        review: seed.review,
       )..latency = builder.latency;
     }
     final nats = FakeNats();

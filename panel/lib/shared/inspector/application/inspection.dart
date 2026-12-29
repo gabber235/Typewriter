@@ -7,7 +7,8 @@ part "inspection.g.dart";
 ///
 /// [selectedProvider] remains the source of truth for identifiers and focus is
 /// not consulted. A selection containing an unsupported selectable produces an
-/// empty inspection rather than a partial editor.
+/// empty inspection rather than a partial editor. One with nothing to inspect is
+/// left out.
 @riverpod
 AsyncValue<List<InspectableSelectable>> inspectedSelection(Ref ref) {
   final selectedAsync = ref.watch(selectedProvider);
@@ -19,7 +20,10 @@ AsyncValue<List<InspectableSelectable>> inspectedSelection(Ref ref) {
   if (selection.any((selectable) => selectable is! InspectableSelectable)) {
     return AsyncData([]);
   }
-  return AsyncData(selection.cast<InspectableSelectable>());
+  return AsyncData([
+    for (final selectable in selection.cast<InspectableSelectable>())
+      if (selectable.hasInspection) selectable,
+  ]);
 }
 
 /// Whether the inspector should occupy space for the current selection.

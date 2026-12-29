@@ -55,7 +55,13 @@ void main() {
         "The keeper's request",
       ]),
     );
-    expect(panel.inspector.operations, ["Open", "Delete"]);
+    expect(panel.inspector.operations, [
+      "Open",
+      "Delete",
+      "Duplicate",
+      "Move to",
+      "Unlink",
+    ]);
   });
 
   testWidgets("a new name in the header counts once typing ends", (
@@ -134,6 +140,15 @@ void main() {
     );
   });
 
+  for (final place in ["Library", "Configurations", "Tags"]) {
+    testWidgets("$place only holds things, so it opens no inspector", (
+      tester,
+    ) async {
+      final panel = await _inspect(tester, "$place: $place");
+      expect(panel.inspector.panes, isEmpty);
+    });
+  }
+
   testWidgets("a value that may be left out is switched on and off", (
     tester,
   ) async {
@@ -182,7 +197,9 @@ void main() {
     expect(top("2.5"), top("3.5"));
   });
 
-  testWidgets("the parts of an item say what they are", (tester) async {
+  testWidgets("the parts of an item say what they are and hold", (
+    tester,
+  ) async {
     await _inspect(
       tester,
       "Give Item Action: give_oil",
@@ -207,8 +224,8 @@ void main() {
       ],
     );
 
-    expect(find.text("Custom name"), findsOneWidget);
-    expect(find.text("Dyed color"), findsOneWidget);
+    expect(find.text("Custom name: Lantern oil"), findsOneWidget);
+    expect(find.text("Dyed color: #D9822B"), findsOneWidget);
   });
 
   testWidgets("what the Realm leaves out of a value shows as its default", (
@@ -248,6 +265,65 @@ void main() {
     await panel.field("Amount").type("5");
     await panel.press(LogicalKeyboardKey.tab);
     expect(panel.field("Amount").value, "5");
+  });
+
+  testWidgets("every published value shows its fields", (tester) async {
+    final content = ExampleRealm.values;
+    final values = [
+      for (final it in content.named)
+        if (it.$1.startsWith("Definition: ")) it,
+    ];
+    expect(values.length, greaterThan(500));
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      exampleRealm(content: content.document),
+    ]);
+    final workspace = await panel.openEditing();
+    final open = ValueNotifier(values.first.$2);
+    addTearDown(open.dispose);
+    await panel.showAbove(
+      Scaffold(
+        body: SingleChildScrollView(
+          child: ValueListenableBuilder(
+            valueListenable: open,
+            builder: (context, resource, _) => AuthoredResourceInspection(
+              key: ValueKey(resource),
+              resource: resource,
+              workspace: workspace,
+              commands: panel.world.requireRealm.commands,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final faults = <String, List<String>>{};
+    for (final (name, resource) in values) {
+      open.value = resource;
+      await tester.pump(const Duration(milliseconds: 60));
+      final shown = {
+        for (final it
+            in find
+                .descendant(
+                  of: find.byKey(ValueKey(resource)),
+                  matching: find.byType(RichText),
+                )
+                .evaluate())
+          (it.widget as RichText).text.toPlainText(),
+      };
+      final wrong = [
+        if (shown.isEmpty) "Nothing is shown",
+        for (final text in shown)
+          if (_fault.hasMatch(text)) text,
+        if (tester.takeException() case final error?)
+          "$error".split("\n").first,
+      ];
+      for (final fault in wrong) {
+        faults.putIfAbsent(fault, () => []).add(name);
+      }
+    }
+    await panel.settle();
+    expect(faults, isEmpty);
   });
 
   testWidgets("the header counts the problems and goes to the first", (
@@ -358,11 +434,18 @@ void main() {
   });
 }
 
+/// What the renderer says when a definition leaves it no way to draw a part.
+/// Only a developer can do something about it, so a creator may never read it.
+final _fault = RegExp(
+  "unavailable|cannot be shown|not implemented|recursive|conflicting|"
+  "No default presentation|must be",
+);
+
 skir.ValueLocation _color(skir.ResourceId tag) =>
     skir.ValueLocation(resource: tag, path: editorRootPath.field("color"));
 
 skir.ResourceId _named(String named, [AuthoringDocument? document]) =>
-    ExampleRealm.namesIn(document ?? ExampleRealm.document)
+    ExampleContent.namesIn(document ?? ExampleRealm.document)
         .firstWhere((it) => it.$1 == named)
         .$2;
 

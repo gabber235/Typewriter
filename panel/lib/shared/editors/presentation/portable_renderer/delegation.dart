@@ -264,6 +264,14 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         }
       }
     }
+    if (_kindChoice(element.control.binding, controlScope, nested)
+        case final choice?) {
+      return EditorSelection.ready(
+        node: choice,
+        scope: nested.withActivePresentation(_kindChoiceId),
+        fieldAssociation: association,
+      );
+    }
     if (_onlyField(selection, nested) case final only?) {
       // In a list, one of several kinds is known by its kind, not by what it
       // holds. Elsewhere the name of the field stands above it.
@@ -300,17 +308,20 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         ),
       );
     }
-    final generated = _defaultElement(
-      (opened ? expected.withoutNullableWrappers : expected) ??
-          _typeUseForSelection(checked, selection),
-      element.control,
-      controlScope,
-    );
-    if (generated == null) {
-      return const EditorSelection.failed(
-        "No default presentation is available",
-      );
-    }
+    final generated =
+        _defaultElement(
+          (opened ? expected.withoutNullableWrappers : expected) ??
+              _typeUseForSelection(checked, selection),
+          element.control,
+          controlScope,
+        ) ??
+        // What the panel fills in itself, such as where a capture puts its
+        // result.
+        _fixedValue(
+          "This cannot be changed here",
+          element.control,
+          controlScope,
+        );
     return EditorSelection.ready(
       node: skir.PresentationNode(
         nodeId: "${node.nodeId}.default",
@@ -320,6 +331,43 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       ),
       scope: controlScope,
       fieldAssociation: association,
+    );
+  }
+
+  /// The choice between the kinds of the type declared at [reference], for a
+  /// type that says nothing about how it is edited. Within it a kind shows its
+  /// own fields.
+  skir.PresentationNode? _kindChoice(
+    skir.BindingRef reference,
+    PortablePresentationScope scope,
+    PortablePresentationScope nested,
+  ) {
+    final declared = scope.expectedType(reference).withoutNullableWrappers;
+    final catalog = scope.catalog;
+    if (catalog == null ||
+        declared is! skir.TypeUse_namedWrapper ||
+        // A value and a formula are two ways to give the same thing.
+        declared.value.definition == skir.varDefinition ||
+        !catalog.hasKinds(declared.value.definition) ||
+        catalog.enumCases(declared.value.definition) != null ||
+        nested.isPresentedBy(_kindChoiceId) ||
+        _knownConcreteTypes(reference, scope).isEmpty) {
+      return null;
+    }
+    return skir.PresentationNode(
+      nodeId: "${node.nodeId}.kind",
+      properties: skir.PresentationProperties.defaultInstance,
+      element: skir.PresentationElement.wrapPolymorphicInput(
+        (skir.PolymorphicControl.defaultInstance.toMutable()
+              ..control = _generatedControl(
+                skir.BindingRef(
+                  bindingId: configuredValueBindingId,
+                  path: editorRootPath,
+                ),
+              ))
+            .toFrozen(),
+      ),
+      header: null,
     );
   }
 
@@ -583,6 +631,11 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         );
       }
       return switch (representation) {
+        // It has one value only, which is what it is called.
+        skir.RepresentationTemplate_scalarWrapper(
+          value: skir.ScalarRepresentationTemplate(kind: skir.ScalarKind.unit),
+        ) =>
+          _fixedValue(catalog!.typeUseName(type), control, childScope),
         skir.RepresentationTemplate_scalarWrapper(:final value) =>
           _scalarDefaultElement(value.kind, control),
         skir.RepresentationTemplate_recordWrapper() =>
@@ -686,6 +739,35 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     return null;
   }
 
+  /// What a field without anything to choose says, such as the name of the only
+  /// value it can have. Without a label it stands below the choice that picked
+  /// it, where it would say the same twice.
+  skir.PresentationElement _fixedValue(
+    String said,
+    skir.BoundControl control,
+    PortablePresentationScope scope,
+  ) => skir.PresentationElement.wrapRecordInput(
+    skir.RecordControl(
+      control: control,
+      appearance: null,
+      content: null,
+      fieldPresentation: skir.PresentationNode(
+        nodeId: "${node.nodeId}.fixed",
+        properties: skir.PresentationProperties.defaultInstance,
+        element: skir.PresentationElement.wrapText(
+          (skir.TextContent.defaultInstance.toMutable()
+                ..value = skir.ExpressionNode.wrapLiteral(
+                  skir.DataValue.wrapStringValue(
+                    scope.associationFor(control).label == null ? "" : said,
+                  ),
+                ))
+              .toFrozen(),
+        ),
+        header: null,
+      ),
+    ),
+  );
+
   skir.PresentationElement? _scalarDefaultElement(
     skir.ScalarKind kind,
     skir.BoundControl control,
@@ -724,6 +806,13 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     };
   }
 }
+
+/// Stands for the choice of a kind the panel draws itself, so that it is not
+/// drawn again within that choice.
+final _kindChoiceId = skir.PresentationId(
+  namespace: "panel",
+  name: "kind_choice",
+);
 
 skir.BoundControl _generatedControl(skir.BindingRef reference) =>
     skir.BoundControl(

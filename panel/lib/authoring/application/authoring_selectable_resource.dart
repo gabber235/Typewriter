@@ -89,6 +89,12 @@ final class AuthoringSelectableResource
   @override
   List<SelectionCapability> get capabilities => const [];
 
+  @override
+  bool get hasInspection => workspace.document.catalog.selectPresentation(
+    resource.content.configuration,
+    skir.PresentationRole.inspector,
+  ) is! MissingEditorPresentation;
+
   /// The side inspector knows the routed resource, so `active_resource` and
   /// the routed member state reach it as they reach the main surface.
   @override

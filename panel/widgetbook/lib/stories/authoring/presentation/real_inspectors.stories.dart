@@ -323,7 +323,7 @@ Widget severalSelectedUseCase(BuildContext context) => _inspecting(
 );
 
 skir.ResourceId _named(AuthoringDocument document, String name) =>
-    ExampleRealm.namesIn(document).firstWhere((it) => it.$1 == name).$2;
+    ExampleContent.namesIn(document).firstWhere((it) => it.$1 == name).$2;
 
 /// The whole panel with one of the [options] open, or [several] at once, the
 /// way a click on it shows it.

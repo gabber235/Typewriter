@@ -39,12 +39,17 @@ final class BoundPresentationBinding {
 
   bool get editable => write != null;
 
+  /// The whole value, with what is left out of it filled in from [catalog].
+  skir.DataValue? readWhole(CheckedEditorCatalog catalog) =>
+      switch (read(editorRootPath)) {
+        final value? => catalog.withDefaults(value),
+        null => null,
+      };
+
   PortablePresentationBinding snapshot(CheckedEditorCatalog catalog) =>
       PortablePresentationBinding(
         schema: PortablePresentationBindingSchema.complete(use),
-        value: catalog.withDefaults(
-          read(skir.ValuePath(segments: const [])) ?? skir.DataValue.unfilled,
-        ),
+        value: readWhole(catalog) ?? skir.DataValue.unfilled,
         editable: editable,
         savedAt: savedAt,
       );
@@ -200,7 +205,7 @@ final class BoundPresentationHost extends ChangeNotifier
       reference,
       catalog.snapshot.generation,
       _bindings[reference.bindingId]
-          ?.read(editorRootPath)
+          ?.readWhole(catalog)
           ?.editorValueAt(reference.path),
     )) {
       return _reject(
