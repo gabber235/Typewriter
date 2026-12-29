@@ -258,6 +258,10 @@ class ResourceSelectionOperation extends SelectionOperation {
       operation.definition.presentation.inspector !=
       skir.OperationInspector.hidden;
   @override
+  bool get destroys =>
+      operation.definition.presentation.group ==
+      skir.OperationGroup.destructive;
+  @override
   Object get menuGroup => switch (operation.definition.presentation.group) {
     skir.OperationGroup.organize => ResourceOperationMenuGroup.organize,
     skir.OperationGroup.destructive => ResourceOperationMenuGroup.destructive,

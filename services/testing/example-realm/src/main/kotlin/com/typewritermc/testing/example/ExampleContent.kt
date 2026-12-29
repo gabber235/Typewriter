@@ -11,10 +11,12 @@ import com.typewritermc.configurations.scope
 import com.typewritermc.configurations.values
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.pages.chapter
-import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.holds
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.scenePage
@@ -50,11 +52,12 @@ import com.typewritermc.library.tag
 import com.typewritermc.library.taxonomy
 import com.typewritermc.library.title
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.setup
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.Color
 import com.typewritermc.types.Icon
-import com.typewritermc.types.Ref
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -109,7 +112,8 @@ val exampleContent: Setup<*> =
                             elements.variable<Protagonist, Int>("coins", ProtagonistDefinition.id.use(), wholeNumber) {
                                 placement = GraphPlacement(x = 0, y = 0, width = 4)
                                 name("coins")
-                                default(Var.Value(25))
+                                keys(perPlayer)
+                                holds(oneValue(wholeNumber, Var.Value(25)))
                                 handle
                             }
                         val reward =
@@ -128,7 +132,7 @@ val exampleContent: Setup<*> =
                         elements.simpleMessageActionEntry("hint") {
                             placement = GraphPlacement(x = 20, y = 2, width = 4)
                             name("ask_about_the_light")
-                            triggers = emptySet()
+                            triggers = emptyList()
                             message(Var.Value("Ask the keeper why the light went out."))
                             handle
                         }
@@ -136,7 +140,7 @@ val exampleContent: Setup<*> =
                         elements.simpleMessageActionEntry("calm") {
                             placement = GraphPlacement(x = 15, y = 0, width = 4)
                             name("calm_sea")
-                            triggers = setOf(hint)
+                            triggers = listOf(linkTo(hint))
                             message(Var.Value("The sea is calm tonight. Too calm."))
                             handle
                         }
@@ -144,7 +148,7 @@ val exampleContent: Setup<*> =
                         elements.simpleMessageActionEntry("storm") {
                             placement = GraphPlacement(x = 15, y = 4, width = 4)
                             name("storm_warning")
-                            triggers = setOf(hint)
+                            triggers = listOf(linkTo(hint))
                             message(Var.Value("Black clouds gather behind the lighthouse."))
                             handle
                         }
@@ -152,21 +156,21 @@ val exampleContent: Setup<*> =
                         elements.randomGateEntry("weather") {
                             placement = GraphPlacement(x = 10, y = 2, width = 4)
                             name("weather")
-                            links(listOf(WeightedLink(Ref(calm.id), 3), WeightedLink(Ref(storm.id), 1)))
+                            links(listOf(WeightedLink(linkTo(calm), 3), WeightedLink(linkTo(storm), 1)))
                             handle
                         }
                     val welcome =
                         elements.simpleMessageActionEntry("welcome") {
                             placement = GraphPlacement(x = 5, y = 2, width = 4)
                             name("welcome")
-                            triggers = setOf(weather)
+                            triggers = listOf(linkTo(weather))
                             message(Var.Computed(boundFormula("\"Welcome ashore. You carry \${coins} coins.\"", wallet)))
                             handle
                         }
                     elements.eventEntry<PlayerJoin>("joined", PlayerJoinDefinition.id.use()) {
                         placement = GraphPlacement(x = 0, y = 2, width = 4)
                         name("steps_ashore")
-                        triggers = setOf(welcome)
+                        triggers = listOf(linkTo(welcome))
                     }
                 }
                 pages.sequencePage("keeper") {
@@ -176,7 +180,7 @@ val exampleContent: Setup<*> =
                         elements.simpleMessageActionEntry("thanks") {
                             placement = GraphPlacement(x = 10, y = 0, width = 4)
                             name("keeper_thanks")
-                            triggers = emptySet()
+                            triggers = emptyList()
                             message(Var.Computed(boundFormula("\"Here, \${keeper_reward} coins for your trouble.\"", wallet)))
                             handle
                         }
@@ -184,7 +188,7 @@ val exampleContent: Setup<*> =
                         elements.simpleActionEntry("paid") {
                             placement = GraphPlacement(x = 5, y = 0, width = 4)
                             name("pay_reward")
-                            triggers = setOf(thanks)
+                            triggers = listOf(linkTo(thanks))
                             changes(Var.Computed(boundFormula("coins += keeper_reward", wallet)))
                             handle
                         }
@@ -192,7 +196,7 @@ val exampleContent: Setup<*> =
                         placement = GraphPlacement(x = 0, y = 0, width = 4)
                         name("says_the_light_burns")
                         condition(Var.Computed(Formula("event.message.contains(\"light\")")))
-                        triggers = setOf(paid)
+                        triggers = listOf(linkTo(paid))
                     }
                 }
                 pages.manifestPage("people") {

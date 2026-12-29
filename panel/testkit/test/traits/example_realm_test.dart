@@ -77,7 +77,7 @@ void main() {
       containsAll([
         "Event: asks_the_way: Expected Boolean, found String",
         "Simple Action: pays_the_toll: `coins` is unknown",
-        "Simple Message Action Entry: reads_the_sign: `destination` is unknown",
+        "Simple Message Action: reads_the_sign: `destination` is unknown",
       ]),
     );
   });
@@ -345,6 +345,8 @@ void main() {
     await panel.eventually(() => expect(created(), hasLength(1)));
     final book = created().single;
 
+    // The keyboard is in the name of the new book, and leaves it with Escape.
+    await panel.press(LogicalKeyboardKey.escape);
     await panel.resources.selectOnly([book]);
     await tester.holdKey(LogicalKeyboardKey.delete, weight: HoldWeight.light);
     await panel.eventually(() => expect(created(), isEmpty));

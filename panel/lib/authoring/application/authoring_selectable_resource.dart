@@ -98,33 +98,36 @@ final class AuthoringSelectableResource
   /// The side inspector knows the routed resource, so `active_resource` and
   /// the routed member state reach it as they reach the main surface.
   @override
-  InspectionContent buildInspection(InspectionBindingScope owners) =>
-      InspectionContent(
-        header: ResourceInspectionHeader(
+  InspectionContent buildInspection(
+    InspectionBindingScope owners,
+  ) => InspectionContent(
+    header: ResourceInspectionHeader(
+      scope: id.scope,
+      resources: [id.resourceId],
+    ),
+    body: Consumer(
+      key: ValueKey((id.resourceId, skir.PresentationRole.inspector)),
+      builder: (context, ref, _) => PresentationEnvironment(
+        host: HostContext(titledField: _titledField)
+            .within(PresentationEnvironment.hostOf(context)),
+        child: FindFieldKey(
           scope: id.scope,
-          resources: [id.resourceId],
-        ),
-        body: Consumer(
-          key: ValueKey((id.resourceId, skir.PresentationRole.inspector)),
-          builder: (context, ref, _) => PresentationEnvironment(
-            host: HostContext(titledField: _titledField)
-                .within(PresentationEnvironment.hostOf(context)),
-            child: FindFieldKey(
-              scope: id.scope,
-              resource: id.resourceId,
-              child: AuthoredResourceInspection(
-                resource: id.resourceId,
-                workspace: workspace,
-                commands: commands,
-                routedResource: ref.watch(routedResourceProvider(id.scope)),
-                openResource: (target) => ref
-                    .read(realmSurfaceNavigationProvider)
-                    .open(id.scope, target),
-              ),
-            ),
+          resource: id.resourceId,
+          child: AuthoredResourceInspection(
+            resource: id.resourceId,
+            workspace: workspace,
+            commands: commands,
+            routedResource: ref.watch(routedResourceProvider(id.scope)),
+            conflictShownElsewhere:
+                ref.watch(routedResourceProvider(id.scope)) == id.resourceId &&
+                ref.watch(showsSideInspectorProvider(id.scope)),
+            openResource: (target) =>
+                ref.read(realmSurfaceNavigationProvider).open(id.scope, target),
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   @override
   InspectionContent? buildSharedInspection(

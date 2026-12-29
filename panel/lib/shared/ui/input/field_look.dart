@@ -21,12 +21,11 @@ abstract class FieldLook with _$FieldLook {
     /// Usually an icon, before the value.
     Widget? leading,
 
-    /// Stands after the value, such as a [FieldUnit] or a small button.
+    /// Stands after the value, such as what it is counted in or a small button.
     @Default([]) List<Widget> trailing,
 
     /// Shows at the field while a person points at it or is in it. It can hold
-    /// anything worth knowing before the value changes, such as
-    /// [DifferingValues].
+    /// anything worth knowing before the value changes.
     Widget? card,
     @Default(FieldShape()) FieldShape shape,
   }) = _FieldLook;
@@ -64,21 +63,4 @@ abstract class FieldShape with _$FieldShape {
     TextStyle? hint,
     @Default(TextAlign.start) TextAlign align,
   }) = _FieldShape;
-}
-
-/// What the value of a field is counted in, such as "seconds".
-class FieldUnit extends StatelessWidget {
-  const FieldUnit(this.unit, {super.key});
-
-  final String unit;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 7),
-    child: Text(
-      unit,
-      style: Theme.of(context).textTheme.bodyMedium!
-          .copyWith(color: context.colors.contentSecondary),
-    ),
-  );
 }

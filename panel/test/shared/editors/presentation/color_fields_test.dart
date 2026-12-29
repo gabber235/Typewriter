@@ -22,8 +22,8 @@ void main() {
     (
       includeAlpha: true,
       showFormatSelector: true,
-      name: "ARGB",
-      title: "ARGB",
+      name: "Hex",
+      title: "Hex",
       draft: "#FF3498DB",
     ),
   ]) {

@@ -32,6 +32,13 @@ final class DialogDriver extends ComponentDriver {
     return nodes.isEmpty ? null : nodes.last.route;
   }
 
+  /// Holds the button [label] of the dialog showing [message] until it says yes.
+  Future<void> hold(String label, {required String message}) async {
+    final dialog =
+        _dialog(message) ?? (throw TestFailure("No dialog shows \"$message\""));
+    await tester.holdAt(dialog.button(label).screenRect.center);
+  }
+
   /// Chooses the button [label] of the dialog showing [message].
   Future<void> choose(String label, {required String message}) async {
     final dialog =

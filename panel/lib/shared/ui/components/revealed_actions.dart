@@ -3,7 +3,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// A main control with less used actions beside it, which show once the user
 /// turns to it.
 ///
-/// The actions always keep their space, so nothing moves when they show.
+/// The actions always keep their space, so nothing moves when they show. Where
+/// both do not fit side by side, they stand below the main control.
 class RevealedActions extends StatelessWidget {
   const RevealedActions({
     required this.actions,
@@ -16,11 +17,12 @@ class RevealedActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => RevealScope(
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
+    child: Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: context.spacing.space1,
+      runSpacing: context.spacing.space1,
       children: [
-        Flexible(child: child),
+        child,
         Revealed(
           child: Row(mainAxisSize: MainAxisSize.min, children: actions),
         ),

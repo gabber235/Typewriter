@@ -26,9 +26,13 @@ object ScheduleAuthoring : Authoring {
     val cronView =
         CronDefinition.presentation {
             expression {
-                label("Cron expression")
+                label("When")
                 description(
-                    literal("Minute, hour, day of the month, month and day of the week. $EACH_MONDAY is each Monday at 9:00."),
+                    literal(
+                        "Five parts with a space between them: minute, hour, day of the month, month and day of the week. " +
+                            "A * means every one. $EACH_MONDAY is each Monday at 9:00, $EACH_QUARTER is every 15 minutes, " +
+                            "and $EACH_FIRST is midnight on the first of each month.",
+                    ),
                 )
                 textInput { placeholder(EACH_MONDAY) }
             }
@@ -68,6 +72,8 @@ object ScheduleAuthoring : Authoring {
 }
 
 private const val EACH_MONDAY = "0 9 * * MON"
+private const val EACH_QUARTER = "*/15 * * * *"
+private const val EACH_FIRST = "0 0 1 * *"
 
 private val ZONES =
     ZoneId

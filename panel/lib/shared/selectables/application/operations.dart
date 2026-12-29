@@ -24,6 +24,9 @@ abstract class SelectionOperation {
   /// Whether this operation is offered among the inspector controls.
   bool get showInInspector => true;
 
+  /// Whether this takes something away for good, so it stands after the rest.
+  bool get destroys => false;
+
   /// The menu section this operation belongs to. Menus separate neighboring
   /// operations of different groups; null groups operations together.
   Object? get menuGroup => null;

@@ -155,7 +155,7 @@ class ColorPickerField extends HookConsumerWidget {
           statesController: statesController,
           display: display,
           format: FieldFormat.by(
-            name: includeAlpha ? "ARGB color" : "RGB color",
+            name: "color",
             write: write,
             read: (text) => parseEditorColorText(
               text,

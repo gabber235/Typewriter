@@ -97,3 +97,4 @@ export "tooltip.dart";
 export "typed_text.dart";
 export "typewriter_character/typewriter_character.dart";
 export "vertical_clipper.dart";
+export "whole_words.dart";

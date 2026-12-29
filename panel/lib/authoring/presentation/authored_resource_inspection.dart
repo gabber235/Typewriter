@@ -20,6 +20,7 @@ final class AuthoredResourceInspection extends StatefulWidget {
     this.routedResource,
     this.part,
     this.partName,
+    this.conflictShownElsewhere = false,
     super.key,
   });
 
@@ -40,6 +41,10 @@ final class AuthoredResourceInspection extends StatefulWidget {
   /// What assistive technology reads for [part], for a parent that names it on
   /// screen itself.
   final String? partName;
+
+  /// Whether the page beside this already asks which values stay, so it is not
+  /// asked twice.
+  final bool conflictShownElsewhere;
 
   @override
   State<AuthoredResourceInspection> createState() =>
@@ -113,7 +118,7 @@ final class _AuthoredResourceInspectionState
           )
         : child;
     final above = [
-      if (needsReview)
+      if (needsReview && !widget.conflictShownElsewhere)
         AuthoringConflictNotice(
           workspace: widget.workspace,
           group: _binding.editingGroup,
