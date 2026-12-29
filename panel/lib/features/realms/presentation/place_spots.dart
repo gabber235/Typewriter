@@ -88,6 +88,7 @@ class PlaceSpots extends StatelessWidget {
     required this.closedHeight,
     required this.incoming,
     this.aim,
+    this.opens,
     this.onPressed,
     this.onTurned,
     this.first,
@@ -104,6 +105,9 @@ class PlaceSpots extends StatelessWidget {
 
   /// The spot a person points at.
   final int? aim;
+
+  /// The spot that opens once it is [HeldStill.filling] all the way.
+  final ({int at, Animation<double> filling})? opens;
 
   /// Lets a person choose a spot by pressing it. Null while they drag.
   final ValueChanged<int>? onPressed;
@@ -163,6 +167,7 @@ class PlaceSpots extends StatelessWidget {
       incoming: aimed ? incoming : null,
       aimed: aimed,
       size: size,
+      opens: opens?.at == index ? opens?.filling : null,
     );
     final at = from == null ? there : Rect.lerp(from, there, open)!;
     final press = onPressed;
@@ -243,6 +248,7 @@ class _SpotFace extends StatelessWidget {
     required this.incoming,
     required this.aimed,
     required this.size,
+    required this.opens,
   });
 
   final int index;
@@ -251,11 +257,17 @@ class _SpotFace extends StatelessWidget {
   final PlaceLook? incoming;
   final bool aimed;
   final Size size;
+  final Animation<double>? opens;
 
   static const _turns = Duration(milliseconds: 130);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: opens ?? kAlwaysDismissedAnimation,
+    builder: (context, _) => _face(context, opens?.value ?? 0),
+  );
+
+  Widget _face(BuildContext context, double filled) {
     final still = MediaQuery.disableAnimationsOf(context);
     final turns = still ? Duration.zero : _turns;
     final colors = context.colors;
@@ -274,7 +286,11 @@ class _SpotFace extends StatelessWidget {
       side + (key > 0 ? key + between : 0),
       side + number + between,
     );
-    final does = aimed ? spot.does : null;
+    final does = !aimed
+        ? null
+        : filled > 0
+        ? "Opens"
+        : spot.does;
     final fill = aimed
         ? colors.contentBrand.withValues(alpha: 0.24)
         : colors.contentPrimary.withValues(
@@ -293,6 +309,16 @@ class _SpotFace extends StatelessWidget {
       ),
       child: Stack(
         children: [
+          if (filled > 0)
+            Positioned.fill(
+              child: FractionallySizedBox(
+                alignment: AlignmentDirectional.centerStart,
+                widthFactor: filled,
+                child: ColoredBox(
+                  color: colors.contentBrand.withValues(alpha: 0.4),
+                ),
+              ),
+            ),
           Positioned(
             left: side,
             top: top,
@@ -335,7 +361,7 @@ class _SpotFace extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    spot.does ?? "",
+                    does ?? spot.does ?? "",
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.fade,

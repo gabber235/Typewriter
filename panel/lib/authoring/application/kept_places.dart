@@ -196,8 +196,9 @@ class PlaceTravel extends _$PlaceTravel {
   @override
   void build(AuthoringScope scope) {}
 
-  /// Opens [place] the way it was left.
+  /// Opens [place] the way it was left. What a person drags comes along.
   Future<void> go(RealmPlace place) async {
+    ref.read(resourceInHandProvider.notifier).goOn();
     final from = ref.read(placeNowProvider(scope));
     final left = ref.read(leftPagesProvider(scope));
     final again = switch (place.selected) {

@@ -29,6 +29,17 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
   bool get canHover => _phase == GraphDragPhase.ready || isDragging;
   bool get isDragging => _phase == GraphDragPhase.dragging;
 
+  /// Whether the drag goes on when what it was taken from is gone, such as when
+  /// the page under it turns. Who called [goOn] retires it.
+  bool get goesOn => _goesOn;
+  bool _goesOn = false;
+
+  void goOn() {
+    if (!isDragging || _goesOn) return;
+    _goesOn = true;
+    _publish();
+  }
+
   bool start() {
     if (_phase != GraphDragPhase.ready) return false;
     _phase = GraphDragPhase.dragging;
