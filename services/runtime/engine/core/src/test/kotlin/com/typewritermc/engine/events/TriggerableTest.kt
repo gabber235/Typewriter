@@ -42,6 +42,7 @@ import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.liveReader
@@ -467,6 +468,51 @@ val TriggerableTest by testSuite {
         ) shouldContainExactly listOf("first", "open")
     }
 
+    test("a step that goes on for each of some players changes once, and gives each way its player and chances of their own") {
+        val said = plainSource(Said::class)
+        val seeds = CopyOnWriteArrayList<Triple<String, Identity?, String?>>()
+        val found = CopyOnWriteArrayList<Identity?>()
+        val writes = CountedWrites()
+        val reached =
+            StepsReached { step ->
+                seeds += Triple(step.event.entry.name, step.subject, step.context.get(ChainSeed::class)?.chain)
+                if (step.event.entry.name != "each") {
+                    found += step.context.output(producer("each"), protagonistOutput)
+                    return@StepsReached
+                }
+                step.completeForEach(listOf(steve, alex, steve))
+            }
+        EventHarness(said, Event_startHandler(), reached.handler, held = setOf(alex, steve), writes = writes).use { events ->
+            val isSteve = formula("protagonist.principal.id == \"steve\"").reading("protagonist", producer = "each", output = "protagonist")
+            events.publish(
+                FormulaPublication(
+                    saidEntry("start", next = listOf("each")),
+                    stepEntry("each", triggers = listOf(link("all"), link("steve", Var.Computed(isSteve))), changes = Var.Value(paying)),
+                    stepEntry("all"),
+                    stepEntry("steve"),
+                    catalog = FixtureCatalog(dynamics = listOf(ForEachPlayer)),
+                ).content(),
+            )
+            said.fire(Said(alex, "go"), originOf(alex))
+            repeat(3) { events.tick() }
+        }
+
+        reached.runs shouldContainExactlyInAnyOrder listOf("each" to alex, "all" to alex, "all" to steve, "steve" to steve)
+        found shouldContainExactlyInAnyOrder listOf(alex, steve, steve)
+        writes.asked shouldBe 1
+        // What one player rolled stays the same along the chain, and the other one rolls for themselves.
+        seeds
+            .filter { it.second == alex }
+            .map { it.third }
+            .distinct()
+            .size shouldBe 1
+        seeds
+            .filter { it.first == "all" }
+            .map { it.third }
+            .distinct()
+            .size shouldBe 2
+    }
+
     test("a step that chooses is offered only its links whose condition is met, and goes on through those it takes") {
         val offered = CopyOnWriteArrayList<String>()
 
@@ -708,6 +754,24 @@ private object StepOutputs : DynamicProvider {
 private fun purse(coins: AtomicInteger): FormulaFunction {
     val signature = FunctionTypeTemplate(context = emptyList(), parameters = emptyList(), result = int.toTemplate())
     return liveReader("coins", signature) { fromKotlin(coins.get(), signature.result) }
+}
+
+/** Has the links of the steps of a test give a player, as those of an entry that goes on for each of a list do. */
+private object ForEachPlayer : DynamicProvider {
+    override fun Dynamics.register() {
+        runsForPlayer(StepEntryFields.triggers)
+        afterChanges(StepEntryFields.triggers)
+    }
+}
+
+/** Stands in for the engine's stored data, which needs a realm: it makes every write and counts them. */
+private class CountedWrites : Submissions {
+    var asked = 0
+        private set
+
+    override suspend fun submit(write: Write): Attempt = Committed.also { asked++ }
+
+    override suspend fun submit(write: GuardedWrite): Decision = error("Nothing here is guarded.")
 }
 
 /** Stands in for the engine's stored data, which needs a realm: it refuses every write with [message]. */

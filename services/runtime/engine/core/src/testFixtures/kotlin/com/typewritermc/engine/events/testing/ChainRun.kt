@@ -8,6 +8,7 @@ import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.events.EnginePart
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 
 /**
@@ -44,11 +45,15 @@ class ChainRun(
     /** Starts one chain into the action and returns the steps it reached. */
     suspend fun run(subject: Protagonist = protagonist("alex")): List<String> {
         reached.names.clear()
+        reached.runs.clear()
         said.fire(Said(subject, "go"))
         // One tick per link level: the start, the action, and the steps the action fired.
         repeat(LEVELS) { events.tick() }
         return reached.names.toList()
     }
+
+    /** Each step the last run reached, with whom it ran for. */
+    val runs: List<Pair<String, Identity?>> get() = reached.runs.toList()
 
     override fun close() = events.close()
 

@@ -1149,79 +1149,84 @@ class EventRuntime(
             ways: List<Way>,
             pick: Pick = ALL,
         ) {
-            val subject = step.subject
             val leaving = step as? GoingOn ?: GoingOn(step)
-            val possible =
-                ways.whoseConditionIsMet(EvidenceReasons.LINK_CONDITION_NOT_MET) { way ->
-                    val link = ValueLocation.of(step.resource.resource.toSkir(), way.at)
-                    Condition(leaving, way.at.append(LinkFields.condition.path), way.to.resource, link)
-                }
-            start(pick(possible).toList().filledIn(leaving, subject))
+            val possible = ways.map { Exit(leaving, it) }.possible().map { it.way }
+            start(pick(possible).map { Exit(leaving, it) }.filledIn())
         }
+
+        /**
+         * Goes on from [step] through each of [ways] for each of [players], as [goOn] does for all of them at once: nothing
+         * that starts for one of them comes before the conditions for another are read.
+         */
+        suspend fun goOnForEach(
+            step: Values<*>,
+            ways: List<Way>,
+            players: List<Protagonist>,
+        ) {
+            val leaving = step as? GoingOn ?: GoingOn(step)
+            val each = players.map(leaving::givenTo)
+            start(each.flatMap { given -> ways.map { Exit(given, it) } }.possible().filledIn())
+        }
+
+        /** Those of these whose link has its condition met. */
+        private suspend fun List<Exit>.possible(): List<Exit> =
+            whoseConditionIsMet(EvidenceReasons.LINK_CONDITION_NOT_MET) { exit ->
+                Condition(exit.leaving, exit.way.at.append(LinkFields.condition.path), exit.way.to.resource, exit.link)
+            }
 
         /**
          * Where these links arrive, with what each fills in for the entry it leads to, all read at one moment. A link that
          * fills in no value for an input that needs one is not followed, and neither is one with a value that cannot be read.
          * A value for an input the entry does not have, such as one it had before, is passed over unread.
          */
-        private suspend fun List<Way>.filledIn(
-            leaving: GoingOn,
-            subject: Identity?,
-        ): List<Arrival> {
-            val asked = map { way -> published.chains?.inputs(way.to).orEmpty() }
+        private suspend fun List<Exit>.filledIn(): List<Arrival> {
+            val asked = map { exit -> published.chains?.inputs(exit.way.to).orEmpty() }
             val cells =
-                map { way ->
-                    val values = way.at.append(LinkFields.values.path)
-                    reader.items(leaving, values).map { values.item(it) }
+                map { exit ->
+                    val values = exit.way.at.append(LinkFields.values.path)
+                    reader.items(exit.leaving, values).map { Cell(exit, values.item(it)) }
                 }
-            val inputs = together(leaving, cells.flatten().map { it.append(FilledInputFields.input.path) }).iterator()
+            val inputs = together(cells.flatten().map { it.at(FilledInputFields.input.path) }).iterator()
             val given =
                 mapIndexed { index, _ ->
                     cells[index].map { inputs.next().getOrNull() to it }.filter { (input, _) -> asked[index].any { it.key == input } }
                 }
-            val read = together(leaving, given.flatten().map { (_, cell) -> cell.append(InputValueFields.value.path) }).iterator()
-            return mapIndexedNotNull { index, way ->
+            val read = together(given.flatten().map { (_, cell) -> cell.at(InputValueFields.value.path) }).iterator()
+            return mapIndexedNotNull { index, exit ->
                 val values = given[index].associate { (input, _) -> input as String to read.next() }
                 val failure = values.values.firstNotNullOfOrNull { it.exceptionOrNull() }
                 val missing = asked[index].any { it.isNeeded && values[it.key]?.getOrNull() == null }
                 if (failure == null && !missing) {
-                    return@mapIndexedNotNull arriving(
-                        way.to,
-                        leaving.context,
-                        asked[index],
-                        values.mapValues { it.value.getOrNull() },
-                        subject,
-                    )
+                    return@mapIndexedNotNull exit.arriving(asked[index], values.mapValues { it.value.getOrNull() })
                 }
-                val link = ValueLocation.of(leaving.resource.resource.toSkir(), way.at)
-                failure.recordAt(EvidenceReasons.INPUT_NOT_FILLED_IN, way.to.resource, subject, link) {
-                    "A value of the way to ${way.to.resource.value} failed."
+                val to = exit.way.to.resource
+                failure.recordAt(EvidenceReasons.INPUT_NOT_FILLED_IN, to, exit.leaving.subject, exit.link) {
+                    "A value of the way to ${to.value} failed."
                 }
                 null
             }
         }
 
-        private suspend fun together(
-            leaving: GoingOn,
-            places: List<ValuePath>,
-        ): List<Result<Any?>> = if (places.isEmpty()) emptyList() else reader.readTogether(places.map { leaving to it })
+        private suspend fun together(places: List<Pair<GoingOn, ValuePath>>): List<Result<Any?>> =
+            if (places.isEmpty()) emptyList() else reader.readTogether(places)
 
         /**
-         * The chain with [context] where it arrives at [entry] with [values] for the [asked] inputs. It runs for the
-         * `protagonist` filled in there, so for nobody when that is empty, and for [subject] when the entry has no such input.
+         * The chain where it arrives by this way with [values] for the [asked] inputs of the entry there. It runs for the
+         * `protagonist` filled in there, so for nobody when that is empty, and for whom it left for when the entry has no such
+         * input.
          */
-        private fun arriving(
-            entry: ResourceIdentity<Entry>,
-            context: Context,
+        private fun Exit.arriving(
             asked: Collection<DeclaredOutput>,
             values: Map<String, Any?>,
-            subject: Identity?,
         ): Arrival {
-            val filled = context.arrivingAt(entry, values)
-            val protagonist = asked.firstOrNull { it.name == PROTAGONIST } ?: return Arrival(entry, filled, subject)
+            val entry = way.to
+            val subject = leaving.subject
+            val filled = leaving.context.arrivingAt(entry, values)
+            val same = Arrival(entry, filled, subject, leaving.isAnother)
+            val protagonist = asked.firstOrNull { it.name == PROTAGONIST } ?: return same
             return when (val given = values[protagonist.key]) {
                 null -> Arrival(entry, filled, subject = null)
-                !is Protagonist, subject?.protagonist -> Arrival(entry, filled, subject)
+                !is Protagonist, subject?.protagonist -> same
                 else -> Arrival(entry, filled.with(checkNotNull(filled.get(ChainSeed::class)).about(given)), given, isAnother = true)
             }
         }
@@ -1236,7 +1241,7 @@ class EventRuntime(
         suspend fun start(arrivals: List<Arrival>) {
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
             val started = lineage.copy(origin = null)
-            val repeats = HashMap<ResourceIdentity<*>, Int>()
+            val repeats = HashMap<Pair<ResourceIdentity<*>, Identity?>, Int>()
             val (elsewhere, here) =
                 arrivals.partition { arrival ->
                     val player = arrival.subject.takeIf { arrival.isAnother && delivery != null }
@@ -1252,8 +1257,9 @@ class EventRuntime(
                     val context = arrival.context
                     val subject = arrival.subject
                     val seed = checkNotNull(context.get(ChainSeed::class)) { "A chain rolls from the event it began with." }
-                    val repeat = repeats.getOrDefault(linked.id, 0)
-                    repeats[linked.id] = repeat + 1
+                    val arrived = linked.id to subject
+                    val repeat = repeats.getOrDefault(arrived, 0)
+                    repeats[arrived] = repeat + 1
                     val carried = context.forNextStep().with(seed.into(linked.id, repeat))
                     Start(TriggeredEvent(linked.id, linked.entry, subject), carried, repeat)
                 }
@@ -1351,6 +1357,22 @@ class EventRuntime(
             why: String,
             subject: Identity?,
         ) = evidence.record(EvidenceStep.Skipped, why, entry = target, subject = subject)
+    }
+
+    /** One [way] out of an entry, for whom and with what a chain is [leaving] by it. */
+    private class Exit(
+        val leaving: GoingOn,
+        val way: Way,
+    ) {
+        val link: ValueLocation get() = ValueLocation.of(leaving.resource.resource.toSkir(), way.at)
+    }
+
+    /** What the link of [exit] fills in for one input, stored at [path]. */
+    private class Cell(
+        private val exit: Exit,
+        private val path: ValuePath,
+    ) {
+        fun at(field: ValuePath): Pair<GoingOn, ValuePath> = exit.leaving to path.append(field)
     }
 
     /** A chain about to go on [at] an entry for [subject], or for nobody, with all it carries and what is filled in there. */

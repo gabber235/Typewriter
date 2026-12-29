@@ -10,21 +10,26 @@ import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.refused
 import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.pages.SequenceEntry
+import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.events.InteractionContext
+import com.typewritermc.extensions.basic.entries.sequence.actions.ContinueForEachMemberEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.SimpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.changes
 import com.typewritermc.extensions.basic.entries.sequence.actions.condition
+import com.typewritermc.extensions.basic.entries.sequence.actions.continueForEachMemberEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.inputs
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.refused
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
+import com.typewritermc.extensions.basic.entries.sequence.actions.who
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.ParameterDefinition
@@ -40,6 +45,7 @@ import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
+import com.typewritermc.realm.testing.listType
 import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.setFormula
 import com.typewritermc.realm.testing.settle
@@ -69,11 +75,15 @@ internal val player: TypeUse = ProtagonistDefinition.id.use()
 
 internal typealias Steps = SetupList<SequenceEntry>
 
-/** The [entries] of one sequence page, beside [variables] every player has a number of and [parties], which changes make and drop. */
+/**
+ * The [entries] of one sequence page, beside [variables] every player has a number of, [parties], which changes make and drop,
+ * and Definitions of [lists] of players, each with its formula.
+ */
 internal fun chain(
     name: String,
     variables: List<String> = emptyList(),
     parties: List<String> = emptyList(),
+    lists: Map<String, String> = emptyMap(),
     entries: Steps.() -> Map<String, SetupHandle<*>>,
 ): Setup<Map<String, ResourceId>> =
     setup(name) {
@@ -92,6 +102,12 @@ internal fun chain(
                             keys(keyed("id" to IdDefinition.id.use()))
                             this.name(party)
                             holds(fields(SetupField("bank", intUse, Var.Value(0))))
+                        }
+                    }
+                    lists.forEach { (list, source) ->
+                        elements.definition<Any?>(list, listType(player)) {
+                            this.name(list)
+                            value(input = Var.Computed(Formula(source)))
                         }
                     }
                 }
@@ -117,6 +133,22 @@ internal fun Steps.step(
         condition(condition)
         changes?.let { changes(Var.Computed(Formula(it))) }
         refused(otherwise)
+    }
+
+/** An entry that goes on through [next] for each player of [who]. */
+internal fun Steps.forEach(
+    key: String,
+    who: String,
+    inputs: Map<String, TypeUse> = emptyMap(),
+    next: List<Link> = emptyList(),
+    changes: String? = null,
+): SetupHandle<ContinueForEachMemberEntry> =
+    continueForEachMemberEntry(key) {
+        name(key)
+        inputs(inputs.map { (name, type) -> Parameter(name, Type(type)) })
+        who(Var.Computed(Formula(who)))
+        triggers(next)
+        changes?.let { changes(Var.Computed(Formula(it))) }
     }
 
 internal fun Steps.happening(

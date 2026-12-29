@@ -4,6 +4,7 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequenceTriggers
+import com.typewritermc.engine.values.protagonist
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.events.Emitter
@@ -23,6 +24,7 @@ import com.typewritermc.formula.Produces
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.chain.ownField
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.stored.Attempt
@@ -138,6 +140,11 @@ suspend fun Candidate<Linking>.follow(
     step.advance(result, step.ways(step.triggers()))
 }
 
+private suspend fun Values<Refusable>.advance(
+    result: Attempt,
+    ways: List<Way>,
+) = advance(result) { leaving -> chain().goOn(leaving, ways) }
+
 /** As the other [follow], with what the realm gave for the links: each value by its name, as the text of a portable one. */
 @OptIn(GeneratedSdkApi::class)
 internal suspend fun Candidate<Linking>.follow(
@@ -192,12 +199,33 @@ suspend fun Triggered<Changing>.complete(
     val step = producing(outputs.asList())
     val ways = step.ways(links)
     step.checkGiven(ways)
-    step.change(ways) { possible ->
-        val offered = possible.associateBy { way -> links.first { it.recordPath == way.at } }
-        pick(
-            offered.keys.toList(),
-        ).map { checkNotNull(offered[it]) { "The entry ${resource.resource.value} picks a link it was not offered." } }
+    step.change { leaving ->
+        chain().goOn(leaving, ways) { possible ->
+            val offered = possible.associateBy { way -> links.first { it.recordPath == way.at } }
+            pick(
+                offered.keys.toList(),
+            ).map { checkNotNull(offered[it]) { "The entry ${resource.resource.value} picks a link it was not offered." } }
+        }
     }
+}
+
+/**
+ * As the other [complete], but goes on through the links once for each of [players], for whom all that is behind them then
+ * runs. Its links have to give that player, which [runsForPlayer] declares. The changes are made once, before that and for
+ * whom the chain ran so far. Each way goes on where its player is, and ends when they are on no engine, which holds up none
+ * of the others.
+ */
+suspend fun <E> Triggered<E>.completeForEach(
+    players: Collection<Protagonist>,
+    vararg outputs: Supplied<*>,
+) where E : Linking, E : Changing {
+    val step = producing(outputs.asList())
+    val ways = step.ways(step.triggers())
+    val listed = players.distinct()
+    listed.firstOrNull()?.let { one ->
+        chain().published.chains?.requireGiven(resource, TRIGGERS, step.given + (protagonistOutput.name to one))
+    }
+    step.change { leaving -> chain().goOnForEach(leaving, ways, listed) }
 }
 
 /**
@@ -216,17 +244,16 @@ suspend fun Triggered<Refusable>.refuse(
 
 private suspend fun <E> Values<E>.goOn() where E : Linking, E : Changing {
     checkGiven(TRIGGERS)
-    change(ways(triggers()))
+    val ways = ways(triggers())
+    change { leaving -> chain().goOn(leaving, ways) }
 }
 
-private suspend fun Values<Changing>.change(
-    next: List<Way>,
-    pick: Pick = ALL,
-) {
+/** Makes the changes of this step, and then goes on as [next] does with what is leaving it. */
+private suspend fun Values<Changing>.change(next: suspend (leaving: Values<*>) -> Unit) {
     // Refused changes go on through the refused links, so what those promise has to be here before anything changes.
     ways(refused())
     chain().published.chains?.requireGiven(resource, REFUSED, passedOn() + (refusalOutput.name to Refusal("", RefusalStage.Changes)))
-    advance(made(changes()), next, pick)
+    advance(made(changes()), next)
 }
 
 /** Makes [changes], and waits for the realm when a link or an entry behind this one reads what they keep. */
@@ -249,11 +276,10 @@ private suspend fun Values<Refusable>.leaving(kept: Kept): Values<*> {
 
 private suspend fun Values<Refusable>.advance(
     result: Attempt,
-    next: List<Way>,
-    pick: Pick = ALL,
+    next: suspend (leaving: Values<*>) -> Unit,
 ) {
     val leaving = if (result is Kept) leaving(result) else this
-    result.advance(next = { chain().goOn(leaving, next, pick) }, refused = { divert(it, passedOn()) })
+    result.advance(next = { next(leaving) }, refused = { divert(it, passedOn()) })
 }
 
 /** Goes on through the refused links with [refusal] and [outputs], or tells the player when there are none. */
@@ -345,13 +371,17 @@ internal typealias Pick = suspend (possible: List<Way>) -> Collection<Way>
 
 internal val ALL: Pick = { it }
 
-/** The entry of [step] on its way out: what the conditions of its links read, with [context] and all it gave by then. */
+/**
+ * The entry of [step] on its way out: what the conditions of its links read, with [context] and all it gave by then. It goes
+ * on for [subject], who [is another][isAnother] player than it ran for when the entry gave each way one of its own.
+ */
 internal class GoingOn(
     private val step: Values<*>,
     context: Context = step.context,
+    override val subject: Identity? = step.subject,
+    val isAnother: Boolean = false,
 ) : Values<Resource> {
     override val resource: ResourceIdentity<Resource> get() = step.resource
-    override val subject: Identity? get() = step.subject
 
     @GeneratedSdkApi
     override val reader: ResourceReader get() = step.reader
@@ -363,6 +393,13 @@ internal class GoingOn(
         if (get(ChainSeed::class) != null) return this
         val occurrence = checkNotNull(get(OccurrenceId::class)) { "A chain begins with something that happened." }
         return with(ChainSeed.of(occurrence, step.resource, step.subject))
+    }
+
+    /** This way out as the entry gives it to [player], with chances of their own when the chain ran for somebody else. */
+    fun givenTo(player: Protagonist): GoingOn {
+        val given = context.producing(resource, context.outputs[resource].orEmpty() + (protagonistOutput.name to player))
+        if (player == subject?.protagonist) return GoingOn(step, given)
+        return GoingOn(step, given.with(checkNotNull(given.get(ChainSeed::class)).about(player)), player, isAnother = true)
     }
 }
 

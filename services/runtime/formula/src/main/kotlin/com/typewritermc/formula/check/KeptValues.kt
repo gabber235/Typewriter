@@ -40,6 +40,15 @@ fun CheckedFormula.kept(): Map<String, TypeUse> {
     return kept
 }
 
+/** What the changes last give the value they keep as [name], or null when they keep none. */
+fun CheckedFormula.keptValue(name: String): CheckedExpression? =
+    (tree as? Block)
+        ?.lines
+        .orEmpty()
+        .filterIsInstance<LetLine>()
+        .lastOrNull { line -> line.binding.typed().any { it.first == name } }
+        ?.value
+
 private fun CheckedExpression.refuses(): Boolean = this is Guard && (condition as? Constant)?.value == false
 
 private fun CheckedBinding.typed(): List<Pair<String, TypeUse>> =

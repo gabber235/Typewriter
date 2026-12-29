@@ -9,15 +9,20 @@ import com.typewritermc.engine.events.VariableChangedVariableEventEntry_startHan
 import com.typewritermc.engine.events.VariableEventEntry
 import com.typewritermc.engine.events.VariableEventEntryDefinition
 import com.typewritermc.engine.events.complete
+import com.typewritermc.engine.events.completeForEach
+import com.typewritermc.engine.events.runsForPlayer
 import com.typewritermc.engine.events.testing.ManualTicks
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.TestSource
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.EngineFormulas
+import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.StepEntry
+import com.typewritermc.engine.values.testing.StepEntryFields
 import com.typewritermc.engine.values.testing.fillingIn
 import com.typewritermc.engine.values.testing.fixtureFormulas
 import com.typewritermc.engine.values.testing.formula
@@ -30,7 +35,10 @@ import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Origin
+import com.typewritermc.events.Triggered
 import com.typewritermc.events.emit
+import com.typewritermc.formula.DynamicProvider
+import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
@@ -93,6 +101,32 @@ val StepsElsewhereTest by testSuite {
             servers.says(killer, here)
 
             here.steps.names shouldContainExactly listOf("first", "own")
+        }
+    }
+
+    test("going on for each player of a list, each way runs where its player is, also into an entry that asks for nobody") {
+        Servers(testScope).use { servers ->
+            val (killer, victim, gone) = List(3) { servers.sessions.player() }
+            val each: suspend (Triggered<StepEntry>) -> Unit = {
+                if (it.event.entry.name == "each") {
+                    it.completeForEach(listOf(gone, victim, killer).map(Session::protagonist))
+                } else {
+                    it.complete()
+                }
+            }
+            val (here, there) = listOf(killer, victim).mapIndexed { index, held -> servers.start("engine-$index", held, onStep = each) }
+            servers.publish(
+                victim.protagonist,
+                saidEntry("start", next = listOf("each")),
+                stepEntry("each", next = listOf("first")),
+                stepEntry("first"),
+                catalog = FixtureCatalog(dynamics = listOf(ForEachPlayer)),
+            )
+
+            servers.says(killer, here)
+
+            here.steps.runs shouldContainExactly listOf("each", "first").map { it to killer.protagonist }
+            there.steps.runs shouldContainExactly listOf("first" to victim.protagonist)
         }
     }
 
@@ -207,7 +241,11 @@ val StepsElsewhereTest by testSuite {
             val (killer, victim) = servers.sessions.player() to servers.sessions.player()
             val here = servers.start("engine-a", killer)
             val finished = CompletableDeferred<Unit>()
-            val slow = servers.start("engine-b", victim) { finished.await() }
+            val slow =
+                servers.start("engine-b", victim) {
+                    finished.await()
+                    it.complete()
+                }
             servers.sessions.store.advance(1.seconds)
             val other = servers.start("engine-c", victim.also("other"))
             servers.publish(
@@ -229,6 +267,11 @@ val StepsElsewhereTest by testSuite {
 
 private val player = ProtagonistDefinition.id.use()
 
+/** Has the links of every step give a player, as those of an entry that goes on for each of a list do. */
+private object ForEachPlayer : DynamicProvider {
+    override fun Dynamics.register() = runsForPlayer(StepEntryFields.triggers)
+}
+
 private fun Session.also(id: String) = Session(protagonist, SessionId(id))
 
 /** Engines of one realm that run the same publication. */
@@ -238,21 +281,17 @@ private class Servers(
     val sessions = SessionHarness(KeyValueStore.Memory(scope))
     private val started = mutableListOf<Server>()
 
-    /** An engine that holds [session]. One that does not [run steps][runsSteps] has no rule for them, as the panel has none. Each step first does [onStep]. */
+    /** An engine that holds [session]. One that does not [run steps][runsSteps] has no rule for them, as the panel has none. Each step does [onStep]. */
     suspend fun start(
         id: String,
         session: Session,
         runsSteps: Boolean = true,
         ticks: TickEnds? = null,
         parts: List<EnginePart> = emptyList(),
-        onStep: suspend () -> Unit = {},
+        onStep: suspend (Triggered<StepEntry>) -> Unit = { it.complete() },
     ): Server {
         if (started.isEmpty()) sessions.createBucket()
-        val steps =
-            StepsReached {
-                onStep()
-                it.complete()
-            }
+        val steps = StepsReached(onStep)
         val rules = listOfNotNull(Event_startHandler(), steps.handler.takeIf { runsSteps })
         val engine = DeliveryEngine.start(sessions, id, parts = rules + parts, ticks = ticks)
         sessions.joined(engine.engine, session)
@@ -263,11 +302,12 @@ private class Servers(
     fun publish(
         partner: Protagonist,
         vararg resources: PublishedResource,
+        catalog: FixtureCatalog = FixtureCatalog.CORE,
     ) {
         val signature = FunctionTypeTemplate(context = emptyList(), parameters = emptyList(), result = player.toTemplate())
         val reader = liveReader("partner", signature) { fromKotlin(partner, signature.result) }
         val formulas = EngineFormulas(fixtureFormulas.functions + ("partner" to listOf(reader)), fixtureFormulas.typeNames)
-        started.forEach { it.engine.runtime.publish(FormulaPublication(*resources).content(formulas)) }
+        started.forEach { it.engine.runtime.publish(FormulaPublication(*resources, catalog = catalog).content(formulas)) }
     }
 
     /** The player of [session] says hello on [server], and all that follows from it happens. */

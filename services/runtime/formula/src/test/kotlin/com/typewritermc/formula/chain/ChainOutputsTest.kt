@@ -221,6 +221,26 @@ val ChainOutputsTest by testSuite {
             )
     }
 
+    test("a protagonist an entry gives is the one its links and all behind it mean, and the one before keeps its place") {
+        val protagonist = DeclaredOutput("protagonist", text)
+        val outputs =
+            analyse(
+                setOf("start"),
+                setOf(link("start", "each"), link("each", "greet")),
+                ("start" to "triggers") to always(protagonist, location),
+                ("each" to "triggers") to always(protagonist, location),
+            )
+
+        outputs.at("greet")?.named("protagonist")?.keys shouldBe setOf(ProducedOutput(entry("each"), protagonist))
+        outputs
+            .at("greet")
+            ?.all
+            ?.keys
+            ?.filter { it.output == protagonist }
+            ?.size shouldBe 2
+        outputs.at("greet")?.named("location")?.size shouldBe 2
+    }
+
     test("an entry keeps its inputs beside what it gives, and arriving again keeps what it gave before") {
         val outputs =
             analyse(

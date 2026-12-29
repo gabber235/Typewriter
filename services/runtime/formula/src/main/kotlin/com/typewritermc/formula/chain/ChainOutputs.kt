@@ -2,6 +2,7 @@ package com.typewritermc.formula.chain
 
 import com.typewritermc.formula.check.OutputLoss
 import com.typewritermc.formula.check.OutputName
+import com.typewritermc.formula.check.PROTAGONIST_SLOT
 import com.typewritermc.formula.check.isNullable
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
@@ -121,13 +122,17 @@ data class AvailableOutputs internal constructor(
 
     /**
      * What is available once [producer] supplied [outputs], which replace all it gave before: along one of its links, or for
-     * its own changes after its action. What a link filled in for it stays.
+     * its own changes after its action. What a link filled in for it stays. Whoever gives a `protagonist` says for whom the
+     * chain runs from there, so that name then means nobody who came before.
      */
     fun producing(
         producer: ResourceIdentity<*>,
         outputs: Set<DeclaredOutput>,
-    ): AvailableOutputs =
-        AvailableOutputs(carried.filterKeys { it.producer != producer || it.output.input != null } + outputs.givenBy(producer))
+    ): AvailableOutputs {
+        val before = carried.filterKeys { it.producer != producer || it.output.input != null }
+        val covered = if (outputs.any { it.name == PROTAGONIST_SLOT }) before.covering(setOf(PROTAGONIST_SLOT)) else before
+        return AvailableOutputs(covered + outputs.givenBy(producer))
+    }
 
     /** What is available once the changes of [entry] [dropped] some of it, true for what they always drop. */
     fun losing(
@@ -152,8 +157,7 @@ data class AvailableOutputs internal constructor(
     ): AvailableOutputs {
         val names = inputs.mapTo(hashSetOf()) { it.name }
         val before = carried.filterKeys { it.producer != entry || it.output.input == null }
-        val covered = before.mapValues { (produced, it) -> if (produced.output.name in names) it.copy(open = false) else it }
-        return AvailableOutputs(covered + inputs.givenBy(entry))
+        return AvailableOutputs(before.covering(names) + inputs.givenBy(entry))
     }
 
     /** What is available where a chain can come either way. */
@@ -178,6 +182,10 @@ data class AvailableOutputs internal constructor(
         fun unknown(outputs: Collection<ProducedOutput>) = AvailableOutputs(outputs.associateWith { Carried(emptySet(), open = false) })
     }
 }
+
+/** These once each of [names] means something later. */
+private fun Map<ProducedOutput, Carried>.covering(names: Set<String>): Map<ProducedOutput, Carried> =
+    mapValues { (produced, it) -> if (produced.output.name in names) it.copy(open = false) else it }
 
 private fun Set<DeclaredOutput>.givenBy(producer: ResourceIdentity<*>) =
     associate { ProducedOutput(producer, it) to Carried(setOf(ValueOrigin.Producer), open = true) }
