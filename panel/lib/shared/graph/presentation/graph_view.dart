@@ -654,7 +654,7 @@ class _GraphView extends HookConsumerWidget {
                       placed,
                       interaction,
                       hovered,
-                      carrier: baseLayout.carrierOf(placed),
+                      carrier: layout.carrierOf(placed),
                       used: isUsed(placed.id),
                     ),
                   ),
@@ -943,6 +943,10 @@ class _GraphView extends HookConsumerWidget {
     required bool used,
   }) {
     final element = placed.element;
+    final stays = data.keyedElements.containsKey(element.id);
+    final coming = stays && placed.presence < 1 ? placed.presence : null;
+    // What is new on something that stands lands by itself.
+    final host = coming != null && carrier?.presence == 1 ? null : carrier;
     Widget child = Builder(builder: element.builder);
     if (graph.onElementsResized case final commit?) {
       child = ResizableElement(
@@ -960,9 +964,7 @@ class _GraphView extends HookConsumerWidget {
       );
     }
     return IgnorePointer(
-      ignoring:
-          interaction.movingIds.contains(element.id) ||
-          !data.keyedElements.containsKey(element.id),
+      ignoring: interaction.movingIds.contains(element.id) || !stays,
       child: MouseRegion(
         opaque: false,
         hitTestBehavior: HitTestBehavior.deferToChild,
@@ -978,8 +980,8 @@ class _GraphView extends HookConsumerWidget {
           excludeFromSemantics: true,
           onTap: element.takesFocus ? () {} : null,
           child: Lands(
-            along: (carrier ?? placed).id,
-            within: carrier?.bounds.shift(-placed.position),
+            along: (host ?? placed).id,
+            within: host?.bounds.shift(-placed.position),
             // Words only, or a part that lies flat on another one, cast none.
             shape: carrier != null || !element.takesFocus
                 ? null
@@ -988,23 +990,17 @@ class _GraphView extends HookConsumerWidget {
                         borderRadius: BorderRadius.all(Radius.circular(10)),
                       ),
             taken: used,
-            child: RepaintBoundary(child: _comes(placed, child)),
+            coming: coming,
+            // What goes only fades.
+            child: RepaintBoundary(
+              child: Opacity(
+                opacity: stays ? 1 : placed.presence,
+                child: child,
+              ),
+            ),
           ),
         ),
       ),
-    );
-  }
-
-  /// What is new on a page that stands lands as well. What goes only fades.
-  Widget _comes(GraphPlacedElement placed, Widget child) {
-    final presence = placed.presence;
-    final landing = data.keyedElements.containsKey(placed.id)
-        ? Landing.at(presence)
-        : null;
-    return Transform(
-      transform:
-          landing?.onto(Offset.zero & placed.bounds.size) ?? Matrix4.identity(),
-      child: Opacity(opacity: landing?.shown ?? presence, child: child),
     );
   }
 

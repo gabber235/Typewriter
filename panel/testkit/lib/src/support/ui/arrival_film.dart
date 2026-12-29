@@ -34,6 +34,16 @@ final class ArrivalFilm {
   bool shows(int frame, Offset place, {int least = 40}) =>
       _change(frame, 0, place) > least;
 
+  /// The color at [place], from the darkest 0 to the lightest 255.
+  int lightAt(int frame, Offset place) {
+    final at = (place.dy.floor() * _size.width.ceil() + place.dx.floor()) * 4;
+    return [
+          for (var channel = 0; channel < 3; channel++)
+            _pictures[frame].getUint8(at + channel),
+        ].sum ~/
+        3;
+  }
+
   /// The first frame with something at [place].
   int firstAt(Offset place) => [
     for (var frame = 0; frame < length; frame++)
@@ -99,6 +109,15 @@ extension FilmArrival on WidgetTester {
       ),
     );
     await pumpAndSettle();
+    return filmChange(() => there.value = true, during: during);
+  }
+
+  /// Films what [change] sets off until nothing moves. [during] acts before the
+  /// frame it is given.
+  Future<ArrivalFilm> filmChange(
+    VoidCallback change, {
+    Future<void> Function(int frame)? during,
+  }) async {
     final size = view.physicalSize / view.devicePixelRatio;
     final pictures = <ByteData>[];
     Future<void> take() => runAsync(() async {
@@ -110,7 +129,7 @@ extension FilmArrival on WidgetTester {
       image.dispose();
     });
     await take();
-    there.value = true;
+    change();
     await pump();
     do {
       await during?.call(pictures.length);
