@@ -52,6 +52,9 @@ abstract class GraphTrail with _$GraphTrail {
     return GraphTrail(elements: elements, lines: lines, ways: ways);
   }
 
+  /// Whether anything of the graph shows on it.
+  bool get isEmpty => elements.isEmpty;
+
   /// How fresh a way looks that has [rank] newer ones. It goes by their order
   /// and not by the time, so a graph does not change while nothing happens.
   static double freshOf(int rank) => switch (rank) {

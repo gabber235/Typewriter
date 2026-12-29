@@ -47,7 +47,8 @@ class XRayKeyed extends StatelessWidget {
 }
 
 /// What the two lights of the X-ray mean, in two words over the page, and the
-/// button that clears what happened. Pointing at a word tells the rest.
+/// button that clears what happened. Pointing at a word tells the rest. While
+/// there is no light it tells that the X-ray is on, as nothing else does.
 class XRayKey extends StatelessWidget {
   const XRayKey({
     required this.player,
@@ -111,38 +112,48 @@ class XRayKey extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              word(
-                XRayMeaning.now,
-                "Now",
-                "A card that is lit up is true for $player at this moment. "
-                    "The light goes out when that ends.",
-                holds,
-              ),
-              word(
-                XRayMeaning.happened,
-                "Happened",
-                "A card with an outline did something for $player. The outline "
-                    "stays until the same thing begins again, or until you "
-                    "clear it.",
-                happened,
-              ),
-              if (happened)
-                Pressable(
-                  label: "Clear what happened",
-                  tooltip: "Clear what happened on this page",
-                  command: GeneralCommands.clearXRay,
-                  radius: 8,
-                  color: FilmColors.bone,
-                  fill: FilmColors.bone.withValues(alpha: 0.12),
-                  onPressed: onClear,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    child: Text("Clear", style: style.strong),
+              if (!holds && !happened)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
                   ),
+                  child: Text("X-ray is on, nothing to show", style: style),
+                )
+              else ...[
+                word(
+                  XRayMeaning.now,
+                  "Now",
+                  "A card that is lit up is true for $player at this moment. "
+                      "The light goes out when that ends.",
+                  holds,
                 ),
+                word(
+                  XRayMeaning.happened,
+                  "Happened",
+                  "A card with an outline did something for $player. The outline "
+                      "stays until the same thing begins again, or until you "
+                      "clear it.",
+                  happened,
+                ),
+                if (happened)
+                  Pressable(
+                    label: "Clear what happened",
+                    tooltip: "Clear what happened on this page",
+                    command: GeneralCommands.clearXRay,
+                    radius: 8,
+                    color: FilmColors.bone,
+                    fill: FilmColors.bone.withValues(alpha: 0.12),
+                    onPressed: onClear,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: Text("Clear", style: style.strong),
+                    ),
+                  ),
+              ],
             ],
           ),
         ),

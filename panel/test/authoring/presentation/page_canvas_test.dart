@@ -537,6 +537,25 @@ void main() {
     expect(trailOf(tester).elements, hasLength(1));
   });
 
+  testWidgets("a page is as dark as a film only while something shows on it", (
+    tester,
+  ) async {
+    tester.reduceMotion();
+    double film() =>
+        tester.widget<GraphTrailLight>(find.byType(GraphTrailLight)).film;
+    final panel = await openPage(tester, xray: PlayerXRay(paths: [joined()]));
+    expect(film(), 1);
+
+    await panel.tapOn(find.text("Clear").last);
+    expect(film(), 0);
+    expect(
+      tester.widget<GraphSurface>(find.byType(GraphSurface)).light.now.open,
+      isNull,
+      reason: "no card is paler than another when none is lit",
+    );
+    expect(panel.shows("X-ray is on, nothing to show"), isTrue);
+  });
+
   testWidgets("one path is cleared where it begins", (tester) async {
     tester.reduceMotion();
     final other = XRayPath(

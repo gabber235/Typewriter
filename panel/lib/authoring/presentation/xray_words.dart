@@ -64,11 +64,20 @@ extension XRayVisitWords on XRayVisit {
     final runs = path.times;
     if (moment.failed) return "Went wrong $ago";
     if (runs > 2) {
-      return ago == "just now" ? "Keeps happening" : "$runs times, last $ago";
+      return ago == "just now"
+          ? "$runs times$_often"
+          : "$runs times, last $ago";
     }
     if (times > 1) return "$times times, last $ago";
     return ago == "just now" ? "Just now" : ago;
   }
+
+  /// How often the path runs, such as ", about 3 a second".
+  String get _often => switch (path.perSecond) {
+    <= 0 => "",
+    < 0.75 => ", about 1 every 2 s",
+    final often => ", about ${often.round()} a second",
+  };
 
   /// All of it, for who asks.
   String told(DateTime now) {
@@ -78,6 +87,9 @@ extension XRayVisitWords on XRayVisit {
       _ => "",
     };
     final ago = now.difference(moment.last).ago;
+    if (path.times > 2 && !moment.failed) {
+      return "Happened ${path.times} times$_often, last $ago$took";
+    }
     return "${moment.failed ? "Went wrong" : "Happened"} $ago$took";
   }
 }

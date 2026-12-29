@@ -17,7 +17,6 @@ class GraphTrailLight extends HookWidget {
     required this.film,
     required this.layout,
     required this.viewport,
-    this.pointed,
     super.key,
   });
 
@@ -27,12 +26,6 @@ class GraphTrailLight extends HookWidget {
   final double film;
   final GraphLayoutResult layout;
   final GraphViewportController viewport;
-
-  /// The element a person points at. After a moment the light goes once more
-  /// along the way that came there last.
-  final GraphIdentifier? pointed;
-
-  static const _rest = Duration(milliseconds: 500);
 
   @override
   Widget build(BuildContext context) {
@@ -46,18 +39,6 @@ class GraphTrailLight extends HookWidget {
       trail?.ways,
       still,
     ]);
-    final latest = useRef(trail)..value = trail;
-    useEffect(() {
-      final pointed = this.pointed;
-      if (pointed == null || still) return null;
-      final resting = Timer(_rest, () {
-        final way = latest.value?.ways.firstWhereOrNull(
-          (way) => way.steps.any((step) => step.element == pointed),
-        );
-        if (way != null) motion.again(way);
-      });
-      return resting.cancel;
-    }, [pointed, still]);
     if (trail == null || film == 0) return const SizedBox.expand();
     return IgnorePointer(
       child: RepaintBoundary(

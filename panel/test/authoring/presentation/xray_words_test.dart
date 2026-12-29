@@ -6,7 +6,12 @@ import "package:typewriter_panel/typewriter_panel.dart";
 final _noon = DateTime(2026, 12, 29, 12);
 final _bell = skir.ResourceId(value: "entry:bell");
 
-XRayVisit _visit({bool failed = false, int runs = 1, int times = 1}) {
+XRayVisit _visit({
+  bool failed = false,
+  int runs = 1,
+  int times = 1,
+  double over = 3.9,
+}) {
   final moment = XRayMoment(
     id: "1",
     entry: _bell,
@@ -17,6 +22,7 @@ XRayVisit _visit({bool failed = false, int runs = 1, int times = 1}) {
   return XRayVisit(
     path: RememberedPath(
       times: runs,
+      began: moment.at.subtract(Duration(milliseconds: (over * 1000).round())),
       path: XRayPath(
         trigger: XRayTrigger(entry: _bell, event: "rings"),
         run: "1",
@@ -81,7 +87,11 @@ void main() {
   });
 
   test("what keeps happening is one thing", () {
-    expect(_visit(runs: 40).said(after(1)), "Keeps happening");
+    expect(_visit(runs: 40).said(after(1)), "40 times, about 10 a second");
+    expect(
+      _visit(runs: 3, over: 4).said(after(1)),
+      "3 times, about 1 every 2 s",
+    );
     expect(_visit(runs: 40).said(after(200)), "40 times, last 3 min ago");
   });
 
