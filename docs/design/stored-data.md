@@ -204,7 +204,7 @@ context(_: WriteContext)
 operator fun Settable<Int>.plusAssign(amount: Int) = set((get() ?: 0) + amount)
 ```
 
-`+=`, `-=` and `*=` read the value, work out the new one and set it. `=` sets it, and `?=` sets it only when nothing is stored.
+`+=`, `-=` and `*=` read the value, work out the new one and set it. `=` sets it, and `?=` sets it only when nothing is in it. A field that was emptied counts as nothing too, so after the leader of a club is deleted, `club.leader ?= protagonist` gives it a new one (decided 2026-12-29).
 
 ### Changes fields
 
