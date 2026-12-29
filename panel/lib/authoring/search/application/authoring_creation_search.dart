@@ -104,6 +104,11 @@ final class AuthoringCreationSearchSource
     final catalog = document.catalog;
     final term = _query.normalizedQuery.trim().toLowerCase();
     final options = <AuthoringCreationOption>[];
+    // A new resource goes in one place, which "or" and "not" do not name.
+    if (!(_query.selectorExpression?.joinedByAnd ?? true)) {
+      _snapshots.add(SearchSourceSnapshot.ready(nodes: const []));
+      return;
+    }
     for (final type in catalog.creatableTypes) {
       final configuration = catalog.beginSelection(type);
       if (!_query.matchesCreationType(catalog, configuration)) continue;

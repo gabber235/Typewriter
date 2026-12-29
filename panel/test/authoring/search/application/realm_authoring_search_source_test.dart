@@ -69,7 +69,6 @@ void main() {
       final search = await open("type:Missing");
       expect(search.titles, isEmpty);
       expect(search.controller.snapshot.status, SearchSourceStatus.ready);
-      expect(search.reads, isEmpty);
     });
 
     test("offers the types the Realm has resources of", () async {
@@ -103,7 +102,22 @@ void main() {
       final search = await open("book:Missing");
       expect(search.titles, isEmpty);
       expect(search.controller.snapshot.status, SearchSourceStatus.ready);
-      expect(search.reads, isEmpty);
+    });
+
+    test("with or and not reaches the Realm as it was written", () async {
+      final search = await open("NOT type:page");
+      expect(search.titles, containsAll(["Dragon", "Story"]));
+      expect(search.titles, isNot(contains("Intro")));
+      expect(
+        search.reads.last.filter,
+        skir.ResourceFilter.createNot(
+          filter: skir.ResourceFilter.wrapType(libraryType("page")),
+        ),
+      );
+
+      search.controller.updateQuery("type:tag OR type:page");
+      await pumpEventQueue();
+      expect(search.titles, ["Dragon", "Intro"]);
     });
   });
 

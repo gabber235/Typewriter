@@ -15,16 +15,26 @@ extension AuthoringDocumentFacts on AuthoringDocument {
     _ => null,
   };
 
-  /// This document typed by its catalog extended with [types] and
-  /// [relations], such as the types an extension adds.
+  /// This document typed by its catalog extended with [types], their
+  /// [relations], link fields and [displays], such as an extension adds.
   AuthoringDocument withCatalogEntries({
     List<skir.PublishedType> types = const [],
     List<skir.RelationContract> relations = const [],
+    List<skir.EndpointBindingTemplate> endpointBindings = const [],
+    List<skir.ResourceDisplayFormulas> displays = const [],
   }) => copyWith(
     catalog: CheckedEditorCatalog(
       (catalog.snapshot.toMutable()
             ..types = [...catalog.snapshot.types, ...types]
-            ..relations = [...catalog.snapshot.relations, ...relations])
+            ..relations = [...catalog.snapshot.relations, ...relations]
+            ..endpointBindings = [
+              ...catalog.snapshot.endpointBindings,
+              ...endpointBindings,
+            ]
+            ..resourceDisplays = [
+              ...catalog.snapshot.resourceDisplays,
+              ...displays,
+            ])
           .toFrozen(),
     ),
   );

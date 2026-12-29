@@ -45,6 +45,39 @@ extension SearchSelectorExpressionValues on SearchSelectorExpression {
     ],
     SearchSelectorNotExpression(:final expression) => expression.selectors,
   };
+
+  /// Whether every selector has to match, without "or" and "not".
+  bool get joinedByAnd => switch (this) {
+    SearchSelectorLeafExpression() => true,
+    SearchSelectorNotExpression() => false,
+    SearchSelectorBinaryExpression(
+      :final operator,
+      :final left,
+      :final right,
+    ) =>
+      operator == SearchSelectorOperator.and &&
+          left.joinedByAnd &&
+          right.joinedByAnd,
+  };
+
+  /// The parts this joins with its own operator, however they are nested: the
+  /// three filters of `a AND b AND c`.
+  List<SearchSelectorExpression> get operands => switch (this) {
+    SearchSelectorBinaryExpression(
+      :final operator,
+      :final left,
+      :final right,
+    ) =>
+      [
+        for (final side in [left, right])
+          if (side is SearchSelectorBinaryExpression &&
+              side.operator == operator)
+            ...side.operands
+          else
+            side,
+      ],
+    _ => [this],
+  };
 }
 
 class _Projection {
