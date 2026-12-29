@@ -120,7 +120,7 @@ class _DragToSelectState extends ConsumerState<DragToSelect>
     if (!_selects) return;
     ref
         .read(selectionProvider.notifier)
-        .press(item!, order: SelectionOrder.of(context));
+        .pressToDrag(item!, order: SelectionOrder.of(context));
     _follow(details.globalPosition);
   }
 

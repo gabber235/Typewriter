@@ -295,12 +295,20 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     switch (item) {
       case OutlineFolder():
         _setOpen(item, open: !_isOpen(item));
+      case OutlineMember(:final id) when _isShownAndSelected(id):
+        ref.read(selectionProvider.notifier).selectOrRelease(_idOf(item));
       case OutlineMember():
         unawaited(
           ref.read(realmSurfaceNavigationProvider).open(_scope, item.id),
         );
     }
   }
+
+  /// Whether going to [id] would change nothing.
+  bool _isShownAndSelected(skir.ResourceId id) =>
+      ref.read(routedResourceIdProvider) == id &&
+      ref.read(selectionProvider).singleOrNull ==
+          AuthoringResourceIdentifier.inScope(_scope, id);
 
   void _press(OutlineItem item) {
     _focus.requestFocus();

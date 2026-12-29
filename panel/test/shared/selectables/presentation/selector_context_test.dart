@@ -84,7 +84,7 @@ void main() {
   });
 
   testWidgets(
-    "a tap and the space key select without a menu, also a second time",
+    "a tap and the space key select without a menu, and let go again",
     (tester) async {
       final card = SelectionCard(target);
       final panel = await tester.pumpPanel(
@@ -95,10 +95,12 @@ void main() {
       await panel.item("Target").select();
       expect(panel.container.read(selectionProvider), [target]);
       expect(panel.menu.isOpen, isFalse);
-      await panel.item("Target").select();
-      expect(panel.container.read(selectionProvider), [target]);
+      await panel.press(LogicalKeyboardKey.space);
+      expect(panel.container.read(selectionProvider), isEmpty);
       await panel.press(LogicalKeyboardKey.space);
       expect(panel.container.read(selectionProvider), [target]);
+      await panel.item("Target").select();
+      expect(panel.container.read(selectionProvider), isEmpty);
 
       expect(card.operation.executions, isEmpty);
     },
