@@ -83,6 +83,7 @@ class Graph extends StatelessWidget {
     this.selectableFor,
     this.linking,
     this.trail,
+    this.noteOf,
     super.key,
   });
 
@@ -122,6 +123,9 @@ class Graph extends StatelessWidget {
 
   /// The way something took through it, such as a player.
   final GraphTrail? trail;
+
+  /// What stands under an element while the [trail] shows.
+  final Widget? Function(BuildContext context, GraphIdentifier id)? noteOf;
 
   static const double kGraphMinScale = 0.05;
   static const double kGraphMaxScale = 2.5;

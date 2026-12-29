@@ -2,17 +2,22 @@ import "dart:ui" as ui;
 
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// The light that moves over a [GraphTrail]. It runs along the way in the
-/// rhythm it happened in, and each element lights up as it arrives. What goes on
-/// now is scanned until it is over.
+/// The two lights of a [GraphTrail], over the elements.
 ///
-/// It paints on a layer of its own, so nothing else is painted again for it.
+/// What is so now stands before the lamp: all of it is lit, with a glow around
+/// it, and nothing of that moves. What happened has an outline that stands off
+/// it, clearer the newer it is, and flashes once as light comes to it along a
+/// line. So the two differ in shape, and not only in color.
+///
+/// It paints on a layer of its own, so nothing else is painted again for it,
+/// and only while light is on its way.
 class GraphTrailLight extends HookWidget {
   const GraphTrailLight({
     required this.trail,
     required this.film,
     required this.layout,
     required this.viewport,
+    this.pointed,
     super.key,
   });
 
@@ -23,36 +28,47 @@ class GraphTrailLight extends HookWidget {
   final GraphLayoutResult layout;
   final GraphViewportController viewport;
 
-  /// One time along the whole way, with the rest after it.
-  static const _lap = Duration(milliseconds: 5200);
+  /// The element a person points at. After a moment the light goes once more
+  /// along the way that came there last.
+  final GraphIdentifier? pointed;
+
+  static const _rest = Duration(milliseconds: 500);
 
   @override
   Widget build(BuildContext context) {
     final trail = this.trail;
-    final alive = trail?.elements.values.any((it) => it.alive) ?? false;
     final still = MediaQuery.disableAnimationsOf(context);
-    final lap = useAnimationController(duration: _lap);
-    final steps = trail?.elements.length ?? 0;
+    final provider = useSingleTickerProvider();
+    final motion = useMemoized(() => GraphTrailMotion(provider), [provider]);
+    useEffect(() => motion.dispose, [motion]);
+    useMemoized(() => motion.follow(trail, still: still), [
+      motion,
+      trail?.ways,
+      still,
+    ]);
+    final latest = useRef(trail)..value = trail;
     useEffect(() {
-      if (still || trail == null || film == 0) {
-        lap.value = 1;
-      } else {
-        unawaited(alive ? lap.repeat() : lap.forward(from: 0));
-      }
-      return null;
-    }, [still, trail == null, alive, steps, film == 0]);
+      final pointed = this.pointed;
+      if (pointed == null || still) return null;
+      final resting = Timer(_rest, () {
+        final way = latest.value?.ways.firstWhereOrNull(
+          (way) => way.steps.any((step) => step.element == pointed),
+        );
+        if (way != null) motion.again(way);
+      });
+      return resting.cancel;
+    }, [pointed, still]);
     if (trail == null || film == 0) return const SizedBox.expand();
     return IgnorePointer(
       child: RepaintBoundary(
         child: CustomPaint(
           size: Size.infinite,
           painter: _TrailPainter(
-            lap: lap,
+            motion: motion,
             moves: viewport.transformation,
             trail: trail,
             film: film,
             layout: layout,
-            still: still,
           ),
         ),
       ),
@@ -62,111 +78,194 @@ class GraphTrailLight extends HookWidget {
 
 class _TrailPainter extends CustomPainter {
   _TrailPainter({
-    required this.lap,
+    required this.motion,
     required this.moves,
     required this.trail,
     required this.film,
     required this.layout,
-    required this.still,
-  }) : super(repaint: Listenable.merge([lap, moves]));
+  }) : super(repaint: Listenable.merge([motion, moves]));
 
-  final Animation<double> lap;
+  final GraphTrailMotion motion;
   final ValueListenable<Matrix4> moves;
   final GraphTrail trail;
   final double film;
   final GraphLayoutResult layout;
-  final bool still;
-
-  /// How much of a lap the way takes. Then it rests.
-  static const _way = 0.7;
-
-  /// How much of the way the light takes for one line, at most.
-  static const _leg = 0.16;
 
   /// How long the tail of the light is, in pixels of the scene.
   static const _tail = 90.0;
 
+  /// How far the outline of what happened stands off its element.
+  static const _off = 4.0;
+
+  double get _pixel => 1 / moves.value.getMaxScaleOnAxis();
+
   @override
   void paint(Canvas canvas, Size size) {
+    final seen = MatrixUtils.inverseTransformRect(
+      moves.value,
+      Offset.zero & size,
+    ).inflate(60);
     canvas
       ..save()
       ..transform(moves.value.storage);
     for (final MapEntry(key: id, value: glow) in trail.elements.entries) {
-      if (glow.alive) _paintAlive(canvas, id, glow);
+      final placed = layout.placementsById[id];
+      if (placed == null || !placed.bounds.overlaps(seen)) continue;
+      if (glow.steady > 0) _paintSteady(canvas, placed, glow);
+      if (glow.fresh > 0) _paintHappened(canvas, placed, glow);
     }
-    if (!still && lap.value < 1) _paintRun(canvas, lap.value / _way);
+    if (motion.moves) _paintTravels(canvas);
     canvas.restore();
   }
 
-  Path? _shapeOf(GraphIdentifier id) {
-    final placed = layout.placementsById[id];
-    return placed?.element.sketch?.shape.getOuterPath(placed.bounds) ??
-        switch (placed?.bounds) {
-          final bounds? =>
-            Path()..addRRect(
-              RRect.fromRectAndRadius(bounds, const Radius.circular(10)),
-            ),
-          null => null,
-        };
+  Path _shapeOf(GraphPlacedElement placed, [double off = 0]) {
+    final bounds = placed.bounds.inflate(off);
+    return placed.element.sketch?.shape.getOuterPath(bounds) ??
+        (Path()..addRRect(
+          RRect.fromRectAndRadius(bounds, Radius.circular(10 + off)),
+        ));
   }
 
-  /// A light goes over it from side to side, as over what is looked at.
-  void _paintAlive(Canvas canvas, GraphIdentifier id, GraphGlow glow) {
-    final shape = _shapeOf(id);
-    if (shape == null) return;
-    final film = this.film * glow.shows;
-    final area = shape.getBounds();
-    final beat = still ? 0.5 : (lap.value * 3) % 1;
-    final breath = still ? 0.7 : 0.5 + 0.5 * cos(beat * 2 * pi);
-    final color = GraphFilm.lightOf(glow);
-    canvas.drawPath(
-      shape,
-      Paint()
-        ..color = color.withValues(alpha: film * (0.25 + 0.4 * breath))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 + 4 * breath),
-    );
-    if (still) return;
-    const reach = 54.0;
-    final at = area.left - reach + (area.width + 2 * reach) * beat;
+  /// It is lit from behind for as long as it is so. The light only shines past
+  /// it, so its words stay as they are.
+  void _paintSteady(Canvas canvas, GraphPlacedElement placed, GraphGlow glow) {
+    final shape = _shapeOf(placed);
+    final shows = film * placed.presence * glow.steady;
     canvas
       ..save()
-      ..clipPath(shape)
-      ..drawRect(
-        area,
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(placed.bounds.inflate(80))
+          ..addPath(shape, Offset.zero),
+      );
+    for (final (reach, strength) in const [(26.0, 0.4), (8.0, 0.6)]) {
+      canvas.drawPath(
+        shape,
         Paint()
-          ..blendMode = BlendMode.plus
-          ..shader = ui.Gradient.linear(
-            Offset(at - reach, 0),
-            Offset(at + 6, 0),
-            [
-              color.withValues(alpha: 0),
-              color.withValues(alpha: 0.42 * film),
-              FilmColors.bone.withValues(alpha: 0.7 * film),
-              color.withValues(alpha: 0),
-            ],
-            const [0, 0.85, 0.93, 1],
-          ),
+          ..color = FilmColors.glow.withValues(alpha: strength * shows)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, reach),
+      );
+    }
+    canvas
+      ..restore()
+      ..save()
+      ..clipPath(shape)
+      ..drawPath(
+        shape,
+        Paint()
+          ..color = FilmColors.bone.withValues(alpha: 0.9 * shows)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(5, 3 * _pixel),
       )
       ..restore();
   }
 
-  void _paintRun(Canvas canvas, double at) {
+  void _paintHappened(
+    Canvas canvas,
+    GraphPlacedElement placed,
+    GraphGlow glow,
+  ) {
+    final since = motion.sinceArrival(placed.id);
+    // The light has yet to get there.
+    if (since != null && since < 0) return;
+    final flash = since == null
+        ? 0.0
+        : pow(
+            1 - clampDouble(since / GraphTrailMotion.flash, 0, 1),
+            2.2,
+          ).toDouble();
+    final light = GraphFilm.lightOf(glow);
+    final there = film * placed.presence;
+    if (flash > 0) {
+      canvas.drawPath(
+        _shapeOf(placed),
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..color = light.withValues(alpha: 0.5 * flash * there),
+      );
+    }
+    final shows = there * max(flash, glow.fresh);
+    final outline = _shapeOf(placed, _off);
+    canvas.drawPath(
+      outline,
+      Paint()
+        ..color = light.withValues(alpha: shows)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(1.75 + 2 * flash, 1.4 * _pixel),
+    );
+    if (glow.comesIn) _paintDoor(canvas, placed, light, shows, into: true);
+    if (glow.goesOn) _paintDoor(canvas, placed, light, shows, into: false);
+    if (glow.broken) _paintBroken(canvas, placed, there);
+  }
+
+  /// A piece of a line that comes from beyond the page, or goes on there.
+  void _paintDoor(
+    Canvas canvas,
+    GraphPlacedElement placed,
+    Color light,
+    double shows, {
+    required bool into,
+  }) {
+    const long = 34.0;
+    final bounds = placed.bounds;
+    final near = into
+        ? bounds.centerLeft - const Offset(_off, 0)
+        : bounds.centerRight + const Offset(_off, 0);
+    final far = near + Offset(into ? -long : long, 0);
+    canvas.drawLine(
+      far,
+      near,
+      Paint()
+        ..strokeWidth = 2.5
+        ..shader = ui.Gradient.linear(far, near, [
+          light.withValues(alpha: 0),
+          light.withValues(alpha: shows),
+        ]),
+    );
+    final tip = into ? near : far - const Offset(6, 0);
+    canvas.drawPath(
+      Path()
+        ..moveTo(tip.dx - 7, tip.dy - 5)
+        ..lineTo(tip.dx, tip.dy)
+        ..lineTo(tip.dx - 7, tip.dy + 5),
+      Paint()
+        ..color = light.withValues(alpha: shows)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 2.5,
+    );
+  }
+
+  /// A sign on the corner, as nobody should need to know the color red.
+  void _paintBroken(Canvas canvas, GraphPlacedElement placed, double shows) {
+    final size = max(1.0, 0.7 * _pixel);
+    final at = placed.bounds.topRight + const Offset(1, -1);
+    final mark = Paint()
+      ..color = FilmColors.plate.withValues(alpha: shows)
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2.4 * size;
+    canvas
+      ..drawCircle(
+        at,
+        10 * size,
+        Paint()..color = FilmColors.plate.withValues(alpha: shows),
+      )
+      ..drawCircle(
+        at,
+        8.5 * size,
+        Paint()..color = FilmColors.broken.withValues(alpha: shows),
+      )
+      ..drawLine(at + Offset(0, -4.2 * size), at + Offset(0, 0.8 * size), mark)
+      ..drawLine(at + Offset(0, 4.2 * size), at + Offset(0, 4.25 * size), mark);
+  }
+
+  void _paintTravels(Canvas canvas) {
     final lines = {for (final placed in layout.edges) placed.edge.id: placed};
-    var before = 0.0;
-    var first = true;
-    for (final MapEntry(key: id, value: arrives) in trail.lines.entries) {
+    for (final (id, gone) in motion.travels) {
       final line = lines[id];
       if (line == null) continue;
-      if (first) _paintArrival(canvas, line.source.id, at);
-      first = false;
-      final leaves = max(before, arrives - _leg);
-      before = arrives;
-      _paintArrival(canvas, line.target.id, at - arrives);
-      final gone = (at - leaves) / max(0.02, arrives - leaves);
-      // The tail still comes in when the head is there.
-      if (gone <= 0 || gone > 1.5) continue;
       _paintComet(
         canvas,
         line,
@@ -183,7 +282,7 @@ class _TrailPainter extends CustomPainter {
     required double fades,
   }) {
     final (:way, head: arrow) = line.edge.path == null
-        ? arrowedLine(line.path, pixel: 1 / moves.value.getMaxScaleOnAxis())
+        ? arrowedLine(line.path, pixel: _pixel)
         : (way: line.path, head: null);
     final metric = roundedPath(way, radius: 12).computeMetrics().firstOrNull;
     if (metric == null) return;
@@ -226,20 +325,6 @@ class _TrailPainter extends CustomPainter {
     );
   }
 
-  /// All of an element lights up as the light gets there, and goes out slowly.
-  void _paintArrival(Canvas canvas, GraphIdentifier id, double since) {
-    if (since < 0 || since > 0.4) return;
-    final shape = _shapeOf(id);
-    if (shape == null) return;
-    final shows = pow(1 - since / 0.4, 2.2) * film;
-    canvas.drawPath(
-      shape,
-      Paint()
-        ..blendMode = BlendMode.plus
-        ..color = FilmColors.glow.withValues(alpha: 0.4 * shows),
-    );
-  }
-
   @override
   bool? hitTest(Offset position) => false;
 
@@ -247,6 +332,6 @@ class _TrailPainter extends CustomPainter {
   bool shouldRepaint(_TrailPainter old) =>
       old.trail != trail ||
       old.film != film ||
-      old.still != still ||
+      old.motion != motion ||
       !identical(old.layout, layout);
 }

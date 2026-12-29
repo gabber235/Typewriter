@@ -69,6 +69,21 @@ void main() {
     expect(panel.shows("Nobody is online"), isFalse);
   });
 
+  testWidgets("a scene is lit where it plays, and only while it does", (
+    tester,
+  ) async {
+    await tester.pumpStory(playingSceneUseCase);
+    expect(find.bySemanticsLabel("Plays for Steve now"), findsOne);
+
+    await tester.tap(find.text("Waits for the player").last);
+    await tester.pump();
+    expect(find.bySemanticsLabel(RegExp("Waits for Steve at frame")), findsOne);
+
+    await tester.tap(find.text("Is over").last);
+    await tester.pump();
+    expect(find.byType(TimelinePlayheadLight), findsNothing);
+  });
+
   testWidgets("opening a card shows its fields in the inspector", (
     tester,
   ) async {
