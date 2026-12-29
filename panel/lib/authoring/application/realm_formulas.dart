@@ -40,6 +40,39 @@ Future<List<skir.FormulaCompletion>> completeRealmFormula({
   };
 }
 
+/// Asks the Realm which types that creators made can be chosen at [at], over
+/// the unsaved edits of [editing].
+///
+/// Nothing is offered while the saved state keeps changing.
+Future<List<skir.TypeUse>> offeredRealmTypes({
+  required RealmEditing editing,
+  required Future<skir.OfferTypesResponse> Function(
+    skir.OfferTypesRequest request,
+  )
+  offer,
+  required skir.ValueLocation at,
+}) async {
+  final response = await _askRealm(
+    editing,
+    (capture) => offer(
+      skir.OfferTypesRequest(
+        generation: capture.document.generation,
+        context: capture.context,
+        at: at,
+      ),
+    ),
+    refused: (response) =>
+        response is skir.OfferTypesResponse_staleObservationErrorWrapper ||
+        response is skir.OfferTypesResponse_catalogChangedErrorWrapper,
+  );
+  return switch (response) {
+    null || skir.OfferTypesResponse_invalidErrorWrapper() => const [],
+    skir.OfferTypesResponse_offeredWrapper(:final value) =>
+      value.types.toList(),
+    _ => throw ApiException.internalServerError(),
+  };
+}
+
 /// Asks the Realm for the text of the saved formula at [at] with every name it
 /// reads as it is called now, and where those stand, over the unsaved edits of [editing].
 ///

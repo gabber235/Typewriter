@@ -7,11 +7,13 @@ import com.typewritermc.protocol.transport.generated.formulaComplete
 import com.typewritermc.protocol.transport.generated.formulaDisplay
 import com.typewritermc.protocol.transport.generated.formulaExplain
 import com.typewritermc.protocol.transport.generated.formulaFix
+import com.typewritermc.protocol.transport.generated.formulaTypes
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.edit.inputFixes
 import com.typewritermc.realm.formula.completions
 import com.typewritermc.realm.formula.explained
 import com.typewritermc.realm.formula.formulaAt
+import com.typewritermc.realm.formula.offeredTypes
 import com.typewritermc.realm.formula.shown
 import com.typewritermc.realm.operation.OperationCatalogChanged
 import com.typewritermc.realm.operation.StaleOperationObservation
@@ -33,6 +35,8 @@ import skirout.editor.v1.formula.FormulaInputFix
 import skirout.editor.v1.formula.FormulaTextPart
 import skirout.editor.v1.formula.FormulaTextProblem
 import skirout.editor.v1.formula.FormulaTextSpan
+import skirout.editor.v1.formula.OfferTypesRequest
+import skirout.editor.v1.formula.OfferTypesResponse
 import skirout.editor.v1.formula.PrepareInputFixesRequest
 import skirout.editor.v1.formula.PrepareInputFixesResponse
 
@@ -47,6 +51,7 @@ internal class FormulaRoutes(
             unary(address.formulaDisplay) { call -> display(call.request) }
             unary(address.formulaExplain) { call -> explain(call.request) }
             unary(address.formulaFix) { call -> fix(call.request) }
+            unary(address.formulaTypes) { call -> offer(call.request) }
         }
 
     private fun complete(request: CompleteFormulaRequest): CompleteFormulaResponse =
@@ -141,6 +146,23 @@ internal class FormulaRoutes(
             PrepareInputFixesResponse.createCatalogChangedError(actualGeneration = changed.actual)
         } catch (invalid: IllegalArgumentException) {
             PrepareInputFixesResponse.createInvalidError(diagnostics = listOf(invalid.diagnostic("invalid_fix")))
+        }
+
+    private fun offer(request: OfferTypesRequest): OfferTypesResponse =
+        try {
+            request.at.resource.requireValid()
+            val types =
+                views.observeOver(request.generation, request.context.decodeWorkingContext()) { _, view ->
+                    require(request.at.resource in view.resources) { "There is nothing at this place." }
+                    view.read { reads -> with(reads) { request.at.offeredTypes() } }
+                }
+            OfferTypesResponse.createOffered(types = types)
+        } catch (stale: StaleOperationObservation) {
+            OfferTypesResponse.createStaleObservationError(actual = AuthoringObservationId(value = stale.actual))
+        } catch (changed: OperationCatalogChanged) {
+            OfferTypesResponse.createCatalogChangedError(actualGeneration = changed.actual)
+        } catch (invalid: IllegalArgumentException) {
+            OfferTypesResponse.createInvalidError(diagnostics = listOf(invalid.diagnostic("invalid_offer")))
         }
 }
 

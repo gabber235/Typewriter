@@ -14,18 +14,21 @@ sealed class TypeUseCandidate with _$TypeUseCandidate {
       DirectTypeUseCandidate;
 }
 
-/// Asks for any type of [catalog], also one that may have no value. A generic
-/// one asks for its type arguments too. Null when the user stops.
+/// Asks for any type of [catalog] or [creatorTypes], also one that may have no
+/// value. A generic one asks for its type arguments too. Null when the user
+/// stops.
 Future<skir.TypeUse?> showTypeUsePicker(
   BuildContext context, {
   required String title,
   required CheckedEditorCatalog catalog,
+  CreatorTypes? creatorTypes,
 }) async {
   final candidates = _typeUseSearchCandidates(catalog);
   final selected = await showTypeSearch(
     context,
     searchHint: title,
     candidates: candidates,
+    later: creatorTypes?.offered?.call().then(_orNothing),
     id: (candidate) => switch (candidate) {
       TypeSelectionCandidate(:final selection) =>
         "selection:${typeSelectionSearchId(selection)}",
@@ -35,7 +38,10 @@ Future<skir.TypeUse?> showTypeUsePicker(
       TypeSelectionCandidate(:final selection) => catalog.typeSelectionName(
         selection,
       ),
-      DirectTypeUseCandidate(:final type) => catalog.typeUseName(type),
+      DirectTypeUseCandidate(:final type) => catalog.typeUseName(
+        type,
+        nameOf: creatorTypes?.nameOf,
+      ),
     },
     display: (candidate) => switch (candidate) {
       TypeSelectionCandidate(:final selection) => catalog.selectionDisplay(
@@ -56,10 +62,19 @@ Future<skir.TypeUse?> showTypeUsePicker(
         title: title,
         selection: selection,
         catalog: catalog,
+        creatorTypes: creatorTypes,
       ),
     },
   };
 }
+
+/// Each of [types], and the same one that may have no value.
+List<TypeUseCandidate> _orNothing(Iterable<skir.TypeUse> types) => [
+  for (final type in types) ...[
+    TypeUseCandidate.direct(type),
+    TypeUseCandidate.direct(skir.TypeUse.createNullable(value: type)),
+  ],
+];
 
 /// Asks for the type arguments [definition] still needs, right away when it is
 /// only one. Null when the user stops.
@@ -68,6 +83,7 @@ Future<skir.TypeUse?> showTypeArgumentsPicker(
   required String title,
   required skir.TypeDefinitionId definition,
   required CheckedEditorCatalog catalog,
+  CreatorTypes? creatorTypes,
 }) async {
   final selection = catalog.beginSelection(definition);
   final parameters = catalog.published(definition)?.definition.parameters;
@@ -77,6 +93,7 @@ Future<skir.TypeUse?> showTypeArgumentsPicker(
       title: title,
       selection: selection,
       catalog: catalog,
+      creatorTypes: creatorTypes,
       nullable: false,
     );
   }
@@ -84,6 +101,7 @@ Future<skir.TypeUse?> showTypeArgumentsPicker(
     context,
     title: title,
     catalog: catalog,
+    creatorTypes: creatorTypes,
   );
   if (argument == null || !context.mounted) return null;
   switch (catalog.chooseArgument(selection, 0, argument)) {
@@ -104,6 +122,7 @@ Future<skir.TypeUse?> _composeTypeUse(
   required String title,
   required skir.TypeSelection selection,
   required CheckedEditorCatalog catalog,
+  required CreatorTypes? creatorTypes,
   bool nullable = true,
 }) {
   final selectionOperations = SelectionOperationsRoot.of(context);
@@ -116,6 +135,7 @@ Future<skir.TypeUse?> _composeTypeUse(
         title: title,
         selection: selection,
         catalog: catalog,
+        creatorTypes: creatorTypes,
         nullable: nullable,
       ),
     ),
@@ -126,6 +146,8 @@ List<TypeUseCandidate> _typeUseSearchCandidates(CheckedEditorCatalog catalog) {
   final candidates = <TypeUseCandidate>[];
   for (final published in catalog.snapshot.types) {
     if (published.status != skir.DeclarationStatus.ready) continue;
+    // Only the variable that keeps a thing can say its type.
+    if (published.definition.id == thingDefinition) continue;
     // A derived parameter is computed by the resource that owns it, and a
     // type use has no owner, so such a generic could never complete here.
     if (published.definition.parameters.any((p) => p.derived)) continue;
@@ -192,12 +214,14 @@ final class _TypeUseCompositionPicker extends StatefulWidget {
     required this.title,
     required this.selection,
     required this.catalog,
+    required this.creatorTypes,
     required this.nullable,
   });
 
   final String title;
   final skir.TypeSelection selection;
   final CheckedEditorCatalog catalog;
+  final CreatorTypes? creatorTypes;
 
   /// Whether the type may also be one that has no value.
   final bool nullable;
@@ -233,7 +257,10 @@ final class _TypeUseCompositionPickerState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                widget.catalog.typeSelectionName(_selection),
+                widget.catalog.typeSelectionName(
+                  _selection,
+                  nameOf: widget.creatorTypes?.nameOf,
+                ),
                 style: context.theme.textTheme.titleSmall,
               ),
               for (final item in parameters.indexed)
@@ -246,7 +273,7 @@ final class _TypeUseCompositionPickerState
                         alignment: AlignmentDirectional.centerStart,
                         child: Text(switch (_selection.chosenAt(item.$1)) {
                           final value? =>
-                            "${item.$2.name}: ${widget.catalog.typeUseName(value)}",
+                            "${item.$2.name}: ${widget.catalog.typeUseName(value, nameOf: widget.creatorTypes?.nameOf)}",
                           null => "${item.$2.name}: Choose a type",
                         }),
                       ),
@@ -283,6 +310,7 @@ final class _TypeUseCompositionPickerState
       context,
       title: "Choose $name",
       catalog: widget.catalog,
+      creatorTypes: widget.creatorTypes,
     );
     if (chosen == null || !mounted) return;
     switch (widget.catalog.chooseArgument(_selection, index, chosen)) {

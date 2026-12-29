@@ -98,4 +98,106 @@ void main() {
       skir.TypeUse.wrapScalar(skir.ScalarKind.text),
     );
   });
+
+  group("a type that a variable holds", () {
+    final parties = ChainFixture(
+      {"Pay": const [], "Party": const []},
+      inputs: {
+        "Pay": {"amount": rewardAmountType},
+      },
+    );
+    final party = skir.TypeUse.createNamed(
+      definition: thingDefinition,
+      arguments: [
+        skir.TypeUse.createNamed(
+          definition: contentTypeDefinition(
+            parties.entry("Party").value,
+            "keys",
+          ),
+          arguments: const [],
+        ),
+      ],
+    );
+    skir.TypeUse? chosen(PanelDriver panel) =>
+        panel.working.inputsOf(parties.entry("Pay")).single.type;
+    Finder type(String name) => find.widgetWithText(OutlinedButton, name);
+
+    /// The open choice of the type of the input of Pay, where the Realm offers
+    /// types as [answer] does.
+    Future<(PanelDriver, TypeChooserDriver)> choosing(
+      WidgetTester tester,
+      Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest) answer,
+    ) async {
+      final panel = await tester.pumpPanel(adaServing(parties.document));
+      panel.world.requireRealm.answerOfferTypes = answer;
+      await panel.openSurface(parties.page);
+      await panel.item("Pay").select();
+      await panel.tapOn(find.text("Item 1").first);
+      await panel.tapOn(type("64 bit float"));
+      return (panel, TypeChooserDriver(tester));
+    }
+
+    testWidgets("is chosen by the name of that variable, and follows it", (
+      tester,
+    ) async {
+      final asked = <skir.ResourceId>[];
+      final (panel, chooser) = await choosing(tester, (request) async {
+        asked.add(request.at.resource);
+        return skir.OfferTypesResponse.createOffered(types: [party]);
+      });
+      await chooser.choose("Party");
+
+      expect(asked, [parties.entry("Pay")]);
+      expect(chosen(panel), party);
+      expect(type("Party"), findsOneWidget);
+
+      panel.world.requireRealm.remoteChange(
+        (edit) => edit.set(
+          authoredFieldLocation(parties.entry("Party"), ["name"]),
+          textValue("Squad"),
+        ),
+      );
+      await panel.settle();
+      expect(type("Squad"), findsOneWidget);
+      expect(chosen(panel), party);
+    });
+
+    testWidgets("can be what a list is of", (tester) async {
+      final (panel, chooser) = await choosing(
+        tester,
+        (_) async => skir.OfferTypesResponse.createOffered(types: [party]),
+      );
+      await chooser.choose("List<Unfilled>");
+      await panel.tapOn(find.text("T: Choose a type"));
+      await chooser.choose("Party");
+      await panel.tapOn(find.widgetWithText(FilledButton, "Choose"));
+
+      expect(
+        chosen(panel),
+        skir.TypeUse.createNamed(
+          definition: testTypeId("List"),
+          arguments: [party],
+        ),
+      );
+      expect(type("List<Party>"), findsOneWidget);
+    });
+
+    for (final (how, answer) in [
+      (
+        "fails",
+        () => Future<skir.OfferTypesResponse>.error(
+          StateError("The Realm is away"),
+        ),
+      ),
+      ("never answers", () => Completer<skir.OfferTypesResponse>().future),
+    ]) {
+      testWidgets("is missing when the Realm $how, and every other type can "
+          "still be chosen", (tester) async {
+        final (panel, chooser) = await choosing(tester, (_) => answer());
+        await chooser.choose("Text");
+
+        expect(chosen(panel), skir.TypeUse.wrapScalar(skir.ScalarKind.text));
+      });
+    }
+  });
 }

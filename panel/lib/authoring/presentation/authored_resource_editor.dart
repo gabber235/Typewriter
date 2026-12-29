@@ -199,6 +199,9 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     ) => ref
         .read(authoredResourceCommandsProvider(scope!))
         .prepareInputFixes(request);
+    Future<skir.OfferTypesResponse> offerTypes(
+      skir.OfferTypesRequest request,
+    ) => ref.read(authoredResourceCommandsProvider(scope!)).offerTypes(request);
     final host = useMemoized(
       () => selected is SelectedEditorPresentation
           ? AuthoredPresentationHost(
@@ -223,6 +226,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               displayFormula: scope == null ? null : displayFormula,
               explainFormula: scope == null ? null : explainFormula,
               prepareInputFixes: scope == null ? null : prepareInputFixes,
+              offerTypes: scope == null ? null : offerTypes,
               issues: issues,
             )
           : null,
@@ -255,6 +259,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       displayFormula: scope == null ? null : displayFormula,
       explainFormula: scope == null ? null : explainFormula,
       prepareInputFixes: scope == null ? null : prepareInputFixes,
+      offerTypes: scope == null ? null : offerTypes,
     );
     if (record == null) {
       return _diagnostic(context, "The authored resource is absent");

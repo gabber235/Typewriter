@@ -142,6 +142,23 @@ final class AuthoringResourceRepository {
     return response;
   }
 
+  Future<skir.OfferTypesResponse> offerTypes(
+    skir.OfferTypesRequest request,
+  ) async {
+    session.checkActive();
+    final operation = request.operation(
+      organizationId: organization,
+      realmId: realm,
+    );
+    final response = await session.transport.request(
+      operation.subject,
+      operation.requestBytes,
+      operation.responseSerializer,
+    );
+    session.checkActive();
+    return response;
+  }
+
   Future<skir.CompleteFormulaResponse> completeFormula(
     skir.CompleteFormulaRequest request,
   ) async {

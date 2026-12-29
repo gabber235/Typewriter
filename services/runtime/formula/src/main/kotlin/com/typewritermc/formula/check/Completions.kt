@@ -428,6 +428,26 @@ private fun Checker.fieldsOf(type: TypeUse): Map<String, TypeUse> {
     return fields.associate { it.key to normalize(readType(it.type)) }
 }
 
+/** A type that the [resource] called [name] holds: that of a [thing] when it is a variable with fields, else the one that is its value. */
+data class HeldType(
+    val name: String,
+    val resource: ResourceId,
+    val thing: TypeUse?,
+)
+
+/** The types resources hold, each under a name that means one of them alone. */
+context(environment: FormulaEnvironment, names: FormulaNames)
+fun heldTypes(): List<HeldType> =
+    names.scopeNames().mapNotNull { name ->
+        val target = environment.inScope(name).singleOrNull() ?: return@mapNotNull null
+        val value = environment.reference(target) ?: return@mapNotNull null
+        when {
+            value.fields != null -> HeldType(name, target, value.type)
+            value.type == TYPE_VALUE && environment.typeValue(target) != null -> HeldType(name, target, thing = null)
+            else -> null
+        }
+    }
+
 /** What a written type can name: a case of [cases], a type every formula knows, a code type or one a resource holds. */
 private fun Checker.typeOffers(
     cases: TypeUse?,
@@ -435,14 +455,8 @@ private fun Checker.typeOffers(
 ): List<Offer> {
     val own = cases?.let { caseOffers(it) }.orEmpty().map { it.copy(kind = CompletionKind.Type) }
     val held =
-        names.scopeNames().mapNotNull { name ->
-            val target = environment.inScope(name).singleOrNull() ?: return@mapNotNull null
-            val value = environment.reference(target) ?: return@mapNotNull null
-            when {
-                value.fields != null -> Offer(name, CompletionKind.Type, normalize(value.type), detail = null)
-                value.type == TYPE_VALUE -> heldTypeOffer(name, target)
-                else -> null
-            }
+        context(environment, names) { heldTypes() }.mapNotNull { (name, target, thing) ->
+            if (thing == null) heldTypeOffer(name, target) else Offer(name, CompletionKind.Type, normalize(thing), detail = null)
         }
     val named = (own + held).mapTo(hashSetOf()) { it.label }
     val written = (writtenTypes - named).map(::typeOffer)

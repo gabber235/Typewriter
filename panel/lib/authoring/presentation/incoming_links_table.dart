@@ -88,7 +88,7 @@ final class _InputColumn extends HookWidget {
         Text(
           [
             switch (input.type) {
-              final type? => binding.document.catalog.typeUseName(type),
+              final type? => binding.document.typeUseName(type),
               null => "This input has no type yet",
             },
             if (input.needed) "needed",

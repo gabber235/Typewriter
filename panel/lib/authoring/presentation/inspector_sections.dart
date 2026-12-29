@@ -75,7 +75,7 @@ final class _InspectorSections extends HookWidget {
               !opened.value.contains(section.id),
         )
         .toList();
-    String title(skir.InspectorSectionId id) => binding.document.catalog
+    String title(skir.InspectorSectionId id) => binding.document
         .typeUseName(skir.TypeUse.wrapNamed(id.subjectType))
         .titleCase();
     Future<void> choose() async {
@@ -259,7 +259,7 @@ final class _InspectorField extends HookWidget {
       ) => "${value.items.length} items",
       skir.DataValue_mapValueWrapper(:final value) =>
         "${value.rows.length} entries",
-      _ => binding.document.catalog.typeUseName(field.type),
+      _ => binding.document.typeUseName(field.type),
     };
   }
 

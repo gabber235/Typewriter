@@ -8,9 +8,11 @@ import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.writeField
 import com.typewritermc.engine.events.linkTo
 import com.typewritermc.formula.TextSpan
+import com.typewritermc.formula.Var
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.restating
+import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.protocol.transport.RealmRouteScope
@@ -18,6 +20,7 @@ import com.typewritermc.protocol.transport.generated.formulaComplete
 import com.typewritermc.protocol.transport.generated.formulaDisplay
 import com.typewritermc.protocol.transport.generated.formulaExplain
 import com.typewritermc.protocol.transport.generated.formulaFix
+import com.typewritermc.protocol.transport.generated.formulaTypes
 import com.typewritermc.realm.authoring.readNow
 import com.typewritermc.realm.formula.chain
 import com.typewritermc.realm.formula.chainCatalog
@@ -30,6 +33,8 @@ import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.commitDefinition
 import com.typewritermc.realm.testing.delete
 import com.typewritermc.realm.testing.displayOf
+import com.typewritermc.realm.testing.fieldKey
+import com.typewritermc.realm.testing.formulaLibrary
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.plainType
@@ -42,6 +47,8 @@ import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureOreDefinition
+import com.typewritermc.testkit.setup.SetupField
+import com.typewritermc.testkit.setup.fields
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.use
@@ -66,11 +73,15 @@ import skirout.editor.v1.formula.FormulaDisplayName
 import skirout.editor.v1.formula.FormulaExplanation
 import skirout.editor.v1.formula.FormulaTextPart
 import skirout.editor.v1.formula.FormulaTextSpan
+import skirout.editor.v1.formula.OfferTypesRequest
+import skirout.editor.v1.formula.OfferTypesResponse
 import skirout.editor.v1.formula.PrepareInputFixesRequest
 import skirout.editor.v1.formula.PrepareInputFixesResponse
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -373,6 +384,39 @@ val FormulaRoutesTest by testSuite {
                 explained.problems.map { it.code to it.needsInput } shouldBe
                     listOf("formula_output_sometimes" to true, "formula_unknown_name" to false)
             }
+        }
+    }
+
+    test("the types creators made are offered where a formula can name them, each as what its resource holds") {
+        val library =
+            setup("offered-types") {
+                formulaLibrary {
+                    book("near") {
+                        page("near-page") {
+                            holding("Party", fields(SetupField("bank", intUse, Var.Value(0))))
+                            variable("coins")
+                            definition("limit", intUse, 5)
+                            customType("Reward") { field("gold", intUse) }
+                            formula("Computed", ScalarKind.TYPE.use, "Reward")
+                        }
+                    }
+                    book("far") { page("far-page") { holding("Guild", fields()) } }
+                }
+            }
+        withFormulas(library) { demo, wire ->
+            suspend fun offered(name: String): Set<TypeUse> {
+                val request =
+                    OfferTypesRequest(generation = generation, context = readRequest().context, at = ValueLocation.of(demo.named(name)))
+                val answer = wire.call(RealmRouteScope::formulaTypes, request)
+                return answer
+                    .shouldBeInstanceOf<OfferTypesResponse.OfferedWrapper>()
+                    .value.types
+                    .toSet()
+            }
+            val party = thingType(demo.named("Party"))
+            offered("coins") shouldBe setOf(party, fieldKey(demo.named("Reward")))
+            offered("Reward") shouldBe setOf(party)
+            offered("Guild") shouldBe setOf(thingType(demo.named("Guild")))
         }
     }
 

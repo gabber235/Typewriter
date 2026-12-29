@@ -30,6 +30,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
         PortableFormulaDisplayHost,
         PortableFormulaExplanationHost,
         PortableFormulaFixHost,
+        PortableCreatorTypesHost,
         PortableResourcesHost {
   AuthoredPresentationHost({
     required this.resource,
@@ -46,6 +47,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.displayFormula,
     this.explainFormula,
     this.prepareInputFixes,
+    this.offerTypes,
     this.edit,
     this.issues,
   });
@@ -96,6 +98,11 @@ final class AuthoredPresentationHost extends ChangeNotifier
     skir.PrepareInputFixesRequest request,
   )?
   prepareInputFixes;
+
+  /// Asks the Realm which types that creators made can be chosen; null where no
+  /// Realm answers.
+  Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)?
+  offerTypes;
   final RealmEditingBinding? edit;
   ResourceIssues? issues;
   var _disposed = false;
@@ -121,6 +128,8 @@ final class AuthoredPresentationHost extends ChangeNotifier
       skir.PrepareInputFixesRequest,
     )?
     prepareInputFixes,
+    Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest)?
+    offerTypes,
   }) {
     _source = source;
     this.issues = issues;
@@ -133,6 +142,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.displayFormula = displayFormula;
     this.explainFormula = explainFormula;
     this.prepareInputFixes = prepareInputFixes;
+    this.offerTypes = offerTypes;
   }
 
   @override
@@ -383,6 +393,9 @@ final class AuthoredPresentationHost extends ChangeNotifier
 
   @override
   FormulaFixer? formulaFixer(skir.ValueLocation at) => _formulaFixer(at);
+
+  @override
+  CreatorTypes creatorTypes(skir.ValueLocation at) => _creatorTypes(at);
 
   @override
   SavedFormula? savedFormula(skir.ValueLocation at) => _savedFormula(at);

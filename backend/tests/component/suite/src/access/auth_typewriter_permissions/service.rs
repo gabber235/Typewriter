@@ -106,6 +106,7 @@ async fn an_attached_engine_reads_published_content_of_its_realm_only(
         "editor.formula.display",
         "editor.formula.explain",
         "editor.formula.fix",
+        "editor.formula.types",
         "user.user_ada.editor.presentation.search.first_tab",
         "user.user_ada.editor.presentation.search.first_tab.cancel",
     ] {
@@ -468,6 +469,7 @@ async fn a_realm_host_serves_its_realm_routes_only(
         "editor.formula.display",
         "editor.formula.explain",
         "editor.formula.fix",
+        "editor.formula.types",
         "user.user_ada.editor.presentation.search.first_tab",
         "user.user_ada.editor.presentation.search.first_tab.cancel",
         "user.user_grace.editor.presentation.search.first_tab",

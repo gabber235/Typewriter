@@ -1,6 +1,7 @@
 library;
 
 export "bound_presentation_host.dart";
+export "creator_types.dart";
 export "formula_completion.dart";
 export "formula_display.dart";
 export "formula_edit.dart";

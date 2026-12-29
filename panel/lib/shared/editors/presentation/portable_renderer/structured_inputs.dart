@@ -23,6 +23,7 @@ extension _PortableStructuredInputRendering
   ) {
     final current = childScope.read(control.control.binding);
     final actual = current?.authoredActualType;
+    final creatorTypes = _creatorTypes(childScope, control.control.binding);
     final choices = control.concreteTypes.isEmpty
         ? _knownConcreteTypes(control.control.binding, childScope, actual)
         : control.concreteTypes.toList(growable: false);
@@ -60,6 +61,7 @@ extension _PortableStructuredInputRendering
         title: "Choose a type",
         definition: definition,
         catalog: childScope.catalog!,
+        creatorTypes: creatorTypes,
       );
       if (type != null && context.mounted) await chooseType(type);
     }
@@ -79,7 +81,14 @@ extension _PortableStructuredInputRendering
           icon: const Icon(Icons.category_outlined),
           label: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Text(value.arguments.map(catalog.typeUseName).join(", ")),
+            child: Text(
+              value.arguments
+                  .map(
+                    (type) =>
+                        catalog.typeUseName(type, nameOf: creatorTypes?.nameOf),
+                  )
+                  .join(", "),
+            ),
           ),
           onPressed:
               childScope.enabled &&

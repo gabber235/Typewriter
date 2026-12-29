@@ -356,6 +356,7 @@ final class ChainFixture {
                   open: true,
                 ),
                 inputValueType,
+                declaredRecord("List", parameters: {"T": []}),
                 declaredLink(
                   "TriggerRef",
                   endpoint: "trigger.source",

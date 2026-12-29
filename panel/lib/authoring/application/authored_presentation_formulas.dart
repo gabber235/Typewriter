@@ -15,6 +15,18 @@ extension _AuthoredPresentationFormulas on AuthoredPresentationHost {
         _ => null,
       };
 
+  CreatorTypes _creatorTypes(skir.ValueLocation at) => CreatorTypes(
+    nameOf: authored.nameOf,
+    offered: switch ((edit, offerTypes)) {
+      (final binding?, final offer?) => () => offeredRealmTypes(
+        editing: binding.workspace,
+        offer: offer,
+        at: at,
+      ),
+      _ => null,
+    },
+  );
+
   FormulaExplainer? _formulaExplainer(skir.ValueLocation at) =>
       switch ((edit, explainFormula)) {
         (final binding?, final explain?) => (source) => explainRealmFormula(

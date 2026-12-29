@@ -140,11 +140,14 @@ extension _ConflictFactDisplay on skir.EditExpectation {
     skir.EditExpectation_configurationWrapper(:final value) =>
       value.expected == null
           ? "Missing"
-          : document.catalog.typeSelectionName(value.expected!),
+          : document.catalog.typeSelectionName(
+              value.expected!,
+              nameOf: document.nameOf,
+            ),
     skir.EditExpectation_resourceWrapper(:final value) =>
       value.expected == null
           ? "Missing"
-          : "${document.catalog.typeSelectionName(value.expected!.configuration)}: ${value.expected!.fields.map((field) => '${field.name}: ${field.value.describe(document)}').join(', ')}",
+          : "${document.catalog.typeSelectionName(value.expected!.configuration, nameOf: document.nameOf)}: ${value.expected!.fields.map((field) => '${field.name}: ${field.value.describe(document)}').join(', ')}",
     skir.EditExpectation_existsWrapper(:final value) =>
       value.expected ? "Exists" : "Missing",
     skir.EditExpectation_resourceIdsWrapper(:final value) =>
@@ -182,7 +185,7 @@ extension _ConflictValueDisplay on skir.DataValue {
     skir.DataValue_booleanWrapper(:final value) => value.toString(),
     skir.DataValue_timestampWrapper(:final value) => value.toString(),
     skir.DataValue_namedWrapper(:final value) =>
-      "${document.catalog.typeUseName(skir.TypeUse.wrapNamed(value.actualType))}: ${value.payload.describe(document)}",
+      "${document.typeUseName(skir.TypeUse.wrapNamed(value.actualType))}: ${value.payload.describe(document)}",
     skir.DataValue_recordWrapper(:final value) =>
       value.fields
           .map((field) => "${field.name}: ${field.value.describe(document)}")
@@ -196,9 +199,7 @@ extension _ConflictValueDisplay on skir.DataValue {
           .map((item) => "${item.id.value}: ${item.value.describe(document)}")
           .join("\n"),
     skir.DataValue_linkWrapper(:final value) => value.target.resource.value,
-    skir.DataValue_typeUseWrapper(:final value) => document.catalog.typeUseName(
-      value,
-    ),
+    skir.DataValue_typeUseWrapper(:final value) => document.typeUseName(value),
     skir.DataValue_valueLocationWrapper(:final value) =>
       "${value.resource.label(document)}${value.path.diagnosticLabel.substring(1)}",
     skir.DataValue_bytesWrapper(:final value) => value.toBase16(),

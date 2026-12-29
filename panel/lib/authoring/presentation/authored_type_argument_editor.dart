@@ -20,6 +20,7 @@ final class AuthoredTypeArgumentEditor extends StatefulWidget {
     required this.catalog,
     required this.preview,
     required this.commit,
+    this.creatorTypes,
     this.enabled = true,
     this.disabledMessage,
     this.onStatus,
@@ -30,6 +31,7 @@ final class AuthoredTypeArgumentEditor extends StatefulWidget {
   final CheckedEditorCatalog catalog;
   final AuthoredTypePreview preview;
   final AuthoredTypeCommit commit;
+  final CreatorTypes? creatorTypes;
   final bool enabled;
   final String? disabledMessage;
   final ValueChanged<String>? onStatus;
@@ -149,7 +151,10 @@ final class _AuthoredTypeArgumentEditorState
                 child: Text(
                   chosen == null
                       ? "Choose a type"
-                      : widget.catalog.typeUseName(chosen),
+                      : widget.catalog.typeUseName(
+                          chosen,
+                          nameOf: widget.creatorTypes?.nameOf,
+                        ),
                 ),
               ),
             ),
@@ -178,6 +183,7 @@ final class _AuthoredTypeArgumentEditorState
       context,
       title: "Choose $name",
       catalog: widget.catalog,
+      creatorTypes: widget.creatorTypes,
     );
     if (chosen == null || !mounted) return;
     switch (widget.catalog.chooseArgument(_selection, index, chosen)) {

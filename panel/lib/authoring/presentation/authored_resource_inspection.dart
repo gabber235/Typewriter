@@ -115,6 +115,17 @@ final class _AuthoredResourceInspectionState
           AuthoredTypeArgumentEditor(
             selection: configuration,
             catalog: _binding.document.catalog,
+            creatorTypes: CreatorTypes(
+              nameOf: _binding.document.nameOf,
+              offered: () => offeredRealmTypes(
+                editing: widget.workspace,
+                offer: widget.commands.offerTypes,
+                at: skir.ValueLocation(
+                  resource: widget.resource,
+                  path: editorRootPath,
+                ),
+              ),
+            ),
             preview: (requested) => widget.commands.previewTypeArguments(
               resource: widget.resource,
               requested: requested,

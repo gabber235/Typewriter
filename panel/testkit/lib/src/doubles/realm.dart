@@ -246,6 +246,11 @@ final class FakeRealm {
   )?
   answerCompleteFormula;
 
+  /// The types that creators made, as an ask for them is answered. None by
+  /// default.
+  Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)?
+  answerOfferTypes;
+
   final _formulaCompletions = <skir.CompleteFormulaRequest>[];
 
   /// Every formula completion the Realm was asked for, in order.
@@ -746,6 +751,9 @@ final class FakeRealm {
         _answer(
           () => skir.PrepareInputFixesResponse.createFixes(items: const []),
         ),
+    offerTypes: (request) =>
+        answerOfferTypes?.call(request) ??
+        _answer(() => skir.OfferTypesResponse.createOffered(types: const [])),
     watchSearch: (request) =>
         answerWatchSearch?.call(request) ??
         Stream.error(StateError("The Realm double has no search")),

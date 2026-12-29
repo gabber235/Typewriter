@@ -201,6 +201,10 @@ extension StoredLinkLabel on AuthoringDocument {
     if (link.conditional) "with a condition",
   ].join(", ");
 
+  /// The name of [type], with what creators call the types they made.
+  String typeUseName(skir.TypeUse type) =>
+      catalog.typeUseName(type, nameOf: nameOf);
+
   /// What a person reads for the resource [id].
   String nameOf(skir.ResourceId id) => switch (resource(id)) {
     final record? => catalog.appearanceOf(record).label,

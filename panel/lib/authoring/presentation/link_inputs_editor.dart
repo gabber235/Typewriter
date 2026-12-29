@@ -136,7 +136,7 @@ final class LinkInputsEditor extends StatelessWidget {
   }
 
   String? _typeOf(EntryInput? input) => switch (input?.type) {
-    final type? => document.catalog.typeUseName(type),
+    final type? => document.typeUseName(type),
     null => null,
   };
 }
