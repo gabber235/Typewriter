@@ -126,12 +126,7 @@ class NatsStoredTransport(
             }
 
             is CommunicationResult.Success -> {
-                when (val answer = result.value) {
-                    is PurgeStoredResponse.PurgedWrapper -> Committed
-                    is PurgeStoredResponse.RefusedWrapper -> Refused(answer.value)
-                    PurgeStoredResponse.STALE_ERROR -> Refused("The stored owner lifetime changed")
-                    else -> throw StoredUnavailable("Stored purge is unavailable")
-                }
+                result.value.decision()
             }
         }
 
@@ -358,3 +353,13 @@ private fun StoredFollow<FollowKey, FollowValue>.view(): StoredView =
 private fun RouterResult.requireStarted() {
     if (this is RouterResult.Failure) throw IllegalStateException("Stored follow subscribe failed", error.cause)
 }
+
+/** What the engine tells whoever asked for a purge. A reset that is blocked changed nothing, so it is refused by all that blocks it. */
+internal fun PurgeStoredResponse.decision(): Decision =
+    when (this) {
+        is PurgeStoredResponse.PurgedWrapper -> Committed
+        is PurgeStoredResponse.BlockedWrapper -> Refused(value.map { it.message }.distinct().joinToString("; "))
+        is PurgeStoredResponse.RefusedWrapper -> Refused(value)
+        PurgeStoredResponse.STALE_ERROR -> Refused("The stored owner lifetime changed")
+        else -> throw StoredUnavailable("Stored purge is unavailable")
+    }

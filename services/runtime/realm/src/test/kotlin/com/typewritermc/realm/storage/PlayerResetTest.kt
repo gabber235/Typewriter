@@ -14,6 +14,7 @@ import com.typewritermc.types.nullable
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
@@ -90,10 +91,36 @@ val PlayerResetTest by testSuite {
             kept.act("play", BOB) shouldBe Committed
             kept.act("play") shouldBe Committed
 
-            kept.reset(ALICE) shouldBe mapOf("xp" to "XP is earned", "stats" to "Stats stay", "Party" to "A party needs a leader")
+            kept.resetKeeping(ALICE) shouldBe mapOf("xp" to "XP is earned", "stats" to "Stats stay", "Party" to "A party needs a leader")
             kept.act("look") shouldBe Committed
             kept.held("seen") shouldBe 10752
             kept.held("coins", BOB) shouldBe 40
+        }
+    }
+
+    test("a reset that a requirement refuses changes nothing by default, and tells what would stay when it goes on") {
+        val acts =
+            mapOf(
+                "start" to "coins = 40\nshown = Pet(protagonist, food = 3)\nboost.ends = now + 1.minutes\nboost.used = 1",
+                "look" to "seen = coins * 10 + (if (shown?.food == 3) 1 else 0)",
+            )
+        val follows = { _: (String) -> ResourceId -> mapOf("over" to Followed("boost", "coins += 60", deadline = "value.ends")) }
+        keeping("reset-blocked", belongings, acts, follows = follows) { kept ->
+            kept.act("start") shouldBe Committed
+            kept.drain()
+            val lifetime = kept.lifetime(ALICE)
+
+            val blockers = kept.blocked(ALICE)
+
+            blockers shouldBe mapOf("boost" to "Boosts are counted")
+            kept.lifetime(ALICE) shouldBe lifetime
+            kept.act("look") shouldBe Committed
+            kept.held("seen") shouldBe 401
+            kept.now = Instant.ofEpochSecond(61)
+            kept.drain()
+            kept.held("coins", ALICE) shouldBe 100
+            kept.resetKeeping(ALICE) shouldBe blockers
+            kept.held("coins", ALICE) shouldBe null
         }
     }
 
@@ -107,17 +134,17 @@ val PlayerResetTest by testSuite {
             )
         keeping("reset-together", belongings, acts) { kept ->
             kept.act("owe") shouldBe Committed
-            kept.reset(ALICE) shouldBe emptyMap()
+            kept.reset(ALICE)
             for (name in listOf("debt", "purse")) kept.held(name, ALICE) shouldBe null
 
             kept.act("spend") shouldBe Committed
-            kept.reset(ALICE) shouldBe mapOf("spent" to "Spent is spent", "limit" to "Over the limit")
+            kept.resetKeeping(ALICE) shouldBe mapOf("spent" to "Spent is spent", "limit" to "Over the limit")
             kept.held("limit", ALICE) shouldBe 100
 
             // A requirement that does not hold already keeps nothing.
             kept.delete(ALICE)
             for (act in listOf("win", "raise")) kept.act(act) shouldBe Committed
-            kept.reset(ALICE) shouldBe emptyMap()
+            kept.reset(ALICE)
             kept.held("score", ALICE) shouldBe null
         }
     }
@@ -131,14 +158,14 @@ val PlayerResetTest by testSuite {
             )
         keeping("reset-pet", belongings, acts) { kept ->
             kept.act("adopt") shouldBe Committed
-            kept.reset(ALICE) shouldBe emptyMap()
+            kept.reset(ALICE)
             for (name in listOf("Pet", "mood", "bond")) kept.rows(name) shouldBe 0
             kept.act("look", BOB) shouldBe Committed
             kept.held("seen") shouldBe 0
 
             kept.act("perform") shouldBe Committed
             val needed = "The show needs a star"
-            kept.reset(ALICE) shouldBe mapOf("star" to needed, "Pet" to needed, "bond" to "A bond only grows")
+            kept.resetKeeping(ALICE) shouldBe mapOf("star" to needed, "Pet" to needed, "bond" to "A bond only grows")
             kept.act("look", BOB) shouldBe Committed
             kept.held("seen") shouldBe 304
         }
@@ -150,7 +177,7 @@ val PlayerResetTest by testSuite {
         keeping("reset-waits", belongings, acts, follows = follows) { kept ->
             kept.act("start") shouldBe Committed
             kept.drain()
-            kept.reset(ALICE) shouldBe mapOf("boost" to "Boosts are counted")
+            kept.resetKeeping(ALICE) shouldBe mapOf("boost" to "Boosts are counted")
             kept.now = Instant.ofEpochSecond(61)
             kept.drain()
             kept.held("coins", ALICE) shouldBe 60
@@ -169,13 +196,13 @@ val PlayerResetTest by testSuite {
             kept.act("play") shouldBe Committed
             kept.wipe(ALICE)
             leavesNothing()
-            kept.isAdmitted(ALICE) shouldBe true
+            kept.lifetime(ALICE) shouldNotBe null
             kept.act("earn") shouldBe Committed
             kept.held("xp", ALICE) shouldBe 1
 
             kept.act("play") shouldBe Committed
             kept.delete(ALICE)
-            kept.isAdmitted(ALICE) shouldBe false
+            kept.lifetime(ALICE) shouldBe null
             leavesNothing()
         }
     }

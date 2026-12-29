@@ -11,6 +11,7 @@ import com.typewritermc.realm.session.EngineOwners
 import com.typewritermc.realm.session.Sender
 import com.typewritermc.realm.storage.PublishedReader
 import com.typewritermc.realm.storage.ResetOutcome
+import com.typewritermc.realm.storage.StoredAddress
 import com.typewritermc.realm.storage.StoredNotices
 import com.typewritermc.realm.storage.StoredQuery
 import com.typewritermc.realm.storage.StoredRepository
@@ -209,15 +210,18 @@ internal class StoredRoutes(
     ): PurgeStoredResponse {
         val outcome =
             when (kind) {
-                PurgeKind.RESET -> repository.reset(owner, lifetime, WriteRun.first(clock.instant()), published)
+                is PurgeKind.ResetWrapper -> repository.reset(owner, lifetime, kind.value, WriteRun.first(clock.instant()), published)
                 PurgeKind.FORGET -> purged(repository.purge(owner, forget = true, lifetime))
                 PurgeKind.WIPE -> purged(repository.purge(owner, forget = false, lifetime))
                 else -> error("Unknown purge kind")
             }
         return when (outcome) {
             is ResetOutcome.Done -> {
-                val kept = outcome.kept.map { (row, message) -> KeptByReset(place = row.wire(), message = message) }
-                PurgeStoredResponse.PurgedWrapper(kept)
+                PurgeStoredResponse.PurgedWrapper(outcome.kept.wire())
+            }
+
+            is ResetOutcome.Blocked -> {
+                PurgeStoredResponse.BlockedWrapper(outcome.kept.wire())
             }
 
             is ResetOutcome.Impossible -> {
@@ -229,6 +233,11 @@ internal class StoredRoutes(
             }
         }
     }
+
+    private fun Map<StoredAddress, String>.wire() =
+        map { (row, message) ->
+            KeptByReset(place = row.wire(), message = message)
+        }
 
     private fun purged(done: Boolean): ResetOutcome = if (done) ResetOutcome.Done(emptyMap()) else ResetOutcome.Stale
 

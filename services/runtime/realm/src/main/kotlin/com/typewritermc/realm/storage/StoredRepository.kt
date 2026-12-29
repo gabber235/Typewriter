@@ -534,6 +534,23 @@ internal class StoredRepository(
     /** Those of [addresses] that no rule keeps up to date. */
     fun unmaintained(addresses: Set<StoredAddress>): Set<StoredAddress> = database.inPreviewTransaction { it.unmaintained(addresses) }
 
+    /** Whether [reset] is still what a reset of [owner] comes to, while they have [lifetime]. */
+    fun holds(
+        owner: String,
+        lifetime: String,
+        reset: StoredReset,
+    ): Boolean = database.inPreviewTransaction { it.holds(owner, lifetime, reset) }
+
+    private fun Transaction.holds(
+        owner: String,
+        lifetime: String,
+        reset: StoredReset,
+    ): Boolean =
+        record("stored_owner", owner).string("lifetime") == lifetime &&
+            resetScope(owner, reset.guarded, reset.made) == reset.scope &&
+            mentioning(reset.staying) == reset.pointing &&
+            ownerFailure(reset.evaluation) == null && valid(reset.evaluation)
+
     /** Resets [owner] as [reset] was judged. Gives false when that does not hold any more. */
     fun commit(
         owner: String,
@@ -542,10 +559,7 @@ internal class StoredRepository(
     ): Boolean =
         database
             .inTransaction { transaction ->
-                if (transaction.record("stored_owner", owner).string("lifetime") != lifetime) return@inTransaction false
-                if (transaction.resetScope(owner, reset.guarded, reset.made) != reset.scope) return@inTransaction false
-                if (transaction.mentioning(reset.staying) != reset.pointing) return@inTransaction false
-                if (transaction.ownerFailure(reset.evaluation) != null || !transaction.valid(reset.evaluation)) return@inTransaction false
+                if (!transaction.holds(owner, lifetime, reset)) return@inTransaction false
                 val last = transaction.lastChange()
                 transaction.restate(reset.evaluation, last + 1)
                 transaction.apply(reset.evaluation)

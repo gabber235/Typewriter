@@ -709,7 +709,7 @@ internal fun StoredView.observedPurge(
     if (!ready || previous.owner !in demand.owners) return false
     val token = lifetimes[previous.owner]
     return when (kind) {
-        PurgeKind.RESET, PurgeKind.WIPE -> token != null && token != previous.token
+        is PurgeKind.ResetWrapper, PurgeKind.WIPE -> token != null && token != previous.token
         PurgeKind.FORGET -> token == null
         else -> error("Unknown purge kind")
     }

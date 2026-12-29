@@ -16,12 +16,14 @@ import com.typewritermc.stored.StoredWrite
 import com.typewritermc.stored.WriteRun
 import kotlinx.coroutines.delay
 import skirout.editor.v1.stored.StoredPlace
+import skirout.editor.v1.stored.WhenRefused
 import skirout.editor.v1.type_catalog.DataValue
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
-// A reset gives everything of a player its default again, and the requirements judge that as they judge any change. What one
-// refuses keeps its value, together with what that value cannot do without. All the rest is reset, in one change.
+// A reset gives everything of a player its default again, and the requirements judge that as they judge any change. When one
+// refuses a part, that part has to keep its value, together with what that value cannot do without. Whoever asks for the reset
+// chooses whether that blocks all of it or the rest is reset, in one change.
 
 /** What a reset can be refused by, as it is stored. */
 internal data class ResetScope(
@@ -56,7 +58,12 @@ internal sealed interface ResetOutcome {
         val kept: Map<StoredAddress, String>,
     ) : ResetOutcome
 
-    /** Nothing was changed. */
+    /** Nothing was changed, since the rows of [kept] would have to stay, each with what the requirement that keeps it says. */
+    data class Blocked(
+        val kept: Map<StoredAddress, String>,
+    ) : ResetOutcome
+
+    /** Nothing was changed, and no part can be, because of what [message] says. */
     data class Impossible(
         val message: String,
     ) : ResetOutcome
@@ -68,10 +75,11 @@ internal sealed interface ResetOutcome {
 /** Gives what is published where a view of the store reads, and how values are stored there. */
 internal typealias PublishedReader = suspend StoredView.((StoredCodec, ExecutionValues?) -> Unit) -> Unit
 
-/** Resets [owner] while they have [lifetime], by the requirements that are [published]. */
+/** Resets [owner] while they have [lifetime], by the requirements that are [published], and does as [refused] says when one refuses. */
 internal suspend fun StoredRepository.reset(
     owner: String,
     lifetime: String,
+    refused: WhenRefused,
     run: WriteRun,
     published: PublishedReader,
 ): ResetOutcome {
@@ -81,14 +89,22 @@ internal suspend fun StoredRepository.reset(
         view.published { codec, execution -> judged = judge(owner, view, codec, execution, run) }
         val reset = judged ?: return ResetOutcome.Stale
         if (reset.evaluation.pending.isEmpty()) {
-            reset.refusal?.let { return ResetOutcome.Impossible(it) }
-            if (commit(owner, lifetime, reset)) return ResetOutcome.Done(reset.kept)
+            val outcome = reset.outcome(refused)
+            val holds = if (outcome is ResetOutcome.Done) commit(owner, lifetime, reset) else holds(owner, lifetime, reset)
+            if (holds) return outcome
         }
         // Something it read changed or is still being computed, so it is judged again.
         delay(1)
     }
     return ResetOutcome.Stale
 }
+
+private fun StoredReset.outcome(refused: WhenRefused): ResetOutcome =
+    when {
+        refusal != null -> ResetOutcome.Impossible(refusal)
+        kept.isNotEmpty() && refused != WhenRefused.KEEP -> ResetOutcome.Blocked(kept)
+        else -> ResetOutcome.Done(kept)
+    }
 
 /** What a reset of [owner] leaves as [view] reads the store, or null when they are gone. */
 private fun StoredRepository.judge(

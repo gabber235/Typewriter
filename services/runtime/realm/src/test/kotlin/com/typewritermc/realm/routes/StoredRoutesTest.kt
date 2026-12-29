@@ -55,6 +55,7 @@ import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.stored.SubmittedCall
+import skirout.editor.v1.stored.WhenRefused
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.typed_value.PortableValue
@@ -202,8 +203,8 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                             }.first { it.ready && place in it.values }
                     }
                 codec.record(result.values.getValue(place)) shouldBe PlaytestContent(player, "book")
-                sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.RESET) shouldBe Committed
-                sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.RESET) shouldBe
+                sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.ResetWrapper(WhenRefused.BLOCK)) shouldBe Committed
+                sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.ResetWrapper(WhenRefused.BLOCK)) shouldBe
                     Refused("The stored owner lifetime changed")
                 val reset =
                     withTimeout(15.seconds) {

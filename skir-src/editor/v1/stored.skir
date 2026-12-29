@@ -123,10 +123,18 @@ method FollowStored(
   internal_error: InternalError = 2;
 } = 942202;
 
+/// What a reset does when a requirement refuses a part of it. It blocks unless it is told to keep.
+enum WhenRefused(84220013) {
+  /// Nothing is reset, and the answer tells what blocks it.
+  block = 1;
+  /// What is refused keeps its value, with all it cannot do without, and the rest is reset.
+  keep = 2;
+}
+
 /// What becomes of everything that is stored for someone.
-enum PurgeKind(84220013) {
-  /// Everything has its default again and nothing points to them any more, except for what a requirement keeps.
-  reset = 1;
+enum PurgeKind(84220014) {
+  /// Everything has its default again and nothing points to them any more.
+  reset: WhenRefused = 1;
   /// Everything goes, and so do they. No requirement is asked. Someone who is online can store nothing until they connect again.
   forget = 2;
   /// Only for game verification, which starts every requirement with a player who never played. As forget, everything goes and
@@ -134,8 +142,8 @@ enum PurgeKind(84220013) {
   wipe = 3;
 }
 
-/// A row that a reset left as it was, and what the requirement that kept it says.
-struct KeptByReset(84220014) {
+/// A row that a reset leaves as it was, and what the requirement that keeps it says.
+struct KeptByReset(84220015) {
   place: StoredPlace = 0;
   message: string = 1;
 }
@@ -146,10 +154,12 @@ method PurgeStored(
     kind: PurgeKind = 1;
   }
 ): enum {
-  /// Everything went but these rows. Only a reset keeps any.
+  /// Everything went but these rows. Only a reset that keeps what is refused leaves any.
   purged: [KeptByReset] = 1;
-  /// Nothing was reset, because no part of it can be without breaking the requirement that says this.
-  refused: string = 2;
-  stale_error = 3;
-  internal_error: InternalError = 4;
+  /// Nothing was reset, since requirements refuse it. A reset that keeps what is refused goes on, and leaves exactly these.
+  blocked: [KeptByReset] = 2;
+  /// Nothing was reset, and nothing can be, whatever is kept. No part of it can go without breaking what says this.
+  refused: string = 3;
+  stale_error = 4;
+  internal_error: InternalError = 5;
 } = 942203;

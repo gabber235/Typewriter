@@ -212,7 +212,7 @@ val VariableEndingsTest by testSuite {
             }
             kept.act("adopt") shouldBe Committed
             seen() shouldBe 11
-            kept.reset(ALICE) shouldBe emptyMap()
+            kept.reset(ALICE)
             kept.rows("Pet") shouldBe 0
             seen() shouldBe 0
             kept.act("adopt") shouldBe Committed

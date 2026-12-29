@@ -91,6 +91,7 @@ import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -99,6 +100,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.stored.WhenRefused
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
@@ -169,15 +171,35 @@ internal class Kept(
         }
     }
 
-    /** Resets [who], and gives each variable that kept a row for what its requirement says. */
-    suspend fun reset(who: Protagonist): Map<String, String> {
+    /** Resets [who], which no requirement may refuse. */
+    suspend fun reset(who: Protagonist) {
+        reset(who, WhenRefused.BLOCK) shouldBe ResetOutcome.Done(emptyMap())
+    }
+
+    /** Resets [who] but for what is refused, and gives each variable that kept a row for what its requirement says. */
+    suspend fun resetKeeping(who: Protagonist): Map<String, String> =
+        reset(who, WhenRefused.KEEP).shouldBeInstanceOf<ResetOutcome.Done>().kept.named()
+
+    /** What blocks a reset of [who], as [resetKeeping] gives it. */
+    suspend fun blocked(who: Protagonist): Map<String, String> =
+        reset(who, WhenRefused.BLOCK).shouldBeInstanceOf<ResetOutcome.Blocked>().kept.named()
+
+    suspend fun reset(
+        who: Protagonist,
+        refused: WhenRefused,
+    ): ResetOutcome {
         val values = checkNotNull(published)
         val codec = StoredCodec(values.catalog, values.bindings)
         val owner = codec.encode(who).ownerKey()
         val run = WriteRun("reset:${++runs}", now)
-        val outcome = store.reset(owner, checkNotNull(store.lifetime(owner)), run) { read -> read(codec, values) }
+        return store.reset(owner, checkNotNull(store.lifetime(owner)), refused, run) { read -> read(codec, values) }
+    }
+
+    private fun Map<StoredAddress, String>.named(): Map<String, String> {
+        val values = checkNotNull(published)
+        val codec = StoredCodec(values.catalog, values.bindings)
         val names = named.entries.associate { (name, id) -> id to name }
-        return (outcome as ResetOutcome.Done).kept.entries.associate { (row, says) ->
+        return entries.associate { (row, says) ->
             names.getValue((codec.place(row.wire()).declaration as Declaration.Content).resource.toSkir()) to says
         }
     }
@@ -185,10 +207,10 @@ internal class Kept(
     /** Takes everything of [who] as a game test does before it begins, after which they can go on. */
     fun wipe(who: Protagonist) = purge(who, forget = false)
 
-    /** Whether the realm still knows [who]. */
-    fun isAdmitted(who: Protagonist): Boolean {
+    /** The lifetime the realm gave [who], or null when it does not know them any more. */
+    fun lifetime(who: Protagonist): String? {
         val values = checkNotNull(published)
-        return store.lifetime(StoredCodec(values.catalog, values.bindings).encode(who).ownerKey()) != null
+        return store.lifetime(StoredCodec(values.catalog, values.bindings).encode(who).ownerKey())
     }
 
     /** Deletes [who], after which nothing points to them any more either. */
