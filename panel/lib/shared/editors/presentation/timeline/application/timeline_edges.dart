@@ -90,11 +90,4 @@ extension TimelineEdges on TimelineData {
         ? null
         : TimelineEdge(touching.id, atStart: !edge.atStart);
   }
-
-  /// Where the frames of [element] start to count on the whole timeline.
-  int offsetOf(TimelineElement element) =>
-      switch (elementsById[element.parentId]) {
-        final parent? => offsetOf(parent) + parent.startFrame,
-        null => 0,
-      };
 }

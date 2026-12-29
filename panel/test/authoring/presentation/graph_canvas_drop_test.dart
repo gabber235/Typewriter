@@ -54,7 +54,7 @@ void main() {
     await tester.pump();
     await gesture.moveTo(pointer);
     await tester.pumpAndSettle();
-    expect(find.text("Link here"), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp("Link here")), findsOneWidget);
     final surface = tester.renderObject<RenderBox>(find.byType(GraphSurface));
     final anchor = surface.globalToLocal(pointer) / 50;
     await gesture.up();

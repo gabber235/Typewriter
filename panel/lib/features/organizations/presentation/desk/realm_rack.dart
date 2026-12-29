@@ -10,26 +10,25 @@ class _RealmRack extends StatelessWidget {
   final int realms;
 
   String get _about {
+    const books =
+        "A realm keeps your team’s quests and player progress together.";
     if (amount == 0) {
-      return "A realm is a world of stories to work in. It runs on a host, "
-          "which is a server you connect";
+      return "$books You need a server to host a realm.";
     }
     final dark = [
       for (final host in hosts)
         if (!host.on) host.name,
     ];
-    final books = "Every book is a realm, a world of stories to work in";
     return dark.isEmpty
-        ? "$books. The hosts below run them"
-        : "$books. ${_someOf(dark)} below ${dark.length == 1 ? "does" : "do"} "
-              "not answer";
+        ? "$books A host is a server that runs a realm."
+        : "$books ${_someOf(dark)} ${dark.length == 1 ? "is" : "are"} offline.";
   }
 
   @override
   Widget build(BuildContext context) => _Explained(
-    says: amount == 0
-        ? "${_countOf(realms, "realm")} and no host yet"
-        : "${_countOf(realms, "realm")} on ${_countOf(amount, "host")}",
+    says:
+        "${realms == 0 ? "No realms" : _countOf(realms, "realm")} "
+        "and ${amount == 0 ? "no hosts" : _countOf(amount, "host")}.",
     about: _about,
     child: Row(
       mainAxisSize: MainAxisSize.min,

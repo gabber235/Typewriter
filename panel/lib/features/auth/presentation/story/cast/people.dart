@@ -12,7 +12,7 @@ Actor _grown(
   List<Box> Function()? onLeg,
   Joint? inHand,
 }) {
-  final looks = face ?? Face(pixels);
+  final looks = face ?? Face(pixels, name);
   final arm = pixels.limb("$name arm");
   final leg = pixels.limb("$name leg");
   final leftArm = Joint(x: -5, y: 10, boxes: [Box(-1, -10, 0, 4, 12, 4, arm)]);
@@ -68,7 +68,6 @@ class Miner {
     actor = _grown(
       pixels,
       "player",
-      face: Face(pixels, iris: "eye blue"),
       inHand: Joint(joints: [pickaxe, dirt]),
       onHead: [
         Box(
@@ -98,6 +97,7 @@ Actor zombieMum(Pixels pixels) => _grown(
   "mum",
   face: Face(
     pixels,
+    "mum",
     white: "eye pale",
     brow: "brow green",
     mouth: "mouth green",
@@ -109,6 +109,7 @@ Actor zombieMum(Pixels pixels) => _grown(
 Actor babyZombie(Pixels pixels) {
   final face = Face(
     pixels,
+    "pip",
     white: "eye pale",
     brow: "brow green",
     mouth: "mouth green",

@@ -27,15 +27,16 @@ class _Crowd extends StatelessWidget {
     ];
     final behind = faces.length ~/ 2;
     return _Explained(
-      says: amount == 1
-          ? "1 person, that is you"
-          : "${_amount(amount)} people, ${_amount(fresh)} new",
-      about: switch ((amount, fresh)) {
-        (1, _) => "Only you. Invite somebody from the People page",
-        (_, 0) => "Everyone in it, you as well",
+      says: switch (amount) {
+        0 => "No members yet.",
+        1 => "You’re the only member.",
         _ =>
-          "Everyone in it, you as well. Those with a sparkle joined in the "
-              "last 30 days",
+          "${_amount(amount)} members. ${fresh == 0 ? "Nobody" : _amount(fresh)} joined recently.",
+      },
+      about: switch ((amount, fresh)) {
+        (0, _) || (1, _) => "Invite someone to join you from the People page.",
+        (_, 0) => "We count new members for 30 days after they join.",
+        _ => "A sparkle means someone joined in the last 30 days.",
       },
       child: Column(
         mainAxisSize: MainAxisSize.min,

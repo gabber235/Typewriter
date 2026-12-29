@@ -6,7 +6,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// boundary: selection and opening for every layout, one [ResourceDrag] from
 /// every member, and drop targets on members, tree group headers, graph
 /// canvases and link field controls.
-class AuthoredResourcesInteractions extends ConsumerWidget {
+class AuthoredResourcesInteractions extends HookConsumerWidget {
   const AuthoredResourcesInteractions({
     required this.authoringScope,
     required this.binding,
@@ -34,16 +34,19 @@ class AuthoredResourcesInteractions extends ConsumerWidget {
       prepareValue: prepareValue,
       child: layout,
     ),
-    selectableFor: (resource) =>
-        AuthoringResourceIdentifier.inScope(authoringScope, resource),
-    onBoxed: (context, resources) =>
-        ProviderScope.containerOf(
-          context,
-          listen: false,
-        ).read(selectionProvider.notifier).takeBox([
-          for (final resource in resources)
-            AuthoringResourceIdentifier.inScope(authoringScope, resource),
-        ]),
+    selection: PortableResourcesSelection(
+      selected: useSelected(ref),
+      of: (resource) =>
+          AuthoringResourceIdentifier.inScope(authoringScope, resource),
+      onBoxed: (context, resources) =>
+          ProviderScope.containerOf(
+            context,
+            listen: false,
+          ).read(selectionProvider.notifier).takeBox([
+            for (final resource in resources)
+              AuthoringResourceIdentifier.inScope(authoringScope, resource),
+          ]),
+    ),
     itemBuilder: (context, view, member, content) {
       final resources = _AuthoredResourcesScope.of(context);
       if (resources == null) return content;
@@ -79,6 +82,8 @@ class AuthoredResourcesInteractions extends ConsumerWidget {
         _ => AuthoredResourceItem(
           identifier: identifier,
           resources: resources,
+          // A row of a timeline begins with the card of its track.
+          lifts: view.layout == PortableResourcesLayoutKind.timeline,
           child: content,
         ),
       };
@@ -93,29 +98,59 @@ class AuthoredResourcesInteractions extends ConsumerWidget {
       );
     },
     draggedMember: (payload) => switch (payload) {
-      GraphDragPayload<ResourceDrag>(:final value, pointer: final pointer?)
-          when value.scope == authoringScope && value.subjects.length == 1 =>
+      GraphDragPayload<ResourceDrag>(
+        :final value,
+        :final canHover,
+        pointer: final pointer?,
+      )
+          when canHover &&
+              value.scope == authoringScope &&
+              value.subjects.length == 1 =>
         (resource: value.primary.resourceId, pointer: pointer),
       _ => null,
     },
-    canvasBuilder: (context, view, toGrid, canvas) {
+    arrivals: (context, view) {
+      final drag = ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(resourceInHandProvider);
+      if (drag == null ||
+          !drag.canHover ||
+          drag.value.scope != authoringScope ||
+          drag.value.group != null) {
+        return null;
+      }
+      final there = {for (final member in view.members) member.resource};
+      final resources = [
+        for (final id in {
+          drag.value.primary.resourceId,
+          ...drag.value.subjects,
+        })
+          if (!there.contains(id)) id,
+      ];
+      return resources.isEmpty
+          ? null
+          : PortableArrivals(resources: resources, grip: drag.grip);
+    },
+    canvasBuilder: (context, view, ground, canvas) {
       final resources = _AuthoredResourcesScope.of(context);
       final location = view.location;
       if (resources == null || location == null) return canvas;
       return ResourceDropTarget(
         scope: authoringScope,
         canMutate: resources.canMutate,
+        ground: true,
         // A foreign resource is linked into the field and placed at the
         // pointer; a resource owned elsewhere moves to the canvas owner.
         destinations: (pointer) {
-          final anchor = toGrid(pointer);
+          final anchor = ground.landingAt(pointer);
           return [
             DropDestination.linkField(location, anchor: anchor),
             DropDestination.resource(location.resource, anchor: anchor),
           ];
         },
         builder: (context, hover) =>
-            ResourceDropHighlight(hover: hover, child: canvas),
+            _LandingGround(ground: ground, hover: hover, child: canvas),
       );
     },
     graphCompanion: (context, view, edges) =>
@@ -145,6 +180,35 @@ class AuthoredResourcesInteractions extends ConsumerWidget {
       centers.report(owner, center);
     }
   };
+}
+
+/// A plane that shows where a drop lands, so it only has to say when nothing
+/// can.
+class _LandingGround extends HookWidget {
+  const _LandingGround({
+    required this.ground,
+    required this.hover,
+    required this.child,
+  });
+
+  final GraphGround ground;
+  final ResourceDropHover hover;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    useEffect(() {
+      // What is on the plane is being built now.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) ground.takes.value = hover.accepted;
+      });
+      return null;
+    }, [ground.takes, hover.accepted]);
+    return ResourceDropHighlight(
+      hover: hover.accepted ? ResourceDropHover.idle : hover,
+      child: Semantics(label: hover.accepted ? hover.hint : null, child: child),
+    );
+  }
 }
 
 class _AuthoredResourcesLayout extends ConsumerStatefulWidget {
@@ -326,14 +390,16 @@ class _ResourceItemDragAndDrop extends ConsumerWidget {
     required this.identifier,
     required this.resources,
     required this.builder,
-    this.feedback,
+    this.look,
     this.region = false,
   });
 
   final AuthoringResourceIdentifier identifier;
   final AuthoredResourcesContext resources;
   final Widget Function(BuildContext context, ResourceDropHover hover) builder;
-  final WidgetBuilder? feedback;
+
+  /// Draws the member while a person holds it.
+  final Widget? look;
 
   /// Marks the target as a graph node region, so the graph's own move target
   /// leaves drops onto this node to it.
@@ -355,7 +421,7 @@ class _ResourceItemDragAndDrop extends ConsumerWidget {
           fit: StackFit.passthrough,
           children: [
             builder(context, hover),
-            if (hover.hint case final hint? when hover.accepted)
+            if (hover.ownHint case final hint?)
               PositionedDirectional(
                 bottom: 0,
                 end: 0,
@@ -368,7 +434,20 @@ class _ResourceItemDragAndDrop extends ConsumerWidget {
     return ResourceDragSource(
       drag: drag,
       enabled: resources.canMutate(),
-      feedback: feedback,
+      look: switch (look) {
+        final look? => (_, size) => LiftedCard(
+          size: size,
+          count: drag.subjects.length,
+          child: PortableDiagnosticPreview(
+            // As it was when a person took it. The page may be gone by now.
+            operations: AlwaysStoppedAnimation(
+              resources.scope.operations.value,
+            ),
+            child: look,
+          ),
+        ),
+        null => null,
+      },
       child: region
           ? GraphDragTargetRegion(targetId: identifier.graphId, child: target)
           : target,
@@ -421,19 +500,7 @@ class AuthoredResourceItem extends HookConsumerWidget {
           identifier: identifier,
           resources: resources,
           builder: (context, hover) => content(hover),
-          feedback: lifts
-              ? (feedbackContext) => LiftedCard(
-                  size: (context.findRenderObject()! as RenderBox).size,
-                  count: ResourceDrag.forSelection(
-                    primary: identifier,
-                    selection: ref.read(selectionProvider),
-                  ).subjects.length,
-                  child: PortableDiagnosticPreview(
-                    operations: resources.scope.operations,
-                    child: content(ResourceDropHover.idle, lifted: true),
-                  ),
-                )
-              : null,
+          look: lifts ? content(ResourceDropHover.idle, lifted: true) : null,
         );
       },
     );
@@ -557,51 +624,42 @@ class AuthoredGraphItem extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final focus = useFocusNode();
     final editable = resources.canMutate();
-    return LayoutBuilder(
-      builder: (context, constraints) => Selector(
-        selectableId: identifier,
-        focusNode: focus,
-        builder: (selected, focused, hovered) {
-          Widget content(ResourceDropHover hover) =>
-              PresentationInteractionScope(
-                value: PresentationInteraction(
-                  selected: selected,
-                  focused: focused,
-                  hovered: hovered,
-                  routed: resources.isRouted(identifier),
-                  disabled: !resources.scope.enabled,
-                  readOnly: !editable,
-                  dropAccepted: hover.accepted,
-                  dropRejected: hover.rejected,
-                ),
-                child: child,
-              );
-          return _ResourceItemDragAndDrop(
-            identifier: identifier,
-            resources: resources,
-            region: true,
-            builder: (context, hover) => Semantics(
-              selected: selected,
-              child: _AuthoredResourcesScope.ran(
-                context,
-                identifier.resourceId,
-                child: content(hover),
-              ),
+    return Selector(
+      selectableId: identifier,
+      focusNode: focus,
+      builder: (selected, focused, hovered) {
+        Widget content(ResourceDropHover hover) => PresentationInteractionScope(
+          value: PresentationInteraction(
+            selected: selected,
+            focused: focused,
+            hovered: hovered,
+            routed: resources.isRouted(identifier),
+            disabled: !resources.scope.enabled,
+            readOnly: !editable,
+            dropAccepted: hover.accepted,
+            dropRejected: hover.rejected,
+          ),
+          child: child,
+        );
+        return _ResourceItemDragAndDrop(
+          identifier: identifier,
+          resources: resources,
+          region: true,
+          builder: (context, hover) => Semantics(
+            selected: selected,
+            child: _AuthoredResourcesScope.ran(
+              context,
+              identifier.resourceId,
+              child: content(hover),
             ),
-            feedback: (context) => PortableDiagnosticPreview(
-              operations: resources.scope.operations,
-              child: Material(
-                type: MaterialType.transparency,
-                child: SizedBox(
-                  width: constraints.maxWidth,
-                  height: constraints.maxHeight,
-                  child: content(ResourceDropHover.idle),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+          ),
+          look: _AuthoredResourcesScope.ran(
+            context,
+            identifier.resourceId,
+            child: ShapeShadow(child: content(ResourceDropHover.idle)),
+          ),
+        );
+      },
     );
   }
 }
@@ -644,7 +702,7 @@ class AuthoredResourceGroupHeader extends ConsumerWidget {
         group: DraggedGroup(field: group.field, path: group.path),
       ),
       enabled: resources.canMutate(),
-      feedback: (context) => ResourceDragFeedback(
+      standIn: ResourceDragFeedback(
         label: group.name,
         accent: Theme.of(context).colorScheme.primary,
         count: group.members.length,

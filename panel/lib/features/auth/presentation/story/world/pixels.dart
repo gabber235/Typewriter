@@ -5,11 +5,10 @@ class Pixels {
   Pixels._(this._image, this._places);
 
   static Future<Pixels> painted() async {
-    final sheet = _PixelSheet(await _Pictures.loaded());
+    final sheet = _PixelSheet();
     _paintBlocks(sheet);
     _paintThings(sheet);
     _paintBelongings(sheet);
-    _paintUndead(sheet);
     _paintPeople(sheet);
     _paintCreatures(sheet);
     final done = Completer<ui.Image>();
@@ -37,8 +36,15 @@ class Pixels {
 
   Rect operator [](String name) => _places[name]!;
 
+  /// Of every drawing there is.
+  Iterable<String> get names => _places.keys;
+
   /// The drawing with that name, if there is one.
   Rect? maybe(String name) => _places[name];
+
+  /// One of the kinds of the drawing with that name, or the only one it has.
+  Rect? kind(String name, int kind) =>
+      (kind == 0 ? null : _places["$name $kind"]) ?? _places[name];
 
   /// A box that looks the same on every side.
   Skin all(String name) => Skin(this[name]);
@@ -89,8 +95,6 @@ const _clear = -1;
 /// as the one before. What is far away is drawn with those, for with more
 /// drawn pixels than the screen has there it would flicker.
 class _PixelSheet {
-  _PixelSheet(this.pictures);
-
   static const side = 512;
   static const smaller = 3;
 
@@ -98,7 +102,6 @@ class _PixelSheet {
   /// is never a mix of two of them.
   static const _room = 16;
 
-  final _Pictures pictures;
   final places = <String, Rect>{};
   final _bytes = Uint8List((side + side ~/ 2) * side * 4);
   late final _pixels = ByteData.sublistView(_bytes);
@@ -225,10 +228,4 @@ double _spots(int x, int y, int wide, int high, int seed) {
   final top = at(cx, cy) * (1 - fx) + at(cx + 1, cy) * fx;
   final bottom = at(cx, cy + 1) * (1 - fx) + at(cx + 1, cy + 1) * fx;
   return top * (1 - fy) + bottom * fy;
-}
-
-int _shade(int color, double by) {
-  int part(int shift) =>
-      ((color >> shift & 0xFF) * by).round().clamp(0, 255) << shift;
-  return part(16) | part(8) | part(0);
 }

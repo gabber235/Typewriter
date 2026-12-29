@@ -237,6 +237,7 @@ internal class RuntimeLayout(
                                 runSpacing = runSpacing.pixels,
                                 mainAxisAlignment = MainAxisAlignment.START,
                                 crossAxisAlignment = CrossAxisAlignment.START,
+                                folds = false,
                             ),
                     ),
                 ),

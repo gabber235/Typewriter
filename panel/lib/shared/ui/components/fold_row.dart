@@ -28,26 +28,61 @@ class FoldRow extends StatelessWidget {
   );
 }
 
+/// Small things in lines as a [Wrap] has them, of which the last ones fold into
+/// one when a bounded height has no line for them.
+class FoldWrap extends StatelessWidget {
+  const FoldWrap({
+    required this.children,
+    required this.folded,
+    this.spacing = 4,
+    this.lineSpacing = 4,
+    super.key,
+  });
+
+  final List<Widget> children;
+
+  /// What stands for that many of the last [children].
+  final Widget Function(int count) folded;
+  final double spacing;
+  final double lineSpacing;
+
+  @override
+  Widget build(BuildContext context) => _Fold(
+    spacing: spacing,
+    lineSpacing: lineSpacing,
+    count: children.length,
+    children: [
+      ...children,
+      for (var count = 1; count <= children.length; count++) folded(count),
+    ],
+  );
+}
+
 class _Fold extends MultiChildRenderObjectWidget {
   const _Fold({
     required this.spacing,
     required this.count,
     required super.children,
+    this.lineSpacing,
   });
 
   final double spacing;
+
+  /// The room between two lines, or null when there is only one.
+  final double? lineSpacing;
 
   /// How many of the children are the real ones. As many stand for them.
   final int count;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFold(spacing, count);
+      _RenderFold(spacing, lineSpacing, count);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
       (renderObject as _RenderFold)
         ..spacing = spacing
+        ..lineSpacing = lineSpacing
         ..count = count
         ..markNeedsLayout();
 }
@@ -60,9 +95,10 @@ class _RenderFold extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _FoldPlace>,
         RenderBoxContainerDefaultsMixin<RenderBox, _FoldPlace> {
-  _RenderFold(this.spacing, this.count);
+  _RenderFold(this.spacing, this.lineSpacing, this.count);
 
   double spacing;
+  double? lineSpacing;
   int count;
 
   @override
@@ -70,36 +106,82 @@ class _RenderFold extends RenderBox
     if (child.parentData is! _FoldPlace) child.parentData = _FoldPlace();
   }
 
-  /// Which ones show in [room], when each is as wide as in [widths].
-  List<int> _shownIn(double room, List<double> widths) {
-    double wide(List<int> shown) =>
-        shown.map((index) => widths[index]).sum +
-        spacing * max(0, shown.length - 1);
+  /// Where each one that shows in [room] stands, when they are as large as in
+  /// [sizes], and how much they take together.
+  ({List<(int, Offset)> places, Size size}) _placed(
+    BoxConstraints room,
+    List<Size> sizes,
+  ) {
     for (var stays = count; stays > 0; stays--) {
-      final shown = [
-        for (var index = 0; index < stays; index++) index,
-        if (stays < count) count + (count - stays) - 1,
-      ];
-      if (wide(shown) <= room + precisionErrorTolerance) return shown;
+      final placed = _lines(
+        [
+          for (var index = 0; index < stays; index++) index,
+          if (stays < count) count + (count - stays) - 1,
+        ],
+        room.maxWidth,
+        sizes,
+      );
+      final fits =
+          placed.size.width <= room.maxWidth + precisionErrorTolerance &&
+          (lineSpacing == null ||
+              placed.size.height <= room.maxHeight + precisionErrorTolerance);
+      if (fits) return placed;
     }
-    return switch (count) {
-      0 => const [],
-      1 => const [0],
-      _ => [2 * count - 1],
-    };
+    return _lines(
+      switch (count) {
+        0 => const [],
+        1 => const [0],
+        _ => [2 * count - 1],
+      },
+      room.maxWidth,
+      sizes,
+    );
   }
 
-  List<double> get _wishes => [
+  ({List<(int, Offset)> places, Size size}) _lines(
+    List<int> shown,
+    double room,
+    List<Size> sizes,
+  ) {
+    final lines = <List<int>>[];
+    var end = 0.0;
+    for (final index in shown) {
+      final width = sizes[index].width;
+      final breaks =
+          lineSpacing != null &&
+          end + spacing + width > room + precisionErrorTolerance;
+      if (lines.isEmpty || breaks) {
+        lines.add([index]);
+        end = width;
+      } else {
+        lines.last.add(index);
+        end += spacing + width;
+      }
+    }
+    final places = <(int, Offset)>[];
+    var (top, widest) = (0.0, 0.0);
+    for (final (number, line) in lines.indexed) {
+      if (number > 0) top += lineSpacing ?? 0;
+      final height = line.map((index) => sizes[index].height).fold(0.0, max);
+      var at = 0.0;
+      for (final index in line) {
+        final size = sizes[index];
+        places.add((index, Offset(at, top + (height - size.height) / 2)));
+        at += size.width + spacing;
+      }
+      widest = max(widest, at - spacing);
+      top += height;
+    }
+    return (places: places, size: Size(widest, top));
+  }
+
+  List<Size> get _wishes => [
     for (final child in getChildrenAsList())
-      child.getMaxIntrinsicWidth(double.infinity),
+      Size(child.getMaxIntrinsicWidth(double.infinity), 0),
   ];
 
-  double _widthIn(double room) {
-    final widths = _wishes;
-    final shown = _shownIn(room, widths);
-    return shown.map((index) => widths[index]).sum +
-        spacing * max(0, shown.length - 1);
-  }
+  double _widthIn(double room) =>
+      _placed(BoxConstraints(maxWidth: room), _wishes).size.width;
 
   @override
   double computeMaxIntrinsicWidth(double height) => _widthIn(double.infinity);
@@ -108,9 +190,8 @@ class _RenderFold extends RenderBox
   double computeMinIntrinsicWidth(double height) => _widthIn(0);
 
   @override
-  double computeMinIntrinsicHeight(double width) => getChildrenAsList()
-      .map((child) => child.getMinIntrinsicHeight(double.infinity))
-      .fold(0, max);
+  double computeMinIntrinsicHeight(double width) =>
+      getDryLayout(BoxConstraints(maxWidth: width)).height;
 
   @override
   double computeMaxIntrinsicHeight(double width) =>
@@ -118,12 +199,10 @@ class _RenderFold extends RenderBox
 
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(
-    Size(
-      _widthIn(constraints.maxWidth),
-      getChildrenAsList()
-          .map((child) => child.getDryLayout(const BoxConstraints()).height)
-          .fold(0, max),
-    ),
+    _placed(constraints, [
+      for (final child in getChildrenAsList())
+        child.getDryLayout(BoxConstraints(maxWidth: constraints.maxWidth)),
+    ]).size,
   );
 
   @override
@@ -136,23 +215,23 @@ class _RenderFold extends RenderBox
       );
       (child.parentData! as _FoldPlace).shown = false;
     }
-    final height = children.map((child) => child.size.height).fold(0.0, max);
-    var at = 0.0;
-    for (final index in _shownIn(constraints.maxWidth, [
-      for (final child in children) child.size.width,
-    ])) {
-      final child = children[index];
-      (child.parentData! as _FoldPlace)
+    final placed = _placed(constraints, [
+      for (final child in children) child.size,
+    ]);
+    for (final (index, offset) in placed.places) {
+      (children[index].parentData! as _FoldPlace)
         ..shown = true
-        ..offset = Offset(at, (height - child.size.height) / 2);
-      at += child.size.width + spacing;
+        ..offset = offset;
     }
-    size = constraints.constrain(Size(max(0, at - spacing), height));
+    size = constraints.constrain(placed.size);
   }
 
   Iterable<RenderBox> get _shown => getChildrenAsList().where(
     (child) => (child.parentData! as _FoldPlace).shown,
   );
+
+  @override
+  bool paintsChild(RenderBox child) => (child.parentData! as _FoldPlace).shown;
 
   @override
   void paint(PaintingContext context, Offset offset) {

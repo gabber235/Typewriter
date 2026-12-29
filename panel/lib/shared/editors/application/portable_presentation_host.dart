@@ -250,26 +250,28 @@ sealed class PortableTimelinePlacement with _$PortableTimelinePlacement {
 abstract class PortableTimelineCueProjection
     with _$PortableTimelineCueProjection {
   factory PortableTimelineCueProjection({
-    required skir.ResourceId resource,
-    required skir.ResourceAppearance appearance,
+    required PortableResourceProjection resourceProjection,
     required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) => PortableTimelineCueProjection._value(
-    resource: resource,
-    appearance: appearance,
+    resourceProjection: resourceProjection,
     kind: kind,
     placement: placement,
     children: List.unmodifiable(children),
   );
 
   const factory PortableTimelineCueProjection._value({
-    required skir.ResourceId resource,
-    required skir.ResourceAppearance appearance,
+    required PortableResourceProjection resourceProjection,
     required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) = _PortableTimelineCueProjection;
+
+  const PortableTimelineCueProjection._();
+
+  skir.ResourceId get resource => resourceProjection.resource;
+  skir.ResourceAppearance get appearance => resourceProjection.appearance;
 }
 
 /// The members of a resources binding in link order, the edges among them,
@@ -316,21 +318,36 @@ final class PortableGraphSizeChange {
 }
 
 final class PortableTimelineChange {
-  const PortableTimelineChange(this.resource, this.startFrame, this.endFrame);
+  const PortableTimelineChange(
+    this.resource,
+    this.startFrame,
+    this.endFrame, {
+    this.owner,
+  });
 
   final skir.ResourceId resource;
   final int startFrame;
   final int endFrame;
+
+  /// The resource it goes to, or null when it stays with its owner.
+  final skir.ResourceId? owner;
 }
 
 /// Lays out the resources of a bound link field for every resources layout.
 /// Members are the link targets of the bound field; geometry writes go to each
 /// member's published placement field.
 abstract interface class PortableResourcesHost {
+  /// The members of [source], with [arrivals] after them as if they were linked
+  /// there already.
   PortableResourcesProjection projectResources(
     skir.BindingRef source, {
     required PortableInvocationContext context,
+    List<skir.ResourceId> arrivals = const [],
   });
+
+  /// Where [resource] stands on its graph, whichever that is, or null when it
+  /// stands on none.
+  PortableGraphPlacement? graphPlacementOf(skir.ResourceId resource);
 
   PortablePresentationWriteResult moveGraphNodes(
     List<PortableGraphPositionChange> changes, {
@@ -346,4 +363,7 @@ abstract interface class PortableResourcesHost {
     List<PortableTimelineChange> changes, {
     required PortableInvocationContext context,
   });
+
+  /// Whether [owner] has a field that can hold [resource] as its own.
+  bool canOwn(skir.ResourceId owner, skir.ResourceId resource);
 }

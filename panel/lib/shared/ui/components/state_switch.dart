@@ -107,6 +107,7 @@ abstract class _SwitchState<W extends _StateSwitch> extends State<W>
     with TickerProviderStateMixin {
   _Layer? _content;
   final _covers = <_Layer>[];
+  final _light = LightPlace();
   LayerScope? _outer;
 
   late final _steady = SteadyTickers(this);
@@ -331,6 +332,7 @@ class _BoxSwitchState extends _SwitchState<StateSwitch> {
                   presence: content.presence,
                   side: content.side,
                   inPlace: content.inPlace,
+                  place: _light,
                   child: RepaintBoundary(
                     child: LayerScope._(
                       layer: content,
@@ -452,10 +454,15 @@ class CoverShapes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cover = LayerScope.coverOf(context);
     final (presence, side) =
-        LayerScope.coverOf(context)?.front ??
-        (kAlwaysCompleteAnimation, LightSide.behind);
-    return LightSweep(presence: presence, side: side, child: child);
+        cover?.front ?? (kAlwaysCompleteAnimation, LightSide.behind);
+    return LightSweep(
+      presence: presence,
+      side: side,
+      place: cover?._layer.owner._light,
+      child: child,
+    );
   }
 }
 

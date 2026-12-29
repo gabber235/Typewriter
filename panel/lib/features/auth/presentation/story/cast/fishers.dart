@@ -37,6 +37,9 @@ class Rod {
   late final Joint _last;
   late final Joint _crank;
 
+  /// Its thin end while [who] has it, where the line begins.
+  Spot tipOn(Thing who) => who.on(_last, 0, 8);
+
   /// Bends it by [load], after the reel has gone around so many [turns].
   void bend(double load, {double turns = 0}) {
     for (final piece in [_first, _middle, _last]) {
@@ -57,7 +60,17 @@ class Fisher {
       inHand: Joint(x: 1, y: -10, joints: [rod.whole]),
       onHead: [...?hat],
       onLeg: booted
-          ? () => [Box(0, -12, 1, 6, 6, 9, pixels.all("boot"))]
+          ? () => [
+              Box(
+                0,
+                -12,
+                1,
+                6,
+                6,
+                9,
+                Skin(pixels["boot"], top: pixels["boot top"]),
+              ),
+            ]
           : null,
     );
   }
@@ -114,7 +127,7 @@ class Fisher {
   Spot get grip => actor.on(rod.whole, 0, 3.5);
 
   /// The end of the rod, where the line begins.
-  Spot get tip => actor.on(rod._last, 0, 8);
+  Spot get tip => rod.tipOn(actor);
 
   /// Where a hook gets hold of the trousers.
   Spot get trousers => actor.on(actor.whole, actor.turn > 0 ? 3 : -3, 10, 2.2);

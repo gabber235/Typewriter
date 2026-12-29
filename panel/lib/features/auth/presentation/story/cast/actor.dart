@@ -27,6 +27,22 @@ class Thing {
   Spot on(Joint joint, [double px = 0, double py = 0, double pz = 0]) =>
       whole.find(joint, place)!(px / 16, py / 16, pz / 16);
 
+  /// Calls [reach] with every corner of what it is made of, in the world. What
+  /// is only drawn on something flat, as an item in a hand, does not count.
+  void eachCorner(void Function(Spot corner) reach) =>
+      whole.visit(place, (box, place) {
+        if (box.item) return;
+        for (var i = 0; i < 8; i++) {
+          reach(
+            place(
+              (box.x + (i.isEven ? -0.5 : 0.5) * box.wide) / 16,
+              (box.y + (i & 2 == 0 ? 0 : 1) * box.high) / 16,
+              (box.z + (i & 4 == 0 ? -0.5 : 0.5) * box.deep) / 16,
+            ),
+          );
+        }
+      });
+
   /// Puts it there, upright. Whether it is [shown] stays as it was.
   void stand(Spot at, {double turn = 0}) {
     x = at.x;

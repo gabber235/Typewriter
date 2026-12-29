@@ -15,7 +15,7 @@ final _tags = [
     ("Winter event", Color(0xff0288d1)),
     ("Translated", Color(0xffad1457)),
     ("First chapter free", Color(0xfff9a825)),
-    ("Written together", Color(0xff2e7d32)),
+    ("Written together with the players", Color(0xff2e7d32)),
   ].indexed)
     Tag(
       tagId: skir.ResourceId(value: "tag:$index"),
@@ -51,7 +51,7 @@ Trait _realm({
 skir.ResourceId _bookId(int index) => skir.ResourceId(value: "book:$index");
 
 /// How many tags one book after another has.
-const _tagsOfBook = [1, 3, 0, 9];
+const _tagsOfBook = [1, 3, 0, 9, 2];
 
 /// A realm with [count] books, of which the first ones have the most pages.
 Trait libraryOf(int count) => _realm(
@@ -67,7 +67,11 @@ Trait libraryOf(int count) => _realm(
         icon: _titles[index % _titles.length].$2,
         color: _titles[index % _titles.length].$3,
         tagIds: [
-          for (var tag = 0; tag < _tagsOfBook[index % 4]; tag++)
+          for (
+            var tag = 0;
+            tag < _tagsOfBook[index % _tagsOfBook.length];
+            tag++
+          )
             _tags[(index + tag) % _tags.length].tagId,
         ],
       ),

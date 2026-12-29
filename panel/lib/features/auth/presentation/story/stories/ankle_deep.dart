@@ -224,6 +224,9 @@ class MeadowScene extends Scene {
     _build();
   }
 
+  @override
+  Tale get tale => const AnkleDeep();
+
   // The set.
 
   static const _level = -0.125;
@@ -308,6 +311,7 @@ class MeadowScene extends Scene {
     blocks.build(
       inside: (0, 3, 6),
       outside: true,
+      water: {for (final (x, z) in water) (x, -1, z)},
       layer: (x, y, z) {
         if (z < -7) return _far;
         if (y >= 0) return _near;
@@ -331,7 +335,7 @@ class MeadowScene extends Scene {
 
   /// Who plays, and helps him.
   late final you = Ann(pixels);
-  late final _bo = armored(pixels);
+  late final bo = armored(pixels);
   late final _path = [
     for (final (x, z) in const [(-0.5, 1.5), (-1.5, 1.5)])
       looseBlock(pixels, "dirt")
@@ -339,6 +343,8 @@ class MeadowScene extends Scene {
         ..z = z
         ..floor = -9,
   ];
+  late final _dry = Skin(pixels["dirt"]);
+  late final _drowned = Skin(pixels["dirt wet"], top: pixels["dirt"]);
   late final _dandelion = plant(pixels, "dandelion");
   late final _bloom = bloom(pixels);
   late final _pumpkin = Thing(
@@ -373,7 +379,7 @@ class MeadowScene extends Scene {
   ];
 
   /// What Bo stands in without a clue.
-  late final _table = [_picnic[1], _picnic[2]];
+  late final table = [_picnic[1], _picnic[2]];
 
   @override
   List<Thing> get things => [
@@ -383,7 +389,7 @@ class MeadowScene extends Scene {
     _loom.actor,
     you.actor,
     _pumpkin,
-    _bo,
+    bo,
     ..._splashes,
     ..._motes,
     _hearts,
@@ -478,6 +484,8 @@ class MeadowScene extends Scene {
       // It falls from the hand, and goes down as it came.
       final falls = 1 - during(t, lays[i], lays[i] + 0.12, _in);
       final drops = during(t, _drops[i], _drops[i] + 0.28, _in);
+      // Its sides are under water as soon as it lies.
+      block.whole.boxes.first.skin = falls > 0 ? _dry : _drowned;
       block
         ..y = -1 + falls * 0.5 - drops * 1.4
         ..shown = take.chosen == 0 && t >= lays[i] && drops < 1;
@@ -1005,7 +1013,7 @@ class MeadowScene extends Scene {
   void _boPlays(Take take) {
     final t = take.at;
     const stops = _Meadow.squints - 0.3;
-    _bo
+    bo
       ..enter(take, const Spot(x: 8.6, y: 0, z: -1.2), mood: Mood.proud)
       ..walk(_Meadow.boComes, stops, _boStands)
       ..turnTo(stops, stops + 0.3, 0.25)
@@ -1050,6 +1058,20 @@ class MeadowScene extends Scene {
   }
 
   // The camera.
+
+  @override
+  double titled(Take take) =>
+      take.at > _Meadow.lettered && take.at < _Meadow.boComes - 0.4 ? 0.3 : 0;
+
+  @override
+  List<Thing> whoMatters(Take take) {
+    final t = take.at;
+    return [
+      _loom.actor,
+      if (t > _Meadow.annComes + 0.9 && t < _Meadow.picks - 0.3) you.actor,
+      if (t > _Meadow.squints - 0.7 && t < _Meadow.boGoes + 0.1) bo,
+    ];
+  }
 
   static const wide = Shot(
     eye: Spot(x: 0.9, y: 3.1, z: 10.9),
@@ -1125,6 +1147,12 @@ class MeadowScene extends Scene {
     );
   }
 
+  /// How much of the table only shimmers. For Bo there is none, so they stand
+  /// wholly inside of it, and it lets them through before they are there.
+  static double shimmersAt(double t) =>
+      during(t, _Meadow.squints - 1.55, _Meadow.squints - 1.22) *
+      (1 - during(t, _Meadow.boGoes + 0.78, _Meadow.boGoes + 1.1));
+
   @override
   void paint(Easel easel, Take take) {
     final t = take.at;
@@ -1153,11 +1181,7 @@ class MeadowScene extends Scene {
         0.8 * during(t, _Meadow.picnic, _Meadow.picnic + 0.4),
         wide: 2.6,
       );
-    // For Bo there is no table, so Bo stands wholly inside of it. Meanwhile it
-    // only shimmers, over Bo.
-    final passes =
-        during(t, _Meadow.squints - 0.75, _Meadow.squints - 0.45) *
-        (1 - during(t, _Meadow.boGoes + 0.35, _Meadow.boGoes + 0.65));
+    final passes = shimmersAt(t);
     easel.shadows(things);
     if (passes == 0) {
       easel.players(things);
@@ -1165,10 +1189,9 @@ class MeadowScene extends Scene {
       easel
         ..players([
           for (final thing in things)
-            if (thing != _bo && !_table.contains(thing)) thing,
+            if (!table.contains(thing)) thing,
         ])
-        ..players([_bo])
-        ..players(_table, seen: 1 - 0.45 * passes);
+        ..players(table, seen: 1 - 0.45 * passes);
     }
     easel.glow(
       const Spot(x: 2.7, y: 1, z: 1.25),

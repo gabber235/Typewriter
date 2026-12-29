@@ -31,7 +31,9 @@ void main() {
   }
 
   Future<void> goTo(WidgetTester tester, FilmReel reel, int frame) async {
-    reel.goTo(frame);
+    reel
+      ..pause()
+      ..goTo(frame);
     await until(tester, () => !reel.seeks && !reel.runs);
     expect(reel.frame, frame);
   }
@@ -118,6 +120,72 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 4)));
   }
 
+  for (final (name, story) in [
+    ("The littlest gatekeeper", littlestGatekeeperUseCase),
+    ("The big one", theBigOneUseCase),
+    ("Ankle deep", ankleDeepUseCase),
+    ("One more block", oneMoreBlockUseCase),
+  ]) {
+    testWidgets("a jump in $name shows what playing up to there shows", (
+      tester,
+    ) async {
+      final reel = await open(tester, story);
+      final played = <int, Uint8List>{};
+      await goTo(tester, reel, 0);
+      for (final share in const [0.0, 0.28, 0.61, 0.9]) {
+        final from = (reel.length * share).round();
+        if (from > reel.frame) await goTo(tester, reel, from);
+        for (final frames in const [12, 40]) {
+          await playTo(tester, reel, reel.frame + frames);
+          played[reel.frame] = await picture(tester);
+        }
+      }
+      for (final MapEntry(key: frame, value: shown)
+          in played.entries.toList().reversed) {
+        await goTo(tester, reel, frame);
+        expect(
+          difference(shown, await picture(tester)),
+          0,
+          reason: "frame $frame",
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, timeout: const Timeout(Duration(minutes: 4)));
+  }
+
+  testWidgets("a click shows its frame and plays on from there", (
+    tester,
+  ) async {
+    final reel = await open(tester, ankleDeepUseCase);
+    reel
+      ..goTo(3000)
+      ..goTo(1200)
+      ..goTo(2400);
+    await until(tester, () => reel.frame >= 2400);
+    expect(reel.frame, lessThan(2410), reason: "it went there at once");
+    await until(tester, () => reel.frame > 2430);
+    expect(reel.plays, isTrue);
+
+    // While somebody holds the line it shows what is under the pointer.
+    reel
+      ..held = true
+      ..goTo(600);
+    await until(tester, () => !reel.seeks && !reel.runs);
+    expect(reel.frame, 600);
+    reel.held = false;
+    await until(tester, () => reel.frame > 620);
+
+    reel
+      ..step(1)
+      ..step(1)
+      ..step(-10);
+    final asked = reel.frame;
+    await until(tester, () => !reel.seeks && !reel.runs);
+    expect(reel.plays, isFalse);
+    expect(reel.frame, inInclusiveRange(asked - 8, asked - 4));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets("the bar goes to any frame and says which one shows", (
     tester,
   ) async {
@@ -134,9 +202,11 @@ void main() {
     await tester.tap(find.bySemanticsLabel("Pause"));
     await goTo(tester, reel, 90);
     await shows(90, "0:01.500");
-    await tester.tap(find.bySemanticsLabel("One frame forward"));
+    await tester.tap(
+      find.bySemanticsLabel("One frame forward, ten with Shift"),
+    );
     await shows(91, "0:01.516");
-    await tester.tap(find.bySemanticsLabel("One frame back"));
+    await tester.tap(find.bySemanticsLabel("One frame back, ten with Shift"));
     await shows(90, "0:01.500");
 
     // It stays there, however long somebody looks.
@@ -175,7 +245,26 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await until(tester, () => !reel.seeks);
+    expect(reel.frame, mark.frame + 9);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await until(tester, () => !reel.seeks);
     expect(reel.frame, mark.frame);
+
+    // Whoever holds the button goes on.
+    final hold = await tester.startGesture(
+      tester.getCenter(
+        find.bySemanticsLabel("One frame forward, ten with Shift"),
+      ),
+    );
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(microseconds: 16667));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    }
+    await hold.up();
+    await until(tester, () => !reel.seeks);
+    expect(reel.frame, greaterThan(mark.frame + 5));
 
     await tester.tap(find.text("Tenth"));
     await tester.sendKeyEvent(LogicalKeyboardKey.space);

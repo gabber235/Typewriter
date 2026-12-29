@@ -246,6 +246,94 @@ void main() {
     await tester.pump(_frame);
     expect(painted, before);
   });
+
+  group("ground that is drawn", () {
+    Future<_Drawn> draw(WidgetTester tester, {bool still = false}) async {
+      const page = FirstLight(
+        child: _Ground(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Rises(child: SizedBox(width: 20, height: 20)),
+          ),
+        ),
+      );
+      await show(
+        tester,
+        still ? const ReducedMotion(child: page) : page,
+        height: 300,
+      );
+      return tester.renderObject<_Drawn>(find.byType(_Ground));
+    }
+
+    testWidgets("comes from the top left, with what lies on it behind", (
+      tester,
+    ) async {
+      final ground = await draw(tester);
+      var sawGroundAlone = false;
+      var before = (first: 0.0, last: 0.0, line: 0.0);
+      for (var frame = 0; frame < 45; frame++) {
+        await tester.pump(_frame);
+        final now = ground.seen;
+        if (now == null) continue;
+        expect(now.first, greaterThanOrEqualTo(now.last));
+        expect(now.first, greaterThanOrEqualTo(now.thing));
+        expect(now.line, greaterThanOrEqualTo(before.line));
+        expect(now.last, greaterThanOrEqualTo(before.last));
+        if (now.first > 0 && now.thing == 0) sawGroundAlone = true;
+        before = (first: now.first, last: now.last, line: now.line);
+      }
+      expect(sawGroundAlone, isTrue);
+      expect(before, (first: 1, last: 1, line: 1));
+    });
+
+    testWidgets("is not painted again once it is there", (tester) async {
+      final ground = await draw(tester);
+      await tester.pumpAndSettle();
+      expect(ground.seen, isNull);
+      final painted = ground.painted;
+      for (var frame = 0; frame < 5; frame++) {
+        await tester.pump(_frame);
+      }
+      expect(ground.painted, painted);
+    });
+
+    testWidgets("is simply there with reduced motion", (tester) async {
+      final ground = await draw(tester, still: true);
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(_frame);
+        expect(ground.seen, isNull);
+      }
+    });
+  });
+}
+
+class _Ground extends SingleChildRenderObjectWidget {
+  const _Ground({required super.child});
+
+  @override
+  _Drawn createRenderObject(BuildContext context) =>
+      _Drawn()..pageLight = .of(context);
+}
+
+/// Remembers how much of it was drawn when it was painted last.
+class _Drawn extends RenderProxyBox with DrawsGround {
+  ({double first, double last, double line, double thing})? seen;
+  int painted = 0;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    painted++;
+    seen = switch (drawing) {
+      final drawing? => (
+        first: drawing.groundAt(Offset.zero),
+        last: drawing.groundAt(size.bottomRight(Offset.zero)),
+        line: drawing.lineOf(Offset.zero, size.bottomLeft(Offset.zero)),
+        thing: drawing.risenAt(Offset.zero),
+      ),
+      null => null,
+    };
+    super.paint(context, offset);
+  }
 }
 
 /// How far each part still has to come up, in the order of the page.

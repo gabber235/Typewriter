@@ -117,6 +117,24 @@ class CharacterPlay extends ChangeNotifier {
     _still ? _pose() : _start(_opening);
   }
 
+  /// Does [act] as if it began [since] seconds ago.
+  void performSince(TypewriterAct act, double since) {
+    _act = act;
+    if (_still) return _pose();
+    // It idles without a beginning when it was there from the start.
+    _part = act == TypewriterAct.idle ? _rest : _opening;
+    var frame = since * _parts.frameRate;
+    final opens = _parts.framesOf(_part);
+    if (_part != _rest && frame >= opens) {
+      _part = _rest;
+      frame -= opens;
+    }
+    _since = frame / _parts.frameRate;
+    _frame = _part == _rest ? frame % _parts.framesOf(_part) : frame;
+    _parts.settle();
+    notifyListeners();
+  }
+
   /// Makes it hop, on top of what it does. It finishes what it does only once
   /// first.
   void press() {

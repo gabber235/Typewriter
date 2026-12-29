@@ -84,40 +84,161 @@ void main() {
     });
   }
 
-  testWidgets("the miner fits in the cart with everything they have", (
+  testWidgets("the miner stays inside the walls and the floor of the cart", (
     tester,
   ) async {
     final pixels = (await tester.runAsync(Pixels.painted))!;
     final scene = GateScene(pixels);
     final faults = <String, (double, double, double)>{};
-    for (var at = 0.0; at < const LittlestGatekeeper().ends; at += 1 / 60) {
-      scene.play(Take(at: at, life: at, chosen: 0));
-      final who = scene.player;
-      final cart = _Solid.of(scene.cart);
-      for (final (part, joint) in [
-        ("head", who.head),
-        ("body", who.body),
-        ("left arm", who.leftArm),
-        ("right arm", who.rightArm),
-        ("left leg", who.leftLeg),
-        ("right leg", who.rightLeg),
-      ]) {
-        final place = who.whole.find(joint, who.place)!;
-        expect(joint.shown, isTrue, reason: "$part at $at");
-        for (final box in joint.boxes) {
-          expect(box.shown, isTrue, reason: "$part at $at");
-          final solid = _Solid(box, place);
-          var most = 0.0;
-          for (final iron in cart) {
-            most = max(most, solid.into(iron));
+    var inside = 0;
+    for (var chosen = 0; chosen < 2; chosen++) {
+      for (var at = 0.0; at < const LittlestGatekeeper().ends; at += 1 / 60) {
+        scene.play(Take(at: at, life: at, chosen: chosen));
+        final who = scene.player;
+        final cart = scene.cart.place;
+        final iron = _Solid.of(scene.cart);
+        void fault(String what, double deep) {
+          final key = "$chosen: $what";
+          final (from, _, most) = faults[key] ?? (at, at, 0.0);
+          faults[key] = (from, at, max(deep, most));
+        }
+
+        // Where a point is in the cart: along its axes, in pixels.
+        final zero = cart(0, 0, 0);
+        double along(Spot spot, Spot axis) =>
+            _Solid._dot(_Solid._less(spot, zero), _Solid._less(axis, zero)) *
+            16;
+        final (across, up, long) = (
+          cart(1, 0, 0),
+          cart(0, 1, 0),
+          cart(0, 0, 1),
+        );
+        for (final (part, joint) in [
+          ("head", who.head),
+          ("body", who.body),
+          ("left arm", who.leftArm),
+          ("right arm", who.rightArm),
+          ("left leg", who.leftLeg),
+          ("right leg", who.rightLeg),
+        ]) {
+          final place = who.whole.find(joint, who.place)!;
+          expect(joint.shown, isTrue, reason: "$part at $at");
+          for (final box in joint.boxes) {
+            expect(box.shown, isTrue, reason: "$part at $at");
+            final solid = _Solid(box, place);
+            for (final wall in iron) {
+              final deep = solid.into(wall);
+              if (deep >= 1) fault("$part in the iron", deep);
+            }
+            for (final corner in solid._corners) {
+              final x = along(corner, across).abs();
+              final y = along(corner, up);
+              final z = along(corner, long).abs();
+              // Right over the floor, or right under it.
+              if (x > 6 || z > 8 || y > 12) continue;
+              inside++;
+              if (y < 3) fault("$part under the floor", 4 - y);
+            }
           }
-          if (most < 1) continue;
-          final (from, _, deep) = faults[part] ?? (at, at, 0.0);
-          faults[part] = (from, at, max(deep, most));
         }
       }
     }
+    expect(inside, greaterThan(1000), reason: "nobody was in the cart");
     expect(faults, isEmpty);
+  });
+
+  testWidgets("nothing of the miner is painted over the cart they are in", (
+    tester,
+  ) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = GateScene(pixels);
+    final easel = Easel(pixels);
+    const size = Size(480, 300);
+    Future<ByteData> draw(List<Thing> things, Take take) async {
+      final recorder = PictureRecorder();
+      final only = _Only(scene, things);
+      easel.draw(
+        Canvas(recorder),
+        size,
+        stage: Offset.zero & size,
+        inside: Offset.zero & size,
+        scene: only,
+        take: take,
+        page: Colors.black,
+      );
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(480, 300);
+      final bytes = await image.toByteData();
+      image.dispose();
+      picture.dispose();
+      return bytes!;
+    }
+
+    final faults = <String, int>{};
+    var compared = 0;
+    await tester.runAsync(() async {
+      for (var chosen = 0; chosen < 2; chosen++) {
+        for (
+          var at = LittlestGatekeeper.scare;
+          at < const LittlestGatekeeper().ends;
+          at += 1 / 15
+        ) {
+          final take = Take(at: at, life: at, chosen: chosen);
+          final both = await draw([scene.player, scene.cart], take);
+          final alone = await draw([scene.cart], take);
+          final lens = easel.lens;
+          final cart = _Solid.of(scene.cart);
+          final who = _Solid.of(scene.player, items: true);
+          var wrong = 0;
+          for (var y = 1; y < 300; y += 3) {
+            for (var x = 1; x < 480; x += 3) {
+              final pixel = (y * 480 + x) * 4;
+              if (both.getUint32(pixel) == alone.getUint32(pixel)) continue;
+              compared++;
+              // Its edges may be off by less than a pixel.
+              if ([
+                for (final (dx, dy) in const [
+                  (-1, -1),
+                  (1, -1),
+                  (-1, 1),
+                  (1, 1),
+                ])
+                  _Ray(lens, Offset(x + 0.5 + dx, y + 0.5 + dy)),
+              ].every((ray) => ray.meets(cart) + 0.03 < ray.meets(who))) {
+                wrong++;
+              }
+            }
+          }
+          if (wrong > 0) faults["$chosen at ${at.toStringAsFixed(2)}"] = wrong;
+        }
+      }
+    });
+    expect(compared, greaterThan(1000));
+    expect(faults, isEmpty);
+  });
+
+  testWidgets("the table lets Bo through before Bo is in it", (tester) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = MeadowScene(pixels);
+    final solid = <String>[];
+    var through = 0;
+    for (var chosen = 0; chosen < 2; chosen++) {
+      for (var at = 0.0; at < const AnkleDeep().ends; at += 1 / 60) {
+        scene.play(Take(at: at, life: at, chosen: chosen));
+        if (!scene.bo.shown) continue;
+        final table = [
+          for (final thing in scene.table)
+            if (thing.shown) ..._Solid.of(thing),
+        ];
+        final touches = _Solid.of(scene.bo)
+            .any((part) => table.any((it) => part.into(it) > 0));
+        if (!touches) continue;
+        through++;
+        if (MeadowScene.shimmersAt(at) < 1) solid.add(at.toStringAsFixed(2));
+      }
+    }
+    expect(through, greaterThan(100));
+    expect(solid, isEmpty);
   });
 
   testWidgets("who is in a bed lies on it and not in it", (tester) async {
@@ -312,6 +433,122 @@ void main() {
       }
     }
   });
+
+  testWidgets("a line stays at the end of its rod, also of one that falls", (
+    tester,
+  ) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = LakeScene(pixels);
+    final faults = <String, double>{};
+    var held = 0;
+    var fallen = 0;
+    for (var chosen = 0; chosen < 2; chosen++) {
+      for (var at = 0.0; at < TheBigOne.flies + 0.4; at += 1 / 60) {
+        scene.play(Take(at: at, life: at, chosen: chosen));
+        // Where the thin end of every rod is drawn, in a hand or falling.
+        final drawn = <Spot>[];
+        for (final thing in scene.things) {
+          if (!thing.shown) continue;
+          thing.whole.visit(thing.place, (box, place) {
+            if (box.wide == 0.7 && box.high == 8) drawn.add(place(0, 0.5, 0));
+          });
+        }
+        for (final (index, line) in [scene.yourLine, scene.hisLine].indexed) {
+          final loses = at >= TheBigOne.chosen && index != chosen;
+          final falls = loses && at > TheBigOne.heaves[1] + 0.05;
+          final last = line.whole.joints.last;
+          final end = loses
+              ? line.on(last, 0, last.boxes.first.high)
+              : line.on(line.whole.joints.first);
+          if (drawn.isEmpty) continue;
+          final tip = drawn.reduce(
+            (a, b) => _far(a, end) < _far(b, end) ? a : b,
+          );
+          // Once it is under the water it lets go.
+          if (falls && end.y < LakeScene.level) continue;
+          if (falls && drawn.length < 2) continue;
+          final name = "$chosen: line $index at ${at.toStringAsFixed(2)}";
+          if (line.shown) {
+            falls ? fallen++ : held++;
+            if (_far(tip, end) > 1) faults[name] = _far(tip, end);
+          }
+        }
+      }
+    }
+    expect(held, greaterThan(2000));
+    expect(fallen, greaterThan(20));
+    expect(faults, isEmpty);
+  });
+}
+
+/// Only some things of a scene, and nothing of its set.
+class _Only extends Scene {
+  _Only(this._whole, this.things) : super(_whole.pixels);
+
+  final Scene _whole;
+
+  @override
+  final List<Thing> things;
+
+  @override
+  Tale get tale => _whole.tale;
+
+  @override
+  Blocks get blocks => _whole.blocks;
+
+  @override
+  void play(Take take) {
+    _whole.play(take);
+    shot = _whole.shot;
+    light = _whole.light;
+  }
+
+  @override
+  void paint(Easel easel, Take take) => easel.players(things);
+}
+
+/// What is seen at one point of a picture.
+class _Ray {
+  _Ray(Lens lens, Offset at) : _eye = lens.shot.eye {
+    double part(double Function(double, double, double) of, int axis) => of(
+      _eye.x + (axis == 0 ? 1 : 0),
+      _eye.y + (axis == 1 ? 1 : 0),
+      _eye.z + (axis == 2 ? 1 : 0),
+    );
+    final right = (at.dx - lens.middle.dx) / lens.zoom;
+    final up = (lens.middle.dy - at.dy) / lens.zoom;
+    double way(int axis) =>
+        part(lens.away, axis) +
+        part(lens.right, axis) * right +
+        part(lens.up, axis) * up;
+    _way = Spot(x: way(0), y: way(1), z: way(2));
+  }
+
+  final Spot _eye;
+  late final Spot _way;
+
+  /// How far away the first of [solids] is, or infinity.
+  double meets(List<_Solid> solids) {
+    var first = double.infinity;
+    for (final solid in solids) {
+      var (near, far) = (0.0, double.infinity);
+      for (final axis in solid._axes) {
+        final (low, high) = solid._along(axis);
+        final from = _Solid._dot(_eye, axis);
+        final goes = _Solid._dot(_way, axis);
+        if (goes.abs() < 1e-9) {
+          if (from < low || from > high) far = -1;
+          continue;
+        }
+        final a = (low - from) / goes;
+        final b = (high - from) / goes;
+        near = max(near, min(a, b));
+        far = min(far, max(a, b));
+      }
+      if (near <= far) first = min(first, near);
+    }
+    return first;
+  }
 }
 
 /// How far two places are apart, in sixteenths of a block.

@@ -120,7 +120,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/typewriter_character.json
-    - assets/story_textures/
   shaders:
     - shaders/x_ray.frag
   fonts:

@@ -51,7 +51,6 @@ class _TimelineKeyframeDsl extends TimelineElementDsl {
       frame: frame,
       parentId: parentId != null ? TimelineIdentifier(parentId) : null,
       builder: (_, _) => const SizedBox.shrink(),
-      color: Colors.orange,
     );
   }
 }
@@ -78,7 +77,6 @@ class _TimelineSegmentDsl extends TimelineElementDsl {
       parentId: parentId != null ? TimelineIdentifier(parentId) : null,
       children: children.map((e) => e.build(id)).toList(),
       builder: (_, _) => const SizedBox.shrink(),
-      color: Colors.blue,
     );
   }
 }

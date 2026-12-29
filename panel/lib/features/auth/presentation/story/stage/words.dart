@@ -58,10 +58,17 @@ class _Above extends SingleChildLayoutDelegate {
 /// What is said in the world, right above who says it, and the task of the
 /// player.
 class _WorldWords extends StatelessWidget {
-  const _WorldWords({required this.clock, required this.stage});
+  const _WorldWords({
+    required this.sceneOf,
+    required this.clock,
+    required this.stage,
+    required this.inside,
+  });
 
+  final Scene Function(Tale tale) sceneOf;
   final StoryClock clock;
   final Rect stage;
+  final Rect inside;
 
   @override
   Widget build(BuildContext context) {
@@ -71,11 +78,26 @@ class _WorldWords extends StatelessWidget {
       builder: (context, moment, _) {
         final tale = moment.tale;
         // Where everybody is in the shot they talk in.
-        Lens lensOf(Line line) => Lens(
-          line.seen ?? tale.talks,
-          size: stage.size,
-          middle: stage.center,
-        );
+        Lens lensOf(Line line) {
+          // What nobody said yet is nowhere, and needs no place.
+          final frame = clock.at < line.from
+              ? const Frame(1, Offset.zero)
+              : sceneOf(tale).framing.at(
+                  Take(
+                    at: (line.from + line.until) / 2,
+                    life: 0,
+                    chosen: clock.chosen,
+                  ),
+                  stage: stage,
+                  inside: inside,
+                );
+          return Lens(
+            line.seen ?? tale.talks,
+            size: stage.size * frame.closer,
+            middle: stage.center + frame.by,
+          );
+        }
+
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -371,10 +393,10 @@ class _DrawingPainter extends CustomPainter {
   // The eyes and the mouth of a face move in the world, so they are not on the
   // drawing of a head.
   static const _face = [
-    ("eye white", Rect.fromLTWH(1, 4, 1, 1)),
-    ("eye dark", Rect.fromLTWH(2, 4, 1, 1)),
-    ("eye dark", Rect.fromLTWH(5, 4, 1, 1)),
-    ("eye white", Rect.fromLTWH(6, 4, 1, 1)),
+    ("eye white", Rect.fromLTWH(1, 3, 1, 2)),
+    ("iris", Rect.fromLTWH(2, 3, 1, 2)),
+    ("iris", Rect.fromLTWH(5, 3, 1, 2)),
+    ("eye white", Rect.fromLTWH(6, 3, 1, 2)),
     ("mouth", Rect.fromLTWH(3, 6, 2, 1)),
   ];
 
@@ -386,11 +408,13 @@ class _DrawingPainter extends CustomPainter {
     final left = ((size.width - wide * pixel) / 2 * sharpness).round();
     canvas.translate(left / sharpness, left / sharpness);
     pixels.drawOn(canvas, name, Offset.zero & Size.square(wide * pixel));
-    if (!name.endsWith(" front")) return;
+    const front = " front";
+    if (!name.endsWith(front)) return;
+    final who = name.substring(0, name.length - front.length);
     for (final (part, Rect(:left, :top, :width, :height)) in _face) {
       pixels.drawOn(
         canvas,
-        part,
+        part == "iris" ? "$who iris" : part,
         Rect.fromLTWH(left * pixel, top * pixel, width * pixel, height * pixel),
       );
     }

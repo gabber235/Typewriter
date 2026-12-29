@@ -20,7 +20,7 @@ void main() {
     expect(find.text(_entry), findsNWidgets(2));
     expect(find.text("Move here"), findsOneWidget);
     final preview = tester.getRect(find.text(_entry).last);
-    expect(preview.overlaps(panel.item(_evening).rect), isTrue);
+    expect(preview.overlaps(panel.item(_evening).rect), isFalse);
 
     await gesture.moveTo(tester.getCenter(find.text(_entry).first));
     await tester.runStory();

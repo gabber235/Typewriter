@@ -9,9 +9,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class TimelineStyle {
   const TimelineStyle({
     required this.rulerHeight,
-    required this.trackPadding,
-    required this.laneHeight,
-    required this.laneGap,
+    required this.lanes,
     required this.headerPadding,
     required this.minHeaderWidth,
     required this.maxHeaderWidth,
@@ -33,9 +31,7 @@ class TimelineStyle {
     final divider = scheme.outlineVariant;
     return TimelineStyle(
       rulerHeight: 56,
-      trackPadding: 10,
-      laneHeight: 52,
-      laneGap: 8,
+      lanes: const TimelineLanes(height: 52, gap: 8, padding: 10),
       headerPadding: 12,
       minHeaderWidth: 100,
       maxHeaderWidth: 420,
@@ -79,24 +75,11 @@ class TimelineStyle {
     largeSpacing: gridMajorMinSpacing,
   );
 
-  /// The height of a track with [laneCount] lanes.
-  double trackHeight(int laneCount) =>
-      trackPadding * 2 + lanesHeight(laneCount);
-
-  double lanesHeight(int laneCount) =>
-      laneCount * laneHeight + max(0, laneCount - 1) * laneGap;
-
   /// The height of the timeline ruler area at the top.
   final double rulerHeight;
 
-  /// Vertical padding above and below each track's lanes.
-  final double trackPadding;
-
-  /// The height of each lane (row) in the timeline.
-  final double laneHeight;
-
-  /// The vertical gap between lanes.
-  final double laneGap;
+  /// The measures of the rows, at every height a person gives them.
+  final TimelineLanes lanes;
 
   /// The padding inside the header area.
   final double headerPadding;

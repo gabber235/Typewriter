@@ -28,6 +28,7 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
   PortableResourcesProjection _projectResources(
     skir.BindingRef source, {
     required PortableInvocationContext context,
+    List<skir.ResourceId> arrivals = const [],
   }) {
     final location = this.location(source, context: context);
     if (location == null) {
@@ -105,6 +106,31 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         ),
       ));
     }
+    for (final arrival in arrivals) {
+      final resource = projectResource(arrival, context: context);
+      final record = authored.resource(arrival);
+      if (resource == null ||
+          record == null ||
+          members.any((it) => it.$2.resource == arrival)) {
+        continue;
+      }
+      final endpoint = skir.EndpointId.defaultInstance;
+      final target = skir.LinkTarget(resource: arrival, opposite: null);
+      members.add((
+        positions.length,
+        PortableResourceMember(
+          resource: arrival,
+          occurrence: skir.LinkOccurrence(
+            id: skir.LinkOccurrenceId(endpoint: endpoint, location: location),
+            source: location.resource,
+            target: target,
+          ),
+          link: skir.DataValue.createLink(endpoint: endpoint, target: target),
+          resourceProjection: resource,
+          graph: _graphPlacement(record),
+        ),
+      ));
+    }
     final ordered = members.indexed.toList()
       ..sort((left, right) {
         final compared = left.$2.$1.compareTo(right.$2.$1);
@@ -154,7 +180,7 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
       final visited = <skir.ResourceId>{member.resource};
       timeline[member.resource] = [
         for (final target in _ownedTimelineTargets(member.resource, ownership))
-          ?_timelineCue(target, ids, visited, ownership),
+          ?_timelineCue(target, ids, visited, ownership, context),
       ];
     }
     return PortableResourcesProjection(
@@ -224,6 +250,9 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     required PortableInvocationContext context,
   }) => _pageEdit(context, "Move timeline elements", (operation) {
     for (final change in changes) {
+      if (change.owner case final owner?) {
+        operation.giveTo(owner, change.resource);
+      }
       operation.moveTimelinePlacement(
         change.resource,
         change.startFrame,
@@ -329,20 +358,21 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     Set<skir.ResourceId> direct,
     Set<skir.ResourceId> visited,
     AuthoringRelationIndex relations,
+    PortableInvocationContext context,
   ) {
     if (direct.contains(resource) || !visited.add(resource)) return null;
     final record = authored.resource(resource);
-    if (record == null) return null;
+    final projected = projectResource(resource, context: context);
+    if (record == null || projected == null) return null;
     final placement = _timelinePlacement(record);
     if (placement == null) return null;
     final children = <PortableTimelineCueProjection>[];
     for (final target in _ownedTimelineTargets(resource, relations)) {
-      final child = _timelineCue(target, direct, visited, relations);
+      final child = _timelineCue(target, direct, visited, relations, context);
       if (child != null) children.add(child);
     }
     return PortableTimelineCueProjection(
-      resource: resource,
-      appearance: authored.catalog.appearanceOf(record),
+      resourceProjection: projected,
       kind: resourceKind(
         authored.catalog.typeSelectionName(record.configuration),
       ),

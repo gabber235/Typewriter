@@ -11,6 +11,11 @@ final began = DateTime(2026, 12, 29, 12);
 
 final _page = _named("Arrival at the quay");
 
+final _scope = AuthoringScope(
+  organizationId: acme.organizationId,
+  realmId: skir.recordId("realm_instance:main"),
+);
+
 /// The page canvas on the real definitions of the engine.
 void main() {
   Future<PanelDriver> openPage(
@@ -26,13 +31,7 @@ void main() {
         if (run != null) _Runs(run),
       ],
       at: PanelLocation.route(
-        const RealmRouteTree().surface(
-          AuthoringScope(
-            organizationId: acme.organizationId,
-            realmId: skir.recordId("realm_instance:main"),
-          ),
-          document.open(_page),
-        ),
+        const RealmRouteTree().surface(_scope, document.open(_page)),
       ),
     );
     await panel.eventually(() => find.byType(Graph).evaluate().isNotEmpty);
@@ -184,6 +183,83 @@ void main() {
     );
   });
 
+  Future<skir.ResourceId> createElement(PanelDriver panel) async {
+    final before = panel.workingDocument.entries.keys.toSet();
+    await panel.tapOn(find.text("New element"));
+    await panel.queryBar.type("potion effect");
+    await panel.settle();
+    await panel.tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+    return panel.workingDocument.entries.keys.toSet().difference(before).single;
+  }
+
+  testWidgets("a new element without a name is as large as every other card "
+      "and shows its kind", (tester) async {
+    final panel = await openPage(tester);
+
+    final created = await createElement(panel);
+
+    final kind = panel.workingDocument.catalog.typeSelectionName(
+      panel.workingDocument.resource(created)!.configuration,
+    );
+    final card = panel.graph.rectOf(kind);
+    final other = panel.graph.rectOf("Welcome");
+    expect(card.width, moreOrLessEquals(other.width));
+    expect(card.height, moreOrLessEquals(other.height));
+  });
+
+  testWidgets("a new name is only wrong once a person leaves it empty", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    await createElement(panel);
+    expect(find.textContaining("must not be empty"), findsNothing);
+
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await panel.settle();
+
+    expect(find.textContaining("must not be empty"), findsOne);
+  });
+
+  testWidgets("a new name that is emptied again is wrong at once", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    await createElement(panel);
+
+    tester.testTextInput.enterText("Glow");
+    await panel.settle();
+    expect(find.textContaining("must not be empty"), findsNothing);
+    tester.testTextInput.enterText("");
+    await panel.settle();
+
+    expect(find.textContaining("must not be empty"), findsOne);
+  });
+
+  testWidgets("one undo takes back a new element while its name is untouched", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    final created = await createElement(panel);
+
+    await panel.pressPrimary(LogicalKeyboardKey.keyZ);
+    await panel.settle();
+
+    expect(panel.workingDocument.resource(created), isNull);
+  });
+
+  testWidgets("once a name is typed, undo is about that text", (tester) async {
+    final panel = await openPage(tester);
+    final created = await createElement(panel);
+    tester.testTextInput.enterText("Glow");
+    await panel.settle();
+
+    await panel.pressPrimary(LogicalKeyboardKey.keyZ);
+    await panel.settle();
+
+    expect(panel.workingDocument.resource(created), isNotNull);
+  });
+
   testWidgets("a creation that fails says what to do, without code words", (
     tester,
   ) async {
@@ -233,6 +309,32 @@ void main() {
       expect(panel.search.result("Welcome").isShown, isTrue);
     },
   );
+
+  testWidgets("what gets selected from elsewhere while it is out of sight "
+      "comes to the middle, also when the inspector opens beside it", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    final graph = find.byType(Graph);
+    final card = find.ancestor(
+      of: find.descendant(of: graph, matching: find.text("Welcome")),
+      matching: find.byType(ResourceNode),
+    );
+    expect(card, findsOneWidget);
+    for (var i = 0; i < 6; i++) {
+      await panel.graph.pan(const Offset(-300, 0));
+    }
+    expect(card, findsNothing);
+    final before = tester.getSize(graph);
+
+    await panel.selectAll([
+      AuthoringResourceIdentifier.inScope(_scope, _named("welcome")),
+    ]);
+
+    expect(tester.getSize(graph).width, lessThan(before.width));
+    final off = tester.getCenter(card) - tester.getCenter(graph);
+    expect(off.distance, lessThan(1));
+  });
 
   testWidgets("what floats over the page lets a card through", (tester) async {
     final panel = await openPage(tester);

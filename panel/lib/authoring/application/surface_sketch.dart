@@ -70,20 +70,9 @@ sealed class SurfaceSketch with _$SurfaceSketch {
   }) {
     final record = document.resource(resource);
     if (record == null) return null;
-    final catalog = document.catalog;
-    final sketch = switch (catalog.selectPresentation(
-      record.configuration,
-      skir.PresentationRole.workspace,
-    )) {
-      SelectedEditorPresentation(
-        resolvedRole: skir.PresentationRole.workspace,
-        :final material,
-      ) =>
-        switch (material.layout.anyResources) {
-          final shown? => _membersOf(document, resource, shown, chosen.toSet()),
-          null => _form(document, record),
-        },
-      _ => _form(document, record),
+    final sketch = switch (document.shownOn(resource)) {
+      final shown? => _membersOf(document, resource, shown, chosen.toSet()),
+      null => _form(document, record),
     };
     return sketch.isEmpty ? null : sketch;
   }
@@ -254,6 +243,26 @@ extension on skir.PresentationNode {
           .nonNulls
           .firstOrNull,
   };
+}
+
+extension SurfaceResources on AuthoringDocument {
+  /// The resources that the workspace of [page] lays out, or null when it has
+  /// none that does.
+  skir.ResourcesElement? shownOn(skir.ResourceId page) =>
+      switch (resource(page)) {
+        final record? => switch (catalog.selectPresentation(
+          record.configuration,
+          skir.PresentationRole.workspace,
+        )) {
+          SelectedEditorPresentation(
+            resolvedRole: skir.PresentationRole.workspace,
+            :final material,
+          ) =>
+            material.layout.anyResources,
+          _ => null,
+        },
+        null => null,
+      };
 }
 
 extension on AuthoringDocument {

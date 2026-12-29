@@ -340,14 +340,18 @@ extension PlacementEdits on AuthoringEdit {
 /// units, by the resource that owns what stands on it.
 final class CanvasCenters {
   final _centers = <skir.ResourceId, Offset>{};
+  final _last = <skir.ResourceId, Offset>{};
 
   Offset? operator [](skir.ResourceId? owner) => _centers[owner];
+
+  /// What they look at there, or looked at when they left.
+  Offset? lastOn(skir.ResourceId owner) => _last[owner];
 
   void report(skir.ResourceId owner, Offset? center) {
     if (center == null) {
       _centers.remove(owner);
     } else {
-      _centers[owner] = center;
+      _centers[owner] = _last[owner] = center;
     }
   }
 }

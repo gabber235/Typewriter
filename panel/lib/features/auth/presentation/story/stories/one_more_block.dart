@@ -219,6 +219,9 @@ class HillScene extends Scene {
     _build();
   }
 
+  @override
+  Tale get tale => const OneMoreBlock();
+
   // The set.
 
   static const _lanternLamp = Lamp(
@@ -1108,6 +1111,22 @@ class HillScene extends Scene {
   }
 
   // The camera.
+
+  @override
+  double titled(Take take) =>
+      take.at > _Hill.lettered && take.at < _Hill.morning - 0.4 ? 0.3 : 0;
+
+  @override
+  List<Thing> whoMatters(Take take) {
+    final t = take.at;
+    return [
+      toby,
+      hisBed,
+      nora,
+      if (t < _Hill.hops) herBed,
+      if (t > _Hill.shocked && t < _Hill.burns + 0.4) _swooper,
+    ];
+  }
 
   static const wide = Shot(
     eye: Spot(x: 0.15, y: 2.3, z: 10),

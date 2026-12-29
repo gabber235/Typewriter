@@ -138,7 +138,8 @@ final class Track {
 }
 
 /// A cue placed on a [Track] from [startFrame] to [endFrame], or a moment at
-/// [startFrame] when it has no end.
+/// [startFrame] when it has no end. It can hold [cues], whose frames count from
+/// its own first.
 final class Cue {
   const Cue({
     required this.cueId,
@@ -146,6 +147,8 @@ final class Cue {
     required this.startFrame,
     this.endFrame,
     this.kind = "cue",
+    this.says,
+    this.cues = const [],
   });
 
   /// The type of the library that it is one of.
@@ -154,4 +157,11 @@ final class Cue {
   final String name;
   final int startFrame;
   final int? endFrame;
+
+  /// The words that are spoken, for a kind that has them.
+  final String? says;
+  final List<Cue> cues;
+
+  /// This and everything in it.
+  Iterable<Cue> get withHeld => [this, for (final cue in cues) ...cue.withHeld];
 }

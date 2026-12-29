@@ -22,10 +22,11 @@ class TimelineKeyframeSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = data.style;
+    final size = min(data.style.keyframeSize, data.placed.rowHeight * 0.8);
     return TimelineDrag(
       data: data,
       mode: const TimelineMoveMode(),
+      betweenOwners: true,
       start: () => switch (data.resolveMovePreview(data.element.id)) {
         final preview? => TimelineResize(preview),
         null => null,
@@ -33,8 +34,8 @@ class TimelineKeyframeSurface extends StatelessWidget {
       child: Center(
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          width: style.keyframeSize,
-          height: style.keyframeSize,
+          width: size,
+          height: size,
           transform: Matrix4.rotationZ(pi / 4),
           transformAlignment: Alignment.center,
           decoration: BoxDecoration(

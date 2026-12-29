@@ -38,22 +38,25 @@ class StoryStage extends HookConsumerWidget {
     final clock = ref.watch(storyClockProvider);
     final tickers = useSingleTickerProvider();
     useEffect(() {
-      if (still) {
-        clock.rest();
-        return null;
-      }
-      if (!ready) return null;
+      if (still) clock.rest();
+      return null;
+    }, [clock, still]);
+    useEffect(() {
+      if (still || !ready) return null;
       var before = Duration.zero;
       // It waits by itself while the page is covered or the window is hidden.
       final ticker = SteadyTickers(tickers).createTicker((now) {
-        clock.advance(now - before);
+        ref.read(storyClockProvider).advance(now - before);
         before = now;
       });
       unawaited(ticker.start());
       return ticker.dispose;
-    }, [clock, still, ready]);
+    }, [still, ready]);
 
     final plan = _StoryPlan(place);
+    final inside = plan.insideOf(world, words);
+    final scenes = useMemoized(() => <Tale, Scene>{}, [pixels]);
+    Scene sceneOf(Tale tale) => scenes[tale] ??= tale.scene(pixels!);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -65,8 +68,10 @@ class StoryStage extends HookConsumerWidget {
                 ? const SizedBox.expand()
                 : StoryWorld(
                     pixels: pixels,
+                    sceneOf: sceneOf,
                     clock: clock,
                     stage: plan.stage,
+                    inside: inside,
                     world: world,
                     words: words,
                   ),
@@ -74,7 +79,12 @@ class StoryStage extends HookConsumerWidget {
         ),
         if (ready) ...[
           ExcludeSemantics(
-            child: _WorldWords(clock: clock, stage: plan.stage),
+            child: _WorldWords(
+              sceneOf: sceneOf,
+              clock: clock,
+              stage: plan.stage,
+              inside: inside,
+            ),
           ),
           _Answers(clock: clock, stage: plan.stage),
         ],
@@ -92,7 +102,12 @@ class StoryStage extends HookConsumerWidget {
           child: ValueListenableBuilder(
             valueListenable: clock.moment,
             builder: (context, moment, _) =>
-                TypewriterCharacter(doing: doing ?? moment.doing),
+                // Another clock is somewhere else in the story, and it with it.
+                TypewriterCharacter(
+                  key: ObjectKey(clock),
+                  doing: doing ?? moment.doing,
+                  doneFor: doing == null ? clock.doingFor : null,
+                ),
           ),
         ),
       ],
@@ -172,4 +187,21 @@ class _StoryPlan {
   final Rect stage;
   final Rect typewriter;
   final Rect? card;
+
+  /// The part of the picture that nothing covers, with some room to its edges.
+  /// The world melts away towards the words, and the typewriter and its card
+  /// stand before it.
+  Rect insideOf(Rect world, AxisDirection words) {
+    final whole = _Melt(stage: stage, world: world, words: words).whole;
+    final low = min(typewriter.top, card?.top ?? double.infinity);
+    return Rect.fromLTRB(
+      max(stage.left, whole.left),
+      // Here are the bands of a cutscene.
+      stage.top + stage.height * 0.03,
+      min(stage.right, whole.right),
+      min(low, min(whole.bottom, stage.bottom - stage.height * 0.045)),
+    ).deflate((stage.shortestSide * _room).clamp(8, 44));
+  }
+
+  static const _room = 0.055;
 }

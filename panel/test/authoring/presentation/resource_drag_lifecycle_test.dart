@@ -210,39 +210,68 @@ void main() {
     },
   );
 
-  testWidgets(
-    "removing source ProviderScope hides root feedback and retires the hover",
-    (tester) async {
-      final fixture = AuthoredGraphFixture();
-      final visible = ValueNotifier(true);
-      addTearDown(visible.dispose);
-      await fixture.showDropTarget(tester, visible: visible);
-      final gesture = await fixture.startSourceDrag(tester);
-      final offered = tester
-          .widget<GraphDrag>(find.byType(GraphDrag))
-          .controller
-          .value!
-          .payload;
-      await gesture.moveTo(tester.getCenter(_target));
-      await tester.pumpAndSettle();
-      expect(find.text("Source"), findsNWidgets(2));
-      expect(find.text("accepted: Move here"), findsOneWidget);
-      visible.value = false;
-      await tester.pump();
-      await tester.pump();
-      expect(offered.phase, GraphDragPhase.retired);
-      expect(find.text("Source"), findsNothing);
-      expect(find.text("accepted: Move here"), findsNothing);
-      expect(find.text("rejected"), findsNothing);
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(
-        fixture.workspace.document.relations.children[fixture.destination],
-        isNot(contains(fixture.source)),
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets("a drag goes on when what it was taken from is gone", (
+    tester,
+  ) async {
+    final fixture = AuthoredGraphFixture();
+    final visible = ValueNotifier(true);
+    addTearDown(visible.dispose);
+    await fixture.showDropTarget(tester, visible: visible);
+    final gesture = await fixture.startSourceDrag(tester);
+    final offered = tester
+        .widget<GraphDrag>(find.byType(GraphDrag))
+        .controller
+        .value!
+        .payload;
+    await gesture.moveTo(tester.getCenter(_target));
+    await tester.pumpAndSettle();
+    expect(find.text("Source"), findsNWidgets(2));
+    expect(find.text("accepted: Move here"), findsOneWidget);
+    visible.value = false;
+    await tester.pump();
+    await tester.pump();
+    expect(offered.canHover, isTrue);
+    expect(find.text("Source"), findsOneWidget);
+    expect(find.text("accepted: Move here"), findsOneWidget);
+    await gesture.moveTo(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text("neutral"), findsOneWidget);
+    await gesture.moveTo(tester.getCenter(_target));
+    await tester.pumpAndSettle();
+    expect(find.text("accepted: Move here"), findsOneWidget);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(offered.phase, GraphDragPhase.retired);
+    expect(find.text("Source"), findsNothing);
+    expect(
+      fixture.workspace.document.relations.children[fixture.destination],
+      contains(fixture.source),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("Escape ends a drag whose source is gone", (tester) async {
+    final fixture = AuthoredGraphFixture();
+    final visible = ValueNotifier(true);
+    addTearDown(visible.dispose);
+    await fixture.showDropTarget(tester, visible: visible);
+    final gesture = await fixture.startSourceDrag(tester);
+    await gesture.moveTo(tester.getCenter(_target));
+    await tester.pumpAndSettle();
+    visible.value = false;
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text("Source"), findsNothing);
+    expect(find.text("accepted: Move here"), findsNothing);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      fixture.workspace.document.relations.children[fixture.destination],
+      isNot(contains(fixture.source)),
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     "old resource avatar leave and drop preserve the replacement hover",

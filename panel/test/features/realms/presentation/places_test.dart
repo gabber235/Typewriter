@@ -333,7 +333,7 @@ void main() {
 
     // The row stays open under the pointer until it goes to the page.
     expect(find.byType(PlaceSpots), findsOneWidget);
-    expect(find.byType(ResourceDragFeedback), findsOneWidget);
+    expect(find.byType(LiftedCard), findsOneWidget);
     await drag.moveTo(tester.getCenter(find.byType(Graph)));
     await drag.moveBy(const Offset(1, 0));
     for (var frame = 0; frame < 30; frame++) {
@@ -349,8 +349,42 @@ void main() {
     await drag.up();
     await panel.settle();
     expect(panel.world.container.read(resourceInHandProvider), isNull);
-    expect(find.byType(ResourceDragFeedback), findsNothing);
+    expect(find.byType(LiftedCard), findsNothing);
     expect(kept(panel), [null, null, null, "Arrival at the quay"]);
+  });
+
+  testWidgets("the open row keeps its columns on a page with less room", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      exampleRealm(),
+      window(const Size(1300, 900)),
+    ]);
+    await go(panel, arrival);
+    await tester.tapAt(GraphDriver(tester).rectOf("Welcome").center);
+    await panel.settle();
+    // The page comes back with the inspector of what is selected beside it.
+    await pin(panel, LogicalKeyboardKey.digit4);
+    await go(panel, exampleTagsId);
+    panel.world.container.read(selectionProvider.notifier).selectAll(const []);
+    await panel.settle();
+    SpotsLayout layout() =>
+        tester.widget<PlaceSpots>(find.byType(PlaceSpots)).layout;
+    final drag = await grab(tester, GraphDriver(tester).rectOf("Quest").center);
+    final spots = await openSpots(tester, drag);
+    final before = layout();
+    expect(before.columns, KeptPlaces.most);
+    await drag.moveTo(spots[3]);
+    await drag.moveBy(const Offset(1, 0));
+    for (var frame = 0; frame < 120; frame++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(place(panel), arrival.value);
+    expect(layout().width, lessThan(before.width - 100));
+    expect(layout().columns, KeptPlaces.most);
+    await drag.cancel();
+    await panel.settle();
   });
 
   testWidgets("a card carried in from the sidebar scrolls at the edge", (

@@ -150,3 +150,10 @@ class SelectableNotFoundException implements Exception {
 
   final SelectableIdentifier id;
 }
+
+/// What is selected, to hand to a part that does not know the selection itself.
+ValueListenable<List<SelectableIdentifier>> useSelected(WidgetRef ref) {
+  final selected = useValueNotifier(ref.read(selectionProvider));
+  ref.listen(selectionProvider, (_, now) => selected.value = now);
+  return selected;
+}
