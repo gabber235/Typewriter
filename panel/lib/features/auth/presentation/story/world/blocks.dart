@@ -36,7 +36,10 @@ class Blocks {
   final _blocks = <(int, int, int), String>{};
   final _tracks = <(int, int, int), String>{};
   final _plants = <(int, int, int), String>{};
+  final _leaves = <(int, int, int)>{};
   final _layers = <int, List<_Face>>{};
+  late final _Grid _grid;
+  late final _Shade _shade;
 
   void set(int x, int y, int z, String block) => _blocks[(x, y, z)] = block;
   void clear(int x, int y, int z) => _blocks.remove((x, y, z));
@@ -45,11 +48,32 @@ class Blocks {
   /// Lays something flat on the block below there, such as a rail.
   void lay(int x, int y, int z, String drawing) => _tracks[(x, y, z)] = drawing;
 
+  /// Lays the shade of a tree outside of the picture around that place on the
+  /// ground, about as [wide] as that to each side.
+  void shadeOver(
+    double x,
+    double z,
+    double wide, {
+    required Lamp from,
+    int high = 8,
+  }) {
+    final cx = x + from.at.x / from.at.y * high;
+    final cz = z + from.at.z / from.at.y * high;
+    for (var dx = -wide.ceil(); dx <= wide.ceil(); dx++) {
+      for (var dz = -wide.ceil(); dz <= wide.ceil(); dz++) {
+        final far = sqrt(dx * dx + dz * dz) / wide;
+        if (far + _dice(dx, dz, 301) * 0.45 > 1.1) continue;
+        _leaves.add((cx.floor() + dx, high, cz.floor() + dz));
+      }
+    }
+  }
+
   /// Lets something grow there: a drawing on two planes that cross.
   void grow(int x, int y, int z, String drawing) =>
       _plants[(x, y, z)] = drawing;
 
   // For each side: outwards, along the pixels to the right, and down.
+  static const _top = 4;
   static const _sidesOfBlock = [
     (0, 0, 1, 1, 0, 0, 0, -1, 0),
     (0, 0, -1, -1, 0, 0, 0, -1, 0),
@@ -68,11 +92,17 @@ class Blocks {
     bool outside = false,
     Set<(int, int, int)> water = const {},
   }) {
-    final air = _airFrom(inside, room: outside ? 1 : 0);
+    final grid = _grid = _Grid(
+      _blocks.keys,
+      _leaves,
+      inside,
+      room: outside ? 1 : 0,
+    );
+    _shade = _Shade(grid, _lamps);
     for (final MapEntry(key: (x, y, z), value: block) in _blocks.entries) {
-      for (final side in _sidesOfBlock) {
-        final (nx, ny, nz, _, _, _, _, _, _) = side;
-        if (!air.contains((x + nx, y + ny, z + nz))) continue;
+      for (var side = 0; side < _sidesOfBlock.length; side++) {
+        final (nx, ny, nz, _, _, _, _, _, _) = _sidesOfBlock[side];
+        if (!grid.isAir(x + nx, y + ny, z + nz)) continue;
         final kind = (_dice(x + nx, y * 7 + z + ny * 3, 6) * _kinds).floor();
         final wet = water.contains((x + nx, y + ny, z + nz));
         final pixels =
@@ -89,7 +119,7 @@ class Blocks {
     }
     for (final MapEntry(key: (x, y, z), value: drawing) in _tracks.entries) {
       (_layers[layer?.call(x, y, z) ?? 0] ??= []).add(
-        _face(x, y - 1, z, _sidesOfBlock[4], _pixels[drawing], above: 1 / 16),
+        _face(x, y - 1, z, _top, _pixels[drawing], above: 1 / 16),
       );
     }
     for (final MapEntry(key: (x, y, z), value: drawing) in _plants.entries) {
@@ -152,86 +182,23 @@ class Blocks {
               share *
               shade *
               falls *
-              _reached(lamp, x + 0.5, py + 0.05, z + 0.5)
+              _shade.inAir(index, x + 0.5, py + 0.05, z + 0.5)
           ..[at + _Face._first + index * 2 + 1] = height;
       }
     }
     return face;
   }
 
-  /// How much of the light of a [lamp] no block keeps away from there.
-  double _reached(Lamp lamp, double x, double y, double z) {
-    if (!lamp.casts) return 1;
-    final dx = lamp.at.x - x;
-    final dy = lamp.at.y - y;
-    final dz = lamp.at.z - z;
-    final far = sqrt(dx * dx + dy * dy + dz * dz);
-    // From block to block along the way to the lamp. For each direction: how far
-    // it is to the next block, and how far through one.
-    var bx = x.floor();
-    var by = y.floor();
-    var bz = z.floor();
-    double through(double d) => d == 0 ? double.infinity : far / d.abs();
-    double first(double at, double d) => d == 0
-        ? double.infinity
-        : (d > 0 ? at.floor() + 1 - at : at - at.floor()) * far / d.abs();
-    final (sx, sy, sz) = (through(dx), through(dy), through(dz));
-    var (nx, ny, nz) = (first(x, dx), first(y, dy), first(z, dz));
-    while (min(nx, min(ny, nz)) < 14) {
-      if (nx <= ny && nx <= nz) {
-        bx += dx.sign.toInt();
-        nx += sx;
-      } else if (ny <= nz) {
-        by += dy.sign.toInt();
-        ny += sy;
-      } else {
-        bz += dz.sign.toInt();
-        nz += sz;
-      }
-      if (_blocks.containsKey((bx, by, bz))) return 0.12;
-    }
-    return 1;
-  }
-
-  /// All air that can be reached from [inside] without leaving the set.
-  Set<(int, int, int)> _airFrom((int, int, int) inside, {required int room}) {
-    var (left, low, back) = inside;
-    var (right, high, front) = inside;
-    for (final (x, y, z) in _blocks.keys) {
-      left = min(left, x);
-      right = max(right, x);
-      low = min(low, y);
-      high = max(high, y);
-      back = min(back, z);
-      front = max(front, z);
-    }
-    final air = {inside};
-    final next = [inside];
-    while (next.isNotEmpty) {
-      final (x, y, z) = next.removeLast();
-      for (final (nx, ny, nz, _, _, _, _, _, _) in _sidesOfBlock) {
-        final to = (x + nx, y + ny, z + nz);
-        final (tx, ty, tz) = to;
-        if (tx < left - room || tx > right + room) continue;
-        if (ty < low - room || ty > high + room) continue;
-        if (tz < back - room || tz > front + room) continue;
-        if (_blocks.containsKey(to)) continue;
-        if (air.add(to)) next.add(to);
-      }
-    }
-    return air;
-  }
-
   _Face _face(
     int x,
     int y,
     int z,
-    (int, int, int, int, int, int, int, int, int) side,
+    int side,
     Rect pixels, {
     bool turned = false,
     double above = 0,
   }) {
-    final (nx, ny, nz, rx, ry, rz, dx, dy, dz) = side;
+    final (nx, ny, nz, rx, ry, rz, dx, dy, dz) = _sidesOfBlock[side];
     final face = _Face(x + 0.5, y + 0.5 + above, z + 0.5, lamps: _lamps.length)
       ..nx = nx.toDouble()
       ..ny = ny.toDouble()
@@ -248,7 +215,7 @@ class Blocks {
       final py = y + 0.5 + (ny + ry * r + dy * d) / 2 + above;
       final pz = z + 0.5 + (nz + rz * r + dz * d) / 2;
       // Corners between blocks are darker.
-      bool beside(int r, int d) => _has(
+      bool beside(int r, int d) => _grid.has(
         x + nx + rx * r + dx * d,
         y + ny + ry * r + dy * d,
         z + nz + rz * r + dz * d,
@@ -258,30 +225,26 @@ class Blocks {
       final around = one && other
           ? 3
           : (one ? 1 : 0) + (other ? 1 : 0) + (beside(r, d) ? 1 : 0);
-      final shade = shape * const [1.0, 0.76, 0.58, 0.42][around];
+      final shade = shape * const [1.0, 0.8, 0.64, 0.5][around];
+      final cx = x + (1 + nx + rx * r + dx * d) ~/ 2;
+      final cy = y + (1 + ny + ry * r + dy * d) ~/ 2;
+      final cz = z + (1 + nz + rz * r + dz * d) ~/ 2;
+      final lit = _shade.look(cx, cy, cz, side);
+      // Under a tree or at the foot of a hill there is less of the sky.
+      final open = 0.62 + 0.38 * _shade.open(lit);
       final right = (r > 0) != turned;
       final at = i * parts;
       face.corners
         ..[at] = px
         ..[at + 1] = py
         ..[at + 2] = pz
-        ..[at + 3] = shade
+        ..[at + 3] = shade * open
         ..[at + 4] = right ? pixels.right - 0.02 : pixels.left + 0.02
         ..[at + 5] = d < 0 ? pixels.top + 0.02 : pixels.bottom - 0.02;
-      // A bit off the corner, so the block itself is not in the way.
-      double inner(double from, double middle, double out) =>
-          from + (middle - from) * 0.12 + out * 0.03;
       for (final (index, lamp) in _lamps.indexed) {
         final (:share, :height) = lamp.through(px, py, pz);
         final falls = lamp.falls(px, py, pz, face.nx, face.ny, face.nz);
-        final reached = falls <= 0
-            ? 0.0
-            : _reached(
-                lamp,
-                inner(px, face.x, face.nx),
-                inner(py, face.y, face.ny),
-                inner(pz, face.z, face.nz),
-              );
+        final reached = _shade.reached(lit, index);
         face.corners
           ..[at + _Face._first + index * 2] = share * shade * reached * falls
           ..[at + _Face._first + index * 2 + 1] = height;
@@ -337,9 +300,9 @@ class Blocks {
           lens.away(x, y, z),
           left + at[c + 4] * size,
           top + at[c + 5] * size,
-          _color[0],
-          _color[1],
-          _color[2],
+          Light.softly(_color[0]),
+          Light.softly(_color[1]),
+          Light.softly(_color[2]),
         );
       }
       to.side(lens);

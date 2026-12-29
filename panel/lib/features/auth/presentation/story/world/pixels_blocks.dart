@@ -134,7 +134,9 @@ void _paintGround(_Block block, _Kinds kinds) {
   kinds("grass", side);
   kinds("sand", sand);
   block("dirt wet", through(soil(0)));
-  block("grass wet", through(side(0)));
+  // Its upper edge comes out of the water.
+  final bank = through(side(0));
+  block("grass wet", (x, y) => y < 2 ? _tone(_grass, 0.8) : bank(x, y));
   final shallow = sand(0);
   block("sand wet", (x, y) => _blend(shallow(x, y), _wet, 0.2));
   // The same sand with some stones in it, so it goes over into the rest.
