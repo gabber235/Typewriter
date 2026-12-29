@@ -115,7 +115,7 @@ The game verification framework wipes the same player before every requirement, 
 
 A reset sets every stored value of a player back to its default, which is not stored, and empties what points to that player. The player stays known. It checks requirements like any write, since a reset must not leave data that is invalid (decided 2026-12-29). Built and not merged. The panel does not offer it yet.
 
-When a requirement refuses any part of it, the whole reset is blocked by default. Nothing changes, and the answer names what blocks it. Whoever resets can then choose to go on anyway (decided 2026-12-29). This choice is not built yet: a reset always goes on now. The table shows a reset that goes on.
+When a requirement refuses any part of it, the whole reset is blocked by default. Nothing changes, and the answer names what blocks it. Whoever resets can then choose to go on anyway (decided 2026-12-29). What blocks it is exactly what stays when it goes on. The table shows a reset that goes on.
 
 | Alice is reset | After it |
 | --- | --- |
