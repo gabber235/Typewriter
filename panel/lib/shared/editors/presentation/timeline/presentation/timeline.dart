@@ -177,6 +177,30 @@ class Timeline extends HookConsumerWidget {
                 return null;
               }, [canApplyInitialZoom]);
 
+              final arriving = data.tracks
+                  .firstWhereOrNull((track) => track.arrives)
+                  ?.id;
+              useEffect(() {
+                if (arriving == null) return null;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  final heights = [
+                    for (final track in layout.tracks)
+                      (track.track.id, style.trackHeight(track.laneCount)),
+                  ];
+                  final above = heights
+                      .takeWhile((row) => row.$1 != arriving)
+                      .map((row) => row.$2)
+                      .sum;
+                  final own = heights
+                      .firstWhereOrNull((row) => row.$1 == arriving)
+                      ?.$2;
+                  if (context.mounted && own != null) {
+                    controller.revealRow(viewport, above, above + own);
+                  }
+                });
+                return null;
+              }, [arriving]);
+
               Future<void> commitPreviews() async {
                 final previews = controller.finishInteractionSession();
                 try {

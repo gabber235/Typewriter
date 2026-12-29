@@ -333,7 +333,7 @@ void main() {
 
     // The row stays open under the pointer until it goes to the page.
     expect(find.byType(PlaceSpots), findsOneWidget);
-    expect(find.byType(ResourceDragFeedback), findsOneWidget);
+    expect(find.byType(LiftedCard), findsOneWidget);
     await drag.moveTo(tester.getCenter(find.byType(Graph)));
     await drag.moveBy(const Offset(1, 0));
     for (var frame = 0; frame < 30; frame++) {
@@ -349,7 +349,7 @@ void main() {
     await drag.up();
     await panel.settle();
     expect(panel.world.container.read(resourceInHandProvider), isNull);
-    expect(find.byType(ResourceDragFeedback), findsNothing);
+    expect(find.byType(LiftedCard), findsNothing);
     expect(kept(panel), [null, null, null, "Arrival at the quay"]);
   });
 

@@ -26,7 +26,8 @@ internal class OperationLayoutPreparation(
     private val relations: RelationReads,
 ) {
     /**
-     * Gives these members a collision free graph placement around [anchor] when [destination] is a [GraphLayout].
+     * Gives these members a graph placement around [anchor], or a collision free one without it, when [destination] is
+     * a [GraphLayout].
      *
      * The members must already be owned by the destination. A member holding another placement kind, such as a
      * timeline entry placement, first receives a fresh graph placement when its placement field accepts one. Other

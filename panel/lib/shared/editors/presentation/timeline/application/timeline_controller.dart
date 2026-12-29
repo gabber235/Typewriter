@@ -432,6 +432,15 @@ class TimelineController extends ChangeNotifier {
     return true;
   }
 
+  /// Scrolls no further than it takes to show the row from [top] to [bottom].
+  void revealRow(TimelineViewport viewport, double top, double bottom) {
+    final now = _verticalOffset.target;
+    final to = max(min(now, top), bottom - viewport.planeHeight);
+    if (to == now) return;
+    _verticalOffset.target = to;
+    _startTicker();
+  }
+
   /// Scrolls no further than it takes to show [element] with some room.
   void reveal(TimelineViewport viewport, TimelinePlacedElement element) {
     double shownFrom(double offset, double size, double from, double to) {

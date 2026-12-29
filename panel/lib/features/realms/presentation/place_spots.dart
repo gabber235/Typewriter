@@ -6,19 +6,22 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class SpotsLayout {
   const SpotsLayout._(this.width, this.columns, this.spot);
 
-  factory SpotsLayout.of(BuildContext context, double width) {
+  /// Takes [columns] as they are when the row is open already.
+  factory SpotsLayout.of(BuildContext context, double width, {int? columns}) {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     double wide(int columns) =>
         (width - pad * 2 - gap * (columns - 1)) / columns;
-    final columns = const [
-      KeptPlaces.most,
-      5,
-      3,
-    ].firstWhere((columns) => columns == 3 || wide(columns) >= 84 * scale);
+    final across =
+        columns ??
+        const [
+          KeptPlaces.most,
+          5,
+          3,
+        ].firstWhere((columns) => columns == 3 || wide(columns) >= 84 * scale);
     return SpotsLayout._(
       width,
-      columns,
-      Size(max(1, wide(columns)), 36 * scale + 16),
+      across,
+      Size(max(1, wide(across)), 36 * scale + 16),
     );
   }
 

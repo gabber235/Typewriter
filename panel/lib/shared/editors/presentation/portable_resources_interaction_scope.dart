@@ -48,6 +48,17 @@ abstract class PortableResourcesGroup with _$PortableResourcesGroup {
   }) = _PortableResourcesGroup;
 }
 
+/// The resources a person carries, first the one under the pointer.
+@freezed
+abstract class PortableArrivals with _$PortableArrivals {
+  const factory PortableArrivals({
+    required List<skir.ResourceId> resources,
+
+    /// Where on the first the pointer is, from 0 to 1 on each side.
+    required Offset grip,
+  }) = _PortableArrivals;
+}
+
 /// Lets an application supply member interaction, such as selection, opening,
 /// dragging and dropping, without coupling portable UI to its resource
 /// identities or editing workspace. Without this scope members only report
@@ -61,6 +72,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     this.groupBuilder,
     this.draggedMember,
     this.canvasBuilder,
+    this.arrivals,
     this.graphCompanion,
     this.onGraphCentered,
     this.linkFieldBuilder,
@@ -101,15 +113,22 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   final ({skir.ResourceId resource, Offset pointer})? Function(Object data)?
   draggedMember;
 
-  /// Wraps the viewport of a graph layout. [toGrid] converts a global
-  /// position into grid units of the canvas.
+  /// Wraps the plane of a graph or timeline layout, where a drop can come to
+  /// stand on its [ground].
   final Widget Function(
     BuildContext context,
     PortableResourcesView view,
-    Offset? Function(Offset globalPosition) toGrid,
+    GraphGround ground,
     Widget canvas,
   )?
   canvasBuilder;
+
+  /// What a person carries over the plane of [view] that is not on it yet.
+  final PortableArrivals? Function(
+    BuildContext context,
+    PortableResourcesView view,
+  )?
+  arrivals;
 
   /// What the application adds to a graph layout with these lines.
   final PortableGraphCompanion? Function(
@@ -171,6 +190,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       groupBuilder != oldWidget.groupBuilder ||
       draggedMember != oldWidget.draggedMember ||
       canvasBuilder != oldWidget.canvasBuilder ||
+      arrivals != oldWidget.arrivals ||
       graphCompanion != oldWidget.graphCompanion ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
       selectableFor != oldWidget.selectableFor ||

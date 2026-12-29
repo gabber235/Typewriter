@@ -327,10 +327,17 @@ final class PortableTimelineChange {
 /// Members are the link targets of the bound field; geometry writes go to each
 /// member's published placement field.
 abstract interface class PortableResourcesHost {
+  /// The members of [source], with [arrivals] after them as if they were linked
+  /// there already.
   PortableResourcesProjection projectResources(
     skir.BindingRef source, {
     required PortableInvocationContext context,
+    List<skir.ResourceId> arrivals = const [],
   });
+
+  /// Where [resource] stands on its graph, whichever that is, or null when it
+  /// stands on none.
+  PortableGraphPlacement? graphPlacementOf(skir.ResourceId resource);
 
   PortablePresentationWriteResult moveGraphNodes(
     List<PortableGraphPositionChange> changes, {

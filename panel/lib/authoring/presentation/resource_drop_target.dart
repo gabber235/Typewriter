@@ -565,54 +565,55 @@ class ResourceDragCount extends StatelessWidget {
   );
 }
 
-/// Makes [child] draggable as [drag], and keeps the drag's candidates
-/// fetched from drag start to drag end. Inside a graph the graph shows the
-/// moving node; elsewhere [feedback], or a [ResourceDragFeedback], follows
-/// the pointer.
+/// Makes [child] draggable as [drag].
+///
+/// What a person takes stays what they see until they let it go, on whatever
+/// page that is and whether or not this is still there. That is the thing
+/// itself when [look] draws it, with the size it has on screen, and otherwise a
+/// [ResourceDragFeedback]. Over a graph that has it, the graph moves it.
 class ResourceDragSource extends HookConsumerWidget {
   const ResourceDragSource({
     required this.drag,
     required this.enabled,
     required this.child,
-    this.feedback,
+    this.look,
+    this.standIn,
     super.key,
   });
 
   final ResourceDrag drag;
   final bool enabled;
   final Widget child;
-  final WidgetBuilder? feedback;
+
+  /// Draws what is dragged as large as this is. It is asked once, when a person
+  /// takes it.
+  final Widget Function(BuildContext context, Size size)? look;
+
+  /// What goes along without a [look], when it is not a resource that has a name
+  /// of its own.
+  final Widget? standIn;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dragSource = useGraphDragSource(context, drag);
     final offered = dragSource.payload;
     final inHand = ref.watch(resourceInHandProvider.notifier);
-    // Where the pointer is changes on every move, and is nothing to a card.
-    final insideGraph = useListenableSelector(
-      dragSource.state,
-      () => dragSource.isInsideGraph(offered),
-    );
     useListenable(offered);
-    final candidates = useRef<ProviderSubscription<Object?>?>(null);
-    final pointer = useRef(0);
-    useEffect(
-      () =>
-          () => candidates.value?.close(),
-      const [],
-    );
+    final finger = useRef(0);
+    final taken = useRef<Widget?>(null);
     // A drag cannot outlive the source's mutation access.
     useEffect(() {
-      if (enabled || !offered.isDragging || offered.goesOn) return null;
+      if (enabled || !offered.isDragging) return null;
       // Ending notifies the graph, which must not rebuild during this build.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (offered.isDragging && !offered.goesOn) dragSource.end(offered);
+        if (offered.isDragging) dragSource.end(offered);
       });
       return null;
     }, [enabled]);
     if (!enabled) return child;
+    final look = this.look;
     // What a person holds is the thing itself, so only its shape stays behind.
-    final lifted = feedback != null;
+    final lifted = look != null;
     final themes = InheritedTheme.capture(
       from: context,
       to: Overlay.of(context, rootOverlay: true).context,
@@ -623,61 +624,54 @@ class ResourceDragSource extends HookConsumerWidget {
       key: ObjectKey(offered),
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: (widget, context, position) {
-        final grabbed = dragSource.anchor(offered, widget, context, position);
-        // The card is smaller than what it stands for, so it goes beside the
-        // pointer instead of where the drag took hold.
-        return feedback == null ? const Offset(-14, -12) : grabbed;
+        final box = context.findRenderObject()! as RenderBox;
+        taken.value = look == null
+            ? standIn ?? _DraggedCard(offered.value)
+            : _InHand(
+                size: box.size,
+                scale: GraphDragSource.scaleOf(box),
+                child: look(context, box.size),
+              );
+        return dragSource.anchor(
+          offered,
+          widget,
+          context,
+          position,
+          asItself: lifted,
+        );
       },
       rootOverlay: true,
       onDragStarted: () {
-        candidates.value?.close();
-        candidates.value = ref.listenManual(
-          dropCandidatesProvider(offered.value),
-          (_, _) {},
-        );
-        dragSource.begin(offered);
-        inHand.take(offered, pointer: pointer.value);
+        dragSource.begin(offered, finger: finger.value);
+        inHand.take(offered, from: providers);
       },
-      onDragUpdate: (details) => dragSource.update(offered, details),
+      // Only heard while this is still there, and nothing else needs it.
       onDragEnd: (details) {
         if (lifted) CardLetGo(details.offset).dispatch(context);
         dragSource.end(offered);
-        inHand.letGo(offered);
-        candidates.value?.close();
-        candidates.value = null;
       },
       feedback: HookBuilder(
         builder: (context) {
-          final shown = useListenableSelector(
-            dragSource.state,
-            () => dragSource.showFeedback(offered),
-          );
+          final shown = useRef(taken.value).value;
           useListenable(offered);
-          if (!shown) {
+          if (shown == null || !offered.isDragging || offered.onGraph) {
             return const SizedBox.shrink();
           }
           return themes.wrap(
             UncontrolledProviderScope(
               container: providers,
-              child: ExcludeFocus(
-                child: switch (feedback) {
-                  final feedback? when !offered.goesOn => feedback(context),
-                  // The page that drew it is gone.
-                  _? => Transform.translate(
-                    offset: offered.grabbedAt + const Offset(14, 12),
-                    child: _DraggedCard(offered.value),
-                  ),
-                  null => _DraggedCard(offered.value),
-                },
-              ),
+              child: ExcludeFocus(child: shown),
             ),
           );
         },
       ),
       childWhenDragging: Opacity(
         // On its graph it is itself what moves, not a copy left behind.
-        opacity: insideGraph || lifted ? 1 : .45,
-        child: ShapeLeftBehind(gone: lifted && !insideGraph, child: child),
+        opacity: offered.onGraph || lifted || !offered.isDragging ? 1 : .45,
+        child: ShapeLeftBehind(
+          gone: lifted && offered.isDragging && !offered.onGraph,
+          child: child,
+        ),
       ),
       child: Opacity(
         opacity: 1,
@@ -685,12 +679,31 @@ class ResourceDragSource extends HookConsumerWidget {
       ),
     );
     return Listener(
-      onPointerDown: (event) => pointer.value = event.pointer,
+      onPointerDown: (event) => finger.value = event.pointer,
       child: source,
     );
   }
 }
 
+/// What a person took, at the size it had on screen.
+class _InHand extends StatelessWidget {
+  const _InHand({required this.size, required this.scale, required this.child});
+
+  final Size size;
+  final double scale;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.fromSize(
+    size: size * scale,
+    child: FittedBox(
+      fit: BoxFit.fill,
+      child: SizedBox.fromSize(size: size, child: child),
+    ),
+  );
+}
+
+/// The small card of what is drawn as a line or not at all.
 class _DraggedCard extends ConsumerWidget {
   const _DraggedCard(this.drag);
 

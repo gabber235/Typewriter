@@ -65,6 +65,7 @@ export "resource_issues.dart";
 export "resource_operation_runner.dart";
 export "resource_operations.dart";
 export "resource_outline.dart";
+export "resource_settling.dart";
 export "surface_navigator.dart";
 export "surface_sketch.dart";
 export "text_difference.dart";

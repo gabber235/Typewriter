@@ -1,0 +1,213 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart";
+
+/// What a person has in their hand while pages open, scroll and close under it.
+void main() {
+  skir.ResourceId named(String name) =>
+      ExampleRealm.named.firstWhere((it) => it.$1.endsWith(name)).$2;
+  final arrival = named(": Arrival at the quay");
+  final wallet = named(": Wallet");
+  final welcome = named(": welcome");
+
+  Future<PanelDriver> open(WidgetTester tester, skir.ResourceId page) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      exampleRealm(),
+      window(const Size(1600, 1000)),
+    ]);
+    await panel.openSurface(page);
+    await panel.settle();
+    return panel;
+  }
+
+  Future<void> pass(WidgetTester tester, int milliseconds) async {
+    for (var passed = 0; passed < milliseconds; passed += 20) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+  }
+
+  Future<TestGesture> grab(WidgetTester tester, Offset at) async {
+    final drag = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+    await drag.moveBy(const Offset(25, 0));
+    await pass(tester, 60);
+    return drag;
+  }
+
+  String? place(PanelDriver panel) => panel.world.container
+      .read(routedResourceProvider(panel.world.requireRealm.scope))
+      ?.value;
+
+  Finder inTree(String name) => find.descendant(
+    of: find.byType(ResourceTree),
+    matching: find.text(name, findRichText: true),
+  );
+
+  /// Where [id] stands on its canvas, as the document has it.
+  GraphGridRect standsAt(PanelDriver panel, skir.ResourceId id) =>
+      panel.working.resource(id)!.graphRect(panel.working.catalog)!;
+
+  /// Takes the card "Welcome" along to the Wallet, which is kept at 1, and
+  /// tells where the card was.
+  Future<(PanelDriver, TestGesture, Rect)> carry(WidgetTester tester) async {
+    final panel = await open(tester, wallet);
+    await panel.graph.shiftPress(LogicalKeyboardKey.digit1);
+    await panel.openSurface(arrival);
+    await panel.settle();
+    final before = GraphDriver(tester).rectOf("Welcome");
+    final drag = await grab(tester, before.center);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await pass(tester, 1200);
+    return (panel, drag, before);
+  }
+
+  testWidgets("a number opens a place under what is held, which stays the same "
+      "card", (tester) async {
+    final (panel, drag, before) = await carry(tester);
+    expect(place(panel), wallet.value);
+    expect(find.byType(ResourceDragFeedback), findsNothing);
+
+    Future<void> looksTheSame(Offset at) async {
+      await drag.moveTo(at);
+      await pass(tester, 400);
+      final now = tester.getRect(find.byType(LiftedCard));
+      expect(now.size, before.size);
+      expect(at - now.topLeft, before.size.center(Offset.zero));
+      expect(
+        find.descendant(
+          of: find.byType(LiftedCard),
+          matching: find.text("Welcome"),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    await looksTheSame(tester.getCenter(find.byType(Graph)));
+    await looksTheSame(tester.getCenter(find.byType(ResourceTree)));
+    await looksTheSame(tester.getCenter(find.byType(PlaceTray)));
+    await drag.cancel();
+    await panel.settle();
+  });
+
+  testWidgets("a card from another page lands exactly where its place shows", (
+    tester,
+  ) async {
+    final (panel, drag, _) = await carry(tester);
+    Map<GraphIdentifier, Rect> shown() =>
+        tester.widget<GraphSurface>(find.byType(GraphSurface)).hold.value.slots;
+    final canvas = tester.getRect(find.byType(Graph));
+    await drag.moveTo(canvas.center + const Offset(37, 141));
+    await pass(tester, 200);
+    final slot = shown().values.single;
+    await drag.moveBy(const Offset(120, 0));
+    await pass(tester, 200);
+    final next = shown().values.single;
+    expect(next.left, greaterThan(slot.left));
+
+    await drag.up();
+    await panel.settle();
+    expect(panel.working.relations.ownedBy(wallet), contains(welcome));
+    final cell = tester.widget<GraphSurface>(find.byType(GraphSurface));
+    final landed = standsAt(panel, welcome);
+    final size = next.width / landed.width;
+    expect(cell.hold.value.slots, isEmpty);
+    expect(
+      Offset(landed.x * size, landed.y * size),
+      offsetMoreOrLessEquals(next.topLeft, epsilon: 0.01),
+    );
+  });
+
+  testWidgets("dropped on the name of a page it waits there in the middle, "
+      "selected", (tester) async {
+    final panel = await open(tester, arrival);
+    final drag = await grab(
+      tester,
+      GraphDriver(tester).rectOf("Welcome").center,
+    );
+    await drag.moveTo(tester.getCenter(inTree("Wallet")));
+    await pass(tester, 300);
+    await drag.moveBy(const Offset(1, 0));
+    await pass(tester, 60);
+    await drag.up();
+    await panel.settle();
+    expect(place(panel), arrival.value);
+    expect(panel.working.relations.ownedBy(wallet), contains(welcome));
+    final landed = standsAt(panel, welcome);
+    for (final other in panel.working.relations.ownedBy(wallet)) {
+      if (other == welcome) continue;
+      expect(landed.overlaps(standsAt(panel, other)), isFalse);
+    }
+
+    await panel.openSurface(wallet);
+    await panel.settle();
+    expect(panel.world.container.read(selectionProvider).map((it) => it.id), [
+      welcome.value,
+    ]);
+    expect(
+      (GraphDriver(tester).rectOf("Welcome").center -
+              tester.getCenter(find.byType(Graph)))
+          .distance,
+      lessThan(40),
+    );
+  });
+
+  testWidgets(
+    "a page dragged further than its own line lives lands at the end",
+    (tester) async {
+      final atlas = book("Atlas");
+      final pages = [
+        for (var index = 0; index < 300; index++)
+          Page(
+            pageId: skir.ResourceId(value: "page:$index"),
+            name: "Scene $index",
+            chapter: "",
+            bookId: atlas.bookId,
+          ),
+      ];
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        realm(books: [atlas], pages: pages),
+        window(const Size(1600, 1000)),
+      ]);
+      await panel.openSurface(pages.first.pageId);
+      await panel.settle();
+      final tree = tester.getRect(find.byType(ResourceTree));
+      final drag = await tester.startGesture(
+        tester.getCenter(inTree("Scene 1")),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(0, 12));
+      await pass(tester, 60);
+      final hand = Offset(tree.center.dx, tree.center.dy);
+      await drag.moveTo(hand);
+      final wheel = TestPointer(9, PointerDeviceKind.mouse)..hover(hand);
+      for (var turn = 0; turn < 30; turn++) {
+        await tester.sendEventToBinding(wheel.scroll(const Offset(0, 600)));
+        await pass(tester, 40);
+      }
+      expect(inTree("Scene 299"), findsOneWidget);
+      expect(find.byType(ResourceDragFeedback), findsOneWidget);
+
+      await drag.moveTo(
+        tester.getCenter(inTree("Scene 290")) + const Offset(0, 9),
+      );
+      await pass(tester, 60);
+      await drag.moveBy(const Offset(0, 1));
+      await pass(tester, 60);
+      await drag.up();
+      await panel.settle();
+      expect(find.byType(ResourceDragFeedback), findsNothing);
+      final document = panel.working;
+      final names = [
+        for (final line in ResourceOutline.of(
+          document,
+          OutlineShape.of(document, atlas.bookId)!,
+        ).lines((_) => true))
+          line.name,
+      ];
+      expect(names.indexOf("Scene 1"), names.indexOf("Scene 290") + 1);
+    },
+  );
+}

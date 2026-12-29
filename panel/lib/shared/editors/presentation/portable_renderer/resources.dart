@@ -50,7 +50,15 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         host,
       ),
       skir.ResourcesLayout_timelineWrapper(:final value) =>
-        _renderResourceTimeline(context, value, projection, view, host),
+        _renderResourceTimeline(
+          context,
+          value,
+          projection,
+          view,
+          (shown) => _orderedMembers(element, shown.members, childScope),
+          element.control.binding,
+          host,
+        ),
       skir.ResourcesLayout_gridWrapper(:final value) => _renderResourceGrid(
         value,
         element,
@@ -173,12 +181,19 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
             trail: companion?.trail,
             canvasBuilder: interactions?.canvasBuilder == null
                 ? null
-                : (context, toGrid, canvas) => interactions!.canvasBuilder!(
+                : (context, ground, canvas) => interactions!.canvasBuilder!(
                     context,
                     view,
-                    toGrid,
+                    ground,
                     canvas,
                   ),
+            arrivals: switch (interactions?.arrivals) {
+              final arrivals? => () => switch (arrivals(context, view)) {
+                final brought? => _landing(host, brought),
+                null => null,
+              },
+              null => null,
+            },
             data: GraphData(
               cellSize: cellSize,
               elements: [
@@ -297,68 +312,99 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     skir.TimelineResourcesLayout layout,
     PortableResourcesProjection projection,
     PortableResourcesView view,
+    List<PortableResourceMember>? Function(PortableResourcesProjection) order,
+    skir.BindingRef binding,
     PortableResourcesHost host,
   ) {
     final childScope = view.scope;
-    final tracks = <TimelineTrack>[];
-    for (final member in view.members) {
-      final cues = <TimelineElement>[];
-      for (final cue in projection.timeline[member.resource] ?? const []) {
-        final rendered = _timelineElement(context, cue, childScope, null);
-        if (rendered != null) cues.add(rendered);
-      }
-      tracks.add(
-        TimelineTrack(
-          id: TimelineIdentifier(member.resource.value),
-          header: (context) => _resourceTimelineHeader(context, member, view),
-          elements: cues,
-        ),
-      );
-    }
-    final onBoxed = PortableResourcesInteractionScope.maybeOf(context)?.onBoxed;
-    final timeline = Timeline(
-      onBoxed: onBoxed == null
-          ? null
-          : (touched) => onBoxed(context, [
-              for (final id in touched) skir.ResourceId(value: id.id),
-            ]),
-      data: TimelineData(tracks: tracks),
-      style: layout.appearance == null
-          ? null
-          : _resourceTimelineStyle(context, childScope, layout.appearance!),
-      onElementsCommited: childScope.enabled && !childScope.readOnly
-          ? (changes) async {
-              // It keeps showing where they were put until this is settled.
-              await _writeResources(
-                childScope,
-                host.moveTimelineElements([
-                  for (final change in changes)
-                    PortableTimelineChange(
-                      skir.ResourceId(value: change.id.id),
-                      change.startFrame,
-                      change.endFrame,
-                    ),
-                ], context: childScope.invocation),
+    final interactions = PortableResourcesInteractionScope.maybeOf(context);
+    final onBoxed = interactions?.onBoxed;
+    final style = layout.appearance == null
+        ? null
+        : _resourceTimelineStyle(context, childScope, layout.appearance!);
+    return HookBuilder(
+      builder: (context) {
+        final takes = useValueNotifier(false);
+        // What a person carries over it has its row and its frames already.
+        final brought = useValueListenable(takes)
+            ? interactions?.arrivals?.call(context, view)?.resources
+            : null;
+        final shown = brought == null
+            ? projection
+            : host.projectResources(
+                binding,
+                context: childScope.invocation,
+                arrivals: brought,
               );
-            }
-          : null,
-    );
-    if (tracks.isNotEmpty) return timeline;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        timeline,
-        IgnorePointer(
-          child: Center(
-            child: _EmptyPlane(
-              hint: childScope.enabled && !childScope.readOnly
-                  ? "Every track you create gets a row. What happens on it "
-                        "stands along the frames."
-                  : null,
+        final tracks = [
+          for (final member
+              in (brought == null ? null : order(shown)) ?? view.members)
+            TimelineTrack(
+              id: TimelineIdentifier(member.resource.value),
+              arrives: brought?.contains(member.resource) ?? false,
+              header: (context) => _resourceTimelineHeader(
+                context,
+                member,
+                view,
+                stands: !(brought?.contains(member.resource) ?? false),
+              ),
+              elements: [
+                for (final cue in shown.timeline[member.resource] ?? const [])
+                  ?_timelineElement(context, cue, childScope, null),
+              ],
             ),
-          ),
-        ),
-      ],
+        ];
+        final timeline = Timeline(
+          onBoxed: onBoxed == null
+              ? null
+              : (touched) => onBoxed(context, [
+                  for (final id in touched) skir.ResourceId(value: id.id),
+                ]),
+          data: TimelineData(tracks: tracks),
+          style: style,
+          onElementsCommited: childScope.enabled && !childScope.readOnly
+              ? (changes) async {
+                  // It keeps showing where they were put until this is settled.
+                  await _writeResources(
+                    childScope,
+                    host.moveTimelineElements([
+                      for (final change in changes)
+                        PortableTimelineChange(
+                          skir.ResourceId(value: change.id.id),
+                          change.startFrame,
+                          change.endFrame,
+                        ),
+                    ], context: childScope.invocation),
+                  );
+                }
+              : null,
+        );
+        final plane = Stack(
+          fit: StackFit.expand,
+          children: [
+            timeline,
+            if (tracks.isEmpty)
+              IgnorePointer(
+                child: Center(
+                  child: _EmptyPlane(
+                    hint: childScope.enabled && !childScope.readOnly
+                        ? "Every track you create gets a row. What happens on "
+                              "it stands along the frames."
+                        : null,
+                  ),
+                ),
+              ),
+          ],
+        );
+        return interactions?.canvasBuilder?.call(
+              context,
+              view,
+              // A row has no place but its order.
+              GraphGround(landingAt: (_) => null, takes: takes),
+              plane,
+            ) ??
+            plane;
+      },
     );
   }
 
@@ -367,16 +413,15 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
   Widget _resourceTimelineHeader(
     BuildContext context,
     PortableResourceMember member,
-    PortableResourcesView view,
-  ) {
+    PortableResourcesView view, {
+    required bool stands,
+  }) {
+    final item = _resourceItem(context, member, view);
     final wrapped = KeyedSubtree(
       key: ValueKey(member.resource),
-      child: _wrapResourceItem(
-        context,
-        view,
-        member,
-        _resourceItem(context, member, view),
-      ),
+      child: stands
+          ? _wrapResourceItem(context, view, member, item)
+          : IgnorePointer(child: item),
     );
     // Track headers can be narrower than what a type draws itself, which keeps
     // a usable width and is clipped instead of overflowing. A card fits always.
@@ -791,6 +836,29 @@ class _ResourceList extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How [brought] stand to each other on a graph. What has no place on one yet
+/// gets the smallest there is, as the Realm gives it.
+GraphArrivals? _landing(PortableResourcesHost host, PortableArrivals brought) {
+  if (brought.resources.isEmpty) return null;
+  GraphIdentifier idOf(skir.ResourceId id) => GraphIdentifier(id.value);
+  return GraphArrivals(
+    held: idOf(brought.resources.first),
+    grip: brought.grip,
+    cards: {
+      for (final id in brought.resources)
+        idOf(id): switch (host.graphPlacementOf(id)) {
+          final at? => GraphGridRect(
+            x: at.x,
+            y: at.y,
+            width: at.width,
+            height: at.height,
+          ),
+          null => GraphGridRect(x: 0, y: 0, width: 1, height: 1),
+        },
+    },
+  );
 }
 
 /// Which member of [view] is [dragged], or null when it is not one of them.
