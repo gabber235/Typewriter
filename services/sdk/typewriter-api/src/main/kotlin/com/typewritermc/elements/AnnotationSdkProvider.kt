@@ -20,7 +20,6 @@ import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.TextLines
 import com.typewritermc.presentation.asPresentationColor
 import com.typewritermc.presentation.literalColor
-import com.typewritermc.presentation.resourceHeading
 import com.typewritermc.presentation.textParagraph
 import com.typewritermc.types.Color
 import skirout.editor.v1.catalog.PresentationRole
@@ -67,7 +66,6 @@ object AreaNaming : AreaDisplay {
 object NoteInspector : Authoring {
     val noteView =
         NoteDefinition.presentation {
-            resourceHeading(title = appearance.label, color = appearance.accent)
             text {
                 label("Text")
                 textInput {
@@ -75,7 +73,10 @@ object NoteInspector : Authoring {
                     placeholder("Write it down for the others")
                 }
             }
-            color { colorInput { includeAlpha(false) } }
+            color {
+                label("Color")
+                colorInput { includeAlpha(false) }
+            }
             remainingFields()
         }
 }
@@ -83,12 +84,14 @@ object NoteInspector : Authoring {
 object AreaInspector : Authoring {
     val areaView =
         AreaDefinition.presentation {
-            resourceHeading(title = appearance.label, color = appearance.accent)
             name {
                 label("Title")
                 textInput { onComplete { value.trim() } }
             }
-            color { colorInput { includeAlpha(false) } }
+            color {
+                label("Color")
+                colorInput { includeAlpha(false) }
+            }
             remainingFields()
         }
 }
