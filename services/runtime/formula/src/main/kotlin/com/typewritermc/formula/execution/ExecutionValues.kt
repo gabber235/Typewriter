@@ -524,25 +524,32 @@ class ExecutionValues(
     fun accept(
         tx: ThingTransaction,
         writes: List<StoredWrite>,
+    ) = judge(tx, writes) { tx.require(false, it.says) }
+
+    /** Tells [broken] of each requirement that does not hold for [writes], as [accept] reads them. */
+    internal fun judge(
+        tx: ThingTransaction,
+        writes: List<StoredWrite>,
+        broken: (BrokenRequirement) -> Unit,
     ) {
         val ruled = writes.filter { it.place.variable()?.let(::hasRequirements) == true }
         if (ruled.isEmpty()) return
         val view = within(tx)
-        read { published -> view.read { reads -> ruled.forEach { view.judge(tx, it, published, reads) } } }
+        read { published -> view.read { reads -> ruled.forEach { view.judge(it, published, reads, broken) } } }
     }
 
-    /** Refuses [tx] when a rule on [write] does not hold as this run [reads] it. What [published] checked is used again. */
+    /** Tells [broken] of each rule on [write] that does not hold as this run [reads] it. What [published] checked is used again. */
     private fun judge(
-        tx: ThingTransaction,
         write: StoredWrite,
         published: QueryReads<ValueSource>,
         reads: QueryReads<ValueSource>,
+        broken: (BrokenRequirement) -> Unit,
     ) {
         val variable = checkNotNull(write.place.variable())
         val rules = checkNotNull(requirements(variable))
         val environment = environment(reads)
         val judged = Requirements(published, reads) { name -> reads.ruleInput(variable, write, name, environment) }
-        items(rules).forEach { rule -> judged.refusal(rules.item(rule))?.let { tx.require(false, it) } }
+        items(rules).forEach { rule -> judged.refusal(rules.item(rule))?.let { broken(BrokenRequirement(write.place, rule.value, it)) } }
     }
 
     private fun Place.variable(): ResourceId? = (declaration as? Declaration.Content)?.resource?.toSkir()
@@ -720,6 +727,9 @@ class ExecutionValues(
     /** Every variable with a requirement, which can refuse a change of it. */
     val guarded: Set<ResourceId> by lazy { exports.keys.filterTo(linkedSetOf(), ::hasRequirements) }
 
+    /** Every variable whose things a change makes. Such a thing is gone for good once it ends. */
+    val made: Set<ResourceId> by lazy { exports.keys.filterTo(linkedSetOf()) { madeBy(it.toResourceId()) != null } }
+
     private fun hasRequirements(variable: ResourceId): Boolean = requirements(variable)?.let(::items).orEmpty().isNotEmpty()
 
     /** Adds what this [row] of the variable at [place] points to. */
@@ -778,6 +788,13 @@ class ExecutionValues(
             read { reads -> binding(checkNotNull(reads.read(NamedAs(place.resource.toSkir())))).encode(value) }
         }
 }
+
+/** The requirement called [rule] on the variable of the row at [place] does not hold, for which it [says] why. */
+data class BrokenRequirement(
+    val place: Place,
+    val rule: String,
+    val says: String,
+)
 
 /** When an entry runs, and the same as it was [written], which is equal for two publications that say the same. */
 class PublishedSchedule(

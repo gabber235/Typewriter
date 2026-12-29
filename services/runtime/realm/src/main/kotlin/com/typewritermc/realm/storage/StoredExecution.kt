@@ -111,20 +111,37 @@ internal fun StoredView.empty(
     run: WriteRun,
     execution: ExecutionValues?,
 ) {
-    val rows = addresses.associate { address -> codec.place(address.wire()) to stored(address) }
-    val values =
-        rows.mapValues { (place, row) ->
-            row?.let {
-                readable(
-                    "What is left at ${place.declaration}",
-                ) { codec.decodeRow(execution, place, DataValue.serializer.fromJson(it)) }
-            }
+    leave(codec, addresses.associateWith(::stored), run, execution)
+}
+
+/**
+ * Stores each of [rows] with what it says is left there, for the events that follow it and the moments it says too, to whom
+ * what went was gone before.
+ */
+internal fun StoredView.leave(
+    codec: StoredCodec,
+    rows: Map<StoredAddress, JsonElement?>,
+    run: WriteRun,
+    execution: ExecutionValues?,
+) {
+    fun read(rows: Map<StoredAddress, JsonElement?>): Map<Place, Any?> =
+        rows.entries.associate { (address, row) ->
+            val place = codec.place(address.wire())
+            val read = "What is left at ${place.declaration}"
+            place to row?.let { readable(read) { codec.decodeRow(execution, place, DataValue.serializer.fromJson(it)) } }
         }
-    val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, RowChanges(values, values, values)) }
-    for ((place, row) in rows) {
-        val address = codec.wire(place).address()
-        set(address, row)
-        val moments = execution?.let { readable("The moments of ${place.declaration}") { it.moments(place, values[place]) } }
+    val left = read(rows)
+    val found = read(rows.mapValues { (address, _) -> stored(address) })
+    val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, RowChanges(found, left, left)) }
+    for ((address, row) in rows) {
+        val place = codec.place(address.wire())
+        val mentions =
+            row?.let {
+                readable("What ${place.declaration} points to") { codec.mentions(execution, place, DataValue.serializer.fromJson(it)) }
+            }
+        set(address, row, mentions.orEmpty())
+        previous(address, row)
+        val moments = execution?.let { readable("The moments of ${place.declaration}") { it.moments(place, left[place]) } }
         moments?.let { arm(address, it) }
     }
     subscribed?.bind()
@@ -251,7 +268,7 @@ private class RowChanges(
 )
 
 /** What [read] gives, or null when it cannot be read, with the cause kept in the log because nothing is refused for it. */
-private fun <T : Any> readable(
+internal fun <T : Any> readable(
     what: String,
     read: () -> T?,
 ): T? =

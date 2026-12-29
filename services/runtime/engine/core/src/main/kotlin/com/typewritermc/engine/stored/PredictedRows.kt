@@ -187,7 +187,7 @@ internal fun StoredCodec.evaluation(
     published: PublishedValues? = null,
     mentioning: (DataValue) -> Collection<StoredPlace> = { emptyList() },
     read: (StoredPlace) -> Unit = {},
-) = ledger(published?.execution, run, KnownRows(rows, read), mentioning)
+) = ledger(published?.execution, run, KnownRows(rows, read), mentioning = mentioning)
 
 /** The [known] rows of this server, which tells what is [asked] of them. */
 private class KnownRows(

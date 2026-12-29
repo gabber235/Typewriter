@@ -32,8 +32,11 @@ internal data class StoredEnding(
     val guards: Set<StoredAddress>,
 ) {
     /** What finds the rows that point to it, or to something that rests on it. */
-    val finds: Set<String> get() = setOf(identity, mentionOfResting(identity))
+    val finds: Set<String> get() = mentionsOf(identity)
 }
+
+/** What finds the rows that point to [identity], or to something that rests on it. */
+internal fun mentionsOf(identity: String): Set<String> = setOf(identity, mentionOfResting(identity))
 
 /** One stored row as it reads now. */
 internal class StoredRow(
@@ -132,15 +135,34 @@ private fun Transaction.mentioning(
     condition: String,
     parameters: Map<String, Any?>,
 ): Set<StoredAddress> {
+    val found = rows("$MENTIONING AND $condition;", parameters + ("mentions" to finds.toList()))
+    return unmaintained(found.map { StoredAddress.decode(it.getString()) })
+}
+
+/** Every row that one of [finds] finds, and that no rule keeps up to date. */
+internal fun Transaction.mentioning(finds: Set<String>): Set<StoredAddress> =
+    if (finds.isEmpty()) emptySet() else mentioning(finds, "true", emptyMap())
+
+/** The rows of [declarations] that belong to one of [owners], and that no rule keeps up to date. */
+internal fun Transaction.owned(
+    owners: Set<String>,
+    declarations: Set<String>,
+): Set<StoredAddress> {
+    if (declarations.isEmpty()) return emptySet()
     val found =
-        rows(
-            "$MENTIONING AND $condition;",
-            parameters + ("mentions" to finds.toList()),
-        ).map { it.getString() }
-    val maintained =
-        rows("SELECT VALUE address FROM \$records;", mapOf("records" to found.map { RecordId("stored_production", it) }))
-            .mapTo(hashSetOf()) { it.getString() }
-    return found.filterNot(maintained::contains).mapTo(linkedSetOf(), StoredAddress::decode)
+        rows("$OWNED AND declaration IN \$declarations;", mapOf("owners" to owners.toList(), "declarations" to declarations.toList()))
+    return unmaintained(found.map { StoredAddress.decode(it.getString()) })
+}
+
+/** Asks for the rows that belong to one of some owners, through the index that knows whose each is. */
+internal const val OWNED = "SELECT VALUE address FROM stored_value WITH INDEX stored_owners WHERE owners CONTAINSANY \$owners"
+
+/** Those of [addresses] that no rule keeps up to date. */
+internal fun Transaction.unmaintained(addresses: Collection<StoredAddress>): Set<StoredAddress> {
+    if (addresses.isEmpty()) return emptySet()
+    val records = addresses.map { RecordId("stored_production", it.encoded) }
+    val maintained = rows("SELECT VALUE address FROM \$records;", mapOf("records" to records)).mapTo(hashSetOf()) { it.getString() }
+    return addresses.filterTo(linkedSetOf()) { it.encoded !in maintained }
 }
 
 internal fun encodeMentions(mentions: List<Mention>): String =

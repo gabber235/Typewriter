@@ -199,7 +199,7 @@ val VariableEndingsTest by testSuite {
         }
     }
 
-    test("the end of a player ends what is theirs and empties what points to it, and only a deleted player is pointed to no more") {
+    test("the end of a player ends what is theirs and empties what points to them, also when they only begin again") {
         val acts =
             mapOf(
                 "adopt" to "shown = Pet(protagonist)\nTeam(\"Red\").captain = protagonist",
@@ -212,9 +212,10 @@ val VariableEndingsTest by testSuite {
             }
             kept.act("adopt") shouldBe Committed
             seen() shouldBe 11
-            kept.reset(ALICE)
+            kept.reset(ALICE) shouldBe emptyMap()
             kept.rows("Pet") shouldBe 0
-            seen() shouldBe 1
+            seen() shouldBe 0
+            kept.act("adopt") shouldBe Committed
             kept.delete(ALICE)
             seen() shouldBe 0
         }

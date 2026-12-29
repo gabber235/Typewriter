@@ -123,9 +123,21 @@ method FollowStored(
   internal_error: InternalError = 2;
 } = 942202;
 
+/// What becomes of everything that is stored for someone.
 enum PurgeKind(84220013) {
+  /// Everything has its default again and nothing points to them any more, except for what a requirement keeps.
   reset = 1;
+  /// Everything goes, and so do they. No requirement is asked. Someone who is online can store nothing until they connect again.
   forget = 2;
+  /// Only for game verification, which starts every requirement with a player who never played. As forget, everything goes and
+  /// no requirement is asked, since what one keeps would leak into the next test. As reset, they can go on at once.
+  wipe = 3;
+}
+
+/// A row that a reset left as it was, and what the requirement that kept it says.
+struct KeptByReset(84220014) {
+  place: StoredPlace = 0;
+  message: string = 1;
 }
 
 method PurgeStored(
@@ -134,7 +146,10 @@ method PurgeStored(
     kind: PurgeKind = 1;
   }
 ): enum {
-  purged = 1;
-  stale_error = 2;
-  internal_error: InternalError = 3;
+  /// Everything went but these rows. Only a reset keeps any.
+  purged: [KeptByReset] = 1;
+  /// Nothing was reset, because no part of it can be without breaking the requirement that says this.
+  refused: string = 2;
+  stale_error = 3;
+  internal_error: InternalError = 4;
 } = 942203;

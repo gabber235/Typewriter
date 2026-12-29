@@ -159,7 +159,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 EngineOwners({ mapOf("writer" to "writer_host", "reader" to "reader_host") }) { codec.encode(it).ownerKey() }
             val storage = InMemoryBlobEndpoint()
             val routes =
-                StoredRoutes(store, address, realm, this, owners, storage, secondPerRead()) { call, run, _ ->
+                StoredRoutes(store, address, realm, this, owners, storage, { read -> read(codec, null) }, secondPerRead()) { call, run, _ ->
                     attempts += run
                     execute(codec, call, run)
                     kept = keeping

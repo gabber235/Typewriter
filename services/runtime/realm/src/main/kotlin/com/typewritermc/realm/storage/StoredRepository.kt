@@ -12,7 +12,6 @@ import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
-import com.typewritermc.stored.mentionOfResting
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -46,7 +45,7 @@ private const val ATTACHED_ENGINES = "attached-engines"
 
 /** What ends with its owner, beside the values themselves. */
 private val OWNED_TABLES =
-    listOf("stored_work", "stored_dependency", "stored_production", "stored_binding_error", "stored_refusal", "stored_deadline")
+    listOf("stored_work", "stored_dependency", "stored_production", "stored_binding_error", "stored_refusal")
 
 private enum class StoredAdmission { ADMITTED, OBSOLETE, CONFLICT, WAITING }
 
@@ -462,7 +461,10 @@ internal class StoredRepository(
         return seen
     }
 
-    /** Reset preserves eligibility. Forget removes it. Both fence outstanding evaluations before deleting rows. */
+    /**
+     * Takes everything of [owner] and empties what points to them, whatever a requirement says. They are gone when this
+     * [forget]s them, and otherwise begin again. Either way nothing that was evaluated before can still be stored.
+     */
     fun purge(
         owner: String,
         forget: Boolean,
@@ -472,36 +474,92 @@ internal class StoredRepository(
             .inTransaction { transaction ->
                 val current = transaction.record("stored_owner", owner).string("lifetime") ?: return@inTransaction false
                 if (expectedLifetime != null && current != expectedLifetime) return@inTransaction false
-                val affected = transaction.descendants(owner)
-                val last = transaction.lastChange()
-                val before = transaction.endBindings(affected)
-                before.keys.forEach { transaction.delete("stored_value", it.encoded) }
-                val lifetimes =
-                    (affected + before.keys.flatMap { it.owners }).associateWith {
-                        checkNotNull(transaction.record("stored_owner", it).string("lifetime"))
-                    }
-                for (identity in affected) {
-                    if (forget) {
-                        transaction.delete("stored_owner", identity)
-                    } else {
-                        val parents = transaction.record("stored_owner", identity).strings("parents")
-                        transaction.beginLifetime(identity, UUID.randomUUID().toString(), parents)
-                    }
-                }
-                transaction.journal(ChangedRows(before.keys.associateWith { null }, before), affected, lifetimes)
-                transaction.empty(affected.flatMapTo(linkedSetOf()) { mentionsThatEnd(it, forget) }, last)
+                transaction.purge(transaction.descendants(owner), forget, transaction.lastChange())
                 true
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 
     /**
-     * What finds the mentions that go with [owner], which ends when [forget] is set and starts over otherwise. A thing that
-     * rests on it is gone either way. Whether something that points to a player loses them when that player only starts over
-     * is still to be decided, and this is the one place that says it does not.
+     * Takes every row of [affected] but the [kept] ones, and empties what pointed to them up to the change numbered [last].
+     * They are gone when this [forget]s them, and otherwise begin again.
      */
-    private fun mentionsThatEnd(
-        owner: String,
+    private fun Transaction.purge(
+        affected: Set<String>,
         forget: Boolean,
-    ): Set<String> = if (forget) setOf(owner, mentionOfResting(owner)) else setOf(mentionOfResting(owner))
+        last: Long,
+        kept: Set<StoredAddress> = emptySet(),
+    ) {
+        val before = endBindings(affected, kept)
+        before.keys.forEach { delete("stored_value", it.encoded) }
+        val lifetimes =
+            (affected + before.keys.flatMap { it.owners }).associateWith {
+                checkNotNull(record("stored_owner", it).string("lifetime"))
+            }
+        if (forget) {
+            affected.forEach { delete("stored_owner", it) }
+        } else {
+            val renewed = affected.associateWith { UUID.randomUUID().toString() }
+            for ((identity, lifetime) in renewed) {
+                beginLifetime(identity, lifetime, record("stored_owner", identity).strings("parents"))
+            }
+            renewDeadlines(kept, renewed)
+        }
+        journal(ChangedRows(before.keys.associateWith { null }, before), affected, lifetimes)
+        empty(affected.flatMapTo(linkedSetOf(), ::mentionsOf), last)
+    }
+
+    /**
+     * What a reset of [owner] can be refused by, given the [guarded] declarations and those of things that are [made], or null
+     * when they are gone.
+     */
+    fun resetScope(
+        owner: String,
+        guarded: Set<String>,
+        made: Set<String>,
+    ): ResetScope? = database.inPreviewTransaction { it.resetScope(owner, guarded, made) }
+
+    private fun Transaction.resetScope(
+        owner: String,
+        guarded: Set<String>,
+        made: Set<String>,
+    ): ResetScope? {
+        if (record("stored_owner", owner).string("lifetime") == null) return null
+        val affected = descendants(owner)
+        val judged = owned(affected, guarded) + guards(affected.flatMapTo(linkedSetOf(), ::mentionsOf), guarded)
+        return ResetScope(affected, judged, if (judged.isEmpty()) emptySet() else owned(affected, made))
+    }
+
+    /** Every row that one of [finds] finds. */
+    fun pointing(finds: Set<String>): Set<StoredAddress> = database.inPreviewTransaction { it.mentioning(finds) }
+
+    /** Those of [addresses] that no rule keeps up to date. */
+    fun unmaintained(addresses: Set<StoredAddress>): Set<StoredAddress> = database.inPreviewTransaction { it.unmaintained(addresses) }
+
+    /** Resets [owner] as [reset] was judged. Gives false when that does not hold any more. */
+    fun commit(
+        owner: String,
+        lifetime: String,
+        reset: StoredReset,
+    ): Boolean =
+        database
+            .inTransaction { transaction ->
+                if (transaction.record("stored_owner", owner).string("lifetime") != lifetime) return@inTransaction false
+                if (transaction.resetScope(owner, reset.guarded, reset.made) != reset.scope) return@inTransaction false
+                if (transaction.mentioning(reset.staying) != reset.pointing) return@inTransaction false
+                if (transaction.ownerFailure(reset.evaluation) != null || !transaction.valid(reset.evaluation)) return@inTransaction false
+                val last = transaction.lastChange()
+                transaction.restate(reset.evaluation, last + 1)
+                transaction.apply(reset.evaluation)
+                transaction.purge(reset.scope.affected, forget = false, last, reset.kept.keys)
+                true
+            }.also { if (it) mutableUpdates.tryEmit(Unit) }
+
+    /** Stores the rows [evaluation] leaves as they were again, as of the change numbered [at], so that they keep what they point to. */
+    private fun Transaction.restate(
+        evaluation: StoredEvaluation,
+        at: Long,
+    ) = evaluation.changes
+        .filter { (address, row) -> evaluation.expected[address] == row }
+        .forEach { (address, row) -> if (row != null) put(address, row, evaluation.mentions[address].orEmpty(), at) }
 
     /** Makes what [finds] finds read as empty, and tells whoever reads such rows at once. */
     private fun Transaction.empty(
@@ -583,7 +641,11 @@ internal class StoredRepository(
         return taken
     }
 
-    private fun Transaction.endBindings(affected: Set<String>): Map<StoredAddress, JsonElement> {
+    /** Ends everything that was still to run for [affected], and gives every row of theirs but the [kept] ones. */
+    private fun Transaction.endBindings(
+        affected: Set<String>,
+        kept: Set<StoredAddress> = emptySet(),
+    ): Map<StoredAddress, JsonElement> {
         val before = linkedMapOf<StoredAddress, JsonElement>()
         for (identity in affected) {
             val parameters = mapOf("owner" to identity)
@@ -598,8 +660,11 @@ internal class StoredRepository(
             for (table in OWNED_TABLES) {
                 query("DELETE $table WHERE owner_keys CONTAINS \$owner;", parameters).take(0)
             }
+            // A row that stays still waits for its moments.
+            val waiting = parameters + ("kept" to kept.map { it.encoded })
+            query("DELETE stored_deadline WHERE owner_keys CONTAINS \$owner AND address NOT IN \$kept;", waiting).take(0)
         }
-        return before
+        return before - kept
     }
 
     /** Pages are durable until explicitly acknowledged after all affected bindings have been scheduled. */

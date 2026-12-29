@@ -10,7 +10,6 @@ import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.isThing
-import com.typewritermc.stored.mentionOfResting
 import com.typewritermc.stored.restsOn
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -439,7 +438,7 @@ internal class StoredView(
         identity: String,
         guarded: Set<String>,
     ): Set<StoredAddress> {
-        val (refusing, others) = repository.mentioning(setOf(identity, mentionOfResting(identity)), guarded)
+        val (refusing, others) = repository.mentioning(mentionsOf(identity), guarded)
         guards[identity] = refusing
         return refusing + others
     }

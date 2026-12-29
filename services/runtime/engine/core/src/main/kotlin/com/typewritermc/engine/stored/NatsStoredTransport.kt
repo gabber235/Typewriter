@@ -126,8 +126,9 @@ class NatsStoredTransport(
             }
 
             is CommunicationResult.Success -> {
-                when (result.value) {
-                    PurgeStoredResponse.PURGED -> Committed
+                when (val answer = result.value) {
+                    is PurgeStoredResponse.PurgedWrapper -> Committed
+                    is PurgeStoredResponse.RefusedWrapper -> Refused(answer.value)
                     PurgeStoredResponse.STALE_ERROR -> Refused("The stored owner lifetime changed")
                     else -> throw StoredUnavailable("Stored purge is unavailable")
                 }

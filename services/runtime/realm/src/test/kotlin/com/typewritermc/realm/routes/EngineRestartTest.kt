@@ -281,7 +281,15 @@ private suspend fun BrokerClients.unpublishedRealm(
             store.commit(StoredSubmission("seed", 1), rows.result()) shouldBe StoredCommit.Decided(Committed)
             val owners = EngineOwners({ mapOf(server.id.value to SERVICE) }) { codec.encode(it).ownerKey() }
             val routes =
-                StoredRoutes(store, address, realm, this, owners, InMemoryBlobEndpoint()) { call, run, reporter ->
+                StoredRoutes(
+                    store,
+                    address,
+                    realm,
+                    this,
+                    owners,
+                    InMemoryBlobEndpoint(),
+                    { read -> read(codec, null) },
+                ) { call, run, reporter ->
                     if (call == held) {
                         reached.complete(Unit)
                         answer.await()

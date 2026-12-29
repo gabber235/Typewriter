@@ -169,8 +169,27 @@ internal class Kept(
         }
     }
 
-    /** Resets [who], which ends every row that is theirs. */
-    fun reset(who: Protagonist) = purge(who, forget = false)
+    /** Resets [who], and gives each variable that kept a row for what its requirement says. */
+    suspend fun reset(who: Protagonist): Map<String, String> {
+        val values = checkNotNull(published)
+        val codec = StoredCodec(values.catalog, values.bindings)
+        val owner = codec.encode(who).ownerKey()
+        val run = WriteRun("reset:${++runs}", now)
+        val outcome = store.reset(owner, checkNotNull(store.lifetime(owner)), run) { read -> read(codec, values) }
+        val names = named.entries.associate { (name, id) -> id to name }
+        return (outcome as ResetOutcome.Done).kept.entries.associate { (row, says) ->
+            names.getValue((codec.place(row.wire()).declaration as Declaration.Content).resource.toSkir()) to says
+        }
+    }
+
+    /** Takes everything of [who] as a game test does before it begins, after which they can go on. */
+    fun wipe(who: Protagonist) = purge(who, forget = false)
+
+    /** Whether the realm still knows [who]. */
+    fun isAdmitted(who: Protagonist): Boolean {
+        val values = checkNotNull(published)
+        return store.lifetime(StoredCodec(values.catalog, values.bindings).encode(who).ownerKey()) != null
+    }
 
     /** Deletes [who], after which nothing points to them any more either. */
     fun delete(who: Protagonist) = purge(who, forget = true)

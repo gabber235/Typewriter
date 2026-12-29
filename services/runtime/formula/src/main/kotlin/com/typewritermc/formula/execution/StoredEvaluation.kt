@@ -2,11 +2,15 @@ package com.typewritermc.formula.execution
 
 import com.typewritermc.identity.Thing
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.GuardedTransaction
+import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.Mentions
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredDefinition
+import com.typewritermc.stored.StoredWrite
+import com.typewritermc.stored.ThingTransaction
 import com.typewritermc.stored.WriteEvaluation
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.stored.mentionsOnEnd
@@ -22,6 +26,7 @@ fun StoredCodec.ledger(
     execution: ExecutionValues?,
     run: WriteRun,
     stored: RowReader,
+    accept: ThingTransaction.(List<StoredWrite>) -> Unit = { writes -> execution?.accept(this, writes) },
     mentioning: (DataValue) -> Collection<StoredPlace> = { emptyList() },
 ): WriteEvaluation =
     WriteEvaluation(
@@ -35,8 +40,31 @@ fun StoredCodec.ledger(
         },
         mentions = StoredMentions(this, execution, mentioning),
         apply = { operation -> checkNotNull(execution).apply(this, operation) },
-        accept = { writes -> execution?.accept(this, writes) },
+        accept = accept,
     )
+
+/**
+ * The requirements that do not hold for [writes], in the order a creator sees them, where [stored] already has what those
+ * leave. Fails when they cannot be judged.
+ */
+fun StoredCodec.broken(
+    execution: ExecutionValues,
+    run: WriteRun,
+    stored: RowReader,
+    writes: List<StoredWrite>,
+): List<BrokenRequirement> {
+    val broken = mutableListOf<BrokenRequirement>()
+    val nothing =
+        object : GuardedWrite {
+            override fun GuardedTransaction.run() = Unit
+        }
+    val judged = ledger(execution, run, stored, accept = { execution.judge(this, writes, broken::add) }).evaluate(nothing)
+    judged.refusal?.let { error(it.message) }
+    return broken
+}
+
+/** The thing whose fields the row at [place] holds, as whatever points to it stores it. */
+fun StoredCodec.thingAt(place: Place): DataValue = encode(place.thing())
 
 private class StoredMentions(
     private val codec: StoredCodec,

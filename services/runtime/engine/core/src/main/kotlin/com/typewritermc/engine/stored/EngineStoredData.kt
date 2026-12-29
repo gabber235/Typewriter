@@ -209,7 +209,7 @@ class EngineStoredData(
 
     suspend fun purge(
         owner: Identity,
-        kind: PurgeKind = PurgeKind.RESET,
+        kind: PurgeKind,
     ): Decision = active.value?.purge(owner, kind) ?: Refused("The engine is not active")
 
     override suspend fun submit(write: Write): Attempt = active.value?.submit(write) ?: Refused("The engine is not active")
@@ -695,7 +695,7 @@ internal fun StoredView.observedPurge(
     if (!ready || previous.owner !in demand.owners) return false
     val token = lifetimes[previous.owner]
     return when (kind) {
-        PurgeKind.RESET -> token != null && token != previous.token
+        PurgeKind.RESET, PurgeKind.WIPE -> token != null && token != previous.token
         PurgeKind.FORGET -> token == null
         else -> error("Unknown purge kind")
     }
