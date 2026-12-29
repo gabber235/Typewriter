@@ -153,8 +153,13 @@ class GraphViewportController {
   /// Where a canvas with [elements] opens: with all of them on screen where
   /// they can still be worked with, and otherwise where the first of them
   /// stand together. An empty corner never shows first, and where there is room
-  /// no element lies under what stands in the corner over the graph.
-  static Matrix4 opening(Iterable<Rect> elements, Size viewport) {
+  /// no element lies under what stands in the corner over the graph, [edge]
+  /// away from its sides.
+  static Matrix4 opening(
+    Iterable<Rect> elements,
+    Size viewport, {
+    EdgeInsets edge = EdgeInsets.zero,
+  }) {
     final placed = _firstLook(elements, viewport);
     final shown = [
       for (final one in elements) MatrixUtils.transformRect(placed, one),
@@ -162,9 +167,10 @@ class GraphViewportController {
     if (shown.isEmpty) return placed;
     // The small map only shows while something is out of sight.
     final fits = shown.length == elements.length;
+    final area = fits ? GraphCorner.bar : GraphCorner.map;
     final corner = GraphCorner.of(
       viewport,
-      fits ? GraphCorner.bar : GraphCorner.map,
+      Size(area.width + edge.left, area.height + edge.bottom),
     );
     List<Rect> under(Offset by) => [
       for (final one in shown)
@@ -214,7 +220,7 @@ class GraphViewportController {
       max(1, viewport.width - side * 2) / readable,
       max(1, viewport.height - side * 2) / readable,
     );
-    var most = double.negativeInfinity;
+    var best = double.negativeInfinity;
     var place = all.topLeft;
     final corners = {
       all.topLeft,
@@ -237,14 +243,25 @@ class GraphViewportController {
       final far =
           (corner.dx - all.left) / room.width +
           (corner.dy - all.top) / room.height;
-      final worth = held.length - far * 4;
-      if (held.isEmpty || worth <= most) continue;
-      most = worth;
+      final most = held.length - far * 4;
+      if (held.isEmpty || most <= best) continue;
       final group = held.reduce((all, one) => all.expandToInclude(one));
-      place = Offset(
+      final start = Offset(
         group.left,
         group.top - clampDouble((room.height - group.height) / 2, 0, above),
       );
+      final window =
+          (start - const Offset(side, side) / readable) & viewport / readable;
+      // One that is cut where the canvas begins costs as much as two.
+      final cut = elements.where(
+        (it) =>
+            it.overlaps(window) &&
+            (it.top < window.top || it.left < window.left),
+      );
+      final worth = most - cut.length * 2;
+      if (worth <= best) continue;
+      best = worth;
+      place = start;
     }
     return Matrix4.identity()
       ..translateByDouble(

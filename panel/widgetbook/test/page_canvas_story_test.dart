@@ -1,10 +1,49 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook_workspace/stories/shared/graph/presentation/page_canvas.stories.dart";
 
 import "support/stories.dart";
 
 void main() {
+  testWidgets("the canvas runs on to the edge of the page, and what floats on "
+      "it stays clear of that", (tester) async {
+    await tester.pumpStory(pageOfEntriesUseCase);
+
+    final page = tester.getRect(find.byType(PagePane));
+    final canvas = tester.getRect(find.byType(Graph));
+    expect(canvas.left, page.left);
+    expect(canvas.right, page.right);
+    expect(canvas.bottom, page.bottom);
+    for (final (floats, right) in [
+      (find.byTooltip("Zoom in"), false),
+      (find.widgetWithText(Button, "New element"), true),
+    ]) {
+      final at = tester.getRect(floats);
+      expect(page.bottom - at.bottom, greaterThanOrEqualTo(24));
+      expect(
+        right ? page.right - at.right : at.left - page.left,
+        greaterThanOrEqualTo(24),
+      );
+    }
+  });
+
+  testWidgets("a scene stands in its book", (tester) async {
+    final panel = await tester.pumpStory(sceneUseCase);
+
+    for (final name in ["Library", "The drowned lighthouse", "The harbour"]) {
+      expect(panel.shows(name), isTrue, reason: name);
+    }
+    expect(panel.shows("Tags"), isFalse);
+  });
+
+  testWidgets("the X-ray follows the player that is chosen", (tester) async {
+    final panel = await tester.pumpStory(xRayOnCanvasUseCase);
+
+    expect(panel.shows("Choose a player"), isFalse);
+    expect(panel.shows("Nobody is online"), isFalse);
+  });
+
   testWidgets("opening a card shows its fields in the inspector", (
     tester,
   ) async {

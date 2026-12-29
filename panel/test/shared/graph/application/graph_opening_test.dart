@@ -18,6 +18,27 @@ void main() {
     expect(all.width, 700);
   });
 
+  test("a larger canvas never opens in the middle of a row, even where more "
+      "cards would show", () {
+    Rect card(double x, double y) => Rect.fromLTWH(x, y, 200, 50);
+    final cards = [
+      for (final x in const [0.0, 250.0, 500.0]) card(x, 0),
+      card(500, 100),
+      for (final y in const [400.0, 700.0])
+        for (final x in const [0.0, 250.0, 500.0, 750.0]) card(x, y),
+      for (var row = 0; row < 6; row++) card(0, 1400.0 + row * 300),
+    ];
+
+    final view = GraphViewportController.opening(cards, window);
+
+    for (final one in cards) {
+      final at = shown(view, one);
+      if (at.overlaps(Offset.zero & window)) {
+        expect(at.top, greaterThanOrEqualTo(0), reason: "$one");
+      }
+    }
+  });
+
   test("a larger canvas opens on cards that can be read, not on a corner "
       "without any", () {
     // Nothing stands in the top left corner.

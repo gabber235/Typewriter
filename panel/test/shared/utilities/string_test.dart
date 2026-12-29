@@ -21,6 +21,14 @@ void main() {
       });
     });
 
+    test("inSentence writes a kind as a part of a sentence", () {
+      expect("Element".inSentence, "element");
+      expect("Event Entry".inSentence, "event entry");
+      expect("NPC Talk".inSentence, "NPC talk");
+      expect("Élan".inSentence, "élan");
+      expect("page".inSentence, "page");
+    });
+
     group("snakeCase", () {
       test("converts camelCase to snake_case", () {
         expect("helloWorld".snakeCase(), "hello_world");

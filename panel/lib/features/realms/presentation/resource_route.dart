@@ -129,7 +129,8 @@ class ResourceSurface extends HookConsumerWidget {
     WidgetRef ref,
     ResourceSurfaceLayout layout,
   ) {
-    final workspace = layout == ResourceSurfaceLayout.workspace;
+    final canvas = layout == ResourceSurfaceLayout.canvas;
+    final workspace = canvas || layout == ResourceSurfaceLayout.workspace;
     final editing = ref.watch(realmEditingProvider(scope));
     final commands = ref.watch(authoredResourceCommandsProvider(scope));
     final creation = ref
@@ -152,8 +153,11 @@ class ResourceSurface extends HookConsumerWidget {
       routedResource: resource,
       openResource: open,
     );
+    final edge = canvas ? PagePane.roomOf(context) : EdgeInsets.zero;
     final content = Padding(
-      padding: EdgeInsets.all(context.spacing.space2),
+      padding: canvas && firstDay == null && shelf == null
+          ? EdgeInsets.zero
+          : edge + EdgeInsets.all(context.spacing.space2),
       child: ClearsSelection(
         child:
             firstDay ??
@@ -177,6 +181,7 @@ class ResourceSurface extends HookConsumerWidget {
     );
     return PagePane(
       id: "resource",
+      fills: canvas,
       child: Material(
         child: ManagedActionSet(
           shortcuts: [
@@ -197,7 +202,10 @@ class ResourceSurface extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PlaceBar(scope: scope, resource: resource),
+              Padding(
+                padding: edge.copyWith(bottom: 0),
+                child: PlaceBar(scope: scope, resource: resource),
+              ),
               Expanded(
                 child: switch (creation) {
                   final creation? => Stack(

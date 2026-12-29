@@ -246,24 +246,51 @@ class _PaneCoordinatorScope extends InheritedWidget {
 ///
 /// It lies equally far from every edge, so the ring around it is whole.
 class PagePane extends StatelessWidget {
-  const PagePane({required this.id, required this.child, super.key});
+  const PagePane({
+    required this.id,
+    required this.child,
+    this.fills = false,
+    super.key,
+  });
 
   final String id;
   final Widget child;
 
+  /// Whether the page runs on to the edge of the sheet, as a canvas does. What
+  /// has to stay clear of that edge keeps the [PageRoom].
+  final bool fills;
+
+  /// The room that a page keeps free along the edge of the sheet.
+  static EdgeInsets roomOf(BuildContext context) =>
+      EdgeInsets.all(context.spacing.space2 + Pane.ringSize);
+
   @override
-  Widget build(BuildContext context) {
-    final space = context.spacing.space2;
-    return Pane(
-      id: id,
-      primary: true,
-      borderRadius: context.shapes.largeBorderRadius,
-      // Beside it on the right is the handle of the inspector, or its room.
-      margin: EdgeInsets.all(space)
-          .copyWith(right: context.isMobile ? null : 0),
+  Widget build(BuildContext context) => Pane(
+    id: id,
+    primary: true,
+    borderRadius: context.shapes.largeBorderRadius,
+    margin: EdgeInsets.all(context.spacing.space2),
+    fills: fills,
+    child: PageRoom(
+      room: fills ? roomOf(context) : EdgeInsets.zero,
       child: child,
-    );
-  }
+    ),
+  );
+}
+
+/// How far what floats on a page, such as its main action, has to come in from
+/// the edges of a page that runs on to the edge of the sheet.
+class PageRoom extends InheritedWidget {
+  const PageRoom({required this.room, required super.child, super.key});
+
+  final EdgeInsets room;
+
+  static EdgeInsets of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageRoom>()?.room ??
+      EdgeInsets.zero;
+
+  @override
+  bool updateShouldNotify(PageRoom oldWidget) => room != oldWidget.room;
 }
 
 /// Gives a region its own focus scope and participates in shell navigation.
@@ -283,9 +310,14 @@ class Pane extends StatefulWidget {
     this.highlightOnFocus = true,
     this.trapFocus = true,
     this.margin = const EdgeInsets.all(8),
+    this.fills = false,
     this.borderRadius = const BorderRadius.all(Radius.circular(12)),
     super.key,
   });
+
+  /// How thick the ring is that shows where the keyboard is.
+  static const ringSize = 2.0;
+
   final String id;
   final Widget child;
   final bool primary;
@@ -293,6 +325,9 @@ class Pane extends StatefulWidget {
   final bool highlightOnFocus;
   final bool trapFocus;
   final EdgeInsetsGeometry? margin;
+
+  /// Whether the content goes on under [margin], with the ring over it.
+  final bool fills;
   final BorderRadiusGeometry? borderRadius;
 
   @override
@@ -378,13 +413,31 @@ class _PaneState extends State<Pane> {
       },
       child: widget.child,
     );
-    if (widget.highlightOnFocus) {
-      result = FocusHighlight(
-        type: _focusType,
-        borderRadius: widget.borderRadius,
-        size: widget.enabled ? 2 : 0,
-        child: result,
+    Widget ring(Widget child) => FocusHighlight(
+      type: _focusType,
+      borderRadius: widget.borderRadius,
+      size: widget.enabled ? Pane.ringSize : 0,
+      child: child,
+    );
+    if (widget.fills) {
+      return Stack(
+        fit: StackFit.passthrough,
+        children: [
+          _PaneGeometryMarker(registration: _registration, child: result),
+          if (widget.highlightOnFocus)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Padding(
+                  padding: widget.margin ?? EdgeInsets.zero,
+                  child: ring(const SizedBox.expand()),
+                ),
+              ),
+            ),
+        ],
       );
+    }
+    if (widget.highlightOnFocus) {
+      result = ring(result);
     } else if (widget.borderRadius != null) {
       result = DecoratedBox(
         decoration: BoxDecoration(borderRadius: widget.borderRadius),

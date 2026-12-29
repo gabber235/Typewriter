@@ -73,8 +73,11 @@ final class Page {
     this.bookId,
     this.chapter = "",
     this.priority = 0,
+    this.kind = "page",
   });
 
+  /// The type of the library that it is one of.
+  final String kind;
   final skir.ResourceId pageId;
   final skir.ResourceId? bookId;
   final String name;
@@ -87,7 +90,9 @@ final class Page {
     String? name,
     String? chapter,
     int? priority,
+    String? kind,
   }) => Page(
+    kind: kind ?? this.kind,
     pageId: pageId ?? this.pageId,
     bookId: bookId ?? this.bookId,
     name: name ?? this.name,
@@ -96,16 +101,21 @@ final class Page {
   );
 }
 
-/// A scene a fixture document starts with: a section of the realm whose
-/// workspace lays its [tracks] out on a timeline.
+/// A scene a fixture document starts with, whose workspace lays its [tracks]
+/// out on a timeline: a page of the book [bookId] in its [chapter], or without
+/// a book a section of the realm.
 final class Scene {
   const Scene({
     required this.sceneId,
     required this.name,
+    this.bookId,
+    this.chapter = "",
     this.tracks = const [],
   });
 
   final skir.ResourceId sceneId;
+  final skir.ResourceId? bookId;
+  final String chapter;
   final String name;
   final List<Track> tracks;
 }

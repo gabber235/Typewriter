@@ -30,6 +30,13 @@ extension StringX on String {
 
   static final _written = RegExp(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$");
 
+  /// The name of a kind of thing within a sentence or on a button, such as the
+  /// `event entry` of "New event entry". Names in capitals, such as NPC, stay.
+  String get inSentence => replaceAllMapped(
+    RegExp(r"(?<!\p{L})\p{Lu}(?=\p{Ll})", unicode: true),
+    (first) => first[0]!.toLowerCase(),
+  );
+
   String? get nullIfEmpty => isEmpty ? null : this;
 
   /// Replaces [prefix] only when it occurs at the start of this string.
