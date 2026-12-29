@@ -320,14 +320,18 @@ private fun Checker.functionOffer(
     name: String,
     function: FormulaFunction,
     solved: Map<ParameterKey, TypeUse>,
+    isDotted: Boolean = false,
 ): Offer {
     val result = function.signature.result.applied(solved)
+    // A dot gives the first of all it takes, which is a context slot when there is one.
+    val given = if (isDotted && function.signature.context.isEmpty()) 1 else 0
+    val asked = function.signature.parameters.drop(given)
     val parameters =
-        function.signature.parameters.joinToString { slot ->
+        asked.joinToString { slot ->
             slot.type.applied(solved)?.let { "${slot.name}: ${shown(it)}" } ?: slot.name
         }
-    val given = result?.let(::shown)
-    val detail = if (function.signature.parameters.isEmpty()) given else listOfNotNull("($parameters)", given).joinToString(" -> ")
+    val type = result?.let(::shown)
+    val detail = if (asked.isEmpty()) type else listOfNotNull("($parameters)", type).joinToString(" -> ")
     return Offer(name, CompletionKind.Function, result, detail)
 }
 
@@ -388,7 +392,7 @@ private fun Checker.takingOffer(
     receiver: TypeUse,
 ): Offer? =
     usable(name).firstNotNullOfOrNull { function ->
-        solvedBefore(function, receiver)?.let { functionOffer(name, function, it) }
+        solvedBefore(function, receiver)?.let { functionOffer(name, function, it, isDotted = true) }
     }
 
 /** What a [receiver] before the dot makes of the type parameters of [function], or null when it does not take one. */
@@ -396,7 +400,7 @@ internal fun Checker.solvedBefore(
     function: FormulaFunction,
     receiver: TypeUse,
 ): Map<ParameterKey, TypeUse>? {
-    val slot = function.signature.context.firstOrNull() ?: return null
+    val slot = function.callSignature.slots.firstOrNull() ?: return null
     val solved = mutableMapOf<ParameterKey, TypeUse>()
     val takes =
         unify(slot.type, receiver, solved) &&

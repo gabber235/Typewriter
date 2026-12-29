@@ -113,6 +113,10 @@ private class CallState(
 
     /** The slots whose argument did not fit what was solved before it, in the order they were checked. */
     val misfits = mutableListOf<Int>()
+
+    /** The context slots and the parameters nothing fills yet, where a receiver takes the first of all. */
+    fun open(hasReceiver: Boolean): Pair<List<Int>, List<Int>> =
+        slots.indices.filter { assigned[it] == null && !(it == 0 && hasReceiver) }.partition { it < signature.context.size }
 }
 
 /**
@@ -158,7 +162,7 @@ private fun Checker.holds(
 }
 
 /**
- * Checks [call] once, in a trace of its own: [receiver] fills the first context slot, named arguments their
+ * Checks [call] once, in a trace of its own: [receiver] fills the first slot, named arguments their
  * slot, extra positional arguments the context slots in order and the rest the parameters, and what is left of the
  * context is what is called like it here.
  */
@@ -174,7 +178,7 @@ private fun Checker.pass(
         forked {
             assign(state, receiver != null, arguments)
             for (index in state.first) checkArgument(state, index, scope)
-            if (receiver != null) bindReceiver(state, receiver, receiverType ?: receiver.type)
+            if (receiver != null) bindReceiver(state, receiver, receiverType ?: receiver.type, call)
             solve(state, expected, scope)
             complete(state, receiver != null, call)
             checkBounds(signature.typeParameters, state.solved, span)
@@ -193,14 +197,26 @@ private fun Checker.bindReceiver(
     state: CallState,
     receiver: CheckedExpression,
     type: TypeUse,
+    call: CallSite,
 ) {
-    if (state.signature.context.isEmpty() || !unify(state.slots[0].type, type, state.solved)) {
-        state.receiverFits = false
-        report(receiver.span, "formula_type_mismatch", "This does not apply to ${shown(type)}")
-    } else {
+    val first = state.slots.firstOrNull()
+    if (first != null && unify(first.type, type, state.solved)) {
         state.checked[0] = receiver
+        return
     }
+    state.receiverFits = false
+    // What Kotlin calls `this` has no name to tell a creator.
+    val message =
+        if (first == null || first.name == KOTLIN_RECEIVER || call.name == null) {
+            "This does not apply to ${shown(type)}"
+        } else {
+            val meant = state.slots.firstOrNull { unify(it.type, type, state.solved.toMutableMap()) }?.name
+            misplaced(call.name, "value", state.slots.map { it.name }, meant, receiver, call)
+        }
+    report(receiver.span, "formula_type_mismatch", message)
 }
+
+private const val KOTLIN_RECEIVER = "this"
 
 /** Places each argument at its slot: by name, else positionally, extra positional ones filling context slots first. */
 private fun Checker.assign(
@@ -236,9 +252,7 @@ private fun Checker.assign(
             }
         }
     }
-    val contextCount = state.signature.context.size
-    val freeParameters = (contextCount until slots.size).filter { assigned[it] == null }
-    val freeContext = ((if (hasReceiver) 1 else 0) until contextCount).filter { assigned[it] == null }
+    val (freeContext, freeParameters) = state.open(hasReceiver)
     val targets = freeContext.take((positional.size - freeParameters.size).coerceAtLeast(0)) + freeParameters
     positional.forEachIndexed { position, argument ->
         val index = targets.getOrNull(position)
@@ -313,15 +327,10 @@ private fun Checker.complete(
 ) {
     val span = call.span
     val signature = state.signature
-    val contextCount = signature.context.size
-    for (index in 0 until contextCount) {
-        if (state.checked[index] != null || state.assigned[index] != null || (index == 0 && hasReceiver)) continue
-        state.checked[index] = fill(state.slots[index], state, call)
-    }
-    for (index in contextCount until state.slots.size) {
-        if (state.assigned[index] == null && state.slots[index].name !in signature.defaulted) {
-            report(span, "formula_missing_argument", "`${state.slots[index].name}` is missing")
-        }
+    val (openContext, openParameters) = state.open(hasReceiver)
+    for (index in openContext) state.checked[index] = fill(state.slots[index], state, call)
+    for (name in openParameters.map { state.slots[it].name }.filterNot { it in signature.defaulted }) {
+        report(span, "formula_missing_argument", "`$name` is missing")
     }
     val free = (state.slots.map { it.type } + signature.result).flatMap { it.parameterKeys() }.filterNot { it in state.solved }
     if (free.isNotEmpty() && trace.problems.isEmpty()) {
@@ -488,7 +497,7 @@ internal fun Checker.callFunctions(
  */
 private val FormulaFunction.takesNullReceiver: Boolean
     get() {
-        val receiver = signature.context.firstOrNull()?.type as? TypeTemplate.ParameterWrapper ?: return false
+        val receiver = callSignature.slots.firstOrNull()?.type as? TypeTemplate.ParameterWrapper ?: return false
         return typeParameters.any { it.key == receiver.value && it.bounds.isEmpty() }
     }
 
@@ -568,7 +577,7 @@ private fun Checker.choose(
         }
     if (applicable.size == 1 || (applicable.isEmpty() && trials.size == 1)) return (applicable.ifEmpty { trials }).single()
     if (applicable.size > 1) {
-        val equals = mostSpecific(applicable)
+        val equals = mostSpecific(applicable, isDotted = receiverType != null)
         return equals.singleOrNull() ?: literalMatch(equals, arguments) ?: run {
             absorb(applicable.first().second.trace)
             report(span, "formula_ambiguous_function", "Several `${trials.first().first.name}` fit here equally well")

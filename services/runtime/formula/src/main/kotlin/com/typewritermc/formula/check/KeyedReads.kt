@@ -205,27 +205,37 @@ private fun Checker.notFirst(
         report(name.span, "formula_key_mismatch", "`${name.text}` has no keys. Write `${name.text}` alone")
         return
     }
-    val said = "The dot gives `${name.text}` its first key, `$first`, and this is a ${shown(type)}."
     val meant =
         variable.taken.entries
             .firstOrNull { (_, key) -> fits(type, normalize(key)) }
             ?.key
-    if (meant == null) {
-        report(name.span, "formula_key_mismatch", said)
-        return
-    }
+    report(name.span, "formula_key_mismatch", misplaced(name, "key", variable.taken.keys.toList(), meant, target, call))
+}
+
+/**
+ * That [target] before the dot is not the first [kind] of what [name] takes, and how to write the call when it is the one
+ * called [meant] instead.
+ */
+internal fun Checker.misplaced(
+    name: Name,
+    kind: String,
+    taken: List<String>,
+    meant: String?,
+    target: CheckedExpression,
+    call: CallSite,
+): String {
+    val said = "The dot gives `${name.text}` its first $kind, `${taken.first()}`, and this is a ${shown(target.type.nonNull())}"
+    if (meant == null) return said
     val others = call.arguments.map { written(it.span) }.iterator()
-    val keys =
-        variable.taken.keys.map {
-            if (it == meant) {
-                written(target.span)
-            } else if (others.hasNext()) {
-                others.next()
-            } else {
-                it
+    val given =
+        taken.map {
+            when {
+                it == meant -> written(target.span)
+                others.hasNext() -> others.next()
+                else -> it
             }
         }
-    report(name.span, "formula_key_mismatch", "$said Write `${name.text}(${keys.joinToString()})`")
+    return "$said. Write `${name.text}(${given.joinToString()})`"
 }
 
 /**

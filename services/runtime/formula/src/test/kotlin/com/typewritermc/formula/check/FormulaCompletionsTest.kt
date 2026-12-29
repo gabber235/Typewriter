@@ -111,6 +111,7 @@ val FormulaCompletionsTest by testSuite {
         labels("npc.|") shouldNotContain "needsPlayer"
         labels("npc.|") shouldNotContain "level"
         labels("npc.dist|(npc)") shouldBe listOf("distanceTo")
+        offered("level.dou|").single().detail shouldBe "Int"
         labels("nowhere.|").shouldBeEmpty()
     }
 

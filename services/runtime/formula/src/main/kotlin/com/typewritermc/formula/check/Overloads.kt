@@ -18,8 +18,13 @@ import skirout.editor.v1.type_catalog.TypeUse
 private class Candidate(
     val function: FormulaFunction,
     trial: Trial,
+    isDotted: Boolean,
 ) {
-    val context: List<TypeTemplate> = function.signature.context.map { it.type }
+    /** What decides first: the context, or the parameter a dot fills where there is no context. */
+    val context: List<TypeTemplate> =
+        function.signature.context
+            .ifEmpty { function.signature.parameters.take(if (isDotted) 1 else 0) }
+            .map { it.type }
     val slots: List<TypeTemplate> = context + trial.placed.map { function.callSignature.slots[it].type }
 }
 
@@ -27,8 +32,11 @@ private class Candidate(
  * The candidates no other beats. The context, which holds the receiver, decides first, and the arguments decide only
  * between candidates that take the same context. When those are the same too, a plain function beats a generic one.
  */
-internal fun Checker.mostSpecific(candidates: List<Pair<FormulaFunction, Trial>>): List<Pair<FormulaFunction, Trial>> {
-    val ranked = candidates.map { (function, trial) -> Candidate(function, trial) }
+internal fun Checker.mostSpecific(
+    candidates: List<Pair<FormulaFunction, Trial>>,
+    isDotted: Boolean,
+): List<Pair<FormulaFunction, Trial>> {
+    val ranked = candidates.map { (function, trial) -> Candidate(function, trial, isDotted) }
     return candidates.filterIndexed { index, _ -> ranked.none { beats(it, ranked[index]) } }
 }
 

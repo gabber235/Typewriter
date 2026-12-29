@@ -1,5 +1,6 @@
 package com.typewritermc.formula.check
 
+import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.testing.CheckerWorld
 import com.typewritermc.formula.testing.WorldResource
 import com.typewritermc.formula.testing.boolean
@@ -18,12 +19,43 @@ import com.typewritermc.formula.testing.shouldAnswer
 import com.typewritermc.formula.testing.string
 import com.typewritermc.formula.testing.type
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.qualified
+import com.typewritermc.types.template
+import com.typewritermc.types.toTemplate
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.type_catalog.FunctionParameterTemplate
+import skirout.editor.v1.type_catalog.FunctionTypeTemplate
+import skirout.editor.v1.type_catalog.ParameterKey
+import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
 
 private val clan = item
 private val shop = door
+
+/** The type parameter of a `filter` that an extension declares. */
+private val own = TypeTemplate.ParameterWrapper(ParameterKey(owner = TypeDefinitionId.qualified("formula-test", "Own.filter"), index = 0))
+
+/** What that one takes, which looks exactly like the standard one. */
+private val OWN_FILTER =
+    FunctionTypeTemplate(
+        context = listOf(FunctionParameterTemplate(name = "this", type = StandardTypes.list.template(listOf(own)))),
+        parameters =
+            listOf(
+                FunctionParameterTemplate(
+                    name = "predicate",
+                    type =
+                        TypeTemplate.createFunction(
+                            context = emptyList(),
+                            parameters = listOf(FunctionParameterTemplate(name = "", type = own)),
+                            result = boolean.toTemplate(),
+                        ),
+                ),
+            ),
+        result = StandardTypes.list.template(listOf(own)),
+    )
 
 /** Every stored row of a variable, asked with `.all`, and which of them a filter asks for. */
 val RowsTest by testSuite {
@@ -64,6 +96,26 @@ val RowsTest by testSuite {
         asking("clan.all", listType(joined)).reads.stored shouldBe true
         asking("clan.all", listType(joined)).reads.context shouldBe emptySet()
         asking("club.all", listType(joined)) shouldAnswer problem("formula_type_mismatch")
+    }
+
+    test("a function of an extension that is called filter as well gets every row") {
+        val standard = world.functions("filter").first()
+        val own =
+            FormulaFunction(standard.name, standard.typeParameters.map { it.copy(key = own.value) }, OWN_FILTER, emptySet()) {
+                error("The checker does not run providers.")
+            }
+        val foreign =
+            object : FormulaEnvironment by world {
+                override fun functions(name: String) = if (name == own.name) listOf(own) else world.functions(name)
+            }
+        val checked =
+            check("clan.all.filter { it.value == club }", function(context = listOf("club" to clan), result = listType(joined)), foreign)
+        checked.problems shouldBe emptyList()
+        checked.tree
+            .everyPart()
+            .filterIsInstance<EveryRow>()
+            .single()
+            .value shouldBe null
     }
 
     test("a filter asks only for the rows whose keys and value equal something that stays the same for every row") {

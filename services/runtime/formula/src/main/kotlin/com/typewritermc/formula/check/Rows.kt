@@ -1,7 +1,9 @@
 package com.typewritermc.formula.check
 
 import com.typewritermc.events.KEPT_VALUE
+import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.TextSpan
+import com.typewritermc.formula.stdlib.CollectionFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.syntax.Member
 import com.typewritermc.formula.syntax.Name
 import com.typewritermc.identity.IdentityDefinition
@@ -57,7 +59,8 @@ internal fun Checker.askingLess(call: FunctionCall): FunctionCall {
             ?.singleOrNull()
             ?.names()
             ?.singleOrNull()
-    if (call.function.name != FILTER || row == null) return call
+    // An extension can call a function of its own `filter` too, which may keep other rows.
+    if (call.function.typeParameters != KEEPS.typeParameters || row == null) return call
     val asked =
         filter.body
             .split(true)
@@ -113,4 +116,6 @@ private fun Checker.isExact(type: TypeUse): Boolean {
 
 private val EXACT = setOf(ScalarKind.TEXT, ScalarKind.BOOLEAN)
 
-private const val FILTER = "filter"
+/** The standard function that keeps the items of a list a condition holds for. Its type parameter is of no other function. */
+private val KEEPS: FormulaFunction =
+    CollectionFormulasGeneratedFormulaProvider().functions.single { it.name == "filter" && it.typeParameters.isNotEmpty() }
