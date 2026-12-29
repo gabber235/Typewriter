@@ -114,7 +114,7 @@ class HelpMenu extends HookConsumerWidget {
         MenuItem(
           label: "Copy support details",
           icon: const Icones(MaterialSymbols.content_copy),
-          onPressed: () => _copySupportDetails(context, ref),
+          onPressed: () => ref.copySupportDetails(context),
         ),
       ],
       builder: (context, controller, _) => Button.icon(
@@ -124,16 +124,5 @@ class HelpMenu extends HookConsumerWidget {
         onPressed: ContextMenuRegion.onPress(controller),
       ),
     );
-  }
-
-  Future<void> _copySupportDetails(BuildContext context, WidgetRef ref) async {
-    try {
-      await Clipboard.setData(ClipboardData(text: ref.supportDetails()));
-      if (!context.mounted) return;
-      Notices.of(context).done("Support details copied");
-    } on Object catch (_) {
-      if (!context.mounted) return;
-      Notices.of(context).problem("Could not copy the support details.");
-    }
   }
 }

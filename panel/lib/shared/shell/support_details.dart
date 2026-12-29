@@ -20,4 +20,21 @@ extension SupportDetails on WidgetRef {
       "Time: ${(at ?? clock.now()).toUtc().toIso8601String()}",
     ].join("\n");
   }
+
+  /// Copies [supportDetails] and says so.
+  Future<void> copySupportDetails(
+    BuildContext context, {
+    List<String> problem = const [],
+  }) async {
+    try {
+      await Clipboard.setData(
+        ClipboardData(text: supportDetails(problem: problem)),
+      );
+      if (!context.mounted) return;
+      Notices.of(context).done("Support details copied");
+    } on Object catch (_) {
+      if (!context.mounted) return;
+      Notices.of(context).problem("Could not copy the support details.");
+    }
+  }
 }
