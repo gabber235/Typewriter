@@ -7,64 +7,6 @@ Future<void> showPlaceBoard(BuildContext context, AuthoringScope scope) =>
       builder: (context) => Center(child: PlaceBoard(scope: scope)),
     );
 
-/// Opens the board, and pins what is dropped on it.
-class PlaceBoardButton extends ConsumerWidget {
-  const PlaceBoardButton({required this.scope, super.key});
-
-  final AuthoringScope scope;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final actions = PlaceActions(context, ref, scope, PlaceShelf.pinned);
-    final held = ref.watch(resourceInHandProvider) != null;
-    return PlaceDropArea<bool>(
-      scope: scope,
-      aimAt: (_) => true,
-      onPlace: (place, _) => actions.keep(place),
-      builder: (context, aim) => AnimatedContainer(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
-        decoration: BoxDecoration(
-          borderRadius: context.shapes.mediumBorderRadius,
-          color: context.colors.contentBrand.withValues(
-            alpha: aim ?? false
-                ? 0.28
-                : held
-                ? 0.12
-                : 0,
-          ),
-        ),
-        child: ChangingSize(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.centerLeft,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Button.icon(
-                label: "Pinned places",
-                command: PlaceCommands.board,
-                size: ButtonSize.small,
-                icon: const Icon(Icons.grid_view_rounded),
-                onPressed: () => unawaited(actions.showBoard()),
-              ),
-              if (held)
-                Padding(
-                  padding: EdgeInsets.only(right: context.spacing.space3),
-                  child: Text(
-                    "Drop to pin",
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// The nine numbers as on a number pad read from the top. A pinned place shows
 /// what it looks like, and a free number takes the place a person is at.
 class PlaceBoard extends HookConsumerWidget {
@@ -74,11 +16,11 @@ class PlaceBoard extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final kept = ref.watch(keptPlacesProvider(scope, PlaceShelf.pinned));
+    final kept = ref.watch(keptPlacesProvider(scope));
     final now = ref.watch(placeNowProvider(scope));
     final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
     if (document == null) return const SizedBox.shrink();
-    final actions = PlaceActions(context, ref, scope, PlaceShelf.pinned);
+    final actions = PlaceActions(context, ref, scope);
     void close() => Navigator.of(context).pop();
     final gap = context.spacing.space2;
     final first = max(0, kept.indexWhere((it) => it?.place == now));
@@ -86,11 +28,7 @@ class PlaceBoard extends HookConsumerWidget {
     return RegisteredActionShortcuts(
       shortcuts: [
         ...placeNumbers(ref, actions, before: close),
-        ActionShortcut(
-          command: PlaceCommands.pin,
-          priority: 0,
-          onInvoke: (_) => actions.toggleHere(),
-        ),
+        ...placePins(actions.pinHere),
         for (final command in [PlaceCommands.board, NavigationCommands.dismiss])
           ActionShortcut(
             command: command,
@@ -288,13 +226,13 @@ class _Cell extends HookWidget {
             }
           : now == null
           ? null
-          : () => actions.keepHere(at: index),
+          : () => actions.pinHere(index),
       child: face,
     );
     final target = PlaceDropArea<bool>(
       scope: actions.scope,
       aimAt: (_) => true,
-      onPlace: (place, _) => actions.keep(place, at: index),
+      onPlace: (place, _) => actions.pin(place, index),
       builder: (context, aim) => AnimatedOpacity(
         opacity: aim ?? false ? 0.6 : 1,
         duration: const Duration(milliseconds: 120),

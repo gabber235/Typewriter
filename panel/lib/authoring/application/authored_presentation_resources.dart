@@ -232,18 +232,6 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     }
   });
 
-  PortablePresentationWriteResult _removeMember(
-    PortableResourceMember member, {
-    required bool delete,
-    required PortableInvocationContext context,
-  }) => _pageEdit(context, "Change resources", (operation) {
-    if (delete) {
-      operation.delete(member.resource);
-    } else {
-      operation.disconnect(member.occurrence);
-    }
-  });
-
   PortablePresentationWriteResult _pageEdit(
     PortableInvocationContext context,
     String label,

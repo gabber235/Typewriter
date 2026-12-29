@@ -305,8 +305,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
       tracks.add(
         TimelineTrack(
           id: TimelineIdentifier(member.resource.value),
-          header: (context) =>
-              _resourceTimelineHeader(context, member, view, host),
+          header: (context) => _resourceTimelineHeader(context, member, view),
           elements: cues,
         ),
       );
@@ -353,20 +352,12 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
   }
 
   /// A track header: the member through its item presentation and the
-  /// application's member interaction, like every other layout. The menu of the
-  /// track lies over it, and shows once a person turns to it.
+  /// application's member interaction, like every other layout.
   Widget _resourceTimelineHeader(
     BuildContext context,
     PortableResourceMember member,
     PortableResourcesView view,
-    PortableResourcesHost host,
   ) {
-    final childScope = view.scope;
-    final editable = childScope.enabled && !childScope.readOnly;
-    void remove({required bool delete}) => _reportResourcesWrite(
-      childScope,
-      host.removeMember(member, delete: delete, context: childScope.invocation),
-    );
     final wrapped = KeyedSubtree(
       key: ValueKey(member.resource),
       child: _wrapResourceItem(
@@ -378,7 +369,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     );
     // Track headers can be narrower than what a type draws itself, which keeps
     // a usable width and is clipped instead of overflowing. A card fits always.
-    final item = _isCard(view, member)
+    return _isCard(view, member)
         ? wrapped
         : ConstraintsTransformBox(
             alignment: AlignmentDirectional.centerStart,
@@ -389,66 +380,6 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
             ),
             child: wrapped,
           );
-    if (!editable) return item;
-    final more = ContextMenuRegion(
-      enableGestures: false,
-      items: [
-        MenuItem(
-          label: "Take off this timeline",
-          icon: const Icon(Icons.link_off_rounded),
-          onPressed: () => remove(delete: false),
-        ),
-        MenuItem(
-          label: "Delete",
-          icon: const Icon(Icons.delete_rounded),
-          color: context.colors.contentDanger,
-          hold: const ButtonHold.light("Undo brings it back."),
-          onPressed: () => remove(delete: true),
-        ),
-      ],
-      builder: (context, controller, _) => Button.icon(
-        label: "More for ${member.appearance.name}",
-        icon: const Icon(Icons.more_horiz_rounded),
-        selected: controller.isOpen,
-        onPressed: ContextMenuRegion.onPress(controller),
-      ),
-    );
-    return RevealScope(
-      child: LayoutBuilder(
-        builder: (context, constraints) =>
-            constraints.maxWidth < _roomyTrackHeader
-            ? Row(
-                children: [
-                  Expanded(child: item),
-                  Revealed(child: more),
-                ],
-              )
-            : Stack(
-                fit: StackFit.expand,
-                children: [
-                  item,
-                  PositionedDirectional(
-                    end: context.spacing.space2,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: Revealed(
-                        // A ground of its own keeps it readable over a long
-                        // name.
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: context.colors.surfaceEmphasized,
-                            borderRadius: context.shapes.smallBorderRadius,
-                          ),
-                          child: more,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-      ),
-    );
   }
 
   Widget _renderResourceGrid(
@@ -1188,9 +1119,6 @@ int _compareOrderKeys(skir.DataValue? left, skir.DataValue? right) {
 
 /// The narrowest width a timeline track header lays its member out at.
 const _minimumTrackItemWidth = 72.0;
-
-/// The width from which the menu of a track lies over its header.
-const _roomyTrackHeader = 150.0;
 
 void _reportResourcesWrite(
   PortablePresentationScope scope,

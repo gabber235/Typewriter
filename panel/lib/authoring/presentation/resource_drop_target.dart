@@ -615,7 +615,7 @@ class ResourceDragSource extends HookConsumerWidget {
           (_, _) {},
         );
         dragSource.begin(offered);
-        inHand.held = drag;
+        inHand.held = offered;
       },
       onDragUpdate: (details) => dragSource.update(offered, details),
       onDragEnd: (_) {

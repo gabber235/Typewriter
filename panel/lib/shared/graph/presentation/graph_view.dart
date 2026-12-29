@@ -7,6 +7,10 @@ const _builtAtOnce = 24;
 /// So near to the edge a held element moves the view.
 const _edge = 48.0;
 
+/// So long it stays there first, in seconds. The way out of the graph runs over
+/// its edge.
+const _edgeStay = 0.35;
+
 class _GraphView extends HookConsumerWidget {
   const _GraphView({required this.graph, required this.size});
 
@@ -115,12 +119,23 @@ class _GraphView extends HookConsumerWidget {
           _ => null,
         };
     Offset? toScene(Offset global) => boxOf(graphKey)?.globalToLocal(global);
-    bool contains(Offset global) => switch (boxOf(viewerKey)) {
-      final box? => (Offset.zero & box.size).contains(
-        box.globalToLocal(global),
-      ),
-      null => false,
-    };
+    final viewId = View.of(context).viewId;
+    bool contains(Offset global) {
+      final box = boxOf(viewerKey);
+      if (box == null ||
+          !(Offset.zero & box.size).contains(box.globalToLocal(global))) {
+        return false;
+      }
+      // While the page builds nothing has its place yet to ask for.
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        return true;
+      }
+      // What opens over the graph takes the pointer away from it.
+      final under = HitTestResult();
+      WidgetsBinding.instance.hitTestInView(under, global, viewId);
+      return under.path.any((it) => it.target == box);
+    }
 
     void showAll() {
       if (baseLayout.bounds case final bounds?) viewport.showAll(bounds, size);
@@ -404,14 +419,34 @@ class _GraphView extends HookConsumerWidget {
       if (toScene(at) case final scene?) interaction.updateMove(scene - start);
     }
 
+    // What a person carries here from elsewhere moves the view as well.
+    final carried = Carrying.pointerOf(context);
+    bool? dragInside() => switch ((interaction.value, carried?.value)) {
+      (final drag?, _) => drag.inside,
+      (null, final at?) => contains(at),
+      _ => null,
+    };
+    bool nearEdge(Offset at) => switch (boxOf(viewerKey)) {
+      final box? =>
+        !(Offset.zero & box.size)
+            .deflate(_edge)
+            .contains(box.globalToLocal(at)),
+      null => false,
+    };
     _usePanAtEdge(
       viewport,
       boxOf,
       viewerKey,
-      // A source can take its drag back without ever leaving the graph.
-      () => interaction.movingIds.isEmpty ? null : lastDrag.value,
+      // What it hovers can take the element, but the edge still counts.
+      () => switch ((interaction.value, carried?.value)) {
+        (GraphDragSession(inside: true, :final payload), _) => payload.pointer,
+        (null, final at?) when nearEdge(at) && contains(at) => at,
+        _ => null,
+      },
       followDrag,
+      carried,
     );
+    _useWayBack(viewport, dragInside, [interaction, ?carried]);
     void leaveDrag() => dragStart.value = lastDrag.value = null;
 
     bool updateDrag(
@@ -665,7 +700,7 @@ class _GraphView extends HookConsumerWidget {
       ),
     );
 
-    return ManagedActionSet(
+    final graphView = ManagedActionSet(
       shortcuts: buildGraphShortcuts(
         canMove: editable,
         canResize: graph.onElementsResized != null,
@@ -741,6 +776,10 @@ class _GraphView extends HookConsumerWidget {
             corner(GraphCorner.bar, toolbar),
         ],
       ),
+    );
+    return Carrying(
+      carries: interaction.value != null || Carrying.of(context),
+      child: graphView,
     );
   }
 
@@ -1101,18 +1140,56 @@ class _GraphView extends HookConsumerWidget {
     }, [interaction]);
   }
 
+  /// Goes back to the view a drag began with when it leaves the graph. Only the
+  /// way out moved it.
+  void _useWayBack(
+    GraphViewportController viewport,
+    ValueGetter<bool?> dragInside,
+    List<Listenable> moves,
+  ) {
+    final latest = useRef(dragInside)..value = dragInside;
+    useEffect(() {
+      Matrix4? home;
+      var inside = false;
+      void follow() {
+        final now = latest.value();
+        if (now == null) {
+          home = null;
+          inside = false;
+          return;
+        }
+        final began = home ??= Matrix4.copy(viewport.transformation.value);
+        final left = inside && !now;
+        inside = now;
+        if (!left || viewport.transformation.value == began) return;
+        viewport.animateTo(
+          Matrix4.copy(began),
+          duration: const Duration(milliseconds: 340),
+          curve: Curves.easeInOutCubic,
+        );
+      }
+
+      // It may have begun already when what it moves along with is known.
+      follow();
+      final all = Listenable.merge(moves)..addListener(follow);
+      return () => all.removeListener(follow);
+    }, [viewport, ...moves]);
+  }
+
   /// Moves the view while a person holds an element at its edge, faster the
-  /// nearer it is.
+  /// nearer it is and never before it stayed there a moment.
   void _usePanAtEdge(
     GraphViewportController viewport,
     RenderBox? Function(GlobalKey key) boxOf,
     GlobalKey viewerKey,
     ValueGetter<Offset?> pointer,
     VoidCallback onMoved,
+    Listenable? moves,
   ) {
     final latest = useRef(onMoved)..value = onMoved;
     final held = useRef(pointer)..value = pointer;
     final before = useRef(Duration.zero);
+    final stayed = useRef(0.0);
     final provider = useSingleTickerProvider();
     late final Ticker ticker;
     ticker = useMemoized(
@@ -1132,23 +1209,40 @@ class _GraphView extends HookConsumerWidget {
           push(local.dx, viewer.size.width),
           push(local.dy, viewer.size.height),
         );
-        if (by == Offset.zero || passed <= 0) return;
-        viewport.pan(by * 620 * min(passed, 0.05));
+        if (by == Offset.zero) stayed.value = 0;
+        if (by == Offset.zero || passed <= 0) {
+          // The hand stays where it is while the view is on its way.
+          if (viewport.moving) latest.value();
+          return;
+        }
+        stayed.value += min(passed, 0.05);
+        final ease = clampDouble((stayed.value - _edgeStay) / 0.25, 0, 1);
+        if (ease == 0) return;
+        viewport.pan(by * 620 * ease * min(passed, 0.05));
         latest.value();
       }),
       [provider],
     );
     useEffect(() => ticker.dispose, [ticker]);
-    final near = pointer() != null;
-    useEffect(() {
+    void follow() {
+      final near = held.value() != null;
       if (near && !ticker.isActive) {
         before.value = Duration.zero;
+        stayed.value = 0;
         unawaited(ticker.start());
       } else if (!near && ticker.isActive) {
         ticker.stop();
       }
+    }
+
+    useEffect(() {
+      follow();
       return null;
     });
+    useEffect(() {
+      moves?.addListener(follow);
+      return () => moves?.removeListener(follow);
+    }, [moves]);
   }
 
   ({GraphLight before, GraphLight now, double turned}) _useLight(

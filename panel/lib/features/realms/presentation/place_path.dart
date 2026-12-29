@@ -39,7 +39,6 @@ class PlacePath extends HookConsumerWidget {
           .read(placeTravelProvider(scope).notifier)
           .go(RealmPlace(open: target)),
     );
-    final board = ref.watch(placeFormProvider) == PlaceForm.board;
     return ResourceDropTarget.at(
       scope: scope,
       destination: DropDestination.resource(resource),
@@ -56,11 +55,6 @@ class PlacePath extends HookConsumerWidget {
               onFocusChange: (on) => focused.value = on,
               child: Row(
                 children: [
-                  if (board) ...[
-                    SizedBox(width: context.spacing.space1),
-                    PlaceWay(scope: scope, resource: resource),
-                    PlaceBoardButton(scope: scope),
-                  ],
                   SizedBox(width: context.spacing.space1),
                   Expanded(
                     child: AnimatedOpacity(
@@ -77,7 +71,6 @@ class PlacePath extends HookConsumerWidget {
                       ),
                     ),
                   ),
-                  if (board) PlaceExtras(scope: scope, resource: resource),
                 ],
               ),
             ),

@@ -439,13 +439,6 @@ final class AuthoredPresentationHost extends ChangeNotifier
   }) => _moveTimelineElements(changes, context: context);
 
   @override
-  PortablePresentationWriteResult removeMember(
-    PortableResourceMember member, {
-    required bool delete,
-    required PortableInvocationContext context,
-  }) => _removeMember(member, delete: delete, context: context);
-
-  @override
   Future<PortablePresentationWriteResult> addMapRow(
     skir.BindingRef reference, {
     required PortableInvocationContext context,
