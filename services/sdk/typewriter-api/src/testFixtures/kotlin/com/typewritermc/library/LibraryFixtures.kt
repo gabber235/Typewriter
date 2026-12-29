@@ -39,6 +39,7 @@ import com.typewritermc.presentation.PresentationSelection
 import com.typewritermc.presentation.RecordControl
 import com.typewritermc.presentation.TextControl
 import com.typewritermc.presentation.allNodes
+import com.typewritermc.presentation.boundControl
 import com.typewritermc.presentation.createResource
 import com.typewritermc.presentation.invoke
 import com.typewritermc.presentation.of
@@ -252,17 +253,16 @@ internal fun DefaultPresentationRegistry.selected(
     checked: com.typewritermc.types.catalog.CheckedType,
 ): PresentationId = (select(role, checked) as PresentationSelection.Selected).descriptor.id
 
-/** Each section header in layout order: its literal title and the configured field it binds, if any. */
+/** Each titled section and labelled control in layout order: its literal title and the configured field it binds, if any. */
 internal fun PresentationNode.sections(): List<Pair<String, String?>> =
     allNodes().mapNotNull { node ->
-        val header = node.header ?: return@mapNotNull null
+        val control = node.element?.boundControl()
         val title =
-            (header.title as? PresentationHeaderTitle.TextWrapper)?.value as? WireExpressionNode.LiteralWrapper ?: return@mapNotNull null
-        val field =
-            header.binding
-                ?.path
-                ?.segments
-                ?.singleOrNull() as? WirePathSegment.FieldWrapper
+            (node.header?.title as? PresentationHeaderTitle.TextWrapper)?.value as? WireExpressionNode.LiteralWrapper
+                ?: control?.label as? WireExpressionNode.LiteralWrapper
+                ?: return@mapNotNull null
+        val binding = node.header?.binding ?: control?.binding
+        val field = binding?.path?.segments?.singleOrNull() as? WirePathSegment.FieldWrapper
         (title.value as DataValue.StringValueWrapper).value to field?.value?.name
     }
 

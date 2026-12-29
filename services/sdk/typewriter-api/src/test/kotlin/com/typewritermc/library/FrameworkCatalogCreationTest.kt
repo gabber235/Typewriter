@@ -239,24 +239,24 @@ val FrameworkCatalogCreationTest by testSuite {
         results.first() shouldNotBe null
     }
 
-    test("the book inspector shows title, icon, color, direct tags and effective tags in order") {
+    test("the book inspector shows name, icon, color, tags and the tags that apply in order") {
         val layout = framework.build("BookInspectorPresentation_bookView_Provider", BookDefinition.use)
 
         layout.sections() shouldContainInOrder
-            listOf("Title" to "title", "Icon" to "icon", "Color" to "color", "Direct Tags" to "tags", "Effective Tags" to null)
+            listOf("Name" to "title", "Icon" to "icon", "Color" to "color", "Tags" to "tags", "Tags that apply" to null)
     }
 
-    test("the tag inspector shows name, color, direct parents, inheritance and placement in order") {
+    test("the tag inspector shows name, color, parents, the tags that apply and placement in order") {
         val layout = framework.build("TagInspectorPresentation_tagView_Provider", TagDefinition.use)
 
         layout.sections() shouldContainInOrder
-            listOf("Name" to "name", "Color" to "color", "Direct Parents" to "parents", "Inheritance" to null, "Placement" to "placement")
+            listOf("Name" to "name", "Color" to "color", "Parents" to "parents", "Tags that apply" to null, "Placement" to "placement")
     }
 
-    test("the page inspector shows book, name, chapter and priority in order") {
+    test("the page inspector shows name, chapter, book and priority in order") {
         val layout = framework.build("PageInspectorPresentation_pageView_Provider", PageDefinition.use)
 
-        layout.sections() shouldContainInOrder listOf("Book" to "book", "Name" to "name", "Chapter" to "chapter", "Priority" to "priority")
+        layout.sections() shouldContainInOrder listOf("Name" to "name", "Chapter" to "chapter", "Book" to "book", "Priority" to "priority")
     }
 
     test("the book icon field offers the iconify and svg icon editors") {
