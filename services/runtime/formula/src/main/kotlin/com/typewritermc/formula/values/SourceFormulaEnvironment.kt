@@ -1,6 +1,7 @@
 package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.discovery.LiteralName
 import com.typewritermc.formula.ContentReferences
@@ -93,6 +94,11 @@ class SourceFormulaEnvironment(
     override fun typeValue(target: AuthorResourceId): TypeUse? = if (at == null) null else reads.read(TypeValueOf(target.toSkir()))
 
     override fun outputs(): List<FormulaOutput> = if (at == null) emptyList() else values.outputs(at.resource, place)
+
+    override fun nameOf(id: AuthorResourceId): String? {
+        val stored = (values.value(ValueLocation.of(id.toSkir()).field("name")) as? Availability.Available)?.value
+        return (stored as? DataValue.StringValueWrapper)?.value
+    }
 
     override fun keptType(output: OutputName): TypeUse? = reads.read(KeptTypes(output.producer.toSkir()))[output.output]
 

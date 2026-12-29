@@ -39,6 +39,7 @@ import com.typewritermc.engine.values.EngineStoredReads
 import com.typewritermc.engine.values.EngineTime
 import com.typewritermc.engine.values.EntryValueReader
 import com.typewritermc.engine.values.FollowedSessions
+import com.typewritermc.engine.values.FormulaReadException
 import com.typewritermc.engine.values.GraphReader
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
@@ -89,6 +90,7 @@ import com.typewritermc.evidence.EvidenceStep
 import com.typewritermc.evidence.Inspection
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.FilledInputFields
+import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.InputValueFields
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.graph.DemandListener
@@ -1192,9 +1194,9 @@ class EventRuntime(
                     )
                 }
                 val link = ValueLocation.of(leaving.resource.resource.toSkir(), way.at)
-                val step = if (failure == null) EvidenceStep.Skipped else EvidenceStep.Failed
-                evidence.record(step, EvidenceReasons.INPUT_NOT_FILLED_IN, entry = way.to.resource, subject = subject, link = link)
-                if (failure != null) log.log(Level.WARNING, "A value of the way to ${way.to.resource.value} failed.", failure)
+                failure.recordAt(EvidenceReasons.INPUT_NOT_FILLED_IN, way.to.resource, subject, link) {
+                    "A value of the way to ${way.to.resource.value} failed."
+                }
                 null
             }
         }
@@ -1277,7 +1279,30 @@ class EventRuntime(
                 }.whoseConditionIsMet(EvidenceReasons.CONDITION_NOT_MET) { start ->
                     val entry = Triggered(start.event, start.context, reader)
                     Condition(entry, TriggerableFields.condition.path, start.event.resource.resource)
+                }.filter { start ->
+                    // Its action has effects outside the realm, so it does not even begin without what its changes need.
+                    val dropped = reader.droppedFor(Triggered(start.event, start.context, reader))
+                    if (dropped != null) skipped(start.event.resource.resource, EvidenceReasons.THING_DROPPED, start.event.identity)
+                    dropped == null
                 }
+
+        /**
+         * Records why a way to [entry] ended: with [reason], after this failure when there was one, which [told] says more
+         * about. A failure on something that was dropped is none, since anybody can drop a thing while a chain is on its way.
+         */
+        private fun Throwable?.recordAt(
+            reason: String,
+            entry: ResourceId,
+            subject: Identity?,
+            link: ValueLocation?,
+            told: () -> String,
+        ) {
+            val dropped = (this as? FormulaReadException)?.reason is FormulaFailure.Dropped
+            val step = if (this == null || dropped) EvidenceStep.Skipped else EvidenceStep.Failed
+            val because = if (dropped) EvidenceReasons.THING_DROPPED else reason
+            evidence.record(step, because, entry = entry, subject = subject, link = link)
+            if (step == EvidenceStep.Failed) log.log(Level.WARNING, told(), this)
+        }
 
         /**
          * Those of these whose [condition] is met, all read at one moment. The others are recorded with [reason]. One that
@@ -1295,10 +1320,10 @@ class EventRuntime(
                 val failure = answers[index].exceptionOrNull()
                 val met = answers[index].getOrNull() == true
                 if (!met) {
-                    val step = if (failure == null) EvidenceStep.Skipped else EvidenceStep.Failed
-                    evidence.record(step, reason, entry = asked.entry, subject = asked.scope.subject, link = asked.link)
+                    failure.recordAt(reason, asked.entry, asked.scope.subject, asked.link) {
+                        "The condition of the way to ${asked.entry.value} failed."
+                    }
                 }
-                if (failure != null) log.log(Level.WARNING, "The condition of the way to ${asked.entry.value} failed.", failure)
                 met
             }
         }

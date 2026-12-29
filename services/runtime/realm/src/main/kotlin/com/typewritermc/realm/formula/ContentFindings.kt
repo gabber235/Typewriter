@@ -206,6 +206,7 @@ internal fun failureOf(evaluation: Evaluation<Any?>): String? =
         null, is FormulaFailure.Unfilled, is FormulaFailure.Dependency, is FormulaFailure.NoValue -> null
         FormulaFailure.NoTime, FormulaFailure.NoRun -> null
         is FormulaFailure.Duplicate -> null
+        is FormulaFailure.Dropped -> "$reason."
         is FormulaFailure.ProviderThrew -> "This formula failed: ${reason.message}"
         FormulaFailure.Overflow -> "This formula failed: a number got too large."
         FormulaFailure.DivisionByZero -> "This formula failed: it divides by zero."

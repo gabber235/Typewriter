@@ -33,7 +33,7 @@ class PublishedOutputs(
     private val onward by lazy { links.groupBy({ it.source }, { it.target }) }
     private val arrivals by lazy {
         declared.analyse(types.keys, links) { at ->
-            types[at]?.let { type -> ChainStop(checkNotNull(type.use.named).definition, type, inputs(at), keptNames(at)) }
+            types[at]?.let { type -> ChainStop(checkNotNull(type.use.named).definition, type, inputs(at), left(at)) }
         }
     }
 
@@ -49,12 +49,13 @@ class PublishedOutputs(
             .orEmpty()
 
     /** The names of the `let`s that the changes of [entry] keep for the entries after it. */
-    fun keptNames(entry: ResourceIdentity<*>): Set<String> =
-        types[entry]
-            ?.use
-            ?.named
-            ?.let { declared.keptNames(it.definition, fields(entry)) }
-            .orEmpty()
+    fun keptNames(entry: ResourceIdentity<*>): Set<String> = left(entry).kept
+
+    private fun left(entry: ResourceIdentity<*>): LeftByChanges =
+        types[entry]?.use?.named?.let { declared.left(entry, it.definition, fields(entry)) } ?: LeftByChanges.NOTHING
+
+    /** The fields [entry] has links in. */
+    fun linkFields(entry: ResourceIdentity<*>): Set<String> = linked[entry].orEmpty().filterNotNullTo(hashSetOf())
 
     /** Everything a chain can come by once it left [entry]. */
     fun after(entry: ResourceIdentity<*>): Set<ResourceIdentity<*>> = setOf(entry).leadingAlong(onward) - entry
@@ -65,8 +66,9 @@ class PublishedOutputs(
         place: FormulaPlace,
     ): List<FormulaOutput> {
         val identity = entry.chained
-        val given = types[identity]?.let { declared.given(it, place, linked[identity].orEmpty(), keptNames(identity)) }
-        return at(identity)?.readable(identity, given).orEmpty()
+        val arriving = at(identity) ?: return emptyList()
+        val type = types[identity] ?: return arriving.readable(identity, given = null)
+        return declared.readable(arriving, identity, type, place, linked[identity].orEmpty(), left(identity))
     }
 
     /** The name of every output and input [entry] declares, wherever a chain takes it. */
@@ -97,13 +99,14 @@ private fun DataValue.fields(): Collection<FieldValue> = (this as? DataValue.Rec
 
 /**
  * What a formula of [entry] can read of these outputs, which chains bring to it, and of what the entry itself has [given]
- * by then.
+ * by then, once its changes [dropped] what they do.
  */
 fun AvailableOutputs.readable(
     entry: ResourceIdentity<*>,
     given: Set<DeclaredOutput>?,
+    dropped: Map<OutputName, Boolean> = emptyMap(),
 ): List<FormulaOutput> {
-    val available = if (given == null) this else producing(entry, given)
+    val available = (if (given == null) this else producing(entry, given)).losing(entry, dropped)
     return available.all.entries
         .filter { (produced, _) -> produced.producer.path == entry.path }
         .groupBy { (produced, _) -> OutputName(produced.producer.resource, produced.output.key) }
@@ -120,6 +123,7 @@ fun AvailableOutputs.readable(
                 isInput = output.input != null,
                 isCovered = found.all { available.isCovered(it.key) },
                 isKept = output.isKept,
+                loss = available.lossOf(found.first().key),
             )
         }.sortedWith(compareBy({ it.called }, { it.name.producer.value }))
 }

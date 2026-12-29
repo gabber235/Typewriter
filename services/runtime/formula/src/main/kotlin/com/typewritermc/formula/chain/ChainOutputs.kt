@@ -1,7 +1,10 @@
 package com.typewritermc.formula.chain
 
+import com.typewritermc.formula.check.OutputLoss
+import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.check.isNullable
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
@@ -57,11 +60,34 @@ enum class Presence {
     Sometimes,
 }
 
-/** Where one value of a chain can be from at one place, and whether some way here leaves its name [open] to it. */
+/**
+ * Where one value of a chain can be from at one place, whether some way here leaves its name [open] to it, and what changes on
+ * the ways here did to it.
+ */
 internal data class Carried(
     val origins: Set<ValueOrigin>,
     val open: Boolean,
-)
+    val loss: OutputLoss? = null,
+) {
+    /** What is known where a chain can come with this or with [other]. It is only gone for certain when it is gone on both. */
+    fun or(other: Carried): Carried {
+        val both = listOf(this, other).filter { ValueOrigin.Producer in it.origins }
+        val by = both.flatMapTo(hashSetOf()) { it.loss?.by.orEmpty() }
+        val loss = if (by.isEmpty()) null else OutputLoss(by, both.all { it.loss?.certain == true })
+        return Carried(origins + other.origins, open || other.open, loss)
+    }
+
+    /** This after changes of [by] dropped it, [always] or only perhaps. */
+    fun droppedBy(
+        by: ResourceId,
+        always: Boolean,
+    ): Carried =
+        when {
+            always -> copy(loss = OutputLoss(setOf(by), certain = true))
+            loss?.certain == true -> this
+            else -> copy(loss = OutputLoss(loss?.by.orEmpty() + by, certain = false))
+        }
+}
 
 /**
  * The outputs a chain can carry at one place. One it can never carry there is not among them. The input of an entry covers
@@ -87,6 +113,9 @@ data class AvailableOutputs internal constructor(
     /** Whether the bare name of [output] always means a later input. */
     fun isCovered(output: ProducedOutput): Boolean = carried[output]?.open != true
 
+    /** What changes on the ways here dropped of [output]. */
+    fun lossOf(output: ProducedOutput): OutputLoss? = carried[output]?.loss
+
     /** Every origin [output] can have here, none when no way here is known yet. */
     internal fun originsOf(output: ProducedOutput): Set<ValueOrigin> = (carried[output] ?: ABSENT).origins
 
@@ -99,6 +128,22 @@ data class AvailableOutputs internal constructor(
         outputs: Set<DeclaredOutput>,
     ): AvailableOutputs =
         AvailableOutputs(carried.filterKeys { it.producer != producer || it.output.input != null } + outputs.givenBy(producer))
+
+    /** What is available once the changes of [entry] [dropped] some of it, true for what they always drop. */
+    fun losing(
+        entry: ResourceIdentity<*>,
+        dropped: Map<OutputName, Boolean>,
+    ): AvailableOutputs {
+        if (dropped.isEmpty()) return this
+        return AvailableOutputs(
+            carried.mapValues { (produced, it) ->
+                val producer = produced.producer
+                val names = listOf(produced.output.key, produced.output.name).map { OutputName(producer.resource, it) }
+                val always = names.firstNotNullOfOrNull(dropped::get)
+                if (always == null || producer.path != entry.path) it else it.droppedBy(entry.resource, always)
+            },
+        )
+    }
 
     /** What is available on arrival at [entry], whose link filled in its [inputs] in place of those of an earlier visit. */
     fun arrivingAt(
@@ -114,11 +159,7 @@ data class AvailableOutputs internal constructor(
     /** What is available where a chain can come either way. */
     internal fun or(other: AvailableOutputs) =
         AvailableOutputs(
-            (carried.keys + other.carried.keys).associateWith {
-                val here = carried[it] ?: ABSENT
-                val there = other.carried[it] ?: ABSENT
-                Carried(here.origins + there.origins, here.open || there.open)
-            },
+            (carried.keys + other.carried.keys).associateWith { (carried[it] ?: ABSENT).or(other.carried[it] ?: ABSENT) },
         )
 
     /** What is available when [output] comes from [origin] here, whatever brought it before. */
@@ -143,11 +184,13 @@ private fun Set<DeclaredOutput>.givenBy(producer: ResourceIdentity<*>) =
 
 /**
  * The ways a chain can take: from what it has at each of its [beginnings], along the links of [gives], each with what
- * following it supplies. [inputsOf] says what every link into an entry fills in.
+ * following it supplies, and [loses] what the changes before following it dropped. [inputsOf] says what every link into an
+ * entry fills in.
  */
 internal class ChainWays(
     val beginnings: Map<ResourceIdentity<*>, AvailableOutputs>,
     val gives: Map<ChainLink, Set<DeclaredOutput>>,
+    private val loses: Map<ChainLink, Map<OutputName, Boolean>>,
     private val inputsOf: (ResourceIdentity<*>) -> Set<DeclaredOutput>,
 ) {
     /** These ways as they bring [output] alone. */
@@ -159,6 +202,7 @@ internal class ChainWays(
                 AvailableOutputs(mapOf(output to Carried(origins, open = false)))
             },
             gives.mapValues { (link, given) -> given.wanted(link.source) },
+            loses,
         ) { inputsOf(it).wanted(it) }
     }
 
@@ -193,7 +237,7 @@ internal class ChainWays(
     fun along(
         link: ChainLink,
         there: AvailableOutputs,
-    ): AvailableOutputs = there.producing(link.source, gives.getValue(link))
+    ): AvailableOutputs = there.producing(link.source, gives.getValue(link)).losing(link.source, loses[link].orEmpty())
 }
 
 /**
@@ -219,7 +263,7 @@ class ChainOutputs private constructor(
          * Follows every way a chain can take through [links] from [starts], those of [entries] a chain can begin at. An entry
          * that can be linked to and also begin a chain belongs there too, since it then has nothing before it. [inputsOf]
          * says what every link into that entry fills in, and [outputsOf] what following a link in that field of that entry
-         * supplies.
+         * supplies. [droppedOf] says what the changes made before that dropped.
          *
          * A link whose source no chain reaches counts for nothing. Where nothing starts a chain yet, an entry can still read
          * the inputs that whatever will start it has to fill in, so a creator can write the end of a chain first.
@@ -229,6 +273,7 @@ class ChainOutputs private constructor(
             starts: Set<ResourceIdentity<*>>,
             links: Collection<ChainLink>,
             inputsOf: (ResourceIdentity<*>) -> Set<DeclaredOutput>,
+            droppedOf: (source: ResourceIdentity<*>, field: String) -> Map<OutputName, Boolean> = { _, _ -> emptyMap() },
             outputsOf: (source: ResourceIdentity<*>, field: String) -> Set<DeclaredOutput>,
         ): ChainOutputs {
             val reached = starts.leadingAlong(links.groupBy({ it.source }, { it.target }))
@@ -246,6 +291,7 @@ class ChainOutputs private constructor(
                 ChainWays(
                     starts.associateWith { AvailableOutputs.NONE } + unstarted,
                     given + waiting.associateWith { emptySet() },
+                    links.associateWith { link -> link.field?.let { droppedOf(link.source, it) }.orEmpty() },
                     inputsOf,
                 )
             return ChainOutputs(ways, ways.arrivals().filter { (entry, there) -> entry in reached || there.all.isNotEmpty() })

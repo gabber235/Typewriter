@@ -58,6 +58,9 @@ interface FormulaEnvironment {
      */
     fun outputs(): List<FormulaOutput> = emptyList()
 
+    /** What creators call the resource [id], or null when it is gone or has no name. */
+    fun nameOf(id: ResourceId): String? = null
+
     /** The type of what the changes of an entry keep as [output], or null when they keep nothing by that name. */
     fun keptType(output: OutputName): TypeUse? = null
 

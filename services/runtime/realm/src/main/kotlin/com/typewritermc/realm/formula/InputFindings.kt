@@ -64,11 +64,11 @@ private fun nameFindings(resource: ResourceId): List<ContentFinding> {
 /** Each `let` that goes on from [resource] by a name that something else it gives already has. */
 context(reads: RealmReads)
 private fun keptFindings(resource: ResourceId): List<ContentFinding> {
-    val kept = reads.read(KeptNamesOf(resource)).ifEmpty { return emptyList() }
+    val kept = reads.read(LeftByChangesOf(resource)).kept.ifEmpty { return emptyList() }
     val type = tracked().configuredType(resource) ?: return emptyList()
     val inputs = reads.read(InputsOf(resource)).mapTo(hashSetOf()) { it.name }
     val gives = namesGiven(resource)
-    val at = ValueLocation.of(resource, ValuePath.root.field(declaredChains().keepingFields(type).first()))
+    val at = ValueLocation.of(resource, ValuePath.root.field(checkNotNull(declaredChains().keepingField(type))))
     return kept.mapNotNull { name ->
         val message =
             when (name) {

@@ -23,16 +23,23 @@ import com.typewritermc.engine.events.testing.sessionOf
 import com.typewritermc.engine.events.testing.verdict
 import com.typewritermc.engine.live.LiveValue
 import com.typewritermc.engine.session.testing.SessionHarness
+import com.typewritermc.engine.stored.StoredView
+import com.typewritermc.engine.stored.probe
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.link
 import com.typewritermc.engine.values.testing.pagedBook
+import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.engine.values.testing.things
+import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.EventContext
 import com.typewritermc.events.EventReason
+import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
 import com.typewritermc.events.RuleAnswer
@@ -52,9 +59,12 @@ import com.typewritermc.evidence.InspectionAccess
 import com.typewritermc.evidence.InspectionAnswer
 import com.typewritermc.evidence.InspectionRequest
 import com.typewritermc.evidence.OccurrenceSource
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.execution.thingType
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.IdDefinition
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
@@ -63,17 +73,25 @@ import com.typewritermc.live.LiveAnswer
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
 import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Because
+import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
+import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.GuardedWrite
+import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Local
 import com.typewritermc.stored.Refused
+import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteContext
+import com.typewritermc.stored.WriteRun
 import com.typewritermc.stored.attempt
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.Type
+import com.typewritermc.types.nullable
 import com.typewritermc.types.toSkir
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
@@ -91,6 +109,7 @@ import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
 import skirout.editor.v1.evidence.EvidenceCursor
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -98,6 +117,8 @@ import kotlin.concurrent.thread
 import kotlin.reflect.typeOf
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private val ENDED = setOf(EvidenceStep.Skipped, EvidenceStep.Failed)
 
 /** What the runtime tells of its own decisions, and to whom. */
 val EvidenceTest by testSuite {
@@ -372,6 +393,74 @@ val EvidenceTest by testSuite {
             skipped.map { it.entry to it.reason } shouldContain (ResourceId("missing") to EvidenceReasons.ENTRY_NOT_PUBLISHED)
             skipped.filter { it.rule == origins::class.java.name }.map { it.reason } shouldBe listOf(EvidenceReasons.MISSING_ORIGIN)
         }
+    }
+
+    test("what needs a thing that was dropped while the chain was on its way does not run and says so, and the ways beside it go on") {
+        val party = thingType(ResourceId("Party").toSkir())
+
+        fun <T> reads(
+            source: String,
+            name: String,
+        ) = Var.Computed<T, InteractionContext>(formula(source).reading(name, producer = "make", output = name))
+        val makes = Var.Computed<Changes, InteractionContext>(formula("let club = Party()\nlet last = latest", "Party", "latest"))
+        val content =
+            FormulaPublication(
+                saidEntry("start", next = listOf("make")),
+                stepEntry(
+                    "make",
+                    changes = makes,
+                    triggers = listOf(link("linked", reads("club.bank == 0", "club")), link("uses"), link("empty"), link("beside")),
+                ),
+                stepEntry("linked"),
+                stepEntry("uses", changes = reads("club.bank += 1", "club")),
+                stepEntry("empty", condition = reads("last == null", "last")),
+                stepEntry("beside"),
+                things("Party", listOf(Parameter("id", Type(IdDefinition.id.use()))), mapOf("bank" to (int to 0))),
+                variable<Any?>("latest", party.nullable(), null),
+            ).content()
+        val codec = StoredCodec(content.values.catalog, content.values.bindings)
+        val none = StoredView(emptyMap(), emptyMap(), 0, ready = true)
+
+        /** The entries that ran, and what the player's trace says was skipped, when what was made is still there or not. */
+        suspend fun chain(there: Boolean): Pair<Set<String>, Set<Triple<String?, EvidenceStep, String?>>> {
+            lateinit var events: EventHarness
+            val realm =
+                object : Submissions {
+                    override suspend fun submit(write: Write): Attempt {
+                        if ((write as Changes).keeps.isEmpty()) return Committed
+                        val done = codec.probe(codec.encode(write), none, WriteRun.first(Instant.EPOCH), content.values)
+                        val made =
+                            done.changes.entries.associate { (place, row) ->
+                                codec.wire(place) to
+                                    content.values.execution.encode(place.declaration as Declaration.Content, checkNotNull(row))
+                            }
+                        events.stored(made.keys, if (there) made else emptyMap())
+                        return Kept(done.kept + ("last" to done.kept.getValue("club")))
+                    }
+
+                    override suspend fun submit(write: GuardedWrite): Decision = error("Nothing here is guarded.")
+                }
+            val said = plainSource(Said::class)
+            val reached = StepsReached { it.complete() }
+            events = EventHarness(said, Event_startHandler(), reached.handler, Permits(), held = setOf(player), writes = realm)
+            return events.use {
+                events.publish(content)
+                events.page(playerLane)
+                said.fire(Said(player, "hello"), originOf(player))
+                repeat(3) { events.tick() }
+                // An entry without a handler for its event is skipped as well, which says nothing here.
+                val skipped = events.page(playerLane).records.filter { it.step in ENDED && it.reason != EvidenceReasons.NO_ENTRY }
+                reached.names.toSet() to skipped.mapTo(hashSetOf()) { Triple(it.entry?.value, it.step, it.reason) }
+            }
+        }
+
+        chain(there = true) shouldBe
+            (setOf("make", "linked", "uses", "beside") to setOf(Triple("empty", EvidenceStep.Skipped, EvidenceReasons.CONDITION_NOT_MET)))
+        chain(there = false) shouldBe
+            (
+                setOf("make", "empty", "beside") to
+                    setOf("linked", "uses").mapTo(hashSetOf()) { Triple(it, EvidenceStep.Skipped, EvidenceReasons.THING_DROPPED) }
+            )
     }
 
     test("a way that was closed says whose condition was not met, and which of the links it was") {

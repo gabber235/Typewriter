@@ -195,7 +195,7 @@ private fun DataValue.fieldAt(name: String): DataValue? =
 fun thingType(resource: ResourceId): TypeUse = ThingDefinition.id.use(listOf(TypeDefinitionId.derived(resource, THING_KEYS).use()))
 
 /** The variable a value of [type] is a thing of, or null when it is none. */
-internal fun variableOfThing(type: TypeUse): ResourceId? =
+fun variableOfThing(type: TypeUse): ResourceId? =
     type
         .takeIf { it.isThing }
         ?.named

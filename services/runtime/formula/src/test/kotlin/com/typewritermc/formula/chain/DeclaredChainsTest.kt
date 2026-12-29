@@ -8,6 +8,8 @@ import com.typewritermc.discovery.KeepDeclaration
 import com.typewritermc.discovery.LinkDeclaration
 import com.typewritermc.discovery.LinkField
 import com.typewritermc.discovery.OutputDeclaration
+import com.typewritermc.formula.check.OutputLoss
+import com.typewritermc.formula.check.OutputName
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.catalog.Resolution
@@ -225,8 +227,8 @@ val DeclaredChainsTest by testSuite {
 
     test("what the changes of an entry keep goes along every link but the refused ones, unless the entry gives something by that name") {
         val start = id("start").chained
-        val kept = setOf("before", "event")
-        val keeping = resources + (start to checkNotNull(resources.getValue(start)).copy(kept = kept))
+        val left = LeftByChanges(kept = setOf("before", "event"), dropped = emptyMap())
+        val keeping = resources + (start to checkNotNull(resources.getValue(start)).copy(left = left))
         val links = listOf(ChainLink(start, "triggers", id("ask").chained), ChainLink(start, "refused", id("end").chained))
         val outputs = chains.analyse(emptyList(), links, keeping::get)
 
@@ -244,11 +246,37 @@ val DeclaredChainsTest by testSuite {
         // Its own links read it too, and its changes do not.
         val type = checked(LISTENER.use(listOf(boolean)))
 
-        fun given(place: FormulaPlace) = chains.given(type, place, linked = setOf("triggers", "refused"), kept)
+        fun given(place: FormulaPlace) = chains.given(type, place, linked = setOf("triggers", "refused"), left)
 
         given(FormulaPlace.Field("triggers")) shouldBe setOf(event, DeclaredOutput.kept("before"))
         given(FormulaPlace.Field("refused")) shouldBe setOf(event, refusal)
         given(FormulaPlace.Changes) shouldBe setOf(event)
+    }
+
+    test("what the changes of an entry drop is gone behind every link but the refused ones, also for a formula on such a link") {
+        val start = id("start").chained
+        val left = LeftByChanges(kept = emptySet(), dropped = mapOf(OutputName(start.resource, "event") to true))
+        val dropping = resources + (start to checkNotNull(resources.getValue(start)).copy(left = left))
+        val links = listOf(ChainLink(start, "triggers", id("ask").chained), ChainLink(start, "refused", id("end").chained))
+        val outputs = chains.analyse(emptyList(), links, dropping::get)
+        val event = ProducedOutput(start, DeclaredOutput("event", boolean))
+        val gone = OutputLoss(setOf(start.resource), certain = true)
+
+        outputs.at(id("ask").chained)?.lossOf(event) shouldBe gone
+        outputs.at(id("end").chained)?.lossOf(event) shouldBe null
+
+        val type = checked(LISTENER.use(listOf(boolean)))
+        val arriving = checkNotNull(outputs.at(start))
+
+        fun loss(place: FormulaPlace) =
+            chains
+                .readable(arriving, start, type, place, linked = setOf("triggers", "refused"), left)
+                .single { it.name.output == "event" }
+                .loss
+
+        loss(FormulaPlace.Field("triggers")) shouldBe gone
+        loss(FormulaPlace.Field("refused")) shouldBe null
+        loss(FormulaPlace.Changes) shouldBe null
     }
 
     test("an output that links of one entry give with different types keeps them all, in one order") {

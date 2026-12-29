@@ -13,6 +13,7 @@ import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.Values
 import com.typewritermc.evidence.OccurrenceId
+import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.EngineSlot
 import com.typewritermc.formula.check.OutputName
@@ -24,6 +25,7 @@ import com.typewritermc.formula.eval.FunctionValue
 import com.typewritermc.formula.eval.call
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.execution.captureChanges
+import com.typewritermc.formula.execution.variableOfThing
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.values.CheckFormula
@@ -35,6 +37,7 @@ import com.typewritermc.formula.values.FormulaAbove
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasIn
+import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.GivenPart
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueSource
@@ -136,6 +139,21 @@ class EntryValueReader(
                     Result.failure(failure)
                 }
             }
+        }
+    }
+
+    /**
+     * What was dropped of the things that the formulas of the entry of [scope] need of its chain, by the name of its variable,
+     * or null when all of that is there. What only a link of the entry reads ends that link alone.
+     */
+    internal suspend fun droppedFor(scope: Values<*>): String? {
+        val now = clock.evaluationTime()
+        return reads.run { values, facts ->
+            val environment = SourceEvaluationEnvironment(values, time = { now })
+            facts
+                .read(ThingsNeeded(scope.resource))
+                .firstNotNullOfOrNull { name -> (scope.output(name) as? Identity)?.let(environment::goneOf) }
+                ?.let(environment::resourceName)
         }
     }
 
@@ -381,6 +399,27 @@ internal class FieldRead(
                 throw FormulaReadException("The formula of $owner at ${at.path} has problems: ${problemsAt(at)}.")
             }
         }
+}
+
+/** The things that formulas of [entry] read of a chain and cannot do without, other than the formulas on its links. */
+private data class ThingsNeeded(
+    val entry: ResourceIdentity<*>,
+) : Query<EngineState, Set<OutputName>> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Set<OutputName> {
+        val links = reads.read(ChainsPublished)?.linkFields(entry).orEmpty()
+        return reads
+            .read(FormulasOf(entry.resource.toSkir()))
+            .filterNot { it.at.path.ownField in links }
+            .flatMap {
+                reads
+                    .read(CheckFormula(it.at))
+                    ?.reads
+                    ?.outputs
+                    .orEmpty()
+            }.filter { variableOfThing(it.type) != null }
+            .mapTo(linkedSetOf()) { it.name }
+    }
 }
 
 /**

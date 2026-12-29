@@ -147,6 +147,9 @@ object EvidenceReasons {
     /** The condition of the entry was not met, so it did not run and nothing behind it did. */
     const val CONDITION_NOT_MET: String = "condition_not_met"
 
+    /** Something the entry or the link needs was dropped while the chain was on its way. */
+    const val THING_DROPPED: String = "thing_dropped"
+
     /** The entry is not in the publication. */
     const val ENTRY_NOT_PUBLISHED: String = "entry_not_published"
 

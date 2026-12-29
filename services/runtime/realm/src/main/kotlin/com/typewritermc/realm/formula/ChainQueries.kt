@@ -13,6 +13,7 @@ import com.typewritermc.formula.chain.DeclaredChains
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.JoinedInputs
+import com.typewritermc.formula.chain.LeftByChanges
 import com.typewritermc.formula.chain.ValueOrigin
 import com.typewritermc.formula.chain.askedInputs
 import com.typewritermc.formula.chain.chainLink
@@ -167,8 +168,9 @@ internal data class ReadableOutputs(
     context(reads: RealmReads)
     override fun compute(): List<FormulaOutput> {
         val at = resource.chained
-        val given = typeAt(at)?.type?.let { declaredChains().given(it, place, linkedFields(at), reads.read(KeptNamesOf(resource))) }
-        return reads.read(ChainOutputsAt(resource))?.readable(at, given).orEmpty()
+        val arriving = reads.read(ChainOutputsAt(resource)) ?: return emptyList()
+        val type = typeAt(at)?.type ?: return arriving.readable(at, given = null)
+        return declaredChains().readable(arriving, at, type, place, linkedFields(at), reads.read(LeftByChangesOf(resource)))
     }
 
     /** The fields [at] has links in, null for one only its target stores. */
@@ -187,7 +189,8 @@ internal data class OutputNamesOf(
     val entry: ResourceId,
 ) : RealmQuery<Set<String>> {
     context(reads: RealmReads)
-    override fun compute(): Set<String> = namesGiven(entry) + reads.read(InputsOf(entry)).map { it.name } + reads.read(KeptNamesOf(entry))
+    override fun compute(): Set<String> =
+        namesGiven(entry) + reads.read(InputsOf(entry)).map { it.name } + reads.read(LeftByChangesOf(entry)).kept
 }
 
 /** The name of every output [entry] itself declares, wherever chains take it. */
@@ -209,23 +212,20 @@ internal data class InputsOf(
 }
 
 /**
- * The names of the `let`s that the changes of [resource] keep for the entries after it. An edit of those changes that leaves
- * the names as they are reaches no other entry.
+ * What the changes of [resource] leave for the entries after it: the names of their `let`s, and what they drop. An edit of
+ * those changes that leaves this as it is reaches no other entry.
  */
-internal data class KeptNamesOf(
+internal data class LeftByChangesOf(
     override val resource: ResourceId,
 ) : ResourceKey(),
-    RealmQuery<Set<String>> {
+    RealmQuery<LeftByChanges> {
     context(reads: RealmReads)
-    override fun compute(): Set<String> {
-        val type = typeAt(resource.chained) ?: return emptySet()
+    override fun compute(): LeftByChanges {
+        val type = typeAt(resource.chained) ?: return LeftByChanges.NOTHING
         val chains = declaredChains()
-        val fields =
-            chains.keepingFields(type.definition).mapNotNull { field ->
-                val changes = tracked().authoredValue(ValueLocation.of(resource, ValuePath.root.field(field))) as? Availability.Available
-                changes?.let { FieldValue(name = field, value = it.value) }
-            }
-        return chains.keptNames(type.definition, fields)
+        val field = chains.keepingField(type.definition) ?: return LeftByChanges.NOTHING
+        val changes = tracked().authoredValue(ValueLocation.of(resource, ValuePath.root.field(field))) as? Availability.Available
+        return chains.left(resource.chained, type.definition, listOfNotNull(changes?.let { FieldValue(name = field, value = it.value) }))
     }
 }
 
@@ -319,7 +319,7 @@ internal fun isChained(type: TypeDefinitionId): Boolean {
 /** What [at] is in the draft, or null when it is gone. Its type is unknown until a creator chose every argument. */
 context(reads: RealmReads)
 private fun stopAt(at: ResourceIdentity<*>): ChainStop? =
-    typeAt(at)?.copy(inputs = reads.read(InputsOf(at.resource.toSkir())), kept = reads.read(KeptNamesOf(at.resource.toSkir())))
+    typeAt(at)?.copy(inputs = reads.read(InputsOf(at.resource.toSkir())), left = reads.read(LeftByChangesOf(at.resource.toSkir())))
 
 /** What [at] is, before any of its fields is read. */
 context(reads: RealmReads)

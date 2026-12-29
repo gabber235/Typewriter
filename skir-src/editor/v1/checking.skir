@@ -114,7 +114,8 @@ enum FormulaPlace(84080007) {
 /// along, and no formula can read it until an input asks for it. Its links can also give it under this name with `others` than `type`,
 /// and then no formula can read it. Formulas write it as `called`, which for what a link filled in
 /// can change while `name` stays. A `covered` one is read only through `producer`, since a later
-/// input has the same name.
+/// input has the same name. Changes of the entries `dropped_in` drop what it holds on some ways to get there, or on all of
+/// them when it is `dropped`.
 struct ChainOutput(84080008) {
   producer: ResourceId = 0;
   name: string = 1;
@@ -123,6 +124,8 @@ struct ChainOutput(84080008) {
   others: [TypeUse] = 4;
   called: string = 5;
   covered: bool = 6;
+  dropped_in: [ResourceId] = 7;
+  dropped: bool = 8;
 }
 
 /// What the server that runs `engine` says about one value. `name` is what creators call it.

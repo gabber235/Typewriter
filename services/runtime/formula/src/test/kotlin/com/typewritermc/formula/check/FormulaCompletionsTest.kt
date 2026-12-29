@@ -260,13 +260,15 @@ val FormulaCompletionsTest by testSuite {
 
 /** What the checker asks of [world] and what completion lists of it, with [outputs] of the entries the chain passed. */
 private class CompletionWorld(
-    world: CheckerWorld,
+    private val world: CheckerWorld,
     private val outputs: List<FormulaOutput>,
     override val literals: LiteralNames = LiteralNames.NONE,
     private val values: (LiteralName) -> List<String> = { emptyList() },
 ) : FormulaEnvironment by world,
     FormulaNames by world {
     override fun outputs(): List<FormulaOutput> = outputs
+
+    override fun nameOf(resource: ResourceId): String? = world.nameOf(resource)
 
     override fun literal(
         domain: String,

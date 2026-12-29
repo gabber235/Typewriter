@@ -177,6 +177,13 @@ sealed interface FormulaFailure {
         val because: Because,
     ) : FormulaFailure
 
+    /** The formula needs a thing of the variable called [variable] that was dropped, which nothing brings back. */
+    data class Dropped(
+        val variable: String,
+    ) : FormulaFailure {
+        override fun toString() = "This $variable was dropped"
+    }
+
     /** A value read from [on] could not be read, which has its own finding there. */
     data class Dependency(
         val on: ResourceId,

@@ -17,6 +17,7 @@ import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.stored.EngineStoredData
+import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.ComputedRules
@@ -65,6 +66,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
+import skirout.editor.v1.stored.StoredPlace
+import skirout.editor.v1.type_catalog.DataValue
 import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
@@ -151,6 +154,12 @@ class EventHarness(
 
     /** Makes [content] the applied publication, such as a compiled one with stored values. */
     fun publish(content: EngineContent) = runtime.publish(content)
+
+    /** The realm answers that what is stored at [asked] is [rows], and nothing beside them. */
+    fun stored(
+        asked: Set<StoredPlace>,
+        rows: Map<StoredPlace, DataValue>,
+    ) = runtime.graph.followStored(StoredView(rows, emptyMap(), 0, ready = true), asked)
 
     /** Emits [event] as an after handler would. */
     fun emit(event: Event) = runtime.emit(event)

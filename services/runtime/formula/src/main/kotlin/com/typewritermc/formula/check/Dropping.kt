@@ -10,7 +10,7 @@ import skirout.editor.v1.type_catalog.TypeUse
 
 // `club.drop()` ends one thing: its fields go, what has it as a key goes, and what points to it becomes empty.
 
-private const val DROP = "drop"
+internal const val DROP = "drop"
 
 /** Ends the thing [target] of [variable], or nothing when it is null. */
 internal data class Drop(
@@ -46,14 +46,10 @@ private fun Checker.droppedBy(
     call: Call,
     scope: Scope,
 ): Expression? {
-    val given = call.arguments.singleOrNull()
-    val (named, written) =
-        when (val callee = call.callee) {
-            is Member -> if (call.arguments.isEmpty()) callee.name to callee.target else return null
-            is Name -> if (given?.name == null && scope.find(DROP) == null) callee to given?.value else return null
-            else -> return null
-        }
-    return written.takeIf { named.text == DROP && call.trailing == null && referenceAt[named.span] == null }
+    val callee = call.callee
+    val named = if (callee is Member) callee.name else callee
+    if (referenceAt[named.span] != null || (callee is Name && scope.find(DROP) != null)) return null
+    return call.droppedTarget()
 }
 
 /** Whether [target] is a thing of [variable] that these changes can drop. What is wrong with it is reported otherwise. */

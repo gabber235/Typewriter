@@ -127,6 +127,13 @@ internal fun chainEvidence(
                     others = it.others,
                     called = it.called,
                     covered = it.isCovered,
+                    droppedIn =
+                        it.loss
+                            ?.by
+                            .orEmpty()
+                            .map { entry -> entry.toSkir() }
+                            .sortedBy { entry -> entry.value },
+                    dropped = it.loss?.certain == true,
                 )
             },
     )

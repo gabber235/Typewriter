@@ -29,6 +29,7 @@ import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.ParameterDefinition
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.IdDefinition
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.library.book
@@ -36,14 +37,21 @@ import com.typewritermc.library.library
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.keyed
 import com.typewritermc.realm.testing.perPlayer
+import com.typewritermc.realm.testing.setFormula
+import com.typewritermc.realm.testing.settle
+import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.SetupList
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
+import com.typewritermc.testkit.setup.SetupField
+import com.typewritermc.testkit.setup.fields
 import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.Type
@@ -51,6 +59,7 @@ import com.typewritermc.types.namedUse
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -60,10 +69,11 @@ internal val player: TypeUse = ProtagonistDefinition.id.use()
 
 internal typealias Steps = SetupList<SequenceEntry>
 
-/** The [entries] of one sequence page, beside [variables] every player has a number of. */
+/** The [entries] of one sequence page, beside [variables] every player has a number of and [parties], which changes make and drop. */
 internal fun chain(
     name: String,
     variables: List<String> = emptyList(),
+    parties: List<String> = emptyList(),
     entries: Steps.() -> Map<String, SetupHandle<*>>,
 ): Setup<Map<String, ResourceId>> =
     setup(name) {
@@ -75,6 +85,13 @@ internal fun chain(
                             keys(perPlayer)
                             this.name(variable)
                             holds(oneValue(intUse, Var.Value(0)))
+                        }
+                    }
+                    parties.forEach { party ->
+                        elements.variable<Any, Any>(party, ScalarKind.UNIT.use, ScalarKind.UNIT.use) {
+                            keys(keyed("id" to IdDefinition.id.use()))
+                            this.name(party)
+                            holds(fields(SetupField("bank", intUse, Var.Value(0))))
                         }
                     }
                 }
@@ -126,6 +143,18 @@ internal fun RealmFixture.ask(
         value = encoder.encode(list, inputs.map { (name, type) -> Parameter(name, Type(type)) }),
     )
 }
+
+/** What a creator reads about each entry of a chain that has a problem, by its name. */
+internal suspend fun RealmFixture.problems(entries: Map<String, ResourceId>): Map<String, List<Pair<String, String>>> {
+    settle()
+    return entries.mapValues { (_, id) -> errorsOn(id).map { it.code to it.message } }.filterValues { it.isNotEmpty() }
+}
+
+/** Has the changes of [entry] say [source]. */
+internal suspend fun RealmFixture.change(
+    entry: ResourceId,
+    source: String,
+) = commit(setFormula(ValueLocation.of(entry, ValuePath.root.field("changes").field("formula")), source)).shouldBeCommitted()
 
 /** The catalog of a deployment whose chains have an action for a step. */
 internal val chainCatalog =

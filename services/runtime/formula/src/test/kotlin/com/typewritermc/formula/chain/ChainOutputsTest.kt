@@ -1,6 +1,8 @@
 package com.typewritermc.formula.chain
 
 import com.typewritermc.elements.Entry
+import com.typewritermc.formula.check.OutputLoss
+import com.typewritermc.formula.check.OutputName
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
@@ -28,6 +30,7 @@ val ChainOutputsTest by testSuite {
         links: Set<ChainLink>,
         vararg declared: Pair<Pair<String, String>, Set<DeclaredOutput>>,
         inputs: Map<String, Set<DeclaredOutput>> = emptyMap(),
+        dropped: Map<Pair<String, String>, Map<OutputName, Boolean>> = emptyMap(),
     ): ChainOutputs {
         val outputs: Map<Pair<ResourceIdentity<*>, String>, Set<DeclaredOutput>> =
             declared.associate { (at, given) -> Pair(entry(at.first), at.second) to given }
@@ -36,6 +39,7 @@ val ChainOutputsTest by testSuite {
             starts.mapTo(mutableSetOf(), ::entry),
             links,
             inputsOf = { inputs[it.resource.value].orEmpty() },
+            droppedOf = { source, field -> dropped[Pair(source.resource.value, field)].orEmpty() },
         ) { source, field -> outputs[Pair(source, field)] ?: emptySet() }
     }
 
@@ -128,6 +132,37 @@ val ChainOutputsTest by testSuite {
         outputs.at("end")?.all shouldBe mapOf(ProducedOutput(entry("start"), location) to Presence.Always)
         outputs.at("orphan") shouldBe null
         outputs.at("left") shouldBe null
+    }
+
+    test("what changes dropped stays gone behind them, and may be gone where another way comes along") {
+        val outputs =
+            analyse(
+                setOf("make"),
+                setOf(
+                    link("make", "disband"),
+                    link("make", "keep"),
+                    link("disband", "told"),
+                    link("disband", "refused", "refused"),
+                    link("told", "joined"),
+                    link("keep", "joined"),
+                    link("told", "make"),
+                ),
+                ("make" to "triggers") to always(location, removed),
+                dropped = mapOf(("disband" to "triggers") to mapOf(OutputName(ResourceId("make"), "location") to true)),
+            )
+
+        fun lossAt(
+            id: String,
+            output: DeclaredOutput = location,
+        ) = outputs.at(id)?.lossOf(ProducedOutput(entry("make"), output))
+        val by = setOf(ResourceId("disband"))
+
+        lossAt("told") shouldBe OutputLoss(by, certain = true)
+        lossAt("joined") shouldBe OutputLoss(by, certain = false)
+        lossAt("told", removed) shouldBe null
+        lossAt("refused") shouldBe null
+        // Whoever gave it gives another one on the next visit.
+        lossAt("keep") shouldBe null
     }
 
     test("without its link an entry no longer has what the producer gave") {

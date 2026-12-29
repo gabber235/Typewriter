@@ -19,7 +19,7 @@ fun keptNames(source: String): Set<String> =
         .filterIsInstance<Let>()
         .flatMapTo(linkedSetOf()) { it.binding.written() }
 
-private fun Binding.written(): List<String> =
+internal fun Binding.written(): List<String> =
     when (this) {
         is NameBinding -> listOfNotNull(name.text.takeIf { it != "_" })
         is Destructuring -> parts.flatMap { it.written() }

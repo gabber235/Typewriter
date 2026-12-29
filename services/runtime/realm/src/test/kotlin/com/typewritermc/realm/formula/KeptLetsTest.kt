@@ -21,18 +21,6 @@ import skirout.kernel.v1.resource_id.ResourceId
 
 private val asked = mapOf("protagonist" to player)
 
-/** What a creator reads about each entry of a chain that has a problem, by its name. */
-private suspend fun RealmFixture.problems(entries: Map<String, ResourceId>): Map<String, List<Pair<String, String>>> {
-    settle()
-    return entries.mapValues { (_, id) -> errorsOn(id).map { it.code to it.message } }.filterValues { it.isNotEmpty() }
-}
-
-/** Has the changes of [entry] say [source]. */
-private suspend fun RealmFixture.change(
-    entry: ResourceId,
-    source: String,
-) = commit(setFormula(ValueLocation.of(entry, ValuePath.root.field("changes").field("formula")), source)).shouldBeCommitted()
-
 /** The `let`s at the top level of the changes of an entry, as its links and the entries behind it read them. */
 val KeptLetsTest by testSuite {
     /** An entry whose changes name what `coins` had and gained, read by its link, behind it and on its refused link. */

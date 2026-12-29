@@ -31,6 +31,15 @@ data class OutputName(
 }
 
 /**
+ * What changes of the entries [by] did to something the chain carries: they dropped it on every way to here when it is
+ * [certain], and otherwise only on some. Something that starts again after a drop is still there.
+ */
+data class OutputLoss(
+    val by: Set<ResourceId>,
+    val certain: Boolean,
+)
+
+/**
  * An output a formula can read where it runs. Reading one that does not [always] come along is a problem. Links of one
  * entry can give it under one name with [others] than [type]. No formula can then read it, since it has no one type.
  */
@@ -47,6 +56,7 @@ data class FormulaOutput(
     val isCovered: Boolean = false,
     /** Whether it is a `let` of the changes of its entry. Its [type] is then only known by [FormulaEnvironment.keptType]. */
     val isKept: Boolean = false,
+    val loss: OutputLoss? = null,
 ) {
     /** Whether a creator chose its name. Its fields are then read through that name alone. */
     val isNamed: Boolean get() = isInput || isKept
@@ -183,10 +193,19 @@ private fun Checker.conflict(
 
 /**
  * [output] with the type it has. That of a `let` follows from the changes it is in, which are asked only where the `let` always
- * comes along. Its entry is then on every way to here, so those changes never read back what this formula gives.
+ * comes along. Its entry is then on every way to here, so those changes never read back what this formula gives. Only what is
+ * gone here for certain has a [FormulaOutput.loss] left, and what is perhaps gone may be null.
  */
-internal fun Checker.typed(output: FormulaOutput): FormulaOutput =
-    if (!output.isKept) output else output.copy(type = if (output.always) environment.keptType(output.name) ?: ERROR else ERROR)
+internal fun Checker.typed(output: FormulaOutput): FormulaOutput {
+    val type =
+        when {
+            !output.isKept -> output.type
+            output.always -> environment.keptType(output.name) ?: ERROR
+            else -> ERROR
+        }
+    val loss = output.loss?.takeIf { type != ERROR && endsForGood(type) } ?: return output.copy(type = type, loss = null)
+    return if (loss.certain) output.copy(type = type) else output.copy(type = type.orNull(), loss = null)
+}
 
 private fun Checker.readOutput(
     found: FormulaOutput,
@@ -196,6 +215,15 @@ private fun Checker.readOutput(
     val slot = output.slot
     if (output.isKept && output.type.nonNull() is TypeUse.FunctionWrapper) {
         report(name.span, "formula_kept_function", "`${output.called}` is a function, which stays in the changes it is written in")
+        return LocalRead(slot.name, ERROR, name.span)
+    }
+    output.loss?.let { loss ->
+        val entries =
+            loss.by
+                .map { "`${environment.nameOf(it) ?: it.value}`" }
+                .sorted()
+                .joinToString(" and ")
+        report(name.span, "formula_dropped", "`${output.called}` was dropped in $entries")
         return LocalRead(slot.name, ERROR, name.span)
     }
     if (!output.always) {

@@ -298,14 +298,18 @@ class SourceEvaluationEnvironment private constructor(
 
     /** Fails when [identity], or something it rests on, was made once and is dropped by now. */
     internal fun requireThere(identity: Identity) {
-        for (thing in identity.restsOn + identity) {
-            if (thing !is Thing<*> || values.madeBy(thing.variable) == null) continue
-            if (values.storedFields(values.rowOf(thing)) == null) dropped(thing.variable)
-        }
+        goneOf(identity)?.let { dropped(it) }
     }
 
+    /** The variable of what was dropped of [identity] and all it rests on, or null when all of that is there. */
+    fun goneOf(identity: Identity): ResourceId? =
+        (identity.restsOn + identity)
+            .filterIsInstance<Thing<*>>()
+            .firstOrNull { values.madeBy(it.variable) != null && values.storedFields(values.rowOf(it)) == null }
+            ?.variable
+
     /** Fails because a thing of [variable] is not there any more. */
-    internal fun dropped(variable: ResourceId): Nothing = fail("This ${resourceName(variable)} was dropped")
+    internal fun dropped(variable: ResourceId): Nothing = throw FailedEvaluation(FormulaFailure.Dropped(resourceName(variable)))
 
     internal fun field(
         variable: ResourceId,

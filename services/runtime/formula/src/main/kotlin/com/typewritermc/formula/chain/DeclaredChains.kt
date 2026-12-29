@@ -3,6 +3,10 @@ package com.typewritermc.formula.chain
 import com.typewritermc.discovery.ChainDeclarations
 import com.typewritermc.discovery.KeepDeclaration
 import com.typewritermc.discovery.LinkDeclaration
+import com.typewritermc.formula.check.FormulaOutput
+import com.typewritermc.formula.check.OutputName
+import com.typewritermc.formula.check.StoredFormula
+import com.typewritermc.formula.check.droppedOutputs
 import com.typewritermc.formula.check.keptNames
 import com.typewritermc.formula.values.storedFormula
 import com.typewritermc.identity.ResourceIdentity
@@ -23,14 +27,27 @@ import skirout.editor.v1.type_catalog.TypeUse
 
 /**
  * What a chain passes: a resource of [definition], with its whole [type] once every type argument is known, and the
- * [inputs] every link into it fills in. Its changes keep a value by each of the names in [kept].
+ * [inputs] every link into it fills in. Its changes [left] something for its links.
  */
 data class ChainStop(
     val definition: TypeDefinitionId,
     val type: CheckedType?,
     val inputs: Set<DeclaredOutput> = emptySet(),
-    val kept: Set<String> = emptySet(),
+    val left: LeftByChanges = LeftByChanges.NOTHING,
 )
+
+/**
+ * What the changes of an entry make of what goes along its links. They keep a value by each of the names in [kept], and they
+ * [dropped] an output on every way through them where that is true, and on some otherwise.
+ */
+data class LeftByChanges(
+    val kept: Set<String>,
+    val dropped: Map<OutputName, Boolean>,
+) {
+    companion object {
+        val NOTHING = LeftByChanges(emptySet(), emptyMap())
+    }
+}
 
 /**
  * What [declarations] mean for the resources of [catalog]. The realm asks it about a draft and an engine about a
@@ -76,38 +93,40 @@ class DeclaredChains(
         return schema.fields.map { DeclaredOutput(it.key, it.type) }
     }
 
-    /** What a link in [field] of a resource of [type] supplies, whose changes keep a value by each of the names in [kept]. */
+    /** What a link in [field] of a resource of [type] supplies, whose changes [left] this. */
     private fun supplied(
         type: CheckedType,
         field: String,
-        kept: Set<String>,
+        left: LeftByChanges,
     ): Set<DeclaredOutput> {
         val outputs = outputs(type, field)
-        val definition = type.use.named?.definition
-        if (kept.isEmpty() || definition == null || keepsOf(definition).none { it.except != field }) return outputs
         val names = outputs.mapTo(hashSetOf()) { it.name }
-        return outputs + kept.filter { it !in names }.map(DeclaredOutput::kept)
+        return outputs + along(type.use.named?.definition, field, left).kept.filter { it !in names }.map(DeclaredOutput::kept)
     }
+
+    /** What of that which changes [left] a link in [field] takes along, which is nothing for one that is followed without them. */
+    private fun along(
+        definition: TypeDefinitionId?,
+        field: String,
+        left: LeftByChanges,
+    ): LeftByChanges = if (definition != null && keepsOf(definition).any { it.except != field }) left else LeftByChanges.NOTHING
 
     private fun keepsOf(definition: TypeDefinitionId): List<KeepDeclaration> =
         declarations.keep.filter { it.definition == definition || catalog.isNominalSubtype(definition, it.definition) }
 
-    /** The names of the `let`s that the changes among the [fields] of a resource of [definition] keep for the entries after it. */
-    fun keptNames(
+    /** What the changes among the [fields] of [entry], which is of [definition], leave for the entries after it. */
+    fun left(
+        entry: ResourceIdentity<*>,
         definition: TypeDefinitionId,
         fields: Collection<FieldValue>,
-    ): Set<String> =
-        keepsOf(definition).map { it.changes }.distinct().flatMapTo(linkedSetOf()) { changes ->
-            fields
-                .firstOrNull { it.name == changes }
-                ?.value
-                ?.changesSource()
-                ?.let(::keptNames)
-                .orEmpty()
-        }
+    ): LeftByChanges {
+        val field = keepingField(definition) ?: return LeftByChanges.NOTHING
+        val changes = fields.firstOrNull { it.name == field }?.value?.changes() ?: return LeftByChanges.NOTHING
+        return LeftByChanges(keptNames(changes.source), changes.droppedOutputs(entry.resource))
+    }
 
-    /** The fields of a resource of [definition] that hold changes which keep something for the entries after it. */
-    fun keepingFields(definition: TypeDefinitionId): List<String> = keepsOf(definition).map { it.changes }.distinct()
+    /** The field of a resource of [definition] with the changes that leave something for the entries after it. */
+    fun keepingField(definition: TypeDefinitionId): String? = keepsOf(definition).map { it.changes }.distinct().singleOrNull()
 
     /** The fields of a resource of [definition] that list what every link into it fills in. */
     fun inputFields(definition: TypeDefinitionId): List<String> =
@@ -141,14 +160,31 @@ class DeclaredChains(
     }
 
     /**
+     * What a formula at [place] of [entry] can read, which is of [type]: of all that is [arriving] and of what the entry gave
+     * by then, whose links sit in the [linked] fields and whose changes [left] this.
+     */
+    fun readable(
+        arriving: AvailableOutputs,
+        entry: ResourceIdentity<*>,
+        type: CheckedType,
+        place: FormulaPlace,
+        linked: Set<String?>,
+        left: LeftByChanges,
+    ): List<FormulaOutput> {
+        val field = (place as? FormulaPlace.Field)?.name?.takeIf { it in linked }
+        val dropped = field?.let { along(type.use.named?.definition, it, left).dropped }.orEmpty()
+        return arriving.readable(entry, given(type, place, linked, left), dropped)
+    }
+
+    /**
      * What a resource of [type] gave by the time a formula at [place] of it runs, whose links sit in the [linked] fields and
-     * whose changes keep a value by each of the names in [kept]. Null when it gave nothing on this visit yet, so what it gave on an earlier one is still there to read.
+     * whose changes [left] this. Null when it gave nothing on this visit yet, so what it gave on an earlier one is still there to read.
      */
     fun given(
         type: CheckedType,
         place: FormulaPlace,
         linked: Set<String?>,
-        kept: Set<String> = emptySet(),
+        left: LeftByChanges = LeftByChanges.NOTHING,
     ): Set<DeclaredOutput>? =
         when (place) {
             FormulaPlace.Changes -> {
@@ -157,7 +193,17 @@ class DeclaredChains(
 
             is FormulaPlace.Field -> {
                 place.name?.let { field ->
-                    supplied(type, field, if (field in linked) kept else emptySet()).takeIf { it.isNotEmpty() || field in linked }
+                    supplied(
+                        type,
+                        field,
+                        if (field in
+                            linked
+                        ) {
+                            left
+                        } else {
+                            LeftByChanges.NOTHING
+                        },
+                    ).takeIf { it.isNotEmpty() || field in linked }
                 }
             }
         }
@@ -193,7 +239,8 @@ class DeclaredChains(
             starts = stops.filterValues { it != null && begins(it.definition) }.keys,
             links = links,
             inputsOf = { stops[it]?.inputs.orEmpty() },
-        ) { source, field -> stops[source]?.let { stop -> stop.type?.let { supplied(it, field, stop.kept) } }.orEmpty() }
+            droppedOf = { source, field -> stops[source]?.let { along(it.definition, field, it.left).dropped }.orEmpty() },
+        ) { source, field -> stops[source]?.let { stop -> stop.type?.let { supplied(it, field, stop.left) } }.orEmpty() }
     }
 
     private fun TypeTemplate.appliedIn(applied: NamedTypeUse): TypeUse =
@@ -203,7 +250,7 @@ class DeclaredChains(
 }
 
 /** What a creator wrote as these changes, or null when they are no formula. */
-private fun DataValue.changesSource(): String? {
+private fun DataValue.changes(): StoredFormula? {
     val computed = (this as? DataValue.NamedWrapper)?.value?.payload as? DataValue.RecordWrapper
-    return computed?.field("formula")?.storedFormula()?.source
+    return computed?.field("formula")?.storedFormula()
 }
