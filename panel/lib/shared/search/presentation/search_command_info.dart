@@ -37,12 +37,24 @@ class SearchCommandInfo extends HookConsumerWidget {
               duration: 750.ms,
               curve: Curves.easeInOutCubic,
             ),
-      SearchCommandFailed(:final message) => Admonition.danger(
-        icon: ElasticSwitcher(
-          child: Icones(presentation?.icon ?? Ic.round_dangerous),
-        ),
-        child: SelectableText(
-          "Failed ${presentation?.label ?? "command"}: $message",
+      SearchCommandFailed(:final message, :final details) => Admonition.danger(
+        child: Wrap(
+          spacing: context.spacing.space3,
+          runSpacing: context.spacing.space1,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SelectableText(message),
+            if (details.isNotEmpty)
+              Button(
+                label: "Copy support details",
+                icon: const Icones(MaterialSymbols.content_copy),
+                size: ButtonSize.small,
+                strength: ButtonStrength.plain,
+                onPressed: () =>
+                    Actions.invoke(context, CopySupportDetailsIntent(details)),
+              ),
+          ],
         ),
       ).animate(key: const ValueKey("info")).shakeX(),
     };

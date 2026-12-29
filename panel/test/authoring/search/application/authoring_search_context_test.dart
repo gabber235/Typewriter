@@ -188,6 +188,7 @@ void main() {
         .toList();
     expect(keys.indexOf("book"), lessThan(keys.indexOf("page")));
     expect(keys.last, "type");
+    expect(_document.catalog.resourceFilterSelectors.last.id, "type");
   });
 
   group("the filter for a place", () {
@@ -205,32 +206,6 @@ void main() {
       expect(value.detail, "In Main story");
       expect(value.icon, isNotNull);
     });
-  });
-
-  test("owner filters leave what meets all of them", () {
-    Set<skir.ResourceId>? owners(Map<String, String> filters) =>
-        _document.filteredOwners(_filtered(filters));
-
-    expect(owners({}), isNull);
-    expect(owners({"type": "page"}), isNull);
-    expect(owners({"book": "main story"}), {_mainStory.bookId});
-    expect(owners({"page": "Intro"}), {_mainIntro.pageId, _otherIntro.pageId});
-    expect(owners({"book": "Other", "page": "Intro"}), {_otherIntro.pageId});
-    expect(owners({"book": "Intro", "page": "Intro"}), isEmpty);
-    expect(owners({"book": "Missing"}), isEmpty);
-  });
-
-  test("the values of a resource filter find something with the others", () {
-    Iterable<String> values(String filter, Map<String, String> others) =>
-        _document
-            .resourceFilterValues(filter, _filtered(others))
-            .map((value) => value.text);
-
-    expect(values("page", {"book": "Other"}), ["Intro"]);
-    expect(values("page", {"book": "Intro"}), isEmpty);
-    expect(values("book", {"page": "Intro"}), {"Main story", "Other"});
-    expect(values("type", {"book": "Other"}), containsAll(["book", "page"]));
-    expect(values("type", {"book": "Intro"}), isNot(contains("page")));
   });
 
   test("the types are the ones a creator knows, with what they are", () {

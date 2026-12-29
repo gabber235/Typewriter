@@ -4,6 +4,17 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "place_bar.g.dart";
 
+/// Whether the bar at [context] is the one a person sees. A page they went on
+/// from keeps its own, below the page that is open.
+bool _answers(
+  BuildContext context,
+  WidgetRef ref,
+  AuthoringScope scope,
+  skir.ResourceId resource,
+) =>
+    (ModalRoute.of(context)?.isCurrent ?? true) &&
+    ref.read(routedResourceProvider(scope)) == resource;
+
 /// Counts how often a person asked for what they opened last with the
 /// keyboard. The bar of the open place answers with its menu.
 @riverpod
@@ -14,40 +25,358 @@ class RecentAsked extends _$RecentAsked {
   void ask() => state++;
 }
 
+/// The number a person last asked to pin at with the keyboard. The bar of the
+/// open place answers, so that it tells about it at the place itself.
+@riverpod
+class PinAsked extends _$PinAsked {
+  @override
+  ({int index})? build(AuthoringScope scope) => null;
+
+  void ask(int index) => state = (index: index);
+
+  @override
+  bool updateShouldNotify(({int index})? previous, ({int index})? next) => true;
+}
+
 /// The bar above a page: the way a person came and the places they keep at
-/// hand. Without a form that stands here there is no bar, and the page gets its
-/// room.
-class PlaceBar extends ConsumerWidget {
+/// hand.
+///
+/// It opens and shows every number while something is dragged over it, and when
+/// a person asks for a number with the pin. It lies over the page then, so
+/// nothing below it moves. A pinned place opens when something is held still
+/// over it, and the drag goes on there.
+class PlaceBar extends HookConsumerWidget {
   const PlaceBar({required this.scope, required this.resource, super.key});
 
   final AuthoringScope scope;
   final skir.ResourceId resource;
 
+  /// A drag from the bar to its open spots is over neither for a moment.
+  static const _stay = Duration(milliseconds: 90);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final places = switch (ref.watch(placeFormProvider)) {
-      PlaceForm.tray => PlaceTray(scope: scope),
-      PlaceForm.tabs => PlaceTabs(scope: scope),
-      PlaceForm.board => null,
-    };
-    if (places == null) return const SizedBox.shrink();
+    final rail = useMemoized(GlobalKey<PlaceRailState>.new);
+    final bar = useGlobalKey();
+    final portal = useMemoized(OverlayPortalController.new);
+    final pinButton = useFocusNode();
+    final opening = useAnimationController(
+      duration: const Duration(milliseconds: 240),
+      reverseDuration: const Duration(milliseconds: 200),
+    );
+    final curve = useMemoized(
+      () => CurvedAnimation(
+        parent: opening,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
+      [opening],
+    );
+    useEffect(() => curve.dispose, [curve]);
+    final asking = useState(false);
+    final held = useState<HeldPlace<int>?>(null);
+    final turned = useState<int?>(null);
+    final leaving = useRef<Timer?>(null);
+    useEffect(
+      () =>
+          () => leaving.value?.cancel(),
+      const [],
+    );
+    final ticker = useSingleTickerProvider();
+    // The bar stays when a person goes to another Realm.
+    final openAt = useRef<ValueChanged<int>?>(null)
+      ..value = (index) {
+        final place = ref
+            .read(keptPlacesProvider(scope))
+            .elementAtOrNull(index)
+            ?.place;
+        if (place == null) return;
+        unawaited(
+          ref.read(placeTravelProvider(scope).notifier).go(place)
+          // The bar of the place that opened has the drag now.
+          .whenComplete(() {
+            if (context.mounted) held.value = null;
+          }),
+        );
+      };
+    final waits = useMemoized(
+      () => HeldStill<int>(
+        vsync: ticker,
+        onFull: (index) => openAt.value?.call(index),
+      ),
+    );
+    useEffect(() => waits.dispose, [waits]);
+    // The spots draw how far it is. Only whether it shows is for this.
+    useListenableSelector(waits.filling, () => waits.filling.isDismissed);
+    final still = MediaQuery.disableAnimationsOf(context);
+    final open = asking.value || held.value != null;
+    useEffect(() {
+      // Showing a portal rebuilds the overlay, which may not happen mid build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        if (open) {
+          portal.show();
+          still ? opening.value = 1 : unawaited(opening.forward());
+        } else if (portal.isShowing) {
+          if (still) opening.value = 0;
+          opening.reverse().whenComplete(() {
+            if (context.mounted && opening.isDismissed) portal.hide();
+          });
+        }
+      });
+      return null;
+    }, [open]);
+
+    final kept = ref.watch(keptPlacesProvider(scope));
+    final now = ref.watch(placeNowProvider(scope));
+    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    final actions = PlaceActions(
+      context,
+      ref,
+      scope,
+      shownAt: (place) =>
+          rail.currentState?.contextOf(place) ?? bar.currentContext,
+    );
+    ref.listen(pinAskedProvider(scope), (_, asked) {
+      if (asked != null && _answers(context, ref, scope, resource)) {
+        actions.pinHere(asked.index);
+      }
+    });
     final room = PageRoom.of(context);
-    return Padding(
-      padding:
-          room.copyWith(bottom: 0) +
-          EdgeInsets.fromLTRB(
-            context.spacing.space1,
-            context.spacing.space1,
-            context.spacing.space2,
-            context.spacing.space1,
+    final around = EdgeInsets.fromLTRB(
+      context.spacing.space1,
+      context.spacing.space1,
+      context.spacing.space2,
+      context.spacing.space1,
+    );
+
+    SpotsLayout layoutOf(RenderBox box) => SpotsLayout.of(
+      context,
+      min(box.size.width - around.left * 2, SpotsLayout.widest),
+    );
+    int? spotAt(Offset global) =>
+        switch (bar.currentContext?.findRenderObject()) {
+          final RenderBox box => layoutOf(box).indexAt(
+            box.globalToLocal(global) - Offset(around.left, around.top),
           ),
-      child: Row(
-        children: [
-          PlaceWay(scope: scope, resource: resource),
-          SizedBox(width: context.spacing.space2),
-          Expanded(child: places),
-          PlaceExtras(scope: scope, resource: resource),
-        ],
+          _ => null,
+        };
+
+    /// Whether the place at [index] is somewhere else a person can go with
+    /// what they hold.
+    bool opens(int? index) {
+      final place = index == null ? null : kept.elementAtOrNull(index)?.place;
+      return place != null &&
+          document != null &&
+          place.existsIn(document) &&
+          place.open != ref.read(routedResourceProvider(scope));
+    }
+
+    void hold(HeldPlace<int>? over) {
+      leaving.value?.cancel();
+      if (over == null) {
+        waits.over(null);
+        leaving.value = Timer(_stay, () => held.value = null);
+        return;
+      }
+      held.value = over;
+      final aim = over.aim;
+      waits.over(over.carried && opens(aim) ? aim : null, over.at);
+    }
+
+    // A drag that came along from another page is over the row already, where
+    // it was open a moment ago.
+    useEffect(() {
+      final drag = ref.read(resourceInHandProvider);
+      if (drag == null || !drag.goesOn) return null;
+      void check() {
+        final box = bar.currentContext?.findRenderObject();
+        final at = drag.pointer;
+        if (!context.mounted || box is! RenderBox) return;
+        final room =
+            box.localToGlobal(Offset.zero) &
+            Size(box.size.width, layoutOf(box).size.height + around.vertical);
+        final now = ref.read(workingAuthoringDocumentProvider(scope)).value;
+        final place = now == null
+            ? null
+            : RealmPlace.of(now, drag.value.primary.resourceId);
+        if (place != null && drag.canHover && at != null && room.contains(at)) {
+          if (held.value != null) return;
+          opening.value = 1;
+          held.value = HeldPlace(
+            place: place,
+            aim: spotAt(at),
+            at: at,
+            carried: true,
+          );
+          return;
+        }
+        drag.at.removeListener(check);
+        drag.removeListener(check);
+        if (held.value != null) hold(null);
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        drag.at.addListener(check);
+        drag.addListener(check);
+        check();
+      });
+      return () {
+        drag.at.removeListener(check);
+        drag.removeListener(check);
+      };
+    }, const []);
+
+    void stopAsking() {
+      if (!asking.value) return;
+      asking.value = false;
+      turned.value = null;
+      pinButton.requestFocus();
+    }
+
+    void choose(int index) {
+      actions.pinHere(index);
+      stopAsking();
+    }
+
+    Widget area(Widget child) => PlaceDropArea<int>(
+      scope: scope,
+      aimAt: spotAt,
+      onHeld: hold,
+      onPlace: actions.pin,
+      builder: (context, _) => child,
+    );
+
+    return OverlayPortal.overlayChildLayoutBuilder(
+      controller: portal,
+      overlayChildBuilder: (context, layout) {
+        final box = bar.currentContext?.findRenderObject();
+        if (document == null || box is! RenderBox || !box.hasSize) {
+          return const SizedBox.shrink();
+        }
+        final spots = layoutOf(box);
+        final incoming = held.value?.place ?? now;
+        final own = incoming == null
+            ? null
+            : kept.indexWhere((it) => it?.place == incoming);
+        final asks = asking.value && held.value == null;
+        final origin = MatrixUtils.transformPoint(
+          layout.childPaintTransform,
+          Offset(around.left, room.top + around.top),
+        );
+        final here = PlaceTray.currentOf(kept, now);
+        final free = Iterable<int>.generate(KeptPlaces.most)
+            .firstWhereOrNull((it) => kept.elementAtOrNull(it) == null);
+        final panel = PlaceSpots(
+          layout: spots,
+          opening: curve,
+          closedHeight: PlaceChip.heightOf(context),
+          incoming: incoming == null ? null : PlaceLook.of(document, incoming),
+          aim: held.value == null ? turned.value : held.value?.aim,
+          opens: switch (waits.target) {
+            final at? => (at: at, filling: waits.filling),
+            null => null,
+          },
+          onPressed: asks ? choose : null,
+          onTurned: (index) => turned.value = index,
+          first: free ?? 0,
+          spots: [
+            for (var index = 0; index < KeptPlaces.most; index++)
+              switch (kept.elementAtOrNull(index)) {
+                null => const PlaceSpot(),
+                final one => PlaceSpot(
+                  look: PlaceLook.of(document, one.place, name: one.name),
+                  here: one.place == here,
+                  from: switch (rail.currentState?.rectOf(one.place)) {
+                    final at? => at.shift(
+                      -box.localToGlobal(Offset(around.left, around.top)),
+                    ),
+                    null => null,
+                  },
+                  does: index == own
+                      ? asks
+                            ? "Unpins"
+                            : null
+                      : own != null && own >= 0
+                      ? "Swaps"
+                      : "Replaces",
+                ),
+              },
+          ],
+        );
+        return Stack(
+          children: [
+            Positioned(
+              left: origin.dx,
+              top: origin.dy,
+              child: !asking.value
+                  ? area(panel)
+                  : RegisteredActionShortcuts(
+                      shortcuts: [
+                        ActionShortcut(
+                          command: NavigationCommands.dismiss,
+                          priority: 0,
+                          onInvoke: (_) => stopAsking(),
+                        ),
+                        for (final (index, command)
+                            in PlaceCommands.numbers.indexed)
+                          ActionShortcut(
+                            command: command,
+                            priority: 0,
+                            onInvoke: (_) => choose(index),
+                          ),
+                        ...placePins(choose),
+                      ],
+                      child: TapRegion(
+                        groupId: portal,
+                        onTapOutside: (_) {
+                          asking.value = false;
+                          turned.value = null;
+                        },
+                        child: panel,
+                      ),
+                    ),
+            ),
+          ],
+        );
+      },
+      child: Padding(
+        padding: room.copyWith(bottom: 0),
+        child: area(
+          Padding(
+            key: bar,
+            padding: around,
+            child: Row(
+              children: [
+                PlaceWay(scope: scope, resource: resource),
+                SizedBox(width: context.spacing.space2),
+                Expanded(
+                  child: TapRegion(
+                    groupId: portal,
+                    child: AnimatedBuilder(
+                      animation: opening,
+                      builder: (context, child) => Opacity(
+                        // The spots stand for them meanwhile.
+                        opacity: opening.isDismissed ? 1 : 0,
+                        child: child,
+                      ),
+                      child: PlaceTray(
+                        scope: scope,
+                        actions: actions,
+                        rail: rail,
+                        pinButton: pinButton,
+                        asking: asking.value,
+                        onAsk: () => asking.value = !asking.value,
+                      ),
+                    ),
+                  ),
+                ),
+                PlaceExtras(scope: scope, resource: resource),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -64,12 +393,7 @@ class PlaceWay extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final recentKey = useGlobalKey();
     final way = ref.watch(realmJourneyProvider(scope));
-    final actions = PlaceActions(
-      context,
-      ref,
-      scope,
-      ref.watch(placeFormProvider).shelf,
-    );
+    final actions = PlaceActions(context, ref, scope);
 
     Future<void> showRecent() async {
       final box = recentKey.currentContext?.findRenderObject();
@@ -91,9 +415,7 @@ class PlaceWay extends HookConsumerWidget {
     }
 
     ref.listen(recentAskedProvider(scope), (_, _) {
-      if (ref.read(routedResourceProvider(scope)) == resource) {
-        unawaited(showRecent());
-      }
+      if (_answers(context, ref, scope, resource)) unawaited(showRecent());
     });
 
     return Row(
@@ -206,7 +528,7 @@ class _RecentMenu extends ConsumerWidget {
     }
     return ChoiceMenu(
       searchHint: "Search what you opened",
-      emptyMessage: "Books and pages you open show up here",
+      emptyMessage: "What you open shows up here",
       width: 360,
       sections: [ChoiceMenuSection(entries: entries)],
     );

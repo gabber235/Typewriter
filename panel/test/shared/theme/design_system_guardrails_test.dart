@@ -137,6 +137,11 @@ final exemptions = <Exemption>[
     "the paper of the drawn typewriter looks the same in both themes",
   ),
   Exemption(
+    "lib/features/organizations/presentation/desk/desk_colors.dart",
+    RegExp(r"Color\(0x"),
+    "colors of a drawing that is the same in both themes",
+  ),
+  Exemption(
     "lib/shared/ui/components/shimmer.dart",
     RegExp(r"BorderRadius\.circular\(8\)"),
     "constructor fallback without a build context",

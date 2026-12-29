@@ -84,6 +84,19 @@ class GraphViewportController {
       ..multiply(transformation.value);
   }
 
+  /// Rolls on for a moment after a hand let go at [velocity], in pixels per
+  /// second.
+  void roll(Offset velocity) {
+    if (still || velocity.distance < kMinFlingVelocity) return;
+    final by = velocity / 11;
+    animateTo(
+      Matrix4.translationValues(by.dx, by.dy, 0)
+        ..multiply(transformation.value),
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutQuart,
+    );
+  }
+
   /// Zooms around a viewport point while respecting the scale limits.
   ///
   /// Steps that follow each other, such as those of a wheel, add up: each goes

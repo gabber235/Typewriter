@@ -89,17 +89,6 @@ class FindingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final primary = finding.primary;
     final colors = context.colors;
-    final (icon, color) = switch (finding.severity) {
-      skir.DiagnosticSeverity.error => (
-        Icons.error_outline_rounded,
-        colors.danger,
-      ),
-      skir.DiagnosticSeverity.warning => (
-        Icons.warning_amber_rounded,
-        colors.warning,
-      ),
-      _ => (Icons.info_outline_rounded, colors.contentSecondary),
-    };
     return Pressable(
       radius: context.shapes.medium,
       onPressed: primary == null ? null : () => openLocation(primary),
@@ -112,9 +101,21 @@ class FindingRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: context.spacing.space2,
           children: [
-            Icon(icon, size: 16, color: color),
+            switch (finding.severity) {
+              skir.DiagnosticSeverity.error ||
+              skir.DiagnosticSeverity.warning => ProblemSign(
+                severe: finding.severity == skir.DiagnosticSeverity.error,
+                size: 16,
+                on: Surface.colorOf(context),
+              ),
+              _ => Icon(
+                Icons.info_outline_rounded,
+                size: 16,
+                color: colors.contentSecondary,
+              ),
+            },
             Expanded(
-              child: Text(
+              child: FormulaWords(
                 finding.message,
                 style: context.theme.textTheme.bodySmall?.copyWith(
                   color: colors.contentPrimary,

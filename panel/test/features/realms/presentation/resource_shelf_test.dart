@@ -35,13 +35,14 @@ void main() {
     return panel;
   }
 
+  /// The names of the books that show, as a person reads them.
   List<String> shown() {
     final cards =
-        find.byType(ResourceFacts).evaluate().map((card) {
-          final facts = card.widget as ResourceFacts;
+        find.byType(AuthoredResourceItem).evaluate().map((card) {
+          final item = card.widget as AuthoredResourceItem;
           return (
             at: (card.renderObject! as RenderBox).localToGlobal(Offset.zero),
-            name: facts.resource.value.split(":").last,
+            name: item.identifier.resourceId.value.split(":").last,
           );
         }).toList()..sort((a, b) {
           final row = a.at.dy.compareTo(b.at.dy);
@@ -76,24 +77,70 @@ void main() {
     expect(panel.shows("Settle it once instead of everywhere"), isTrue);
   });
 
-  testWidgets("the shelf finds by name and by tag", (tester) async {
+  testWidgets("the search of the page leaves only what it finds", (
+    tester,
+  ) async {
     final panel = await open(tester, books);
-
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(ResourceShelf),
-        matching: find.byType(EditableText),
-      ),
-      "at",
+    final field = find.descendant(
+      of: find.byType(PlaceSearchField),
+      matching: find.byType(EditableText),
     );
+
+    await tester.enterText(field, "at");
     await panel.settle();
     expect(shown(), ["Atlas"]);
 
+    await panel.press(LogicalKeyboardKey.arrowDown);
+    await panel.settle();
+    expect(
+      SelectableScope.primaryFocusedId()?.id,
+      contains("Atlas"),
+      reason: "the results are the cards",
+    );
+
     await tester.tap(find.byTooltip("Clear"));
     await panel.settle();
-    await tester.tap(find.widgetWithText(ToggleChip, "Quest"));
+    expect(shown(), hasLength(books.length));
+
+    await tester.enterText(field, "nothing like it");
     await panel.settle();
-    expect(shown(), ["Mill"]);
+    expect(panel.shows("Nothing here matches"), isTrue);
+  });
+
+  testWidgets("a card goes where a person lets go of it, only in their own "
+      "order", (tester) async {
+    final panel = await open(tester, books);
+    Finder card(String name) => find.byWidgetPredicate(
+      (widget) =>
+          widget is AuthoredResourceItem &&
+          widget.identifier.resourceId.value == "book:$name",
+    );
+    Future<void> dragLastBeforeFirst() async {
+      final names = shown();
+      final drag = await tester.startGesture(
+        tester.getCenter(card(names.last)),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      await drag.moveTo(
+        tester.getRect(card(names.first)).centerLeft + const Offset(20, 0),
+      );
+      await tester.pump();
+      await drag.up();
+      await panel.settle();
+    }
+
+    await dragLastBeforeFirst();
+    expect(shown().take(2), ["Salt", "Zebra"]);
+
+    await tester.tap(find.text("Your order"));
+    await panel.settle();
+    await tester.tap(find.text("Name").last);
+    await panel.settle();
+    final sorted = shown();
+    await dragLastBeforeFirst();
+    expect(shown(), sorted);
   });
 
   testWidgets("sorting shows another order and changes nothing", (
@@ -138,10 +185,24 @@ void main() {
     );
   });
 
-  testWidgets("a card tells how much is in the book", (tester) async {
-    await open(tester, books);
+  testWidgets("a second click on a book lets it go", (tester) async {
+    final panel = await open(tester, books);
+    final selection = panel.world.container.read(selectionProvider.notifier);
+    Future<void> click() async {
+      final book = find.ancestor(
+        of: find.text("Atlas", findRichText: true),
+        matching: find.byType(AuthoredResourceItem),
+      );
+      await tester.tap(book.first);
+      await tester.pump(kDoubleTapTimeout);
+      await panel.settle();
+      // Two clicks close to each other open it instead.
+      await tester.pump(kDoubleTapTimeout);
+    }
 
-    expect(find.text("2 pages"), findsOneWidget);
-    expect(find.text("No pages yet"), findsNWidgets(5));
+    await click();
+    expect(selection.state, hasLength(1));
+    await click();
+    expect(selection.state, isEmpty);
   });
 }

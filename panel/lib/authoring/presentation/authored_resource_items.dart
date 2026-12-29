@@ -6,7 +6,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// boundary: selection and opening for every layout, one [ResourceDrag] from
 /// every member, and drop targets on members, tree group headers, graph
 /// canvases and link field controls.
-class AuthoredResourcesInteractions extends StatelessWidget {
+class AuthoredResourcesInteractions extends ConsumerWidget {
   const AuthoredResourcesInteractions({
     required this.authoringScope,
     required this.binding,
@@ -22,7 +22,11 @@ class AuthoredResourcesInteractions extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => PortableResourcesInteractionScope(
+  Widget build(
+    BuildContext context,
+    WidgetRef ref,
+  ) => PortableResourcesInteractionScope(
+    onGraphCentered: _reportingTo(ref.watch(canvasCentersProvider)),
     layoutBuilder: (context, view, layout) => _AuthoredResourcesLayout(
       authoringScope: authoringScope,
       binding: binding,
@@ -32,6 +36,14 @@ class AuthoredResourcesInteractions extends StatelessWidget {
     ),
     selectableFor: (resource) =>
         AuthoringResourceIdentifier.inScope(authoringScope, resource),
+    onBoxed: (context, resources) =>
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(selectionProvider.notifier).takeBox([
+          for (final resource in resources)
+            AuthoringResourceIdentifier.inScope(authoringScope, resource),
+        ]),
     itemBuilder: (context, view, member, content) {
       final resources = _AuthoredResourcesScope.of(context);
       if (resources == null) return content;
@@ -55,11 +67,13 @@ class AuthoredResourcesInteractions extends StatelessWidget {
         PortableResourcesLayoutKind.grid => AuthoredResourceItem(
           identifier: identifier,
           resources: resources,
-          child: Column(
-            children: [
-              Expanded(child: content),
-              ResourceFacts(scope: authoringScope, resource: member.resource),
-            ],
+          lifts: true,
+          child: ShapeMark(
+            mark: ResourceProblemMark(
+              scope: authoringScope,
+              resource: member.resource,
+            ),
+            child: content,
           ),
         ),
         _ => AuthoredResourceItem(
@@ -78,20 +92,12 @@ class AuthoredResourcesInteractions extends StatelessWidget {
         child: header,
       );
     },
-    orderBuilder: (context, view, rows, onMove) =>
-        SortableRows<GraphDragPayload<ResourceDrag>>(
-          rows: rows,
-          onMove: onMove,
-          dragged: (payload) {
-            final drag = payload.value;
-            final pointer = payload.pointer;
-            if (pointer == null || drag.subjects.length > 1) return null;
-            final row = view.members.indexWhere(
-              (member) => member.resource == drag.primary.resourceId,
-            );
-            return row < 0 ? null : (row: row, pointer: pointer);
-          },
-        ),
+    draggedMember: (payload) => switch (payload) {
+      GraphDragPayload<ResourceDrag>(:final value, pointer: final pointer?)
+          when value.scope == authoringScope && value.subjects.length == 1 =>
+        (resource: value.primary.resourceId, pointer: pointer),
+      _ => null,
+    },
     canvasBuilder: (context, view, toGrid, canvas) {
       final resources = _AuthoredResourcesScope.of(context);
       final location = view.location;
@@ -130,6 +136,15 @@ class AuthoredResourcesInteractions extends StatelessWidget {
     },
     child: child,
   );
+
+  /// The canvas also reports when it leaves, too late to read a provider.
+  static void Function(PortableResourcesView view, Offset? center) _reportingTo(
+    CanvasCenters centers,
+  ) => (view, center) {
+    if (view.location?.resource case final owner?) {
+      centers.report(owner, center);
+    }
+  };
 }
 
 class _AuthoredResourcesLayout extends ConsumerStatefulWidget {
@@ -191,6 +206,8 @@ class _AuthoredResourcesLayoutState
     return _AuthoredResourcesScope(
       resources: resources,
       run: run,
+      members: widget.view.members,
+      problems: problems,
       graph: (edges) => PortableGraphCompanion(
         linking: switch (widget.view.location) {
           final location? when resources.canMutate() => AuthoredGraphLinking(
@@ -232,9 +249,13 @@ class _AuthoredResourcesScope extends InheritedWidget {
     required this.resources,
     required this.graph,
     required super.child,
+    required this.members,
+    required this.problems,
     this.run,
   });
   final AuthoredResourcesContext resources;
+  final List<PortableResourceMember> members;
+  final RealmProblems problems;
   final PortableGraphCompanion Function(List<PortableResourceEdge> edges) graph;
   final PageRun? run;
 
@@ -247,13 +268,30 @@ class _AuthoredResourcesScope extends InheritedWidget {
       .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>()
       ?.graph;
 
-  static PageRun? runOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>()
-      ?.run;
+  /// [child] with what the entry [id] did in the run that shows.
+  static Widget ran(
+    BuildContext context,
+    skir.ResourceId id, {
+    required Widget child,
+  }) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>();
+    return RunStepLayer(
+      step: scope?.run?.of(id),
+      nameOf: (entry) => scope?.members
+          .firstWhereOrNull((it) => it.resource == entry)
+          ?.appearance
+          .name,
+      problems: scope?.problems.of[id] ?? const [],
+      child: child,
+    );
+  }
 
   @override
   bool updateShouldNotify(_AuthoredResourcesScope oldWidget) =>
-      resources != oldWidget.resources || run != oldWidget.run;
+      resources != oldWidget.resources ||
+      run != oldWidget.run ||
+      problems != oldWidget.problems;
 }
 
 /// One resources layout and the commands shared by its input paths.
@@ -345,12 +383,17 @@ class AuthoredResourceItem extends HookConsumerWidget {
     required this.identifier,
     required this.resources,
     required this.child,
+    this.lifts = false,
     super.key,
   });
 
   final AuthoringResourceIdentifier identifier;
   final AuthoredResourcesContext resources;
   final Widget child;
+
+  /// Whether a drag takes it along as it is, as a card. A row is too wide for
+  /// that, and only its name follows the pointer.
+  final bool lifts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -359,25 +402,76 @@ class AuthoredResourceItem extends HookConsumerWidget {
       selectableId: identifier,
       focusNode: focus,
       onDoubleTap: () => openAuthoredResource(ref, identifier),
-      builder: (selected, focused, hovered) => _ResourceItemDragAndDrop(
-        identifier: identifier,
-        resources: resources,
-        builder: (context, hover) => PresentationInteractionScope(
-          value: PresentationInteraction(
-            selected: selected,
-            focused: focused,
-            hovered: hovered,
-            routed: resources.isRouted(identifier),
-            disabled: !resources.scope.enabled,
-            readOnly: !resources.canMutate(),
-            dropAccepted: hover.accepted,
-            dropRejected: hover.rejected,
-          ),
-          child: child,
-        ),
-      ),
+      builder: (selected, focused, hovered) {
+        Widget content(ResourceDropHover hover, {bool lifted = false}) =>
+            PresentationInteractionScope(
+              value: PresentationInteraction(
+                selected: selected && !lifted,
+                focused: focused && !lifted,
+                hovered: hovered || lifted,
+                routed: resources.isRouted(identifier),
+                disabled: !resources.scope.enabled,
+                readOnly: !resources.canMutate(),
+                dropAccepted: hover.accepted,
+                dropRejected: hover.rejected,
+              ),
+              child: child,
+            );
+        return _ResourceItemDragAndDrop(
+          identifier: identifier,
+          resources: resources,
+          builder: (context, hover) => content(hover),
+          feedback: lifts
+              ? (feedbackContext) => LiftedCard(
+                  size: (context.findRenderObject()! as RenderBox).size,
+                  count: ResourceDrag.forSelection(
+                    primary: identifier,
+                    selection: ref.read(selectionProvider),
+                  ).subjects.length,
+                  child: PortableDiagnosticPreview(
+                    operations: resources.scope.operations,
+                    child: content(ResourceDropHover.idle, lifted: true),
+                  ),
+                )
+              : null,
+        );
+      },
     );
   }
+}
+
+/// A card that follows the pointer at its full size. Several that go along
+/// show how many there are.
+class LiftedCard extends StatelessWidget {
+  const LiftedCard({
+    required this.size,
+    required this.count,
+    required this.child,
+    super.key,
+  });
+
+  final Size size;
+  final int count;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: SizedBox.fromSize(
+      size: size,
+      child: Stack(
+        children: [
+          Positioned.fill(child: child),
+          if (count > 1)
+            PositionedDirectional(
+              top: context.spacing.space2,
+              end: context.spacing.space2,
+              child: ResourceDragCount(count),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// A member of a navigator: tap or activation opens it, like a sidebar link.
@@ -488,9 +582,9 @@ class AuthoredGraphItem extends HookConsumerWidget {
             region: true,
             builder: (context, hover) => Semantics(
               selected: selected,
-              child: RunStepLayer(
-                step: _AuthoredResourcesScope.runOf(context)
-                    ?.of(identifier.resourceId),
+              child: _AuthoredResourcesScope.ran(
+                context,
+                identifier.resourceId,
                 child: content(hover),
               ),
             ),

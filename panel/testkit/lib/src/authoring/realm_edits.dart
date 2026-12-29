@@ -155,7 +155,7 @@ extension RealmDestinations on AuthoringDocument {
     skir.RelationContract relation,
     skir.ResourceId target,
   ) {
-    if (!relation.families.contains(_acyclic)) return false;
+    if (!relation.families.contains(skir.acyclicRelationFamily)) return false;
     final reached = <skir.ResourceId>{};
     final pending = [target];
     while (pending.isNotEmpty) {
@@ -169,8 +169,6 @@ extension RealmDestinations on AuthoringDocument {
     }
     return reached.contains(field.resource);
   }
-
-  static final _acyclic = skir.RelationFamilyId(value: "relation.acyclic");
 
   /// What the reference at [field], or a new item of the collection there, can
   /// link without asking which counterpart it takes.

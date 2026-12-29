@@ -336,8 +336,31 @@ extension PlacementEdits on AuthoringEdit {
       );
 }
 
+/// What a person looks at in the middle of each canvas on screen, in grid
+/// units, by the resource that owns what stands on it.
+final class CanvasCenters {
+  final _centers = <skir.ResourceId, Offset>{};
+
+  Offset? operator [](skir.ResourceId? owner) => _centers[owner];
+
+  void report(skir.ResourceId owner, Offset? center) {
+    if (center == null) {
+      _centers.remove(owner);
+    } else {
+      _centers[owner] = center;
+    }
+  }
+}
+
+final canvasCentersProvider = Provider<CanvasCenters>((_) => CanvasCenters());
+
 extension CreatedResourcePlacement on AuthoringEdit {
-  void placeCreatedResource(ResourceCreationRequest request) {
+  /// Puts what was created on its canvas where a person sees it, or near its
+  /// start when that canvas is not in [seen].
+  void placeCreatedResource(
+    ResourceCreationRequest request, {
+    CanvasCenters? seen,
+  }) {
     final checked =
         catalog ?? (throw StateError("The editor catalog is unavailable"));
     final placementPath = checked.placementField(request.configuration);
@@ -351,7 +374,8 @@ extension CreatedResourcePlacement on AuthoringEdit {
     if (original == null) return;
     final document = toDocument();
     final relations = document.relations;
-    final siblings = switch (relations.ownerOf(request.id)) {
+    final owner = relations.ownerOf(request.id);
+    final siblings = switch (owner) {
       final owner? => relations.ownedBy(owner),
       null =>
         document.entries.values
@@ -369,7 +393,7 @@ extension CreatedResourcePlacement on AuthoringEdit {
               if (id != request.id) ?resource(id)?.graphRect(checked),
           ],
           group: [original],
-          anchor: original.center,
+          anchor: seen?[owner] ?? original.center,
         )
         .single;
     moveGraphPlacement(request.id, rect.x, rect.y);

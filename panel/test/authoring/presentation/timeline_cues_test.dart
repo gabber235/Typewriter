@@ -177,4 +177,71 @@ void main() {
       expect(realm.document.frames(breath.cueId), (5, 15));
     });
   });
+
+  Future<PanelDriver> openScene(WidgetTester tester) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(scenes: [opening]),
+    ]);
+    await panel.openSurface(opening.sceneId);
+    return panel;
+  }
+
+  Rect cueAt(WidgetTester tester, String name) =>
+      tester.getRect(find.text(name).first);
+
+  Future<void> dragMouse(
+    WidgetTester tester,
+    Offset from,
+    Offset to, {
+    int buttons = kPrimaryButton,
+  }) async {
+    final hand = await tester.startGesture(
+      from,
+      kind: PointerDeviceKind.mouse,
+      buttons: buttons,
+    );
+    for (var step = 1; step <= 6; step++) {
+      await hand.moveTo(Offset.lerp(from, to, step / 6)!);
+      await tester.pump();
+    }
+    await hand.up();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("dragging the ground with the mouse selects the cues that the "
+      "box touches", (tester) async {
+    final panel = await openScene(tester);
+    // Between both cues of the first track, down to the cue of the second.
+    final between = Offset(
+      cueAt(tester, "Outro").left - 40,
+      cueAt(tester, "Intro").center.dy,
+    );
+
+    await dragMouse(tester, between, cueAt(tester, "Music").center);
+
+    expect(panel.resources.selected, contains(music.cueId));
+    expect(panel.resources.selected, isNot(contains(outro.cueId)));
+    expect(panel.world.requireRealm.saves, isEmpty);
+  });
+
+  testWidgets("dragging with the right button moves the timeline, also from a "
+      "cue", (tester) async {
+    final panel = await openScene(tester);
+    for (var step = 0; step < 4; step++) {
+      await panel.press(LogicalKeyboardKey.equal);
+    }
+    final before = cueAt(tester, "Outro");
+
+    await dragMouse(
+      tester,
+      before.center,
+      before.center - const Offset(60, 0),
+      buttons: kSecondaryButton,
+    );
+
+    expect(cueAt(tester, "Outro").left, closeTo(before.left - 60, 1));
+    expect(panel.resources.selected, isEmpty);
+    expect(panel.world.requireRealm.saves, isEmpty);
+  });
 }

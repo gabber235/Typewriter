@@ -7,6 +7,8 @@ import "package:typewriter_testkit/testing.dart";
 skir.ResourceId _named(String name) =>
     ExampleRealm.named.firstWhere((it) => it.$1.endsWith(": $name")).$2;
 
+final began = DateTime(2026, 12, 29, 12);
+
 final _page = _named("Arrival at the quay");
 
 /// The page canvas on the real definitions of the engine.
@@ -100,9 +102,8 @@ void main() {
     );
     expect(panel.queryBar.filters, [
       "Page: Arrival at the quay",
-      "Type: Sequence entry",
-      "Only new",
-    ], reason: "a line leads to less than what a page can hold");
+      "Action: Create",
+    ], reason: "everything this page can hold can follow a line");
     await panel.queryBar.type("random gate");
     await panel.settle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -111,6 +112,8 @@ void main() {
     expect(panel.workingDocument.entries, hasLength(entries + 1));
     expect(after(panel, "ask_about_the_light"), hasLength(before.length + 1));
 
+    // Its name is being typed, and undo there is about the text.
+    await panel.press(LogicalKeyboardKey.escape);
     await panel.pressPrimary(LogicalKeyboardKey.keyZ);
     expect(panel.workingDocument.entries, hasLength(entries));
     expect(after(panel, "ask_about_the_light"), before);
@@ -125,7 +128,10 @@ void main() {
 
       await panel.tapOn(find.text("New element"));
 
-      expect(panel.queryBar.filters, ["Page: Arrival at the quay", "Only new"]);
+      expect(panel.queryBar.filters, [
+        "Page: Arrival at the quay",
+        "Action: Create",
+      ]);
       expect(panel.search.result("Welcome").isShown, isFalse);
       await panel.queryBar.type("random gate");
       await panel.settle();
@@ -138,6 +144,80 @@ void main() {
     },
   );
 
+  testWidgets("a new element stands on the page at once, selected, with its "
+      "name ready to type", (tester) async {
+    final panel = await openPage(tester);
+    final before = panel.workingDocument.entries.keys.toSet();
+
+    await panel.tapOn(find.text("New element"));
+    await panel.queryBar.type("potion effect");
+    await panel.settle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+
+    final created = panel.workingDocument.entries.keys
+        .toSet()
+        .difference(before)
+        .single;
+    expect(find.byType(PaletteContent), findsNothing);
+    expect(panel.container.read(selectionProvider), [
+      isA<AuthoringResourceIdentifier>().having(
+        (selected) => selected.resourceId,
+        "resource",
+        created,
+      ),
+    ]);
+    tester.testTextInput.enterText("Glow in the dark");
+    await panel.settle();
+    expect(
+      panel.workingDocument.catalog
+          .appearanceOf(panel.workingDocument.resource(created)!)
+          .label,
+      "Glow in the dark",
+    );
+    expect(
+      tester
+          .getRect(find.byType(ResourceSurface))
+          .contains(panel.graph.rectOf("Glow in the dark").center),
+      isTrue,
+      reason: "it stands where the person looks",
+    );
+  });
+
+  testWidgets("a creation that fails says what to do, without code words", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    panel.world.requireRealm.answerPrepareStep = (_) async =>
+        throw StateError("scalar ValuePath(placement)");
+
+    await panel.tapOn(find.text("New element"));
+    await panel.queryBar.type("random gate");
+    await panel.settle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+
+    expect(find.textContaining("could not be created"), findsOne);
+    expect(find.textContaining("ValuePath"), findsNothing);
+    expect(find.textContaining("Bad state"), findsNothing);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == "Clipboard.setData") {
+          copied = (call.arguments as Map)["text"] as String;
+        }
+        return null;
+      },
+    );
+    await panel.tapOn(find.text("Copy support details"));
+    expect(
+      copied,
+      allOf(contains("Reason: StateError"), isNot(contains("ValuePath"))),
+    );
+    expect(panel.shows("Support details copied"), isTrue);
+  });
+
   testWidgets(
     "without its filter the search that New element opened finds what "
     "exists too",
@@ -145,7 +225,7 @@ void main() {
       final panel = await openPage(tester);
       await panel.tapOn(find.text("New element"));
 
-      await panel.queryBar.removeFilter("Only new");
+      await panel.queryBar.removeFilter("Action: Create");
       await tester.pump(const Duration(milliseconds: 200));
       await panel.settle();
 
@@ -153,6 +233,38 @@ void main() {
       expect(panel.search.result("Welcome").isShown, isTrue);
     },
   );
+
+  testWidgets("what floats over the page lets a card through", (tester) async {
+    final panel = await openPage(tester);
+    final page = tester.getRect(find.byType(ResourceSurface));
+    final action = tester.getCenter(find.byType(PageAction));
+    final path = Offset(page.center.dx, page.bottom - 20);
+    final saves = panel.world.requireRealm.saves.length;
+    Rect other() => panel.graph.rectOf("Welcome");
+    GraphGridRect placed() => panel.workingDocument
+        .resource(_named("calm_sea"))!
+        .graphRect(panel.workingDocument.catalog)!;
+    final from = placed();
+
+    final gesture = await panel.graph.grab("Calm sea");
+    await gesture.moveBy(const Offset(0, 25));
+    await tester.pump();
+    final before = other();
+    await gesture.moveTo(path);
+    for (var frame = 0; frame < 50; frame++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(other().top, lessThan(before.top - 100));
+
+    await gesture.moveTo(action);
+    await tester.pump();
+    await tester.pump();
+    await gesture.moveBy(const Offset(1, 0));
+    await gesture.up();
+    await panel.eventually(() => panel.world.requireRealm.saves.length > saves);
+    expect(placed().x, greaterThan(from.x));
+    expect(placed().y, greaterThan(from.y));
+  });
 
   testWidgets("a card dragged elsewhere keeps its place on the page", (
     tester,
@@ -214,12 +326,14 @@ void main() {
         steps: [
           RunStep(
             entry: _named("steps_ashore"),
-            from: null,
+            at: began,
             state: RunStepState.done,
+            until: began,
             shown: "Steve joined",
           ),
           RunStep(
             entry: _named("welcome"),
+            at: began,
             from: _named("steps_ashore"),
             state: RunStepState.running,
             shown: "Welcome ashore",
@@ -235,6 +349,48 @@ void main() {
     expect(trail.lines, hasLength(1));
   });
 
+  testWidgets("pointing at an entry that ran tells what happened there, and "
+      "the card keeps its own tip to itself", (tester) async {
+    tester.reduceMotion();
+    final panel = await openPage(
+      tester,
+      run: PageRun(
+        player: "Steve",
+        steps: [
+          RunStep(
+            entry: _named("steps_ashore"),
+            at: began,
+            until: began,
+            state: RunStepState.done,
+          ),
+          RunStep(
+            entry: _named("welcome"),
+            from: _named("steps_ashore"),
+            after: const Duration(milliseconds: 100),
+            at: began,
+            until: began.add(const Duration(seconds: 4)),
+            state: RunStepState.done,
+            shown: "Welcome ashore",
+            gave: const {"player.name": "Steve"},
+          ),
+        ],
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.text("Welcome").first));
+    // A tip waits a moment before it comes.
+    await tester.pump(const Duration(seconds: 1));
+    await panel.settle();
+
+    expect(find.textContaining("took 4 s"), findsOneWidget);
+    expect(find.text("0.1 s after Steps ashore"), findsOneWidget);
+    expect(find.text("Steve"), findsOneWidget);
+    // On the card and in the tip.
+    expect(find.text("Welcome ashore"), findsNWidgets(2));
+  });
+
   testWidgets("the formulas of an entry know what they gave the followed "
       "player, and those of an entry that did not run know nothing", (
     tester,
@@ -247,6 +403,7 @@ void main() {
         steps: [
           RunStep(
             entry: _named("welcome"),
+            at: began,
             state: RunStepState.running,
             gave: const {"player.name": "Steve"},
           ),
@@ -293,6 +450,7 @@ void main() {
         steps: [
           RunStep(
             entry: _named("welcome"),
+            at: began,
             state: RunStepState.running,
             shown: "Welcome ashore",
           ),

@@ -53,6 +53,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         _renderResourceTimeline(context, value, projection, view, host),
       skir.ResourcesLayout_gridWrapper(:final value) => _renderResourceGrid(
         value,
+        element,
         view,
       ),
       skir.ResourcesLayout_treeWrapper(:final value) => _ResourceTree(
@@ -162,6 +163,10 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
           selectableFor: selectableFor == null
               ? null
               : (id) => selectableFor(skir.ResourceId(value: id.id)),
+          onViewportCenterChanged: switch (interactions?.onGraphCentered) {
+            final centered? => (center) => centered(view, center),
+            null => null,
+          },
           linking: companion?.linking,
           trail: companion?.trail,
           canvasBuilder: interactions?.canvasBuilder == null
@@ -183,7 +188,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                     context,
                     member.appearance,
                     flow: member.flow,
-                    mark: problemColor(context, problemsOf(member)),
+                    mark: problemColor(problemsOf(member)),
                   ),
                   builder: (context) {
                     final presentation = _resourceItem(
@@ -302,7 +307,13 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         ),
       );
     }
+    final onBoxed = PortableResourcesInteractionScope.maybeOf(context)?.onBoxed;
     final timeline = Timeline(
+      onBoxed: onBoxed == null
+          ? null
+          : (touched) => onBoxed(context, [
+              for (final id in touched) skir.ResourceId(value: id.id),
+            ]),
       data: TimelineData(tracks: tracks),
       style: layout.appearance == null
           ? null
@@ -384,6 +395,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
 
   Widget _renderResourceGrid(
     skir.GridResourcesLayout layout,
+    skir.ResourcesElement element,
     PortableResourcesView view,
   ) {
     final scope = view.scope;
@@ -403,34 +415,35 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     return LayoutBuilder(
       builder: (context, constraints) {
         final bounded = constraints.hasBoundedHeight;
+        final dragged = PortableResourcesInteractionScope.maybeOf(context)
+            ?.draggedMember;
         return _inOrder(
           context,
           view.members,
-          GridView.builder(
+          SortableGrid<Object>(
             // A page opens where it was left.
             key: bounded ? const PageStorageKey("members") : null,
-            shrinkWrap: !bounded,
-            physics: bounded ? null : const NeverScrollableScrollPhysics(),
+            keys: [
+              for (final member in view.members) ValueKey(member.resource),
+            ],
+            scrolls: bounded,
             padding: EdgeInsets.all(spacing).copyWith(
               bottom: max(spacing, MediaQuery.paddingOf(context).bottom),
             ),
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: extent * _Magnified.scaleOf(context),
-              childAspectRatio: ratio,
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-            ),
-            itemCount: view.members.length,
-            itemBuilder: (context, index) {
+            extent: extent * _Magnified.scaleOf(context),
+            aspectRatio: ratio,
+            spacing: spacing,
+            onMove: _moveIn(view, element),
+            dragged: dragged == null
+                ? null
+                : (data) => _draggedOf(view, dragged(data)),
+            builder: (context, index) {
               final member = view.members[index];
-              return KeyedSubtree(
-                key: ValueKey(member.resource),
-                child: _wrapResourceItem(
-                  context,
-                  view,
-                  member,
-                  _Magnified(child: _resourceItem(context, member, view)),
-                ),
+              return _wrapResourceItem(
+                context,
+                view,
+                member,
+                _Magnified(child: _resourceItem(context, member, view)),
               );
             },
           ),
@@ -743,28 +756,11 @@ class _ResourceList extends StatelessWidget {
   final PortableResourcesView view;
   final skir.ResourcesElement element;
 
-  // A move needs a one to one correspondence between visible rows and list
-  // items. A projection, sort or missing link must never change precedence.
-  List<skir.ItemId>? get _order {
-    final scope = view.scope;
-    if (element.order != null || !scope.canExecuteAction) return null;
-    final value = scope.read(element.control.binding)?.authoredPayload;
-    if (value is! skir.DataValue_listValueWrapper) return null;
-    final items = value.value.items.toList();
-    if (items.length != view.members.length || items.length < 2) return null;
-    for (final (index, member) in view.members.indexed) {
-      final last = member.occurrence.id.location.path.segments.lastOrNull;
-      if (last != skir.PathSegment.createItem(id: items[index].id)) return null;
-    }
-    return items.map((item) => item.id).toList();
-  }
-
   @override
   Widget build(BuildContext context) {
     if (view.members.isEmpty) return const _EmptyResources();
-    final order = _order;
-    final sorts = PortableResourcesInteractionScope.maybeOf(context)
-        ?.orderBuilder;
+    final dragged = PortableResourcesInteractionScope.maybeOf(context)
+        ?.draggedMember;
     final rows = [
       for (final member in view.members)
         (
@@ -777,22 +773,62 @@ class _ResourceList extends StatelessWidget {
           ),
         ),
     ];
-    void move(int from, int to) {
-      final others = [...order!]..removeAt(from);
-      view.scope.moveListItem(
-        element.control.binding,
-        order[from],
-        to == 0 ? null : others[to - 1],
-      );
-    }
-
     return _inOrder(
       context,
       view.members,
-      sorts?.call(context, view, rows, order == null ? null : move) ??
-          SortableRows<Never>(rows: rows, onMove: order == null ? null : move),
+      SortableRows<Object>(
+        rows: rows,
+        onMove: _moveIn(view, element),
+        dragged: dragged == null
+            ? null
+            : (data) => switch (_draggedOf(view, dragged(data))) {
+                (:final from, :final pointer) => (row: from, pointer: pointer),
+                null => null,
+              },
+      ),
     );
   }
+}
+
+/// Which member of [view] is [dragged], or null when it is not one of them.
+({int from, Offset pointer})? _draggedOf(
+  PortableResourcesView view,
+  ({skir.ResourceId resource, Offset pointer})? dragged,
+) {
+  if (dragged == null) return null;
+  final from = view.members.indexWhere(
+    (member) => member.resource == dragged.resource,
+  );
+  return from < 0 ? null : (from: from, pointer: dragged.pointer);
+}
+
+/// Moves a member of [view] to another place in its list, or null while that
+/// is not possible.
+///
+/// A move needs a one to one correspondence between what shows and the items of
+/// the list. A projection, sort or missing link must never change precedence.
+void Function(int from, int to)? _moveIn(
+  PortableResourcesView view,
+  skir.ResourcesElement element,
+) {
+  final scope = view.scope;
+  if (element.order != null || !scope.canExecuteAction) return null;
+  final value = scope.read(element.control.binding)?.authoredPayload;
+  if (value is! skir.DataValue_listValueWrapper) return null;
+  final items = value.value.items.toList();
+  if (items.length != view.members.length || items.length < 2) return null;
+  for (final (index, member) in view.members.indexed) {
+    final last = member.occurrence.id.location.path.segments.lastOrNull;
+    if (last != skir.PathSegment.createItem(id: items[index].id)) return null;
+  }
+  return (from, to) {
+    final others = [...items]..removeAt(from);
+    scope.moveListItem(
+      element.control.binding,
+      items[from].id,
+      to == 0 ? null : others[to - 1].id,
+    );
+  };
 }
 
 /// One group of a tree layout: members whose hierarchy path equals [path]

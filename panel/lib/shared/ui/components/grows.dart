@@ -191,6 +191,30 @@ class GrowingRoute<T> extends PopupRoute<T> {
 
   final WidgetBuilder builder;
 
+  bool _away = false;
+
+  /// Whether it is out of sight for good, and lets everything through to the
+  /// page.
+  bool get isAway => _away;
+
+  /// Takes it out of sight while something that was dragged from it goes on
+  /// over the page. Closing it now would end that drag, so whoever calls this
+  /// calls [close] once the drag is over.
+  void stepAway() {
+    if (_away) return;
+    setState(() => _away = true);
+    changedInternalState();
+    unawaited(controller!.reverse());
+  }
+
+  void close() {
+    if (isActive) navigator!.removeRoute(this);
+  }
+
+  @override
+  Widget buildModalBarrier() =>
+      IgnorePointer(ignoring: _away, child: super.buildModalBarrier());
+
   /// Where the opener was, which may be gone when this closes.
   final Rect? from;
 
@@ -229,5 +253,8 @@ class GrowingRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => Grows(presence: animation, from: () => from, child: child);
+  ) => IgnorePointer(
+    ignoring: _away,
+    child: Grows(presence: animation, from: () => from, child: child),
+  );
 }

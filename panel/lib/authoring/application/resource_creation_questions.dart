@@ -2,9 +2,8 @@ part of "resource_creation.dart";
 
 /// Retains one presented choice and the pending workspace before its answer.
 final class _CreationQuestion {
-  _CreationQuestion(this.step, this.previous, this.restore);
+  _CreationQuestion(this.previous, this.restore);
 
-  final skir.PrepareValueResult step;
   final _CreationQuestion? previous;
   final VoidCallback restore;
   String query = "";
@@ -17,27 +16,16 @@ final class _CreationBack implements Exception {
 }
 
 extension on _ResourceCreationOperation {
-  _CreationQuestion _checkpoint(
-    skir.PrepareValueResult step,
-    _CreationQuestion? previous,
-  ) {
+  _CreationQuestion _checkpoint(_CreationQuestion? previous) {
     final nodes = Map.of(_nodes);
     final references = List.of(_references);
-    final embedded = Map.of(_embedded);
-    final values = Map.of(_values);
-    return _CreationQuestion(step, previous, () {
+    return _CreationQuestion(previous, () {
       _nodes
         ..clear()
         ..addAll(nodes);
       _references
         ..clear()
         ..addAll(references);
-      _embedded
-        ..clear()
-        ..addAll(embedded);
-      _values
-        ..clear()
-        ..addAll(values);
     });
   }
 

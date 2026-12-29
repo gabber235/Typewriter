@@ -145,4 +145,46 @@ void main() {
       isTrue,
     );
   });
+
+  test("the kinds of a value keep the type arguments its field chose", () {
+    final shipped = ExampleRealm.shipped.catalog;
+    final values = {
+      for (final type in shipped.creatableTypes)
+        for (final configuration in [
+          for (final choice in shipped.creationChoices(type))
+            choice.configuration,
+        ])
+          for (final field in shipped.fieldNames(configuration))
+            if (shipped.valueTypeAt(configuration, editorRootPath.field(field))
+                case skir.TypeUse_namedWrapper(:final value)
+                when value.arguments.isNotEmpty &&
+                    shipped.hasKinds(value.definition))
+              value,
+    };
+
+    expect(values, isNotEmpty);
+    for (final value in values) {
+      final expected = skir.TypeUse.wrapNamed(value);
+      for (final kind in shipped.concreteRecordSelections(
+        selectionOfUse(value),
+      )) {
+        final complete = shipped.completeUse(kind);
+        expect(complete, isNotNull, reason: shipped.typeSelectionName(kind));
+        expect(
+          shipped.isReadableAs(skir.TypeUse.wrapNamed(complete!), expected),
+          isTrue,
+          reason: shipped.typeSelectionName(kind),
+        );
+      }
+    }
+  });
+}
+
+extension on CheckedEditorCatalog {
+  Iterable<String> fieldNames(skir.TypeSelection type) =>
+      switch (this.selected(type)?.definition.representation) {
+        skir.RepresentationTemplate_recordWrapper(:final value) =>
+          value.fields.map((field) => field.owner.name),
+        _ => const [],
+      };
 }

@@ -31,8 +31,14 @@ class PaletteKeys extends StatelessWidget {
               // Escape leaves the palette before it leaves the editing mode of
               // the field, so this takes the place of that shortcut.
               command: NavigationCommands.leaveMode,
-              label: session.canGoBack ? "Back" : "Close",
-              description: "Return to the previous step or close the palette",
+              label: session.canGoBack
+                  ? "Back"
+                  : session.onToResults == null
+                  ? "Close"
+                  : session.clear == null
+                  ? "Leave"
+                  : "Clear",
+              description: "Return to the previous step or leave the search",
               priority: 2001,
               onInvoke: (_) => session.back(),
             ),
@@ -267,6 +273,8 @@ class PaletteQuery extends StatelessWidget {
         ? _filterBy(completion.definition)
         : session.filteredAway
         ? "Search everywhere"
+        : session.toResults != null
+        ? "Go to the results"
         : null;
     return [
       ActionShortcut.direction(
@@ -274,7 +282,7 @@ class PaletteQuery extends StatelessWidget {
         label: "Navigate",
         description: "Select another result",
         priority: 2002,
-        show: choice != null || target != null,
+        show: choice != null || target != null || session.toResults != null,
         onDirection: (_, direction) =>
             session.walk(direction == TraversalDirection.down ? 1 : -1),
       ),

@@ -2,6 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/film/film.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 enum _Comes {
@@ -72,15 +73,10 @@ Widget ankleDeepUseCase(BuildContext context) =>
 Widget oneMoreBlockUseCase(BuildContext context) =>
     _tale(context, const OneMoreBlock());
 
-/// The page with one of its stories, from any of its moments on. Press an answer
-/// in the game to choose it yourself.
+/// The page with one of its stories, once with each answer. Press an answer in
+/// the game to choose it yourself. Where no film can play, such as in the test
+/// that shows every widget, a knob goes to its moments.
 Widget _tale(BuildContext context, Tale tale) {
-  final moment = context.knobs.object.dropdown(
-    label: "The story is at",
-    options: tale.moments.keys.toList(),
-    initialOption: tale.moments.keys.first,
-    labelBuilder: (moment) => moment,
-  );
   final answers = tale.question!.answers;
   final answer = context.knobs.object.segmented(
     label: "The player answers",
@@ -88,10 +84,44 @@ Widget _tale(BuildContext context, Tale tale) {
     initialOption: answers.first,
     labelBuilder: (answer) => answer,
   );
-  return Story([
-    const _SignsIn(signedOut: false, fails: false),
-    _StoryIsAt(tale, moment: moment, answer: answers.indexOf(answer)),
-  ], at: const PanelLocation.route(AuthRoute()));
+  if (!Film.canPlay) {
+    final moment = context.knobs.object.dropdown(
+      label: "The story is at",
+      options: tale.moments.keys.toList(),
+      initialOption: tale.moments.keys.first,
+      labelBuilder: (moment) => moment,
+    );
+    return Story([
+      const _SignsIn(signedOut: false, fails: false),
+      _StoryIsAt(
+        tale,
+        at: tale.moments[moment]!,
+        answer: answers.indexOf(answer),
+      ),
+    ], at: const PanelLocation.route(AuthRoute()));
+  }
+  final film = Film(
+    seconds: tale.ends * answers.length,
+    marks: [
+      for (var time = 0; time < answers.length; time++)
+        for (final MapEntry(key: name, value: at) in tale.moments.entries)
+          (
+            name: time == 0 ? name : "$name, with the other answer",
+            at: tale.ends * time + at,
+          ),
+    ],
+    isReady: (world) =>
+        world.container.read(storyPixelsProvider).hasValue &&
+        world.container.read(characterFileProvider).hasValue,
+  );
+  return Story(
+    [
+      const _SignsIn(signedOut: false, fails: false),
+      _StoryIsAt(tale, answer: answers.indexOf(answer), film: film),
+    ],
+    at: const PanelLocation.route(AuthRoute()),
+    film: film,
+  );
 }
 
 /// Somebody who signs in in their browser, which takes a moment.
@@ -128,35 +158,74 @@ final class _JustLeft extends SignedOutHere {
   bool build() => true;
 }
 
-/// A story goes on from one of its moments, so nobody has to wait for it. After
-/// it come the others, as on the real page.
+/// The page begins with this story. After it come the others, as on the real
+/// page, but a [film] tells the same one again.
 final class _StoryIsAt extends Trait {
-  const _StoryIsAt(this.tale, {this.moment, this.answer = 0});
+  const _StoryIsAt(this.tale, {this.at = 0, this.answer = 0, this.film});
 
   final Tale tale;
 
-  /// The name of one of its moments, or none for its beginning.
-  final String? moment;
+  /// How many seconds into it the page opens. A film has its own way there.
+  final double at;
 
-  /// Which of the answers was given, once there is one.
+  /// Which of the answers is given when nobody presses one.
   final int answer;
+  final Film? film;
 
   @override
   Slot get slot => const Slot("story of the sign in page");
 
   @override
-  String get description => "${tale.name} is at: ${moment ?? "the beginning"}";
+  String get description => "${tale.name} is told";
+
+  /// A film starts often, and this never changes.
+  static final _kept = ProviderContainer()
+    ..listen(storyPixelsProvider, (_, _) {});
 
   @override
-  void applyTo(WorldBuilder world) => world.overrides.add(
-    storyClockProvider.overrideWith((ref) {
-      final clock = StoryClock(
-        tale: tale,
-        at: tale.moments[moment] ?? 0,
-        chosen: answer,
-      );
-      ref.onDispose(clock.dispose);
-      return clock;
-    }),
-  );
+  void applyTo(WorldBuilder world) {
+    world.overrides.add(
+      storyClockProvider.overrideWith((ref) {
+        final clock = switch (film) {
+          final film? => _FilmedClock(tale, chosen: answer, film: film),
+          null => StoryClock(tale: tale, at: at, chosen: answer),
+        };
+        ref.onDispose(clock.dispose);
+        return clock;
+      }),
+    );
+    if (film == null) return;
+    world.overrides.add(
+      storyPixelsProvider.overrideWith(
+        (ref) =>
+            _kept.read(storyPixelsProvider).value ??
+            _kept.read(storyPixelsProvider.future),
+      ),
+    );
+  }
+}
+
+/// Tells one story over and over, and lets the film know what was answered.
+class _FilmedClock extends StoryClock {
+  _FilmedClock(Tale tale, {required super.chosen, required this.film})
+    : super(tale: tale, tales: [tale]);
+
+  final Film film;
+
+  /// A film can be stopped, so it waits for nobody by itself.
+  @override
+  bool get lingers => false;
+
+  @override
+  set lingers(bool lingers) {}
+
+  @override
+  void choose(int answer) {
+    if (film.acts) return super.choose(answer);
+    if (!this.moment.value.asks) return;
+    film.act(
+      (world) => world.container.read(storyClockProvider).choose(answer),
+      skips: tale.question!.until - at,
+    );
+  }
 }

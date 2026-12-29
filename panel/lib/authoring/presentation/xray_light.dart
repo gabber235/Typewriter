@@ -74,6 +74,8 @@ class XRayLight extends PanelEffect {
         .set(from.left, from.top, from.right, from.bottom);
     shader.getUniformVec3("uGlow").set(glow.r, glow.g, glow.b);
     shader.getUniformVec3("uGround").set(ground.r, ground.g, ground.b);
+    const film = FilmColors.shade;
+    shader.getUniformVec3("uFilm").set(film.r, film.g, film.b);
     final at = _at(way);
     for (final (name, value) in [
       ("uCorner", corner),

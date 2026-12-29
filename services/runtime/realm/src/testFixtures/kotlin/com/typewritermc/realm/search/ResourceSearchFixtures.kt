@@ -1,6 +1,7 @@
 package com.typewritermc.realm.search
 
 import com.typewritermc.authoring.of
+import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.namedBy
 import com.typewritermc.testkit.definitions
@@ -12,6 +13,7 @@ import com.typewritermc.types.template
 import io.kotest.property.Arb
 import io.kotest.property.PropTestConfig
 import io.kotest.property.arbitrary.arbitrary
+import skirout.editor.v1.collection.ResourceFilter
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RecordForm
@@ -67,8 +69,10 @@ internal data class NoteSearchCase(
     val from: Int,
     val limit: Int,
 ) {
-    val search: ResourceSearch
-        get() = ResourceSearch(query = query, roots = if (questsOnly) setOf(QUEST_NOTE) else emptySet(), from = from, limit = limit)
+    fun searchIn(view: AuthoringView): ResourceSearchRange {
+        val quests = if (questsOnly) view.resourcesMatching(ResourceFilter.TypeWrapper(QUEST_NOTE)) else null
+        return view.searchResources(ResourceSearch(query = query, among = quests, from = from, limit = limit))
+    }
 
     /** The notes this search finds of [saved], ranked by comparing every note without the realm. */
     fun scan(saved: Map<String, Note>): List<String> {

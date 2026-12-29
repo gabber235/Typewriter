@@ -257,6 +257,7 @@ final class _LibraryRelation {
     required this.member,
     this.backReference,
     this.ownership = false,
+    this.acyclic = false,
     this.list = true,
   });
 
@@ -267,6 +268,7 @@ final class _LibraryRelation {
   final String member;
   final String? backReference;
   final bool ownership;
+  final bool acyclic;
   final bool list;
 
   skir.RelationId get id => skir.RelationId(value: relation);
@@ -306,6 +308,7 @@ const _tagParents = _LibraryRelation(
   owner: "tag",
   field: "parents",
   member: "tag",
+  acyclic: true,
   list: false,
 );
 const _bookTags = _LibraryRelation(
@@ -692,7 +695,10 @@ CheckedEditorCatalog libraryCatalog({
           cardinality: skir.EndpointCardinality.many,
           onDelete: skir.RelationDeletePolicy.clear,
         ),
-        families: spec.ownership ? [skir.resourceOwnershipFamily] : const [],
+        families: [
+          if (spec.acyclic) skir.acyclicRelationFamily,
+          if (spec.ownership) skir.resourceOwnershipFamily,
+        ],
       ),
     );
   }

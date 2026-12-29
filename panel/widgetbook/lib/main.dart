@@ -2,9 +2,11 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/catalog.dart";
+import "package:widgetbook_workspace/support/film/film_time.dart";
 import "package:widgetbook_workspace/support/story_keyboard.dart";
 
 void main() {
+  FilmBinding.ensureInitialized();
   Animate.restartOnHotReload = true;
   debugTracePostFrameCallbacks = true;
 

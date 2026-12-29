@@ -102,9 +102,11 @@ class GraphDragSource<T extends GraphDragData> {
 
   bool showFeedback(GraphDragPayload<T> offered) =>
       offered.isDragging &&
-      !_closed &&
-      (_scope == null ||
-          (_scope.controller.ownsDrag(offered) && !isInsideGraph(offered)));
+      (offered.goesOn ||
+          !_closed &&
+              (_scope == null ||
+                  _scope.controller.ownsDrag(offered) &&
+                      !isInsideGraph(offered)));
 
   /// Retires this avatar without clearing another source session.
   void end(GraphDragPayload<T> offered) {
@@ -119,8 +121,9 @@ class GraphDragSource<T extends GraphDragData> {
     if (_closed) return;
     _closed = true;
     final active = _active;
-    _prepared?.retire();
-    active?.retire();
+    for (final payload in {_prepared, active}.nonNulls) {
+      if (!payload.goesOn) payload.retire();
+    }
     // The payload notification and graph projection cleanup run safely after
     // source element disposal. Flutter still owns a surviving avatar.
     if (active != null) {

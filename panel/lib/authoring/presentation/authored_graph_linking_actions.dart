@@ -137,7 +137,6 @@ final class AuthoredGraphLinking implements GraphLinking {
                   .nominalDefinitions(choice.configuration)
                   .contains(member)) &&
           catalog.fits(choice.configuration, field.target) != ResourceFit.no,
-      misfit: "This line cannot lead to it",
       also: also,
     );
     return aim.choices(catalog).isEmpty ? null : aim;

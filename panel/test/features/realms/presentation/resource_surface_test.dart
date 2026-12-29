@@ -36,7 +36,7 @@ void main() {
     expect(panel.shows("This resource is no longer available"), isTrue);
   });
 
-  testWidgets("the heading counts the issues found on its resource", (
+  testWidgets("the heading counts and tells the issues found on its resource", (
     tester,
   ) async {
     final panel = await tester.pumpPanel(library);
@@ -50,6 +50,9 @@ void main() {
     );
     await panel.settle();
 
-    expect(find.tooltip("2 issues"), findsOneWidget);
+    expect(
+      find.tooltip("2 issues\nA title is required\nThe cover is missing"),
+      findsOneWidget,
+    );
   });
 }

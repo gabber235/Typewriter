@@ -22,6 +22,7 @@ import skirout.editor.v1.collection.CollectionReadSource
 import skirout.editor.v1.collection.ReadCollectionResponse
 import skirout.editor.v1.collection.ReportedOnServer
 import skirout.editor.v1.collection.ReportedRows
+import skirout.editor.v1.collection.ResourceFilter
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.kernel.v1.resource_id.ResourceId
@@ -56,12 +57,13 @@ val ReportedReadRoutesTest by testSuite {
     suspend fun RealmFixture.refusal(
         source: CollectionReadSource,
         among: List<ResourceId>? = null,
+        filter: ResourceFilter? = null,
     ): String {
         lateinit var message: String
         collectionReads { wire ->
             message =
                 wire
-                    .read(readRequest(source = source, among = among))
+                    .read(readRequest(source = source, among = among, filter = filter))
                     .shouldBeInstanceOf<ReadCollectionResponse.InvalidErrorWrapper>()
                     .value.diagnostics
                     .single()
@@ -195,6 +197,7 @@ val ReportedReadRoutesTest by testSuite {
             refusal(reported(only = listOf(DataValue.StringValueWrapper("coal")))) shouldContain "no ore"
             refusal(reported(only = List(201) { ore("coal") })) shouldContain "at most 200 values"
             refusal(reported(), among = listOf(ResourceId(value = "coal"))) shouldContain "no resources"
+            refusal(reported(), filter = ResourceFilter.AllWrapper(emptyList())) shouldContain "no resources"
         }
     }
 }

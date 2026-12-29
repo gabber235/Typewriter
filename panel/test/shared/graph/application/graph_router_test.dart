@@ -29,6 +29,32 @@ void main() {
     ]);
   });
 
+  for (final gap in [40.0, 30.0, 12.0]) {
+    test("a line to a card $gap away and lower turns once between them", () {
+      final corners = route(Rect.fromLTWH(200 + gap, 80, 200, 50));
+
+      expect(corners, [
+        const Offset(200, 25),
+        Offset(200 + gap / 2, 25),
+        Offset(200 + gap / 2, 105),
+        Offset(200 + gap, 105),
+      ]);
+    });
+  }
+
+  for (final (name, target) in const [
+    ("touches", Rect.fromLTWH(200, 20, 200, 50)),
+    ("overlaps", Rect.fromLTWH(120, 30, 200, 50)),
+  ]) {
+    test("a line to a card that $name its own goes the short way", () {
+      expect(route(target), [
+        const Offset(200, 25),
+        Offset(200, target.centerLeft.dy),
+        if (target.left != 200) target.centerLeft,
+      ]);
+    });
+  }
+
   test("a line leads around the card that stands in its way", () {
     const wall = Rect.fromLTWH(300, 0, 200, 50);
     const target = Rect.fromLTWH(600, 0, 200, 50);

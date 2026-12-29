@@ -1,3 +1,5 @@
+import "dart:ui" as ui;
+
 import "package:typewriter_panel/typewriter_panel.dart";
 
 part "graph_surface.freezed.dart";
@@ -53,6 +55,20 @@ abstract class GraphLight with _$GraphLight {
       lines.any((placed) => lights(placed.edge));
 }
 
+/// The light of a graph on its way from [before] to [now].
+@freezed
+abstract class GraphLightTurn with _$GraphLightTurn {
+  const factory GraphLightTurn({
+    @Default(GraphLight.none) GraphLight now,
+    @Default(GraphLight.none) GraphLight before,
+
+    /// How far it went.
+    @Default(1.0) double turned,
+  }) = _GraphLightTurn;
+
+  static const none = GraphLightTurn();
+}
+
 /// Where a hand is with the elements it holds. It changes with every move of a
 /// pointer, so the surface hears it by itself and nothing is built for it.
 @freezed
@@ -75,11 +91,8 @@ abstract class GraphHold with _$GraphHold {
 @freezed
 abstract class GraphMarks with _$GraphMarks {
   const factory GraphMarks({
-    /// The box that selects what it touches.
-    Rect? box,
-
-    /// What that box touches.
-    @Default(<Rect>[]) List<Rect> rings,
+    /// What a box or the end of a line touches.
+    @Default(<GraphIdentifier>{}) Set<GraphIdentifier> touched,
 
     /// Where the element is that a person resizes.
     Rect? resized,
@@ -107,11 +120,11 @@ class GraphSurface extends MultiChildRenderObjectWidget {
     required Widget Function(GraphPlacedElement placed) buildChild,
     this.hold = const AlwaysStoppedAnimation(GraphHold.none),
     this.scale = 1,
-    this.light = GraphLight.none,
-    this.lightBefore = GraphLight.none,
-    this.turned = 1,
+    this.light = GraphLightTurn.none,
     this.detail = 1,
     this.marks = GraphMarks.none,
+    this.trail,
+    this.film = 0,
     super.key,
   }) : visibleIds = Set.unmodifiable(
          visibleElements.map((placed) => placed.id),
@@ -137,16 +150,16 @@ class GraphSurface extends MultiChildRenderObjectWidget {
 
   /// How large the scene shows on screen.
   final double scale;
-  final GraphLight light;
-  final GraphLight lightBefore;
-
-  /// How far the light went from [lightBefore] to [light].
-  final double turned;
+  final GraphLightTurn light;
 
   /// How much of an element with a sketch shows, from 0 for only its sketch to
   /// 1 for all of it.
   final double detail;
   final GraphMarks marks;
+
+  /// What shows on the [GraphFilm], and how much of the film shows.
+  final GraphTrail? trail;
+  final double film;
 
   @override
   RenderGraphSurface createRenderObject(BuildContext context) {
@@ -157,11 +170,11 @@ class GraphSurface extends MultiChildRenderObjectWidget {
       style: style,
       visibleIds: visibleIds,
       scale: scale,
-      light: light,
-      lightBefore: lightBefore,
-      turned: turned,
+      lighting: light,
       detail: detail,
       marks: marks,
+      trail: trail,
+      film: film,
     )..pageLight = .of(context);
   }
 
@@ -177,11 +190,11 @@ class GraphSurface extends MultiChildRenderObjectWidget {
       ..style = style
       ..visibleIds = visibleIds
       ..scale = scale
-      ..light = light
-      ..lightBefore = lightBefore
-      ..turned = turned
+      ..lighting = light
       ..detail = detail
       ..marks = marks
+      ..trail = trail
+      ..film = film
       ..pageLight = .of(context);
   }
 }
@@ -236,11 +249,11 @@ class RenderGraphSurface extends RenderBox
     required this._style,
     required this._visibleIds,
     this._scale = 1,
-    this._light = GraphLight.none,
-    this._lightBefore = GraphLight.none,
-    this._turned = 1,
+    this._lighting = GraphLightTurn.none,
     this._detail = 1,
     this._marks = GraphMarks.none,
+    this._trail,
+    this._film = 0,
   });
 
   GraphLayoutResult _layout;
@@ -347,21 +360,17 @@ class RenderGraphSurface extends RenderBox
     markNeedsPaint();
   }
 
-  GraphLight _light;
-  GraphLight get light => _light;
-  set light(GraphLight value) {
-    if (_light == value) return;
-    _light = value;
+  GraphLightTurn _lighting;
+  GraphLightTurn get lighting => _lighting;
+  set lighting(GraphLightTurn value) {
+    if (_lighting == value) return;
+    _lighting = value;
     markNeedsPaint();
   }
 
-  GraphLight _lightBefore;
-  GraphLight get lightBefore => _lightBefore;
-  set lightBefore(GraphLight value) {
-    if (_lightBefore == value) return;
-    _lightBefore = value;
-    markNeedsPaint();
-  }
+  GraphLight get light => _lighting.now;
+  GraphLight get lightBefore => _lighting.before;
+  double get turned => _lighting.turned;
 
   double _detail;
   double get detail => _detail;
@@ -371,19 +380,27 @@ class RenderGraphSurface extends RenderBox
     markNeedsPaint();
   }
 
-  double _turned;
-  double get turned => _turned;
-  set turned(double value) {
-    if (_turned == value) return;
-    _turned = value;
-    markNeedsPaint();
-  }
-
   GraphMarks _marks;
   GraphMarks get marks => _marks;
   set marks(GraphMarks value) {
     if (_marks == value) return;
     _marks = value;
+    markNeedsPaint();
+  }
+
+  GraphTrail? _trail;
+  GraphTrail? get trail => _trail;
+  set trail(GraphTrail? value) {
+    if (_trail == value) return;
+    _trail = value;
+    markNeedsPaint();
+  }
+
+  double _film;
+  double get film => _film;
+  set film(double value) {
+    if (_film == value) return;
+    _film = value;
     markNeedsPaint();
   }
 
