@@ -31,11 +31,13 @@ import com.typewritermc.presentation.createResource
 import com.typewritermc.presentation.hoverLift
 import com.typewritermc.presentation.icon
 import com.typewritermc.presentation.number
+import com.typewritermc.presentation.paperLabel
 import com.typewritermc.presentation.resource
 import com.typewritermc.presentation.resourceHeading
 import com.typewritermc.presentation.searchChip
 import com.typewritermc.presentation.stackedCard
 import com.typewritermc.presentation.textParagraph
+import com.typewritermc.presentation.unfoldWhenPointedAt
 import com.typewritermc.types.Color
 import com.typewritermc.types.CoreIconSdkProvider
 import com.typewritermc.types.Icon
@@ -46,6 +48,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.presentation.CrossAxisAlignment
 import skirout.editor.v1.presentation.FlexFit
+import skirout.editor.v1.presentation.MainAxisAlignment
 import skirout.editor.v1.presentation.PresentationAlignment
 import skirout.editor.v1.presentation.PresentationTextOverflow
 
@@ -176,10 +179,15 @@ object BookItemPresentation : Authoring {
                             positioned(end = number(0.0), bottom = number(0.0)) {
                                 icon(appearance.icon, IconOptions(size = 76.0, color = accent.adjusted(lightness = 0.12)))
                             }
-                            positioned(top = number(0.0), start = number(0.0), end = number(0.0)) {
-                                row(cross = CrossAxisAlignment.START, spacing = Spacing(8.0)) {
-                                    flexible(fit = FlexFit.TIGHT) { bookTitle(appearance.label) }
-                                    fixed { cardCount(expressions.pages.size.orElse(literal(0))) }
+                            positioned(top = number(0.0), start = number(0.0), end = number(0.0), bottom = number(0.0)) {
+                                column(main = MainAxisAlignment.SPACE_BETWEEN, cross = CrossAxisAlignment.START, spacing = Spacing(8.0)) {
+                                    fixed {
+                                        row(cross = CrossAxisAlignment.START, spacing = Spacing(8.0)) {
+                                            flexible(fit = FlexFit.TIGHT) { bookTitle(appearance.label) }
+                                            fixed { cardCount(expressions.pages.size.orElse(literal(0))) }
+                                        }
+                                    }
+                                    flexible { bookTagNames(tags) }
                                 }
                             }
                         }
@@ -217,3 +225,20 @@ private fun Layout.bookTagRibbons(
         }
     }
 }
+
+/** The names of the ribbons, for who points at the Book. */
+private fun Layout.bookTagNames(tags: Expr<List<Ref<BookTags.Book, Tag>>, Handled>) =
+    unfoldWhenPointedAt {
+        repeated<Ref<BookTags.Book, Tag>, Ref<BookTags.Book, Tag>>(tags) {
+            foldingWrap(spacing = Spacing(3.0), lineSpacing = Spacing(2.0))
+            val tag = item.resource
+            showIf(tag.exists) {
+                paperLabel(
+                    tag.fields.name.orIfBlank("Unnamed tag"),
+                    tag.fields.color
+                        .orElse(literal(UNTAGGED))
+                        .asPresentationColor(),
+                )
+            }
+        }
+    }

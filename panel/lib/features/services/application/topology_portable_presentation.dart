@@ -321,6 +321,7 @@ BoundPresentationHost topologyHostPortableHost({
                       runSpacing: 6,
                       mainAxisAlignment: skir.MainAxisAlignment.start,
                       crossAxisAlignment: skir.CrossAxisAlignment.start,
+                      folds: false,
                     ),
                     children: [
                       for (final engine in host.supportedEngines)

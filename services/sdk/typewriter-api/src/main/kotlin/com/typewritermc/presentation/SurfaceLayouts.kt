@@ -8,8 +8,10 @@ import com.typewritermc.expression.toText
 import com.typewritermc.types.Color
 import skirout.editor.v1.presentation.PresentationAlignment
 import skirout.editor.v1.presentation.PresentationCurve
+import skirout.editor.v1.presentation.PresentationInteractionState.FOCUSED
 import skirout.editor.v1.presentation.PresentationInteractionState.HOVERED
 import skirout.editor.v1.presentation.PresentationInteractionState.SELECTED
+import skirout.editor.v1.presentation.PresentationTextOverflow
 import skirout.editor.v1.presentation.PresentationTransitionPolicy
 
 /** Springs into the selected state and eases back out of it: the motion of cards that react to being picked. */
@@ -28,6 +30,56 @@ fun Layout.hoverLift(body: Layout.() -> Unit) =
         ),
         body,
     )
+
+/**
+ * Folds [body] up from its bottom edge while a person points at the card or the keyboard is on it, and away again.
+ * It waits a moment first, so nothing happens on cards the mouse only passes over.
+ */
+fun Layout.unfoldWhenPointedAt(body: Layout.() -> Unit) =
+    transform(
+        TransformStyle(
+            origin = PresentationAlignment.BOTTOM_CENTER,
+            perspective = 0.003,
+            rotateX =
+                stateNumber(fallback = FOLDED_BACK) {
+                    whenAll(HOVERED, value = 0.0)
+                    whenAll(FOCUSED, value = 0.0)
+                },
+            transition =
+                stateTransition(fallback = transition(DisplayDelay(140), curve = PresentationCurve.EASE_OUT)) {
+                    whenAll(HOVERED, transition = unfolding)
+                    whenAll(FOCUSED, transition = unfolding)
+                },
+        ),
+        body,
+    )
+
+/** Folded back so far that only its edge is left. It stays within its own room on the way. */
+private const val FOLDED_BACK = -0.25
+
+private val unfolding = transition(DisplayDelay(320), curve = PresentationCurve.EMPHASIZED, after = DisplayDelay(160))
+
+/** A strip of paper with a short [label], and [color] at its start, such as the name that belongs to a [cardRibbon]. */
+fun Layout.paperLabel(
+    label: Expr<String, Handled>,
+    color: PresentationColor,
+) = container(ContainerStyle(background = LABEL_PAPER, foreground = LABEL_PAPER.monochromeOn(), radius = LABEL_RADIUS)) {
+    stack {
+        positioned(top = number(0.0), start = number(0.0), bottom = number(0.0), width = number(6.0)) {
+            container(ContainerStyle(background = color, radius = LABEL_RADIUS)) {}
+        }
+        padding(PresentationInsets(Spacing(11.0), Spacing(2.0), Spacing(6.0), Spacing(2.0))) {
+            text(
+                value = label,
+                style = TextStyle(sizing = TextSizing.Exact(literal(12.0)), weight = FontWeight(600), lineHeight = 1.15),
+                paragraph = textParagraph(maxLines = 1, overflow = PresentationTextOverflow.ELLIPSIS),
+            )
+        }
+    }
+}
+
+private val LABEL_RADIUS = PresentationRadius.Custom(literal(2.0))
+private val LABEL_PAPER = brightnessColor(light = literalColor(Color(0xfffbf7ecu)), dark = literalColor(Color(0xffd9d3c5u)))
 
 /**
  * A standing volume of [width] by [height] logical pixels: a cover in [accent] with a hinge, paper pages and a back
