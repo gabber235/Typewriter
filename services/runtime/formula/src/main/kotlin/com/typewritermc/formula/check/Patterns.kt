@@ -76,7 +76,7 @@ private fun Checker.subject(
             val value = synthOnce(written, scope)
             val origins = originsOf(value, scope)
             val inner = scope.with(Bound(SUBJECT, value.type, NameMeaning.Local, origins = origins))
-            Subject(value, SUBJECT, (written as? Name)?.text, inner, origins, partOf(value))
+            Subject(value, SUBJECT, asName(written, scope)?.path, inner, origins, partOf(value))
         }
     }
 

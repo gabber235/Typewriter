@@ -38,7 +38,8 @@ internal fun Checker.everyRow(
     member: Member,
     scope: Scope,
 ): CheckedExpression? {
-    val variable = (member.target as? Name)?.takeIf { member.name.text == ALL && scope.find(it.text) == null } ?: return null
+    if (member.name.text != ALL) return null
+    val variable = asName(member.target, scope)?.takeIf { it.book != null || scope.find(it.text) == null } ?: return null
     val id = referenceAt[variable.span]?.takeIf { it.output == null }?.target ?: return null
     val row = environment.reference(id)?.row ?: return null
     answer(variable, NameMeaning.Resource(id), emptyList())

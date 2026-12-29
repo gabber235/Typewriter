@@ -245,8 +245,9 @@ internal interface ViewAnswers {
         view: AuthoringView,
         at: ValueLocation,
         name: String,
+        book: String?,
         work: GraphWork,
-    ): List<ResourceId>
+    ): List<ResourceId>?
 
     fun onCycle(
         view: AuthoringView,
@@ -297,8 +298,9 @@ internal interface ViewAnswers {
                     view: AuthoringView,
                     at: ValueLocation,
                     name: String,
+                    book: String?,
                     work: GraphWork,
-                ): List<ResourceId> = throw IllegalStateException("Only a view of the realm's store can judge what a name means.")
+                ): List<ResourceId>? = throw IllegalStateException("Only a view of the realm's store can judge what a name means.")
 
                 override fun onCycle(
                     view: AuthoringView,
@@ -469,8 +471,9 @@ class InMemoryAuthoringViewStore(
                 view: AuthoringView,
                 at: ValueLocation,
                 name: String,
+                book: String?,
                 work: GraphWork,
-            ): List<ResourceId> = reading(view, work) { it.read(services.names.at(at, name)) }
+            ): List<ResourceId>? = reading(view, work) { it.read(services.names.at(at, name, book)) }
 
             override fun onCycle(
                 view: AuthoringView,

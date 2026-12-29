@@ -84,12 +84,16 @@ class RealmServices(
     val values: RealmValues,
 )
 
-/** The query that says what [name] means where the formula at [at] looks it up. */
+/**
+ * The query that says what [name] means where the formula at [at] looks it up, behind the name of a [book] when there is one.
+ * It answers null when no imported book goes by [book].
+ */
 fun interface NameLookup {
     fun at(
         at: ValueLocation,
         name: String,
-    ): RealmQuery<List<ResourceId>>
+        book: String?,
+    ): RealmQuery<List<ResourceId>?>
 }
 
 /**
@@ -104,7 +108,7 @@ interface RealmValues {
 }
 
 private val MissingNameLookup =
-    NameLookup { _, _ -> throw IllegalStateException("A realm without the formula scopes cannot judge what a name means.") }
+    NameLookup { _, _, _ -> throw IllegalStateException("A realm without the formula scopes cannot judge what a name means.") }
 
 typealias AuthoringGraph = TrackedGraph<RealmEnvironment>
 typealias RealmQuery<T> = Query<RealmEnvironment, T>

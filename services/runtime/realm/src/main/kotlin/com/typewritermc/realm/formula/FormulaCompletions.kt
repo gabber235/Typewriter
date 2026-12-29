@@ -16,7 +16,6 @@ import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.caretPoint
 import com.typewritermc.formula.check.heldTypes
 import com.typewritermc.formula.check.statedOver
-import com.typewritermc.formula.graph.IndexTable
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
@@ -24,7 +23,6 @@ import com.typewritermc.formula.values.SourceFormulaEnvironment
 import com.typewritermc.formula.values.completions
 import com.typewritermc.formula.values.formulaSites
 import com.typewritermc.formula.values.valuesOf
-import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.formulaTypeNames
@@ -118,14 +116,21 @@ private class RealmFormulaNames(
     override fun scopeNames(): Set<String> =
         with(reads) {
             levelsAt(at)
-                .flatMap { withIncludes(it) }
+                .flatten()
                 .flatMapTo(linkedSetOf()) { level ->
                     reads
                         .read(NamesOnLevels.row(level))
                         .orEmpty()
                         .values
-                        .flatten()
-                }
+                        .flatMap { it.keys }
+                } + importedNamesAt(at).keys
+        }
+
+    override fun bookNames(): Set<String> = with(reads) { bookNamesAt(at).keys }
+
+    override fun namesIn(book: String): Set<String> =
+        with(reads) {
+            bookNamesAt(at)[book].orEmpty().flatMapTo(linkedSetOf()) { reads.read(NamesInBook(it)).keys }
         }
 
     override fun functionNames(): Set<String> = with(reads) { extensions.functions.keys }
@@ -175,19 +180,4 @@ private fun heldIn(
         val use = (value as? RecordValue)?.type ?: (value as? NamedValue)?.type
         use?.takeIf { it.named?.definition == wanted }?.let { environment.binding(it).fromValueAny(value, environment) }
     }
-}
-
-/** The names each level holds directly. Only completion reads whole levels; a check reads [ScopeNames] by name. */
-private data object NamesOnLevels : IndexTable<RealmEnvironment, ValueLocation, Said, LevelKey, Set<String>> {
-    override val source = ScopeSaid
-
-    context(reads: RealmReads)
-    override fun entries(
-        key: ValueLocation,
-        row: Said,
-    ): Map<LevelKey, Set<String>> =
-        row.levels
-            .filterValues { it.names.isNotEmpty() }
-            .entries
-            .associate { (target, level) -> LevelKey(key.resource, target) to level.names.keys }
 }

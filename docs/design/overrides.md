@@ -97,7 +97,7 @@ The `protagonist` decides whether the book applies, as for [any entry](events-an
 - **Some things look the other way**, from the variable to the books that import its book: working out what it reads as, an event that follows any override, the layers in the inspector, the note in `Changes`, and the warning about the same priority. They tell about an override of another book and do not make it usable.
 - **The check against circles does too.** Two books that both import `gate` and `lever` can make a circle together without knowing each other. The error stands on the override that closes it and names the other book.
 
-What [imports](book-composition.md#imports) give is designed in node 13 and not built, so until then all of this stays inside one book.
+What [imports](book-composition.md#imports) give is built for names and links, so nothing here has to wait for it.
 
 ## Combining
 

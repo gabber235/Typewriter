@@ -95,6 +95,9 @@ internal class Checker(
     val keyAt: Map<Pair<TextSpan, String>, StoredReference> =
         formula.references.mapNotNull { stored -> stored.key?.let { (stored.at to it) to stored } }.toMap()
 
+    /** What is read of each name that nothing goes by, not even a book, by where that name stands. */
+    val bookless = mutableMapOf<TextSpan, String>()
+
     /** What the changes this checks do anywhere in them, or null when it checks no changes. */
     var changing: Changing? = null
         private set
@@ -255,6 +258,15 @@ internal class Checker(
         }
     }
 
+    private fun inferMember(
+        expression: Member,
+        expected: TypeUse?,
+        scope: Scope,
+    ): CheckedExpression {
+        behindBook(expression, scope, expected)?.let { return name(it, expected, scope) }
+        return writtenOut(expression, expected, scope) ?: asKnown(memberRead(expression, expected, scope), scope)
+    }
+
     private fun memberRead(
         expression: Member,
         expected: TypeUse?,
@@ -271,7 +283,7 @@ internal class Checker(
         when (expression) {
             is Literal -> writtenText(expression, expected, scope) ?: literal(expression.value, expression.span, expected, negative = false)
             is Name -> name(expression, expected, scope)
-            is Member -> writtenOut(expression, expected, scope) ?: asKnown(memberRead(expression, expected, scope), scope)
+            is Member -> inferMember(expression, expected, scope)
             is Call -> asKnown(call(expression, expected, scope), scope)
             is Index -> index(expression, expected, scope)
             is StringTemplate -> template(expression, expected, scope)

@@ -49,12 +49,14 @@ struct CheckTicket(84080004) {
 enum CheckEvidence(84080005) {
   fact: EditExpectation = 1;
   /// What `name` means where the formula at `at` looks it up: the resources at the nearest scope
-  /// level that has it, none when no level does. One entry stands for the whole scope it was
-  /// looked up in.
+  /// level that has it, none when no level does. With `book` it is what the imported book that goes
+  /// by that has under the name, and `expected` is absent when no imported book does. One entry
+  /// stands for the whole scope it was looked up in.
   scope: struct {
     at: ValueLocation = 0;
     name: string = 1;
-    expected: [ResourceId] = 2;
+    expected: [ResourceId]? = 2;
+    book: string? = 3;
   } = 2;
   /// Whether `resource` sits on a cycle of `relation`'s links. One entry stands for every link the
   /// answer climbed, which can reach far from `resource`.

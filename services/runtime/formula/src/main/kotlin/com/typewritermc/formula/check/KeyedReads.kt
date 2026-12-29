@@ -122,7 +122,7 @@ internal fun Checker.keyedCall(
     callee: Name,
     call: CallSite,
 ): CheckedExpression? {
-    if (call.scope.find(callee.text) != null) return null
+    if (callee.book == null && call.scope.find(callee.text) != null) return null
     val id = referenceAt[callee.span]?.takeIf { it.output == null }?.target ?: return null
     val value = environment.reference(id)?.takeIf { it.isKeyed } ?: return null
     answer(callee, NameMeaning.Resource(id), emptyList())
@@ -248,6 +248,7 @@ internal fun Checker.offeredKeyedRead(
     name: Name,
     functions: List<FormulaFunction>,
     span: TextSpan,
+    arguments: List<CallArgument> = emptyList(),
 ): CheckedExpression? {
     val type = target.type.nonNull()
     val candidates = keptFor(type, name.text)
@@ -257,7 +258,7 @@ internal fun Checker.offeredKeyedRead(
         return null
     }
     answer(name, NameMeaning.Unknown, candidates)
-    unknown(name, candidates)
+    unknown(name, candidates, keys = listOf(target.span) + arguments.map { it.span })
     return Invalid(ERROR, span)
 }
 

@@ -27,9 +27,12 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.BookImport
 import com.typewritermc.library.BookSetup
+import com.typewritermc.library.Imports
 import com.typewritermc.library.book
 import com.typewritermc.library.condition
+import com.typewritermc.library.imports
 import com.typewritermc.library.library
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.realm.routeFixtureCatalog
@@ -63,6 +66,7 @@ import com.typewritermc.testing.routes.FixtureHappeningDefinition
 import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.time.DateDefinition
 import com.typewritermc.types.FORMULA_USE
+import com.typewritermc.types.Ref
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.nullable
 import com.typewritermc.types.toResourceId
@@ -268,7 +272,9 @@ private suspend fun smithy(
                                 .toSkir()
                     }
                 }
+                val camp = books.idOf("camp")
                 books.book("smithy") {
+                    imports(Imports(books = listOf(BookImport(Ref(camp)))))
                     book(named)
                     val variables = linkedMapOf<String, SetupHandle<StoredVariable>>()
                     pages.staticPage("stock") {
@@ -356,7 +362,7 @@ private suspend fun smithy(
                             "delivery" to fieldKey(named.getValue("Order")),
                             "fair" to ScalarKind.TIMESTAMP.use,
                         )
-                    // The one name from another book, which only a stored reference reaches.
+                    // The one name from another book.
                     val elsewhere = named.filterKeys { it == "tired" }
                     pages.sequencePage("counter") {
                         for ((act, source) in ACTS) {

@@ -146,6 +146,7 @@ void main() {
             at: at,
             name: "reward",
             expected: [skir.ResourceId(value: "item:unseen")],
+            book: null,
           ),
         ],
       ),

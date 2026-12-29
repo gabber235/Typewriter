@@ -47,6 +47,7 @@ private fun Checker.droppedBy(
     scope: Scope,
 ): Expression? {
     val callee = call.callee
+    if (behindBook(callee, scope) != null) return null
     val named = if (callee is Member) callee.name else callee
     if (referenceAt[named.span] != null || (callee is Name && scope.find(DROP) != null)) return null
     return call.droppedTarget()
