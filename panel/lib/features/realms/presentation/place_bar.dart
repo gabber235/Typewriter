@@ -126,6 +126,10 @@ class PlaceBar extends HookConsumerWidget {
     useEffect(() => waits.dispose, [waits]);
     // The spots draw how far it is. Only whether it shows is for this.
     useListenableSelector(waits.filling, () => waits.filling.isDismissed);
+    final due = useValueListenable(waits.due);
+    // The place that opened below a hand that held still over its number. The
+    // hand is still there, and lets go of nothing else.
+    final opened = useState<int?>(null);
     final still = MediaQuery.disableAnimationsOf(context);
     final open = asking.value || held.value != null;
     useEffect(() {
@@ -197,9 +201,10 @@ class PlaceBar extends HookConsumerWidget {
       leaving.value?.cancel();
       if (over == null) {
         waits.over(null);
-        leaving.value = Timer(_stay, () => held.value = null);
+        leaving.value = Timer(_stay, () => held.value = opened.value = null);
         return;
       }
+      if (over.aim != opened.value) opened.value = null;
       if (held.value == null && over.carried) {
         if (bar.currentContext?.findRenderObject() case final RenderBox box) {
           final layout = layoutOf(box);
@@ -232,12 +237,17 @@ class PlaceBar extends HookConsumerWidget {
           if (held.value != null) return;
           opening.value = 1;
           columns.value = ref.read(spotColumnsProvider(scope));
-          held.value = HeldPlace(
-            place: place,
-            aim: spotAt(at),
-            at: at,
-            carried: true,
-          );
+          final aim = spotAt(at);
+          if (aim != null &&
+              ref
+                      .read(keptPlacesProvider(scope))
+                      .elementAtOrNull(aim)
+                      ?.place
+                      .open ==
+                  resource) {
+            opened.value = aim;
+          }
+          held.value = HeldPlace(place: place, aim: aim, at: at, carried: true);
           return;
         }
         drag.at.removeListener(check);
@@ -269,11 +279,19 @@ class PlaceBar extends HookConsumerWidget {
       stopAsking();
     }
 
+    // Does what the card in the hand says it does.
+    void letGo(RealmPlace place, int at) {
+      if (opened.value == at) return;
+      if (waits.due.value != at) return actions.pin(place, at);
+      // Full means that it opens already.
+      if (!waits.filling.isCompleted) openAt.value?.call(at);
+    }
+
     Widget area(Widget child, {String? says}) => PlaceDropArea<int>(
       scope: scope,
       aimAt: spotAt,
       onHeld: hold,
-      onPlace: actions.pin,
+      onPlace: letGo,
       says: says,
       builder: (context, _) => child,
     );
@@ -287,10 +305,24 @@ class PlaceBar extends HookConsumerWidget {
         }
         final spots = layoutOf(box);
         final incoming = held.value?.place ?? now;
-        final own = incoming == null
-            ? null
-            : kept.indexWhere((it) => it?.place == incoming);
         final asks = asking.value && held.value == null;
+        ({String? does, String says})? wordsAt(int index) {
+          if (incoming == null) return null;
+          final name = switch (kept.elementAtOrNull(index)) {
+            null => null,
+            final one => PlaceLook.of(document, one.place, name: one.name).name,
+          };
+          if (!asks && due == index) return (does: "Open", says: "Open $name");
+          if (!asks && opened.value == index) {
+            return (does: null, says: "$name is open");
+          }
+          final change = actions.changeOf(incoming, index);
+          if (asks && change == PinChange.stays) {
+            return (does: "Unpin", says: "Unpin ${index + 1}");
+          }
+          return (does: change.short, says: change.at(index));
+        }
+
         final origin = MatrixUtils.transformPoint(
           layout.childPaintTransform,
           Offset(around.left, room.top + around.top),
@@ -314,7 +346,7 @@ class PlaceBar extends HookConsumerWidget {
           spots: [
             for (var index = 0; index < KeptPlaces.most; index++)
               switch (kept.elementAtOrNull(index)) {
-                null => const PlaceSpot(),
+                null => PlaceSpot(says: wordsAt(index)?.says),
                 final one => PlaceSpot(
                   look: PlaceLook.of(document, one.place, name: one.name),
                   here: one.place == here,
@@ -324,34 +356,30 @@ class PlaceBar extends HookConsumerWidget {
                     ),
                     null => null,
                   },
-                  does: index == own
-                      ? asks
-                            ? "Unpins"
-                            : null
-                      : own != null && own >= 0
-                      ? "Swaps"
-                      : "Replaces",
+                  does: wordsAt(index)?.does,
+                  says: wordsAt(index)?.says,
                 ),
               },
           ],
         );
         final aimed = held.value?.aim;
-        final says = switch (aimed == null ? null : panel.spots[aimed]) {
-          PlaceSpot(:final look?, :final does) => switch (waits.target == aimed
-              ? "Opens"
-              : does) {
-            final does? => "$does ${look.name}",
-            null => null,
-          },
-          _ => null,
-        };
+        final says = aimed == null ? null : wordsAt(aimed)?.says;
+        final name = aimed == null ? null : panel.spots[aimed].look?.name;
+        // The pin has its own name, as far as there is room for it.
+        final tells =
+            says != null &&
+                name != null &&
+                !says.contains(name) &&
+                spots.cuts(context, name)
+            ? "$says, $name"
+            : says;
         return Stack(
           children: [
             Positioned(
               left: origin.dx,
               top: origin.dy,
               child: !asking.value
-                  ? area(panel, says: says)
+                  ? area(panel, says: tells)
                   : RegisteredActionShortcuts(
                       shortcuts: [
                         ActionShortcut(
