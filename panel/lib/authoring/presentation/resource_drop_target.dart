@@ -528,14 +528,7 @@ class ResourceDragFeedback extends StatelessWidget {
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                     ),
-                    if (count > 1)
-                      Text(
-                        "$count",
-                        style: Theme.of(context).textTheme.labelLarge!.copyWith(
-                          color: context.colors.contentBrand,
-                          fontVariations: const [.weight(700)],
-                        ),
-                      ),
+                    if (count > 1) ResourceDragCount(count),
                   ],
                 ),
               ),
@@ -545,6 +538,31 @@ class ResourceDragFeedback extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How many things a drag takes along.
+class ResourceDragCount extends StatelessWidget {
+  const ResourceDragCount(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ShapeDecoration(
+      color: context.colors.contentBrand,
+      shape: const StadiumBorder(),
+    ),
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
+      child: Text(
+        "$count",
+        style: Theme.of(context).textTheme.labelLarge!.copyWith(
+          color: context.colors.surface,
+          fontVariations: const [.weight(700)],
+        ),
+      ),
+    ),
+  );
 }
 
 /// Makes [child] draggable as [drag], and keeps the drag's candidates
@@ -591,6 +609,8 @@ class ResourceDragSource extends HookConsumerWidget {
       return null;
     }, [enabled]);
     if (!enabled) return child;
+    // What a person holds is the thing itself, so only its shape stays behind.
+    final lifted = feedback != null;
     final themes = InheritedTheme.capture(
       from: context,
       to: Overlay.of(context, rootOverlay: true).context,
@@ -616,7 +636,8 @@ class ResourceDragSource extends HookConsumerWidget {
         dragSource.begin(offered);
       },
       onDragUpdate: (details) => dragSource.update(offered, details),
-      onDragEnd: (_) {
+      onDragEnd: (details) {
+        if (lifted) CardLetGo(details.offset).dispatch(context);
         dragSource.end(offered);
         candidates.value?.close();
         candidates.value = null;
@@ -660,10 +681,13 @@ class ResourceDragSource extends HookConsumerWidget {
       ),
       childWhenDragging: Opacity(
         // On its graph it is itself what moves, not a copy left behind.
-        opacity: insideGraph ? 1 : .45,
-        child: child,
+        opacity: insideGraph || lifted ? 1 : .45,
+        child: ShapeLeftBehind(gone: lifted && !insideGraph, child: child),
       ),
-      child: child,
+      child: Opacity(
+        opacity: 1,
+        child: ShapeLeftBehind(gone: false, child: child),
+      ),
     );
   }
 }

@@ -119,6 +119,7 @@ final class PaletteSession extends ChangeNotifier {
     required this.parent,
     required this.prompts,
     required this.onClosed,
+    this.onToResults,
     InputFieldController? queryField,
   }) : queryField =
            queryField ?? InputFieldController(inputDebugLabel: "Palette query"),
@@ -130,6 +131,11 @@ final class PaletteSession extends ChangeNotifier {
   final ProviderContainer parent;
   final SearchPromptHost prompts;
   final VoidCallback onClosed;
+
+  /// Gives the keyboard to the results, for a search whose results are what a
+  /// page shows. Such a search stays as long as the page: Escape empties it, and
+  /// then leaves the field.
+  final VoidCallback? onToResults;
 
   final field = TextEditingController();
 
@@ -200,6 +206,10 @@ final class PaletteSession extends ChangeNotifier {
   void back() {
     if (step._menu != null) return closeMenu();
     if (draft != null) return _edit(step.query.withoutDraft());
+    if (onToResults != null && !isNested) {
+      final clear = this.clear;
+      return clear == null ? onClosed() : clear();
+    }
     end(step);
   }
 
@@ -556,11 +566,17 @@ final class PaletteSession extends ChangeNotifier {
   // The keys.
 
   /// The result the keys apply to, null while a short list shows.
-  SearchResult? get target =>
-      choices == null ? step.controller.submitTarget : null;
+  SearchResult? get target => choices == null && onToResults == null
+      ? step.controller.submitTarget
+      : null;
+
+  /// Whether the keys go to what the page shows.
+  VoidCallback? get toResults =>
+      choices == null && completion == null ? onToResults : null;
 
   void walk(int by) {
     final choices = this.choices;
+    if (toResults case final go?) return by > 0 ? go() : null;
     if (choices == null) {
       final controller = step.controller;
       return controller.walk(
@@ -581,7 +597,9 @@ final class PaletteSession extends ChangeNotifier {
       choices.items.elementAtOrNull(_active)?.onChoose?.call();
       return;
     }
-    if (target case final result?) {
+    if (toResults case final go? when !filteredAway) {
+      go();
+    } else if (target case final result?) {
       unawaited(step.controller.activate(result));
     } else if (completion != null) {
       completeName();

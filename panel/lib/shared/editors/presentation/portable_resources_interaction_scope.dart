@@ -59,7 +59,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     required this.layoutBuilder,
     required super.child,
     this.groupBuilder,
-    this.orderBuilder,
+    this.draggedMember,
     this.canvasBuilder,
     this.graphCompanion,
     this.linkFieldBuilder,
@@ -94,15 +94,10 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   )?
   groupBuilder;
 
-  /// Lays out the rows of a list so a person can put them in another order with
-  /// [onMove], which is null while they cannot.
-  final Widget Function(
-    BuildContext context,
-    PortableResourcesView view,
-    List<({Key key, Widget child})> rows,
-    void Function(int from, int to)? onMove,
-  )?
-  orderBuilder;
+  /// Which one resource a drag with this data holds and where the pointer is,
+  /// so that lists and grids make room for it. Null for anything else.
+  final ({skir.ResourceId resource, Offset pointer})? Function(Object data)?
+  draggedMember;
 
   /// Wraps the viewport of a graph layout. [toGrid] converts a global
   /// position into grid units of the canvas.
@@ -159,7 +154,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       itemBuilder != oldWidget.itemBuilder ||
       layoutBuilder != oldWidget.layoutBuilder ||
       groupBuilder != oldWidget.groupBuilder ||
-      orderBuilder != oldWidget.orderBuilder ||
+      draggedMember != oldWidget.draggedMember ||
       canvasBuilder != oldWidget.canvasBuilder ||
       graphCompanion != oldWidget.graphCompanion ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||

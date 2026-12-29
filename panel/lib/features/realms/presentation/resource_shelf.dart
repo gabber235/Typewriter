@@ -35,7 +35,7 @@ enum ShelfOrder {
   placed("Your order"),
   opened("Opened last"),
   named("Name"),
-  biggest("Most pages");
+  fullest("Fullest");
 
   const ShelfOrder(this.label);
 
@@ -80,62 +80,69 @@ class ResourceShelf extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final query = useTextEditingController();
-    useListenable(query);
-    final tag = useState<skir.ResourceId?>(null);
-    final sort = shelfSortProvider(scope, owner.resource);
-    final order = ref.watch(sort);
     final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
     if (document == null) return cards;
     final members = _targetsAt(document, owner.resource, owner.path);
     if (members.isEmpty) return cards;
+    return _SearchedShelf(
+      scope: scope,
+      place: SearchPlace(
+        owner: owner.resource,
+        types: {
+          for (final id in members)
+            ?document.resource(id)?.configuration.definition,
+        },
+      ),
+      members: members,
+      document: document,
+      cards: cards,
+    );
+  }
+}
 
-    final recent = {
-      for (final place in ref.watch(recentPlacesProvider(scope)))
-        place.resource: place.at,
-    };
-    final tagged = {
-      for (final id in members) id: _targetsAt(document, id, _tags).toSet(),
-    };
-    final tags = {for (final own in tagged.values) ...own};
-    final chosen = tags.contains(tag.value) ? tag.value : null;
-    final words = outlineWords(query.text);
-    skir.ResourceAppearance? lookOf(skir.ResourceId id) =>
-        switch (document.resource(id)) {
-          final record? => document.catalog.appearanceOf(record),
-          null => null,
-        };
-    String nameOf(skir.ResourceId id) => lookOf(id)?.name ?? "";
-    bool shows(skir.ResourceId id) {
-      final look = lookOf(id);
-      return [
-            look?.name ?? "",
-            look?.label ?? "",
-          ].any((name) => words.every(name.toLowerCase().contains)) &&
-          (chosen == null || tagged[id]!.contains(chosen));
-    }
+class _SearchedShelf extends HookConsumerWidget {
+  const _SearchedShelf({
+    required this.scope,
+    required this.place,
+    required this.members,
+    required this.document,
+    required this.cards,
+  });
 
-    final shown = members.where(shows).toSet();
-    DateTime openedAt(skir.ResourceId id) =>
-        document.openedAt(id, recent) ?? DateTime.fromMillisecondsSinceEpoch(0);
-    final compare = switch (order) {
-      ShelfOrder.placed => null,
-      ShelfOrder.opened => (skir.ResourceId a, skir.ResourceId b) => openedAt(
-        b,
-      ).compareTo(openedAt(a)),
-      ShelfOrder.named => (skir.ResourceId a, skir.ResourceId b) => nameOf(
-        a,
-      ).toLowerCase().compareTo(nameOf(b).toLowerCase()),
-      ShelfOrder.biggest => (
-        skir.ResourceId a,
-        skir.ResourceId b,
-      ) => document.ownedBy(b).length.compareTo(document.ownedBy(a).length),
-    };
+  final AuthoringScope scope;
+  final SearchPlace place;
+  final List<skir.ResourceId> members;
+  final AuthoringDocument document;
+  final Widget cards;
 
-    void showAll() {
-      query.clear();
-      tag.value = null;
-    }
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sort = shelfSortProvider(scope, place.owner);
+    final order = ref.watch(sort);
+    final compare = _compare(order, ref);
+    final arranged = useRef(const <skir.ResourceId>[]);
+    final session = useMemoized(() {
+      return PaletteSession(
+        parent: ProviderScope.containerOf(context, listen: false),
+        prompts: PalettePromptHost(() => context),
+        onClosed: () => FocusManager.instance.primaryFocus?.unfocus(),
+        onToResults: () {
+          if (arranged.value.firstOrNull case final first?) {
+            SelectableScope.focus(
+              AuthoringResourceIdentifier.inScope(scope, first),
+            );
+          }
+        },
+      )..push(placeSearchRequest(scope, place));
+    }, [scope, place]);
+    useEffect(() => session.dispose, [session]);
+    final found = useFoundResources(session);
+    final shown = arranged.value = [
+      for (final id in members)
+        if (found == null || found.contains(id)) id,
+    ];
+    if (compare != null) mergeSort(shown, compare: compare);
+    final places = {for (final (at, id) in shown.indexed) id: at};
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -145,30 +152,13 @@ class ResourceShelf extends HookConsumerWidget {
         if (members.length > 5)
           Padding(
             padding: EdgeInsets.symmetric(horizontal: context.spacing.space3),
-            child: Wrap(
+            child: Row(
               spacing: context.spacing.space2,
-              runSpacing: context.spacing.space2,
-              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                SizedBox(
-                  width: 240,
-                  child: EditorTextField(
-                    controller: query,
-                    semanticLabel: "Find here",
-                    look: FieldLook(
-                      hint: "Find here",
-                      leading: const Icon(Icons.search_rounded),
-                      shape: const FieldShape(compact: true),
-                      trailing: [
-                        if (query.text.isNotEmpty)
-                          Button.icon(
-                            label: "Clear",
-                            icon: const Icon(Icons.close_rounded),
-                            size: ButtonSize.small,
-                            onPressed: query.clear,
-                          ),
-                      ],
-                    ),
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: PlaceSearchField(session: session),
                   ),
                 ),
                 ContextMenuRegion(
@@ -189,17 +179,6 @@ class ResourceShelf extends HookConsumerWidget {
                     onChanged: (_) => ContextMenuRegion.onPress(menu)(),
                   ),
                 ),
-                for (final id in tags)
-                  ToggleChip(
-                    label: nameOf(id),
-                    selected: id == chosen,
-                    color: switch (document.resource(id)) {
-                      final record? =>
-                        document.catalog.appearanceOf(record).accentColor,
-                      null => null,
-                    },
-                    onChanged: (on) => tag.value = on ? id : null,
-                  ),
               ],
             ),
           ),
@@ -207,23 +186,16 @@ class ResourceShelf extends HookConsumerWidget {
           child: shown.isEmpty
               ? StandIn(
                   title: "Nothing here matches",
-                  text: "The search looks at names, and a tag at what has it.",
+                  text: "Try other words, or look at everything again.",
                   act: TypewriterAct.nothingFound,
-                  actions: [Button(label: "Show all", onPressed: showAll)],
+                  actions: [
+                    Button(label: "Show all", onPressed: session.clear),
+                  ],
                 )
               : PortableMemberArrangement(
-                  arrange: (all) {
-                    final kept = all
-                        .where((member) => shown.contains(member.resource))
-                        .toList();
-                    if (compare != null) {
-                      mergeSort(
-                        kept,
-                        compare: (a, b) => compare(a.resource, b.resource),
-                      );
-                    }
-                    return kept;
-                  },
+                  arrange: (all) => all
+                      .where((member) => places.containsKey(member.resource))
+                      .sortedBy<num>((member) => places[member.resource]!),
                   child: FadingEdges(
                     child: MediaQuery(
                       // The last card can be read beside the main action.
@@ -239,6 +211,43 @@ class ResourceShelf extends HookConsumerWidget {
         ),
       ],
     );
+  }
+
+  int Function(skir.ResourceId, skir.ResourceId)? _compare(
+    ShelfOrder order,
+    WidgetRef ref,
+  ) {
+    int by<T extends Comparable<Object?>>(
+      T Function(skir.ResourceId id) of,
+      skir.ResourceId a,
+      skir.ResourceId b,
+    ) => of(a).compareTo(of(b));
+    switch (order) {
+      case ShelfOrder.placed:
+        return null;
+      case ShelfOrder.opened:
+        final recent = {
+          for (final place in ref.watch(recentPlacesProvider(scope)))
+            place.resource: place.at,
+        };
+        return (a, b) => by<num>(
+          (id) => -(document.openedAt(id, recent)?.millisecondsSinceEpoch ?? 0),
+          a,
+          b,
+        );
+      case ShelfOrder.named:
+        return (a, b) => by<String>(
+          (id) => switch (document.resource(id)) {
+            final record? =>
+              document.catalog.appearanceOf(record).name.toLowerCase(),
+            null => "",
+          },
+          a,
+          b,
+        );
+      case ShelfOrder.fullest:
+        return (a, b) => by<num>((id) => -document.ownedBy(id).length, a, b);
+    }
   }
 }
 
@@ -316,9 +325,6 @@ class FirstDayView extends StatelessWidget {
   Widget build(BuildContext context) =>
       StandIn(title: day.title, text: day.text, act: TypewriterAct.greeting);
 }
-
-/// The field that holds the tags of a book.
-final _tags = editorRootPath.field("tags");
 
 /// What the links at [path] of [resource] lead to and still exists.
 List<skir.ResourceId> _targetsAt(

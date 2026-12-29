@@ -78,61 +78,96 @@ Widget dragStepsStory(BuildContext context) => Story(
         "May land here",
         "May not land here",
         "Asks what to do",
+        "Several cards at once",
       ],
-      builder: (context, step) => SizedBox(
-        width: 300,
-        height: 240,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            ResourceDropHighlight(
-              hover: switch (step) {
-                1 => const ResourceDropHover(accepted: true, hint: "Move here"),
-                2 => const ResourceDropHover(rejected: true),
-                3 => const ResourceDropHover(accepted: true, hint: "3 options"),
-                _ => ResourceDropHover.idle,
-              },
-              child: Padding(
-                padding: EdgeInsets.all(context.spacing.space4),
-                child: Row(
-                  spacing: context.spacing.space2,
-                  children: [
-                    const Icon(Icons.article_outlined),
-                    Expanded(
-                      child: Text(
-                        "Village evening",
-                        style: Theme.of(context).textTheme.bodyMedium,
+      builder: (context, step) => step == 4
+          ? const _SeveralCards()
+          : SizedBox(
+              width: 300,
+              height: 240,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  ResourceDropHighlight(
+                    hover: switch (step) {
+                      1 => const ResourceDropHover(
+                        accepted: true,
+                        hint: "Move here",
+                      ),
+                      2 => const ResourceDropHover(rejected: true),
+                      3 => const ResourceDropHover(
+                        accepted: true,
+                        hint: "3 options",
+                      ),
+                      _ => ResourceDropHover.idle,
+                    },
+                    child: Padding(
+                      padding: EdgeInsets.all(context.spacing.space4),
+                      child: Row(
+                        spacing: context.spacing.space2,
+                        children: [
+                          const Icon(Icons.article_outlined),
+                          Expanded(
+                            child: Text(
+                              "Village evening",
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  Positioned(
+                    left: switch (step) {
+                      0 => 60,
+                      3 => 20,
+                      _ => 110,
+                    },
+                    width: step == 3 ? 260 : null,
+                    top: step == 0 ? 90 : 44,
+                    child: step == 3
+                        ? MenuSurface(
+                            child: DropChooser(
+                              offers: _offers,
+                              onChoose: (_) {},
+                            ),
+                          )
+                        : ResourceDragFeedback(
+                            label: "Welcome to the village",
+                            icon: skir.Icon.wrapIconify(
+                              "mdi:message-text-outline",
+                            ),
+                            accent: Colors.teal,
+                            count: 3,
+                          ),
+                  ),
+                ],
               ),
             ),
-            Positioned(
-              left: switch (step) {
-                0 => 60,
-                3 => 20,
-                _ => 110,
-              },
-              width: step == 3 ? 260 : null,
-              top: step == 0 ? 90 : 44,
-              child: step == 3
-                  ? MenuSurface(
-                      child: DropChooser(offers: _offers, onChoose: (_) {}),
-                    )
-                  : ResourceDragFeedback(
-                      label: "Welcome to the village",
-                      icon: skir.Icon.wrapIconify("mdi:message-text-outline"),
-                      accent: Colors.teal,
-                      count: 3,
-                    ),
-            ),
-          ],
-        ),
-      ),
     ),
   ),
 );
+
+/// The card under the pointer tells how many others go along.
+class _SeveralCards extends StatelessWidget {
+  const _SeveralCards();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 175,
+    height: 230,
+    child: Stack(
+      children: [
+        const Positioned.fill(child: Card(margin: EdgeInsets.zero)),
+        PositionedDirectional(
+          top: context.spacing.space2,
+          end: context.spacing.space2,
+          child: const ResourceDragCount(3),
+        ),
+      ],
+    ),
+  );
+}
 
 /// What three operations offer for the same place.
 final _offers = [

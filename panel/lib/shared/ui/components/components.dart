@@ -78,6 +78,7 @@ export "shine.dart";
 export "shortcut_display.dart";
 export "simple_scaffold.dart";
 export "slide.dart";
+export "sortable_grid.dart";
 export "sortable_rows.dart";
 export "stand_in.dart";
 export "state_switch.dart";
