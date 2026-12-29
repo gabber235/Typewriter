@@ -238,7 +238,7 @@ sealed class CreationQueryOutcome with _$CreationQueryOutcome {
 /// Resources by type and name, asked once for every type a search offers. A
 /// document never changes.
 final _namedResources =
-    Expando<Map<(skir.TypeDefinitionId, String?), Set<skir.ResourceId>>>();
+    Expando<Map<(skir.TypeDefinitionId?, String?), Set<skir.ResourceId>>>();
 
 extension CreationContexts on AuthoringDocument {
   /// Resolves the scope selectors of [configuration] that [query] sets, keyed
