@@ -50,21 +50,26 @@ class Ring {
   final double seen;
 }
 
-/// How many drawings of water there are.
-const _waters = 4;
+/// How many drawings of water there are, each a tenth of a second after the one
+/// before.
+const _waters = 16;
 
 extension WaterOnEasel on Easel {
   /// Draws it, but for the places in [dry], where something else is now.
   void water(Water water, double life, {Set<(int, int)> dry = const {}}) {
     final color = Float64List(3);
-    // The waves come and go where they are, for the water itself stands still.
-    const turns = _waters * 2 - 2;
-    final turn = (life * 2.6).floor() % turns;
-    final pixels = this.pixels["water ${turn < _waters ? turn : turns - turn}"];
+    final pixels = this.pixels["water ${(life * 10).floor() % _waters}"];
     final y = water.level;
     for (final (cx, cz) in water.cells) {
       if (dry.contains((cx, cz))) continue;
       if (!lens.shows(cx + 0.5, y, cz + 0.5, 0.8)) continue;
+      final eye = lens.shot.eye;
+      final (ex, ey, ez) = (eye.x - cx - 0.5, eye.y - y, eye.z - cz - 0.5);
+      final far = sqrt(ex * ex + ey * ey + ez * ez);
+      final (:left, :top, :size) = _PixelSheet.fitFor(lens, far, ey / far);
+      // Some are turned around, so the waves do not run on from block to block.
+      final turnsX = _dice(cx, cz, 225) < 0.5;
+      final turnsZ = _dice(cx, cz, 226) < 0.5;
       for (final (i, (dx, dz)) in const [
         (0, 0),
         (1, 0),
@@ -82,8 +87,12 @@ extension WaterOnEasel on Easel {
           lens.right(x, y, z),
           lens.up(x, y, z),
           lens.away(x, y, z),
-          dx == 0 ? pixels.left + 0.02 : pixels.right - 0.02,
-          dz == 0 ? pixels.top + 0.02 : pixels.bottom - 0.02,
+          left +
+              ((dx == 0) != turnsX ? pixels.left + 0.02 : pixels.right - 0.02) *
+                  size,
+          top +
+              ((dz == 0) != turnsZ ? pixels.top + 0.02 : pixels.bottom - 0.02) *
+                  size,
           color[0] * water.shade.r,
           color[1] * water.shade.g,
           color[2] * water.shade.b,

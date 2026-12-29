@@ -102,7 +102,7 @@ class Loom {
 }
 
 List<Box> _turf(Pixels pixels) => [
-  Box(0, 0, 0, 10, 10, 10, Skin(pixels["grass"], top: pixels["grass top"])),
+  Box(0, 0, 0, 10, 10, 10, pixels.small("grass")),
 ];
 
 List<Joint> _bloom(Pixels pixels) => [
@@ -110,7 +110,7 @@ List<Joint> _bloom(Pixels pixels) => [
     Joint(
       turn: turn,
       y: 10,
-      boxes: [Box(0, 0, 0, 16, 16, 1, pixels.all("poppy"), item: true)],
+      boxes: [Box(0, 0, 0, 16, 16, 0, pixels.all("poppy"), item: true)],
     ),
 ];
 
@@ -143,6 +143,7 @@ Box pumpkin(Pixels pixels) => Box(
     back: pixels["mask side"],
     left: pixels["mask side"],
     top: pixels["mask top"],
+    whole: true,
   ),
 )..shown = false;
 
@@ -153,7 +154,7 @@ class Ann {
     dirt = Joint(
       y: -10,
       z: 6,
-      boxes: [Box(0, -4, 0, 8, 8, 8, pixels.all("dirt"))],
+      boxes: [Box(0, -4, 0, 8, 8, 8, pixels.small("dirt"))],
     );
     actor = _grown(pixels, "ann", inHand: dirt, onHead: [mask]);
   }

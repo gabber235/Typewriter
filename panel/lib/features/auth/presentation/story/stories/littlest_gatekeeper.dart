@@ -268,7 +268,6 @@ class GateScene extends Scene {
     // Timber that holds the mine up. Mum hides behind the right one.
     for (var y = 0; y < 6; y++) {
       blocks.set(-6, y, 1, "spruce log");
-      if (y > 2) blocks.set(4, y, 1, "spruce log");
     }
     for (var x = -7; x < 6; x++) {
       // A part of it broke off, above where somebody could build a tower.
@@ -308,7 +307,7 @@ class GateScene extends Scene {
     Joint(boxes: [Box(0, -8, 0, 16, 16, 1, pixels.all("pickaxe"), item: true)]),
     round: 0,
   );
-  late final _lantern = lantern(pixels);
+  late final _lantern = Lantern(pixels);
   late final _emerald = Box(0, 16, 8, 32, 32, 2, pixels.all("emerald blocks"));
   late final _door = Thing(
     Joint(boxes: [Box(0, 0, 0, 64, 64, 16, pixels.all("door")), _emerald]),
@@ -324,6 +323,9 @@ class GateScene extends Scene {
       ("spruce log", 4.5, 0.0, 1.5),
       ("spruce log", 4.5, 1.0, 1.5),
       ("spruce log", 4.5, 2.0, 1.5),
+      ("spruce log", 4.5, 3.0, 1.5),
+      ("spruce log", 4.5, 4.0, 1.5),
+      ("spruce log", 4.5, 5.0, 1.5),
     ])
       looseBlock(pixels, block)
         ..x = x
@@ -1067,7 +1069,9 @@ class GateScene extends Scene {
       air: 1 - 0.15 * during(t, _Beats.opens, _Beats.cutscene),
       fill: 1 + 0.6 * during(t, _Beats.chicken - 0.8, _Beats.chicken - 0.2),
     );
-    _lantern.stand(const Spot(x: -3.5, y: 0, z: 3.5));
+    _lantern
+      ..burn(take.life)
+      ..stand(const Spot(x: -3.5, y: 0, z: 3.5));
     for (final block in _tower) {
       block.shown = false;
     }
