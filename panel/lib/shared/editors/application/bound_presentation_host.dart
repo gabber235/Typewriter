@@ -39,12 +39,15 @@ final class BoundPresentationBinding {
 
   bool get editable => write != null;
 
-  PortablePresentationBinding snapshot() => PortablePresentationBinding(
-    schema: PortablePresentationBindingSchema.complete(use),
-    value: read(skir.ValuePath(segments: const [])) ?? skir.DataValue.unfilled,
-    editable: editable,
-    savedAt: savedAt,
-  );
+  PortablePresentationBinding snapshot(CheckedEditorCatalog catalog) =>
+      PortablePresentationBinding(
+        schema: PortablePresentationBindingSchema.complete(use),
+        value: catalog.withDefaults(
+          read(skir.ValuePath(segments: const [])) ?? skir.DataValue.unfilled,
+        ),
+        editable: editable,
+        savedAt: savedAt,
+      );
 }
 
 /// Presents backend owned service drafts through the portable renderer.
@@ -288,7 +291,8 @@ final class BoundPresentationHost extends ChangeNotifier
     queries: PortableExpressionQueries(catalog: catalog),
     root: root(),
     bindings: {
-      for (final entry in _bindings.entries) entry.key: entry.value.snapshot(),
+      for (final entry in _bindings.entries)
+        entry.key: entry.value.snapshot(catalog),
     },
     budget: budget,
     role: role,

@@ -233,7 +233,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     final nested = controlScope.withConfiguredValue(element.control.binding);
     if (nested == null) {
       return const EditorSelection.failed(
-        "The default presentation binding is unavailable",
+        "This field cannot be shown here. What is saved in it stays.",
       );
     }
     final selection = _selectionFor(element.control.binding, controlScope);

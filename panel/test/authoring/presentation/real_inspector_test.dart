@@ -211,6 +211,45 @@ void main() {
     expect(find.text("Dyed color"), findsOneWidget);
   });
 
+  testWidgets("what the Realm leaves out of a value shows as its default", (
+    tester,
+  ) async {
+    const oil = ExampleResource(
+      "Give Item Action",
+      "give_oil",
+      fields: {
+        "item": ExampleKind("Minecraft item", {"type": "minecraft:potion"}),
+      },
+    );
+    final edit = AuthoringEdit.fromDocument(exampleRealmWith([oil]));
+    final at = authoredFieldLocation(oil.id, ["item", "value"]);
+    final whole = edit.resource(oil.id)!.authoredField("item")!;
+    final item = whole.authoredField("value")!;
+    edit.set(
+      at,
+      item.withAuthoredPayload(
+        skir.DataValue.createRecord(
+          fields: [
+            skir.FieldValue(name: "type", value: item.authoredField("type")!),
+          ],
+        ),
+      ),
+    );
+    final panel = await _inspect(
+      tester,
+      "Give Item Action: give_oil",
+      on: edit.toDocument(),
+    );
+
+    expect(find.textContaining("unavailable"), findsNothing);
+    expect(panel.field("Amount").value, "1");
+    expect(find.text("Components"), findsOneWidget);
+
+    await panel.field("Amount").type("5");
+    await panel.press(LogicalKeyboardKey.tab);
+    expect(panel.field("Amount").value, "5");
+  });
+
   testWidgets("the header counts the problems and goes to the first", (
     tester,
   ) async {
@@ -327,16 +366,17 @@ skir.ResourceId _named(String named, [AuthoringDocument? document]) =>
         .firstWhere((it) => it.$1 == named)
         .$2;
 
-/// Opens the example realm, with what it is [adding], at the resource [named]
-/// so, with it or [all] of these selected.
+/// Opens the example realm, with what it is [adding] or as it is [on], at the
+/// resource [named] so, with it or [all] of these selected.
 Future<PanelDriver> _inspect(
   WidgetTester tester,
   String named, {
   List<skir.ResourceId>? all,
   List<ExampleResource> adding = const [],
+  AuthoringDocument? on,
   List<Trait> traits = const [],
 }) {
-  final document = exampleRealmWith(adding);
+  final document = on ?? exampleRealmWith(adding);
   final resource = _named(named, document);
   return tester.pumpPanel(
     [

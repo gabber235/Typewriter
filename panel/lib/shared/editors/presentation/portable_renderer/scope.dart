@@ -712,8 +712,13 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     final resolved = reference.path.segments.isEmpty
         ? PortablePathValue(source.value)
         : source.value.readAt(reference.path);
-    if (resolved case PortablePathUnavailable()) return null;
-    final value = (resolved as PortablePathValue<skir.DataValue>).value;
+    final value = switch (resolved) {
+      PortablePathValue(:final value) => value,
+      // A field without a default that is left out is one to fill in.
+      _ when expectedType(reference) != null => skir.DataValue.unfilled,
+      _ => null,
+    };
+    if (value == null) return null;
     skir.ValueLocation? below(skir.ValueLocation? base) => base == null
         ? null
         : skir.ValueLocation(

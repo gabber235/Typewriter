@@ -161,9 +161,8 @@ final class AuthoredPresentationHost extends ChangeNotifier
     final payload = skir.DataValue.createRecord(fields: record.fields);
     final complete = checked.completeUse(record.configuration);
     final value = switch (complete) {
-      final value? => skir.DataValue.createNamed(
-        actualType: value,
-        payload: payload,
+      final value? => checked.withDefaults(
+        skir.DataValue.createNamed(actualType: value, payload: payload),
       ),
       null => payload,
     };

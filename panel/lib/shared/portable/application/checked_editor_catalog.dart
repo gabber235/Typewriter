@@ -399,6 +399,76 @@ final class CheckedEditorCatalog {
     skir.DataValue value,
   ) => positionAt(root, path, value)?.value;
 
+  /// [value] with the default of every field that is left out of it, at any
+  /// depth. The Realm leaves out what still has its default, while a
+  /// presentation reads and shows all of it.
+  ///
+  /// What a configuration sets for others stays as it is, since what it leaves
+  /// out there means that it says nothing about it.
+  skir.DataValue withDefaults(skir.DataValue value) =>
+      _withDefaults(value, null, 0);
+
+  /// Values keep their identity while others around them change, so each is
+  /// completed once.
+  final Expando<skir.DataValue> _completed = Expando();
+
+  skir.DataValue _withDefaults(
+    skir.DataValue value,
+    skir.NamedTypeUse? type,
+    int depth,
+  ) {
+    if (depth >= _maximumCheckedTypeDepth) return value;
+    skir.DataValue inside(skir.DataValue value) =>
+        _withDefaults(value, null, depth + 1);
+    skir.ListItem item(skir.ListItem item) =>
+        skir.ListItem(id: item.id, value: inside(item.value));
+    switch (value) {
+      case skir.DataValue_namedWrapper(value: final named):
+        if (named.actualType.isPatch) return value;
+        return _completed[value] ??= skir.DataValue.createNamed(
+          actualType: named.actualType,
+          payload: _withDefaults(named.payload, named.actualType, depth + 1),
+        );
+      case skir.DataValue_recordWrapper(value: final record):
+        final given = {for (final field in record.fields) field.name};
+        return skir.DataValue.createRecord(
+          fields: [
+            for (final field in record.fields)
+              skir.FieldValue(name: field.name, value: inside(field.value)),
+            if (type != null)
+              for (final field in fields(selectionOfUse(type)))
+                if (field.fallback case final fallback?
+                    when !given.contains(field.template.key))
+                  skir.FieldValue(
+                    name: field.template.key,
+                    value: inside(fallback.value),
+                  ),
+          ],
+        );
+      case skir.DataValue_listValueWrapper(value: final list):
+        return skir.DataValue.createListValue(
+          items: [for (final it in list.items) item(it)],
+        );
+      case skir.DataValue_setValueWrapper(value: final set):
+        return skir.DataValue.createSetValue(
+          items: [for (final it in set.items) item(it)],
+        );
+      case skir.DataValue_mapValueWrapper(value: final map):
+        return skir.DataValue.createMapValue(
+          rows: [
+            for (final row in map.rows)
+              skir.MapRow(
+                id: row.id,
+                key: inside(row.key),
+                value: inside(row.value),
+              ),
+          ],
+        );
+      default:
+        return value;
+    }
+  }
+
   /// The position at [path] in a value of [use], [path] empty for the whole
   /// value, or null when it leads nowhere.
   PortablePosition? positionIn(
