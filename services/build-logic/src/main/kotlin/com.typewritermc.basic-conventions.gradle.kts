@@ -41,7 +41,12 @@ tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
 }
 
 // Rules that need type resolution, such as LongParameterList, run only in detektMain, so check runs it.
-tasks.named("check") { dependsOn("detektMain") }
+val lint =
+    tasks.register("lint") {
+        group = "verification"
+        dependsOn("ktlintCheck", "detekt", "detektMain")
+    }
+tasks.named("check") { dependsOn(lint) }
 
 ktlint {
     version.set(libs.findVersion("ktlint").get().requiredVersion)

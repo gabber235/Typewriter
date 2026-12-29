@@ -6,6 +6,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 
 use anyhow::{Context as _, Result, anyhow, bail};
@@ -172,16 +173,8 @@ pub fn base(ctx: &Context, base: Option<&str>) -> Result<String> {
 /// The base branch of this branch's pull request, which is what CI compares with; before a pull
 /// request exists, the remote branch `HEAD` grew from most recently.
 fn default_base(ctx: &Context) -> Result<String> {
-    let pull_request = ctx
-        .tool(
-            ".",
-            "gh",
-            &["pr", "view", "--json", "baseRefOid", "--jq", ".baseRefOid"],
-        )
-        .output_text();
-    match pull_request {
-        Ok(commit) if !commit.trim().is_empty() => {
-            let commit = commit.trim();
+    match pull_request_base(ctx) {
+        Some(commit) => {
             // The local remote branch can be behind the pull request's base, and then shows
             // the base's own commits as part of this change.
             let known = git(ctx, &["cat-file", "-e", &format!("{commit}^{{commit}}")])
@@ -189,14 +182,37 @@ fn default_base(ctx: &Context) -> Result<String> {
                 .status()
                 .is_ok_and(|status| status.success());
             if !known {
-                git(ctx, &["fetch", "--quiet", "origin", commit])
+                git(ctx, &["fetch", "--quiet", "origin", &commit])
                     .status()
                     .context("fetching the pull request's base")?;
             }
-            Ok(commit.to_owned())
+            Ok(commit)
         }
-        _ => nearest_base(ctx),
+        None => nearest_base(ctx),
     }
+}
+
+/// The base commit of this branch's pull request, asked once per worktree and run: GitHub takes
+/// seconds to answer, and one run compares everything with the same base.
+fn pull_request_base(ctx: &Context) -> Option<String> {
+    static ASKED: Mutex<BTreeMap<PathBuf, Option<String>>> = Mutex::new(BTreeMap::new());
+    ASKED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(ctx.root.clone())
+        .or_insert_with(|| {
+            let answer = ctx
+                .tool(
+                    ".",
+                    "gh",
+                    &["pr", "view", "--json", "baseRefOid", "--jq", ".baseRefOid"],
+                )
+                .output_text()
+                .ok()?;
+            let commit = answer.trim();
+            (!commit.is_empty()).then(|| commit.to_owned())
+        })
+        .clone()
 }
 
 /// The remote branch missing the fewest of `HEAD`'s commits. A trunk that contains `HEAD` misses
