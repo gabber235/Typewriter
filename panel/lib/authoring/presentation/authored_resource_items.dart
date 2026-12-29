@@ -435,7 +435,10 @@ class _ResourceItemDragAndDrop extends ConsumerWidget {
           size: size,
           count: drag.subjects.length,
           child: PortableDiagnosticPreview(
-            operations: resources.scope.operations,
+            // As it was when a person took it. The page may be gone by now.
+            operations: AlwaysStoppedAnimation(
+              resources.scope.operations.value,
+            ),
             child: look,
           ),
         ),

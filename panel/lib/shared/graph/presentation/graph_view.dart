@@ -198,8 +198,14 @@ class _GraphView extends HookConsumerWidget {
     _useSize(context, viewport, latestSize, latestFocused);
     _useCenterReport(context, viewport);
     _useCamera(context, ref, viewport, baseLayout, latestSize, left);
-    _useDragContainment(interaction, contains);
-    _useDragged(interaction, contains);
+    // Over the graph it shows by itself, as long as it is still there.
+    bool showsDragged(Offset global) =>
+        data.keyedElements.containsKey(
+          interaction.value?.payload.value.graphId,
+        ) &&
+        contains(global);
+    _useDragContainment(interaction, showsDragged);
+    _useDragged(interaction, showsDragged);
 
     // It is built first when it was too far away.
     final goal = useState<GraphIdentifier?>(null);

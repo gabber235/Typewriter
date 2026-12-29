@@ -106,7 +106,8 @@ final class GraphSettling {
         cost += along(room) + (card.y + by.$2 - other.y).abs() * 1.5;
       }
       for (final card in cards.values) {
-        if (lines.any(card.translate(by.$1, by.$2).overlaps)) cost += 3;
+        final there = card.translate(by.$1, by.$2);
+        if (lines.any((line) => line.overlaps(there, gap: _gap))) cost += 6;
       }
       // In the middle between the two, when all the rest is the same.
       if (before.isNotEmpty && after.isNotEmpty) {

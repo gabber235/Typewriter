@@ -56,6 +56,7 @@ abstract class ResourceDrag with _$ResourceDrag implements GraphDragData {
 @Riverpod(keepAlive: true)
 class ResourceInHand extends _$ResourceInHand {
   ProviderSubscription<Object?>? _candidates;
+  GraphDragPayload<ResourceDrag>? _held;
 
   @override
   GraphDragPayload<ResourceDrag>? build() {
@@ -69,21 +70,22 @@ class ResourceInHand extends _$ResourceInHand {
     GraphDragPayload<ResourceDrag> drag, {
     required ProviderContainer from,
   }) {
-    final before = state;
+    final before = _held;
     _forget();
     before?.retire();
     _candidates = from.listen(dropCandidatesProvider(drag.value), (_, _) {});
-    state = drag..addListener(_changed);
+    state = _held = drag..addListener(_changed);
   }
 
   void _changed() {
-    if (state?.isDragging ?? false) return;
+    if (_held?.isDragging ?? false) return;
     _forget();
     state = null;
   }
 
   void _forget() {
-    stateOrNull?.removeListener(_changed);
+    _held?.removeListener(_changed);
+    _held = null;
     _candidates?.close();
     _candidates = null;
   }

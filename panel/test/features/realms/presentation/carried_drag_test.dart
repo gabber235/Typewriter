@@ -9,7 +9,7 @@ void main() {
   skir.ResourceId named(String name) =>
       ExampleRealm.named.firstWhere((it) => it.$1.endsWith(name)).$2;
   final arrival = named(": Arrival at the quay");
-  final wallet = named(": Wallet");
+  final request = named(": The keeper's request");
   final welcome = named(": welcome");
 
   Future<PanelDriver> open(WidgetTester tester, skir.ResourceId page) async {
@@ -49,10 +49,10 @@ void main() {
   GraphGridRect standsAt(PanelDriver panel, skir.ResourceId id) =>
       panel.working.resource(id)!.graphRect(panel.working.catalog)!;
 
-  /// Takes the card "Welcome" along to the Wallet, which is kept at 1, and
-  /// tells where the card was.
+  /// Takes the card "Welcome" along to another page, which is kept at
+  /// 1, and tells where the card was.
   Future<(PanelDriver, TestGesture, Rect)> carry(WidgetTester tester) async {
-    final panel = await open(tester, wallet);
+    final panel = await open(tester, request);
     await panel.graph.shiftPress(LogicalKeyboardKey.digit1);
     await panel.openSurface(arrival);
     await panel.settle();
@@ -66,7 +66,7 @@ void main() {
   testWidgets("a number opens a place under what is held, which stays the same "
       "card", (tester) async {
     final (panel, drag, before) = await carry(tester);
-    expect(place(panel), wallet.value);
+    expect(place(panel), request.value);
     expect(find.byType(ResourceDragFeedback), findsNothing);
 
     Future<void> looksTheSame(Offset at) async {
@@ -108,7 +108,7 @@ void main() {
 
     await drag.up();
     await panel.settle();
-    expect(panel.working.relations.ownedBy(wallet), contains(welcome));
+    expect(panel.working.relations.ownedBy(request), contains(welcome));
     final cell = tester.widget<GraphSurface>(find.byType(GraphSurface));
     final landed = standsAt(panel, welcome);
     final size = next.width / landed.width;
@@ -126,21 +126,21 @@ void main() {
       tester,
       GraphDriver(tester).rectOf("Welcome").center,
     );
-    await drag.moveTo(tester.getCenter(inTree("Wallet")));
+    await drag.moveTo(tester.getCenter(inTree("The keeper's request")));
     await pass(tester, 300);
     await drag.moveBy(const Offset(1, 0));
     await pass(tester, 60);
     await drag.up();
     await panel.settle();
     expect(place(panel), arrival.value);
-    expect(panel.working.relations.ownedBy(wallet), contains(welcome));
+    expect(panel.working.relations.ownedBy(request), contains(welcome));
     final landed = standsAt(panel, welcome);
-    for (final other in panel.working.relations.ownedBy(wallet)) {
+    for (final other in panel.working.relations.ownedBy(request)) {
       if (other == welcome) continue;
       expect(landed.overlaps(standsAt(panel, other)), isFalse);
     }
 
-    await panel.openSurface(wallet);
+    await panel.openSurface(request);
     await panel.settle();
     expect(panel.world.container.read(selectionProvider).map((it) => it.id), [
       welcome.value,

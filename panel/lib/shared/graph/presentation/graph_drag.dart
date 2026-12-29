@@ -111,10 +111,6 @@ class GraphDragSource<T extends GraphDragData> {
     _closed = true;
     final active = _active;
     if (!identical(_prepared, active)) _prepared?.retire();
-    // The graph projection cleanup runs safely after source element disposal.
-    if (active != null) {
-      scheduleMicrotask(() => _scope?.controller.endDrag(active));
-    }
   }
 }
 
