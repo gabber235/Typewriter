@@ -50,9 +50,6 @@ class GraphTrailMotion extends ChangeNotifier {
     }
   }
 
-  /// Shows once more how [way] went.
-  void again(GraphWay way) => _play(way, const {});
-
   void _play(GraphWay way, Set<String> seen) {
     final going = _plays[way.id];
     final depths = <String, int>{};

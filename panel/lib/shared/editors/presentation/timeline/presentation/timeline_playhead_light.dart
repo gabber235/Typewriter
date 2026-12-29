@@ -181,7 +181,7 @@ class _PlayheadPainter extends CustomPainter {
         wide,
         name.height + 6,
       ),
-      const Radius.circular(8),
+      Radius.circular(corner),
     );
     final at = Offset(tag.left + 7, tag.center.dy);
     final ink = Paint()..color = onLight;

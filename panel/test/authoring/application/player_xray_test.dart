@@ -121,7 +121,9 @@ void main() {
         _run(["tick"], time * 0.1),
       ]);
     }
-    expect(memory.paths[_trigger("tick")]!.times, 10);
+    final kept = memory.paths[_trigger("tick")]!;
+    expect(kept.times, 10);
+    expect(kept.perSecond, closeTo(10, 0.01));
 
     memory = memory.heard([
       _run(["tick"], 30),

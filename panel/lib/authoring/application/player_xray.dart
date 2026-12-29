@@ -105,6 +105,9 @@ abstract class RememberedPath with _$RememberedPath {
 
     /// How many times in a row it ran, each soon after the one before.
     @Default(1) int times,
+
+    /// When the first of those began.
+    DateTime? began,
   }) = _RememberedPath;
 
   const RememberedPath._();
@@ -113,6 +116,13 @@ abstract class RememberedPath with _$RememberedPath {
   List<XRayMoment> get moments => path.moments;
 
   DateTime get last => moments.map((it) => it.last).max;
+
+  /// How often it runs, since the first of its [times], or 0 for a single one.
+  double get perSecond {
+    final took = moments.first.at.difference(began ?? moments.first.at);
+    if (times < 2 || took <= Duration.zero) return 0;
+    return (times - 1) * Duration.microsecondsPerSecond / took.inMicroseconds;
+  }
 }
 
 /// The last path of every trigger of one player. The game forgets its records
@@ -173,9 +183,11 @@ abstract class XRayMemory with _$XRayMemory {
     }
     final apart = now.moments.first.at.difference(before.moments.first.at);
     if (apart.isNegative) return null;
+    if (apart > _soon) return RememberedPath(path: now);
     return RememberedPath(
       path: now,
-      times: apart <= _soon ? before.times + 1 : 1,
+      times: before.times + 1,
+      began: before.began ?? before.moments.first.at,
     );
   }
 
