@@ -727,7 +727,12 @@ class _GraphView extends HookConsumerWidget {
     );
   }
 
-  List<Rect> _slots((int, int) delta, Set<GraphIdentifier> moving) => [
+  /// The [data] is that of now, as a hand can take what it moved before.
+  static List<Rect> _slots(
+    GraphData data,
+    (int, int) delta,
+    Set<GraphIdentifier> moving,
+  ) => [
     for (final id in moving)
       if (data.keyedElements[id] case final element? when element.takesFocus)
         Rect.fromLTWH(
@@ -956,7 +961,11 @@ class _GraphView extends HookConsumerWidget {
           return;
         }
         cells.value = now;
-        final slots = _slots(interaction.landing(layout.data), moving);
+        final slots = _slots(
+          layout.data,
+          interaction.landing(layout.data),
+          moving,
+        );
         hold.value = GraphHold(
           by: by,
           slots: slots,
