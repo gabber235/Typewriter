@@ -12,9 +12,6 @@ abstract class GraphSketch with _$GraphSketch {
 
     /// The color of a dot on it that calls for a look, however far away.
     Color? mark,
-
-    /// What there is to say about [mark], for a person who points at it.
-    String? note,
   }) = _GraphSketch;
 }
 

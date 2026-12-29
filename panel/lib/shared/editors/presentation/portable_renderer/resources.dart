@@ -196,12 +196,6 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                       ground: ResourceNode.groundOf(context),
                       accent: member.appearance.accentColor,
                       mark: problemColor(context, problemsOf(member)),
-                      note: switch (problemsOf(member)) {
-                        [] => null,
-                        [final one] => one.message,
-                        [final first, ...final others] =>
-                          "${first.message} And ${others.length} more.",
-                      },
                     ),
                     builder: (context) {
                       final presentation = _resourceItem(

@@ -89,6 +89,28 @@ final _changes = <void Function(AuthoringEdit edit)>[
   },
 ];
 
+/// What the review of the realm finds shows on the cards, and as a dot on them
+/// from afar.
+@widgetbook.UseCase(name: "Entries with problems", type: Graph, path: _path)
+Widget entriesWithProblemsUseCase(BuildContext context) {
+  final content = ExampleRealm.troubled;
+  final page = content.named
+      .firstWhere((it) => it.$1.endsWith(": The fork in the road"))
+      .$2;
+  return Story(
+    [
+      signedIn(ada, organization: acme),
+      exampleRealm(content: content.document, review: content.review),
+    ],
+    at: PanelLocation.route(
+      const RealmRouteTree().surface(
+        showcaseScope,
+        content.document.open(page),
+      ),
+    ),
+  );
+}
+
 @widgetbook.UseCase(name: "X-ray follows a player", type: XRayCard, path: _path)
 Widget xRayOnCanvasUseCase(BuildContext context) => _page(
   40,

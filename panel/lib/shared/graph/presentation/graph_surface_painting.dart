@@ -357,22 +357,28 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       words.width * _pixel,
       words.height * _pixel,
     );
-    final taken = <Rect>[];
+    // The one a person looks at has all of its name, and the others make room.
+    final pointed = graphLayout.placementsById[marks.pointed];
+    final whole = pointed?.element.sketch == null
+        ? null
+        : _word(pointed!.element.sketch!.label, 12, 320, 600);
+    final taken = [if (whole != null) aboveOf(pointed!, whole)];
     bool free(Rect area) => !taken.any(area.inflate(4 * _pixel).overlaps);
     for (final placed in graphLayout.landmarks) {
+      if (placed.id == marks.pointed) continue;
       final label = placed.element.sketch!.label;
       var words = _word(label, 12, 180, 600);
       var area = _abovePlaced(aboveOf(placed, words));
       if (!free(area)) {
         // Between others it takes the room there is.
-        final whole = aboveOf(placed, words);
+        final wide = aboveOf(placed, words);
         final end = graphLayout.paintOrder
             .map((placed) => placed.bounds)
             .followedBy(taken)
-            .where(whole.overlaps)
+            .where(wide.overlaps)
             .map((other) => other.left)
-            .fold(whole.right, min);
-        final room = (end - whole.left) / _pixel - 4;
+            .fold(wide.right, min);
+        final room = (end - wide.left) / _pixel - 4;
         if (room < 48) continue;
         // In steps, so a zoom does not cut it again in every frame.
         words = _word(label, 12, (room / 8).floorToDouble() * 8, 600);
@@ -383,17 +389,13 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       taken.add(area);
       _paintName(canvas, words, area, shows, ground: 0.85);
     }
-    // The one a person looks at has all of its name, over any other.
-    if (graphLayout.placementsById[marks.pointed] case final placed?) {
-      final label = placed.element.sketch?.label;
-      if (label == null) return;
-      final words = _word(label, 12, 320, 600);
-      _paintName(canvas, words, aboveOf(placed, words), shows, ground: 1);
+    if (whole != null) {
+      _paintName(canvas, whole, taken.first, shows, ground: 1);
     }
   }
 
-  /// What calls for a look has a dot that never gets too small to see, and
-  /// tells about it to a person who points at it. A card tells that itself.
+  /// What calls for a look has a dot that never gets too small to see. Its
+  /// card tells about it, which answers a pointer from afar too.
   void _paintCalls(Canvas canvas) {
     double showsOf(GraphPlacedElement placed) =>
         placed.presence *
@@ -419,22 +421,6 @@ extension _GraphSurfacePainting on RenderGraphSurface {
           radius,
           Paint()..color = mark.withValues(alpha: mark.a * shows),
         );
-    }
-    final pointed = graphLayout.placementsById[marks.pointed];
-    if (pointed?.element.sketch?.note case final note?) {
-      final words = _word(note, 12, 420, 500);
-      _paintName(
-        canvas,
-        words,
-        Rect.fromLTWH(
-          pointed!.bounds.left,
-          pointed.bounds.bottom + 6 * _pixel,
-          words.width * _pixel,
-          words.height * _pixel,
-        ),
-        showsOf(pointed),
-        ground: 1,
-      );
     }
   }
 

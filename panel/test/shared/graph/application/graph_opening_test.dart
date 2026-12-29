@@ -59,6 +59,22 @@ void main() {
     }
   });
 
+  test("a larger canvas opens where its rows begin, even where more cards "
+      "would show further on", () {
+    final cards = [
+      for (final group in const [0.0, 500.0, 1000.0, 1500.0]) ...[
+        for (final x in const [0.0, 250.0]) Rect.fromLTWH(x, group, 200, 50),
+        for (final row in const [0.0, 150.0, 300.0])
+          for (final x in const [500.0, 750.0, 1000.0, 1250.0])
+            Rect.fromLTWH(x, group + row, 200, 50),
+      ],
+    ];
+
+    final view = GraphViewportController.opening(cards, window);
+
+    expect(shown(view, cards.first).left, greaterThanOrEqualTo(0));
+  });
+
   test("no card opens under what stands in the corner when there is room", () {
     // In the middle of the window the last one would lie under it.
     const cards = [

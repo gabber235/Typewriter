@@ -252,11 +252,15 @@ class GraphViewportController {
       );
       final window =
           (start - const Offset(side, side) / readable) & viewport / readable;
-      // One that is cut where the canvas begins costs as much as two.
+      // One that is cut where the canvas begins costs as much as two, and so
+      // does one before it on a row that shows: a row begins with its first.
       final cut = elements.where(
         (it) =>
-            it.overlaps(window) &&
-            (it.top < window.top || it.left < window.left),
+            it.top < window.bottom &&
+            it.bottom > window.top &&
+            it.left < window.right &&
+            (it.left < window.left ||
+                it.right > window.left && it.top < window.top),
       );
       final worth = most - cut.length * 2;
       if (worth <= best) continue;

@@ -28,6 +28,29 @@ void main() {
     }
   });
 
+  testWidgets("an entry with a problem tells it to who points at it", (
+    tester,
+  ) async {
+    await tester.pumpStory(entriesWithProblemsUseCase);
+
+    final cards = tester.widgetList<ResourceNode>(find.byType(ResourceNode));
+    final wrong = cards.where((card) => card.problems.isNotEmpty);
+    expect(wrong, isNotEmpty);
+    for (final card in wrong) {
+      expect(
+        find.descendant(
+          of: find.byWidget(card),
+          matching: find.byWidgetPredicate(
+            (it) =>
+                it is Tooltip &&
+                it.message.contains(card.problems.first.message),
+          ),
+        ),
+        findsOne,
+      );
+    }
+  });
+
   testWidgets("a scene stands in its book", (tester) async {
     final panel = await tester.pumpStory(sceneUseCase);
 
