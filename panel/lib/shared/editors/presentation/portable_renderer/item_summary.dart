@@ -34,7 +34,7 @@ extension PortableItemSummary on PortablePresentationScope {
       skir.DataValue_booleanWrapper(:final value) =>
         inside ? null : (value ? "Yes" : "No"),
       skir.DataValue_linkWrapper(:final value) =>
-        _appearanceOf(value.target.resource)?.label ?? "Removed",
+        _appearanceOf(value.target.resource)?.name ?? "Removed",
       skir.DataValue_recordWrapper(:final value) => _wordsOfRecord(
         value.fields.toList(),
       ),

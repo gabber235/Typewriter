@@ -180,16 +180,11 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
       expect(find.byType(DropChooser), findsOneWidget);
-      final labels = tester
-          .widgetList<MenuItemButton>(
-            find.descendant(
-              of: find.byType(DropChooser),
-              matching: find.byType(MenuItemButton),
-            ),
-          )
-          .map((button) => (button.child! as Text).data)
-          .toList();
-      expect(labels, ["Move to", "Link with"]);
+      final (first, second) = (
+        tester.getCenter(find.text("Move to")),
+        tester.getCenter(find.text("Link with")),
+      );
+      expect(first.dy, lessThan(second.dy));
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byType(DropChooser), findsNothing);

@@ -156,7 +156,7 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
         context: scope.invocation,
       );
       final label =
-          row?.label ?? resource?.appearance.label ?? target.resource.value;
+          row?.label ?? resource?.appearance.name ?? target.resource.value;
       final typeLabel = resource == null
           ? "Resource"
           : scope.catalog?.typeSelectionName(resource.configuration) ??
@@ -289,7 +289,7 @@ Widget _buildAuthoredLinkChoiceResult(
           SearchResultRow(
             row: row,
             density: SearchResultDensity.row,
-            title: appearance?.label ?? choice.label,
+            title: appearance?.name ?? choice.label,
             accent: appearance?.accentColor,
             leading: appearance == null
                 ? Icon(switch (choice.kind) {

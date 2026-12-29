@@ -4,6 +4,7 @@ export "application/application.dart";
 export "authored_fields.dart";
 export "document_builder.dart";
 export "document_facts.dart";
+export "example_library.dart";
 export "example_realm.dart";
 export "example_values.dart";
 export "formatted_text.dart";

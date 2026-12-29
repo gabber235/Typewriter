@@ -20,6 +20,18 @@ abstract class PortableResourcesView with _$PortableResourcesView {
   }) = _PortableResourcesView;
 }
 
+/// What an application adds to the graph of a resources element.
+@freezed
+abstract class PortableGraphCompanion with _$PortableGraphCompanion {
+  const factory PortableGraphCompanion({
+    /// Lets a person draw, lead and cut the lines.
+    GraphLinking? linking,
+
+    /// The way something took through the members.
+    GraphTrail? trail,
+  }) = _PortableGraphCompanion;
+}
+
 /// One group of a tree layout: the hierarchy path [field] its members are
 /// grouped by, the group's [path], and every member at or below it.
 @freezed
@@ -45,6 +57,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     this.groupBuilder,
     this.orderBuilder,
     this.canvasBuilder,
+    this.graphCompanion,
     this.linkFieldBuilder,
     this.selectableFor,
     super.key,
@@ -97,6 +110,14 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   )?
   canvasBuilder;
 
+  /// What the application adds to a graph layout with these lines.
+  final PortableGraphCompanion? Function(
+    BuildContext context,
+    PortableResourcesView view,
+    List<PortableResourceEdge> edges,
+  )?
+  graphCompanion;
+
   /// Wraps a control that edits the links at [location].
   final Widget Function(
     BuildContext context,
@@ -136,6 +157,35 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       groupBuilder != oldWidget.groupBuilder ||
       orderBuilder != oldWidget.orderBuilder ||
       canvasBuilder != oldWidget.canvasBuilder ||
+      graphCompanion != oldWidget.graphCompanion ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
       selectableFor != oldWidget.selectableFor;
+}
+
+/// Lets what is around a resources layout choose which members show and in
+/// which order, such as a search above it. The edited order stays as it is.
+class PortableMemberArrangement extends InheritedWidget {
+  const PortableMemberArrangement({
+    required this.arrange,
+    required super.child,
+    super.key,
+  });
+
+  final List<PortableResourceMember> Function(
+    List<PortableResourceMember> members,
+  )
+  arrange;
+
+  static List<PortableResourceMember> of(
+    BuildContext context,
+    List<PortableResourceMember> members,
+  ) =>
+      context
+          .dependOnInheritedWidgetOfExactType<PortableMemberArrangement>()
+          ?.arrange(members) ??
+      members;
+
+  @override
+  bool updateShouldNotify(PortableMemberArrangement old) =>
+      arrange != old.arrange;
 }

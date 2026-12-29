@@ -45,6 +45,19 @@ extension StringX on String {
     return split(".").map(Casing.titleCase).join(" | ").titleCase();
   }
 
+  /// A name that is written for the game, such as `harbour_master.first_talk`,
+  /// as people read it: `Harbour master | First talk`. Every other name stays
+  /// as it is.
+  String get readable => _written.hasMatch(this)
+      ? split(".")
+            .map((part) => part.replaceAll("_", " ").trim())
+            .where((part) => part.isNotEmpty)
+            .map((part) => part[0].toUpperCase() + part.substring(1))
+            .join(" | ")
+      : this;
+
+  static final _written = RegExp(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$");
+
   String? get nullIfEmpty => isEmpty ? null : this;
 
   /// Replaces [prefix] only when it occurs at the start of this string.

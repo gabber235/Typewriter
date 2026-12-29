@@ -258,6 +258,14 @@ class Timeline extends HookConsumerWidget {
               ]);
             }
 
+            final pointed = useState<TimelineIdentifier?>(null);
+            // What is held counts, also when the pointer runs ahead of it.
+            final spanning =
+                placement.visibleElements.firstWhereOrNull(
+                  (placed) => placed.isPrimaryPreview,
+                ) ??
+                placement.placementById[pointed.value];
+
             final plane = TimelinePlaneSurface(
               controller: controller,
               style: style,
@@ -266,6 +274,7 @@ class Timeline extends HookConsumerWidget {
               onCommitPreviews: commitPreviews,
               resolveMovePreviews: resolveMovePreviews,
               resolveResizePreviews: resolveResizePreviews,
+              onPoint: (id) => pointed.value = id,
               key: planeGlobalKey,
             );
 
@@ -348,7 +357,11 @@ class Timeline extends HookConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        TimelineRuler(viewport: viewport, style: style),
+                        TimelineRuler(
+                          viewport: viewport,
+                          style: style,
+                          span: spanning?.framesAt(viewport.pixelsPerFrame),
+                        ),
                         Expanded(
                           child: Actions(
                             actions: {

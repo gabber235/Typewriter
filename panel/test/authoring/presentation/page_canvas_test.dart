@@ -1,0 +1,280 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart";
+
+skir.ResourceId _named(String name) =>
+    ExampleRealm.named.firstWhere((it) => it.$1.endsWith(": $name")).$2;
+
+final _page = _named("Arrival at the quay");
+
+/// The page canvas on the real definitions of the engine.
+void main() {
+  Future<PanelDriver> openPage(
+    WidgetTester tester, {
+    AuthoringDocument? content,
+    PageRun? run,
+  }) async {
+    final document = content ?? ExampleRealm.document;
+    final panel = await tester.pumpPanel(
+      [
+        signedIn(ada, organization: acme),
+        exampleRealm(content: document),
+        if (run != null) _Runs(run),
+      ],
+      at: PanelLocation.route(
+        const RealmRouteTree().surface(
+          AuthoringScope(
+            organizationId: acme.organizationId,
+            realmId: skir.recordId("realm_instance:main"),
+          ),
+          document.open(_page),
+        ),
+      ),
+    );
+    await panel.eventually(() => find.byType(Graph).evaluate().isNotEmpty);
+    return panel;
+  }
+
+  Set<skir.ResourceId> after(PanelDriver panel, String entry) => {
+    for (final link in panel.workingDocument.links)
+      if (link.first == _named(entry)) link.second,
+  };
+  Finder handle(String start) => find.byWidgetPredicate(
+    (it) => it is Semantics && (it.properties.label ?? "").startsWith(start),
+  );
+
+  Future<TestGesture> mouseOn(PanelDriver panel, String entry) async {
+    final mouse = await panel.tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(panel.graph.rectOf(entry).center);
+    await panel.settle();
+    return mouse;
+  }
+
+  Future<void> draw(PanelDriver panel, String from, Offset to) async {
+    final mouse = await mouseOn(panel, from);
+    final start = panel.tester.getCenter(
+      handle("Drag to connect triggers").first,
+    );
+    await mouse.moveTo(start);
+    await mouse.down(start);
+    for (var step = 1; step <= 8; step++) {
+      await mouse.moveTo(Offset.lerp(start, to, step / 8)!);
+      await panel.tester.pump();
+    }
+    await mouse.up();
+    await panel.settle();
+  }
+
+  testWidgets("a line drawn from one card to another connects them, and undo "
+      "takes it back", (tester) async {
+    final panel = await openPage(tester);
+    final before = after(panel, "ask_about_the_light");
+
+    await draw(
+      panel,
+      "Ask about the light",
+      panel.graph.rectOf("Calm sea").center,
+    );
+    expect(after(panel, "ask_about_the_light"), contains(_named("calm_sea")));
+
+    await panel.pressPrimary(LogicalKeyboardKey.keyZ);
+    expect(after(panel, "ask_about_the_light"), before);
+  });
+
+  testWidgets("a line drawn to the ground creates what comes next in one step "
+      "that undo takes back", (tester) async {
+    final panel = await openPage(tester);
+    final before = after(panel, "ask_about_the_light");
+    final entries = panel.workingDocument.entries.length;
+    final last = panel.graph.rectOf("Ask about the light");
+
+    await draw(
+      panel,
+      "Ask about the light",
+      last.center + Offset(0, last.height * 3),
+    );
+    // The choice opens where the pointer is, and is ready to be searched.
+    final at = last.center + Offset(0, last.height * 3);
+    final menu = tester.getRect(find.byType(ChoiceMenu));
+    expect(menu.inflate(16).contains(at), isTrue, reason: "$menu holds $at");
+    expect(menu.height, lessThan(400));
+    await tester.enterText(find.byType(EditableText).last, "random gate");
+    await panel.settle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+
+    expect(panel.workingDocument.entries, hasLength(entries + 1));
+    expect(after(panel, "ask_about_the_light"), hasLength(before.length + 1));
+
+    await panel.pressPrimary(LogicalKeyboardKey.keyZ);
+    expect(panel.workingDocument.entries, hasLength(entries));
+    expect(after(panel, "ask_about_the_light"), before);
+  });
+
+  testWidgets("a card dragged elsewhere keeps its place on the page", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    GraphGridRect place() => panel.workingDocument
+        .resource(_named("calm_sea"))!
+        .graphRect(panel.workingDocument.catalog)!;
+    final before = place();
+    final width = panel.graph.rectOf("Calm sea").width;
+
+    await panel.graph.drag("Calm sea", Offset(0, -width));
+
+    expect(place().x, before.x);
+    expect(place().y, lessThan(before.y));
+  });
+
+  testWidgets("the form of a card tells where a chain begins and where it "
+      "chooses", (tester) async {
+    await openPage(tester);
+    ResourceFlow flowOf(String name) => tester
+        .widgetList<ResourceNode>(find.byType(ResourceNode))
+        .firstWhere((it) => it.appearance.label == name)
+        .flow;
+    expect(flowOf("steps_ashore"), ResourceFlow.begins);
+    expect(flowOf("welcome"), ResourceFlow.goesOn);
+    expect(flowOf("weather"), ResourceFlow.chooses);
+  });
+
+  testWidgets("a page without entries says how it begins", (tester) async {
+    final edit = AuthoringEdit.fromDocument(ExampleRealm.document);
+    for (final entry
+        in ExampleRealm.document.relations.ownedBy(_page).toList()) {
+      edit.delete(entry);
+    }
+    final panel = await openPage(tester, content: edit.toDocument());
+
+    expect(panel.shows("Nothing here yet"), isTrue);
+  });
+
+  testWidgets("a followed player lights the way they went and shows what each "
+      "entry came to", (tester) async {
+    // What runs now keeps beating.
+    tester.reduceMotion();
+    final panel = await openPage(
+      tester,
+      run: PageRun(
+        player: "Steve",
+        steps: [
+          RunStep(
+            entry: _named("steps_ashore"),
+            from: null,
+            state: RunStepState.done,
+            shown: "Steve joined",
+          ),
+          RunStep(
+            entry: _named("welcome"),
+            from: _named("steps_ashore"),
+            state: RunStepState.running,
+            shown: "Welcome ashore",
+          ),
+        ],
+      ),
+    );
+
+    expect(panel.shows("Steve joined"), isTrue);
+    expect(panel.shows("Welcome ashore"), isTrue);
+    final trail = tester.widget<Graph>(find.byType(Graph)).trail!;
+    expect(trail.elements, hasLength(2));
+    expect(trail.lines, hasLength(1));
+  });
+
+  testWidgets("the formulas of an entry know what they gave the followed "
+      "player, and those of an entry that did not run know nothing", (
+    tester,
+  ) async {
+    tester.reduceMotion();
+    final panel = await openPage(
+      tester,
+      run: PageRun(
+        player: "Steve",
+        steps: [
+          RunStep(
+            entry: _named("welcome"),
+            state: RunStepState.running,
+            gave: const {"player.name": "Steve"},
+          ),
+        ],
+      ),
+    );
+    FormulaWatcher? watcherOf(String entry) {
+      final editor = find.byWidgetPredicate(
+        (it) => it is AuthoredResourceEditor && it.resource == _named(entry),
+      );
+      final renderer = tester.widget<PortablePresentationRenderer>(
+        find
+            .descendant(
+              of: editor,
+              matching: find.byType(PortablePresentationRenderer),
+            )
+            .first,
+      );
+      return (renderer.host as PortableFormulaValuesHost).formulaWatcher(
+        skir.ValueLocation(resource: _named(entry), path: editorRootPath),
+      );
+    }
+
+    await tester.tap(find.text("Welcome").first);
+    await panel.settle();
+    final gave = watcherOf("welcome")!;
+    const source = r'"Hi ${player.name}"';
+    expect(await gave(source, const TextRange(start: 6, end: 17)), "Steve");
+    expect(await gave(source, const TextRange(start: 6, end: 12)), isNull);
+
+    await tester.tapAt(panel.graph.rectOf("Weather").center);
+    await panel.settle();
+    expect(watcherOf("weather"), isNull);
+  });
+
+  testWidgets("an open page shows the run again after it was closed", (
+    tester,
+  ) async {
+    tester.reduceMotion();
+    final panel = await openPage(
+      tester,
+      run: PageRun(
+        player: "Steve",
+        steps: [
+          RunStep(
+            entry: _named("welcome"),
+            state: RunStepState.running,
+            shown: "Welcome ashore",
+          ),
+        ],
+      ),
+    );
+    expect(panel.shows("Welcome ashore"), isTrue);
+
+    await panel.tapOn(find.text("The keeper's request").first);
+    expect(find.text("Welcome ashore"), findsNothing);
+    await panel.tapOn(find.text("Arrival at the quay").first);
+
+    expect(panel.shows("Welcome ashore"), isTrue);
+  });
+}
+
+/// The game tells what it runs.
+final class _Runs extends Trait {
+  const _Runs(this.run);
+
+  final PageRun run;
+
+  @override
+  Slot get slot => const Slot("runs");
+
+  @override
+  String get description => "runs";
+
+  @override
+  void applyTo(WorldBuilder world) => world.overrides.add(
+    pageRunProvider.overrideWith((ref, arguments) => run),
+  );
+}

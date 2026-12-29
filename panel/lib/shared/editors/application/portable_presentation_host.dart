@@ -187,6 +187,16 @@ abstract class PortableGraphPlacement with _$PortableGraphPlacement {
   }) = _PortableGraphPlacement;
 }
 
+/// The part a resource has in what happens on its graph.
+enum ResourceFlow {
+  /// A chain leaves from it and nothing on the graph leads to it.
+  begins,
+  goesOn,
+
+  /// It leads on in one of several ways.
+  chooses,
+}
+
 /// One resource laid out by a resources element: the target of one link of the
 /// bound field, with the link value the layout binds while ordering members.
 @freezed
@@ -197,6 +207,10 @@ abstract class PortableResourceMember with _$PortableResourceMember {
     required skir.DataValue link,
     required PortableResourceProjection resourceProjection,
     PortableGraphPlacement? graph,
+    @Default(ResourceFlow.goesOn) ResourceFlow flow,
+
+    /// The fields through which it leads on, when it has more than one.
+    @Default(<String>[]) List<String> exits,
   }) = _PortableResourceMember;
 
   const PortableResourceMember._();
@@ -210,6 +224,14 @@ abstract class PortableResourceEdge with _$PortableResourceEdge {
     required String id,
     required skir.ResourceId source,
     required skir.ResourceId target,
+
+    /// The field of [source] that holds the link, and where in it the link is.
+    /// Null when the link belongs to [target] or cannot be changed from here.
+    String? outlet,
+    skir.LinkOccurrence? at,
+
+    /// How likely this one is among the others of its field, from 0 to 1.
+    double? share,
   }) = _PortableResourceEdge;
 }
 
@@ -228,19 +250,22 @@ abstract class PortableTimelineCueProjection
     with _$PortableTimelineCueProjection {
   factory PortableTimelineCueProjection({
     required skir.ResourceId resource,
-    required String label,
+    required skir.ResourceAppearance appearance,
+    required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) => PortableTimelineCueProjection._value(
     resource: resource,
-    label: label,
+    appearance: appearance,
+    kind: kind,
     placement: placement,
     children: List.unmodifiable(children),
   );
 
   const factory PortableTimelineCueProjection._value({
     required skir.ResourceId resource,
-    required String label,
+    required skir.ResourceAppearance appearance,
+    required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) = _PortableTimelineCueProjection;

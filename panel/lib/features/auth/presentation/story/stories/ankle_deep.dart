@@ -328,7 +328,9 @@ class MeadowScene extends Scene {
   // The cast.
 
   late final _loom = Loom(pixels);
-  late final _ann = Ann(pixels);
+
+  /// Who plays, and helps him.
+  late final you = Ann(pixels);
   late final _bo = armored(pixels);
   late final _path = [
     for (final (x, z) in const [(-0.5, 1.5), (-1.5, 1.5)])
@@ -379,7 +381,7 @@ class MeadowScene extends Scene {
     _dandelion,
     _bloom,
     _loom.actor,
-    _ann.actor,
+    you.actor,
     _pumpkin,
     _bo,
     ..._splashes,
@@ -473,11 +475,11 @@ class MeadowScene extends Scene {
   void _pathLies(Take take) {
     final t = take.at;
     for (final (i, block) in _path.indexed) {
-      // It falls the last bit, and goes down as it came.
+      // It falls from the hand, and goes down as it came.
       final falls = 1 - during(t, lays[i], lays[i] + 0.12, _in);
       final drops = during(t, _drops[i], _drops[i] + 0.28, _in);
       block
-        ..y = -1 + falls * 0.35 - drops * 1.4
+        ..y = -1 + falls * 0.5 - drops * 1.4
         ..shown = take.chosen == 0 && t >= lays[i] && drops < 1;
       if (take.chosen != 0) continue;
       _splash(i, t, lays[i] + 0.1, block.spot, up: 2.2);
@@ -811,7 +813,7 @@ class MeadowScene extends Scene {
 
   void _annPlays(Take take) {
     final t = take.at;
-    final ann = _ann.actor
+    final ann = you.actor
       ..enter(take, const Spot(x: 7.2, y: 0, z: 3.4), mood: Mood.glad)
       ..walk(_Meadow.annComes - 0.3, _Meadow.looks - 0.1, _annStands)
       ..turnTo(_Meadow.looks - 0.1, _Meadow.looks + 0.2, -1.35)
@@ -842,9 +844,9 @@ class MeadowScene extends Scene {
       ..glance(_Meadow.asks + 0.8, side: -1)
       ..glance(_Meadow.asks + 3)
       ..feel(_Meadow.chosen, Mood.glad);
-    _ann.dirt.shown = false;
+    you.dirt.shown = false;
     _pumpkin.shown = false;
-    _wear(ann, _ann.mask, on: false);
+    _wear(ann, you.mask, on: false);
     take.chosen == 0 ? _annBuilds(t) : _annMasks(t);
     const walks = _Meadow.crosses - 0.75;
     const sits = _Meadow.picnic + 1.55;
@@ -898,34 +900,46 @@ class MeadowScene extends Scene {
 
   /// Puts down two blocks, the second one from on top of the first.
   void _annBuilds(double t) {
-    final ann = _ann.actor
+    final ann = you.actor
       ..walk(_Meadow.helps - 0.35, _Meadow.helps + 0.05, _annLays)
       ..turnTo(_Meadow.helps, _Meadow.helps + 0.2, -pi / 2)
-      ..walk(lays.first + 0.15, lays.last - 0.25, _annSteps);
+      ..walk(lays.first + 0.15, lays.last - 0.25, _annSteps, free: false)
+      // Before the chest, clear of the legs that walk.
+      ..pose(
+        _Meadow.helps - 0.35,
+        _Meadow.helps - 0.2,
+        const Pose(rightArm: Bend(-0.75)),
+      );
     for (final at in lays) {
       ann
         ..gesture(
           at - 0.24,
-          at + 0.22,
-          const Pose(body: Bend(0.4), head: Bend(0.25)),
-          ease: 0.16,
+          at + 0.24,
+          const Pose(body: Bend(0.55), head: Bend(0.15)),
+          ease: 0.18,
         )
-        // Back, and then forward with the block.
+        // Up, and then down over the water. The arm hangs from a body that
+        // bends, so it has to stay well ahead of it.
         ..gesture(
-          at - 0.26,
-          at + 0.02,
-          const Pose(rightArm: Bend(0.5)),
+          at - 0.3,
+          at - 0.02,
+          const Pose(rightArm: Bend(-1.35)),
+          ease: 0.14,
+        )
+        ..gesture(
+          at - 0.14,
+          at + 0.24,
+          const Pose(rightArm: Bend(-1.1)),
           ease: 0.12,
         )
-        ..gesture(
-          at - 0.1,
-          at + 0.25,
-          const Pose(rightArm: Bend(-1.25)),
-          ease: 0.1,
-        )
-        ..dip(0.14 * bump(t, at - 0.24, at + 0.24));
+        ..dip(0.2 * bump(t, at - 0.24, at + 0.24));
     }
-    _ann.dirt.shown =
+    ann.pose(
+      lays.last + 0.1,
+      lays.last + 0.35,
+      const Pose(rightArm: Bend(0, 0.05)),
+    );
+    you.dirt.shown =
         t > _Meadow.helps - 0.25 && t < lays.first ||
         t > lays.first + 0.2 && t < lays.last;
   }
@@ -934,7 +948,7 @@ class MeadowScene extends Scene {
   /// and puts it on with both hands.
   void _annMasks(double t) {
     const from = _Meadow.helps;
-    final ann = _ann.actor;
+    final ann = you.actor;
     final worn = t >= masked;
     final ahead = along(t, const [
       (from, -0.42, _soft),
@@ -984,7 +998,7 @@ class MeadowScene extends Scene {
     ann
       ..head.nod += 0.12 * bump(t, masked - 0.04, masked + 0.2)
       ..dip(0.05 * bump(t, masked - 0.02, masked + 0.18));
-    _wear(ann, _ann.mask, on: worn);
+    _wear(ann, you.mask, on: worn);
   }
 
   /// Right into the table, without a clue. For Bo there is only grass.

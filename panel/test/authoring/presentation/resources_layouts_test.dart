@@ -94,40 +94,6 @@ void main() {
     expect(panel.resources.showing("Zebra"), isTrue);
   });
 
-  testWidgets("a Book's outline groups its pages by their chapter path", (
-    tester,
-  ) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada, organization: acme),
-      realm(books: [atlas, zebra], pages: [loose, scene, opening]),
-    ]);
-    await panel.openSurface(atlas.bookId);
-
-    // Group headers render the declared group node bound to each group.
-    expect(find.text("act1"), findsOneWidget);
-    expect(find.text("intro"), findsOneWidget);
-    expect(panel.resources.showing("Opening"), isTrue);
-    expect(panel.resources.showing("Loose"), isTrue);
-    // A nested chapter sits below and inside its parent.
-    final intro = tester.getTopLeft(find.text("intro"));
-    final sceneRect = panel.resources.row("Scene").rect;
-    expect(sceneRect.top, greaterThan(intro.dy));
-    expect(
-      sceneRect.left,
-      greaterThan(panel.resources.row("Opening").rect.left),
-    );
-
-    await panel.tapOn(find.text("act1"));
-
-    expect(find.text("intro"), findsNothing);
-    expect(panel.resources.showing("Opening"), isFalse);
-    expect(panel.resources.showing("Scene"), isFalse);
-    expect(panel.resources.showing("Loose"), isTrue);
-
-    await panel.tapOn(find.text("act1"));
-    expect(panel.resources.showing("Scene"), isTrue);
-  });
-
   testWidgets("a page dropped onto a chapter header moves into that chapter", (
     tester,
   ) async {

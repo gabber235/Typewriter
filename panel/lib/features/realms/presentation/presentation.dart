@@ -1,6 +1,7 @@
 library;
 
 export "changed_part.dart";
+export "place_bar.dart";
 export "realm_changes.dart";
 export "realm_changes_status.dart";
 export "realm_changes_view.dart";
@@ -13,6 +14,8 @@ export "realm_sidebar.dart";
 export "realm_suspension.dart";
 export "resource_navigator.dart";
 export "resource_route.dart";
+export "resource_shelf.dart";
+export "resource_tree.dart";
 export "review_marks.dart";
 export "reviewed_block.dart";
 export "reviewed_resource_row.dart";

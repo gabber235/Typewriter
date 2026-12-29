@@ -14,6 +14,7 @@ class TimelinePlaneSurface extends HookWidget {
     required this.onCommitPreviews,
     required this.resolveMovePreviews,
     required this.resolveResizePreviews,
+    required this.onPoint,
     super.key,
   });
 
@@ -30,10 +31,14 @@ class TimelinePlaneSurface extends HookWidget {
   )
   resolveResizePreviews;
 
+  /// Tells which element the pointer is on, or null when it leaves one.
+  final ValueChanged<TimelineIdentifier?> onPoint;
+
   @override
   Widget build(BuildContext context) {
     final lastScale = useRef(1.0);
     final lastFocalPoint = useRef(Offset.zero);
+    final lastPinch = useRef(1.0);
 
     void zoomAtPointer(double localDx, double scaleDelta) {
       controller.zoomAt(
@@ -46,15 +51,14 @@ class TimelinePlaneSurface extends HookWidget {
     }
 
     void handlePointerSignal(PointerSignalEvent event) {
+      if (event case PointerScaleEvent(:final scale, :final localPosition)) {
+        return zoomAtPointer(localPosition.dx, scale);
+      }
       if (event case PointerScrollEvent(
         :final scrollDelta,
         :final localPosition,
       )) {
-        final pointerDevice = event.kind;
-        final zoomIntent =
-            HeldCommands.zoomWithWheel.isHeld ||
-            pointerDevice == PointerDeviceKind.trackpad;
-        if (zoomIntent) {
+        if (HeldCommands.zoomWithWheel.isHeld) {
           final scaleDelta = exp(-scrollDelta.dy * 0.0025);
           zoomAtPointer(localPosition.dx, scaleDelta);
           return;
@@ -70,13 +74,17 @@ class TimelinePlaneSurface extends HookWidget {
     return ClipRect(
       child: Listener(
         onPointerSignal: handlePointerSignal,
+        onPointerPanZoomStart: (_) => lastPinch.value = 1,
         onPointerPanZoomUpdate: (event) {
           controller.panBy(
             dx: -event.panDelta.dx,
             dy: -event.panDelta.dy,
             animate: false,
           );
-          zoomAtPointer(event.localPosition.dx, event.scale);
+          // The scale counts from where the fingers came down.
+          final pinch = event.scale / lastPinch.value;
+          lastPinch.value = event.scale;
+          if (pinch != 1) zoomAtPointer(event.localPosition.dx, pinch);
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -128,15 +136,19 @@ class TimelinePlaneSurface extends HookWidget {
                       // of reading the plane as one merged label.
                       child: Semantics(
                         container: true,
-                        child: placed.element.builder(
-                          context,
-                          TimelineElementBuildData(
-                            placed: placed,
-                            style: style,
-                            controller: controller,
-                            onCommitPreview: onCommitPreviews,
-                            resolveMovePreviews: resolveMovePreviews,
-                            resolveResizePreviews: resolveResizePreviews,
+                        child: MouseRegion(
+                          onEnter: (_) => onPoint(placed.element.id),
+                          onExit: (_) => onPoint(null),
+                          child: placed.element.builder(
+                            context,
+                            TimelineElementBuildData(
+                              placed: placed,
+                              style: style,
+                              controller: controller,
+                              onCommitPreview: onCommitPreviews,
+                              resolveMovePreviews: resolveMovePreviews,
+                              resolveResizePreviews: resolveResizePreviews,
+                            ),
                           ),
                         ),
                       ),

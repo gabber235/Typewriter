@@ -7,6 +7,10 @@ import "package:typewriter_panel/typewriter_panel.dart";
 GraphLayoutResult useGraphGlide(
   GraphLayoutResult target, {
   required bool active,
+
+  /// What was seen of the layout it leaves.
+  GraphLayoutResult Function(GraphLayoutResult layout)? seen,
+  Duration duration = const Duration(milliseconds: 520),
 }) {
   final still = !active || MediaQuery.disableAnimationsOf(useContext());
   final clock = useAnimationController(initialValue: 1);
@@ -30,14 +34,15 @@ GraphLayoutResult useGraphGlide(
     // The first elements arrive along with the page.
     if (still || to.value.data.elements.isEmpty) {
       from.value = null;
-    } else if (!to.value.standsLike(target)) {
-      from.value = shown();
+    } else if (seen?.call(to.value) ?? to.value case final left
+        when !left.standsLike(target)) {
+      from.value = along() < 1 && from.value != null ? shown() : left;
       if (!starts.value) {
         starts.value = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           starts.value = false;
           if (from.value == null) return;
-          unawaited(clock.animateWith(_calm));
+          unawaited(clock.animateWith(_calm(duration)));
         });
       }
     }
@@ -46,10 +51,8 @@ GraphLayoutResult useGraphGlide(
   return shown();
 }
 
-final _calm = SpringSimulation(
-  SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 520),
-  ),
+SpringSimulation _calm(Duration duration) => SpringSimulation(
+  SpringDescription.withDurationAndBounce(duration: duration),
   0,
   1,
   0,

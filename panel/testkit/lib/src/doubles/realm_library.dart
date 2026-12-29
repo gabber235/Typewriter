@@ -200,12 +200,15 @@ AuthoringDocument realmDocument({
         "scene": backReference(scene.sceneId, _sceneTracks),
       });
       for (final cue in track.cues) {
-        record(cue.cueId, "cue", {
+        record(cue.cueId, cue.kind, {
           "name": skir.DataValue.wrapStringValue(cue.name),
-          "placement": TimelineSegmentPlacement(
-            startFrame: cue.startFrame,
-            endFrame: cue.endFrame,
-          ).toAuthoredValue(),
+          "placement": switch (cue.endFrame) {
+            final end? => TimelineSegmentPlacement(
+              startFrame: cue.startFrame,
+              endFrame: end,
+            ),
+            null => TimelineKeyframePlacement(frame: cue.startFrame),
+          }.toAuthoredValue(),
           "track": backReference(track.trackId, _trackCues),
         });
       }
@@ -386,10 +389,11 @@ CheckedEditorCatalog libraryCatalog({
     },
     "cue": {
       "name": text,
-      "placement": _template("segment"),
+      "placement": _template("cuePlacement"),
       "track": _template("trackCuesBackLink"),
     },
     "segment": {"startFrame": integer, "endFrame": integer},
+    "keyframe": {"frame": integer},
     "placement": {
       "x": integer,
       "y": integer,
@@ -418,6 +422,8 @@ CheckedEditorCatalog libraryCatalog({
     },
   };
   const sectionKinds = {"library", "taxonomy", "scene"};
+  const cuePlacements = {"segment", "keyframe"};
+  const cueKinds = {"viewCue", "personCue", "wordsCue", "lightCue", "soundCue"};
   // Resource types publish a search key, as the Kotlin catalog does.
   const resourceKinds = {
     "realm",
@@ -431,6 +437,13 @@ CheckedEditorCatalog libraryCatalog({
   final types = <skir.PublishedType>[
     _published(
       "section",
+      skir.RepresentationTemplate.createRecord(
+        form: skir.RecordForm.open,
+        fields: [],
+      ),
+    ),
+    _published(
+      "cuePlacement",
       skir.RepresentationTemplate.createRecord(
         form: skir.RecordForm.open,
         fields: [],
@@ -457,7 +470,10 @@ CheckedEditorCatalog libraryCatalog({
           ],
         ),
         fields: type.value,
-        ancestors: sectionKinds.contains(type.key) ? ["section"] : const [],
+        ancestors: [
+          if (sectionKinds.contains(type.key)) "section",
+          if (cuePlacements.contains(type.key)) "cuePlacement",
+        ],
         searchKey: resourceKinds.contains(type.key) ? type.key : null,
         display: _sectionDisplays[type.key],
       ),
@@ -480,6 +496,21 @@ CheckedEditorCatalog libraryCatalog({
         ),
       ),
   ];
+  for (final name in cueKinds) {
+    types.add(
+      _published(
+        name,
+        skir.RepresentationTemplate.createRecord(
+          form: skir.RecordForm.concrete,
+          fields: const [],
+        ),
+        fields: fields["cue"]!,
+        fieldsOf: "cue",
+        ancestors: const ["cue"],
+        display: _sectionDisplays[name],
+      ),
+    );
+  }
   final relations = <skir.RelationContract>[];
   final bindings = <skir.EndpointBindingTemplate>[];
   for (final spec in _libraryRelations) {
@@ -643,9 +674,8 @@ CheckedEditorCatalog libraryCatalog({
     String id,
     String linkField,
     String relation,
-    skir.ResourcesLayout layout, {
-    skir.ExpressionNode? order,
-  }) => skir.PresentationNode(
+    skir.ResourcesLayout layout,
+  ) => skir.PresentationNode(
     nodeId: id,
     properties: skir.PresentationProperties.defaultInstance,
     header: null,
@@ -658,7 +688,7 @@ CheckedEditorCatalog libraryCatalog({
         semanticLabel: null,
       ),
       layout: layout,
-      order: order,
+      order: null,
       itemBinding: skir.BindingDeclaration(
         id: libraryItemBinding,
         type: _template("${relation}Link"),
@@ -721,12 +751,6 @@ CheckedEditorCatalog libraryCatalog({
       "library.book.pages",
       "pages",
       "bookPages",
-      order: portableCall("link.target", [
-        skir.ExpressionNode.createInput(
-          binding: libraryItemBinding,
-          path: editorRootPath,
-        ),
-      ]),
       skir.ResourcesLayout.createTree(
         path: editorRootPath.field("chapter"),
         groupBinding: skir.BindingDeclaration(
@@ -877,6 +901,7 @@ skir.TypeDefinitionId? _displayTarget(skir.ResourceDisplayFormulas display) =>
 final _frameworkDefinitions = {
   "placement": graphPlacementTypeRef,
   "segment": timelineSegmentPlacementTypeRef,
+  "keyframe": timelineKeyframePlacementTypeRef,
   "hierarchyGroup": hierarchyGroupUse.definition,
 };
 
@@ -893,6 +918,36 @@ final _sectionDisplays = {
     description: "Every tag of the realm",
     icon: skir.Icon.wrapIconify("material-symbols:label"),
     color: skir.Color(argb: 0xFF795548),
+  ),
+  "viewCue": skir.TypeDisplay(
+    name: "View",
+    description: "Where the player looks from",
+    icon: skir.Icon.wrapIconify("material-symbols:videocam"),
+    color: skir.Color(argb: 0xFF5E7CE2),
+  ),
+  "personCue": skir.TypeDisplay(
+    name: "Person",
+    description: "What somebody in the scene does",
+    icon: skir.Icon.wrapIconify("material-symbols:directions-walk"),
+    color: skir.Color(argb: 0xFFB8557A),
+  ),
+  "wordsCue": skir.TypeDisplay(
+    name: "Words",
+    description: "What the player reads",
+    icon: skir.Icon.wrapIconify("material-symbols:subtitles"),
+    color: skir.Color(argb: 0xFF7B5FC7),
+  ),
+  "lightCue": skir.TypeDisplay(
+    name: "Light",
+    description: "What shines, and how bright",
+    icon: skir.Icon.wrapIconify("material-symbols:lightbulb"),
+    color: skir.Color(argb: 0xFFC98A1B),
+  ),
+  "soundCue": skir.TypeDisplay(
+    name: "Sound",
+    description: "What the player hears",
+    icon: skir.Icon.wrapIconify("material-symbols:volume-up"),
+    color: skir.Color(argb: 0xFF2E9E83),
   ),
 };
 

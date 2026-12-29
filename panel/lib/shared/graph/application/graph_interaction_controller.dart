@@ -9,7 +9,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class GraphInteractionController extends ChangeNotifier
     implements ValueListenable<GraphDragSession?> {
   Set<GraphIdentifier> _movingIds = const {};
-  Offset _moveOffset = Offset.zero;
+  final _hand = ValueNotifier(Offset.zero);
+  var _releasedAt = Offset.zero;
   GraphResizePreview? _resize;
   final Map<GraphIdentifier, (int, int)> _keyboardPositions = {};
   GraphDragSession? _drag;
@@ -21,19 +22,74 @@ class GraphInteractionController extends ChangeNotifier
   ValueListenable<GraphDragSession?> get dragState => this;
 
   Set<GraphIdentifier> get movingIds => _movingIds;
-  Offset get moveOffset => _moveOffset;
+
+  /// How far what moves is from its place, in scene pixels. It changes with
+  /// every move of the pointer, so it does not notify those who listen to the
+  /// controller.
+  ValueListenable<Offset> get hand => _hand;
+  Offset get moveOffset => _hand.value;
+
+  /// How far it was when it was last let go.
+  Offset get releasedAt => _releasedAt;
   GraphResizePreview? get resize => _resize;
 
-  /// Projects the current transient state into grid deltas and resize data.
-  GraphInteractionPreview preview(double cellSize) {
-    return GraphInteractionPreview(
-      movingIds: _movingIds,
-      moveDelta: (
-        (_moveOffset.dx / cellSize).round(),
-        (_moveOffset.dy / cellSize).round(),
-      ),
-      resize: _resize,
-    );
+  /// What the graph shows of the current transient state.
+  GraphInteractionPreview get preview => GraphInteractionPreview(
+    movingIds: _movingIds,
+    moveOffset: moveOffset,
+    resize: _resize,
+  );
+
+  /// The whole cells that what moves is from its place. It is what a drop
+  /// commits.
+  (int, int) moveDelta(double cellSize) =>
+      ((moveOffset.dx / cellSize).round(), (moveOffset.dy / cellSize).round());
+
+  /// The whole cells to go to a place where what moves covers nothing. It is
+  /// where a drop puts it: the nearest free place, or right under the pointer
+  /// when there is none near.
+  (int, int) landing(GraphData data) {
+    final wanted = moveDelta(data.cellSize);
+    if (_movingIds.isEmpty) return wanted;
+    GraphGridRect gridOf(GraphElement it) =>
+        GraphGridRect(x: it.x, y: it.y, width: it.width, height: it.height);
+    final moving = [
+      for (final id in _movingIds)
+        if (data.keyedElements[id] case final element? when element.takesFocus)
+          gridOf(element),
+    ];
+    final others = [
+      for (final element in data.elements)
+        if (element.takesFocus && !_movingIds.contains(element.id))
+          gridOf(element),
+    ];
+    // One element may stand inside another, but not over its edge.
+    bool holds(GraphGridRect outer, GraphGridRect inner) =>
+        inner.x >= outer.x &&
+        inner.y >= outer.y &&
+        inner.right <= outer.right &&
+        inner.bottom <= outer.bottom &&
+        outer != inner;
+    bool free(int dx, int dy) => moving.every((card) {
+      final there = card.translate(dx, dy);
+      return !others.any(
+        (other) =>
+            there.overlaps(other) &&
+            !holds(other, there) &&
+            !holds(there, other),
+      );
+    });
+    if (free(wanted.$1, wanted.$2)) return wanted;
+    final near = [
+      for (var dx = -4; dx <= 4; dx++)
+        for (var dy = -3; dy <= 3; dy++) (dx, dy),
+    ].sortedBy<num>((it) => it.$1.abs() + it.$2.abs());
+    for (final (dx, dy) in near) {
+      if (free(wanted.$1 + dx, wanted.$2 + dy)) {
+        return (wanted.$1 + dx, wanted.$2 + dy);
+      }
+    }
+    return wanted;
   }
 
   /// Starts moving [origin], selected elements, and elements contained by them.
@@ -58,15 +114,14 @@ class GraphInteractionController extends ChangeNotifier
       for (final element in data.elements)
         if (selectedElements.any(element.inside)) element.id,
     };
-    _moveOffset = Offset.zero;
+    _hand.value = Offset.zero;
     notifyListeners();
   }
 
   /// Updates the pointer displacement in scene pixels.
   void updateMove(Offset offset) {
-    if (_closed || _movingIds.isEmpty || _moveOffset == offset) return;
-    _moveOffset = offset;
-    notifyListeners();
+    if (_closed || _movingIds.isEmpty) return;
+    _hand.value = offset;
   }
 
   /// Converts the move preview to absolute grid positions and clears it.
@@ -74,8 +129,7 @@ class GraphInteractionController extends ChangeNotifier
   /// Returns no changes when no move is active.
   List<GraphMoveCommitPayload> finishMove(GraphData data) {
     if (_movingIds.isEmpty) return const [];
-    final preview = this.preview(data.cellSize);
-    final (dx, dy) = preview.moveDelta;
+    final (dx, dy) = landing(data);
     final changes = _movingIds
         .map((id) {
           final element = data.keyedElements[id];
@@ -94,10 +148,15 @@ class GraphInteractionController extends ChangeNotifier
 
   /// Discards the move preview without changing [GraphData].
   void cancelMove() {
-    if (_movingIds.isEmpty && _moveOffset == Offset.zero) return;
-    _movingIds = const {};
-    _moveOffset = Offset.zero;
+    if (_movingIds.isEmpty) return;
+    _letGo();
     notifyListeners();
+  }
+
+  void _letGo() {
+    if (_movingIds.isNotEmpty) _releasedAt = moveOffset;
+    _movingIds = const {};
+    _hand.value = Offset.zero;
   }
 
   /// Starts a resize preview for [id] at the supplied dimensions.
@@ -205,8 +264,7 @@ class GraphInteractionController extends ChangeNotifier
     if (previous != null && !identical(previous.payload, payload)) {
       previous.payload.retire();
     }
-    _movingIds = const {};
-    _moveOffset = Offset.zero;
+    _letGo();
     _drag = GraphDragSession(
       payload: payload,
       globalPosition: position,
@@ -230,7 +288,8 @@ class GraphInteractionController extends ChangeNotifier
     final next = current.copyWith(globalPosition: position, inside: inside);
     if (next == current) return;
     _drag = next;
-    notifyListeners();
+    // Nobody shows where exactly the pointer is.
+    if (next.inside != current.inside) notifyListeners();
   }
 
   /// Rechecks the last physical pointer position after viewport layout.
@@ -247,8 +306,7 @@ class GraphInteractionController extends ChangeNotifier
   void endDrag(GraphDragPayload<GraphDragData> payload) {
     if (_closed || !identical(_drag?.payload, payload)) return;
     _drag = null;
-    _movingIds = const {};
-    _moveOffset = Offset.zero;
+    _letGo();
     notifyListeners();
   }
 
@@ -256,8 +314,7 @@ class GraphInteractionController extends ChangeNotifier
   void close() {
     if (_closed) return;
     _closed = true;
-    _movingIds = const {};
-    _moveOffset = Offset.zero;
+    _letGo();
     _resize = null;
     _keyboardPositions.clear();
     _drag?.payload.retire();
@@ -275,6 +332,7 @@ class GraphInteractionController extends ChangeNotifier
     close();
     notifyListeners();
     _disposed = true;
+    _hand.dispose();
     super.dispose();
   }
 }

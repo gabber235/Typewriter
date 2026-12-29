@@ -520,7 +520,7 @@ final class _LinkedResource extends StatelessWidget {
           data: IconThemeData(color: known.accentColor),
           child: _leading(context, style) ?? ResourceIcon(icon: known.icon),
         ),
-        label: Text(known.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        label: Text(known.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       _ => _MissingLinkTarget(problem: problem),
     },

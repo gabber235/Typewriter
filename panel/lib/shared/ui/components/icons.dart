@@ -16,13 +16,18 @@ const _iconifyHosts = [
 /// SVG renderer.
 class Icones extends StatelessWidget {
   /// Creates an icon from a string icon name or inline SVG value.
-  const Icones(this.icon, {this.color, this.size, super.key})
+  const Icones(this.icon, {this.color, this.size, this.standIn, super.key})
     : iconValue = null;
 
   /// Creates an icon from the shared typed icon value.
-  const Icones.value(IconValue value, {this.color, this.size, super.key})
-    : iconValue = value,
-      icon = null;
+  const Icones.value(
+    IconValue value, {
+    this.color,
+    this.size,
+    this.standIn,
+    super.key,
+  }) : iconValue = value,
+       icon = null;
 
   final IconValue? iconValue;
 
@@ -34,6 +39,10 @@ class Icones extends StatelessWidget {
 
   /// Rendered icon size, or the ambient icon size when null.
   final double? size;
+
+  /// Shows while the icon loads, and for good when it cannot. Without one the
+  /// place stays empty, and an icon that fails looks broken.
+  final Widget? standIn;
 
   IconValue get _value => iconValue ?? IconValue.from(icon!);
 
@@ -62,7 +71,7 @@ class Icones extends StatelessWidget {
       return SizedBox(
         width: size,
         height: size,
-        child: _brokenImage(color, size),
+        child: standIn ?? _brokenImage(color, size),
       );
     }
 
@@ -71,7 +80,8 @@ class Icones extends StatelessWidget {
       cache: _svgCache,
       isComplex: true,
       currentColor: color,
-      onError: (context) => _brokenImage(color, size),
+      onLoading: standIn == null ? null : (_) => standIn!,
+      onError: (_) => standIn ?? _brokenImage(color, size),
     );
 
     return SizedBox(width: size, height: size, child: image);

@@ -353,7 +353,7 @@ Widget _inspecting(
   return Story(
     [
       signedIn(ada, organization: acme),
-      exampleRealm(adding: adding),
+      exampleRealm(content: document),
       selected([
         for (final resource in resources)
           AuthoringResourceIdentifier.inScope(showcaseScope, resource),

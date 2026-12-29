@@ -127,7 +127,7 @@ final class _ReferencePickerSearchSource<T extends Object>
                       id: candidate.id,
                       type: referencePickerResultType,
                       payload: candidate.value,
-                      title: candidate.label,
+                      title: candidate.label.readable,
                       subtitle: candidate.description,
                     ),
                   ),
@@ -185,7 +185,7 @@ Widget buildReferencePickerResult<T extends Object>(
         ? const Icon(Icons.link)
         : ResourceIcon(icon: icon),
     kindLabel: candidate.disabledReason == null ? "select" : "unavailable",
-    title: candidate.label,
+    title: candidate.label.readable,
     footer: referencePickerDescription(candidate),
   );
 }

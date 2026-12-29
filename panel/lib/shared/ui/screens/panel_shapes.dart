@@ -71,7 +71,8 @@ class PanelSample extends StatelessWidget {
   }
 }
 
-/// A made up open resource: its heading, and its workspace of cards.
+/// A made up open resource: the bar that tells where it is, and its workspace
+/// of cards.
 class ResourceSample extends StatelessWidget {
   const ResourceSample({super.key});
 
@@ -86,35 +87,34 @@ class ResourceSample extends StatelessWidget {
     ("Storm warning", "Sound"),
   ];
 
-  static const _card = 156.0;
+  /// The size of a book in the library, where most visits start, and the room
+  /// around it.
+  static const _card = Size(175, 250);
+  static const _room = Size(219, 304);
 
-  /// About how high the heading above the cards is.
-  static const _heading = 100.0;
+  static const _bar = 44.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, place) {
-      final space = context.spacing;
-      final across =
-          (place.maxWidth - 2 * space.space4 + space.space6) ~/
-          (_card + space.space6);
-      final down = ((place.maxHeight - _heading) / (_card + space.space6))
-          .ceil();
+      final side = place.maxWidth < 2 * _room.width ? 14.0 : 38.0;
+      final across = max(1, (place.maxWidth - side) ~/ _room.width);
+      final down = max(1, ((place.maxHeight - _bar) / _room.height).ceil());
       return _Cut(
-        padding: EdgeInsets.all(space.space4),
+        padding: EdgeInsets.symmetric(horizontal: side),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: space.space6,
           children: [
-            const PageHeading(
-              title: "The river",
-              subtext: "Everything that happens at the crossing.",
+            const SizedBox(
+              height: _bar,
+              child: _Named(MaterialSymbols.dns, "The river"),
             ),
+            SizedBox(height: context.spacing.space5),
             Wrap(
-              spacing: space.space6,
-              runSpacing: space.space6,
+              spacing: _room.width - _card.width,
+              runSpacing: _room.height - _card.height,
               children: [
-                for (var i = 0; i < max(1, across) * max(1, down); i++)
+                for (var i = 0; i < across * down; i++)
                   if (_cards[i % _cards.length] case (final title, final kind))
                     GridSelectableCard(
                       title: title,
@@ -124,8 +124,8 @@ class ResourceSample extends StatelessWidget {
                       isFocused: false,
                       isHovered: false,
                       header: const Icon(Icons.memory_outlined, size: 30),
-                      width: _card,
-                      height: _card,
+                      width: _card.width,
+                      height: _card.height,
                     ),
               ],
             ),

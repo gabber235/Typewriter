@@ -110,16 +110,41 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         final compared = left.$2.$1.compareTo(right.$2.$1);
         return compared != 0 ? compared : left.$1.compareTo(right.$1);
       });
-    final memberList = [for (final (_, (_, member)) in ordered) member];
+    final memberList = _withFlow([
+      for (final (_, (_, member)) in ordered) member,
+    ]);
     final ids = memberList.map((member) => member.resource).toSet();
     final edges = <PortableResourceEdge>[];
     for (final link in authored.links) {
       if (!ids.contains(link.first) || !ids.contains(link.second)) continue;
+      final relation = relations[link.contract];
+      final at = link.firstLocation;
       edges.add(
         PortableResourceEdge(
-          id: _linkOccurrenceKey(link, relations[link.contract]),
+          id: _linkOccurrenceKey(link, relation),
           source: link.first,
           target: link.second,
+          outlet: switch (at?.segments.firstOrNull) {
+            skir.PathSegment_fieldWrapper(:final value) => value.name,
+            _ => null,
+          },
+          at: at == null || relation == null
+              ? null
+              : skir.LinkOccurrence(
+                  id: skir.LinkOccurrenceId(
+                    endpoint: relation.first.id,
+                    location: skir.ValueLocation(
+                      resource: link.first,
+                      path: at,
+                    ),
+                  ),
+                  source: link.first,
+                  target: skir.LinkTarget(
+                    resource: link.second,
+                    opposite: link.secondLocation,
+                  ),
+                ),
+          share: at == null ? null : _shareAt(link.first, at),
         ),
       );
     }
@@ -144,6 +169,32 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         _ => null,
       },
     );
+  }
+
+  /// The part of the weights in its list that the item around the link at
+  /// [link] has, or null where nothing weighs the links.
+  double? _shareAt(skir.ResourceId resource, skir.ValuePath link) {
+    if (link.segments.length < 3) return null;
+    final list = switch (authored
+        .resource(resource)
+        ?.readAt(skir.ValuePath(segments: link.segments.take(1).toList()))) {
+      PortablePathValue(:final value) => value.authoredItems,
+      _ => null,
+    };
+    double weight(skir.ListItem item) => max(
+      0,
+      item.value.authoredField("weight")?.authoredInteger?.toDouble() ?? 0,
+    );
+    final all = [
+      for (final item in list ?? const <skir.ListItem>[]) weight(item),
+    ];
+    final whole = all.sum;
+    final own = list?.firstWhereOrNull(
+      (item) =>
+          link.segments.elementAt(1) ==
+          skir.PathSegment.createItem(id: item.id),
+    );
+    return own == null || whole == 0 ? null : weight(own) / whole;
   }
 
   PortablePresentationWriteResult _moveGraphNodes(
@@ -245,6 +296,49 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         _ => null,
       };
 
+  /// Tells each of [members] apart by how the others can lead to it.
+  List<PortableResourceMember> _withFlow(List<PortableResourceMember> members) {
+    if (members.every((member) => member.graph == null)) return members;
+    final outlets = <skir.TypeSelection, List<LinkOutletField>>{};
+    for (final member in members) {
+      outlets[member.resourceProjection.configuration] ??= authored
+          .linkOutletsOf(member.resource);
+    }
+    // An event can follow on another entry like any other, so only the lines of
+    // the page tell where something begins.
+    final ids = {for (final member in members) member.resource};
+    final lines = [
+      for (final link in authored.links)
+        if (ids.contains(link.first) && ids.contains(link.second)) link,
+    ];
+    final leaves = {for (final line in lines) line.first};
+    final follows = {for (final line in lines) line.second};
+    ResourceFlow flowOf(PortableResourceMember member) {
+      final ways = outlets[member.resourceProjection.configuration]!;
+      if (ways.any((way) => way.within != null) ||
+          ways.where((way) => !isWayOut(way.name)).length > 1) {
+        return ResourceFlow.chooses;
+      }
+      return leaves.contains(member.resource) &&
+              !follows.contains(member.resource)
+          ? ResourceFlow.begins
+          : ResourceFlow.goesOn;
+    }
+
+    return [
+      for (final member in members)
+        member.copyWith(
+          flow: flowOf(member),
+          exits: switch (outlets[member.resourceProjection.configuration]!) {
+            final ways when ways.length > 1 => [
+              for (final way in ways) way.name,
+            ],
+            _ => const [],
+          },
+        ),
+    ];
+  }
+
   PortableTimelineCueProjection? _timelineCue(
     skir.ResourceId resource,
     Set<skir.ResourceId> direct,
@@ -263,7 +357,10 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     }
     return PortableTimelineCueProjection(
       resource: resource,
-      label: authored.catalog.appearanceOf(record).label,
+      appearance: authored.catalog.appearanceOf(record),
+      kind: resourceKind(
+        authored.catalog.typeSelectionName(record.configuration),
+      ),
       placement: placement,
       children: children,
     );

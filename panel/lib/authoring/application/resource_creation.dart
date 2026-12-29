@@ -167,6 +167,7 @@ final class ResourceCreationSession {
     required BuildContext context,
     required ResourceCreationRequest request,
     CreationContext? creationContext,
+    void Function(AuthoringEdit edit, skir.ResourceId created)? also,
   }) async {
     if (!context.mounted) return null;
     if (ref.read(selectedAuthoringScopeProvider) case final selected?
@@ -219,7 +220,10 @@ final class ResourceCreationSession {
       final result = editingWorkspace.edit(
         label:
             "Create ${base.catalog.creationChoice(request.configuration).label}",
-        apply: operation.apply,
+        apply: (edit) {
+          operation.apply(edit);
+          also?.call(edit, request.id);
+        },
       );
       return switch (result) {
         EditStaged() => AuthoringResourceIdentifier.inScope(scope, request.id),
@@ -249,12 +253,15 @@ final class ResourceCreationSession {
 extension OwnedResourceCreation on ResourceCreationSession {
   /// Creates a resource of [type] that joins the owning link field at
   /// [owner], when given, with [supplied] initial field values, then opens or
-  /// selects it as every creation does.
+  /// selects it as every creation does. [also] changes more in the same edit,
+  /// such as a link to it.
   Future<AuthoringResourceIdentifier?> createOwnedResource({
     required BuildContext context,
     required skir.TypeDefinitionId type,
     skir.ValueLocation? owner,
+    skir.TypeSelection? configuration,
     List<skir.FieldValue> supplied = const [],
+    void Function(AuthoringEdit edit, skir.ResourceId created)? also,
   }) {
     final document = ref.read(realmEditingProvider(scope)).document;
     final template = document.catalog.resourceCreationTemplate(type);
@@ -263,9 +270,10 @@ extension OwnedResourceCreation on ResourceCreationSession {
     }
     return createAndReveal(
       context: context,
+      also: also,
       request: ResourceCreationRequest(
         type: template.type,
-        configuration: template.configuration,
+        configuration: configuration ?? template.configuration,
         supplied: supplied,
       ),
       creationContext: owner == null

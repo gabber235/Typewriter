@@ -341,7 +341,7 @@ Future<PanelDriver> _inspect(
   return tester.pumpPanel(
     [
       signedIn(ada, organization: acme),
-      exampleRealm(adding: adding),
+      exampleRealm(content: document),
       selected([
         for (final it in all ?? [resource])
           AuthoringResourceIdentifier.inScope(_scope, it),

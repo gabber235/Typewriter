@@ -81,11 +81,11 @@ class _OneTitle extends ConsumerWidget {
         children: [
           Expanded(
             child: field == null || name == null
-                ? InspectionName(appearance.label)
+                ? InspectionName(appearance.name)
                 : NameField(
                     key: ValueKey(resource),
                     name: name,
-                    hint: name.trim().isEmpty ? appearance.label : null,
+                    hint: name.trim().isEmpty ? appearance.name : null,
                     onRenamed: (name) => workspace.edit(
                       label: "Rename",
                       apply: (edit) => edit.set(
@@ -101,7 +101,7 @@ class _OneTitle extends ConsumerWidget {
       ),
       below: _KindAndPlace(
         kind: catalog.kindInWords(record.configuration),
-        place: around == null ? null : catalog.appearanceOf(around).label,
+        place: around == null ? null : catalog.appearanceOf(around).name,
         onPlace: owner == null
             ? null
             : () => unawaited(

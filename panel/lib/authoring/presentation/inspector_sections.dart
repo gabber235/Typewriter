@@ -281,7 +281,7 @@ final class _InspectorField extends HookWidget {
     final record = binding.document.resource(id);
     return record == null
         ? "From a shared configuration"
-        : "From ${binding.document.catalog.appearanceOf(record).label}";
+        : "From ${binding.document.catalog.appearanceOf(record).name}";
   }
 
   String summary(skir.DataValue? stored) {

@@ -75,6 +75,22 @@ void main() {
       });
     });
 
+    group("readable", () {
+      for (final (written, read) in [
+        ("harbour_master_morning", "Harbour master morning"),
+        ("welcome", "Welcome"),
+        ("quest.first_talk", "Quest | First talk"),
+        ("Arrival at the quay", "Arrival at the quay"),
+        ("survival-1", "survival-1"),
+        ("Harbour_master", "Harbour_master"),
+        ("", ""),
+      ]) {
+        test("reads '$written' as '$read'", () {
+          expect(written.readable, read);
+        });
+      }
+    });
+
     group("nullIfEmpty", () {
       test("returns null for empty string", () {
         expect("".nullIfEmpty, isNull);

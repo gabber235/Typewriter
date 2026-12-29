@@ -5,4 +5,6 @@ export "date_time_picker/date_time_picker.dart";
 export "picker_anchor.dart";
 export "resource_icon.dart";
 export "resource_item_chrome.dart";
+export "resource_mark.dart";
+export "resource_node.dart";
 export "styled_text_preview.dart";

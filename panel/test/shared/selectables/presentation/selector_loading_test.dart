@@ -23,6 +23,35 @@ void main() {
     expect(panel.shows("Choose book"), isFalse);
   });
 
+  testWidgets("a selector tells the cause of a failure and not where it was "
+      "passed on", (tester) async {
+    final cause = FutureProvider<List<String>>(
+      retry: (_, _) => null,
+      (_) => throw const FormatException("Books are unreadable"),
+    );
+    final passedOn = Provider((ref) => ref.watch(cause).requireValue);
+    final panel = await tester.showComponent(
+      Consumer(
+        builder: (context, ref, _) {
+          AsyncValue<List<String>> choices;
+          try {
+            choices = AsyncData(ref.watch(passedOn));
+          } on Object catch (error, trace) {
+            choices = AsyncError(error, trace);
+          }
+          return SelectorPopup<String>(
+            choices: choices,
+            name: "books",
+            face: _face,
+            contentBuilder: (_, _, _) => const SizedBox(),
+          );
+        },
+      ),
+    );
+
+    expect(panel.shows("FormatException: Books are unreadable"), isTrue);
+  });
+
   testWidgets("a selector opens from the keyboard", (tester) async {
     final panel = await tester.showComponent(
       SelectorPopup<String>(

@@ -35,7 +35,7 @@ class LittlestGatekeeper extends Tale {
   @override
   String get name => "The littlest gatekeeper";
   @override
-  double get ends => 33.2;
+  double get ends => 33;
   @override
   double get rests => 29.4;
   @override
@@ -580,9 +580,9 @@ class GateScene extends Scene {
     const middle = 1.0;
     final fly = during(t, jumps, lands, _even);
     final over = during(t, jumps + 0.08, lands - 0.04, Curves.easeInOutSine);
-    // The knees bend over the edge, and then everything is gone.
-    final folds = during(t, leaves, leaves + 0.16);
-    final sinks = during(t, leaves + 0.14, leaves + 0.3, _in);
+    // One look up, and then the boots go straight down too.
+    final stretches = bump(t, leaves, leaves + 0.18);
+    final sinks = during(t, leaves + 0.12, leaves + 0.36, _in);
     final kicks = t > lands
         ? sin((t - lands) * 14) * 0.3 * (1 - during(t, lands, lands + 1.3))
         : 0.0;
@@ -595,8 +595,9 @@ class GateScene extends Scene {
           x: _mix(p.x, _cartHome.x + ride, fly),
           y:
               4 * 0.95 * fly * (1 - fly) +
-              _mix(middle, 1.02, fly) -
-              sinks * 0.72,
+              _mix(middle, 1.02, fly) +
+              stretches * 0.08 -
+              sinks * 1.45,
           z: _mix(p.z, _cartHome.z, fly),
         ),
         over * pi,
@@ -619,17 +620,14 @@ class GateScene extends Scene {
       ..pose(
         lands,
         lands + 0.05,
-        Pose(
-          leftLeg: Bend(kicks + folds * 1.5, -0.06),
-          rightLeg: Bend(-kicks + folds * 1.5, 0.06),
-        ),
+        Pose(leftLeg: Bend(kicks, -0.06), rightLeg: Bend(-kicks, 0.06)),
       );
     // What is under the edge cannot be seen, and would come out below.
     final neck = p.on(p.head).y;
     if (over > 0.8 && neck < 0.95) {
       p.head.shown = p.leftArm.shown = p.rightArm.shown = false;
     }
-    if (sinks > 0.3) p.body.boxes.first.shown = false;
+    if (sinks > 0.25) p.body.boxes.first.shown = false;
     if (sinks == 1) p.shown = false;
   }
 
@@ -975,7 +973,13 @@ class GateScene extends Scene {
       _Beats.lettered - 0.1,
       Curves.easeInOut,
     );
-    final runs = during(t, charge, charge + 1.7, Curves.easeInQuad);
+    // As far as the lens, which the beak then fills until the feathers do.
+    final runs = during(
+      min(t, charge + 1.38),
+      charge,
+      charge + 1.7,
+      Curves.easeInQuad,
+    );
     final windsUp = bump(t, charge - 0.4, charge + 0.1);
     final flaps =
         during(t, _Beats.flaps, _Beats.flaps + 0.08) *
@@ -1239,6 +1243,8 @@ class GateScene extends Scene {
         strength: 1 - during(t, _Beats.opens, _Beats.cutscene),
         // The whole of it has to be in the picture.
         most: 3.1,
+        // With every step there is less to be afraid of.
+        near: during(t, _Beats.pipComes, _Beats.boo - 0.5, Curves.easeOutSine),
       )
       ..shadows(before)
       ..players(before)

@@ -112,7 +112,7 @@ final class AuthoredResourceSearchResult extends HookWidget {
     Widget chrome([Widget? body]) => SearchResultRow(
       row: row,
       density: density,
-      title: appearance.label,
+      title: appearance.name,
       accent: appearance.accentColor,
       leading: ResourceIcon(icon: appearance.icon),
       kindLabel: kind,

@@ -1,0 +1,387 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart";
+
+void main() {
+  Future<PanelDriver> pumpCanvas(
+    WidgetTester tester,
+    List<GraphElement> elements, {
+    List<GraphEdge> edges = const [],
+    GraphMoveCommit? onMoved,
+    GraphLinking? linking,
+  }) async {
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        SizedBox(
+          width: 800,
+          height: 600,
+          child: Graph(
+            data: GraphData(cellSize: 50, elements: elements, edges: edges),
+            onElementsMoved: onMoved,
+            linking: linking,
+            selectableFor: (id) => GraphSelectableIdentifier(id: id.id),
+          ),
+        ),
+      ),
+    );
+    await panel.settle();
+    return panel;
+  }
+
+  GraphEdge line(String from, String to) => GraphEdge(
+    id: "$from to $to",
+    source: GraphIdentifier(from),
+    target: GraphIdentifier(to),
+    color: Colors.grey,
+  );
+
+  testWidgets("the wheel zooms, and what is under the pointer stays there", (
+    tester,
+  ) async {
+    final panel = await pumpCanvas(tester, [
+      graphNode("a"),
+      graphNode("b", x: 6, y: 4),
+    ]);
+    final before = panel.graph.rectOf("b");
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: before.center,
+        scrollDelta: const Offset(0, -120),
+      ),
+    );
+    await panel.settle();
+
+    final after = panel.graph.rectOf("b");
+    expect(after.width, greaterThan(before.width * 1.2));
+    expect(after.center, offsetMoreOrLessEquals(before.center, epsilon: 0.5));
+  });
+
+  testWidgets("far away a graph turns into shapes, and never stops halfway", (
+    tester,
+  ) async {
+    final panel = await tester.pumpFocusedNode("a");
+    double detail() => tester
+        .renderObject<RenderGraphSurface>(find.byType(GraphSurface))
+        .detail;
+    expect(detail(), 1);
+
+    for (var i = 0; i < 4; i++) {
+      await panel.press(LogicalKeyboardKey.minus);
+    }
+    expect(detail(), 0);
+
+    for (var i = 0; i < 4; i++) {
+      await panel.press(LogicalKeyboardKey.equal);
+    }
+    expect(detail(), 1);
+  });
+
+  testWidgets("the card under the pointer has its whole name from afar", (
+    tester,
+  ) async {
+    final panel = await pumpCanvas(tester, [
+      graphNode("a"),
+      graphNode("b", x: 6, y: 4),
+    ]);
+    GraphIdentifier? pointed() => tester
+        .renderObject<RenderGraphSurface>(find.byType(GraphSurface))
+        .marks
+        .pointed;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(panel.graph.rectOf("b").center);
+    await panel.settle();
+    expect(pointed(), const GraphIdentifier("b"));
+
+    await mouse.moveTo(Offset.zero);
+    await panel.settle();
+    expect(pointed(), isNull);
+  });
+
+  testWidgets("two fingers on a trackpad move the view", (tester) async {
+    final panel = await pumpCanvas(tester, [graphNode("a")]);
+    final before = panel.graph.rectOf("a");
+
+    final fingers = await tester.createGesture(
+      kind: PointerDeviceKind.trackpad,
+    );
+    await fingers.panZoomStart(panel.graph.center);
+    for (var step = 1; step <= 10; step++) {
+      await fingers.panZoomUpdate(
+        panel.graph.center,
+        pan: Offset(-6.0 * step, 4.0 * step),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await fingers.panZoomEnd();
+    await panel.settle();
+
+    final moved = panel.graph.rectOf("a").topLeft - before.topLeft;
+    expect(moved.dx, lessThan(-40));
+    expect(moved.dy, greaterThan(20));
+    expect(panel.graph.rectOf("a").size, before.size);
+  });
+
+  testWidgets("dragging the ground with shift held selects what the box "
+      "touches", (tester) async {
+    final panel = await pumpCanvas(tester, [
+      graphNode("a"),
+      graphNode("b", x: 4),
+      graphNode("c", x: 4, y: 6),
+    ]);
+    final from = panel.graph.rectOf("a").topLeft - const Offset(20, 20);
+    final to = panel.graph.rectOf("b").center;
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    final box = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+    for (var step = 1; step <= 6; step++) {
+      await box.moveTo(Offset.lerp(from, to, step / 6)!);
+      await tester.pump();
+    }
+    await box.up();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await panel.settle();
+
+    expect(panel.container.read(selectionProvider).map((it) => it.id), {
+      "a",
+      "b",
+    });
+  });
+
+  testWidgets("a card dropped on another one lands next to it", (tester) async {
+    final moves = <GraphMoveCommitPayload>[];
+    final panel = await pumpCanvas(tester, [
+      graphNode("Held", body: const DraggableGraphNode("Held")),
+      graphNode("There", x: 5),
+    ], onMoved: moves.addAll);
+
+    await panel.graph.drag("Held", const Offset(250, 0));
+
+    final landed = moves.single;
+    expect(landed.id.id, "Held");
+    final place = Rect.fromLTWH(landed.x.toDouble(), landed.y.toDouble(), 2, 2);
+    expect(place.overlaps(const Rect.fromLTWH(5, 0, 2, 2)), isFalse);
+    expect((place.center - const Offset(6, 1)).distance, lessThanOrEqualTo(3));
+  });
+
+  testWidgets("tidying up moves everything in one change", (tester) async {
+    final commits = <List<GraphMoveCommitPayload>>[];
+    final panel = await pumpCanvas(
+      tester,
+      [
+        graphNode("a", y: 9),
+        graphNode("b", x: 1, y: 4),
+        graphNode("c", x: 9, y: 1),
+      ],
+      edges: [line("a", "b"), line("b", "c")],
+      onMoved: commits.add,
+    );
+
+    await panel.tapOn(find.bySemanticsLabel("Tidy up"));
+
+    expect(commits, hasLength(1));
+    final at = {for (final it in commits.single) it.id.id: (it.x, it.y)};
+    expect({for (final place in at.values) place.$2}, hasLength(1));
+  });
+
+  group("lines", () {
+    testWidgets("drawn to a card that takes them connect both", (tester) async {
+      final linking = _Linking(targets: {"b"});
+      final panel = await pumpCanvas(tester, [
+        graphNode("a"),
+        graphNode("b", x: 6),
+      ], linking: linking);
+
+      await _draw(tester, panel, to: panel.graph.rectOf("b").center);
+
+      expect(linking.did, ["connect a to b"]);
+    });
+
+    testWidgets("drawn to a card that does not take them change nothing", (
+      tester,
+    ) async {
+      final linking = _Linking(targets: {});
+      final panel = await pumpCanvas(tester, [
+        graphNode("a"),
+        graphNode("b", x: 6),
+      ], linking: linking);
+
+      await _draw(tester, panel, to: panel.graph.rectOf("b").center);
+
+      expect(linking.did, isEmpty);
+    });
+
+    testWidgets("drawn to the ground create what follows there", (
+      tester,
+    ) async {
+      final linking = _Linking(targets: {"b"});
+      final panel = await pumpCanvas(tester, [
+        graphNode("a"),
+        graphNode("b", x: 6),
+      ], linking: linking);
+
+      await _draw(
+        tester,
+        panel,
+        to: panel.graph.rectOf("b").center + const Offset(0, 200),
+      );
+
+      expect(linking.did, ["create after a at 7, 5"]);
+    });
+
+    testWidgets("are cut with the tool that shows on them", (tester) async {
+      final linking = _Linking(targets: {"b"});
+      final panel = await pumpCanvas(
+        tester,
+        [graphNode("a"), graphNode("b", x: 6)],
+        edges: [line("a", "b")],
+        linking: linking,
+      );
+      await _between(tester, panel);
+
+      await panel.tapOn(find.bySemanticsLabel("Cut this line"));
+
+      expect(linking.did, ["cut a to b"]);
+    });
+
+    testWidgets("take something in between with the other tool", (
+      tester,
+    ) async {
+      final linking = _Linking(targets: {"b"});
+      final panel = await pumpCanvas(
+        tester,
+        [graphNode("a"), graphNode("b", x: 8)],
+        edges: [line("a", "b")],
+        linking: linking,
+      );
+      final mouse = await _between(tester, panel);
+
+      await panel.tapOn(find.bySemanticsLabel("Add something in between"));
+      await mouse.removePointer();
+
+      expect(linking.did.single, startsWith("create after a"));
+      expect(linking.did.single, endsWith("into a to b"));
+    });
+
+    testWidgets("lead somewhere else when their end is dragged there", (
+      tester,
+    ) async {
+      final linking = _Linking(targets: {"b", "c"});
+      final panel = await pumpCanvas(
+        tester,
+        [graphNode("a"), graphNode("b", x: 6), graphNode("c", x: 6, y: 4)],
+        edges: [line("a", "b")],
+        linking: linking,
+      );
+      final mouse = await _between(tester, panel);
+
+      final from = tester.getCenter(
+        find.byWidgetPredicate(
+          (it) =>
+              it is Semantics &&
+              it.properties.label == "Drag to lead this line somewhere else",
+        ),
+      );
+      final to = panel.graph.rectOf("c").center;
+      await mouse.moveTo(from);
+      await mouse.down(from);
+      for (var step = 1; step <= 8; step++) {
+        await mouse.moveTo(Offset.lerp(from, to, step / 8)!);
+        await tester.pump();
+      }
+      await mouse.up();
+      await panel.settle();
+
+      expect(linking.did, ["reroute a to b to c"]);
+    });
+  });
+}
+
+/// Points at the middle of the line from the card "a" to "b".
+Future<TestGesture> _between(WidgetTester tester, PanelDriver panel) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(
+    Rect.fromPoints(
+      panel.graph.rectOf("a").centerRight,
+      panel.graph.rectOf("b").centerLeft,
+    ).center,
+  );
+  await panel.settle();
+  return mouse;
+}
+
+/// Draws a line from the outlet of the card "a" [to] a place on screen.
+Future<void> _draw(
+  WidgetTester tester,
+  PanelDriver panel, {
+  required Offset to,
+}) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(panel.graph.rectOf("a").center);
+  await panel.settle();
+  final from = tester.getCenter(
+    find.byWidgetPredicate(
+      (it) =>
+          it is Semantics &&
+          (it.properties.label ?? "").startsWith("Drag to connect next"),
+    ),
+  );
+  await mouse.moveTo(from);
+  await mouse.down(from);
+  for (var step = 1; step <= 8; step++) {
+    await mouse.moveTo(Offset.lerp(from, to, step / 8)!);
+    await tester.pump();
+  }
+  await mouse.up();
+  await panel.settle();
+}
+
+final class _Linking implements GraphLinking {
+  _Linking({required this.targets});
+
+  final Set<String> targets;
+  final did = <String>[];
+
+  @override
+  List<GraphOutlet> outletsOf(GraphIdentifier element) => [
+    GraphOutlet(element: element, key: "next", label: "next"),
+  ];
+
+  @override
+  GraphOutlet? outletOf(GraphEdge line) => outletsOf(line.source).single;
+
+  @override
+  Set<GraphIdentifier> targetsOf(GraphOutlet outlet) => {
+    for (final id in targets) GraphIdentifier(id),
+  };
+
+  @override
+  void connect(GraphOutlet outlet, GraphIdentifier target) =>
+      did.add("connect ${outlet.element.id} to ${target.id}");
+
+  @override
+  void reroute(GraphEdge line, GraphIdentifier target) =>
+      did.add("reroute ${line.id} to ${target.id}");
+
+  @override
+  void cut(GraphEdge line) => did.add("cut ${line.id}");
+
+  @override
+  Future<void> Function(
+    BuildContext context,
+    GraphOutlet outlet,
+    Offset at, {
+    required Offset pointer,
+    GraphEdge? into,
+  })?
+  get create =>
+      (context, outlet, at, {required pointer, into}) async => did.add(
+        "create after ${outlet.element.id} at ${at.dx.round()}, "
+        "${at.dy.round()}${into == null ? "" : " into ${into.id}"}",
+      );
+}

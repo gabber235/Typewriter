@@ -12,7 +12,7 @@ import "package:widgetbook_workspace/support/press.dart";
 /// gone, with the bar and the sidebar around it. A phone has the sidebar behind
 /// the menu button.
 @widgetbook.UseCase(
-  name: "Realm page",
+  name: "Realm",
   type: ResourceSurface,
   path: "Library and pages/Realm",
 )

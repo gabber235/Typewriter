@@ -7,7 +7,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// Replaces the HTTP client network images use: avatars answer with a one
 /// pixel PNG and every other image with an empty SVG, so a test renders the
-/// same frames offline. The test binding otherwise answers every request with
+/// same frames offline. Icons of the set `missing` do not exist. The test binding otherwise answers every request with
 /// an error.
 final class FakeImageHosts extends HttpOverrides {
   @override
@@ -88,7 +88,11 @@ final class _TestImageHeaders implements HttpHeaders {
 
 final class _TestImageResponse extends Stream<List<int>>
     implements HttpClientResponse {
-  _TestImageResponse(Uri url) : bytes = _bytesFor(url);
+  _TestImageResponse(Uri url)
+    : bytes = _bytesFor(url),
+      statusCode = url.path.startsWith("/missing/")
+          ? HttpStatus.notFound
+          : HttpStatus.ok;
 
   static final _pngBytes = base64Decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
@@ -110,7 +114,7 @@ final class _TestImageResponse extends Stream<List<int>>
       HttpClientResponseCompressionState.notCompressed;
 
   @override
-  int get statusCode => HttpStatus.ok;
+  final int statusCode;
 
   @override
   final HttpHeaders headers = _TestImageHeaders();

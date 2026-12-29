@@ -41,7 +41,7 @@ final class PortableResultContent extends StatelessWidget {
     return SearchResultRow(
       row: row,
       density: density,
-      title: appearance?.label,
+      title: appearance?.name,
       accent: appearance?.accentColor,
       leading: appearance == null ? null : ResourceIcon(icon: appearance!.icon),
       kindLabel: kindLabel,

@@ -1226,7 +1226,9 @@ class _TitleCard extends StatelessWidget {
   final double publishes;
 
   static const _away = Offset(300, 156);
-  static const _word = Offset(178, 72);
+
+  /// On the word, where the name of who points stays clear of the button.
+  static const _word = Offset(126, 68);
   static const _below = Offset(238, 146);
   static const _button = Offset(262, 118);
 

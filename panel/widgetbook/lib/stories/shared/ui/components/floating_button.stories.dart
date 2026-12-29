@@ -69,7 +69,7 @@ class _Library extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ResourceHeading(scope: storyRealmScope, resource: libraryId),
+        PlaceBar(scope: storyRealmScope, resource: libraryId),
         Expanded(
           child: Stack(
             children: [

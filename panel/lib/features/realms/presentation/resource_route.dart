@@ -48,11 +48,10 @@ class ResourcePage extends ConsumerWidget {
   }
 }
 
-/// Shows [resource] as the routed resource of [scope]: a heading from the
-/// resource's appearance and owning link fields above its workspace or,
-/// without one, its inspector. The first creation is the surface's main
-/// action: a floating button over the body and a shortcut that works anywhere
-/// in the heading and body.
+/// Shows [resource] as the routed resource of [scope]: the way around above
+/// its workspace or, without one, its inspector. The first creation is the
+/// surface's main action: a floating button over the body and a shortcut that
+/// works anywhere on the surface.
 class ResourceSurface extends HookConsumerWidget {
   const ResourceSurface({
     required this.scope,
@@ -86,6 +85,18 @@ class ResourceSurface extends HookConsumerWidget {
         scheduleMicrotask(() => owner.retire(pane));
       };
     }, [owner, active, pane]);
+    useEffect(() {
+      if (!active) return null;
+      // Providers may not change while the page builds.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        ref.read(realmJourneyProvider(scope).notifier).arrived(resource);
+        ref
+            .read(recentPlacesProvider(scope).notifier)
+            .opened(resource, clock.now());
+      });
+      return null;
+    }, [scope, resource, active]);
     if (active) {
       ref.listen(playerFollowProvider(scope).select((it) => it.pick), (
         _,
@@ -124,6 +135,10 @@ class ResourceSurface extends HookConsumerWidget {
     final creation = ref
         .watch(resourceCreationFieldsProvider(scope, resource))
         .firstOrNull;
+    final shelf = ref.watch(shelfOfProvider(scope, resource));
+    final firstDay = workspace
+        ? FirstDay.of(ref.watch(missingInProvider(scope, resource)))
+        : null;
     void open(skir.ResourceId target) =>
         ref.read(realmSurfaceNavigationProvider).open(scope, target);
     final body = AuthoredResourceInspection(
@@ -140,9 +155,24 @@ class ResourceSurface extends HookConsumerWidget {
     final content = Padding(
       padding: EdgeInsets.all(context.spacing.space2),
       child: ClearsSelection(
-        child: workspace
-            ? body
-            : SingleChildScrollView(child: Rises(child: body)),
+        child:
+            firstDay ??
+            (shelf != null
+                ? ResourceShelf(
+                    key: ValueKey(resource),
+                    scope: scope,
+                    owner: shelf,
+                    cards: body,
+                  )
+                : workspace
+                ? body
+                : SingleChildScrollView(
+                    // The main action floats over the end of the page.
+                    padding: EdgeInsets.only(
+                      bottom: creation == null ? 0 : PageAction.roomBelow,
+                    ),
+                    child: Rises(child: body),
+                  )),
       ),
     );
     return PagePane(
@@ -167,7 +197,7 @@ class ResourceSurface extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ResourceHeading(scope: scope, resource: resource),
+              PlaceBar(scope: scope, resource: resource),
               Expanded(
                 child: switch (creation) {
                   final creation? => Stack(
@@ -234,105 +264,4 @@ class _SurfaceState extends ConsumerWidget {
     ),
     _ => StandIn(title: missing, behind: const ResourceSample()),
   };
-}
-
-/// The routed resource's name, icon and accent from its appearance, the
-/// issues found on it, and one creation button per owning link field whose
-/// members a person may create beyond the first, which the surface offers as
-/// its main action.
-class ResourceHeading extends ConsumerWidget {
-  const ResourceHeading({
-    required this.scope,
-    required this.resource,
-    super.key,
-  });
-
-  final AuthoringScope scope;
-  final skir.ResourceId resource;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final appearance = ref.watch(resourceAppearanceProvider(scope, resource));
-    final document = workingAuthoringDocumentProvider(scope);
-    final configuration = ref.watch(
-      document.select(
-        (value) => value.value?.resource(resource)?.configuration,
-      ),
-    );
-    final catalog = ref.watch(document.select((value) => value.value?.catalog));
-    final creations = ref.watch(
-      resourceCreationFieldsProvider(scope, resource),
-    );
-    final issues = ref.watch(resourceIssuesProvider(scope)).value;
-    if (appearance == null || configuration == null || catalog == null) {
-      return const SizedBox.shrink();
-    }
-    final description =
-        catalog.selectionDisplay(configuration)?.description ?? "";
-    // Dropping resources onto the heading drops them onto the resource.
-    return ResourceDropTarget.at(
-      scope: scope,
-      destination: DropDestination.resource(resource),
-      builder: (context, hover) => ResourceDropHighlight(
-        hover: hover,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            context.spacing.space4,
-            context.spacing.space4,
-            context.spacing.space4,
-            context.spacing.space2,
-          ),
-          child: Row(
-            spacing: context.spacing.space3,
-            children: [
-              ResourceIcon(
-                icon: appearance.icon,
-                color: appearance.accentColor,
-                size: 32,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        appearance.label,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.theme.textTheme.headlineSmall,
-                      ),
-                    ),
-                    if (description.isNotEmpty)
-                      Text(
-                        description,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.theme.textTheme.bodySmall?.copyWith(
-                          color: context.colors.contentHelper,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              ResourceIssueBadge(
-                issues: issues?.about(resource) ?? const [],
-                checking: issues?.checking ?? true,
-                unavailable: issues?.unavailable ?? false,
-              ),
-              for (final creation in creations.skip(1))
-                Button(
-                  label: creation.label,
-                  icon: const Icon(Icons.add),
-                  onPressed: () => ref.createSelectedResource(
-                    context: context,
-                    type: creation.type,
-                    owner: creation.owner,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

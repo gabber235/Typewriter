@@ -28,7 +28,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
       return _diagnostic("The resources order is unavailable");
     }
     final view = PortableResourcesView(
-      members: members,
+      members: PortableMemberArrangement.of(context, members),
       scope: childScope,
       location: childScope.location(element.control.binding),
       layout: switch (element.layout) {
@@ -144,74 +144,128 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     final members = view.members;
     final interactions = PortableResourcesInteractionScope.maybeOf(context);
     // Its members hang on lines, so all of it comes up as one.
+    final selectableFor = interactions?.selectableFor;
+    final words = _outletWords(projection.edges);
+    final tall = {
+      for (final member in members)
+        if (member.exits.isNotEmpty &&
+            (member.graph?.height ?? 1) * cellSize >= ResourceNode.roomy)
+          member.resource,
+    };
     return Rises(
-      child: Graph(
-        canvasBuilder: interactions?.canvasBuilder == null
-            ? null
-            : (context, toGrid, canvas) =>
-                  interactions!.canvasBuilder!(context, view, toGrid, canvas),
-        data: GraphData(
-          cellSize: cellSize,
-          elements: [
-            for (final (index, member) in members.indexed)
-              GraphElement(
-                id: GraphIdentifier(member.resource.value),
-                x: member.graph?.x ?? 0,
-                y: member.graph?.y ?? index * 2,
-                width: member.graph?.width ?? 4,
-                height: member.graph?.height ?? 1,
-                color: member.appearance.accentColor,
-                builder: (context) {
-                  final presentation = _resourceItem(context, member, view);
-                  final child = cardPadding == null
-                      ? presentation
-                      : Padding(padding: cardPadding, child: presentation);
-                  return _wrapResourceItem(context, view, member, child);
-                },
+      child: Builder(
+        builder: (context) {
+          final companion = interactions?.graphCompanion?.call(
+            context,
+            view,
+            projection.edges,
+          );
+          final graph = Graph(
+            selectableFor: selectableFor == null
+                ? null
+                : (id) => selectableFor(skir.ResourceId(value: id.id)),
+            linking: companion?.linking,
+            trail: companion?.trail,
+            canvasBuilder: interactions?.canvasBuilder == null
+                ? null
+                : (context, toGrid, canvas) => interactions!.canvasBuilder!(
+                    context,
+                    view,
+                    toGrid,
+                    canvas,
+                  ),
+            data: GraphData(
+              cellSize: cellSize,
+              elements: [
+                for (final (index, member) in members.indexed)
+                  GraphElement(
+                    id: GraphIdentifier(member.resource.value),
+                    x: member.graph?.x ?? 0,
+                    y: member.graph?.y ?? index * 2,
+                    width: member.graph?.width ?? 4,
+                    height: member.graph?.height ?? 1,
+                    color: member.appearance.accentColor,
+                    sketch: GraphSketch(
+                      label: member.appearance.name,
+                      ground: ResourceNode.groundOf(context),
+                      accent: member.appearance.accentColor,
+                    ),
+                    builder: (context) {
+                      final presentation = _resourceItem(context, member, view);
+                      final child = cardPadding == null
+                          ? presentation
+                          : Padding(padding: cardPadding, child: presentation);
+                      return _wrapResourceItem(context, view, member, child);
+                    },
+                  ),
+              ],
+              edges: [
+                for (final edge in projection.edges)
+                  GraphEdge(
+                    id: edge.id,
+                    source: GraphIdentifier(edge.source.value),
+                    target: GraphIdentifier(edge.target.value),
+                    color: edgeColor,
+                    sourceSide: sides.$1,
+                    targetSide: sides.$2,
+                    sourceAt: _outletPlace(edge, projection.edges),
+                    label: switch (edge.share) {
+                      final share? => "${(share * 100).round()}%",
+                      // A card with room for it names its exits itself.
+                      null when tall.contains(edge.source) => null,
+                      null => words[edge.outlet],
+                    },
+                  ),
+              ],
+            ),
+            onElementsMoved: childScope.enabled && !childScope.readOnly
+                ? (changes) {
+                    _reportResourcesWrite(
+                      childScope,
+                      host.moveGraphNodes([
+                        for (final change in changes)
+                          PortableGraphPositionChange(
+                            skir.ResourceId(value: change.id.id),
+                            change.x,
+                            change.y,
+                          ),
+                      ], context: childScope.invocation),
+                    );
+                  }
+                : null,
+            onElementsResized: childScope.enabled && !childScope.readOnly
+                ? (changes) {
+                    _reportResourcesWrite(
+                      childScope,
+                      host.resizeGraphNodes([
+                        for (final change in changes)
+                          PortableGraphSizeChange(
+                            skir.ResourceId(value: change.id.id),
+                            change.width,
+                            change.height,
+                          ),
+                      ], context: childScope.invocation),
+                    );
+                  }
+                : null,
+          );
+          if (members.isNotEmpty) return graph;
+          return Stack(
+            fit: StackFit.passthrough,
+            children: [
+              graph,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Center(
+                    child: _EmptyGraph(
+                      editable: childScope.enabled && !childScope.readOnly,
+                    ),
+                  ),
+                ),
               ),
-          ],
-          edges: [
-            for (final edge in projection.edges)
-              GraphEdge(
-                id: edge.id,
-                source: GraphIdentifier(edge.source.value),
-                target: GraphIdentifier(edge.target.value),
-                color: edgeColor,
-                sourceSide: sides.$1,
-                targetSide: sides.$2,
-              ),
-          ],
-        ),
-        onElementsMoved: childScope.enabled && !childScope.readOnly
-            ? (changes) {
-                _reportResourcesWrite(
-                  childScope,
-                  host.moveGraphNodes([
-                    for (final change in changes)
-                      PortableGraphPositionChange(
-                        skir.ResourceId(value: change.id.id),
-                        change.x,
-                        change.y,
-                      ),
-                  ], context: childScope.invocation),
-                );
-              }
-            : null,
-        onElementsResized: childScope.enabled && !childScope.readOnly
-            ? (changes) {
-                _reportResourcesWrite(
-                  childScope,
-                  host.resizeGraphNodes([
-                    for (final change in changes)
-                      PortableGraphSizeChange(
-                        skir.ResourceId(value: change.id.id),
-                        change.width,
-                        change.height,
-                      ),
-                  ], context: childScope.invocation),
-                );
-              }
-            : null,
+            ],
+          );
+        },
       ),
     );
   }
@@ -274,65 +328,58 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
   ) {
     final childScope = view.scope;
     final editable = childScope.enabled && !childScope.readOnly;
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        children: [
-          Expanded(
-            // Track headers can be narrower than an item row; the item keeps
-            // a usable width and is clipped instead of overflowing.
-            child: ConstraintsTransformBox(
-              alignment: AlignmentDirectional.centerStart,
-              clipBehavior: Clip.hardEdge,
-              constraintsTransform: (constraints) => constraints.copyWith(
-                minWidth: 0,
-                maxWidth: max(constraints.maxWidth, _minimumTrackItemWidth),
-              ),
-              child: KeyedSubtree(
-                key: ValueKey(member.resource),
-                child: _wrapResourceItem(
-                  context,
-                  view,
-                  member,
-                  _resourceItem(context, member, view),
-                ),
+    void remove({required bool delete}) => _reportResourcesWrite(
+      childScope,
+      host.removeMember(member, delete: delete, context: childScope.invocation),
+    );
+    return Row(
+      children: [
+        Expanded(
+          // Track headers can be narrower than an item row; the item keeps
+          // a usable width and is clipped instead of overflowing.
+          child: ConstraintsTransformBox(
+            alignment: AlignmentDirectional.centerStart,
+            clipBehavior: Clip.hardEdge,
+            constraintsTransform: (constraints) => constraints.copyWith(
+              minWidth: 0,
+              maxWidth: max(constraints.maxWidth, _minimumTrackItemWidth),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(member.resource),
+              child: _wrapResourceItem(
+                context,
+                view,
+                member,
+                _resourceItem(context, member, view),
               ),
             ),
           ),
+        ),
+        if (editable)
           ContextMenuRegion(
             enableGestures: false,
             items: [
-              for (final (label, delete) in [
-                ("Take out of this list", false),
-                ("Delete", true),
-              ])
-                MenuItem(
-                  label: label,
-                  color: delete ? context.colors.danger : null,
-                  hold: delete
-                      ? const ButtonHold.light("Undo brings it back.")
-                      : null,
-                  onPressed: editable
-                      ? () => _reportResourcesWrite(
-                          childScope,
-                          host.removeMember(
-                            member,
-                            delete: delete,
-                            context: childScope.invocation,
-                          ),
-                        )
-                      : null,
-                ),
+              MenuItem(
+                label: "Take off this timeline",
+                icon: const Icon(Icons.link_off_rounded),
+                onPressed: () => remove(delete: false),
+              ),
+              MenuItem(
+                label: "Delete",
+                icon: const Icon(Icons.delete_rounded),
+                color: context.colors.contentDanger,
+                hold: const ButtonHold.light("Undo brings it back."),
+                onPressed: () => remove(delete: true),
+              ),
             ],
-            builder: (context, menu, _) => Button.icon(
-              label: "More actions",
-              icon: const Icon(Icons.more_vert),
-              onPressed: editable ? ContextMenuRegion.onPress(menu) : null,
+            builder: (context, controller, _) => Button.icon(
+              label: "More for ${member.appearance.name}",
+              icon: const Icon(Icons.more_horiz_rounded),
+              selected: controller.isOpen,
+              onPressed: ContextMenuRegion.onPress(controller),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -426,6 +473,12 @@ Widget _resourceItem(
           skir.PresentationRole.item,
         );
   final content = switch (selected) {
+    // A type that says how it looks itself is drawn that way. What it only
+    // takes over from a wider type says less than a card can.
+    _
+        when view.layout == PortableResourcesLayoutKind.graph &&
+            !_hasOwnItem(selected, projected.configuration) =>
+      _resourceNode(parent, member),
     SelectedEditorPresentation() => PortablePresentationNodeRenderer(
       node: selected.material.layout,
       scope: parent.forResourcePresentation(projected, selected),
@@ -463,6 +516,71 @@ Widget _resourceItem(
     child: content,
   );
 }
+
+bool _hasOwnItem(
+  EditorPresentationSelection? selected,
+  skir.TypeSelection type,
+) => switch (selected) {
+  SelectedEditorPresentation(:final descriptor) => switch (descriptor.target) {
+    skir.PresentationTarget_namedWrapper(:final value) =>
+      value.definition == type.definition,
+    _ => false,
+  },
+  // Its problem has to be seen.
+  ConflictingEditorPresentation() || UnavailableEditorPresentation() => true,
+  _ => false,
+};
+
+Widget _resourceNode(
+  PortablePresentationScope parent,
+  PortableResourceMember member,
+) {
+  final projected = member.resourceProjection;
+  final type = projected.configuration;
+  return ResourceNode(
+    appearance: member.appearance,
+    kind: resourceKind(parent.catalog?.typeSelectionName(type) ?? ""),
+    fact: resourceFact(projected.value),
+    flow: member.flow,
+    exits: {
+      for (final exit in member.exits)
+        outletWords(exit): outletPlace(exit, among: member.exits),
+    },
+    problems: [for (final problem in projected.diagnostics) problem.message],
+  );
+}
+
+/// What to call the lines of each outlet. The one most lines of a graph leave
+/// from needs no name.
+Map<String, String> _outletWords(List<PortableResourceEdge> edges) {
+  final used = groupBy(
+    edges.where((edge) => edge.outlet != null),
+    (edge) => edge.outlet!,
+  );
+  final most = used.entries
+      .sortedBy<num>((entry) => -entry.value.length)
+      .firstOrNull
+      ?.key;
+  return {
+    for (final outlet in used.keys)
+      if (outlet != most) outlet: outletWords(outlet),
+  };
+}
+
+/// Where on its member the line [edge] leaves, among the outlets that are used.
+double _outletPlace(
+  PortableResourceEdge edge,
+  List<PortableResourceEdge> edges,
+) => switch (edge.outlet) {
+  null => 0.5,
+  final outlet => outletPlace(
+    outlet,
+    among: {
+      for (final other in edges)
+        if (other.source == edge.source) ?other.outlet,
+    },
+  ),
+};
 
 /// Adds the application's member interaction, or keyboard and pointer
 /// activation through the open callback when none is installed.
@@ -503,7 +621,7 @@ class _DefaultResourceItem extends HookWidget {
     void activate() => open?.call(member.resource);
     return Semantics(
       button: open != null,
-      label: member.appearance.label,
+      label: member.appearance.name,
       child: FocusableActionDetector(
         enabled: open != null,
         mouseCursor: open == null
@@ -548,6 +666,41 @@ class _EmptyResources extends StatelessWidget {
       "Nothing here yet",
       style: context.theme.textTheme.bodySmall?.copyWith(
         color: context.colors.contentDisabled,
+      ),
+    ),
+  );
+}
+
+/// Says what a canvas is for while it has nothing on it.
+class _EmptyGraph extends StatelessWidget {
+  const _EmptyGraph({required this.editable});
+
+  final bool editable;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.all(context.spacing.space6),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 340),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.spacing.space2,
+        children: [
+          Text(
+            "Nothing here yet",
+            textAlign: TextAlign.center,
+            style: context.theme.textTheme.titleMedium,
+          ),
+          if (editable)
+            Text(
+              "What you create stands here as a card. Drag from the edge of a "
+              "card to say what comes next.",
+              textAlign: TextAlign.center,
+              style: context.theme.textTheme.bodyMedium?.copyWith(
+                color: context.colors.contentSecondary,
+              ),
+            ),
+        ],
       ),
     ),
   );
@@ -953,15 +1106,16 @@ TimelineElement? _timelineElement(
   TimelineIdentifier? parent,
 ) {
   final id = TimelineIdentifier(cue.resource.value);
-  final color = Theme.of(context).colorScheme.primary;
   final openResource = scope.openResource;
   final open = openResource == null ? null : () => openResource(cue.resource);
+  final color = cue.appearance.accentColor;
   final selectable = PortableResourcesInteractionScope.maybeOf(context)
       ?.selectableFor
       ?.call(cue.resource);
   Widget build(BuildContext _, TimelineElementBuildData data) => TimelineCue(
     data: data,
-    label: cue.label,
+    appearance: cue.appearance,
+    kind: cue.kind,
     selectableId: selectable,
     onOpen: open,
   );

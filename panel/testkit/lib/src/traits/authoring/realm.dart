@@ -32,10 +32,11 @@ Tag tag(
 );
 
 /// A Page named [name], owned by [book] when given.
-Page page(String name, {Book? book}) => Page(
+Page page(String name, {Book? book, String chapter = ""}) => Page(
   pageId: skir.ResourceId(value: "page:${name.snakeCase()}"),
   name: name,
   bookId: book?.bookId,
+  chapter: chapter,
 );
 
 /// A scene named [name] whose timeline shows [tracks], identified by its
@@ -54,12 +55,28 @@ Track track(String name, {List<Cue> cues = const []}) => Track(
 );
 
 /// A cue named [name] spanning the frames [from] to [to], identified by its
-/// snake cased name.
-Cue cue(String name, {required int from, required int to}) => Cue(
+/// snake cased name. Its [kind] can also be "viewCue", "personCue", "wordsCue",
+/// "lightCue" or "soundCue".
+Cue cue(
+  String name, {
+  required int from,
+  required int to,
+  String kind = "cue",
+}) => Cue(
+  kind: kind,
   cueId: skir.ResourceId(value: "cue:${name.snakeCase()}"),
   name: name,
   startFrame: from,
   endFrame: to,
+);
+
+/// A cue named [name] that happens in the frame [at], identified by its snake
+/// cased name.
+Cue moment(String name, {required int at, String kind = "cue"}) => Cue(
+  kind: kind,
+  cueId: skir.ResourceId(value: "cue:${name.snakeCase()}"),
+  name: name,
+  startFrame: at,
 );
 
 /// A Realm named [name] in the signed in user's organization, holding
@@ -100,19 +117,18 @@ List<Trait> adaServing(AuthoringDocument document, {String name = "Main"}) => [
 /// A Realm named [name] on the real definitions of the engine and its
 /// extensions, holding the example content the Kotlin side wrote: created
 /// resources start as the Realm starts them, and its Delete works. Everything a
-/// story or test finds in it comes from [ExampleRealm], but for what [adding]
-/// puts next to it.
-Trait exampleRealm({
-  String name = "Main",
-  List<ExampleResource> adding = const [],
-}) => _Realm(
-  RealmSeed(
-    name: name,
-    saved: adding.isEmpty ? ExampleRealm.document : exampleRealmWith(adding),
-    starts: ExampleRealm.starts,
-    operations: ExampleRealm.operations,
-  ),
-);
+/// story or test finds in it comes from [ExampleRealm]. With [content] it holds
+/// that instead, such as an [exampleLibrary] or an
+/// [exampleRealmWith] more in it.
+Trait exampleRealm({String name = "Main", AuthoringDocument? content}) =>
+    _Realm(
+      RealmSeed(
+        name: name,
+        saved: content ?? ExampleRealm.document,
+        starts: ExampleRealm.starts,
+        operations: ExampleRealm.operations,
+      ),
+    );
 
 /// The worlds an [AuthoredDraft] is edited in.
 extension AuthoredDraftWorlds on AuthoredDraft {

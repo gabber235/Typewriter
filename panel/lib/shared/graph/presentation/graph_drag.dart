@@ -54,7 +54,11 @@ class GraphDragSource<T extends GraphDragData> {
     if (!_closed && identical(draggable.data, offered)) {
       _startPosition = position;
     }
-    return childDragAnchorStrategy(draggable, context, position);
+    return offered.grabbedAt = childDragAnchorStrategy(
+      draggable,
+      context,
+      position,
+    );
   }
 
   void begin(GraphDragPayload<T> offered) {
