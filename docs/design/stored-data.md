@@ -132,7 +132,7 @@ suspend fun Elapsed<Wage>.payInto(wallet: Wallet): Write? = if (due.coins == 0) 
 
 Kotlin reads a `Settable` only inside a [transaction function](#transaction-functions) (decided 2026-11-04). A `get()` anywhere else does not compile, so a handler cannot read a value and write it back by accident. Kotlin cannot see where a plain value came from, so `Set(event.new + 1).attempt()` with a value from an event or parameter still compiles.
 
-Formulas read a creator variable by its name. Designed and not built: reading a Kotlin `Stored` type in a formula, and `.all`, which reads every row. In Kotlin, each `Stored` type gets a generated accessor that takes its keys and gives a `Settable` of the whole record:
+Formulas read a creator variable by its name, and every row of it with [`.all`](#who-is-in-it). Designed and not built: reading a Kotlin `Stored` type in a formula. In Kotlin, each `Stored` type gets a generated accessor that takes its keys and gives a `Settable` of the whole record:
 
 ```kotlin
 reputation(protagonist, npc): Settable<Reputation>
@@ -356,7 +356,10 @@ coins.all.sortedByDescending { it.value }.take(10)
 Party.all.filter { it.bank > 100 }                              // with fields, each row is the thing itself
 ```
 
-- A `filter` with `==` on a key or the value fetches only those rows. Any other reads them all, and the editor says so.
+- A `filter` with `==` on a key or the value fetches only those rows, also as one part of an `and`. Any other reads them all, and the editor says so. For the value that works for a thing, another identity, text, a whole number, yes or no, and a choice. A field of a thing is stored inside it, so `Party.all.filter { it.bank == 100 }` reads them all.
+- `.all` is always every row, never those of one player. A row from before the variable had its present keys is left out.
+- In a change, the rows are as the lines above it leave them.
+- A key cannot be called `value` or `previous`, since a row, a requirement and an event use those names for what is kept.
 - With an `Id`, a row exists from when it is made until it is dropped. Without one, from its first write until it is emptied or dropped.
 - Something between two players, such as a friendship, can be a variable with an `Id` and the fields `first` and `second`. A set of identities as one key is for Kotlin only: on a variable it is a finding. Whether a creator gets that key is open.
 - One party per player follows from the keys: one value cannot be two parties. Several guilds per player is `rank`, with both as keys.
@@ -409,9 +412,8 @@ A book can use a variable of another book only when it imports that book (decide
 
 ### Variables: not built
 
-What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, except what is named as built and not merged below, and also what this list does not name: **a `let` that goes on to the links**, **what is dropped leaves the chain**, **`follow`**, and **requirements that read keys and other variables**. The largest parts first:
+What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, except what is named as built and not merged below, and also what this list does not name: **a `let` that goes on to the links** and **what is dropped leaves the chain**. The largest parts first:
 
-- **`.all` on a variable**, and fetching only the rows a `filter` needs. Today it lists live values only.
 - **Events for every variable**, with its keys by name.
 - **The choice of a variable as a type in the panel.** The type picker offers only types from code, so a creator cannot pick `Party` for the field `party` yet.
 - **Ending an entry's identity when it is unpublished** is the rule above, but the realm does not do it yet.
@@ -421,6 +423,8 @@ Built and not merged:
 - **Fields**, their editor in the panel, reading and writing one of them, and requirements that judge them together, as in `value.kills >= previous.kills`.
 - **The variable as a type** in a formula, in what another variable holds, and as a key, as in `rank(club, alice)`. It does not look at the fields, so a guild can point to a guild.
 - **[Making](#making-one) and [`drop`](#drop)** in a change. Each stored row keeps what its value points to, found by the type when it is written. The change that ends a thing empties every row of a variable with a requirement, and at most 500 others. The rest reads as empty at once and is cleaned up after it, and each of those is a change of its own for the events that follow it.
+- **[`.all`](#who-is-in-it) on a variable**, fetching only the rows a `filter` needs, and [`follow`](formula-language.md#standard-library).
+- **[Requirements](#requirements) that read keys and other variables**, checked on what the whole write leaves.
 - **Text, whole number, world and choice keys**, any number of them, given in a call or left out. A change finds a row while it runs, from any value that can be a key, as in `victim.coins += 5` and `players.forEach { it.coins += 25 }`. V1 has one row for each variable, found before the body.
 
 ### Reacting to a variable
@@ -525,10 +529,10 @@ A condition reads `value`, `previous`, the keys, content that never changes by i
 - When two players take the last place at once, one gets it and the other write is refused as a whole.
 - With fields there is one list for all of them: `value` is the thing, `previous` its fields as they were, and it runs when any field is written.
 - It never reads a live value, the clock or chance, since the answer would change while nobody writes. That is a `requirement_reads_more` finding, also when a definition does it. So is a field that can be computed, on a resource known only through a reference, because which formula it runs is not known while writing.
-- Only a write to its own variable checks it. When another variable can break it too, the editor says so and helps add a requirement there.
-- A default its own requirements refuse is a `default_refused` finding. Requirements that read other variables have no value to test at publish.
+- Only a write to its own variable checks it. When another variable can break it too, that is a `requirement_unguarded` warning, until a requirement there reads this variable in turn. The warning names the other variable. A button that adds the requirement there is not built.
+- A default its own requirements refuse is a `default_refused` finding. Requirements that read keys or other variables have no value to test at publish.
 
-Reading the keys and other variables is accepted and not built. The rules for clearing and resets are in [node-7.md](node-7.md#one-variable-one-final-check).
+Reading the keys and other variables is built and not merged. The rules for clearing and resets are in [node-7.md](node-7.md#one-variable-one-final-check).
 
 There are no variable reactions (decided 2026-12-22). A value that follows from others is a definition. A change that belongs to a write goes in the same `Changes`. A later consequence is an event entry, and a value that ends at a time stores that time.
 

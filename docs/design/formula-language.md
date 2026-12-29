@@ -168,7 +168,7 @@ drop(club)               club.drop()
 - A call that [makes a new thing](stored-data.md#making-one) never fills a key from scope.
 - A field of a thing always needs its dot: `club.bank`, never only `bank`. When a name after a dot could be several things, a field, what an entry gives and what an engine value offers win over a variable. A function that already takes such a value keeps its meaning in an existing formula, and the variable takes the name once a creator edits that formula. The dot fills the first key and never looks for one that fits. With the keys `from` and `to`, `alice.debt(bob)` is `debt(alice, bob)`. With the keys `guild` and `protagonist`, `alice.rank` is an error, since Alice is no guild: write `guild.rank(alice)`.
 
-In V1 the dot works for context parameters. Built and not merged: a variable after a dot, and a variable called with its keys, both to read and to write, such as `victim.coins += 5` and `rank(guild, alice) = Officer`. Designed, not built: a dot that fills the first ordinary parameter. See [the build graph](build-graph.md).
+In V1 the dot works for context parameters. Built and not merged: a variable after a dot, and a variable called with its keys, both to read and to write, such as `victim.coins += 5` and `rank(guild, alice) = Officer`. So is a dot that fills the first ordinary parameter of a Definition, such as `club.members`. Designed, not built: the same for a function of an extension. See [the build graph](build-graph.md).
 
 ### Type fields
 
@@ -438,7 +438,7 @@ Stdlib providers may call the existing Kotlin portable kernels (`sdk/typewriter-
 
 A provider declares an ordered value as `T : Comparable<T>`. Codegen turns that bound into `Ordered`, which the checker accepts for every type that has a `compareTo` of its own kind, so `max`, `clamp` and `sortedBy` work wherever `<` does. A code type gets such a `compareTo` only when its Kotlin type is `Comparable` to itself, which codegen checks.
 
-`follow` walks from one thing to the next (accepted 2026-12-27, not built). It is given the next one, or a list of them, and answers everything it can reach, each once:
+`follow` walks from one thing to the next (accepted 2026-12-27, built and not merged). It is given the next one, or a list of them, and answers everything it can reach, each once:
 
 ```
 guild.follow { it.overlord }                                   // every guild above this one
@@ -485,7 +485,7 @@ data class Definition<T>(
   value: protagonist.quests_done >= 10
   ```
 
-- **Functions about a party** are the same. `members`, with `club: Party`, is read as `club.members`. Designed, not built: it needs a [variable as a type](stored-data.md#one-value-or-the-thing), `.all` on a variable, and [one way to call](#one-way-to-call).
+- **Functions about a party** are the same. `members`, with `club: Party`, is read as `club.members`. It uses a [variable as a type](stored-data.md#one-value-or-the-thing), [`.all` on a variable](stored-data.md#who-is-in-it), and [one way to call](#one-way-to-call). Built and not merged.
 
   ```
   Definition "members" type: (club: Party) -> List<Protagonist>
