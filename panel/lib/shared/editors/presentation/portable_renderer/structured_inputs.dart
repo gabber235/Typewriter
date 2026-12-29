@@ -38,7 +38,10 @@ extension _PortableStructuredInputRendering
     }
     final nested = selected?.presentation == null
         ? null
-        : childScope.withConfiguredValue(control.control.binding);
+        : childScope
+              .withConfiguredValue(control.control.binding)
+              // The kinds are offered right here.
+              ?.withActivePresentation(_kindChoiceId);
     String choiceLabel(skir.ConcreteTypePresentation candidate) =>
         switch (_string(childScope, candidate.label)) {
           _ResolvedValue(:final value) => value,
