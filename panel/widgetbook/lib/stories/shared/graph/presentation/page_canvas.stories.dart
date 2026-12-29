@@ -194,6 +194,7 @@ Widget sceneUseCase(BuildContext context) => Story(
   [
     signedIn(ada, organization: acme),
     realm(books: [_lighthouse], pages: _aroundTheScene, scenes: [_lampGoesOut]),
+    operations(const [RealmOperation.delete()]),
   ],
   at: PanelLocation.route(
     const RealmRouteTree().surface(

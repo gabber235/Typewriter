@@ -63,7 +63,7 @@ void main() {
     final panel = await tester.pumpStory(resourceDropTargetStory);
 
     final menu = await panel.item(_entry).contextMenu();
-    expect(menu.entries, containsAll(["Open", "Inspect", "Move to"]));
+    expect(menu.entries, containsAll(["Open", "Move to"]));
     await menu.choose("Move to");
     await tester.runStory();
 

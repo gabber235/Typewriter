@@ -9,8 +9,9 @@ void main() {
   const move = RealmOperation.moveTo();
   const delete = RealmOperation.delete();
 
-  testWidgets("menus lead with Open and Inspect, then list the operations by "
-      "group", (tester) async {
+  testWidgets("menus lead with Open, then list the operations by group", (
+    tester,
+  ) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       realm(books: [first, second]),
@@ -19,7 +20,7 @@ void main() {
 
     final entries = await panel.resources.row("First").operations.open();
 
-    expect(entries, ["Open", "Inspect", "Duplicate", "Move to", "Delete"]);
+    expect(entries, ["Open", "Duplicate", "Move to", "Delete"]);
   });
 
   testWidgets("the inspector offers the operations declared as buttons", (
@@ -62,22 +63,6 @@ void main() {
       );
     });
   }
-
-  testWidgets("Inspect selects the resource and moves focus into the "
-      "inspector without navigating", (tester) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada, organization: acme),
-      realm(books: [first, second]),
-      operations(const [reveal, move, delete]),
-    ]);
-    final home = panel.path;
-
-    await panel.resources.row("First").operations.choose("Inspect");
-
-    expect(panel.path, home);
-    expect(panel.resources.selected, [first.bookId]);
-    expect(panel.focused, "title");
-  });
 
   testWidgets("the Delete key asks for the confirmation the Realm returns "
       "and deletes only once confirmed", (tester) async {
