@@ -143,147 +143,139 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         : _presentationInsets(appearance!.cardPadding);
     final members = view.members;
     final interactions = PortableResourcesInteractionScope.maybeOf(context);
-    // Its members hang on lines, so all of it comes up as one.
     final selectableFor = interactions?.selectableFor;
     final exits = {for (final member in members) member.resource: member.exits};
-    return Rises(
-      child: Builder(
-        builder: (context) {
-          final companion = interactions?.graphCompanion?.call(
-            context,
-            view,
-            projection.edges,
-          );
-          List<PortablePresentationDiagnostic> problemsOf(
-            PortableResourceMember member,
-          ) => [
-            ...member.resourceProjection.diagnostics,
-            ...?companion?.problems[member.resource],
-          ];
-          final graph = Graph(
-            selectableFor: selectableFor == null
-                ? null
-                : (id) => selectableFor(skir.ResourceId(value: id.id)),
-            linking: companion?.linking,
-            trail: companion?.trail,
-            canvasBuilder: interactions?.canvasBuilder == null
-                ? null
-                : (context, toGrid, canvas) => interactions!.canvasBuilder!(
+    return Builder(
+      builder: (context) {
+        final companion = interactions?.graphCompanion?.call(
+          context,
+          view,
+          projection.edges,
+        );
+        List<PortablePresentationDiagnostic> problemsOf(
+          PortableResourceMember member,
+        ) => [
+          ...member.resourceProjection.diagnostics,
+          ...?companion?.problems[member.resource],
+        ];
+        final graph = Graph(
+          selectableFor: selectableFor == null
+              ? null
+              : (id) => selectableFor(skir.ResourceId(value: id.id)),
+          linking: companion?.linking,
+          trail: companion?.trail,
+          canvasBuilder: interactions?.canvasBuilder == null
+              ? null
+              : (context, toGrid, canvas) =>
+                    interactions!.canvasBuilder!(context, view, toGrid, canvas),
+          data: GraphData(
+            cellSize: cellSize,
+            elements: [
+              for (final (index, member) in members.indexed)
+                GraphElement(
+                  id: GraphIdentifier(member.resource.value),
+                  x: member.graph?.x ?? 0,
+                  y: member.graph?.y ?? index * 2,
+                  width: member.graph?.width ?? 4,
+                  height: member.graph?.height ?? 1,
+                  color: member.appearance.accentColor,
+                  sketch: ResourceNode.sketchOf(
                     context,
-                    view,
-                    toGrid,
-                    canvas,
+                    member.appearance,
+                    flow: member.flow,
+                    mark: problemColor(context, problemsOf(member)),
                   ),
-            data: GraphData(
-              cellSize: cellSize,
-              elements: [
-                for (final (index, member) in members.indexed)
-                  GraphElement(
-                    id: GraphIdentifier(member.resource.value),
-                    x: member.graph?.x ?? 0,
-                    y: member.graph?.y ?? index * 2,
-                    width: member.graph?.width ?? 4,
-                    height: member.graph?.height ?? 1,
-                    color: member.appearance.accentColor,
-                    sketch: ResourceNode.sketchOf(
+                  builder: (context) {
+                    final presentation = _resourceItem(
                       context,
-                      member.appearance,
-                      flow: member.flow,
-                      mark: problemColor(context, problemsOf(member)),
-                    ),
-                    builder: (context) {
-                      final presentation = _resourceItem(
-                        context,
-                        member,
-                        view,
-                        problems: problemsOf(member),
-                      );
-                      final child = cardPadding == null
-                          ? presentation
-                          : Padding(padding: cardPadding, child: presentation);
-                      return _wrapResourceItem(context, view, member, child);
-                    },
-                  ),
-              ],
-              edges: [
-                for (final edge in projection.edges)
-                  GraphEdge(
-                    id: edge.id,
-                    source: GraphIdentifier(edge.source.value),
-                    target: GraphIdentifier(edge.target.value),
-                    color: edgeColor,
-                    sourceSide: sides.$1,
-                    targetSide: sides.$2,
-                    sourceAt: outletPlace(
-                      edge.outlet,
-                      among: exits[edge.source] ?? const [],
-                    ),
-                    label: switch (edge.share) {
-                      final share? => "${(share * 100).round()}%",
-                      // The way it goes when all is well needs no name.
-                      null
-                          when edge.outlet == exits[edge.source]?.firstOrNull =>
-                        null,
-                      null => switch (edge.outlet) {
-                        final outlet? => outletWords(outlet),
-                        null => null,
-                      },
-                    },
-                  ),
-              ],
-            ),
-            onElementsMoved: childScope.enabled && !childScope.readOnly
-                ? (changes) {
-                    _reportResourcesWrite(
-                      childScope,
-                      host.moveGraphNodes([
-                        for (final change in changes)
-                          PortableGraphPositionChange(
-                            skir.ResourceId(value: change.id.id),
-                            change.x,
-                            change.y,
-                          ),
-                      ], context: childScope.invocation),
+                      member,
+                      view,
+                      problems: problemsOf(member),
                     );
-                  }
-                : null,
-            onElementsResized: childScope.enabled && !childScope.readOnly
-                ? (changes) {
-                    _reportResourcesWrite(
-                      childScope,
-                      host.resizeGraphNodes([
-                        for (final change in changes)
-                          PortableGraphSizeChange(
-                            skir.ResourceId(value: change.id.id),
-                            change.width,
-                            change.height,
-                          ),
-                      ], context: childScope.invocation),
-                    );
-                  }
-                : null,
-          );
-          if (members.isNotEmpty) return graph;
-          return Stack(
-            fit: StackFit.passthrough,
-            children: [
-              graph,
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Center(
-                    child: _EmptyPlane(
-                      hint: childScope.enabled && !childScope.readOnly
-                          ? "What you create stands here as a card. Drag from "
-                                "the edge of a card to say what comes next."
-                          : null,
-                    ),
+                    final child = cardPadding == null
+                        ? presentation
+                        : Padding(padding: cardPadding, child: presentation);
+                    return _wrapResourceItem(context, view, member, child);
+                  },
+                ),
+            ],
+            edges: [
+              for (final edge in projection.edges)
+                GraphEdge(
+                  id: edge.id,
+                  source: GraphIdentifier(edge.source.value),
+                  target: GraphIdentifier(edge.target.value),
+                  color: edgeColor,
+                  sourceSide: sides.$1,
+                  targetSide: sides.$2,
+                  sourceAt: outletPlace(
+                    edge.outlet,
+                    among: exits[edge.source] ?? const [],
+                  ),
+                  label: switch (edge.share) {
+                    final share? => "${(share * 100).round()}%",
+                    // The way it goes when all is well needs no name.
+                    null when edge.outlet == exits[edge.source]?.firstOrNull =>
+                      null,
+                    null => switch (edge.outlet) {
+                      final outlet? => outletWords(outlet),
+                      null => null,
+                    },
+                  },
+                ),
+            ],
+          ),
+          onElementsMoved: childScope.enabled && !childScope.readOnly
+              ? (changes) {
+                  _reportResourcesWrite(
+                    childScope,
+                    host.moveGraphNodes([
+                      for (final change in changes)
+                        PortableGraphPositionChange(
+                          skir.ResourceId(value: change.id.id),
+                          change.x,
+                          change.y,
+                        ),
+                    ], context: childScope.invocation),
+                  );
+                }
+              : null,
+          onElementsResized: childScope.enabled && !childScope.readOnly
+              ? (changes) {
+                  _reportResourcesWrite(
+                    childScope,
+                    host.resizeGraphNodes([
+                      for (final change in changes)
+                        PortableGraphSizeChange(
+                          skir.ResourceId(value: change.id.id),
+                          change.width,
+                          change.height,
+                        ),
+                    ], context: childScope.invocation),
+                  );
+                }
+              : null,
+        );
+        if (members.isNotEmpty) return graph;
+        return Stack(
+          fit: StackFit.passthrough,
+          children: [
+            graph,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Center(
+                  child: _EmptyPlane(
+                    hint: childScope.enabled && !childScope.readOnly
+                        ? "What you create stands here as a card. Drag from "
+                              "the edge of a card to say what comes next."
+                        : null,
                   ),
                 ),
               ),
-            ],
-          );
-        },
-      ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -635,10 +627,7 @@ Widget _wrapResourceItem(
       PortableResourcesInteractionScope.maybeOf(context)
           ?.itemBuilder(context, view, member, child) ??
       _DefaultResourceItem(view: view, member: member, child: child);
-  // The members of a graph hang on lines, which would come loose.
-  return view.layout == PortableResourcesLayoutKind.graph
-      ? item
-      : Rises(child: item);
+  return Rises(child: item);
 }
 
 /// Focusable member that opens on tap or activation and publishes its hover,

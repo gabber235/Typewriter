@@ -162,7 +162,7 @@ class GraphSurface extends MultiChildRenderObjectWidget {
       turned: turned,
       detail: detail,
       marks: marks,
-    );
+    )..pageLight = .of(context);
   }
 
   @override
@@ -181,7 +181,8 @@ class GraphSurface extends MultiChildRenderObjectWidget {
       ..lightBefore = lightBefore
       ..turned = turned
       ..detail = detail
-      ..marks = marks;
+      ..marks = marks
+      ..pageLight = .of(context);
   }
 }
 
@@ -226,7 +227,8 @@ class GraphSurfaceParentData extends ContainerBoxParentData<RenderBox> {
 class RenderGraphSurface extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, GraphSurfaceParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, GraphSurfaceParentData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, GraphSurfaceParentData>,
+        DrawsGround {
   RenderGraphSurface({
     required this._layout,
     required this._hold,

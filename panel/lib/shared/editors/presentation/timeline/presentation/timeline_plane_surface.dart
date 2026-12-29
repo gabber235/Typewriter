@@ -141,20 +141,22 @@ class TimelinePlaneSurface extends HookWidget {
                           onEnter: (_) => onPoint(placed.element.id),
                           onHover: (_) => onPoint(placed.element.id),
                           onExit: (_) => onPoint(null),
-                          child: _Comes(
-                            shown: placed.shown,
-                            child: placed.element.builder(
-                              context,
-                              TimelineElementBuildData(
-                                placed: placed,
-                                style: style,
-                                controller: controller,
-                                onCommitPreview: onCommitPreviews,
-                                resolveMovePreview: resolveMovePreview,
-                                moveAt: moveAt,
-                                snappingFor: snappingFor,
-                                resolveResize: resolveResize,
-                                neighbourOf: neighbourOf,
+                          child: Rises(
+                            child: _Comes(
+                              shown: placed.shown,
+                              child: placed.element.builder(
+                                context,
+                                TimelineElementBuildData(
+                                  placed: placed,
+                                  style: style,
+                                  controller: controller,
+                                  onCommitPreview: onCommitPreviews,
+                                  resolveMovePreview: resolveMovePreview,
+                                  moveAt: moveAt,
+                                  snappingFor: snappingFor,
+                                  resolveResize: resolveResize,
+                                  neighbourOf: neighbourOf,
+                                ),
                               ),
                             ),
                           ),
