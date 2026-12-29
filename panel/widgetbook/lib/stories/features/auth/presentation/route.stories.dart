@@ -74,7 +74,8 @@ Widget oneMoreBlockUseCase(BuildContext context) =>
     _tale(context, const OneMoreBlock());
 
 /// The page with one of its stories, once with each answer. Press an answer in
-/// the game to choose it yourself.
+/// the game to choose it yourself. Where no film can play, such as in the test
+/// that shows every widget, a knob goes to its moments.
 Widget _tale(BuildContext context, Tale tale) {
   final answers = tale.question!.answers;
   final answer = context.knobs.object.segmented(
@@ -83,6 +84,22 @@ Widget _tale(BuildContext context, Tale tale) {
     initialOption: answers.first,
     labelBuilder: (answer) => answer,
   );
+  if (!Film.canPlay) {
+    final moment = context.knobs.object.dropdown(
+      label: "The story is at",
+      options: tale.moments.keys.toList(),
+      initialOption: tale.moments.keys.first,
+      labelBuilder: (moment) => moment,
+    );
+    return Story([
+      const _SignsIn(signedOut: false, fails: false),
+      _StoryIsAt(
+        tale,
+        at: tale.moments[moment]!,
+        answer: answers.indexOf(answer),
+      ),
+    ], at: const PanelLocation.route(AuthRoute()));
+  }
   final film = Film(
     seconds: tale.ends * answers.length,
     marks: [
@@ -144,9 +161,12 @@ final class _JustLeft extends SignedOutHere {
 /// The page begins with this story. After it come the others, as on the real
 /// page, but a [film] tells the same one again.
 final class _StoryIsAt extends Trait {
-  const _StoryIsAt(this.tale, {this.answer = 0, this.film});
+  const _StoryIsAt(this.tale, {this.at = 0, this.answer = 0, this.film});
 
   final Tale tale;
+
+  /// How many seconds into it the page opens. A film has its own way there.
+  final double at;
 
   /// Which of the answers is given when nobody presses one.
   final int answer;
@@ -168,7 +188,7 @@ final class _StoryIsAt extends Trait {
       storyClockProvider.overrideWith((ref) {
         final clock = switch (film) {
           final film? => _FilmedClock(tale, chosen: answer, film: film),
-          null => StoryClock(tale: tale, chosen: answer),
+          null => StoryClock(tale: tale, at: at, chosen: answer),
         };
         ref.onDispose(clock.dispose);
         return clock;
