@@ -144,6 +144,16 @@ void main() {
     expect(flowOf("weather"), ResourceFlow.chooses);
   });
 
+  testWidgets("where an entry goes when all is well leaves from its middle, in "
+      "the order its type writes its links", (tester) async {
+    final panel = await openPage(tester);
+    final outlets = panel.workingDocument.linkOutletsOf(_named("welcome"));
+    expect([for (final it in outlets) it.name], ["triggers", "refused"]);
+    final names = [for (final it in outlets) it.name];
+    expect(outletPlace("triggers", among: names), 0.5);
+    expect(outletPlace("refused", among: names), lessThan(0.3));
+  });
+
   testWidgets("a page without entries says how it begins", (tester) async {
     final edit = AuthoringEdit.fromDocument(ExampleRealm.document);
     for (final entry

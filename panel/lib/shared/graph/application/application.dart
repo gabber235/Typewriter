@@ -17,3 +17,4 @@ export "graph_routes.dart";
 export "graph_spread.dart";
 export "graph_tidy.dart";
 export "graph_viewport_controller.dart";
+export "graph_walk.dart";

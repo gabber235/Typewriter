@@ -80,7 +80,7 @@ final _changes = <void Function(AuthoringEdit edit)>[
         [arrivalPage],
       )
       ..set(_nameOf(entry), skir.DataValue.wrapStringValue("fog_rolls_in"))
-      ..linkThrough(from, edit.toDocument().linkOutletsOf(from).last, entry)
+      ..linkThrough(from, edit.toDocument().linkOutletsOf(from).first, entry)
       ..placeNear(entry, const Offset(15, 6));
   },
   (edit) {

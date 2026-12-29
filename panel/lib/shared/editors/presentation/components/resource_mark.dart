@@ -2,76 +2,29 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// The icon of a resource on a tile in its accent.
-///
-/// The form of the tile tells the part it plays: round is where a chain
-/// begins, on its point is where one of several ways is chosen, and all others
-/// are square. So kinds with one accent still differ at a glance.
+/// The icon of a resource. The first letter of its [kind] stands in for an icon
+/// that is not there.
 class ResourceMark extends StatelessWidget {
   const ResourceMark({
     required this.appearance,
     required this.kind,
-    required this.ground,
-    this.flow = ResourceFlow.goesOn,
-    this.size = 34,
+    required this.color,
+    this.size = 25,
     super.key,
   });
 
   final skir.ResourceAppearance appearance;
-
-  /// Its first letter stands in for an icon that is not there.
   final String kind;
-
-  /// What the tile stands on.
-  final Color ground;
-  final ResourceFlow flow;
+  final Color color;
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
-    final accent = appearance.accentColor;
-    // The accent is chosen for a surface, so it moves towards the text.
-    final ink = Color.lerp(
-      accent,
-      context.colors.contentPrimary,
-      dark ? 0.3 : 0.18,
-    )!;
-    final fill = Color.alphaBlend(
-      accent.withValues(alpha: dark ? 0.26 : 0.16),
-      ground,
-    );
-    final chooses = flow == ResourceFlow.chooses;
-    final side = chooses ? size * 0.78 : size;
-    final tile = DecoratedBox(
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(switch (flow) {
-          ResourceFlow.begins => size / 2,
-          ResourceFlow.goesOn => size * 0.2,
-          ResourceFlow.chooses => size * 0.14,
-        }),
-      ),
-      child: SizedBox.square(dimension: side),
-    );
-    final icon = size * (chooses ? 0.5 : 0.58);
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          if (chooses) Transform.rotate(angle: pi / 4, child: tile) else tile,
-          ResourceIcon(
-            icon: appearance.icon,
-            color: ink,
-            size: icon,
-            standIn: _Initial(kind: kind, color: ink, size: icon),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ResourceIcon(
+    icon: appearance.icon,
+    color: color,
+    size: size,
+    standIn: _Initial(kind: kind, color: color, size: size),
+  );
 }
 
 /// The first letter of a kind. It waits a moment, so an icon that comes soon

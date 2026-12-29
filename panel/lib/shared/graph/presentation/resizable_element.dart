@@ -25,7 +25,10 @@ class ResizableElement extends HookConsumerWidget {
   final VoidCallback? onResizeCancel;
   final Widget child;
   final double cellSize;
-  static const _handleSize = 25.0;
+
+  /// How large the corner is that resizes. All of it lies on the element, as
+  /// new lines are drawn from outside of it.
+  static const handleSize = 24.0;
 
   /// What assistive technology reads for the corner resize handle.
   static const resizeHandleLabel = "Resize";
@@ -76,7 +79,7 @@ class ResizableElement extends HookConsumerWidget {
     }
 
     return ResizableElementSurface(
-      handleSize: _handleSize,
+      handleSize: handleSize,
       animationProgress: animation,
       outlineColor: Theme.of(context).colorScheme.onSurface,
       gestureDetector: MouseRegion(
@@ -139,7 +142,7 @@ class ResizableElement extends HookConsumerWidget {
               label: resizeHandleLabel,
               child: ColoredBox(
                 color: Colors.transparent,
-                child: SizedBox(width: _handleSize, height: _handleSize),
+                child: SizedBox(width: handleSize, height: handleSize),
               ),
             ),
           ),

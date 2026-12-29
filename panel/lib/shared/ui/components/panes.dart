@@ -326,7 +326,8 @@ class Pane extends StatefulWidget {
   final bool trapFocus;
   final EdgeInsetsGeometry? margin;
 
-  /// Whether the content goes on under [margin], with the ring over it.
+  /// Whether the content goes on to the edge without a [margin], with the ring
+  /// along that edge.
   final bool fills;
   final BorderRadiusGeometry? borderRadius;
 
@@ -426,12 +427,7 @@ class _PaneState extends State<Pane> {
           _PaneGeometryMarker(registration: _registration, child: result),
           if (widget.highlightOnFocus)
             Positioned.fill(
-              child: IgnorePointer(
-                child: Padding(
-                  padding: widget.margin ?? EdgeInsets.zero,
-                  child: ring(const SizedBox.expand()),
-                ),
-              ),
+              child: IgnorePointer(child: ring(const SizedBox.expand())),
             ),
         ],
       );

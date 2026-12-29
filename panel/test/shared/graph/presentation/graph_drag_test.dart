@@ -113,6 +113,7 @@ void main() {
         .hold
         .value
         .slots
+        .values
         .single;
     await gesture.up();
     await panel.settle();
