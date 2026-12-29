@@ -49,6 +49,7 @@ skir.OperationInvocation captureResourceOperationInvocation({
   final owners = {
     for (final resource in ids) ...parents.parents[resource] ?? const [],
   };
+  final wanted = ids.toSet();
   final occurrences = <skir.LinkOccurrence>[];
   for (final link in document.links) {
     final contract = document.catalog.snapshot.relations
@@ -59,7 +60,7 @@ skir.OperationInvocation captureResourceOperationInvocation({
         contract.first.cardinality == skir.EndpointCardinality.one;
     final owner = firstOwns ? link.first : link.second;
     final child = firstOwns ? link.second : link.first;
-    if (!ids.contains(child)) continue;
+    if (!wanted.contains(child)) continue;
     final path = firstOwns ? link.firstLocation : link.secondLocation;
     if (path == null) continue;
     occurrences.add(
@@ -158,13 +159,13 @@ class ResourceSelectionOperation extends SelectionOperation {
     required skir.OperationInvocation invocation,
     required skir.ResolvedResourceOperation operation,
     bool Function()? canMutate,
-  }) => switch (operation.definition.presentation.shortcut) {
-    skir.OperationShortcut.delete => _ShortcutResourceSelectionOperation(
+  }) => switch (_commandFor(operation.definition.presentation.shortcut)) {
+    final command? => _ShortcutResourceSelectionOperation(
       scope: scope,
       invocation: invocation,
       operation: operation,
       canMutate: canMutate,
-      command: ItemCommands.delete,
+      command: command,
     ),
     _ => ResourceSelectionOperation(
       scope: scope,
@@ -173,6 +174,13 @@ class ResourceSelectionOperation extends SelectionOperation {
       canMutate: canMutate,
     ),
   };
+
+  static Command? _commandFor(skir.OperationShortcut? shortcut) =>
+      switch (shortcut) {
+        skir.OperationShortcut.delete => ItemCommands.delete,
+        skir.OperationShortcut.duplicate => ItemCommands.duplicate,
+        _ => null,
+      };
 
   final AuthoringScope scope;
   final skir.OperationInvocation invocation;
@@ -204,6 +212,9 @@ class ResourceSelectionOperation extends SelectionOperation {
   @override
   bool canExecuteOn(List<Selectable> selection) => true;
 
+  /// The command that does the same from the keyboard, if any.
+  Command? get command => null;
+
   /// Prepares the operation for the captured targets. [initialInput] seeds
   /// the input, as a drop does with the resource dropped onto; the input form
   /// opens only when the Realm needs more.
@@ -225,6 +236,7 @@ class ResourceSelectionOperation extends SelectionOperation {
       commands: ref.read(authoredResourceCommandsProvider(scope)),
       invocation: captured,
       label: name,
+      tone: operation.definition.presentation.tone,
       canMutate: canMutate,
     );
     try {
@@ -249,6 +261,7 @@ class ResourceSelectionOperation extends SelectionOperation {
             skir.HeaderActionTone.destructive
         ? ref.context.colors.contentDanger
         : null,
+    command: enabled ? command : null,
     onPressed: enabled ? () => executeOn(ref) : null,
   );
 

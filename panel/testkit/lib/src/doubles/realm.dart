@@ -61,6 +61,7 @@ final class RealmOperation {
     : this(
         "Duplicate",
         group: skir.OperationGroup.edit,
+        shortcut: skir.OperationShortcut.duplicate,
         disabledBecause: disabledBecause,
       );
 

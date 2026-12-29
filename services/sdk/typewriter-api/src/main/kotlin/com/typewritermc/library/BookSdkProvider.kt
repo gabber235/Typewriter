@@ -16,17 +16,23 @@ import com.typewritermc.expression.shortcuts.take
 import com.typewritermc.expression.shortcuts.trim
 import com.typewritermc.expression.target
 import com.typewritermc.presentation.AppliedPresentation
+import com.typewritermc.presentation.ContainerStyle
 import com.typewritermc.presentation.FontWeight
 import com.typewritermc.presentation.IconOptions
 import com.typewritermc.presentation.Layout
+import com.typewritermc.presentation.PresentationColor
+import com.typewritermc.presentation.PresentationInsets
+import com.typewritermc.presentation.PresentationRadius
 import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.TextSizing
 import com.typewritermc.presentation.TextStyle
 import com.typewritermc.presentation.asPresentationColor
+import com.typewritermc.presentation.brightnessColor
 import com.typewritermc.presentation.createResource
 import com.typewritermc.presentation.focusRing
 import com.typewritermc.presentation.hoverLift
 import com.typewritermc.presentation.icon
+import com.typewritermc.presentation.literalColor
 import com.typewritermc.presentation.resource
 import com.typewritermc.presentation.searchChip
 import com.typewritermc.presentation.stackedCard
@@ -203,12 +209,43 @@ private fun Layout.bookTagChips(
         column(spacing = Spacing(4.0))
         val tag = item.resource
         showIf(tag.exists) {
-            searchChip(
+            coverLabel(
                 tag.fields.name.orIfBlank("Unnamed tag"),
                 tag.fields.color
                     .orElse(literal(UNTAGGED))
                     .asPresentationColor(),
             )
+        }
+    }
+}
+
+/**
+ * A paper label on a cover. It looks the same on every cover, so that it always reads well; only the dot has the
+ * color of its [accent].
+ */
+private fun Layout.coverLabel(
+    label: Expr<String, Handled>,
+    accent: PresentationColor,
+) {
+    val round = PresentationRadius.Custom(literal(1000.0))
+    container(
+        ContainerStyle(
+            background = brightnessColor(light = literalColor(Color(0xfff8f6fbu)), dark = literalColor(Color(0xffdcd9e4u))),
+            foreground = literalColor(Color(0xff26232du)),
+            radius = round,
+        ),
+    ) {
+        padding(PresentationInsets(Spacing(7.0), Spacing(2.0), Spacing(8.0), Spacing(2.0))) {
+            row(spacing = Spacing(5.0)) {
+                fixed { container(ContainerStyle(background = accent, radius = round)) { size(width = 7.0, height = 7.0) {} } }
+                flexible {
+                    text(
+                        value = label,
+                        style = TextStyle(sizing = TextSizing.Exact(literal(12.0)), weight = FontWeight(500)),
+                        paragraph = textParagraph(maxLines = 1, overflow = PresentationTextOverflow.ELLIPSIS),
+                    )
+                }
+            }
         }
     }
 }

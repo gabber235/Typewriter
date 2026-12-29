@@ -103,7 +103,7 @@ void main() {
     ]);
     await panel.openSurface(atlas.bookId);
 
-    await panel.resources.drag("Loose", onto: "intro");
+    await panel.resources.drag("Loose", onto: "Intro");
 
     await panel.eventually(
       () => expect(
@@ -122,7 +122,7 @@ void main() {
     ]);
     await panel.openSurface(atlas.bookId);
 
-    await panel.resources.drag("intro", onto: "act2");
+    await panel.resources.drag("Intro", onto: "Act2");
     await panel.eventually(
       () => expect(
         panel.working.textAt(scene.pageId, editorRootPath.field("chapter")),
@@ -135,7 +135,7 @@ void main() {
     );
 
     // A chapter never moves into its own subtree.
-    await panel.resources.drag("act2", onto: "intro");
+    await panel.resources.drag("Act2", onto: "Intro");
     await panel.settle();
     expect(
       panel.working.textAt(scene.pageId, editorRootPath.field("chapter")),

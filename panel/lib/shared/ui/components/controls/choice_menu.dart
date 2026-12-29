@@ -401,8 +401,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
           )
         else
           Flexible(
-            child: _FadingEdges(
-              controller: _scroll,
+            child: FadingEdges(
               child: ListView.builder(
                 controller: _scroll,
                 shrinkWrap: true,
@@ -507,46 +506,4 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       ),
     );
   }
-}
-
-/// Lets a list fade out where it goes on, instead of cutting a row in half.
-class _FadingEdges extends StatelessWidget {
-  const _FadingEdges({required this.controller, required this.child});
-
-  final ScrollController controller;
-  final Widget child;
-
-  static const _reach = 28.0;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    child: child,
-    builder: (context, child) => ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) {
-        final position = controller.hasClients ? controller.position : null;
-        final known = position != null && position.hasContentDimensions;
-        double edge(double beyond) => 1 - clampDouble(beyond / _reach, 0, 1);
-        final top = known ? edge(position.extentBefore) : 1.0;
-        final bottom = known ? edge(position.extentAfter) : 1.0;
-        final reach = clampDouble(_reach / max(1, bounds.height), 0, 0.5);
-        return LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            _solid.withValues(alpha: top),
-            _solid,
-            _solid,
-            _solid.withValues(alpha: bottom),
-          ],
-          stops: [0, reach, 1 - reach, 1],
-        ).createShader(bounds);
-      },
-      child: child,
-    ),
-  );
-
-  /// Only how solid it is counts for a mask.
-  static const _solid = Colors.black;
 }

@@ -32,9 +32,9 @@ skir.ValueLocation? shelfOf(
 
 /// How the cards of a shelf stand.
 enum ShelfOrder {
-  placed("As you placed them"),
+  placed("Your order"),
   opened("Opened last"),
-  named("By name"),
+  named("Name"),
   biggest("Most pages");
 
   const ShelfOrder(this.label);
@@ -100,13 +100,18 @@ class ResourceShelf extends HookConsumerWidget {
     final tags = {for (final own in tagged.values) ...own};
     final chosen = tags.contains(tag.value) ? tag.value : null;
     final words = outlineWords(query.text);
-    String nameOf(skir.ResourceId id) => switch (document.resource(id)) {
-      final record? => document.catalog.appearanceOf(record).label,
-      null => "",
-    };
+    skir.ResourceAppearance? lookOf(skir.ResourceId id) =>
+        switch (document.resource(id)) {
+          final record? => document.catalog.appearanceOf(record),
+          null => null,
+        };
+    String nameOf(skir.ResourceId id) => lookOf(id)?.name ?? "";
     bool shows(skir.ResourceId id) {
-      final name = nameOf(id).toLowerCase();
-      return words.every(name.contains) &&
+      final look = lookOf(id);
+      return [
+            look?.name ?? "",
+            look?.label ?? "",
+          ].any((name) => words.every(name.toLowerCase().contains)) &&
           (chosen == null || tagged[id]!.contains(chosen));
     }
 
@@ -176,11 +181,12 @@ class ResourceShelf extends HookConsumerWidget {
                         onPressed: () => ref.read(sort.notifier).choose(choice),
                       ),
                   ],
-                  builder: (context, menu, _) => Button(
+                  builder: (context, menu, _) => ToggleChip(
                     label: order.label,
-                    icon: const Icon(Icons.sort_rounded),
-                    size: ButtonSize.small,
-                    onPressed: ContextMenuRegion.onPress(menu),
+                    icon: const Icon(Icons.swap_vert_rounded),
+                    tooltip: "Change the order",
+                    selected: false,
+                    onChanged: (_) => ContextMenuRegion.onPress(menu)(),
                   ),
                 ),
                 for (final id in tags)
@@ -218,7 +224,17 @@ class ResourceShelf extends HookConsumerWidget {
                     }
                     return kept;
                   },
-                  child: cards,
+                  child: FadingEdges(
+                    child: MediaQuery(
+                      // The last card can be read beside the main action.
+                      data: MediaQuery.of(context).copyWith(
+                        padding: const EdgeInsets.only(
+                          bottom: PageAction.roomBelow,
+                        ),
+                      ),
+                      child: cards,
+                    ),
+                  ),
                 ),
         ),
       ],
@@ -226,54 +242,79 @@ class ResourceShelf extends HookConsumerWidget {
   }
 }
 
-/// Teaches what belongs on an empty shelf. The main action of the page starts
-/// the first one.
-/// The name of what the section [resource] collects, such as "Book", as long
-/// as it holds none.
+/// What the panel can tell about the section [resource] as long as it holds
+/// nothing, or null for a section it does not know, such as one of an
+/// extension.
 @riverpod
-String? missingIn(Ref ref, AuthoringScope scope, skir.ResourceId resource) {
-  final fields = ref.watch(resourceCreationFieldsProvider(scope, resource));
-  return ref.watch(
-    workingAuthoringDocumentProvider(scope).select((document) {
-      final value = document.value;
-      return value == null ||
-              fields.length != 1 ||
-              value.ownedBy(resource).isNotEmpty
-          ? null
-          : value.catalog.typeDefinitionName(fields.single.type);
-    }),
-  );
-}
+FirstDay? firstDayOf(Ref ref, AuthoringScope scope, skir.ResourceId resource) =>
+    ref.watch(
+      workingAuthoringDocumentProvider(scope).select((document) {
+        final value = document.value;
+        final section = value?.resource(resource);
+        return value == null ||
+                section == null ||
+                value.ownedBy(resource).isNotEmpty
+            ? null
+            : FirstDay.of(section.configuration.definition.typeId);
+      }),
+    );
 
 /// Tells what a section is for the first time somebody comes there.
-class FirstDay extends StatelessWidget {
-  const FirstDay._({required this.title, required this.text});
+enum FirstDay {
+  library(
+    declared: "c52850c175584f289e0b708b90a96ea3",
+    title: "Every story starts with a book",
+    text:
+        "A book holds one story, such as a quest line or a town. Its pages "
+        "hold what happens, and chapters keep long stories in order.",
+  ),
+  tags(
+    declared: "4d46660b0c0b4e009628ff28953a086e",
+    title: "Tags bring together what belongs together",
+    text:
+        "Give books a tag such as Quest or Winter event, and find them all "
+        "at once. A tag can stand under other tags, so a big idea can hold "
+        "smaller ones.",
+  ),
+  configurations(
+    declared: "2bd7642ebd064a4eb7688868019e8d59",
+    title: "Settle it once instead of everywhere",
+    text:
+        "A configuration holds settings for the whole realm, or only for the "
+        "parts you choose. Change it here, and everything it is for follows.",
+  );
 
-  /// What to tell while there is no [missing] yet, or null for what the panel
-  /// cannot explain, such as a section of an extension.
-  static FirstDay? of(String? missing) => switch (missing) {
-    "Book" => const FirstDay._(
-      title: "Every story starts with a book",
-      text:
-          "A book holds one story, such as a quest line or a town. Its pages "
-          "hold what happens, and chapters keep long stories in order.",
-    ),
-    "Tag" => const FirstDay._(
-      title: "Tags bring together what belongs together",
-      text:
-          "Give books a tag such as Quest or Winter event, and find them all "
-          "at once. A tag can stand under other tags, so a big idea can hold "
-          "smaller ones.",
+  const FirstDay({
+    required this.declared,
+    required this.title,
+    required this.text,
+  });
+
+  /// Knows a section by its type and not by its name, which an extension may
+  /// use for something else.
+  static FirstDay? of(skir.TypeId section) => switch (section) {
+    skir.TypeId_declaredWrapper(:final value) => values.firstWhereOrNull(
+      (it) => it.declared == value.value,
     ),
     _ => null,
   };
 
+  /// The declared id of the type of the section.
+  final String declared;
   final String title;
   final String text;
+}
+
+/// Shows [day] on a section that holds nothing. The main action of the page, if
+/// it has one, starts the first.
+class FirstDayView extends StatelessWidget {
+  const FirstDayView(this.day, {super.key});
+
+  final FirstDay day;
 
   @override
   Widget build(BuildContext context) =>
-      StandIn(title: title, text: text, act: TypewriterAct.greeting);
+      StandIn(title: day.title, text: day.text, act: TypewriterAct.greeting);
 }
 
 /// The field that holds the tags of a book.

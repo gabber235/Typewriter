@@ -14,6 +14,11 @@ void main() {
       libraryType("tag"),
       libraryType("track"),
       libraryType("cue"),
+      libraryType("viewCue"),
+      libraryType("personCue"),
+      libraryType("wordsCue"),
+      libraryType("lightCue"),
+      libraryType("soundCue"),
     });
     expect(
       catalog.isRealmRoot(catalog.beginSelection(libraryType("realm"))),

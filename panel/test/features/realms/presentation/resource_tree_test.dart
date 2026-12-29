@@ -61,7 +61,7 @@ void main() {
     ].join("\n");
   }
 
-  test("the folders on top follow each other without a gap", () {
+  test("the folders on top follow each other and never jump", () {
     final chapters = [for (var level = 1; level <= 8; level++) "Level $level"];
     final atlas = book("Atlas");
     final document = realmDocument(
@@ -82,11 +82,26 @@ void main() {
       OutlineShape.of(document, atlas.bookId)!,
     ).lines((_) => true);
 
-    for (var top = 0.5; top < lines.length; top += 0.5) {
+    var before = <OutlineFolder, double>{};
+    // At least five lines are always in sight.
+    for (var step = 1; step <= (lines.length - 5) * 20; step++) {
+      final top = step / 20;
       final kept = keptFolders(lines, top);
       for (final (index, (:folder, at: _)) in kept.indexed.skip(1)) {
         expect(folder.parent, kept[index - 1].folder, reason: "at $top");
       }
+      // Scrolling a little moves every folder a little, also when it takes its
+      // place on top or leaves it.
+      final now = {for (final (:folder, :at) in kept) folder: at};
+      for (final folder in {...before.keys, ...now.keys}) {
+        final own = lines.indexOf(folder) - top;
+        expect(
+          now[folder] ?? (own > 0 ? own : -1),
+          closeTo(before[folder] ?? own, 0.11),
+          reason: "${folder.path} at $top",
+        );
+      }
+      before = now;
     }
   });
 
@@ -186,6 +201,126 @@ Prologue
   Cave
     Echo
 End""");
+  });
+
+  testWidgets("a name written for the game reads like any other", (
+    tester,
+  ) async {
+    final harbour = at("old_town", "harbour_master");
+    final panel = await open(tester, pages: [harbour, start], on: harbour);
+    expect(shows("Harbour master"), isTrue);
+    expect(shows("Old town"), isTrue);
+    expect(shows("harbour_master"), isFalse);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(ResourceTree),
+        matching: find.byType(EditableText),
+      ),
+      "harbour_m",
+    );
+    await panel.settle();
+    expect(shows("Harbour master"), isTrue, reason: "found as it is written");
+    await tester.enterText(find.byType(EditableText).first, "");
+    await panel.settle();
+
+    await tester.tap(line("Harbour master"));
+    await panel.settle();
+    await panel.press(LogicalKeyboardKey.f2);
+    expect(
+      tester
+          .widgetList<EditableText>(find.byType(EditableText))
+          .map((field) => field.controller.text),
+      contains("harbour_master"),
+    );
+    await panel.press(LogicalKeyboardKey.escape);
+  });
+
+  test("a chapter that moves takes its name along as it is written", () {
+    final document = realmDocument(
+      books: [atlas],
+      pages: [at("old_town", "Gate"), at("quay", "Pier")],
+    );
+    final outline = ResourceOutline.of(
+      document,
+      OutlineShape.of(document, atlas.bookId)!,
+    );
+    final change = outline.move([
+      outline.byPath["old_town"]!,
+    ], const OutlineSpot("quay"));
+    expect(change!.folders.values, ["quay.old_town"]);
+  });
+
+  testWidgets("erasing letters of a name leaves the page alone", (
+    tester,
+  ) async {
+    final panel = await open(tester, real: true);
+    await tester.tap(line("Quay"));
+    await panel.settle();
+    await panel.press(LogicalKeyboardKey.f2);
+    await panel.press(LogicalKeyboardKey.backspace);
+    await panel.press(LogicalKeyboardKey.delete);
+    await panel.settle();
+
+    expect(tree(panel), contains("Quay"));
+    expect(panel.hasFocusOn("Name"), isTrue);
+  });
+
+  testWidgets("a copy stands beside its page and gets the keyboard", (
+    tester,
+  ) async {
+    final panel = await open(tester, real: true);
+    await tester.tap(line("Quay"));
+    await panel.settle();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await panel.press(LogicalKeyboardKey.keyD);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await panel.settle();
+    expect("Quay".allMatches(tree(panel)), hasLength(2));
+
+    // The original keeps its name when the copy gets another one.
+    final original = panel.working.resource(at("Act", "Quay").pageId);
+    await panel.press(LogicalKeyboardKey.f2);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(EditableText),
+      ),
+      "Pier",
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await panel.settle();
+    expect(tree(panel), contains("Pier"));
+    expect(panel.working.resource(at("Act", "Quay").pageId), original);
+  });
+
+  testWidgets("the menu of a line shows the keys that do the same", (
+    tester,
+  ) async {
+    final panel = await open(tester, real: true);
+    await tester.tap(line("Quay"), buttons: kSecondaryButton);
+    await panel.settle();
+
+    for (final (name, key) in [
+      ("Rename", "F2"),
+      ("Duplicate", "D"),
+      ("Delete", "Del"),
+    ]) {
+      final row = tester.getRect(find.text(name).last);
+      final keys = find
+          .text(key)
+          .evaluate()
+          .map(
+            (cap) =>
+                tester.getCenter(find.byElementPredicate((it) => it == cap)),
+          );
+      expect(
+        keys.where((at) => at.dy > row.top && at.dy < row.bottom),
+        isNotEmpty,
+        reason: name,
+      );
+    }
   });
 
   testWidgets("Alt and an arrow move a line among those beside it", (

@@ -53,20 +53,39 @@ List<({OutlineFolder folder, double at})> keptFolders(
 }) {
   final kept = <({OutlineFolder folder, double at})>[];
   if (top <= 0 || lines.isEmpty) return kept;
-  // A deep place keeps the folders nearest to it, the same for all levels.
-  final last = lines[min(top.floor() + most - 1, lines.length - 1)];
-  final skipped = max(0, last.folders.length - most);
-  for (var level = 0; level < most; level++) {
-    final index = top.floor() + level;
+
+  bool opens(int index) =>
+      index + 1 < lines.length &&
+      lines[index + 1].folders.contains(lines[index]);
+  int levels(int index) {
+    final at = min(index, lines.length - 1);
+    return lines[at].folders.length + (opens(at) ? 1 : 0);
+  }
+
+  // A deep place keeps the folders nearest to it. The next one pushes the
+  // whole stack up on its way in, so that no folder jumps.
+  final lowest = top + most - 1;
+  final skipped = lerpDouble(
+    max(0, levels(lowest.floor()) - most),
+    max(0, levels(lowest.floor() + 1) - most),
+    lowest - lowest.floor(),
+  )!;
+  for (var level = skipped.floor(); level - skipped < most; level++) {
+    final place = level - skipped;
+    final index = (top + place + 1e-6).floor();
     if (index >= lines.length) break;
-    final folder = lines[index].folders.elementAtOrNull(skipped + level);
+    // A folder takes its place on top the moment its own line gets there.
+    final own = lines[index].folders.length == level && opens(index);
+    final folder = own
+        ? lines[index] as OutlineFolder
+        : lines[index].folders.elementAtOrNull(level);
     if (folder == null) break;
     // The end of a folder pushes it out.
-    var end = index;
+    var end = index + 1;
     while (end < lines.length && lines[end].folders.contains(folder)) {
       end++;
     }
-    kept.add((folder: folder, at: min(level.toDouble(), end - top - 1)));
+    kept.add((folder: folder, at: min(place, end - top - 1)));
   }
   return kept;
 }
@@ -95,7 +114,7 @@ class ResourceTree extends ConsumerStatefulWidget {
 }
 
 class _ResourceTreeState extends ConsumerState<ResourceTree>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final _scroll = ScrollController();
   final _focus = FocusNode(debugLabel: "ResourceTree");
   final _query = TextEditingController();
@@ -103,6 +122,14 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
   final _menu = MenuController();
   final _list = GlobalKey();
   late final AnimationController _glide;
+
+  /// Runs while lines come, go and make room for each other.
+  late final AnimationController _shift;
+  late final CurvedAnimation _shifted;
+  OutlineMotion? _motion;
+
+  /// The lines that went and are still on their way out.
+  List<OutlineItem> _leaving = const [];
 
   /// The key of the line with the cursor.
   Object? _cursor;
@@ -125,9 +152,12 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
   List<OutlineItem> _lines = const [];
   OutlineMeasures _measures = const OutlineMeasures(line: 28, step: 14);
 
-  /// Where the highlight comes from and goes to, in lines.
-  double? _from;
-  double? _to;
+  /// Whether [_lines] were found with the filter.
+  bool _found = false;
+
+  /// The keys of the lines that the highlight comes from and goes to.
+  Object? _from;
+  Object? _to;
 
   AuthoringScope get _scope => widget.scope;
   skir.ResourceId get _owner => widget.shape.owner.resource;
@@ -142,6 +172,12 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
       duration: const Duration(milliseconds: 380),
       value: 1,
     );
+    _shift = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+      value: 1,
+    )..addStatusListener(_settled);
+    _shifted = CurvedAnimation(parent: _shift, curve: Curves.easeOutCubic);
     _query.addListener(_queried);
     _focus.addListener(() {
       if (mounted) setState(() => _focused = _focus.hasPrimaryFocus);
@@ -187,6 +223,8 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     _opening?.cancel();
     _edge?.cancel();
     _glide.dispose();
+    _shifted.dispose();
+    _shift.dispose();
     _scroll.dispose();
     _focus.dispose();
     _query.dispose();
@@ -356,7 +394,7 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     setState(() => _naming = null);
     _focus.requestFocus();
     final wanted = name.trim();
-    if (wanted.isEmpty || wanted == item.name) return;
+    if (wanted.isEmpty || wanted == item.written) return;
     switch (item) {
       case OutlineMember():
         ref
@@ -413,11 +451,21 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     );
   }
 
-  /// The catalog's own way to delete what a command on [item] is about.
-  ShortcutableOperation? _deletionOf(OutlineItem item) =>
-      _operationsOn(item)
-          .whereType<ShortcutableOperation>()
-          .firstWhereOrNull((it) => it.command == ItemCommands.delete);
+  /// Runs [duplication] and goes on with the copy, which it selects.
+  Future<void> _duplicate(ShortcutableOperation duplication) async {
+    final known = {...?_outline?.byId.keys};
+    await duplication.executeOn(ref);
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final copy = _lines.firstWhereOrNull(
+        (item) => item is OutlineMember && !known.contains(item.id),
+      );
+      if (copy == null) return;
+      _goTo(copy);
+      _focus.requestFocus();
+    });
+  }
 
   List<SelectionOperation> _operationsOn(OutlineItem item) =>
       resourceSelectionOperationsFor(ref, _scope, [
@@ -636,16 +684,86 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     _move(items, landing.spot);
   }
 
-  /// Keeps the highlight on the way to where the routed member stands now.
+  /// Shows [lines] from now on, on their way from where they were.
+  void _show(List<OutlineItem> lines) {
+    final before = _lines;
+    final filters = _found || _filtered;
+    _lines = lines;
+    _found = _filtered;
+    if (identical(before, lines)) return;
+    final position = _scroll.hasClients ? _scroll.position : null;
+    if (filters ||
+        position == null ||
+        !position.hasContentDimensions ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _motion = null;
+      _leaving = const [];
+      return;
+    }
+    final line = _measures.line;
+    final sight = position.viewportDimension / line;
+    final top = position.pixels / line;
+    final keys = [for (final item in before) item.key];
+    final now = [for (final item in lines) item.key];
+    if (listEquals(keys, now)) return;
+    final motion = OutlineMotion.between(
+      before: keys,
+      after: now,
+      topBefore: top,
+      topAfter: top.clamp(0, max(0, now.length - sight)).toDouble(),
+      sight: sight,
+      interrupted: _motion,
+      at: _shifted.value,
+    );
+    _motion = motion;
+    final leaving = {...?motion?.leaving};
+    _leaving = [
+      for (final item in before)
+        if (leaving.contains(item.key)) item,
+    ];
+    if (motion != null) unawaited(_shift.forward(from: 0));
+  }
+
+  void _settled(AnimationStatus status) {
+    if (!status.isCompleted || !mounted) return;
+    setState(() {
+      _motion = null;
+      _leaving = const [];
+    });
+  }
+
+  /// Sends the highlight on its way when another member is open.
   void _aim() {
-    final index = _lines.indexWhere((item) => item.key == widget.routed);
-    final to = index < 0 ? null : index.toDouble();
-    if (to == _to) return;
+    if (widget.routed == _to) return;
     _from = _to;
-    _to = to;
+    _to = widget.routed;
+    final shown = [
+      for (final item in _lines)
+        if (item.key == _from || item.key == _to) item,
+    ];
     final glides =
-        _from != null && to != null && !MediaQuery.disableAnimationsOf(context);
+        shown.length == 2 && !MediaQuery.disableAnimationsOf(context);
     glides ? unawaited(_glide.forward(from: 0)) : _glide.value = 1;
+  }
+
+  /// Where the line of [key] is and how visible, in lines from the first one.
+  ({double at, double opacity})? _placeOf(Object? key) {
+    if (key == null) return null;
+    final motion = _motion;
+    final progress = _shifted.value;
+    if (motion != null && motion.leaving.contains(key)) {
+      final top = _scroll.offset / _measures.line;
+      return (
+        at: top + motion.leavesAt(key, progress),
+        opacity: motion.leavesWith(key, progress),
+      );
+    }
+    final index = _lines.indexWhere((item) => item.key == key);
+    if (index < 0) return null;
+    return (
+      at: index + (motion?.shiftOf(key, progress) ?? 0),
+      opacity: motion?.opacityOf(key, progress) ?? 1,
+    );
   }
 
   @override
@@ -659,12 +777,12 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     }
     final outline = _outline!;
     ref.watch(_folders);
-    _lines = _filtered ? outline.found(_query.text) : outline.lines(_isOpen);
+    _show(_filtered ? outline.found(_query.text) : outline.lines(_isOpen));
     _aim();
     final selected = _selected(ref.watch(selectionProvider));
     final marks = _OutlineMarks.of(ref, _scope);
 
-    return RegisteredActionShortcuts(
+    return ManagedActionSet(
       shortcuts: [
         ActionShortcut(
           command: OutlineCommands.filter,
@@ -719,6 +837,10 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
   ) {
     final current = _current;
     final canMutate = _canMutate;
+    // Worked out once, since a chapter can hold hundreds of pages.
+    final operations = current == null
+        ? const <SelectionOperation>[]
+        : _operationsOn(current);
 
     Widget line(OutlineItem item, {bool kept = false}) {
       final members = item.members;
@@ -735,7 +857,7 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
               selected.isNotEmpty &&
               members.every((member) => selected.contains(member.id)) &&
               (selected.length > 1 || item.key != widget.routed),
-          cursor: _focused && item.key == _cursor,
+          cursor: (_focused || _naming == item.key) && item.key == _cursor,
           takes: _landing?.into?.key == item.key,
           // An open folder shows its own lines, which tell it themselves.
           mark: item is OutlineFolder && open
@@ -765,21 +887,17 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
       );
     }
 
+    final motion = _motion;
     final list = CustomPaint(
       painter: _OutlinePainter(
         scroll: _scroll,
         glide: _glide,
-        from: _from,
-        to: _to,
+        shifted: _shifted,
+        from: () => _placeOf(_from),
+        to: () => _placeOf(_to),
         line: _measures.line,
         color: GlidingSelection.colorOf(context),
-        radius: context.shapes.small,
-      ),
-      foregroundPainter: _LandingPainter(
-        scroll: _scroll,
-        landing: _landing,
-        measures: _measures,
-        color: context.colors.contentBrand,
+        radius: context.shapes.medium,
       ),
       child: ListView.builder(
         key: _list,
@@ -788,16 +906,51 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
         padding: EdgeInsets.zero,
         itemExtent: _measures.line,
         itemCount: _lines.length,
-        itemBuilder: (context, index) => line(_lines[index]),
+        itemBuilder: (context, index) {
+          final item = _lines[index];
+          return _LineOnItsWay(
+            progress: _shifted,
+            place: motion == null
+                ? null
+                : (progress) => (
+                    shift: motion.shiftOf(item.key, progress) * _measures.line,
+                    opacity: motion.opacityOf(item.key, progress),
+                  ),
+            child: line(item),
+          );
+        },
       ),
     );
+    final leaving = [
+      if (motion != null)
+        for (final item in _leaving)
+          Positioned(
+            key: ValueKey(("leaving", item.key)),
+            top: 0,
+            left: 0,
+            right: 0,
+            height: _measures.line,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: _LineOnItsWay(
+                  progress: _shifted,
+                  place: (progress) => (
+                    shift: motion.leavesAt(item.key, progress) * _measures.line,
+                    opacity: motion.leavesWith(item.key, progress),
+                  ),
+                  child: line(item),
+                ),
+              ),
+            ),
+          ),
+    ];
 
     return ContextMenuRegion(
       controller: _menu,
       enableGestures: false,
       items: current == null
           ? const [MenuItem(label: "Nothing chosen")]
-          : _menuFor(current, canMutate: canMutate),
+          : _menuFor(current, operations, canMutate: canMutate),
       child: Actions(
         actions: {
           DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(
@@ -813,8 +966,11 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
             },
           ),
         },
-        child: RegisteredActionShortcuts(
-          shortcuts: _shortcuts(current, canMutate: canMutate),
+        child: ManagedActionSet(
+          // Letters and Backspace belong to the name while somebody writes it.
+          shortcuts: _naming == null
+              ? _shortcuts(current, operations, canMutate: canMutate)
+              : const [],
           child: SelectionOrder(
             groups: [_order],
             child: Focus(
@@ -843,6 +999,14 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
                     fit: StackFit.expand,
                     children: [
                       list,
+                      ...leaving,
+                      IgnorePointer(
+                        child: _LandingLine(
+                          scroll: _scroll,
+                          landing: _landing,
+                          measures: _measures,
+                        ),
+                      ),
                       ListenableBuilder(
                         listenable: _scroll,
                         builder: (context, _) => _KeptFolders(
@@ -868,7 +1032,8 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
   }
 
   List<ActionShortcut> _shortcuts(
-    OutlineItem? current, {
+    OutlineItem? current,
+    List<SelectionOperation> operations, {
     required bool canMutate,
   }) => [
     ActionShortcut.direction(
@@ -880,12 +1045,14 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     ActionShortcut(
       command: OutlineCommands.closeAll,
       priority: 1,
+      show: false,
       onInvoke: (_) => _closeAll(),
     ),
     if (current != null)
       ActionShortcut(
         command: ItemCommands.openMenu,
         priority: 1,
+        show: false,
         onInvoke: (_) => _openMenu(
           current,
           Offset(
@@ -896,7 +1063,13 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
         ),
       ),
     if (current != null && canMutate) ...[
-      if (_deletionOf(current) case final deletion?)
+      if (operations.answering(ItemCommands.duplicate) case final copies?)
+        ActionShortcut(
+          command: ItemCommands.duplicate,
+          priority: 20,
+          onInvoke: (_) => unawaited(_duplicate(copies)),
+        ),
+      if (operations.answering(ItemCommands.delete) case final deletion?)
         ActionShortcut(
           command: ItemCommands.delete,
           priority: 20,
@@ -915,11 +1088,13 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
       ActionShortcut(
         command: FieldCommands.moveEarlier,
         priority: 1,
+        show: false,
         onInvoke: (_) => _step(-1),
       ),
       ActionShortcut(
         command: FieldCommands.moveLater,
         priority: 1,
+        show: false,
         onInvoke: (_) => _step(1),
       ),
     ],
@@ -931,9 +1106,15 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
       ),
   ];
 
-  List<MenuItem> _menuFor(OutlineItem item, {required bool canMutate}) {
+  List<MenuItem> _menuFor(
+    OutlineItem item,
+    List<SelectionOperation> operations, {
+    required bool canMutate,
+  }) {
     final targets = _targets(item);
-    final deletion = canMutate ? _deletionOf(item) : null;
+    final deletion = canMutate
+        ? operations.answering(ItemCommands.delete)
+        : null;
     return [
       if (canMutate) ...[
         if (targets.length == 1)
@@ -959,7 +1140,7 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
         const MenuItem.divider(),
       ],
       ...selectionOperationMenuItems(
-        _operationsOn(item).where(
+        operations.where(
           (operation) =>
               deletion == null ||
               operation is! ShortcutableOperation ||
@@ -992,4 +1173,12 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
       group: DraggedGroup(field: widget.shape.folder, path: item.path),
     ),
   };
+}
+
+extension on List<SelectionOperation> {
+  /// The catalog's own way to do [command].
+  ShortcutableOperation? answering(Command command) =>
+      whereType<ShortcutableOperation>().firstWhereOrNull(
+        (it) => it.command == command,
+      );
 }

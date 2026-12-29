@@ -227,14 +227,14 @@ class PlaceBar extends HookConsumerWidget {
       final path = shape == null ? null : document.textAt(id, shape.folder);
       steps.addAll([
         for (final chapter in (path ?? "").split("."))
-          if (chapter.isNotEmpty) PlaceStep(chapter),
+          if (chapter.isNotEmpty) PlaceStep(chapter.readable),
       ]);
       final record = document.resource(id);
       if (record == null) continue;
       final look = document.catalog.appearanceOf(record);
       steps.add(
         PlaceStep(
-          look.label,
+          look.name,
           icon: look.icon,
           color: look.accentColor,
           onPressed: id == resource ? null : () => open(id),
@@ -452,12 +452,12 @@ class _RecentMenu extends ConsumerWidget {
           : document.resource(trail[trail.length - 2]);
       entries.add(
         ChoiceMenuEntry(
-          label: look.label,
+          label: look.name,
           icon: ResourceIcon(icon: look.icon, color: look.accentColor),
           detail: owner == null
               ? null
               : Text(
-                  document.catalog.appearanceOf(owner).label,
+                  document.catalog.appearanceOf(owner).name,
                   style: Theme.of(context).textTheme.bodySmall!
                       .copyWith(color: context.colors.contentSecondary),
                 ),
