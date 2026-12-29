@@ -247,6 +247,9 @@ enum CommandPlace {
   /// The tree of a book in the sidebar.
   outline,
 
+  /// Everywhere inside a realm.
+  realm,
+
   /// The cards a person chooses an organization from.
   organizations;
 
@@ -257,6 +260,7 @@ enum CommandPlace {
       this == other || _inside.contains(other) || other._inside.contains(this);
 
   Set<CommandPlace> get _inside => switch (this) {
+    realm => {list, board, timeline, search, sidePanel, picker, field, outline},
     sidePanel => {list, board, timeline, search, picker, field, outline},
     outline => {list, search, field},
     list => {search, picker, field},

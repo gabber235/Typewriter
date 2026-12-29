@@ -123,11 +123,21 @@ class ResourceSurface extends HookConsumerWidget {
         scheduleMicrotask(() => owner.retire(pane));
       };
     }, [owner, active, pane]);
+    void remember() {
+      if (ref.read(routedResourceProvider(scope)) != resource) return;
+      ref.read(leftPagesProvider(scope)).select(resource, [
+        for (final id in ref.read(selectionProvider))
+          if (id is AuthoringResourceIdentifier && id.scope == scope)
+            id.resourceId,
+      ]);
+    }
+
     useEffect(() {
       if (!active) return null;
       // Providers may not change while the page builds.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
+        remember();
         ref.read(realmJourneyProvider(scope).notifier).arrived(resource);
         ref
             .read(recentPlacesProvider(scope).notifier)
@@ -136,6 +146,7 @@ class ResourceSurface extends HookConsumerWidget {
       return null;
     }, [scope, resource, active]);
     if (active) {
+      ref.listen(selectionProvider, (_, _) => remember());
       ref.listen(playerFollowProvider(scope).select((it) => it.pick), (
         _,
         pick,
@@ -212,6 +223,7 @@ class ResourceSurface extends HookConsumerWidget {
                 : workspace
                 ? body
                 : SingleChildScrollView(
+                    key: const PageStorageKey("inspector"),
                     // The main action floats over the end of the page.
                     padding: EdgeInsets.only(
                       bottom: creation == null ? 0 : PageAction.roomBelow,
@@ -223,59 +235,127 @@ class ResourceSurface extends HookConsumerWidget {
     return PagePane(
       id: "resource",
       fills: canvas,
-      child: Material(
-        child: ManagedActionSet(
-          shortcuts: [
-            if (creation != null)
-              ActionShortcut(
-                command: ItemCommands.create,
-                label: creation.label,
-                description: creation.label,
-                priority: 100,
-                icon: const Icon(Icons.add),
-                onInvoke: (_) => ref.createSelectedResource(
-                  context: context,
-                  type: creation.type,
-                  owner: creation.owner,
-                ),
-              ),
-          ],
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: edge.copyWith(bottom: 0),
-                child: PlaceBar(scope: scope, resource: resource),
-              ),
-              Expanded(
-                child: switch (creation) {
-                  final creation? => Stack(
-                    children: [
-                      Positioned.fill(child: content),
-                      PageAction(
-                        child: Button(
-                          label: creation.label,
-                          busyLabel: "Creating",
-                          icon: const Icon(Icons.add_rounded),
-                          strength: ButtonStrength.solid,
-                          size: ButtonSize.large,
-                          command: ItemCommands.create,
-                          onPressed: () => ref.createSelectedResource(
-                            context: context,
-                            type: creation.type,
-                            owner: creation.owner,
-                          ),
-                        ),
-                      ),
-                    ],
+      child: PageStorage(
+        bucket: ref.watch(leftPagesProvider(scope)).viewOf(resource),
+        child: Material(
+          child: ManagedActionSet(
+            shortcuts: [
+              if (creation != null)
+                ActionShortcut(
+                  command: ItemCommands.create,
+                  label: creation.label,
+                  description: creation.label,
+                  priority: 100,
+                  icon: const Icon(Icons.add),
+                  onInvoke: (_) => ref.createSelectedResource(
+                    context: context,
+                    type: creation.type,
+                    owner: creation.owner,
                   ),
-                  null => content,
-                },
-              ),
+                ),
             ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PlaceBar(scope: scope, resource: resource),
+                Expanded(
+                  child: _AbovePath(
+                    floats: canvas,
+                    path: PlacePath(scope: scope, resource: resource),
+                    child: switch (creation) {
+                      final creation? => Stack(
+                        children: [
+                          Positioned.fill(child: content),
+                          PageAction(
+                            child: Button(
+                              label: creation.label,
+                              busyLabel: "Creating",
+                              icon: const Icon(Icons.add_rounded),
+                              strength: ButtonStrength.solid,
+                              size: ButtonSize.large,
+                              command: ItemCommands.create,
+                              onPressed: () => ref.createSelectedResource(
+                                context: context,
+                                type: creation.type,
+                                owner: creation.owner,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      null => content,
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Puts [path] below [child]. A canvas that [floats] runs on under it, and what
+/// floats over that canvas stays above the path.
+class _AbovePath extends StatelessWidget {
+  const _AbovePath({
+    required this.floats,
+    required this.path,
+    required this.child,
+  });
+
+  final bool floats;
+  final Widget path;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!floats) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: child),
+          path,
+        ],
+      );
+    }
+    final room = PageRoom.of(context);
+    final height = PlacePath.heightOf(context);
+    final ground = context.colors.canvas;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: PageRoom(
+            room: room.copyWith(bottom: room.bottom + height),
+            child: child,
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0, 0.45],
+                colors: [ground.withValues(alpha: 0), ground],
+              ),
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                room.left,
+                context.spacing.space2,
+                room.right,
+                room.bottom / 2,
+              ),
+              child: path,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
