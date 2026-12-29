@@ -150,6 +150,15 @@ const commandGroups = [
         BoardCommands.slideTimeline,
         HeldCommands.zoomWithWheel,
       ], title: "Exploring a timeline"),
+      CommandSection([
+        BoardCommands.tallerTracks,
+        BoardCommands.lowerTracks,
+        BoardCommands.normalTracks,
+        BoardCommands.tallerTrack,
+        BoardCommands.lowerTrack,
+        BoardCommands.normalTrack,
+        HeldCommands.sizeWithWheel,
+      ], title: "Sizing tracks"),
     ],
   ),
   CommandGroup(
@@ -697,6 +706,54 @@ abstract final class BoardCommands {
     keys: DirectionKeys(alt: true, optionalShift: true),
     reach: CommandReach.page,
   );
+  static const tallerTracks = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "taller_tracks",
+    label: "Taller tracks",
+    description: "Give all tracks of a timeline more room.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA)]),
+    reach: CommandReach.page,
+  );
+  static const lowerTracks = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "lower_tracks",
+    label: "Lower tracks",
+    description: "Fit more tracks of a timeline on screen.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA, shift: true)]),
+    reach: CommandReach.page,
+  );
+  static const normalTracks = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "normal_tracks",
+    label: "Normal height for all tracks",
+    description: "Undo every change to the height of the tracks.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyO, shift: true)]),
+    reach: CommandReach.page,
+  );
+  static const tallerTrack = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "taller_track",
+    label: "Taller track",
+    description: "Give the track you are on more room.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI)]),
+    reach: CommandReach.page,
+  );
+  static const lowerTrack = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "lower_track",
+    label: "Lower track",
+    description: "Give the track you are on less room.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI, shift: true)]),
+    reach: CommandReach.page,
+  );
+  static const normalTrack = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "normal_track",
+    label: "Normal height",
+    description: "Make the track you are on as high as the others.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyO)]),
+    reach: CommandReach.page,
+  );
   static const zoomIn = ItemCommand(
     id: "zoom_in",
     label: "Zoom in",
@@ -1232,5 +1289,13 @@ abstract final class HeldCommands {
     id: "zoom_with_wheel",
     label: "Zoom with scrolling",
     description: "Hold this key and scroll to zoom where the pointer is.",
+  );
+  static const sizeWithWheel = HeldCommand(
+    key: HeldKey.alt,
+    id: "size_with_wheel",
+    label: "Size tracks with scrolling",
+    description:
+        "Hold this key and scroll to make all tracks of a timeline taller or "
+        "lower.",
   );
 }

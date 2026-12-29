@@ -147,6 +147,7 @@ final class Cue {
     required this.startFrame,
     this.endFrame,
     this.kind = "cue",
+    this.says,
     this.cues = const [],
   });
 
@@ -156,6 +157,9 @@ final class Cue {
   final String name;
   final int startFrame;
   final int? endFrame;
+
+  /// The words that are spoken, for a kind that has them.
+  final String? says;
   final List<Cue> cues;
 
   /// This and everything in it.

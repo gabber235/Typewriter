@@ -26,11 +26,12 @@ void main() {
     await panel.openSurface(opening.sceneId);
 
     // Switch Focus moves by direction: down into the surface, past the way
-    // around above it to the Camera track; right past the
+    // around above it and the buttons that size the tracks to the Camera track;
+    // right past the
     // timeline's header width handle, which lets arrows pass while it is
     // not resizing, onto the Sound track's cue; then up to the Camera track's
     // first cue.
-    for (var step = 0; step < 3; step++) {
+    for (var step = 0; step < 4; step++) {
       await panel.press(LogicalKeyboardKey.arrowDown);
     }
     for (var step = 0; step < 2; step++) {
@@ -238,6 +239,47 @@ void main() {
       expect(realm.document.relations.ownerOf(breath.cueId), climbs.cueId);
       expect(realm.document.frames(breath.cueId), (5, 15));
     });
+  });
+
+  testWidgets("a tall cue tells its words, or is drawn as its type tells", (
+    tester,
+  ) async {
+    const words = "It was lit an hour ago, and nobody has been here since.";
+    final night = scene(
+      "Night",
+      tracks: [
+        track(
+          "Narrator",
+          cues: [
+            cue("Lit", kind: "wordsCue", from: 0, to: 60, says: words),
+            cue("Glow", kind: "lightCue", from: 70, to: 130),
+          ],
+        ),
+      ],
+    );
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(
+        scenes: [night],
+        catalog: libraryCatalog(drawnKinds: {"lightCue"}),
+      ),
+    ]);
+    await panel.openSurface(night.sceneId);
+    final drawn = find.descendant(
+      of: find.byType(TimelineCue),
+      matching: find.byType(PortablePresentationNodeRenderer),
+    );
+    expect(find.text(words), findsNothing);
+    expect(drawn, findsNothing);
+
+    await panel.tabTo("Lit", limit: 40);
+    for (var step = 0; step < 5; step++) {
+      await panel.press(LogicalKeyboardKey.keyA);
+    }
+    await panel.settle();
+    expect(find.text(words), findsOneWidget);
+    expect(drawn, findsOneWidget);
+    expect(panel.world.requireRealm.saves, isEmpty);
   });
 
   Future<PanelDriver> openScene(WidgetTester tester) async {

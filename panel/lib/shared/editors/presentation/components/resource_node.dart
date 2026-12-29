@@ -114,16 +114,25 @@ class ResourceNode extends StatelessWidget {
     final text = context.theme.textTheme;
     final scaler = MediaQuery.textScalerOf(context);
     final tall = size.height >= roomy;
+    // A low row keeps the name and gives up the room around it.
+    final low = size.height < 40;
     final icon = ResourceMark(
       appearance: appearance,
       kind: kind,
       color: look.content,
-      size: min(min(size.width, size.height) - 16, tall ? 32 : 25).toDouble(),
+      size: min(
+        min(size.width, size.height) - (low ? 6 : 16),
+        tall ? 32 : 25,
+      ).toDouble(),
     );
     if (size.width < 96) {
       return _told(whole: false, child: Center(child: icon));
     }
-    final nameSize = tall ? 15.0 : 13.0;
+    final nameSize = tall
+        ? 15.0
+        : low
+        ? 12.0
+        : 13.0;
     final factSize = tall ? 13.0 : 12.0;
     final nameStyle = text.bodyMedium?.copyWith(
       fontSize: nameSize,
@@ -138,7 +147,13 @@ class ResourceNode extends StatelessWidget {
     );
     final nameLine = scaler.scale(nameSize) * 1.25;
     final factLine = scaler.scale(factSize) * 1.3;
-    final height = size.height - (tall ? 20 : 11);
+    final height =
+        size.height -
+        (tall
+            ? 20
+            : low
+            ? 2
+            : 11);
     final before = tall ? 58.0 : _textAt;
     final room =
         size.width - before - 10 - (flow == ResourceFlow.chooses ? 6 : 0);
@@ -162,13 +177,23 @@ class ResourceNode extends StatelessWidget {
       (shown) => linesOf(shown, nameStyle, most) <= most,
     );
     final lines = min(linesOf(name, nameStyle, most), most);
-    final factLines = ((height - lines * nameLine) / factLine + 0.02).floor();
+    final factLines = low
+        ? 0
+        : ((height - lines * nameLine) / factLine + 0.02).floor();
     final card = Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         0,
-        tall ? 10 : 6,
+        tall
+            ? 10
+            : low
+            ? 1
+            : 6,
         flow == ResourceFlow.chooses ? 16 : 10,
-        tall ? 10 : 5,
+        tall
+            ? 10
+            : low
+            ? 1
+            : 5,
       ),
       child: Row(
         crossAxisAlignment: tall

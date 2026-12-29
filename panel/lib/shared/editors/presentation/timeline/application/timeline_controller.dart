@@ -263,7 +263,18 @@ class TimelineController extends ChangeNotifier {
     _horizontalOffset,
     _verticalOffset,
     _pixelsPerFrame,
+    ..._heightSprings,
   ];
+
+  final SpringValue _allHeights = SpringValue(value: 1);
+  final _ownHeights = <TimelineIdentifier, SpringValue>{};
+  Iterable<SpringValue> get _heightSprings => [
+    _allHeights,
+    ..._ownHeights.values,
+  ];
+
+  /// What keeps its place in the view while the heights change.
+  double Function(TimelineHeights heights)? _offsetAt;
 
   /// Everything on its way to its place. It moves with this controller.
   final TimelineMotion motion = TimelineMotion();
@@ -288,6 +299,24 @@ class TimelineController extends ChangeNotifier {
   double get horizontalOffset => _horizontalOffset.value;
   double get verticalOffset => _verticalOffset.value;
   double get pixelsPerFrame => _pixelsPerFrame.value;
+
+  /// How high the tracks are now.
+  TimelineHeights get heights => TimelineHeights(
+    all: _allHeights.value,
+    own: {
+      for (final MapEntry(:key, value: own) in _ownHeights.entries)
+        key: own.value,
+    },
+  );
+
+  /// How high the tracks are once they stopped growing.
+  TimelineHeights get wantedHeights => TimelineHeights(
+    all: _allHeights.target,
+    own: {
+      for (final MapEntry(:key, value: own) in _ownHeights.entries)
+        if (own.target != 1) key: own.target,
+    },
+  );
   bool get inPreview => _previews.isNotEmpty;
 
   List<TimelinePreview> get previews => _previews;
@@ -324,8 +353,34 @@ class TimelineController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Makes the tracks as high as [wanted]. With [offsetAt] the timeline scrolls
+  /// along, such as to keep what is under the pointer there.
+  void size(
+    TimelineHeights wanted, {
+    double Function(TimelineHeights heights)? offsetAt,
+    bool animate = true,
+  }) {
+    for (final track in {..._ownHeights.keys, ...wanted.own.keys}) {
+      final own = _ownHeights[track] ??= SpringValue(value: 1);
+      final to = wanted.own[track] ?? 1;
+      own.target = to;
+      if (!animate) own.value = to;
+    }
+    _allHeights.target = wanted.all;
+    if (!animate) {
+      _allHeights.value = wanted.all;
+      _ownHeights.removeWhere((_, own) => own.target == 1);
+      _offsetAt = null;
+      if (offsetAt != null) _verticalOffset.value = max(0, offsetAt(wanted));
+      return notifyListeners();
+    }
+    _offsetAt = offsetAt;
+    _startTicker();
+  }
+
   void panBy({double dx = 0, double dy = 0, bool animate = true}) {
     if (dx == 0 && dy == 0) return;
+    _offsetAt = null;
     final nextHorizontalOffset = _within(
       _horizontalOffset.target,
       dx,
@@ -389,7 +444,7 @@ class TimelineController extends ChangeNotifier {
     _horizontalOffset.value = look.horizontalOffset;
     _verticalOffset.value = look.verticalOffset;
     _pixelsPerFrame.value = look.pixelsPerFrame;
-    notifyListeners();
+    size(look.heights, animate: false);
   }
 
   /// Fits nonempty timeline content into ready viewport geometry.
@@ -441,10 +496,11 @@ class TimelineController extends ChangeNotifier {
     return true;
   }
 
-  /// Scrolls no further than it takes to show the row from [top] to [bottom].
+  /// Scrolls no further than it takes to show the row from [top] to [bottom], or
+  /// its start when it is higher than the view.
   void revealRow(TimelineViewport viewport, double top, double bottom) {
     final now = _verticalOffset.target;
-    final to = max(min(now, top), bottom - viewport.planeHeight);
+    final to = min(top, max(now, bottom - viewport.planeHeight));
     if (to == now) return;
     _verticalOffset.target = to;
     _startTicker();
@@ -654,6 +710,10 @@ class TimelineController extends ChangeNotifier {
       animation.tick(delta);
     }
     motion.tick(delta);
+    if (_offsetAt case final offsetAt?) {
+      _verticalOffset.value = max(0, offsetAt(heights));
+      if (_heightSprings.none((it) => it.isAnimating)) _offsetAt = null;
+    }
 
     notifyListeners();
   }
@@ -666,14 +726,15 @@ class TimelineController extends ChangeNotifier {
   }
 }
 
-/// How a person left a timeline: where it was scrolled and zoomed. It lives in
-/// the [PageStorage] around it, beside the scroll offsets Flutter keeps there.
+/// How a person left a timeline: where it was scrolled and zoomed, and how high
+/// its tracks were. It lives in the [PageStorage] around it, beside the scroll offsets Flutter keeps there.
 @immutable
 class TimelineLook {
   TimelineLook.of(TimelineController controller, {this.selected = const {}})
     : horizontalOffset = controller._horizontalOffset.target,
       verticalOffset = controller._verticalOffset.target,
-      pixelsPerFrame = controller._pixelsPerFrame.target;
+      pixelsPerFrame = controller._pixelsPerFrame.target,
+      heights = controller.wantedHeights;
 
   static const _key = "timeline look";
 
@@ -684,6 +745,7 @@ class TimelineLook {
   final double horizontalOffset;
   final double verticalOffset;
   final double pixelsPerFrame;
+  final TimelineHeights heights;
 
   /// What was selected, which stays out of sight when it was.
   final Set<TimelineIdentifier> selected;

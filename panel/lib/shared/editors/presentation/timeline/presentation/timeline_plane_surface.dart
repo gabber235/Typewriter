@@ -11,8 +11,8 @@ class TimelinePlaneSurface extends HookWidget {
   const TimelinePlaneSurface({
     required this.controller,
     required this.style,
-    required this.viewport,
     required this.placement,
+    required this.sizing,
     required this.onCommitPreviews,
     required this.resolveMovePreview,
     required this.moveAt,
@@ -26,8 +26,8 @@ class TimelinePlaneSurface extends HookWidget {
 
   final TimelineController controller;
   final TimelineStyle style;
-  final TimelineViewport viewport;
   final TimelinePlacementResult placement;
+  final TimelineSizing sizing;
   final Future<void> Function() onCommitPreviews;
   final MoveTimelinePreview? Function(TimelineIdentifier id) resolveMovePreview;
   final TimelineMoveAt moveAt;
@@ -43,6 +43,7 @@ class TimelinePlaneSurface extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
+    final viewport = sizing.viewport;
     final lastScale = useRef(1.0);
     final lastFocalPoint = useRef(Offset.zero);
     final lastPinch = useRef(1.0);
@@ -73,6 +74,10 @@ class TimelinePlaneSurface extends HookWidget {
       );
     }
 
+    /// Makes all tracks taller or lower by scrolling [by] pixels.
+    void sizeAtPointer(double localDy, double by) =>
+        sizing.all(exp(-by * 0.0025), at: localDy, glides: false);
+
     void handlePointerSignal(PointerSignalEvent event) {
       if (event case PointerScaleEvent(:final scale, :final localPosition)) {
         return zoomAtPointer(localPosition.dx, scale);
@@ -86,6 +91,9 @@ class TimelinePlaneSurface extends HookWidget {
           zoomAtPointer(localPosition.dx, scaleDelta);
           return;
         }
+        if (HeldCommands.sizeWithWheel.isHeld) {
+          return sizeAtPointer(localPosition.dy, scrollDelta.dy);
+        }
         controller.panBy(
           dx: scrollDelta.dx,
           dy: scrollDelta.dy,
@@ -98,6 +106,9 @@ class TimelinePlaneSurface extends HookWidget {
       onPointerSignal: handlePointerSignal,
       onPointerPanZoomStart: (_) => lastPinch.value = 1,
       onPointerPanZoomUpdate: (event) {
+        if (HeldCommands.sizeWithWheel.isHeld) {
+          return sizeAtPointer(event.localPosition.dy, -event.panDelta.dy);
+        }
         move(event.panDelta);
         // The scale counts from where the fingers came down.
         final pinch = event.scale / lastPinch.value;
