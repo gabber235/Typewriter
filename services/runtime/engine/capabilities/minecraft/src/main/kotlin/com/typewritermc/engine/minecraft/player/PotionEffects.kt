@@ -3,6 +3,7 @@ package com.typewritermc.engine.minecraft.player
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.minecraft.key.PotionEffectType
+import com.typewritermc.expression.literal
 import com.typewritermc.types.TypewriterType
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -50,6 +51,18 @@ object PotionEffectAuthoring : Authoring {
             ambient { initialize { false } }
             particles { initialize { true } }
             icon { initialize { true } }
+        }
+}
+
+object PotionEffectPresentation : Authoring {
+    val potionEffectView =
+        PotionEffectDefinition.presentation {
+            type { label("Type") }
+            duration {
+                label("Duration")
+                description(literal("Without a duration, the effect never ends by itself."))
+            }
+            remainingFields()
         }
 }
 

@@ -30,7 +30,7 @@ import com.typewritermc.types.TypewriterType
  */
 @TypewriterType(id = INTERVAL_EVENT_ENTRY_TYPE_ID)
 @TypewriterDisplay(
-    name = "Interval Event Entry",
+    name = "Interval Event",
     description = "Starts its links for every player once every few ticks.",
     icon = "mdi:timer-sync-outline",
     color = Color.Hex.YELLOW,

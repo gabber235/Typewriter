@@ -18,6 +18,7 @@ final class AuthoredResourceInspection extends StatefulWidget {
     this.commitPolicy = EditorCommitPolicy.autosaveChanges,
     this.openResource,
     this.routedResource,
+    this.conflictShownElsewhere = false,
     super.key,
   });
 
@@ -31,6 +32,10 @@ final class AuthoredResourceInspection extends StatefulWidget {
   /// The resource open in the workspace, marked as routed by resources
   /// layouts.
   final skir.ResourceId? routedResource;
+
+  /// Whether the page beside this already asks which values stay, so it is not
+  /// asked twice.
+  final bool conflictShownElsewhere;
 
   @override
   State<AuthoredResourceInspection> createState() =>
@@ -104,7 +109,7 @@ final class _AuthoredResourceInspectionState
           )
         : child;
     final above = [
-      if (needsReview)
+      if (needsReview && !widget.conflictShownElsewhere)
         AuthoringConflictNotice(
           workspace: widget.workspace,
           group: _binding.editingGroup,

@@ -4,11 +4,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_testkit/architecture.dart";
 
 /// Widgets that wait for the place they were made for, and which place that is.
-const _comingUp = {
-  "DifferingValues":
-      "text fields in the inspector that edit several things at once",
-  "FieldUnit": "number fields in the inspector whose value has a unit",
-};
+const _comingUp = <String, String>{};
 
 void main() {
   const routeUse = """

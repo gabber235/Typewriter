@@ -1,6 +1,7 @@
 package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.events.Triggerable
 import com.typewritermc.engine.minecraft.item.Item
 import com.typewritermc.engine.minecraft.player.HasInventory
@@ -11,6 +12,7 @@ import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
+import com.typewritermc.expression.literal
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Changes
@@ -40,3 +42,15 @@ class DropItemActionEntry(
 
 @Rule
 suspend fun Triggered<DropItemActionEntry>.drop(player: HasInventory) = conclude(player.drop(item(), at()))
+
+object DropItemActionEntryAuthoring : Authoring {
+    val dropItemActionEntryView =
+        DropItemActionEntryDefinition.presentation {
+            item { label("Item") }
+            at {
+                label("At")
+                description(literal("Without a place, it drops where the player stands."))
+            }
+            remainingFields()
+        }
+}

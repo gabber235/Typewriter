@@ -59,8 +59,14 @@ class InspectionName extends StatelessWidget {
       context.theme.textTheme.titleMedium;
 
   @override
-  Widget build(BuildContext context) =>
-      Semantics(header: true, child: Text(name, style: styleOf(context)));
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: WholeWords(
+      text: name,
+      style: styleOf(context),
+      builder: (context, style) => Text(name, style: style),
+    ),
+  );
 }
 
 /// The square with the icon of what the inspector is about, in its own color.
@@ -135,7 +141,8 @@ class NameField extends HookWidget {
       }
     }
 
-    final style = InspectionName.styleOf(context);
+    final typed = useValueListenable(text).text;
+    final shownHint = hint ?? "Give it a name";
     const inset = 6.0;
     // The letters stand where those of a title without a field would.
     return Transform.translate(
@@ -150,32 +157,38 @@ class NameField extends HookWidget {
                 : null,
             borderRadius: context.shapes.mediumBorderRadius,
           ),
-          child: EditorTextField(
-            controller: text,
-            readOnly: onRenamed == null,
-            semanticLabel: "Name",
-            entry: const TextEntry(wraps: true),
-            look: FieldLook(
-              hint: hint ?? "Give it a name",
-              shape: FieldShape(
-                compact: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: inset,
-                  vertical: 3,
+          child: WholeWords(
+            text: typed.isEmpty ? shownHint : typed,
+            style: InspectionName.styleOf(context),
+            // The cursor stands after the last letter.
+            beside: 2 * inset + 3,
+            builder: (context, style) => EditorTextField(
+              controller: text,
+              readOnly: onRenamed == null,
+              semanticLabel: "Name",
+              entry: const TextEntry(wraps: true),
+              look: FieldLook(
+                hint: shownHint,
+                shape: FieldShape(
+                  compact: true,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: inset,
+                    vertical: 3,
+                  ),
+                  fill: typing.value || (hovered.value && onRenamed != null)
+                      ? null
+                      : Surface.colorOf(context),
+                  text: style,
+                  hint: style,
                 ),
-                fill: typing.value || (hovered.value && onRenamed != null)
-                    ? null
-                    : Surface.colorOf(context),
-                text: style,
-                hint: style,
               ),
+              events: FieldEvents(
+                onEnter: () => typing.value = true,
+                onDismiss: () => text.text = name,
+              ),
+              onChanged: onTyping,
+              onDone: done,
             ),
-            events: FieldEvents(
-              onEnter: () => typing.value = true,
-              onDismiss: () => text.text = name,
-            ),
-            onChanged: onTyping,
-            onDone: done,
           ),
         ),
       ),

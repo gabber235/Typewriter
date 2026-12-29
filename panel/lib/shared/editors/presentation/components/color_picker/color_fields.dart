@@ -85,13 +85,14 @@ class _HexField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = includeAlpha ? "ARGB" : "Hex";
+    const title = "Hex";
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 6,
       children: [
-        if (showTitle) ExcludeSemantics(child: SectionTitle(title: title)),
+        if (showTitle)
+          const ExcludeSemantics(child: SectionTitle(title: title)),
         ValidatedTextField<Color>(
           value: color,
           semanticLabel: title,
@@ -102,7 +103,7 @@ class _HexField extends StatelessWidget {
           ),
           readOnly: !enabled,
           format: FieldFormat.by(
-            name: includeAlpha ? "ARGB color" : "RGB color",
+            name: "color",
             write: (value) => value.formatHex(includeAlpha: includeAlpha),
             read: (text) => parseColorHex(text, includeAlpha: includeAlpha),
             entry: TextEntry(

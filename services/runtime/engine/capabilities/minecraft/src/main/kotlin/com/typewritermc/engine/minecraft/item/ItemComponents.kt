@@ -1,6 +1,8 @@
 package com.typewritermc.engine.minecraft.item
 
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.minecraft.key.ComponentType
+import com.typewritermc.expression.literal
 import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
 
@@ -62,6 +64,22 @@ sealed interface ItemComponents {
 
         override fun over(prototype: Set<ComponentType>): Inherited = Inherited(components, prototype - components.types())
     }
+}
+
+/** Says what each part of a change to an item does, since its fields are named for the runtime. */
+object ItemComponentsAuthoring : Authoring {
+    val inheritedView =
+        ItemComponentsInheritedDefinition.presentation {
+            overrides {
+                label("Added or changed")
+                description(literal("What this item has besides or instead of what its type comes with."))
+            }
+            removed {
+                label("Taken away")
+                description(literal("What its type comes with and this item does not have."))
+            }
+            remainingFields()
+        }
 }
 
 /**

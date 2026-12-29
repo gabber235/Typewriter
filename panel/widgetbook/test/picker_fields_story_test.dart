@@ -14,7 +14,7 @@ void main() {
 
     await panel.fieldAt(0).typeAndRest("123");
     expect(panel.shows("Bound color: #CC7C4DFF"), isTrue);
-    expect(find.textContaining("six RGB or eight ARGB").evaluate(), isNotEmpty);
+    expect(find.textContaining("Write a color such as").evaluate(), isNotEmpty);
 
     await panel.fieldAt(0).type("#FF3498DB");
     expect(panel.shows("Bound color: #FF3498DB"), isTrue);

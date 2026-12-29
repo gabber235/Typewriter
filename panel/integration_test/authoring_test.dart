@@ -54,7 +54,7 @@ void main() {
       await panel.open("Acme", "Realm");
       await panel.createBookWithPage("Chronicle", page: "Opening");
       await panel.press("New element");
-      await panel.press("Simple Message Action Entry");
+      await panel.press("Simple Message Action");
       await panel.submit("name", "Greeting");
       // The message is a Var: the inspector edits its plain value in the
       // field "value" under "message".
