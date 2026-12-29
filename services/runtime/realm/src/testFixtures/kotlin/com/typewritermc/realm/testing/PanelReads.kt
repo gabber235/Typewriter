@@ -17,10 +17,13 @@ import skirout.editor.v1.catalog.PreparationDraft
 import skirout.editor.v1.catalog.PreparationOperation
 import skirout.editor.v1.catalog.PreparationTarget
 import skirout.editor.v1.catalog.PrepareValueResult
+import skirout.editor.v1.catalog.PreparedContent
 import skirout.editor.v1.catalog.ValuePreparationRequest
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.TypeUse
 
 /** The catalog the panel fetches from this Realm. Only a Realm on a [RealmCatalog] publishes one. */
 fun RealmFixture.panelCatalog(): EditorCatalog = views.read { (it.catalog.code as RealmCatalogLease).editorCatalog }
@@ -34,38 +37,49 @@ suspend fun RealmFixture.panelState(): AuthoringState {
 }
 
 /**
- * How this Realm starts a new record of each published type a creator can make without choosing type arguments: its
- * starting fields, and the inputs it still asks for.
+ * How this Realm starts a new record of each published type a creator can make: its starting fields, and the inputs it
+ * still asks for. A type with arguments starts once for each choice of them the saved resources made.
  */
 suspend fun RealmFixture.panelStarts(): List<PreparationDraft> {
-    val catalog = panelCatalog()
-    val preparation = preparations(INITIALIZING)
-    return catalog.types
-        .map { it.definition }
-        .filter { type ->
-            val shape = type.representation as? RepresentationTemplate.RecordWrapper
-            shape?.value?.form == RecordForm.CONCRETE && type.parameters.isEmpty() && viewCatalog.isReady(type.id)
-        }.map { type ->
-            val target = PreparationTarget.RecordWrapper(TypeSelection.of(type.id))
-            val start = ValuePreparationRequest(catalog = catalog.generation, target = target, suppliedValue = null)
-            when (val prepared = preparation.step(PreparationOperation.StartWrapper(start))) {
-                is PrepareValueResult.ReadyWrapper -> {
-                    PreparationDraft(
-                        catalog = catalog.generation,
-                        target = target,
-                        content = prepared.value.content,
-                        requiredInputs = emptyList(),
-                        findings = prepared.value.findings,
-                    )
-                }
+    val types = panelCatalog().types.map { it.definition }
+    val plain =
+        types
+            .filter { type ->
+                val shape = type.representation as? RepresentationTemplate.RecordWrapper
+                shape?.value?.form == RecordForm.CONCRETE && type.parameters.isEmpty() && viewCatalog.isReady(type.id)
+            }.map { TypeSelection.of(it.id) }
+    val chosen = types.filter { type -> type.parameters.isNotEmpty() && type.parameters.none { it.derived } }.map { it.id }.toSet()
+    val applied =
+        resources.values
+            .map { it.configuration }
+            .filter { it.definition in chosen }
+            .distinct()
+    return (plain + applied).map { start(PreparationTarget.RecordWrapper(it)) }
+}
 
-                is PrepareValueResult.NeedsInputWrapper -> {
-                    prepared.value
-                }
+/** What the Realm starts a value of [type] with, unfilled where only a creator can choose. */
+suspend fun RealmFixture.startOf(type: TypeUse): DataValue =
+    (start(PreparationTarget.ValueWrapper(type)).content as PreparedContent.ValueWrapper).value
 
-                else -> {
-                    error("The Realm cannot start a ${type.id}: $prepared")
-                }
-            }
+private suspend fun RealmFixture.start(target: PreparationTarget): PreparationDraft {
+    val request = ValuePreparationRequest(catalog = generation, target = target, suppliedValue = null)
+    return when (val prepared = preparations(INITIALIZING).step(PreparationOperation.StartWrapper(request))) {
+        is PrepareValueResult.ReadyWrapper -> {
+            PreparationDraft(
+                catalog = generation,
+                target = target,
+                content = prepared.value.content,
+                requiredInputs = emptyList(),
+                findings = prepared.value.findings,
+            )
         }
+
+        is PrepareValueResult.NeedsInputWrapper -> {
+            prepared.value
+        }
+
+        else -> {
+            error("The Realm cannot start $target: $prepared")
+        }
+    }
 }

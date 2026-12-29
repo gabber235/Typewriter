@@ -24,8 +24,6 @@ final _useCases = WidgetbookRoot(children: catalog).leaves
 /// The widgets no story can show, each with the reason. Prefer a story that
 /// starts opened or a knob for the state over an entry here.
 const _cannotBeShown = {
-  "RevealedActions":
-      "gets another design at the position field, and its story with that",
   "MissingSearchResultRendererRow":
       "stands in for a kind of result nobody registered a row for, which is a "
       "mistake in the code and not a state of the panel",

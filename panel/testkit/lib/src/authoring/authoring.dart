@@ -9,4 +9,6 @@ export "example_realm.dart";
 export "formula_fixture.dart";
 export "inspector_fixture.dart";
 export "presentation/presentation.dart";
+export "realm_answers.dart";
+export "realm_edits.dart";
 export "session_waits.dart";

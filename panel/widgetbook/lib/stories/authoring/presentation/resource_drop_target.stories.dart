@@ -59,30 +59,8 @@ const moveToEvening = RealmOperation(
   effect: _moveToEvening,
 );
 
-void _moveToEvening(AuthoringEdit edit, List<skir.ResourceId> targets) {
-  for (final id in targets) {
-    final path = editorRootPath.field("page");
-    final endpoint = edit.catalog!
-        .endpointBindingsAt(edit.resources[id]!.configuration, path)
-        .single
-        .template
-        .endpoint;
-    edit.connect(
-      skir.LinkOccurrence(
-        id: skir.LinkOccurrenceId(
-          endpoint: endpoint,
-          location: skir.ValueLocation(resource: id, path: path),
-        ),
-        source: id,
-        target: skir.LinkTarget(
-          resource: compiledEntryDestinationId,
-          opposite: null,
-        ),
-      ),
-      compiledEntryDestinationId,
-    );
-  }
-}
+void _moveToEvening(RealmOperationRun run) =>
+    run.edit.moveTo(run.targets, compiledEntryDestinationId);
 
 /// One drag from the start to the choice, held still at each step. The story
 /// above does the same with a real drag.
