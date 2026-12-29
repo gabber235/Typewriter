@@ -254,6 +254,10 @@ class TimelineController extends ChangeNotifier {
     _ticker = tickerProvider.createTicker(_tick);
   }
 
+  /// What a person already works with, by a click, the keyboard or a search. It
+  /// is simply there while the rest of the page still arrives.
+  Set<TimelineIdentifier> inUse = const {};
+
   double _headerWidth;
   final SpringValue _horizontalOffset = SpringValue(value: 0);
   final SpringValue _verticalOffset = SpringValue(value: 0);

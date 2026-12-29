@@ -61,6 +61,18 @@ class TimelinePlaneSurface extends HookWidget {
             for (final placed in placement.visibleElements)
               if (placed.rect.overlaps(box)) placed,
           ];
+    final rows = <TimelineIdentifier, ArrivalRow>{};
+    ArrivalRow rowOf(TimelinePlacedElement placed) =>
+        rows[placed.element.id] ??= ArrivalRow.at(
+          placed.trackId,
+          left: placed.rect.left - offset.dx,
+          width: placed.rect.width,
+          length: viewport.planeWidth,
+          owner: switch (placement.placementById[placed.element.parentId]) {
+            final owner? => rowOf(owner),
+            null => null,
+          },
+        );
     void move(Offset by) =>
         controller.panBy(dx: -by.dx, dy: -by.dy, animate: false);
 
@@ -178,7 +190,10 @@ class TimelinePlaneSurface extends HookWidget {
                         onEnter: (_) => onPoint(placed.element.id),
                         onHover: (_) => onPoint(placed.element.id),
                         onExit: (_) => onPoint(null),
-                        child: Rises(
+                        child: _InItsRow(
+                          placed: placed,
+                          row: rowOf(placed),
+                          taken: controller.inUse.contains(placed.element.id),
                           child: _Comes(
                             shown: placed.shown,
                             child: placed.element.builder(
@@ -225,6 +240,33 @@ class TimelinePlaneSurface extends HookWidget {
       ),
     );
   }
+}
+
+/// Brings an element in along with its track as the page arrives: a block is
+/// drawn from its start on, and a moment lands as that is reached.
+class _InItsRow extends StatelessWidget {
+  const _InItsRow({
+    required this.placed,
+    required this.row,
+    required this.taken,
+    required this.child,
+  });
+
+  final TimelinePlacedElement placed;
+  final ArrivalRow row;
+  final bool taken;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (placed.element) {
+    TimelineKeyframe() => Lands(along: row, taken: taken, child: child),
+    TimelineSegment() => Draws(
+      row: row,
+      radius: context.shapes.mediumBorderRadius,
+      taken: taken,
+      child: child,
+    ),
+  };
 }
 
 /// Rings what a box touches.

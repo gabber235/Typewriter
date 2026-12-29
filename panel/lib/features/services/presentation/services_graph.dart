@@ -118,60 +118,58 @@ class ServicesGraph extends HookConsumerWidget {
 
     final cards = [for (final group in overview.groups) ...group.cards];
     return StateSwitch(
-      content: Rises(
-        child: Graph(
-          framing: GraphFraming.overview,
-          guide: finder,
-          data: GraphData(
-            cellSize: servicesGraphCellSize,
-            elements: [
-              for (final MapEntry(key: kind, value: rect)
-                  in layout.captions.entries)
-                element(
-                  "caption:${kind.name}",
-                  rect,
-                  (_) => ServicesCaption(kind),
-                  takesFocus: false,
+      content: Graph(
+        framing: GraphFraming.overview,
+        guide: finder,
+        data: GraphData(
+          cellSize: servicesGraphCellSize,
+          elements: [
+            for (final MapEntry(key: kind, value: rect)
+                in layout.captions.entries)
+              element(
+                "caption:${kind.name}",
+                rect,
+                (_) => ServicesCaption(kind),
+                takesFocus: false,
+              ),
+            for (final card in cards) ...[
+              element(
+                card.id.id,
+                layout.rects[card.id.id]!,
+                (_) => _ServiceNode(
+                  id: card.id,
+                  face: faces.of(card.id),
+                  onOpen: _opens(context, ref, card.id, faces),
                 ),
-              for (final card in cards) ...[
+                color: _onMap(context, faces.of(card.id)),
+              ),
+              for (final part in card.parts)
                 element(
-                  card.id.id,
-                  layout.rects[card.id.id]!,
-                  (_) => _ServiceNode(
-                    id: card.id,
-                    face: faces.of(card.id),
-                    onOpen: _opens(context, ref, card.id, faces),
+                  part.id,
+                  layout.rects[part.id]!,
+                  (_) => _PartNode(
+                    id: part,
+                    face: faces.of(part),
+                    onOpen: _opens(context, ref, part, faces),
                   ),
-                  color: _onMap(context, faces.of(card.id)),
-                ),
-                for (final part in card.parts)
-                  element(
-                    part.id,
-                    layout.rects[part.id]!,
-                    (_) => _PartNode(
-                      id: part,
-                      face: faces.of(part),
-                      onOpen: _opens(context, ref, part, faces),
-                    ),
-                    priority: 1,
-                    color: _onMap(context, faces.of(part)),
-                  ),
-              ],
-            ],
-            edges: [
-              // What is selected lies on top.
-              for (final link in overview.links.sortedBy<num>(
-                (link) => follows(link) ? 1 : 0,
-              ))
-                GraphEdge(
-                  id: link.engine.id,
-                  source: GraphIdentifier(link.source.id),
-                  target: GraphIdentifier(link.host.id),
-                  color: follows(link) ? lit : quiet,
-                  path: layout.paths[link.engine.id],
+                  priority: 1,
+                  color: _onMap(context, faces.of(part)),
                 ),
             ],
-          ),
+          ],
+          edges: [
+            // What is selected lies on top.
+            for (final link in overview.links.sortedBy<num>(
+              (link) => follows(link) ? 1 : 0,
+            ))
+              GraphEdge(
+                id: link.engine.id,
+                source: GraphIdentifier(link.source.id),
+                target: GraphIdentifier(link.host.id),
+                color: follows(link) ? lit : quiet,
+                path: layout.paths[link.engine.id],
+              ),
+          ],
         ),
       ),
       cover: null,

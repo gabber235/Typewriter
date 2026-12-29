@@ -3,6 +3,7 @@ import "dart:ui" as ui;
 import "package:typewriter_panel/typewriter_panel.dart";
 
 part "drawn_ground.dart";
+part "landing.dart";
 
 /// Which part of something stands while a front of light crosses its place.
 enum LightSide {
@@ -218,7 +219,7 @@ class _Light extends ChangeNotifier {
 
   /// Parts that showed for the first time in the last frame. Hidden pages have
   /// parts as well, which never get here.
-  final _waiting = <_RenderRising>{};
+  final _waiting = <_RenderArriving>{};
 
   /// How long one part is on its way, as a share of the whole.
   static const _each = 0.47;
@@ -266,11 +267,42 @@ class _Light extends ChangeNotifier {
   /// Where the wave starts, and how fast it goes. All of one arrival share it.
   ({double from, double pace})? _wave;
 
+  /// The same for the rows of a page, see [ArrivalRow].
+  ({double from, double pace})? _rowWave;
+
+  void _takeRowTurns(Iterable<_RenderArriving> parts) {
+    final places = <Object, double>{};
+    for (final part in parts) {
+      final at = part.localToGlobal(Offset.zero, ancestor: _sweep).dy;
+      places.update(part.turn, (it) => min(it, at), ifAbsent: () => at);
+    }
+    if (places.isEmpty) return;
+    final wave = _rowWave ??= () {
+      final from = places.values.min;
+      final way = places.values.max - from;
+      return (
+        from: from,
+        pace: min(ArrivalFeel.rowPerPixel, ArrivalFeel.rowsLast / max(1, way)),
+      );
+    }();
+    for (final MapEntry(key: turn, value: at) in places.entries) {
+      _starts.putIfAbsent(
+        turn,
+        () =>
+            ArrivalFeel.rowsLead +
+            clampDouble((at - wave.from) * wave.pace, 0, ArrivalFeel.rowsLast),
+      );
+    }
+  }
+
   void _takeTurns() {
     if (_waiting.isEmpty) return;
+    _takeRowTurns(
+      _waiting.where((part) => part.attached && part.along is ArrivalRow),
+    );
     final places = <Object, double>{};
     for (final part in _waiting) {
-      if (!part.attached) continue;
+      if (!part.attached || part.along is ArrivalRow) continue;
       final at = part.localToGlobal(Offset.zero, ancestor: _sweep);
       final along = alongOf(at);
       places.update(part.turn, (it) => min(it, along), ifAbsent: () => along);
@@ -302,14 +334,15 @@ class _Light extends ChangeNotifier {
   }
 
   /// How far [part] is on its way, from 0 to 1.
-  double shareOf(_RenderRising part) {
+  double shareOf(_RenderArriving part) {
     if (!brings) return 1;
     final start = _starts[part.turn];
     if (start == null) {
       _waiting.add(part);
       return 0;
     }
-    return clampDouble((_rising - start) / _each, 0, 1);
+    final takes = part.along is ArrivalRow ? ArrivalFeel.rowEach : _each;
+    return clampDouble((_rising - start) / takes, 0, 1);
   }
 
   /// How much of [part] the front still has to bring.
@@ -329,7 +362,7 @@ class _Light extends ChangeNotifier {
     } else {
       _starts.clear();
       _waiting.clear();
-      _wave = null;
+      _wave = _rowWave = null;
     }
     notifyListeners();
   }
@@ -410,16 +443,10 @@ class _Rising extends SingleChildRenderObjectWidget {
         ..lights = lights;
 }
 
-class _RenderRising extends RenderProxyBox {
-  _RenderRising(this._lights, this.along);
-
-  /// How far it comes up, and how small it starts. Far enough to follow, and
-  /// near enough to know at once where it will stand.
-  static const _way = 36.0;
-  static const _smallest = 0.92;
-
-  /// It is all there before it is at its place, so its way can be seen.
-  static const _shows = Interval(0, 0.35);
+/// A part of a page that comes in its turn. While it does it has layers of its
+/// own, so it changes without being painted again.
+abstract class _RenderArriving extends RenderProxyBox {
+  _RenderArriving(this._lights, this.along);
 
   Object? along;
 
@@ -435,7 +462,17 @@ class _RenderRising extends RenderProxyBox {
     if (attached) _follow();
   }
 
-  bool _rises = false;
+  /// Whether a person works with it, who never waits for it.
+  bool _taken = false;
+
+  /// Lets it stand at once, for the rest of this arrival.
+  void take() {
+    if (!_arrives) return;
+    _taken = true;
+    _moved();
+  }
+
+  bool _arrives = false;
 
   void _follow() {
     for (final light in _lights) {
@@ -451,10 +488,12 @@ class _RenderRising extends RenderProxyBox {
   }
 
   void _moved() {
-    final rises = _lights.any((light) => light.brings);
-    if (!rises && !_rises) return;
-    if (rises != _rises) {
-      _rises = rises;
+    final brings = _lights.any((light) => light.brings);
+    if (!brings) _taken = false;
+    final arrives = brings && !_taken;
+    if (!arrives && !_arrives) return;
+    if (arrives != _arrives) {
+      _arrives = arrives;
       markNeedsCompositingBitsUpdate();
     }
     markNeedsCompositedLayerUpdate();
@@ -472,16 +511,25 @@ class _RenderRising extends RenderProxyBox {
     super.detach();
   }
 
-  /// How visible it is while it rises.
-  final _shown = LayerHandle<OpacityLayer>();
-
-  // With a layer of its own it moves without being painted again.
   @override
-  bool get isRepaintBoundary => _rises;
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    if (event is PointerDownEvent) take();
+  }
+
+  /// How far it is in its turn, from 0 to 1.
+  double get share =>
+      _lights.fold(1, (share, light) => min(share, light.shareOf(this)));
+
+  /// How visible it is while it arrives.
+  final _shown = LayerHandle<OpacityLayer>();
+  int get _alpha;
+
+  @override
+  bool get isRepaintBoundary => _arrives;
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (!_rises) {
+    if (!_arrives) {
       _shown.layer = null;
       return super.paint(context, offset);
     }
@@ -489,15 +537,32 @@ class _RenderRising extends RenderProxyBox {
     context.pushLayer(shown..alpha = _alpha, super.paint, offset);
   }
 
-  double get _share =>
-      _lights.fold(1, (share, light) => min(share, light.shareOf(this)));
-  int get _alpha => (_shows.transform(_share) * 255).round();
+  @override
+  void dispose() {
+    _shown.layer = null;
+    super.dispose();
+  }
+}
+
+class _RenderRising extends _RenderArriving {
+  _RenderRising(super._lights, super.along);
+
+  /// How far it comes up, and how small it starts. Far enough to follow, and
+  /// near enough to know at once where it will stand.
+  static const _way = 36.0;
+  static const _smallest = 0.92;
+
+  /// It is all there before it is at its place, so its way can be seen.
+  static const _shows = Interval(0, 0.35);
+
+  @override
+  int get _alpha => (_shows.transform(share) * 255).round();
 
   @override
   OffsetLayer updateCompositedLayer({
     required covariant TransformLayer? oldLayer,
   }) {
-    var missing = 1 - Curves.easeOutCubic.transform(_share);
+    var missing = 1 - Curves.easeOutCubic.transform(share);
     var scale = 1.0;
     // The cells of a row would come apart when the light reaches each at
     // another moment, or when each grows by itself.
@@ -515,12 +580,6 @@ class _RenderRising extends RenderProxyBox {
         middle.dy + _way * missing,
         0,
       )..scaleByDouble(scale, scale, 1, 1));
-  }
-
-  @override
-  void dispose() {
-    _shown.layer = null;
-    super.dispose();
   }
 }
 

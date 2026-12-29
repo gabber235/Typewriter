@@ -132,7 +132,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       }
     }
     // Dots that are as far as each other are drawn at once.
-    const steps = 8;
+    const steps = 24;
     int stepOf(Offset dot) =>
         drawing == null ? steps : (drawing.groundAt(dot) * steps).round();
     void paintAll(List<Offset> dots, double shows) {
@@ -143,8 +143,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
           PointMode.points,
           same,
           Paint()
-            ..strokeWidth =
-                pattern.radius * 2 * Curves.easeOutBack.transform(step / steps)
+            ..strokeWidth = pattern.radius * 2 * Landing.dotAt(step / steps)
             ..strokeCap = StrokeCap.round
             ..color = style.dot.withValues(alpha: style.dot.a * shows),
         );
@@ -272,10 +271,10 @@ extension _GraphSurfacePainting on RenderGraphSurface {
   double _drawnOf(GraphPlacedEdge line, PageDrawing? drawing) => drawing == null
       ? 1
       : const Interval(
-          0.3,
+          0.45,
           1,
           curve: Curves.easeInOut,
-        ).transform(drawing.risenAt(line.path.first));
+        ).transform(drawing.risenAt(_carrierOf(line.source).topLeft));
 
   /// The first [share] of [way].
   List<Offset> _startOf(List<Offset> way, double share) {
@@ -372,6 +371,11 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       final shows =
           placed.presence * _opennessOf(placed.id) * _shownAt(placed, drawing);
       final shape = _shapeOf(placed.id, placed.bounds);
+      canvas.save();
+      if (drawing != null) {
+        final landing = Landing.at(_risenOf(placed, drawing));
+        canvas.transform(landing.onto(_carrierOf(placed)).storage);
+      }
       final glow = _glowOf(placed.id);
       final (low, high) = GraphFilm.of(glow);
       final ground = Color.lerp(sketch.ground, low, film)!;
@@ -391,20 +395,30 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       );
       final room = placed.bounds.width - 24;
       final readable = clampDouble((scale - 0.34) / 0.03, 0, 1);
-      if (room < 40 || readable == 0) continue;
-      _paintLabel(
-        canvas,
-        sketch,
-        placed.bounds,
-        _word(sketch.label, _far, room, 600, ink),
-        shows * readable,
-      );
+      if (room >= 40 && readable > 0) {
+        _paintLabel(
+          canvas,
+          sketch,
+          placed.bounds,
+          _word(sketch.label, _far, room, 600, ink),
+          shows * readable,
+        );
+      }
+      canvas.restore();
     }
   }
 
-  /// How much of [placed] is there while the page is drawn.
+  /// The place of what [placed] stands in, or its own.
+  Rect _carrierOf(GraphPlacedElement placed) =>
+      graphLayout.carrierOf(placed)?.bounds ?? placed.bounds;
+
+  /// How far [placed] is in its turn while the page arrives.
+  double _risenOf(GraphPlacedElement placed, PageDrawing drawing) =>
+      drawing.risenAt(_carrierOf(placed).topLeft);
+
+  /// How much of [placed] is there while the page arrives.
   double _shownAt(GraphPlacedElement placed, PageDrawing? drawing) =>
-      clampDouble((drawing?.risenAt(placed.bounds.topLeft) ?? 1) * 3, 0, 1);
+      drawing == null ? 1 : Landing.at(_risenOf(placed, drawing)).shown;
 
   /// Its name grows from where it is on the element to all of its room, and
   /// back, so it is one name all the way.
