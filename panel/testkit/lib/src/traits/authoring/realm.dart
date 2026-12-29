@@ -246,6 +246,51 @@ final class _SomeoneElseSavesFirst extends Trait {
       world.onStart((started) => started.requireRealm.savedFirst = change);
 }
 
+/// The person at the panel changes [resource] with [mine] as it opens, while
+/// someone else just saved [theirs], so it opens with a conflict to settle.
+Trait bothChange(
+  skir.ResourceId resource, {
+  required void Function(AuthoringEdit edit) mine,
+  required void Function(AuthoringEdit edit) theirs,
+}) => _BothChange(resource, mine, theirs);
+
+final class _BothChange extends Trait {
+  const _BothChange(this.resource, this.mine, this.theirs);
+
+  final skir.ResourceId resource;
+  final void Function(AuthoringEdit edit) mine;
+  final void Function(AuthoringEdit edit) theirs;
+
+  @override
+  Slot get slot => const Slot("both change");
+
+  @override
+  String get description => "bothChange($resource)";
+
+  @override
+  void applyTo(WorldBuilder world) => world.onStart((started) {
+    final container = started.container;
+    final realm = started.requireRealm;
+    realm.savedFirst = theirs;
+    final editing = realmEditingProvider(realm.scope);
+    // Work that is not saved yet keeps the panel from going anywhere, so it
+    // waits until the page is there and edits.
+    final waiting = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      if (!container.exists(editing) ||
+          container.read(userIdProvider).value == null) {
+        return;
+      }
+      final form = container.read(editing).attach(resource);
+      if (!form.control.canEdit) return form.dispose();
+      timer.cancel();
+      form.edit(label: "Change", apply: mine);
+      started.addCleanup(form.dispose);
+      unawaited(form.save());
+    });
+    started.addCleanup(waiting.cancel);
+  });
+}
+
 /// The Realm answers saves only when the test does, through
 /// [FakeRealm.saves]: a slow, refused or lost reply.
 const Trait heldSaves = _HeldSaves();

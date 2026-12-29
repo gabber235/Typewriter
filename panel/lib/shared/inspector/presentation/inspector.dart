@@ -565,9 +565,7 @@ class InspectorOperations extends HookConsumerWidget {
               .toList();
 
     if (operations.isEmpty) return const SizedBox.shrink();
-    // A menu for a single thing would only hide it.
-    final shown = operations.length <= _shown + 1 ? operations.length : _shown;
-    final rest = operations.skip(shown);
+    final rest = operations.skip(_shown);
 
     return Semantics(
       label: semanticsLabel,
@@ -577,7 +575,7 @@ class InspectorOperations extends HookConsumerWidget {
         spacing: context.spacing.space1,
         runSpacing: context.spacing.space1,
         children: [
-          for (final operation in operations.take(shown))
+          for (final operation in operations.take(_shown))
             operation.inspectorButton(selected),
           if (rest.isNotEmpty)
             ContextMenuRegion(

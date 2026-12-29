@@ -5,7 +5,6 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
-import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 const _oil = ExampleKind("Minecraft item", {
@@ -232,33 +231,39 @@ Widget linksAndListsUseCase(BuildContext context) => _inspecting(
   },
 );
 
-/// Resources that miss something: what is wrong stands at the field, and the
-/// header counts it.
+/// Elements the Realm found problems in: each stands at its field, and the
+/// header counts them.
 @widgetbook.UseCase(
-  name: "Unfinished values",
+  name: "Problems",
   type: InspectorScaffold,
   path: "Inspector/Problems and conflicts",
 )
 Widget unfinishedValuesUseCase(BuildContext context) => _inspecting(
   context,
+  content: ExampleRealm.troubled,
+  options: {
+    "A formula that is half written": "Simple Action: pays_the_toll",
+    "A name nobody made": "Simple Message Action Entry: reads_the_sign",
+    "Another message": "Simple Message Action Entry: lights_a_fire",
+    "An event": "Event: asks_the_way",
+  },
+);
+
+/// Values nobody filled in yet.
+@widgetbook.UseCase(
+  name: "Nothing filled in",
+  type: InspectorScaffold,
+  path: "Inspector/Whole inspector",
+)
+Widget nothingFilledInUseCase(BuildContext context) => _inspecting(
+  context,
   adding: const [
     ExampleResource("Teleport Action", "nowhere_yet"),
     ExampleResource("Switch Server Action", "which_server"),
-    ExampleResource(
-      "Calendar Event",
-      "bad_schedule",
-      fields: {
-        "schedule": ExampleKind("Cron", {
-          "expression": "every morning",
-          "zone": {"id": "Europe/Amsterdm"},
-        }),
-      },
-    ),
   ],
   options: {
-    "Nothing filled in": "Teleport Action: nowhere_yet",
-    "A text that is missing": "Switch Server Action: which_server",
-    "A schedule nobody can read": "Calendar Event: bad_schedule",
+    "Where a player goes": "Teleport Action: nowhere_yet",
+    "Which server": "Switch Server Action: which_server",
   },
 );
 
@@ -275,21 +280,57 @@ Widget changedBySomeoneElseUseCase(BuildContext context) {
   return _inspecting(
     context,
     options: {message: message},
-    presses: [
-      // The page takes the keyboard as it opens, so the field comes after it.
-      Press.first<InspectionPicture>(),
-      Press.each<EditorTextField>(2).last,
-      Press.typing("Ask the keeper who put the light out."),
-      Press.first<InspectionPicture>(),
-    ],
     traits: [
-      someoneElseSavesFirst(
-        (edit) => edit.set(
+      bothChange(
+        resource,
+        mine: (edit) => edit.set(
+          authoredFieldLocation(resource, ["message", "value"]),
+          skir.DataValue.wrapStringValue(
+            "Ask the keeper who put the light out.",
+          ),
+        ),
+        theirs: (edit) => edit.set(
           authoredFieldLocation(resource, ["message", "value"]),
           skir.DataValue.wrapStringValue("Ask the keeper about the dark lamp."),
         ),
       ),
     ],
+  );
+}
+
+/// Two people change the page itself at the same moment: the notice stands
+/// above the canvas of the page too, with the room the page gives around it.
+@widgetbook.UseCase(
+  name: "Page changed by someone else",
+  type: ResourceSurface,
+  path: "Inspector/Problems and conflicts",
+)
+Widget pageChangedBySomeoneElseUseCase(BuildContext context) {
+  const page = "Sequence: The keeper's request";
+  final resource = _named(ExampleRealm.document, page);
+  return Story(
+    [
+      signedIn(ada, organization: acme),
+      exampleRealm(),
+      selected([AuthoringResourceIdentifier.inScope(showcaseScope, resource)]),
+      bothChange(
+        resource,
+        mine: (edit) => edit.set(
+          authoredFieldLocation(resource, ["priority"]),
+          skir.DataValue.wrapInteger("5"),
+        ),
+        theirs: (edit) => edit.set(
+          authoredFieldLocation(resource, ["priority"]),
+          skir.DataValue.wrapInteger("2"),
+        ),
+      ),
+    ],
+    at: PanelLocation.route(
+      const RealmRouteTree().surface(
+        showcaseScope,
+        SurfaceTarget.resource(routed: resource),
+      ),
+    ),
   );
 }
 
@@ -333,10 +374,10 @@ Widget _inspecting(
   List<ExampleResource> adding = const [],
   List<String> several = const [],
   List<Trait> traits = const [],
-  List<Press> presses = const [],
   String? initial,
+  ExampleContent? content,
 }) {
-  final document = exampleRealmWith(adding);
+  final document = content?.document ?? exampleRealmWith(adding);
   final names = [
     ...several,
     if (several.isEmpty)
@@ -353,14 +394,13 @@ Widget _inspecting(
   return Story(
     [
       signedIn(ada, organization: acme),
-      exampleRealm(content: document),
+      exampleRealm(content: document, review: content?.review),
       selected([
         for (final resource in resources)
           AuthoringResourceIdentifier.inScope(showcaseScope, resource),
       ]),
       ...traits,
     ],
-    presses: presses,
     // What has a page of its own shows its inspector where it is listed.
     at: PanelLocation.route(
       const RealmRouteTree().surface(showcaseScope, switch (document.open(
