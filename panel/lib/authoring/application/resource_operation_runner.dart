@@ -332,7 +332,7 @@ final class ResourceOperationRunner {
     final names = [
       for (final target in invocation.targets)
         if (document.resource(target) case final record?)
-          document.catalog.appearanceOf(record).label,
+          document.catalog.appearanceOf(record).name,
     ];
     // One line more would only say that there is one more.
     return names.length <= most + 1

@@ -100,13 +100,18 @@ class ResourceShelf extends HookConsumerWidget {
     final tags = {for (final own in tagged.values) ...own};
     final chosen = tags.contains(tag.value) ? tag.value : null;
     final words = outlineWords(query.text);
-    String nameOf(skir.ResourceId id) => switch (document.resource(id)) {
-      final record? => document.catalog.appearanceOf(record).label,
-      null => "",
-    };
+    skir.ResourceAppearance? lookOf(skir.ResourceId id) =>
+        switch (document.resource(id)) {
+          final record? => document.catalog.appearanceOf(record),
+          null => null,
+        };
+    String nameOf(skir.ResourceId id) => lookOf(id)?.name ?? "";
     bool shows(skir.ResourceId id) {
-      final name = nameOf(id).toLowerCase();
-      return words.every(name.contains) &&
+      final look = lookOf(id);
+      return [
+            look?.name ?? "",
+            look?.label ?? "",
+          ].any((name) => words.every(name.toLowerCase().contains)) &&
           (chosen == null || tagged[id]!.contains(chosen));
     }
 

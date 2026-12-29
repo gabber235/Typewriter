@@ -203,6 +203,54 @@ Prologue
 End""");
   });
 
+  testWidgets("a name written for the game reads like any other", (
+    tester,
+  ) async {
+    final harbour = at("old_town", "harbour_master");
+    final panel = await open(tester, pages: [harbour, start], on: harbour);
+    expect(shows("Harbour master"), isTrue);
+    expect(shows("Old town"), isTrue);
+    expect(shows("harbour_master"), isFalse);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(ResourceTree),
+        matching: find.byType(EditableText),
+      ),
+      "harbour_m",
+    );
+    await panel.settle();
+    expect(shows("Harbour master"), isTrue, reason: "found as it is written");
+    await tester.enterText(find.byType(EditableText).first, "");
+    await panel.settle();
+
+    await tester.tap(line("Harbour master"));
+    await panel.settle();
+    await panel.press(LogicalKeyboardKey.f2);
+    expect(
+      tester
+          .widgetList<EditableText>(find.byType(EditableText))
+          .map((field) => field.controller.text),
+      contains("harbour_master"),
+    );
+    await panel.press(LogicalKeyboardKey.escape);
+  });
+
+  test("a chapter that moves takes its name along as it is written", () {
+    final document = realmDocument(
+      books: [atlas],
+      pages: [at("old_town", "Gate"), at("quay", "Pier")],
+    );
+    final outline = ResourceOutline.of(
+      document,
+      OutlineShape.of(document, atlas.bookId)!,
+    );
+    final change = outline.move([
+      outline.byPath["old_town"]!,
+    ], const OutlineSpot("quay"));
+    expect(change!.folders.values, ["quay.old_town"]);
+  });
+
   testWidgets("erasing letters of a name leaves the page alone", (
     tester,
   ) async {

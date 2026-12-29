@@ -200,7 +200,7 @@ class _OutlineLine extends HookWidget {
           Expanded(
             child: naming
                 ? _OutlineNameField(
-                    name: item.name,
+                    name: item.written,
                     folder: folder,
                     style: style,
                     onDone: actions.onNamed,

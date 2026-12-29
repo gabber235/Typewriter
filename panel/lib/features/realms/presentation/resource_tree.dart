@@ -394,7 +394,7 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     setState(() => _naming = null);
     _focus.requestFocus();
     final wanted = name.trim();
-    if (wanted.isEmpty || wanted == item.name) return;
+    if (wanted.isEmpty || wanted == item.written) return;
     switch (item) {
       case OutlineMember():
         ref
