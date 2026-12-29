@@ -1461,8 +1461,8 @@ fun NativeBinding<*>.toValueAny(
     return (this as NativeBinding<Any?>).toValue(value, values)
 }
 
-private val VAR_DEFINITION: TypeDefinitionId = TypeDefinitionId.declared(VAR_TYPE_ID)
-private val VAR_VALUE: TypeDefinitionId = VAR_DEFINITION.member("Value")
+internal val VAR_DEFINITION: TypeDefinitionId = TypeDefinitionId.declared(VAR_TYPE_ID)
+internal val VAR_VALUE: TypeDefinitionId = VAR_DEFINITION.member("Value")
 
 /** Where a value handed to a binding stands: it belongs to no resource. */
 private val NATIVE_VALUE = ResourceId("native")

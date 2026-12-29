@@ -19,11 +19,13 @@ import skirout.editor.v1.catalog.PreparationTarget
 import skirout.editor.v1.catalog.PrepareValueResult
 import skirout.editor.v1.catalog.PreparedContent
 import skirout.editor.v1.catalog.ValuePreparationRequest
+import skirout.editor.v1.type_catalog.ChosenArgument
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.kernel.v1.resource_id.ResourceId
 
 /** The catalog the panel fetches from this Realm. Only a Realm on a [RealmCatalog] publishes one. */
 fun RealmFixture.panelCatalog(): EditorCatalog = views.read { (it.catalog.code as RealmCatalogLease).editorCatalog }
@@ -37,31 +39,66 @@ suspend fun RealmFixture.panelState(): AuthoringState {
 }
 
 /**
- * How this Realm starts a new record of each published type a creator can make: its starting fields, and the inputs it
- * still asks for. A type with arguments starts once for each choice of them the saved resources made.
+ * How this Realm starts everything the panel can make: each record type without type arguments, each resource type with
+ * every argument a creator can choose, and what the saved resources chose where anything goes. Each holds its starting
+ * fields and the inputs that are still open.
  */
 suspend fun RealmFixture.panelStarts(): List<PreparationDraft> {
-    val types = panelCatalog().types.map { it.definition }
-    val plain =
-        types
+    val published = panelCatalog().types
+    val (resources, values) =
+        published
             .filter { type ->
-                val shape = type.representation as? RepresentationTemplate.RecordWrapper
-                shape?.value?.form == RecordForm.CONCRETE && type.parameters.isEmpty() && viewCatalog.isReady(type.id)
-            }.map { TypeSelection.of(it.id) }
-    val chosen = types.filter { type -> type.parameters.isNotEmpty() && type.parameters.none { it.derived } }.map { it.id }.toSet()
-    val applied =
-        resources.values
+                val shape = type.definition.representation as? RepresentationTemplate.RecordWrapper
+                shape?.value?.form == RecordForm.CONCRETE && viewCatalog.isReady(type.definition.id)
+            }.partition { it.searchKey != null }
+    val simple = values.filter { it.definition.parameters.isEmpty() }
+    val plain = simple.map { PreparationTarget.RecordWrapper(TypeSelection.of(it.definition.id)) }
+    val arguments = simple.filter { it.display.description.isNotBlank() }.map { it.definition.id.use() }
+    val chosen =
+        this.resources.values
             .map { it.configuration }
-            .filter { it.definition in chosen }
             .distinct()
-    return (plain + applied).map { start(PreparationTarget.RecordWrapper(it)) }
+            .groupBy { it.definition }
+    val made =
+        resources.flatMap { type ->
+            val open =
+                type.definition.parameters
+                    .withIndex()
+                    .filterNot { it.value.derived }
+            val selection = TypeSelection.of(type.definition.id)
+            when {
+                open.isEmpty() -> {
+                    listOf(selection)
+                }
+
+                open
+                    .singleOrNull()
+                    ?.value
+                    ?.bounds
+                    ?.isNotEmpty() == true -> {
+                    arguments.map { selection.copy(arguments = listOf(ChosenArgument(parameter = open.single().index, type = it))) }
+                }
+
+                else -> {
+                    chosen[type.definition.id].orEmpty()
+                }
+            }
+        }
+    return plain.map { start(it) } +
+        // A bound refuses most arguments, and such a type cannot be made.
+        made.mapIndexedNotNull { index, selection ->
+            startOrNull(PreparationTarget.createResource(id = ResourceId(value = "start-$index"), configuration = selection))
+        }
 }
 
 /** What the Realm starts a value of [type] with, unfilled where only a creator can choose. */
 suspend fun RealmFixture.startOf(type: TypeUse): DataValue =
     (start(PreparationTarget.ValueWrapper(type)).content as PreparedContent.ValueWrapper).value
 
-private suspend fun RealmFixture.start(target: PreparationTarget): PreparationDraft {
+private suspend fun RealmFixture.start(target: PreparationTarget): PreparationDraft =
+    startOrNull(target) ?: error("The Realm cannot start $target")
+
+private suspend fun RealmFixture.startOrNull(target: PreparationTarget): PreparationDraft? {
     val request = ValuePreparationRequest(catalog = generation, target = target, suppliedValue = null)
     return when (val prepared = preparations(INITIALIZING).step(PreparationOperation.StartWrapper(request))) {
         is PrepareValueResult.ReadyWrapper -> {
@@ -79,7 +116,7 @@ private suspend fun RealmFixture.start(target: PreparationTarget): PreparationDr
         }
 
         else -> {
-            error("The Realm cannot start $target: $prepared")
+            null
         }
     }
 }
