@@ -175,7 +175,7 @@ class GraphSurface extends MultiChildRenderObjectWidget {
       marks: marks,
       trail: trail,
       film: film,
-    );
+    )..pageLight = .of(context);
   }
 
   @override
@@ -194,7 +194,8 @@ class GraphSurface extends MultiChildRenderObjectWidget {
       ..detail = detail
       ..marks = marks
       ..trail = trail
-      ..film = film;
+      ..film = film
+      ..pageLight = .of(context);
   }
 }
 
@@ -239,7 +240,8 @@ class GraphSurfaceParentData extends ContainerBoxParentData<RenderBox> {
 class RenderGraphSurface extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, GraphSurfaceParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, GraphSurfaceParentData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, GraphSurfaceParentData>,
+        DrawsGround {
   RenderGraphSurface({
     required this._layout,
     required this._hold,

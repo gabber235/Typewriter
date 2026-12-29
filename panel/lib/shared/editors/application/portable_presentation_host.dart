@@ -316,11 +316,19 @@ final class PortableGraphSizeChange {
 }
 
 final class PortableTimelineChange {
-  const PortableTimelineChange(this.resource, this.startFrame, this.endFrame);
+  const PortableTimelineChange(
+    this.resource,
+    this.startFrame,
+    this.endFrame, {
+    this.owner,
+  });
 
   final skir.ResourceId resource;
   final int startFrame;
   final int endFrame;
+
+  /// The resource it goes to, or null when it stays with its owner.
+  final skir.ResourceId? owner;
 }
 
 /// Lays out the resources of a bound link field for every resources layout.
@@ -346,4 +354,7 @@ abstract interface class PortableResourcesHost {
     List<PortableTimelineChange> changes, {
     required PortableInvocationContext context,
   });
+
+  /// Whether [owner] has a field that can hold [resource] as its own.
+  bool canOwn(skir.ResourceId owner, skir.ResourceId resource);
 }

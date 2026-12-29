@@ -49,20 +49,23 @@ class TimelineCue extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final focus = useFocusNode();
+    // A drag goes on while the tooltip around the cue comes and goes.
+    final body = useGlobalKey();
     final id = selectableId;
     if (id == null) {
-      return GestureDetector(onTap: onOpen, child: _cue(context, false));
+      return GestureDetector(onTap: onOpen, child: _cue(context, false, body));
     }
     return Selector(
       selectableId: id,
       focusNode: focus,
       onDoubleTap: onOpen,
-      builder: (selected, focused, _) => _cue(context, selected || focused),
+      builder: (selected, focused, _) =>
+          _cue(context, selected || focused, body),
     );
   }
 
   // ignore: avoid_positional_boolean_parameters
-  Widget _cue(BuildContext context, bool highlighted) {
+  Widget _cue(BuildContext context, bool highlighted, GlobalKey body) {
     final colors = context.colors;
     final accent = appearance.accentColor;
     // Only what is selected or held has a ring.
@@ -99,38 +102,53 @@ class TimelineCue extends HookConsumerWidget {
     final icon = ResourceIcon(icon: appearance.icon, color: ink, size: _icon);
 
     final segment = data.element is TimelineSegment;
+    // What holds others is their ground, and what is in it stands out from it.
+    final fill =
+        (data.element.hasChildren
+            ? 0.14
+            : data.element.parentId == null
+            ? 0.24
+            : 0.34) +
+        (data.isPreview || strong ? 0.12 : 0);
     final shown = data.placed.shownFrom;
     final free = width - shown - _before - _icon - _between - _before;
     final inside = segment && free >= min(whole, _shortest);
-    final behind = data.placed.roomAfter - _between - _before;
+    final behind = data.placed.around.roomAfter - _between - _before;
     final outside = !inside && behind >= min(whole, _shortest);
     final surface = segment
         ? TimelineSegmentSurface(
             data: data,
             fillColor: Color.alphaBlend(
-              accent.withValues(alpha: data.isPreview || strong ? 0.36 : 0.24),
+              accent.withValues(alpha: fill),
               colors.surfaceRaised,
             ),
             outlineColor: outlineColor,
             outlineWidth: outlineWidth,
             gripColor: ink,
-            child: inside
-                ? Padding(
-                    padding: EdgeInsets.only(
-                      left: shown + _before,
-                      right: _before,
-                    ),
-                    child: Row(
-                      spacing: _between,
-                      children: [
-                        icon,
-                        Expanded(child: words),
-                      ],
-                    ),
-                  )
-                : width >= _icon + 4
-                ? Center(child: icon)
-                : const SizedBox.shrink(),
+            // What it holds stands below its name.
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                height: data.style.laneHeight,
+                child: inside
+                    ? Padding(
+                        padding: EdgeInsets.only(
+                          left: shown + _before,
+                          right: _before,
+                        ),
+                        child: Row(
+                          spacing: _between,
+                          children: [
+                            icon,
+                            Expanded(child: words),
+                          ],
+                        ),
+                      )
+                    : width >= _icon + 4
+                    ? Center(child: icon)
+                    : const SizedBox.shrink(),
+              ),
+            ),
           )
         : TimelineKeyframeSurface(
             data: data,
@@ -144,6 +162,7 @@ class TimelineCue extends HookConsumerWidget {
     // the cue's focus node when it is selectable.
     final readable = inside ? free >= whole : outside && behind >= whole;
     final cue = ExcludeSemantics(
+      key: body,
       child: Stack(
         clipBehavior: Clip.none,
         fit: StackFit.expand,
@@ -153,7 +172,7 @@ class TimelineCue extends HookConsumerWidget {
             Positioned(
               left: width + (segment ? _between : 0),
               top: 0,
-              bottom: 0,
+              height: data.style.laneHeight,
               width: min(whole, behind),
               child: IgnorePointer(
                 child: Align(alignment: Alignment.centerLeft, child: words),

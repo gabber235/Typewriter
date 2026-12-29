@@ -40,12 +40,104 @@ void main() {
         [
           for (final id in ["first", "touching", "a frame later", "moment"])
             (
-              placement.element(id).joinsBefore,
-              placement.element(id).joinsAfter,
+              placement.element(id).around.joinsBefore,
+              placement.element(id).around.joinsAfter,
             ),
         ],
         [(false, true), (true, false), (false, false), (false, false)],
       );
+    });
+
+    group("moving into another owner", () {
+      final data = timeline()
+          .track(
+            id: "track",
+            elements: [
+              .segment("holder", 100, 200, [
+                .segment("held", 10, 40, [.keyframe("deep", 5)]),
+              ]),
+              .segment("loose", 110, 160),
+              .segment("long", 0, 150),
+            ],
+          )
+          .build();
+      const holder = TimelineIdentifier("holder");
+
+      test("it keeps its place on the whole timeline", () {
+        final move = data.movePreview(
+          const TimelineIdentifier("loose"),
+          into: holder,
+        )!;
+        expect((move.startFrame, move.endFrame), (10, 60));
+        final placed = data
+            .layout(previews: [move])
+            .placement()
+            .element("loose");
+        expect(placed.element.parentId, holder);
+        expect(placed.frames, (110, 160));
+      });
+
+      test("everything in it goes along", () {
+        final move = data.movePreview(
+          const TimelineIdentifier("held"),
+          into: const TimelineIdentifier("track"),
+        )!;
+        final there = data.layout(previews: [move]).placement();
+        expect(there.element("held").element.parentId, isNull);
+        expect(there.element("held").frames, (110, 140));
+        expect(there.element("deep").frames, (115, 115));
+      });
+
+      test("it shows the lanes that a drop gives", () {
+        final move = data.movePreview(
+          const TimelineIdentifier("loose"),
+          into: holder,
+        )!;
+        Map<String, int> lanes(TimelineLayoutResult layout) => {
+          for (final placed in layout.placement().visibleElements)
+            placed.element.id.id: placed.laneIndex,
+        };
+        expect(
+          lanes(data.layout(previews: [move])),
+          lanes(data.moved([move]).layout()),
+        );
+      });
+
+      test("what is longer than the segment does not go in", () {
+        expect(
+          data.movePreview(const TimelineIdentifier("long"), into: holder),
+          isNull,
+        );
+      });
+
+      test("a segment that starts later leaves what it holds in place", () {
+        final placed = data
+            .layout(previews: [data.resizeStart("holder", 160)])
+            .placement();
+        expect(placed.element("holder").frames, (
+          110,
+          200,
+        ), reason: "it ends where what it holds begins");
+        expect(placed.element("held").frames, (110, 140));
+      });
+    });
+
+    test("a name beside a nested element has room up to the next one", () {
+      final placed = timeline()
+          .track(
+            elements: [
+              .segment("holder", 0, 50, [
+                .keyframe("first", 0),
+                .keyframe("second", 30),
+              ]),
+            ],
+          )
+          .build()
+          .layout()
+          .placement();
+      expect(placed.element("first").around.roomAfter, greaterThan(200));
+      expect(placed.element("first").around.startsOwner, isTrue);
+      expect(placed.element("second").around.endsOwner, isFalse);
     });
 
     test("has lane height 1 when no segments and keyframes overlap", () {

@@ -32,30 +32,39 @@ class TimelineSegmentSurface extends StatelessWidget {
     final style = data.style;
     final id = data.element.id;
     final placed = data.placed;
-    const round = Radius.circular(8);
+    final nested = placed.element.parentId != null;
+    final round = Radius.circular(nested ? 5 : 8);
     final radius = BorderRadius.horizontal(
-      left: placed.joinsBefore ? Radius.zero : round,
-      right: placed.joinsAfter ? Radius.zero : round,
+      left: placed.around.joinsBefore ? Radius.zero : round,
+      right: placed.around.joinsAfter ? Radius.zero : round,
     );
     final held = data.isPrimaryPreview;
     // A short segment stays more than its edges.
     final handle = min(style.edgeHandleWidth, data.placed.rect.width / 4);
+    // Some ground of what holds it stays in sight, also where they start or end
+    // together.
+    final inset = min(style.nestedInset, placed.rect.width / 4);
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
           // It reaches under the next one, so no ground shines through between
           // two half pixels.
-          right: placed.joinsAfter ? -0.5 : 0,
+          right: placed.around.joinsAfter ? -0.5 : 0,
           child: TimelineDrag(
             data: data,
             mode: const TimelineMoveMode(),
+            betweenOwners: true,
             start: () => switch (data.resolveMovePreview(id)) {
               final preview? => TimelineResize(preview),
               null => null,
             },
             child: AnimatedContainer(
               duration: _change,
+              margin: EdgeInsets.only(
+                left: placed.around.startsOwner ? inset : 0,
+                right: placed.around.endsOwner ? inset : 0,
+              ),
               decoration: BoxDecoration(
                 color: fillColor,
                 borderRadius: radius,
@@ -92,7 +101,7 @@ class TimelineSegmentSurface extends StatelessWidget {
           width: 1,
           child: IgnorePointer(
             child: AnimatedOpacity(
-              opacity: placed.joinsBefore ? 0.55 : 0,
+              opacity: placed.around.joinsBefore ? 0.55 : 0,
               duration: _change,
               child: ColoredBox(color: gripColor),
             ),

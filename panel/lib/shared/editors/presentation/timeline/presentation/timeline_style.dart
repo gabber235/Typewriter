@@ -83,7 +83,7 @@ class TimelineStyle {
   double trackHeight(int laneCount) =>
       trackPadding * 2 + lanesHeight(laneCount);
 
-  double lanesHeight(int laneCount) =>
+  double lanesHeight(num laneCount) =>
       laneCount * laneHeight + max(0, laneCount - 1) * laneGap;
 
   /// The height of the timeline ruler area at the top.
@@ -97,6 +97,10 @@ class TimelineStyle {
 
   /// The vertical gap between lanes.
   final double laneGap;
+
+  /// How much closer to its owner something in a segment is than two lanes are,
+  /// which leaves ground of the owner below it.
+  double get nestedInset => laneGap * 0.75;
 
   /// The padding inside the header area.
   final double headerPadding;

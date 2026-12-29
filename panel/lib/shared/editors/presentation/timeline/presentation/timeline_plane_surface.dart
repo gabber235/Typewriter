@@ -15,6 +15,7 @@ class TimelinePlaneSurface extends HookWidget {
     required this.placement,
     required this.onCommitPreviews,
     required this.resolveMovePreview,
+    required this.moveAt,
     required this.snappingFor,
     required this.resolveResize,
     required this.neighbourOf,
@@ -29,6 +30,7 @@ class TimelinePlaneSurface extends HookWidget {
   final TimelinePlacementResult placement;
   final Future<void> Function() onCommitPreviews;
   final MoveTimelinePreview? Function(TimelineIdentifier id) resolveMovePreview;
+  final TimelineMoveAt moveAt;
   final TimelineSnapping Function(TimelineIdentifier id) snappingFor;
   final TimelineResize? Function(TimelineEdge edge) resolveResize;
   final TimelineEdge? Function(TimelineEdge edge) neighbourOf;
@@ -156,8 +158,6 @@ class TimelinePlaneSurface extends HookWidget {
                   TimelinePlaneChild(
                     key: Key("TimelinePlaneChild-${placed.element.id}"),
                     rect: placed.rect,
-                    childRect: placed.childrenRect,
-                    color: placed.element.color,
                     // Each element is its own semantics node, so
                     // assistive technology reaches cues one by one instead
                     // of reading the plane as one merged label.
@@ -167,19 +167,22 @@ class TimelinePlaneSurface extends HookWidget {
                         onEnter: (_) => onPoint(placed.element.id),
                         onHover: (_) => onPoint(placed.element.id),
                         onExit: (_) => onPoint(null),
-                        child: _Comes(
-                          shown: placed.shown,
-                          child: placed.element.builder(
-                            context,
-                            TimelineElementBuildData(
-                              placed: placed,
-                              style: style,
-                              controller: controller,
-                              onCommitPreview: onCommitPreviews,
-                              resolveMovePreview: resolveMovePreview,
-                              snappingFor: snappingFor,
-                              resolveResize: resolveResize,
-                              neighbourOf: neighbourOf,
+                        child: Rises(
+                          child: _Comes(
+                            shown: placed.shown,
+                            child: placed.element.builder(
+                              context,
+                              TimelineElementBuildData(
+                                placed: placed,
+                                style: style,
+                                controller: controller,
+                                onCommitPreview: onCommitPreviews,
+                                resolveMovePreview: resolveMovePreview,
+                                moveAt: moveAt,
+                                snappingFor: snappingFor,
+                                resolveResize: resolveResize,
+                                neighbourOf: neighbourOf,
+                              ),
                             ),
                           ),
                         ),
