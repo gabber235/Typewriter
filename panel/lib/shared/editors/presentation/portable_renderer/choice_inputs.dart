@@ -490,7 +490,7 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
         for (final value in cases)
           (
             id: value,
-            label: value,
+            label: value.sentenceCase(),
             value: skir.DataValue.createNamed(
               actualType: owner!.member(value),
               payload: skir.DataValue.unit,

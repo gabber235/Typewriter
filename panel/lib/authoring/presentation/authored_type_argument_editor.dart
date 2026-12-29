@@ -65,7 +65,7 @@ final class _AuthoredTypeArgumentEditorState
     final changed = _selection != widget.selection;
     final pending = !widget.catalog.isFullyChosen(_selection);
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.space4),
+      padding: EdgeInsets.only(bottom: context.spacing.space1),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: context.spacing.space3,

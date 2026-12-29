@@ -540,12 +540,19 @@ class _InspectorContent extends HookConsumerWidget {
 /// What can be done with everything that is selected.
 ///
 /// It goes by the selection, not by what has the focus, and leaves out what
-/// does not work for all of it.
+/// does not work for all of it. The first few stand as buttons, and the rest is
+/// one press further, so that what is edited starts high.
 class InspectorOperations extends HookConsumerWidget {
   const InspectorOperations({super.key});
 
   /// What assistive technology calls the buttons together.
   static const semanticsLabel = "Actions";
+
+  /// What opens the menu with the rest.
+  static const moreLabel = "More actions";
+
+  /// How many buttons fit on one line of a narrow inspector.
+  static const _shown = 3;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -558,6 +565,9 @@ class InspectorOperations extends HookConsumerWidget {
               .toList();
 
     if (operations.isEmpty) return const SizedBox.shrink();
+    // A menu for a single thing would only hide it.
+    final shown = operations.length <= _shown + 1 ? operations.length : _shown;
+    final rest = operations.skip(shown);
 
     return Semantics(
       label: semanticsLabel,
@@ -567,8 +577,20 @@ class InspectorOperations extends HookConsumerWidget {
         spacing: context.spacing.space1,
         runSpacing: context.spacing.space1,
         children: [
-          for (final operation in operations)
+          for (final operation in operations.take(shown))
             operation.inspectorButton(selected),
+          if (rest.isNotEmpty)
+            ContextMenuRegion(
+              enableGestures: false,
+              items: selectionOperationMenuItems(rest, ref),
+              builder: (context, controller, _) => Button.icon(
+                label: moreLabel,
+                icon: const Icon(Icons.more_horiz_rounded),
+                size: ButtonSize.small,
+                onPressed: () =>
+                    controller.isOpen ? controller.close() : controller.open(),
+              ),
+            ),
         ],
       ),
     );

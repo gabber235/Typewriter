@@ -25,7 +25,7 @@ final class ApplyControls extends HookWidget {
             ),
           ),
         for (final diagnostic in state.diagnostics)
-          Text(
+          TextWithCode(
             diagnostic.message,
             style: context.theme.textTheme.bodySmall?.copyWith(
               color: context.colors.contentDanger,

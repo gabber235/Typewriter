@@ -59,9 +59,11 @@ void main() {
       "Open",
       "Delete",
       "Duplicate",
-      "Move to",
-      "Unlink",
+      "More actions",
     ]);
+    await panel.inspector.run("More actions");
+    expect(find.text("Move to"), findsOneWidget);
+    expect(find.text("Unlink"), findsOneWidget);
   });
 
   testWidgets("a new name in the header counts once typing ends", (
