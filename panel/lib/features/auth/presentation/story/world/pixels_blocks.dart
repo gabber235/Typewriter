@@ -48,8 +48,9 @@ void _paintBlocks(_PixelSheet sheet) {
     for (final (at, row, wide, from, step) in strokes) {
       if (y != row) continue;
       final long = wide * (0.5 + 0.5 * sin((turn / _waters + from) * 2 * pi));
-      if ((x + 0.5 - at).abs() < long / 2)
+      if ((x + 0.5 - at).abs() < long / 2) {
         return _blend(_water, 0xDDF6FF, step * 0.2);
+      }
     }
     return _water;
   };

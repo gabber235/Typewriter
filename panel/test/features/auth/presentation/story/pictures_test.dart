@@ -1,6 +1,5 @@
 import "dart:io";
 
-import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/features/auth/presentation/story/story.dart";
 
@@ -9,11 +8,11 @@ import "package:typewriter_panel/features/auth/presentation/story/story.dart";
 void main() {
   testWidgets("the pictures of the stories come from no file", (tester) async {
     final asked = <String>[];
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMessageHandler("flutter/assets", (message) async {
-      asked.add(String.fromCharCodes(message!.buffer.asUint8List()));
-      return null;
-    });
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMessageHandler("flutter/assets", (message) async {
+        asked.add(String.fromCharCodes(message!.buffer.asUint8List()));
+        return null;
+      });
     addTearDown(() => messenger.setMockMessageHandler("flutter/assets", null));
     final pixels = (await tester.runAsync(Pixels.painted))!;
     addTearDown(pixels.dispose);
