@@ -16,8 +16,10 @@ import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.nullable
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
@@ -74,6 +76,7 @@ private val belongings = { id: (String) -> ResourceId ->
         "hero" to KeptVariable(emptyList(), oneValue(player.nullable(), nobody)),
         "rival" to KeptVariable(perPlayer, oneValue(player.nullable(), nobody)),
         "mate" to KeptVariable(keyed("pet" to pet), oneValue(player.nullable(), nobody)),
+        "favourite" to KeptVariable(perPlayer, oneValue(pet.nullable(), nobody)),
         "floor" to KeptVariable(),
         "score" to KeptVariable(perPlayer, rules = mapOf("value >= floor" to "Too low")),
         "seen" to KeptVariable(),
@@ -185,6 +188,32 @@ val PlayerResetTest by testSuite {
             kept.publish()
             kept.reset(ALICE)
             kept.rows("xp") shouldBe 0
+        }
+    }
+
+    test("a row that nothing can read any more stops no reset, also when it points to what stays") {
+        val acts =
+            mapOf(
+                "perform" to "$ADOPT\nstar = pet",
+                "like" to "favourite = shown",
+                "look" to "seen = star?.food ?: 0",
+            )
+        keeping("reset-unreadable", belongings, acts) { kept ->
+            kept.act("perform") shouldBe Committed
+            kept.act("like", BOB) shouldBe Committed
+            commit(
+                EditIntent.createDeleteResource(id = kept.named("favourite")),
+                kept.changing("like", "shown = null"),
+            ).shouldBeCommitted()
+            settle()
+            kept.publish()
+
+            val needed = "The show needs a star"
+            for (reset in listOf(kept::blocked, kept::resetKeeping)) reset(ALICE) shouldBe mapOf("star" to needed, "Pet" to needed)
+            kept.drain()
+            kept.refusals.shouldBeEmpty()
+            kept.act("look", BOB) shouldBe Committed
+            kept.held("seen") shouldBe 3
         }
     }
 

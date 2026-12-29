@@ -409,7 +409,7 @@ val StoredRepositoryTest by testSuite {
             store.advanceInvalidation(
                 event,
                 store.dependencyPage(event, 10),
-                listOf(StoredDependent("event", emptyMap(), after = event.changes)),
+                listOf(StoredDependent("event", emptyMap(), after = event.changes, asksWhatEnded = true)),
             ) shouldBe true
             store.invalidations(10).forEach { store.acknowledge(it.id) }
             cleaned()
@@ -443,7 +443,7 @@ val StoredRepositoryTest by testSuite {
                 change.set(StoredAddress("source"), JsonPrimitive(1))
                 store.commit(StoredSubmission("engine", 1), change.result()) shouldBe StoredCommit.Decided(Committed)
                 val event = store.invalidations(1).single()
-                val seed = StoredDependent("event", emptyMap(), after = event.changes)
+                val seed = StoredDependent("event", emptyMap(), after = event.changes, asksWhatEnded = true)
                 store.advanceInvalidation(event, store.dependencyPage(event, 10), listOf(seed)) shouldBe true
                 val work = store.work(1).single()
 

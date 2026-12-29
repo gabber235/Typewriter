@@ -109,7 +109,7 @@ internal fun Transaction.endedSince(
             .mapTo(linkedSetOf()) { checkNotNull(it.string("mention")) }
     }
 
-/** Ask for the oldest change that waits, and for the oldest one whose values waiting work carries. */
+/** Ask for the oldest change that waits, and for the oldest one of which waiting work asks what ended since. */
 internal const val OLDEST_CHANGE =
     "SELECT VALUE sequence FROM stored_invalidation WITH INDEX stored_invalidation_order WHERE sequence > 0 ORDER BY sequence LIMIT 1"
 internal const val OLDEST_CARRIED =
@@ -118,7 +118,7 @@ internal const val OLDEST_CARRIED =
 /**
  * Whether an event is still to read the values that a change up to the one numbered [at] had. Those are kept as they were,
  * so what ended since has to be known until then. A deadline waits with its moment alone, and what runs for it reads the row
- * as it is by then.
+ * as it is by then. A Kotlin handler never asks what ended.
  */
 private fun Transaction.carriedSince(at: Long): Boolean =
     listOf(OLDEST_CHANGE, OLDEST_CARRIED).any { question -> rows("$question;").any { it.getLong() <= at } }

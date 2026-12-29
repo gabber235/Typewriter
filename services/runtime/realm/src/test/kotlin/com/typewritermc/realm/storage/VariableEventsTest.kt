@@ -21,6 +21,7 @@ import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.identity.PROTAGONIST_TYPE_ID
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
@@ -126,7 +127,15 @@ private class HuntingRealm(
     fun held(
         name: String,
         by: Protagonist = HUNTER,
-    ): Any? = stored(variableValue(ResourceIdentity<Variable<Protagonist, Int>>(hunt.named(name).toResourceId()), by).place)
+    ): Any? = stored(place(name, by))
+
+    private fun place(
+        name: String,
+        by: Protagonist,
+    ) = variableValue(ResourceIdentity<Variable<Protagonist, Int>>(hunt.named(name).toResourceId()), by).place
+
+    /** Where the variable [name] is stored for the hunter. */
+    fun address(name: String): StoredAddress = codec.wire(place(name, HUNTER)).address()
 
     /** The events whose links wait for a server. */
     fun waiting() = store.waiting(codec).map { it.event.toSkir() }
@@ -321,6 +330,32 @@ val VariableEventsTest by testSuite {
                 drain()
                 held("trophies") shouldBe 1
                 waiting() shouldBe List(2) { hunt.named("round") }
+            }
+        }
+    }
+
+    test("an event about a key of a type that is no longer installed is refused once with why, and is nothing once it is deleted") {
+        for (deleted in listOf(false, true)) {
+            hunting("unknown-key-$deleted") { hunt ->
+                hunt.onRealm(first = if (deleted) hunt.without("hundred") else hunt.published) {
+                    act("hunt")
+                    drain()
+                    val unknown = owner.replace(PROTAGONIST_TYPE_ID, PROTAGONIST_TYPE_ID.reversed())
+                    // They joined while their type was still installed.
+                    store.admit(unknown)
+                    store.acknowledge(store.invalidations(1).single().id)
+                    val row = address("kills").let { kills -> StoredAddress(kills.declaration, kills.keys.mapValues { setOf(unknown) }) }
+                    val view = store.view("first", emptyMap())
+                    view.set(row, store.get(address("kills")))
+                    view.subscribe(row, StoredFollowing(listOf(StoredFollower(hunt.named("hundred").value))))
+                    store.commit(StoredSubmission("other", 1), view.result()) shouldBe StoredCommit.Decided(Committed)
+                    drain()
+                    val said = store.refusals(10).map { "Invalid stored payload" in it.reason }
+                    said shouldBe if (deleted) emptyList() else listOf(true)
+                    for (act in listOf("lose", "hunt")) act(act)
+                    drain()
+                    held("trophies") shouldBe if (deleted) null else 2
+                }
             }
         }
     }

@@ -239,6 +239,20 @@ val VariableEndingsTest by testSuite {
         }
     }
 
+    test("a drop goes on without the row of a player who is gone by the time it gets to that row") {
+        val acts = mapOf("make" to MAKE, "join" to JOIN, "drop" to DROP)
+        keeping("drop-player-gone", parties, acts) { kept ->
+            kept.act("make") shouldBe Committed
+            // The drop finds the row while nobody is there for it any more, as when they are deleted between the two.
+            val joins: suspend (StoredView) -> Unit = { view ->
+                view.get(kept.address("party", BOB)) shouldBe null
+                kept.act("join", BOB) shouldBe Committed
+            }
+            kept.act("drop", meanwhile = joins, beforeCommit = { kept.delete(BOB) }) shouldBe Committed
+            kept.rows("Party") shouldBe 0
+        }
+    }
+
     test("more pointers than one change can empty read as empty at once, and each is still a change of its own") {
         val acts = mapOf("make" to MAKE, "join" to JOIN, "drop" to DROP, "look" to LOOK)
         val follows = { _: (String) -> ResourceId ->

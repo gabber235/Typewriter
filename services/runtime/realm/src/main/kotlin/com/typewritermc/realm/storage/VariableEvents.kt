@@ -47,7 +47,9 @@ internal class VariableEvents(
             if (owners.size != address.owners.size) return@flatMap emptyList()
             val before = mapOf(address to (subscription.before ?: event.before[address]))
             val after = mapOf(address to (subscription.after ?: event.changes[address]))
-            subscription.entries.map { StoredDependent(key(it, event, address), owners, after = after, before = before) }
+            subscription.entries.map { entry ->
+                StoredDependent(key(entry, event, address), owners, after = after, before = before, asksWhatEnded = true)
+            }
         }
 
     private fun key(
@@ -71,9 +73,8 @@ internal class VariableEvents(
             )
         val published = load(view.publication, catalog)
         val address = work.after.keys.single()
-        val place = codec.place(address.wire())
-        val declaration = place.declaration as Declaration.Content
-        if (entry !in published.subscribers[declaration.resource.toSkir()].orEmpty()) return
+        val variable = (address.wire().declaration as StoredDeclaration.ContentWrapper).value.resource
+        if (entry !in published.subscribers[variable].orEmpty()) return
         val run = WriteRun(work.key, clock.instant())
         val now = clock.evaluationTime()
         // The book is asked about the player, while the entry rolls for this change.
@@ -81,6 +82,8 @@ internal class VariableEvents(
         val execution = published.seenBy(view, now, FormulaRun.Of(work.key))
         val (given, changes) =
             view.answered {
+                val place = codec.place(address.wire())
+                val declaration = place.declaration as Declaration.Content
                 val (before, after) =
                     listOf(work.before, work.after).map { view.left(published, execution, place, work, it[address]) }
                 val given = execution.changed(place, published.decode(declaration, before), published.decode(declaration, after))

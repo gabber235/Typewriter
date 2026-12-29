@@ -25,8 +25,12 @@ import com.typewritermc.testing.routes.fixtureOwed
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldNotBeInstanceOf
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValuePath
 
@@ -359,6 +363,42 @@ val StoredRuleRuntimeTest by testSuite {
                         withTimeout(5_000) { while (runtime.step()) Unit }
                     }
                     store.count(row.declaration) shouldBe 0
+                }
+            }
+        }
+    }
+
+    test("work of a Kotlin handler that keeps failing keeps nothing of what ended, since it never asks for that") {
+        val active =
+            RealmCatalog(
+                artifacts = listOf(RealmCatalog.engineCore, RealmCatalog.extension("route-fixtures", FixtureBalance::class)),
+            ).activate("stored-failing")
+        active.owner.use {
+            active.lease.use { lease ->
+                val codec = StoredCodec(lease.checked, lease.nativeBindings)
+                val player = codec.encode(Protagonist(PrincipalId("minecraft", "recipient"))).ownerKey()
+                val notice = codec.encode(FixtureNotice(Protagonist(PrincipalId("minecraft", "unknown"))))
+                val unreadable = DataValue.serializer.toJsonCode(notice).replace(PROTAGONIST_TYPE_ID, PROTAGONIST_TYPE_ID.reversed())
+                storedDatabase("notice") { store ->
+                    StoredRuleRuntime(store, lease as RealmCatalogLease).use { runtime ->
+                        runtime.install("notice")
+
+                        suspend fun failing() =
+                            shouldThrow<RuntimeException> { withTimeout(5_000) { while (runtime.step()) Unit } }
+                                .shouldNotBeInstanceOf<TimeoutCancellationException>()
+                        val view = store.view("notice", emptyMap())
+                        view.set(codec.wire(fixtureNotice().place).address(), Json.parseToJsonElement(unreadable))
+                        store.commit(StoredSubmission("engine", 1), view.result()) shouldBe StoredCommit.Decided(Committed)
+                        failing()
+                        store.admit(player)
+                        store.purge(player, forget = true) shouldBe true
+                        store.invalidations(10).forEach { store.acknowledge(it.id) }
+
+                        store.outdated() shouldBe null
+                        store.work(10).shouldNotBeEmpty()
+                        store.view("notice", emptyMap()).endedSince(0, setOf(player)) shouldBe emptySet()
+                        failing()
+                    }
                 }
             }
         }

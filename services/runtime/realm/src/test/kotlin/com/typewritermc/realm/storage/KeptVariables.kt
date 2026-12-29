@@ -138,11 +138,15 @@ internal class Kept(
         published = realm.publishToEngine().execution
     }
 
-    /** Runs the changes [name] for [who], which give back what they [keeps], and [beforeCommit] once they ran for the first time. */
+    /**
+     * Runs the changes [name] for [who], which give back what they [keeps]. What happens while they run for the first time is
+     * [meanwhile], which gets what they read from, and [beforeCommit] once they ran.
+     */
     suspend fun act(
         name: String,
         who: Protagonist = ALICE,
         keeps: Set<String> = emptySet(),
+        meanwhile: suspend (StoredView) -> Unit = {},
         beforeCommit: suspend () -> Unit = {},
     ): Attempt {
         val values = checkNotNull(published)
@@ -157,13 +161,14 @@ internal class Kept(
         val changes = codec.encode((values.read(at, mapOf(event)) as Changes).copy(keeps = keeps))
         val run = WriteRun("write:${++runs}", now)
 
-        fun evaluated(): StoredEvaluation {
+        suspend fun evaluated(during: suspend (StoredView) -> Unit = {}): StoredEvaluation {
             val view = store.view("first", submitted, seen = seen)
+            during(view)
             view.execute(codec, changes, run, values)
             return view.result()
         }
 
-        var result = evaluated()
+        var result = evaluated(meanwhile)
         beforeCommit()
         while (true) {
             when (val commit = store.commit(StoredSubmission("engine", writes + 1), result)) {
@@ -320,9 +325,15 @@ internal class Kept(
     fun row(
         name: String,
         key: Any,
-    ): JsonElement? {
+    ): JsonElement? = store.get(address(name, key))
+
+    /** Where the variable [name] is stored for [key]. */
+    fun address(
+        name: String,
+        key: Any,
+    ): StoredAddress {
         val values = checkNotNull(published)
-        return store.get(StoredCodec(values.catalog, values.bindings).wire(place(name, key)).address())
+        return StoredCodec(values.catalog, values.bindings).wire(place(name, key)).address()
     }
 
     private fun place(

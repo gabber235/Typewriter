@@ -155,7 +155,11 @@ private class JudgedReset(
     private val scope: ResetScope,
 ) {
     private val ends = scope.affected.flatMapTo(hashSetOf(), ::mentionsOf)
-    private val things = scope.things.associateBy { codec.thingAt(codec.place(it.wire())).ownerKey() }
+    private val things =
+        scope.things
+            .mapNotNull { row ->
+                readable("A key of ${row.declaration}") { codec.thingAt(codec.place(row.wire())).ownerKey() to row }
+            }.toMap()
 
     /** The rows that stay as they are, each with what the requirement that keeps it says. */
     val kept = linkedMapOf<StoredAddress, String>()
@@ -208,11 +212,18 @@ private class JudgedReset(
     ) {
         if (address in kept) return
         kept[address] = says
-        val place = codec.place(address.wire())
-        val row = view.stored(address)?.let(DataValue.serializer::fromJson) ?: return
-        val needed = address.within + codec.mentions(execution, place, row).flatMap { it.foundBy }
+        val row = stored(address) ?: return
+        val needed = address.within + mentions(address, row).orEmpty().flatMap { it.foundBy }
         things.filterKeys { thing -> mentionsOf(thing).any(needed::contains) }.values.forEach { keep(it, says) }
     }
+
+    private fun stored(address: StoredAddress): DataValue? = view.stored(address)?.let(DataValue.serializer::fromJson)
+
+    /** What the [row] at [address] points to, or null when nothing can read it any more, which stops no reset. */
+    private fun mentions(
+        address: StoredAddress,
+        row: DataValue,
+    ): List<Mention>? = readable("What ${address.declaration} points to") { codec.mentions(execution, codec.place(address.wire()), row) }
 
     /** A write of the row at [address] that leaves it as it is. */
     private fun unchanged(address: StoredAddress): StoredWrite? = write(address, { it }, { it })
@@ -223,20 +234,24 @@ private class JudgedReset(
         previous: (DataValue) -> DataValue?,
         next: (DataValue) -> DataValue?,
     ): StoredWrite? {
-        val row = view.stored(address)?.let(DataValue.serializer::fromJson) ?: return null
-        val place = codec.place(address.wire())
-        return readable("What is reset at ${place.declaration}") {
+        val row = stored(address) ?: return null
+        return readable("What is reset at ${address.declaration}") {
+            val place = codec.place(address.wire())
             val (before, after) = listOf(previous(row), next(row)).map { left -> left?.let { codec.judgedRow(execution, place, it) } }
             StoredWrite(place, before, after)
         }
     }
 
-    /** Stores what stays, with every one of [pointing], the rows that point to a thing that stays. */
+    /**
+     * Stores what stays, with every one of [pointing], the rows that point to a thing that stays. The cleanup empties the ones
+     * that nothing can read.
+     */
     fun store(pointing: Set<StoredAddress>) {
         val left = Left()
+        val others = pointing.filter { !left.isReset(it) && stored(it)?.let { row -> mentions(it, row) } != null }
         val rows =
-            (kept.keys + pointing.filterNot(left::isReset)).associateWith { address ->
-                view.stored(address)?.let { left.of(address, DataValue.serializer.fromJson(it)) }?.let(DataValue.serializer::toJson)
+            (kept.keys + others).associateWith { address ->
+                stored(address)?.let { left.of(address, it) }?.let(DataValue.serializer::toJson)
             }
         view.leave(codec, rows, run, execution)
     }
@@ -275,8 +290,7 @@ private class JudgedReset(
         fun emptied(
             address: StoredAddress,
             row: DataValue,
-        ): DataValue? =
-            if (address in kept) row else row.without(codec.mentions(execution, codec.place(address.wire()), row).filter(::goes), ends)
+        ): DataValue? = if (address in kept) row else row.without(mentions(address, row).orEmpty().filter(::goes), ends)
 
         /** Whether the row at [address] is one of the player's own and does not stay. */
         fun isReset(address: StoredAddress): Boolean = address !in kept && address.owners.any(scope.affected::contains)

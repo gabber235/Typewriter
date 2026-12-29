@@ -66,14 +66,17 @@ internal fun StoredView.execute(
     subscribed?.bind()
 }
 
+/** Whether there is a [row] and it can be read. One that was found is gone by now when its owner was deleted since. */
 private fun StoredView.canRead(
     codec: StoredCodec,
     execution: ExecutionValues?,
     row: StoredPlace,
 ): Boolean =
     readable("What is stored at ${row.declaration}") {
-        directRows.row(row)?.let { codec.judgedRow(execution, codec.place(row), it) }
-        true
+        directRows.row(row)?.let {
+            codec.judgedRow(execution, codec.place(row), it)
+            true
+        }
     } == true
 
 /** The [row] at [place] for a requirement, which cannot judge one from before a key of its variable changed. */

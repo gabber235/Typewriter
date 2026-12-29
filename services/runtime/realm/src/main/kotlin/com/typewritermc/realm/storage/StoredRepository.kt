@@ -118,6 +118,8 @@ internal data class StoredDependent(
     val after: Map<StoredAddress, JsonElement?> = emptyMap(),
     /** What this work sees from before the change, where that is not the row itself. */
     val before: Map<StoredAddress, JsonElement?> = emptyMap(),
+    /** Whether it asks what ended since the change, so that this stays known until it ran. */
+    val asksWhatEnded: Boolean = false,
 )
 
 internal data class StoredSnapshot(
@@ -1429,7 +1431,7 @@ internal class StoredRepository(
         deadline: StoredDeadline? = null,
         led: Set<String> = emptySet(),
     ): StoredAdmission {
-        val (key, owners, outputs, after, before) = dependent
+        val (key, owners, outputs, after, before, asksWhatEnded) = dependent
         if (owners.any { (owner, lifetime) -> record("stored_owner", owner).string("lifetime") != lifetime }) {
             return StoredAdmission.OBSOLETE
         }
@@ -1448,7 +1450,7 @@ internal class StoredRepository(
                 "owners" to encodeOwners(owners),
                 "owner_keys" to (owners.keys + after.keys.flatMap { it.within } + deadline?.address?.within.orEmpty()).toList(),
                 "earliest" to minOf(earliest, invalidation),
-                "carried" to minOf(earliest, invalidation).takeIf { lastAfter.isNotEmpty() },
+                "carried" to minOf(earliest, invalidation).takeIf { asksWhatEnded || previous.long("carried") != null },
                 "before" to encodeChanges(firstBefore),
                 "after" to encodeChanges(lastAfter),
                 "deadline" to deadline?.encoded,
