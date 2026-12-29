@@ -441,6 +441,48 @@ class TimelineController extends ChangeNotifier {
     return true;
   }
 
+  /// Brings [place] on the whole timeline to the middle, unless some of it
+  /// shows already. Of what is larger than the view the start shows.
+  void bringToMiddle(
+    TimelineViewport viewport,
+    Rect place, {
+    bool animate = true,
+  }) {
+    final view = Rect.fromLTWH(
+      _horizontalOffset.target,
+      _verticalOffset.target,
+      viewport.planeWidth,
+      viewport.planeHeight,
+    );
+    if (view.overlaps(place)) return;
+    double middle(double from, double to, double size, double? furthest) =>
+        clampDouble(
+          min(from, (from + to - size) / 2),
+          0,
+          furthest ?? double.infinity,
+        );
+    final horizontal = middle(
+      place.left,
+      place.right,
+      view.width,
+      _maxHorizontalOffset,
+    );
+    final vertical = middle(
+      place.top,
+      place.bottom,
+      view.height,
+      _maxVerticalOffset,
+    );
+    if (animate) {
+      _horizontalOffset.target = horizontal;
+      _verticalOffset.target = vertical;
+      return _startTicker();
+    }
+    _horizontalOffset.value = horizontal;
+    _verticalOffset.value = vertical;
+    notifyListeners();
+  }
+
   /// Scrolls no further than it takes to show [element] with some room.
   void reveal(TimelineViewport viewport, TimelinePlacedElement element) {
     double shownFrom(double offset, double size, double from, double to) {
@@ -619,7 +661,7 @@ class TimelineController extends ChangeNotifier {
 /// the [PageStorage] around it, beside the scroll offsets Flutter keeps there.
 @immutable
 class TimelineLook {
-  TimelineLook.of(TimelineController controller)
+  TimelineLook.of(TimelineController controller, {this.selected = const {}})
     : horizontalOffset = controller._horizontalOffset.target,
       verticalOffset = controller._verticalOffset.target,
       pixelsPerFrame = controller._pixelsPerFrame.target;
@@ -633,6 +675,9 @@ class TimelineLook {
   final double horizontalOffset;
   final double verticalOffset;
   final double pixelsPerFrame;
+
+  /// What was selected, which stays out of sight when it was.
+  final Set<TimelineIdentifier> selected;
 
   void leave(BuildContext context) =>
       PageStorage.maybeOf(context)?.writeState(context, this, identifier: _key);

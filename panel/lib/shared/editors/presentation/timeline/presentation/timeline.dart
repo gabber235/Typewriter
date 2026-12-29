@@ -75,6 +75,41 @@ class Timeline extends HookConsumerWidget {
   /// Receives what a box touches. Without it, the mouse draws none.
   final ValueChanged<Iterable<TimelineIdentifier>>? onBoxed;
 
+  /// Where [id] is on the whole timeline once all is at rest, also when it is
+  /// not built. A track is wherever the view is from left to right.
+  Rect? _placeOf(
+    TimelineIdentifier id,
+    TimelineController controller,
+    TimelineLayoutResult layout,
+    TimelineViewport viewport,
+    TimelineStyle style,
+  ) {
+    const engine = TimelinePlacementEngine();
+    TimelinePlacementResult from(double width, double height) => engine.build(
+      layout: layout,
+      viewport: TimelineViewport(
+        headerWidth: viewport.headerWidth,
+        planeWidth: width,
+        planeHeight: height,
+        horizontalOffset: 0,
+        verticalOffset: 0,
+        pixelsPerFrame: viewport.pixelsPerFrame,
+      ),
+      style: style,
+    );
+    final size = from(0, 0);
+    final all = from(size.contentWidth, size.contentHeight);
+    final track = all.tracks.firstWhereOrNull((it) => it.track.id == id);
+    return track == null
+        ? all.placementById[id]?.rect
+        : Rect.fromLTWH(
+            controller.horizontalOffset,
+            track.top,
+            viewport.planeWidth,
+            track.height,
+          );
+  }
+
   int framesJump() => HeldCommands.biggerSteps.isHeld ? 10 : 1;
 
   @override
@@ -158,10 +193,17 @@ class Timeline extends HookConsumerWidget {
                 ..guide(controller.guides, animate: moves);
               final didApplyInitialZoom = useRef(false);
               final left = useMemoized(() => TimelineLook.leftAt(context));
+              Set<TimelineIdentifier> selected() => {
+                for (final id in ref.read(selectionProvider))
+                  TimelineIdentifier(id.id),
+              };
               useEffect(() {
                 void remember() {
                   if (didApplyInitialZoom.value) {
-                    TimelineLook.of(controller).leave(context);
+                    TimelineLook.of(
+                      controller,
+                      selected: selected(),
+                    ).leave(context);
                   }
                 }
 
@@ -184,10 +226,44 @@ class Timeline extends HookConsumerWidget {
                 vertical: placement.contentHeight + _roomBelow - bodyHeight,
               );
 
+              final known = useRef(left?.selected ?? const {});
+
+              /// Shows what gets selected from elsewhere, such as by a search.
+              void showSelected({bool animate = true}) {
+                final chosen = selected();
+                final wasThere = chosen.any(known.value.contains);
+                known.value = const {};
+                if (chosen.length != 1 || wasThere) return;
+                final place = _placeOf(
+                  chosen.single,
+                  controller,
+                  layout,
+                  viewport,
+                  style,
+                );
+                if (place == null) return;
+                controller.bringToMiddle(viewport, place, animate: animate);
+              }
+
+              final latestShow = useRef(showSelected)..value = showSelected;
+              useEffect(
+                () => ref
+                    .listenManual(
+                      selectionProvider,
+                      (_, _) => latestShow.value(),
+                    )
+                    .close,
+                const [],
+              );
+
               useDelayedExecution(() {
                 if (didApplyInitialZoom.value || !canApplyInitialZoom) {
                   return null;
                 }
+                // The next build knows how far it can scroll.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (context.mounted) latestShow.value(animate: false);
+                });
                 if (left != null) {
                   controller.show(left);
                   didApplyInitialZoom.value = true;
