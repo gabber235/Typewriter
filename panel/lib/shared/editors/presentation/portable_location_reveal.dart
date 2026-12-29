@@ -14,18 +14,22 @@ class PortableLocationRevealController {
   skir.ValueLocation? _pending;
   skir.PresentationRole? _pendingPresentation;
   bool Function()? _pendingIsCurrent;
+  bool _pendingTyping = false;
   bool _scheduled = false;
   bool _closed = false;
 
+  /// With [typing] a text field there is ready to type in at once.
   void request(
     skir.ValueLocation location, {
     skir.PresentationRole? presentation,
+    bool typing = false,
     bool Function()? isCurrent,
   }) {
     if (_closed) return;
     _pending = location;
     _pendingPresentation = presentation;
     _pendingIsCurrent = isCurrent;
+    _pendingTyping = typing;
     _schedule();
   }
 
@@ -73,10 +77,18 @@ class PortableLocationRevealController {
       if (candidates.isEmpty) return;
       final target = candidates.first;
       if (!target.reveal() && target.location.path != pending.path) return;
+      if (_pendingTyping) _beginTyping();
       _pending = null;
       _pendingPresentation = null;
       _pendingIsCurrent = null;
     });
+  }
+
+  void _beginTyping() {
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused == null) return;
+    Actions.maybeInvoke(focused, const BeginTypingIntent());
   }
 
   void dispose() {
