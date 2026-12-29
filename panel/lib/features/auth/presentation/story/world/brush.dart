@@ -24,6 +24,8 @@ double _stepOf(String letter) => switch (letter) {
   "#" => -3,
   "=" => -2,
   "-" => -1,
+  "," => -0.45,
+  ":" => 0.45,
   "+" => 1,
   "*" => 2,
   "o" => 3,
@@ -45,6 +47,15 @@ _Paint _shaded(int color, List<String> rows) => (x, y) {
   return _tone(color, _stepOf(row[x % row.length]));
 };
 
+/// Wide and very quiet, under the marks of everything that nature makes. Without
+/// them a wall of it is one flat color.
+const _patches = [
+  [" ::::  ", "::::::.", ":::::::", "  :::: "],
+  ["  ,,,, ", " ,,,,,,", ",,,,,, ", " ,,,   "],
+  [",,,,   ", ",,,,,, ", "  ,,,, "],
+  ["   ::::", " ::::::", " ::::  "],
+];
+
 /// A block of one [color] with some [stamps] on it. There is room for one in
 /// every cell, and it is used as [often], up to one. No mark goes over the edge,
 /// so every kind of a block fits next to every other.
@@ -56,28 +67,30 @@ _Paint _strewn(
   double often = 0.6,
 }) {
   const side = 16;
-  final (wide, high) = cell;
   final steps = Float64List(side * side);
-  for (var cy = 0; cy < side ~/ high; cy++) {
-    for (var cx = 0; cx < side ~/ wide; cx++) {
-      double dice(int of) => _dice(cx * 7 + of, cy * 5 + of, seed);
-      if (dice(1) > often) continue;
-      final stamp =
-          stamps[min(stamps.length - 1, dice(2) * stamps.length).floor()];
-      int within(int from, int size, int own, double dice) {
-        final to = from + (dice * (max(0, size - own) + 1)).floor();
-        return min(to, side - own);
-      }
+  void strew(int seed, (int, int) cell, double often, List<List<String>> all) {
+    final (wide, high) = cell;
+    int within(int from, int size, int own, double dice) =>
+        min(from + (dice * (max(0, size - own) + 1)).floor(), side - own);
 
-      final left = within(cx * wide, wide + 1, stamp.first.length, dice(3));
-      final top = within(cy * high, high + 1, stamp.length, dice(4));
-      for (final (dy, row) in stamp.indexed) {
-        for (var dx = 0; dx < row.length; dx++) {
-          if (row[dx] == " ") continue;
-          steps[(top + dy) * side + left + dx] = _stepOf(row[dx]);
+    for (var cy = 0; cy < side ~/ high; cy++) {
+      for (var cx = 0; cx < side ~/ wide; cx++) {
+        double dice(int of) => _dice(cx * 7 + of, cy * 5 + of, seed);
+        if (dice(1) > often) continue;
+        final stamp = all[(dice(2) * all.length).floor() % all.length];
+        final left = within(cx * wide, wide + 1, stamp.first.length, dice(3));
+        final top = within(cy * high, high + 1, stamp.length, dice(4));
+        for (final (dy, row) in stamp.indexed) {
+          for (var dx = 0; dx < row.length; dx++) {
+            if (row[dx] == " ") continue;
+            steps[(top + dy) * side + left + dx] = _stepOf(row[dx]);
+          }
         }
       }
     }
   }
+
+  strew(seed + 500, (8, 5), 0.8, _patches);
+  strew(seed, cell, often, stamps);
   return (x, y) => _tone(color, steps[(y & 15) * side + (x & 15)]);
 }

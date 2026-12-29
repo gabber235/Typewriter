@@ -12,12 +12,12 @@ void _paintCreatures(_PixelSheet sheet) {
       _shaded(feather, const [
         "++++++++",
         "........",
-        "..-...-.",
+        "..,,....",
+        "......,,",
+        ",,......",
         "........",
-        "-...-...",
-        "........",
-        "--.---.-",
-        "========",
+        ",,-,,-,,",
+        "--------",
       ]),
     )
     ..paint(
@@ -92,6 +92,7 @@ void _paintCreatures(_PixelSheet sheet) {
     if (y == 15) return _tone(rind, -2);
     return _tone(rind, const [0.6, 0.0, -0.4, -1.8][x % 4]);
   }
+
   const carved = [
     "................",
     "................",

@@ -343,6 +343,8 @@ class MeadowScene extends Scene {
         ..z = z
         ..floor = -9,
   ];
+  late final _dry = Skin(pixels["dirt"]);
+  late final _drowned = Skin(pixels["dirt wet"], top: pixels["dirt"]);
   late final _dandelion = plant(pixels, "dandelion");
   late final _bloom = bloom(pixels);
   late final _pumpkin = Thing(
@@ -482,6 +484,8 @@ class MeadowScene extends Scene {
       // It falls from the hand, and goes down as it came.
       final falls = 1 - during(t, lays[i], lays[i] + 0.12, _in);
       final drops = during(t, _drops[i], _drops[i] + 0.28, _in);
+      // Its sides are under water as soon as it lies.
+      block.whole.boxes.first.skin = falls > 0 ? _dry : _drowned;
       block
         ..y = -1 + falls * 0.5 - drops * 1.4
         ..shown = take.chosen == 0 && t >= lays[i] && drops < 1;

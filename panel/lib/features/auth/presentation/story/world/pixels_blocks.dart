@@ -1,10 +1,10 @@
 part of "../story.dart";
 
-const _grass = 0x82C44F;
+const _grass = 0x7CC64F;
 const _soil = 0x9C6D45;
 const _oak = 0xCB9E5F;
 const _spruce = 0x8C6239;
-const _rockGray = 0x90949C;
+const _rockGray = 0x969AA2;
 const _slate = 0x5B6072;
 const _iron = 0xC9CED8;
 const _darkIron = 0x4C5160;
@@ -74,14 +74,14 @@ void _paintGround(_Block block, _Kinds kinds) {
     _grass,
     31 + kind,
     const [
-      ["+", "+"],
-      ["--"],
+      ["+ +", "+++"],
+      [" +", "++"],
+      ["- -", "---"],
+      ["-- "],
       ["++"],
-      ["- ", "--"],
-      ["-", "-"],
     ],
-    cell: (4, 4),
-    often: 0.42,
+    cell: (5, 5),
+    often: 0.45,
   );
   _Paint sand(int kind) => _strewn(
     0xF2DDA4,
@@ -122,7 +122,8 @@ void _paintGround(_Block block, _Kinds kinds) {
   kinds("sand", sand);
   block("dirt wet", through(soil(0)));
   block("grass wet", through(side(0)));
-  block("sand wet", (x, y) => _blend(sand(0)(x, y), _wet, 0.25));
+  final shallow = sand(0);
+  block("sand wet", (x, y) => _blend(shallow(x, y), _wet, 0.2));
   block("red wool", _strewn(0xE0403A, 61, _knit, cell: (5, 4)));
   block("white wool", _strewn(0xF3F2EC, 62, _knit, cell: (5, 4)));
 }
@@ -136,14 +137,12 @@ const _knit = [
 /// The rock of the mine, and what people made of it.
 void _paintRock(_PixelSheet sheet, _Block block, _Kinds kinds) {
   const chips = [
-    ["------", "   ---"],
-    ["+++++ ", " ++++ "],
-    ["==    ", "-==== "],
+    ["=-----  ", "   ----="],
+    ["++++++ ", " +++++ "],
+    ["==    ", "-====-", "     -"],
     ["-----", "--   "],
-    ["++++"],
   ];
-  _Paint rock(int kind) =>
-      _strewn(_rockGray, 71 + kind, chips, cell: (8, 4), often: 0.62);
+  _Paint rock(int kind) => _strewn(_rockGray, 71 + kind, chips, cell: (8, 5));
   kinds("stone", rock);
   kinds(
     "deepslate",
@@ -160,21 +159,21 @@ void _paintRock(_PixelSheet sheet, _Block block, _Kinds kinds) {
       often: 0.7,
     ),
   );
-  kinds(
-    "gravel",
-    (kind) => _strewn(
-      0x8E857E,
-      91 + kind,
-      const [
-        [" ++ ", "++.-", " -- "],
-        ["++.", ".--"],
-        ["--.-", " == "],
-        ["+++", "++-", "---"],
-      ],
-      cell: (5, 4),
-      often: 0.86,
-    ),
+  _Paint pebbles(int kind) => _strewn(
+    0x8B8784,
+    91 + kind,
+    const [
+      [" ++ ", "+::-", "::--", " == "],
+      ["+++", "::-", "=="],
+      ["-,,-", "-,-=", " == "],
+      ["++:-", "==="],
+    ],
+    cell: (5, 5),
+    often: 0.95,
   );
+  kinds("gravel", pebbles);
+  final drowned = pebbles(0);
+  block("gravel wet", (x, y) => _blend(drowned(x, y), _wet, 0.6));
 
   // Two rows of large bricks. Each has light on its upper edge.
   block("deepslate bricks", (x, y) {
@@ -401,47 +400,23 @@ void _paintWood(_Block block) {
 void _paintPlants(_Block block, _Kinds kinds) {
   // Bunches with light on their top and their own shade below.
   const bunches = [
-    [" ++ ", "+++.", "-=-="],
-    ["++ ", "++.", " =-"],
-    ["+++", " --"],
-    ["=="],
-    [" *+", "++.", "-- "],
+    [" +++ ", "++++:", "++:--", " -== "],
+    ["++++ ", ":+++-", " --= "],
+    ["+++", "++-", "-=="],
+    ["=-", "-="],
+    [" *++", "+++-", "---="],
   ];
   _Paint leaves(int color, int seed) =>
-      _strewn(color, seed, bunches, cell: (4, 4), often: 0.8);
+      _strewn(color, seed, bunches, often: 0.92);
   kinds("birch leaves", (kind) => leaves(0x8DC74B, 101 + kind));
   kinds("spruce leaves", (kind) => leaves(0x3F8F62, 111 + kind));
 
   // Broad blades out of one root: where each starts, how high it goes and how
   // far it leans.
   const tufts = [
-    [
-      (1, 6, -1.5),
-      (3, 10, -1.5),
-      (5, 13, -0.5),
-      (7, 15, 0.5),
-      (9, 11, 1.0),
-      (11, 13, 2.0),
-      (13, 7, 1.5),
-    ],
-    [
-      (1, 9, -1.0),
-      (3, 7, -2.0),
-      (5, 14, -1.5),
-      (8, 11, 0.0),
-      (10, 14, 1.0),
-      (12, 10, 2.0),
-      (13, 5, 2.0),
-    ],
-    [
-      (2, 11, -2.0),
-      (4, 8, -1.0),
-      (6, 14, 0.5),
-      (8, 9, 0.0),
-      (9, 13, 2.0),
-      (12, 9, 1.5),
-      (13, 6, 1.0),
-    ],
+    [(1, 7, -1.0), (3, 11, -1.5), (6, 15, 0.5), (9, 12, 1.0), (12, 8, 1.0)],
+    [(1, 10, -1.0), (4, 14, -1.0), (7, 10, 0.5), (9, 15, 1.5), (12, 9, 1.0)],
+    [(1, 9, -1.0), (3, 13, 0.5), (6, 9, -0.5), (8, 14, 1.0), (12, 11, 1.0)],
   ];
   kinds("tuft of grass", (kind) {
     return (x, y) {
@@ -452,7 +427,7 @@ void _paintPlants(_Block block, _Kinds kinds) {
         if (up >= high) continue;
         final part = up / high;
         final from = (at + leans * part * part).round();
-        final wide = part > 0.75 ? 1 : (part > 0.3 ? 2 : 3);
+        final wide = part > 0.82 ? 1 : (part > 0.45 ? 2 : 3);
         if (x < from || x >= from + wide) continue;
         final own = index.isEven ? 0.0 : -0.8;
         return _tone(_grass, own - 1.8 + part * 2.8);
@@ -529,21 +504,21 @@ void _paintPlants(_Block block, _Kinds kinds) {
       ".Lm....lj....Lm.",
       ".Lm....Lm....Lm.",
     ],
-    const {...leaf, "L": 0xA9D65C, "m": 0x78B446, "l": 0xD9EC93, "j": 0x55913A},
+    const {...leaf, "L": 0x9ADB62, "m": 0x5FB04C, "l": 0xCDEFA0, "j": 0x3F8A40},
   );
 
   // Dark stripes that run down in waves.
   const waves = [0, 0, 1, 1, 1, 0, 0, -1, -1, 0, 0, 1, 1, 0, -1, -1];
   block("melon", (x, y) {
     final along = (x + waves[y] + 16) % 8;
-    const steps = [-1.8, -2.2, -1.4, 0.2, 1.4, 1.8, 1.2, 0.0];
-    return _tone(0x74B83E, steps[along]);
+    const steps = [-3.4, -3.8, -3.2, 0.0, 0.8, 1.4, 0.8, 0.0];
+    return _tone(0x6FBF45, steps[along]);
   });
   block("melon top", (x, y) {
     final (dx, dy) = (x - 7.5, y - 7.5);
     if (dx.abs() < 1 && dy.abs() < 1) return 0x8A6A35;
     final way = (atan2(dy, dx) / (2 * pi) * 8 + 8.25) % 1;
-    return _tone(0x74B83E, way < 0.45 ? -1.8 : 1.2);
+    return _tone(0x6FBF45, way < 0.4 ? -3.2 : 0.6);
   });
 }
 
