@@ -7,6 +7,10 @@ const _builtAtOnce = 24;
 /// So near to the edge a held element moves the view.
 const _edge = 48.0;
 
+/// So long it stays there first, in seconds. The way out of the graph runs over
+/// its edge.
+const _edgeStay = 0.35;
+
 class _GraphView extends HookConsumerWidget {
   const _GraphView({required this.graph, required this.size});
 
@@ -63,9 +67,10 @@ class _GraphView extends HookConsumerWidget {
         edge: edge,
       ),
     };
+    final left = useMemoized(() => GraphCamera.leftAt(context));
     final viewport = useGraphViewportController(
       tickerProvider: useSingleTickerProvider(),
-      initialTransform: useMemoized(opening),
+      initialTransform: useMemoized(() => left?.over(size) ?? opening()),
     )..still = MediaQuery.disableAnimationsOf(context);
     final interaction = useGraphInteractionController();
     final mode = ref.watch(currentInteractionModeProvider);
@@ -114,12 +119,23 @@ class _GraphView extends HookConsumerWidget {
           _ => null,
         };
     Offset? toScene(Offset global) => boxOf(graphKey)?.globalToLocal(global);
-    bool contains(Offset global) => switch (boxOf(viewerKey)) {
-      final box? => (Offset.zero & box.size).contains(
-        box.globalToLocal(global),
-      ),
-      null => false,
-    };
+    final viewId = View.of(context).viewId;
+    bool contains(Offset global) {
+      final box = boxOf(viewerKey);
+      if (box == null ||
+          !(Offset.zero & box.size).contains(box.globalToLocal(global))) {
+        return false;
+      }
+      // While the page builds nothing has its place yet to ask for.
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        return true;
+      }
+      // What opens over the graph takes the pointer away from it.
+      final under = HitTestResult();
+      WidgetsBinding.instance.hitTestInView(under, global, viewId);
+      return under.path.any((it) => it.target == box);
+    }
 
     void showAll() {
       if (baseLayout.bounds case final bounds?) viewport.showAll(bounds, size);
@@ -155,6 +171,7 @@ class _GraphView extends HookConsumerWidget {
 
     _useSize(context, viewport, latestSize, latestFocused);
     _useCenterReport(context, viewport);
+    _useCamera(context, ref, viewport, baseLayout, latestSize, left);
     _useDragContainment(interaction, contains);
 
     // It is built first when it was too far away.
@@ -179,11 +196,13 @@ class _GraphView extends HookConsumerWidget {
       return () => guide.removeListener(go);
     }, [graph.guide]);
 
+    final focusedId = useState(SelectableScope.primaryFocusedId()?.id);
     // What a person clicks stays where it is.
     final ignoreCentering = useRef(<FocusNode>{});
     useEffect(() {
       void onFocusChange() {
         final primaryFocus = FocusManager.instance.primaryFocus;
+        focusedId.value = SelectableScope.primaryFocusedId()?.id;
         if (primaryFocus == null) return;
         if (ignoreCentering.value.remove(primaryFocus)) return;
         followFocused();
@@ -193,12 +212,13 @@ class _GraphView extends HookConsumerWidget {
       return () => FocusManager.instance.removeListener(onFocusChange);
     }, [viewport]);
 
+    final box = useState<Rect?>(null);
     final hovered = useState<GraphIdentifier?>(null);
     final selected = {
       for (final id in ref.watch(selectionProvider)) GraphIdentifier(id.id),
     };
-    final linking = holds ? null : graph.linking;
-    final line = useState<String?>(null);
+    final linking = holds || box.value != null ? null : graph.linking;
+    final line = useState<GraphPointedLine?>(null);
     final draft = useState<GraphLinkDraft?>(null);
     final light = _useLight(
       context,
@@ -206,17 +226,47 @@ class _GraphView extends HookConsumerWidget {
         elements: switch (draft.value) {
           _? => const {},
           _ when holds => interaction.movingIds,
+          _ when box.value != null => selected,
           _ => {?hovered.value, if (hovered.value == null) ...selected},
         },
-        edge: draft.value?.line?.id ?? line.value,
+        edge: draft.value?.line?.id ?? line.value?.id,
         selected: selected,
         open: switch (draft.value) {
           final draft? => {draft.outlet.element, ...draft.targets},
-          null => holds ? null : graph.trail?.elements,
+          null => holds ? null : graph.trail?.elements.keys.toSet(),
         },
-        trail: draft.value == null ? graph.trail?.lines ?? const {} : const {},
+        trail: draft.value == null
+            ? graph.trail?.lines.keys.toSet() ?? const {}
+            : const {},
       ),
     );
+
+    // Where a person is, for the lines they follow from there.
+    final standsOn = switch (GraphIdentifier(focusedId.value ?? "")) {
+      final id when data.keyedElements.containsKey(id) => id,
+      _ when selected.length == 1 => selected.single,
+      _ => null,
+    };
+    final walk = useMemoized(GraphWalk.new);
+    void go(GraphIdentifier to) {
+      if (standsOn case final from?) walk.went(from, to);
+      line.value = null;
+      stepTo(to);
+    }
+
+    VoidCallback? follow({required bool back}) {
+      final from = standsOn;
+      if (from == null ||
+          !data.edges.any((it) => (back ? it.target : it.source) == from)) {
+        return null;
+      }
+      return () {
+        final to = back
+            ? walk.back(from, data.edges)
+            : walk.onward(from, data.edges);
+        if (to != null) stepTo(to);
+      };
+    }
 
     void drawLine(GraphOutlet outlet, Offset global, {GraphEdge? line}) {
       final at = toScene(global);
@@ -228,7 +278,6 @@ class _GraphView extends HookConsumerWidget {
         line: line,
         targets: targets,
         pointer: at,
-        global: global,
         target: _elementAt(baseLayout, at, among: targets)?.id,
       );
     }
@@ -256,7 +305,6 @@ class _GraphView extends HookConsumerWidget {
             context,
             drawn.outlet,
             drawn.pointer / data.cellSize,
-            pointer: drawn.global,
           ).whenComplete(() {
             if (context.mounted && draft.value == drawn) draft.value = null;
           }),
@@ -286,10 +334,15 @@ class _GraphView extends HookConsumerWidget {
           () => leaving.value?.cancel(),
       const [],
     );
-    void pointAtLine(String? id) {
+    void pointAtLine(String? id, {Offset? at}) {
       leaving.value?.cancel();
       if (id != null) {
-        line.value = id;
+        final before = line.value;
+        // Its tools stay where they are until the hand is far along the line.
+        if (before?.id != id ||
+            at != null && (at - before!.at).distance * viewport.scale > 180) {
+          line.value = GraphPointedLine(id: id, at: at ?? Offset.zero);
+        }
       } else if (line.value != null) {
         leaving.value = Timer(const Duration(milliseconds: 260), () {
           if (context.mounted) line.value = null;
@@ -302,10 +355,12 @@ class _GraphView extends HookConsumerWidget {
     // drag of the ground until it is sure.
     final held = useRef<Offset?>(null);
     final pressed = useRef<Offset?>(null);
-    final wheelHeld = useRef(false);
-    final box = useState<Rect?>(null);
+    // A box begins on the scene, so it stays there while the view moves.
     final boxStart = useRef<Offset?>(null);
-    final boxing = box.value != null;
+    // The mouse comes over the graph before it presses, so the viewer knows in
+    // time that it may not move along with a box.
+    final byMouse = useState(false);
+    bool draws() => byMouse.value && graph.selectableFor != null;
     List<GraphPlacedElement> boxed() => switch (box.value) {
       final area? => [
         for (final placed in baseLayout.placementsById.values)
@@ -316,26 +371,20 @@ class _GraphView extends HookConsumerWidget {
 
     void pressGround(Offset at) {
       // A finger has no pointer that shows the tools of a line.
-      if (lineAt(at) case final touched?) return pointAtLine(touched.edge.id);
+      if (lineAt(at) case final touched?) {
+        return pointAtLine(touched.edge.id, at: toScene(at));
+      }
       if (line.value != null) line.value = null;
       if (ref.read(selectionProvider).isEmpty) return showAll();
       ref.read(selectionProvider.notifier).clear();
     }
 
     void finishBox() {
-      final selectableFor = graph.selectableFor;
       final touched = boxed();
-      box.value = null;
-      boxStart.value = null;
-      if (selectableFor == null || touched.isEmpty) return;
-      ref
-          .read(selectionProvider.notifier)
-          .selectAll(
-            {
-              ...ref.read(selectionProvider),
-              for (final placed in touched) selectableFor(placed.id),
-            }.toList(),
-          );
+      box.value = boxStart.value = null;
+      ref.read(selectionProvider.notifier).takeBox([
+        for (final placed in touched) graph.selectableFor!(placed.id),
+      ]);
     }
 
     void onSignal(PointerSignalEvent signal) {
@@ -368,14 +417,34 @@ class _GraphView extends HookConsumerWidget {
       if (toScene(at) case final scene?) interaction.updateMove(scene - start);
     }
 
+    // What a person carries here from elsewhere moves the view as well.
+    final carried = Carrying.pointerOf(context);
+    bool? dragInside() => switch ((interaction.value, carried?.value)) {
+      (final drag?, _) => drag.inside,
+      (null, final at?) => contains(at),
+      _ => null,
+    };
+    bool nearEdge(Offset at) => switch (boxOf(viewerKey)) {
+      final box? =>
+        !(Offset.zero & box.size)
+            .deflate(_edge)
+            .contains(box.globalToLocal(at)),
+      null => false,
+    };
     _usePanAtEdge(
       viewport,
       boxOf,
       viewerKey,
-      // A source can take its drag back without ever leaving the graph.
-      () => interaction.movingIds.isEmpty ? null : lastDrag.value,
+      // What it hovers can take the element, but the edge still counts.
+      () => switch ((interaction.value, carried?.value)) {
+        (GraphDragSession(inside: true, :final payload), _) => payload.pointer,
+        (null, final at?) when nearEdge(at) && contains(at) => at,
+        _ => null,
+      },
       followDrag,
+      carried,
     );
+    _useWayBack(viewport, dragInside, [interaction, ?carried]);
     void leaveDrag() => dragStart.value = lastDrag.value = null;
 
     bool updateDrag(
@@ -413,32 +482,33 @@ class _GraphView extends HookConsumerWidget {
 
     final marks = GraphMarks(
       pointed: hovered.value ?? (selected.length == 1 ? selected.first : null),
-      box: box.value,
+      resized: layout.placementsById[interaction.resize?.id]?.bounds,
       draft: switch (draft.value) {
         final draft? => _draftPath(baseLayout, draft),
         null => null,
       },
-      rings: [
-        for (final placed in boxed()) placed.bounds,
-        if (draft.value?.target case final target?)
-          ?baseLayout.placementsById[target]?.bounds,
-      ],
+      touched: {for (final placed in boxed()) placed.id, ?draft.value?.target},
     );
 
     final built = _useBuilt();
     final detail = _useDetail(context, viewport);
+    final (:trail, film: filmed) = _useFilm(context, graph.trail);
+    Color on(Color plain, Color film) => Color.lerp(plain, film, filmed)!;
     final style = GraphSurfaceStyle(
-      dot: Color.alphaBlend(
-        // Somebody works along the dots of a canvas. In an overview they only
-        // show that it moves.
-        Colors.grey.withValues(alpha: overview ? 0.22 : 0.4),
-        Surface.colorOf(context),
+      dot: on(
+        Color.alphaBlend(
+          // Somebody works along the dots of a canvas. In an overview they only
+          // show that it moves.
+          Colors.grey.withValues(alpha: overview ? 0.22 : 0.4),
+          Surface.colorOf(context),
+        ),
+        Color.lerp(FilmColors.plate, FilmColors.faint, 0.45)!,
       ),
-      ground: Surface.colorOf(context),
-      light: context.colors.selection,
+      ground: on(Surface.colorOf(context), FilmColors.plate),
+      light: on(context.colors.selection, FilmColors.glow),
       shadow: context.colors.shadow,
       label: context.theme.textTheme.labelMedium!.copyWith(
-        color: context.colors.contentPrimary,
+        color: on(context.colors.contentPrimary, FilmColors.bone),
       ),
     );
 
@@ -450,23 +520,18 @@ class _GraphView extends HookConsumerWidget {
       maxScale: Graph.kGraphMaxScale,
       // The wheel is answered here, where its steps run into each other.
       scaleFactor: double.infinity,
-      panEnabled: !boxing,
-      scaleEnabled: !boxing,
+      panEnabled: !draws(),
       transformationController: viewport.transformation,
       onInteractionStart: (_) {
         viewport.hold();
         pressed.value = held.value;
-        final at = held.value;
-        if (at == null ||
-            graph.selectableFor == null ||
-            !HeldCommands.selectBox.isHeld) {
-          return;
+        if (held.value case final at? when draws()) {
+          boxStart.value = toScene(at);
         }
-        boxStart.value = toScene(at);
-        if (boxStart.value case final start?) box.value = start & Size.zero;
       },
       onInteractionEnd: (_) {
-        if (boxStart.value != null) return finishBox();
+        if (box.value != null) return finishBox();
+        boxStart.value = null;
         final at = pressed.value;
         if (at == null) return;
         pressed.value = null;
@@ -507,11 +572,11 @@ class _GraphView extends HookConsumerWidget {
                   viewport: area,
                   scale: viewport.scale,
                   style: style,
-                  light: light.now,
-                  lightBefore: light.before,
-                  turned: light.turned,
+                  light: light,
                   detail: detail,
                   marks: marks,
+                  trail: trail,
+                  film: filmed,
                   visibleElements: built.visible(
                     layout,
                     area,
@@ -555,37 +620,42 @@ class _GraphView extends HookConsumerWidget {
       },
     );
 
+    void uses(PointerEvent event) =>
+        byMouse.value = event.kind == PointerDeviceKind.mouse;
     canvas = Listener(
-      onPointerHover: (hover) => pointAtLine(
-        hovered.value == null ? lineAt(hover.position)?.edge.id : null,
-      ),
+      onPointerPanZoomStart: uses,
+      onPointerHover: (hover) {
+        uses(hover);
+        pointAtLine(
+          hovered.value == null ? lineAt(hover.position)?.edge.id : null,
+          at: toScene(hover.position),
+        );
+      },
       onPointerDown: (down) {
+        uses(down);
         held.value = down.position;
-        wheelHeld.value = down.buttons == kMiddleMouseButton;
       },
       onPointerMove: (move) {
-        if (wheelHeld.value) return viewport.pan(move.delta);
-        if (boxStart.value case final start?) {
-          if (toScene(move.position) case final at?) {
-            box.value = Rect.fromPoints(start, at);
-          }
-          return;
-        }
         final from = pressed.value;
-        if (from == null) return;
-        if ((move.position - from).distance > kTouchSlop / 2) {
+        final start = boxStart.value;
+        // A hand that shakes a little only clicks.
+        final slop = start == null ? kTouchSlop / 2 : 4;
+        if (from != null && (move.position - from).distance > slop) {
           pressed.value = null;
         }
+        if (start == null || pressed.value != null) return;
+        if (toScene(move.position) case final at?) {
+          box.value = Rect.fromPoints(start, at);
+        }
       },
-      onPointerUp: (_) {
-        held.value = null;
-        wheelHeld.value = false;
-      },
-      onPointerCancel: (_) {
-        held.value = pressed.value = boxStart.value = null;
-        box.value = null;
-        wheelHeld.value = false;
-      },
+      onPointerUp: (_) => held.value = null,
+      onPointerCancel: (_) =>
+          held.value = pressed.value = boxStart.value = box.value = null,
+      child: canvas,
+    );
+    canvas = MovesByHand(
+      onMove: viewport.pan,
+      onLetGo: viewport.roll,
       child: canvas,
     );
 
@@ -615,6 +685,22 @@ class _GraphView extends HookConsumerWidget {
       for (final id in holds ? interaction.movingIds : selected)
         ?baseLayout.placementsById[id]?.bounds,
     ];
+    // What stands on the film is as dark as the film.
+    final plain = Theme.of(context);
+    final dark = useMemoized(() {
+      if (filmed == 0 || plain.brightness == Brightness.dark) return plain;
+      final dark = buildTheme(Brightness.dark);
+      // As the one of the context is, or the two could not be mixed.
+      return ThemeData.localize(
+        dark,
+        dark.typography.geometryThemeFor(ScriptCategory.englishLike),
+      );
+    }, [filmed == 0, plain]);
+    final onFilm = switch (filmed) {
+      0 => plain,
+      1 => dark,
+      _ => ThemeData.lerp(plain, dark, filmed),
+    };
     Widget corner(Size area, Widget child) => GraphCorner(
       viewport: viewport,
       size: size,
@@ -623,11 +709,11 @@ class _GraphView extends HookConsumerWidget {
       hand: holds ? interaction.hand : null,
       child: Padding(
         padding: EdgeInsets.only(left: edge.left, bottom: edge.bottom),
-        child: child,
+        child: Theme(data: onFilm, child: child),
       ),
     );
 
-    return ManagedActionSet(
+    final graphView = ManagedActionSet(
       shortcuts: buildGraphShortcuts(
         canMove: editable,
         canResize: graph.onElementsResized != null,
@@ -659,11 +745,38 @@ class _GraphView extends HookConsumerWidget {
           );
         },
         tidyUp: editable ? tidy : null,
+        followLine: follow(back: false),
+        followLineBack: follow(back: true),
       ),
       child: Stack(
         fit: StackFit.expand,
         children: [
           graph.canvasBuilder?.call(context, toGrid, canvas) ?? canvas,
+          ListenableBuilder(
+            listenable: viewport.transformation,
+            builder: (context, _) => SelectionBox(
+              box: switch (box.value) {
+                final area? => MatrixUtils.transformRect(
+                  viewport.transformation.value,
+                  area,
+                ),
+                null => null,
+              },
+            ),
+          ),
+          GraphTrailLight(
+            trail: trail,
+            film: filmed,
+            layout: layout,
+            viewport: viewport,
+          ),
+          if (!overview && !holds && draft.value == null)
+            GraphSignposts(
+              viewport: viewport,
+              layout: layout,
+              from: standsOn,
+              onGo: go,
+            ),
           if (linking != null)
             GraphLinkTools(
               viewport: viewport,
@@ -678,6 +791,7 @@ class _GraphView extends HookConsumerWidget {
               onHoverLine: pointAtLine,
               onDraft: drawLine,
               onRelease: releaseLine,
+              onGo: go,
             ),
           corner(
             GraphCorner.map,
@@ -687,12 +801,18 @@ class _GraphView extends HookConsumerWidget {
               size: size,
               hold: hold,
               above: overview ? 0 : GraphToolbar.height,
+              trail: trail,
+              film: filmed,
             ),
           ),
           if (!overview && data.elements.isNotEmpty)
             corner(GraphCorner.bar, toolbar),
         ],
       ),
+    );
+    return Carrying(
+      carries: interaction.value != null || Carrying.of(context),
+      child: graphView,
     );
   }
 
@@ -727,16 +847,21 @@ class _GraphView extends HookConsumerWidget {
     );
   }
 
-  List<Rect> _slots((int, int) delta, Set<GraphIdentifier> moving) => [
+  /// The [data] is that of now, as a hand can take what it moved before.
+  static Map<GraphIdentifier, Rect> _slots(
+    GraphData data,
+    (int, int) delta,
+    Set<GraphIdentifier> moving,
+  ) => {
     for (final id in moving)
       if (data.keyedElements[id] case final element? when element.takesFocus)
-        Rect.fromLTWH(
+        id: Rect.fromLTWH(
           (element.x + delta.$1) * data.cellSize,
           (element.y + delta.$2) * data.cellSize,
           element.width * data.cellSize,
           element.height * data.cellSize,
         ),
-  ];
+  };
 
   Widget _item(
     GraphPlacedElement placed,
@@ -878,6 +1003,46 @@ class _GraphView extends HookConsumerWidget {
     });
   }
 
+  /// Remembers how the graph is left, and shows what gets selected from
+  /// elsewhere, such as by a search. What was selected when it was left stays
+  /// out of sight when it was.
+  void _useCamera(
+    BuildContext context,
+    WidgetRef ref,
+    GraphViewportController viewport,
+    GraphLayoutResult layout,
+    ObjectRef<Size> size,
+    GraphCamera? left,
+  ) {
+    final known = useRef(left?.selected ?? const <GraphIdentifier>{});
+    Set<GraphIdentifier> selected() => {
+      for (final id in ref.read(selectionProvider)) GraphIdentifier(id.id),
+    };
+    void remember() => GraphCamera(
+      center: viewport.visible(size.value).center,
+      scale: viewport.scale,
+      selected: selected(),
+    ).leave(context);
+    useEffect(() {
+      viewport.transformation.addListener(remember);
+      return () => viewport.transformation.removeListener(remember);
+    }, [viewport]);
+    ref.listen(selectionProvider, (_, _) {
+      final chosen = selected();
+      final one = chosen.length == 1
+          ? layout.placementsById[chosen.single]
+          : null;
+      if (chosen.any(layout.placementsById.containsKey)) remember();
+      if (one == null) return;
+      final wasThere = known.value.contains(one.id);
+      known.value = const {};
+      // What a person clicks stays where it is, also at the edge.
+      if (!wasThere && !viewport.visible(size.value).overlaps(one.bounds)) {
+        viewport.reveal(one.bounds, size.value);
+      }
+    });
+  }
+
   void _useCenterReport(
     BuildContext context,
     GraphViewportController viewport,
@@ -956,12 +1121,16 @@ class _GraphView extends HookConsumerWidget {
           return;
         }
         cells.value = now;
-        final slots = _slots(interaction.landing(layout.data), moving);
+        final slots = _slots(
+          layout.data,
+          interaction.landing(layout.data),
+          moving,
+        );
         hold.value = GraphHold(
           by: by,
           slots: slots,
           guides: moving.length == 1
-              ? graphGuides(layout, slots.single, except: moving)
+              ? graphGuides(layout, slots.values.single, except: moving)
               : const [],
         );
       }
@@ -1004,18 +1173,56 @@ class _GraphView extends HookConsumerWidget {
     }, [interaction]);
   }
 
+  /// Goes back to the view a drag began with when it leaves the graph. Only the
+  /// way out moved it.
+  void _useWayBack(
+    GraphViewportController viewport,
+    ValueGetter<bool?> dragInside,
+    List<Listenable> moves,
+  ) {
+    final latest = useRef(dragInside)..value = dragInside;
+    useEffect(() {
+      Matrix4? home;
+      var inside = false;
+      void follow() {
+        final now = latest.value();
+        if (now == null) {
+          home = null;
+          inside = false;
+          return;
+        }
+        final began = home ??= Matrix4.copy(viewport.transformation.value);
+        final left = inside && !now;
+        inside = now;
+        if (!left || viewport.transformation.value == began) return;
+        viewport.animateTo(
+          Matrix4.copy(began),
+          duration: const Duration(milliseconds: 340),
+          curve: Curves.easeInOutCubic,
+        );
+      }
+
+      // It may have begun already when what it moves along with is known.
+      follow();
+      final all = Listenable.merge(moves)..addListener(follow);
+      return () => all.removeListener(follow);
+    }, [viewport, ...moves]);
+  }
+
   /// Moves the view while a person holds an element at its edge, faster the
-  /// nearer it is.
+  /// nearer it is and never before it stayed there a moment.
   void _usePanAtEdge(
     GraphViewportController viewport,
     RenderBox? Function(GlobalKey key) boxOf,
     GlobalKey viewerKey,
     ValueGetter<Offset?> pointer,
     VoidCallback onMoved,
+    Listenable? moves,
   ) {
     final latest = useRef(onMoved)..value = onMoved;
     final held = useRef(pointer)..value = pointer;
     final before = useRef(Duration.zero);
+    final stayed = useRef(0.0);
     final provider = useSingleTickerProvider();
     late final Ticker ticker;
     ticker = useMemoized(
@@ -1035,29 +1242,106 @@ class _GraphView extends HookConsumerWidget {
           push(local.dx, viewer.size.width),
           push(local.dy, viewer.size.height),
         );
-        if (by == Offset.zero || passed <= 0) return;
-        viewport.pan(by * 620 * min(passed, 0.05));
+        if (by == Offset.zero) stayed.value = 0;
+        if (by == Offset.zero || passed <= 0) {
+          // The hand stays where it is while the view is on its way.
+          if (viewport.moving) latest.value();
+          return;
+        }
+        stayed.value += min(passed, 0.05);
+        final ease = clampDouble((stayed.value - _edgeStay) / 0.25, 0, 1);
+        if (ease == 0) return;
+        viewport.pan(by * 620 * ease * min(passed, 0.05));
         latest.value();
       }),
       [provider],
     );
     useEffect(() => ticker.dispose, [ticker]);
-    final near = pointer() != null;
-    useEffect(() {
+    void follow() {
+      final near = held.value() != null;
       if (near && !ticker.isActive) {
         before.value = Duration.zero;
+        stayed.value = 0;
         unawaited(ticker.start());
       } else if (!near && ticker.isActive) {
         ticker.stop();
       }
+    }
+
+    useEffect(() {
+      follow();
       return null;
     });
+    useEffect(() {
+      moves?.addListener(follow);
+      return () => moves?.removeListener(follow);
+    }, [moves]);
   }
 
-  ({GraphLight before, GraphLight now, double turned}) _useLight(
+  /// What the film shows and how much of the film. It stays on the film until
+  /// all of that is gone.
+  ({GraphTrail? trail, double film}) _useFilm(
     BuildContext context,
-    GraphLight light,
+    GraphTrail? trail,
   ) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final clock = useAnimationController(
+      duration: const Duration(milliseconds: 1000),
+      reverseDuration: const Duration(milliseconds: 360),
+      initialValue: trail == null ? 0 : 1,
+    );
+    final last = useRef(trail);
+    if (trail != null) last.value = trail;
+    useEffect(() {
+      final to = trail == null ? 0.0 : 1.0;
+      still
+          ? clock.value = to
+          : unawaited(trail == null ? clock.reverse() : clock.forward());
+      return null;
+    }, [trail == null, still]);
+    return (
+      trail: _useMoving(last.value, still: still),
+      film: Curves.easeInOutCubic.transform(useAnimation(clock)),
+    );
+  }
+
+  /// Lets the light travel when the trail goes on: along the line first, and
+  /// then into the element at its end.
+  GraphTrail? _useMoving(GraphTrail? trail, {required bool still}) {
+    final clock = useAnimationController(
+      duration: const Duration(milliseconds: 560),
+      initialValue: 1,
+    );
+    final turned = const Interval(
+      0.35,
+      1,
+      curve: Curves.easeOut,
+    ).transform(useAnimation(clock));
+    final from = useRef(trail);
+    final now = useRef(trail);
+    if (now.value != trail) {
+      from.value = switch ((from.value, now.value)) {
+        (final from?, final now?) => GraphTrail.between(from, now, turned),
+        _ => trail,
+      };
+      now.value = trail;
+      if (from.value != trail && !still) clock.value = 0;
+    }
+    useEffect(() {
+      if (clock.value < 1) unawaited(clock.forward());
+      return null;
+    }, [trail]);
+    return switch ((from.value, trail)) {
+      (final from?, final trail?) when clock.value < 1 => GraphTrail.between(
+        from,
+        trail,
+        clock.value == 0 ? 0 : turned,
+      ),
+      _ => trail,
+    };
+  }
+
+  GraphLightTurn _useLight(BuildContext context, GraphLight light) {
     final still = MediaQuery.disableAnimationsOf(context);
     final clock = useAnimationController(
       duration: const Duration(milliseconds: 160),
@@ -1086,7 +1370,7 @@ class _GraphView extends HookConsumerWidget {
         });
       }
     }
-    return (
+    return GraphLightTurn(
       before: before.value,
       now: light,
       turned: still ? 1 : (starts.value ? 0 : turned),
@@ -1098,7 +1382,7 @@ class _GraphView extends HookConsumerWidget {
   double _useDetail(BuildContext context, GraphViewportController viewport) {
     final still = MediaQuery.disableAnimationsOf(context);
     final clock = useAnimationController(
-      duration: still ? Duration.zero : const Duration(milliseconds: 180),
+      duration: still ? Duration.zero : const Duration(milliseconds: 240),
       initialValue: viewport.scale < RenderGraphSurface.readable ? 0 : 1,
     );
     useEffect(() {

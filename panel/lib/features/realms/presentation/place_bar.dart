@@ -4,18 +4,16 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "place_bar.g.dart";
 
-/// One step of a trail, such as the library, a book or a chapter.
-@immutable
-class PlaceStep {
-  const PlaceStep(this.label, {this.icon, this.color, this.onPressed});
-
-  final String label;
-  final skir.Icon? icon;
-  final Color? color;
-
-  /// Null for the place that is open and for a chapter, which has no page.
-  final VoidCallback? onPressed;
-}
+/// Whether the bar at [context] is the one a person sees. A page they went on
+/// from keeps its own, below the page that is open.
+bool _answers(
+  BuildContext context,
+  WidgetRef ref,
+  AuthoringScope scope,
+  skir.ResourceId resource,
+) =>
+    (ModalRoute.of(context)?.isCurrent ?? true) &&
+    ref.read(routedResourceProvider(scope)) == resource;
 
 /// Counts how often a person asked for what they opened last with the
 /// keyboard. The bar of the open place answers with its menu.
@@ -27,85 +25,366 @@ class RecentAsked extends _$RecentAsked {
   void ask() => state++;
 }
 
-void _stepAlong(WidgetRef ref, AuthoringScope scope, int by) {
-  final way = ref.read(realmJourneyProvider(scope));
-  final target = by < 0 ? way.before : way.after;
-  if (target == null) return;
-  ref.read(realmJourneyProvider(scope).notifier).step(by);
-  unawaited(ref.read(realmSurfaceNavigationProvider).open(scope, target));
-}
+/// The number a person last asked to pin at with the keyboard. The bar of the
+/// open place answers, so that it tells about it at the place itself.
+@riverpod
+class PinAsked extends _$PinAsked {
+  @override
+  ({int index})? build(AuthoringScope scope) => null;
 
-/// Lets a person go around in a Realm with the keyboard wherever they are in
-/// [child]: on the page as well as beside it.
-class PlaceShortcuts extends ConsumerWidget {
-  const PlaceShortcuts({
-    required this.scope,
-    required this.enabled,
-    required this.child,
-    super.key,
-  });
-
-  final AuthoringScope? scope;
-  final bool enabled;
-  final Widget child;
+  void ask(int index) => state = (index: index);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      RegisteredActionShortcuts(
-        shortcuts: switch (scope) {
-          final scope? when enabled => _shortcuts(ref, scope),
-          _ => const [],
-        },
-        child: child,
-      );
+  bool updateShouldNotify(({int index})? previous, ({int index})? next) => true;
+}
 
-  List<ActionShortcut> _shortcuts(WidgetRef ref, AuthoringScope scope) {
-    final way = ref.watch(realmJourneyProvider(scope));
-    final open = ref.watch(routedResourceProvider(scope));
-    final above = ref.watch(
-      workingAuthoringDocumentProvider(scope).select((document) {
-        final trail = open == null ? null : document.value?.surfaceTrail(open);
-        return trail == null || trail.length < 2
-            ? null
-            : trail[trail.length - 2];
-      }),
+/// The bar above a page: the way a person came and the places they keep at
+/// hand.
+///
+/// It opens and shows every number while something is dragged over it, and when
+/// a person asks for a number with the pin. It lies over the page then, so
+/// nothing below it moves. A pinned place opens when something is held still
+/// over it, and the drag goes on there.
+class PlaceBar extends HookConsumerWidget {
+  const PlaceBar({required this.scope, required this.resource, super.key});
+
+  final AuthoringScope scope;
+  final skir.ResourceId resource;
+
+  /// A drag from the bar to its open spots is over neither for a moment.
+  static const _stay = Duration(milliseconds: 90);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rail = useMemoized(GlobalKey<PlaceRailState>.new);
+    final bar = useGlobalKey();
+    final portal = useMemoized(OverlayPortalController.new);
+    final pinButton = useFocusNode();
+    final opening = useAnimationController(
+      duration: const Duration(milliseconds: 240),
+      reverseDuration: const Duration(milliseconds: 200),
     );
-    return [
-      if (way.before != null)
-        ActionShortcut(
-          command: PlaceCommands.back,
-          priority: 0,
-          onInvoke: (ref) => _stepAlong(ref, scope, -1),
-        ),
-      if (way.after != null)
-        ActionShortcut(
-          command: PlaceCommands.forward,
-          priority: 0,
-          onInvoke: (ref) => _stepAlong(ref, scope, 1),
-        ),
-      if (above != null)
-        ActionShortcut(
-          command: PlaceCommands.up,
-          priority: 0,
-          onInvoke: (ref) => unawaited(
-            ref.read(realmSurfaceNavigationProvider).open(scope, above),
+    final curve = useMemoized(
+      () => CurvedAnimation(
+        parent: opening,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
+      [opening],
+    );
+    useEffect(() => curve.dispose, [curve]);
+    final asking = useState(false);
+    final held = useState<HeldPlace<int>?>(null);
+    final turned = useState<int?>(null);
+    final leaving = useRef<Timer?>(null);
+    useEffect(
+      () =>
+          () => leaving.value?.cancel(),
+      const [],
+    );
+    final ticker = useSingleTickerProvider();
+    // The bar stays when a person goes to another Realm.
+    final openAt = useRef<ValueChanged<int>?>(null)
+      ..value = (index) {
+        final place = ref
+            .read(keptPlacesProvider(scope))
+            .elementAtOrNull(index)
+            ?.place;
+        if (place == null) return;
+        unawaited(
+          ref.read(placeTravelProvider(scope).notifier).go(place)
+          // The bar of the place that opened has the drag now.
+          .whenComplete(() {
+            if (context.mounted) held.value = null;
+          }),
+        );
+      };
+    final waits = useMemoized(
+      () => HeldStill<int>(
+        vsync: ticker,
+        onFull: (index) => openAt.value?.call(index),
+      ),
+    );
+    useEffect(() => waits.dispose, [waits]);
+    // The spots draw how far it is. Only whether it shows is for this.
+    useListenableSelector(waits.filling, () => waits.filling.isDismissed);
+    final still = MediaQuery.disableAnimationsOf(context);
+    final open = asking.value || held.value != null;
+    useEffect(() {
+      // Showing a portal rebuilds the overlay, which may not happen mid build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        if (open) {
+          portal.show();
+          still ? opening.value = 1 : unawaited(opening.forward());
+        } else if (portal.isShowing) {
+          if (still) opening.value = 0;
+          opening.reverse().whenComplete(() {
+            if (context.mounted && opening.isDismissed) portal.hide();
+          });
+        }
+      });
+      return null;
+    }, [open]);
+
+    final kept = ref.watch(keptPlacesProvider(scope));
+    final now = ref.watch(placeNowProvider(scope));
+    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    final actions = PlaceActions(
+      context,
+      ref,
+      scope,
+      shownAt: (place) =>
+          rail.currentState?.contextOf(place) ?? bar.currentContext,
+    );
+    ref.listen(pinAskedProvider(scope), (_, asked) {
+      if (asked != null && _answers(context, ref, scope, resource)) {
+        actions.pinHere(asked.index);
+      }
+    });
+    final room = PageRoom.of(context);
+    final around = EdgeInsets.fromLTRB(
+      context.spacing.space1,
+      context.spacing.space1,
+      context.spacing.space2,
+      context.spacing.space1,
+    );
+
+    SpotsLayout layoutOf(RenderBox box) => SpotsLayout.of(
+      context,
+      min(box.size.width - around.left * 2, SpotsLayout.widest),
+    );
+    int? spotAt(Offset global) =>
+        switch (bar.currentContext?.findRenderObject()) {
+          final RenderBox box => layoutOf(box).indexAt(
+            box.globalToLocal(global) - Offset(around.left, around.top),
+          ),
+          _ => null,
+        };
+
+    /// Whether the place at [index] is somewhere else a person can go with
+    /// what they hold.
+    bool opens(int? index) {
+      final place = index == null ? null : kept.elementAtOrNull(index)?.place;
+      return place != null &&
+          document != null &&
+          place.existsIn(document) &&
+          place.open != ref.read(routedResourceProvider(scope));
+    }
+
+    void hold(HeldPlace<int>? over) {
+      leaving.value?.cancel();
+      if (over == null) {
+        waits.over(null);
+        leaving.value = Timer(_stay, () => held.value = null);
+        return;
+      }
+      held.value = over;
+      final aim = over.aim;
+      waits.over(over.carried && opens(aim) ? aim : null, over.at);
+    }
+
+    // A drag that came along from another page is over the row already, where
+    // it was open a moment ago.
+    useEffect(() {
+      final drag = ref.read(resourceInHandProvider);
+      if (drag == null || !drag.goesOn) return null;
+      void check() {
+        final box = bar.currentContext?.findRenderObject();
+        final at = drag.pointer;
+        if (!context.mounted || box is! RenderBox) return;
+        final room =
+            box.localToGlobal(Offset.zero) &
+            Size(box.size.width, layoutOf(box).size.height + around.vertical);
+        final now = ref.read(workingAuthoringDocumentProvider(scope)).value;
+        final place = now == null
+            ? null
+            : RealmPlace.of(now, drag.value.primary.resourceId);
+        if (place != null && drag.canHover && at != null && room.contains(at)) {
+          if (held.value != null) return;
+          opening.value = 1;
+          held.value = HeldPlace(
+            place: place,
+            aim: spotAt(at),
+            at: at,
+            carried: true,
+          );
+          return;
+        }
+        drag.at.removeListener(check);
+        drag.removeListener(check);
+        if (held.value != null) hold(null);
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        drag.at.addListener(check);
+        drag.addListener(check);
+        check();
+      });
+      return () {
+        drag.at.removeListener(check);
+        drag.removeListener(check);
+      };
+    }, const []);
+
+    void stopAsking() {
+      if (!asking.value) return;
+      asking.value = false;
+      turned.value = null;
+      pinButton.requestFocus();
+    }
+
+    void choose(int index) {
+      actions.pinHere(index);
+      stopAsking();
+    }
+
+    Widget area(Widget child) => PlaceDropArea<int>(
+      scope: scope,
+      aimAt: spotAt,
+      onHeld: hold,
+      onPlace: actions.pin,
+      builder: (context, _) => child,
+    );
+
+    return OverlayPortal.overlayChildLayoutBuilder(
+      controller: portal,
+      overlayChildBuilder: (context, layout) {
+        final box = bar.currentContext?.findRenderObject();
+        if (document == null || box is! RenderBox || !box.hasSize) {
+          return const SizedBox.shrink();
+        }
+        final spots = layoutOf(box);
+        final incoming = held.value?.place ?? now;
+        final own = incoming == null
+            ? null
+            : kept.indexWhere((it) => it?.place == incoming);
+        final asks = asking.value && held.value == null;
+        final origin = MatrixUtils.transformPoint(
+          layout.childPaintTransform,
+          Offset(around.left, room.top + around.top),
+        );
+        final here = PlaceTray.currentOf(kept, now);
+        final free = Iterable<int>.generate(KeptPlaces.most)
+            .firstWhereOrNull((it) => kept.elementAtOrNull(it) == null);
+        final panel = PlaceSpots(
+          layout: spots,
+          opening: curve,
+          closedHeight: PlaceChip.heightOf(context),
+          incoming: incoming == null ? null : PlaceLook.of(document, incoming),
+          aim: held.value == null ? turned.value : held.value?.aim,
+          opens: switch (waits.target) {
+            final at? => (at: at, filling: waits.filling),
+            null => null,
+          },
+          onPressed: asks ? choose : null,
+          onTurned: (index) => turned.value = index,
+          first: free ?? 0,
+          spots: [
+            for (var index = 0; index < KeptPlaces.most; index++)
+              switch (kept.elementAtOrNull(index)) {
+                null => const PlaceSpot(),
+                final one => PlaceSpot(
+                  look: PlaceLook.of(document, one.place, name: one.name),
+                  here: one.place == here,
+                  from: switch (rail.currentState?.rectOf(one.place)) {
+                    final at? => at.shift(
+                      -box.localToGlobal(Offset(around.left, around.top)),
+                    ),
+                    null => null,
+                  },
+                  does: index == own
+                      ? asks
+                            ? "Unpins"
+                            : null
+                      : own != null && own >= 0
+                      ? "Swaps"
+                      : "Replaces",
+                ),
+              },
+          ],
+        );
+        return Stack(
+          children: [
+            Positioned(
+              left: origin.dx,
+              top: origin.dy,
+              child: !asking.value
+                  ? area(panel)
+                  : RegisteredActionShortcuts(
+                      shortcuts: [
+                        ActionShortcut(
+                          command: NavigationCommands.dismiss,
+                          priority: 0,
+                          onInvoke: (_) => stopAsking(),
+                        ),
+                        for (final (index, command)
+                            in PlaceCommands.numbers.indexed)
+                          ActionShortcut(
+                            command: command,
+                            priority: 0,
+                            onInvoke: (_) => choose(index),
+                          ),
+                        ...placePins(choose),
+                      ],
+                      child: TapRegion(
+                        groupId: portal,
+                        onTapOutside: (_) {
+                          asking.value = false;
+                          turned.value = null;
+                        },
+                        child: panel,
+                      ),
+                    ),
+            ),
+          ],
+        );
+      },
+      child: Padding(
+        padding: room.copyWith(bottom: 0),
+        child: area(
+          Padding(
+            key: bar,
+            padding: around,
+            child: Row(
+              children: [
+                PlaceWay(scope: scope, resource: resource),
+                SizedBox(width: context.spacing.space2),
+                Expanded(
+                  child: TapRegion(
+                    groupId: portal,
+                    child: AnimatedBuilder(
+                      animation: opening,
+                      builder: (context, child) => Opacity(
+                        // The spots stand for them meanwhile.
+                        opacity: opening.isDismissed ? 1 : 0,
+                        child: child,
+                      ),
+                      child: PlaceTray(
+                        scope: scope,
+                        actions: actions,
+                        rail: rail,
+                        pinButton: pinButton,
+                        asking: asking.value,
+                        onAsk: () => asking.value = !asking.value,
+                      ),
+                    ),
+                  ),
+                ),
+                PlaceExtras(scope: scope, resource: resource),
+              ],
+            ),
           ),
         ),
-      if (open != null)
-        ActionShortcut(
-          command: PlaceCommands.recent,
-          priority: 0,
-          onInvoke: (ref) =>
-              ref.read(recentAskedProvider(scope).notifier).ask(),
-        ),
-    ];
+      ),
+    );
   }
 }
 
-/// Where a person is and the way around from there: back, forward, each place
-/// above this one and what they opened last.
-class PlaceBar extends HookConsumerWidget {
-  const PlaceBar({required this.scope, required this.resource, super.key});
+/// Back, forward and what a person opened last. A phone goes back by itself.
+class PlaceWay extends HookConsumerWidget {
+  const PlaceWay({required this.scope, required this.resource, super.key});
 
   final AuthoringScope scope;
   final skir.ResourceId resource;
@@ -113,21 +392,8 @@ class PlaceBar extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recentKey = useGlobalKey();
-    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
-    if (document == null || document.entry(resource) == null) {
-      return const SizedBox.shrink();
-    }
-    void open(skir.ResourceId target) =>
-        unawaited(ref.read(realmSurfaceNavigationProvider).open(scope, target));
     final way = ref.watch(realmJourneyProvider(scope));
-    final before = way.before;
-    final after = way.after;
-    void step(int by) => _stepAlong(ref, scope, by);
-    final trail = document.surfaceTrail(resource);
-    final issues = ref.watch(resourceIssuesProvider(scope)).value;
-    final creations = ref.watch(
-      resourceCreationFieldsProvider(scope, resource),
-    );
+    final actions = PlaceActions(context, ref, scope);
 
     Future<void> showRecent() async {
       final box = recentKey.currentContext?.findRenderObject();
@@ -142,286 +408,81 @@ class PlaceBar extends HookConsumerWidget {
           onChosen: (id) => Navigator.of(context).pop(id),
         ),
       );
-      if (chosen != null && context.mounted) open(chosen);
+      if (chosen == null || !context.mounted) return;
+      await ref
+          .read(placeTravelProvider(scope).notifier)
+          .go(RealmPlace(open: chosen));
     }
 
     ref.listen(recentAskedProvider(scope), (_, _) {
-      if (ref.read(routedResourceProvider(scope)) == resource) {
-        unawaited(showRecent());
-      }
+      if (_answers(context, ref, scope, resource)) unawaited(showRecent());
     });
 
-    return ResourceDropTarget.at(
-      scope: scope,
-      destination: DropDestination.resource(resource),
-      builder: (context, hover) => ResourceDropHighlight(
-        hover: hover,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: context.spacing.space2,
-              vertical: context.spacing.space1,
-            ),
-            child: Row(
-              children: [
-                if (!context.isMobile) ...[
-                  Button.icon(
-                    label: "Back",
-                    command: PlaceCommands.back,
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    onPressed: before == null ? null : () => step(-1),
-                  ),
-                  Button.icon(
-                    label: "Forward",
-                    command: PlaceCommands.forward,
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    onPressed: after == null ? null : () => step(1),
-                  ),
-                ],
-                Button.icon(
-                  key: recentKey,
-                  label: "Opened last",
-                  command: PlaceCommands.recent,
-                  icon: const Icon(Icons.schedule_rounded),
-                  onPressed: () => unawaited(showRecent()),
-                ),
-                SizedBox(width: context.spacing.space2),
-                Expanded(
-                  child: PlaceTrail(steps: _steps(document, trail, open)),
-                ),
-                ResourceIssueBadge(
-                  issues: issues?.about(resource) ?? const [],
-                  checking: issues?.checking ?? true,
-                  unavailable: issues?.unavailable ?? false,
-                ),
-                for (final creation in creations.skip(1))
-                  Button(
-                    label: creation.label,
-                    icon: const Icon(Icons.add_rounded),
-                    onPressed: () => ref.createSelectedResource(
-                      context: context,
-                      type: creation.type,
-                      owner: creation.owner,
-                    ),
-                  ),
-              ],
-            ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!context.isMobile) ...[
+          Button.icon(
+            label: "Back",
+            command: PlaceCommands.back,
+            size: ButtonSize.small,
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: way.before == null ? null : () => actions.step(-1),
           ),
-        ),
-      ),
-    );
-  }
-
-  /// The owners of the open place with the chapters of each in between.
-  List<PlaceStep> _steps(
-    AuthoringDocument document,
-    List<skir.ResourceId> trail,
-    void Function(skir.ResourceId) open,
-  ) {
-    final steps = <PlaceStep>[];
-    for (final (index, id) in trail.indexed) {
-      final shape = index == 0
-          ? null
-          : OutlineShape.of(document, trail[index - 1]);
-      final path = shape == null ? null : document.textAt(id, shape.folder);
-      steps.addAll([
-        for (final chapter in (path ?? "").split("."))
-          if (chapter.isNotEmpty) PlaceStep(chapter.readable),
-      ]);
-      final record = document.resource(id);
-      if (record == null) continue;
-      final look = document.catalog.appearanceOf(record);
-      steps.add(
-        PlaceStep(
-          look.name,
-          icon: look.icon,
-          color: look.accentColor,
-          onPressed: id == resource ? null : () => open(id),
-        ),
-      );
-    }
-    return steps;
-  }
-}
-
-/// The [steps] on one line. When they do not fit, those in the middle fold
-/// into a menu: the first tells the area, the last ones tell the place. With
-/// little room only the open place stays.
-class PlaceTrail extends StatelessWidget {
-  const PlaceTrail({required this.steps, super.key});
-
-  final List<PlaceStep> steps;
-
-  static const _between = 18.0;
-  static const _icon = 24.0;
-  static const _around = 12.0;
-
-  /// The menu of the steps that do not fit, an icon button.
-  static const _fold = 40.0;
-
-  /// The open place, the [last], stands out from the way to it.
-  static TextStyle _faceOf(TextStyle style, {required bool last}) =>
-      style.copyWith(fontVariations: [.weight(last ? 650 : 500)]);
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.labelLarge!;
-    final scaler = MediaQuery.textScalerOf(context);
-    double widthOf(PlaceStep step) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: step.label,
-          style: _faceOf(style, last: step == steps.last),
-        ),
-        textDirection: Directionality.of(context),
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      final width = painter.width.ceilToDouble();
-      painter.dispose();
-      return width + _around + (step.icon == null ? 0 : _icon);
-    }
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final widths = steps.map(widthOf).toList();
-        var folded = 0;
-        double needed() =>
-            widths.first +
-            (steps.length == 1 ? 0 : widths.skip(1 + folded).sum) +
-            (folded == 0 ? 0 : _fold) +
-            _between * (steps.length - folded);
-        while (folded < steps.length - 2 && needed() > constraints.maxWidth) {
-          folded++;
-        }
-        final onlyLast = steps.length > 1 && needed() > constraints.maxWidth;
-        final hidden = onlyLast
-            ? steps.sublist(0, steps.length - 1)
-            : steps.sublist(1, 1 + folded);
-        final shown = [
-          if (!onlyLast) steps.first,
-          ...steps.skip(onlyLast ? steps.length - 1 : 1 + folded),
-        ];
-        // Shares would shorten a long name while there is room for all of it.
-        final fits = needed() <= constraints.maxWidth;
-        final parts = <Widget>[
-          for (final step in shown)
-            if (_TrailStep(step: step, style: style, last: step == shown.last)
-                case final face)
-              if (fits)
-                face
-              else
-                Flexible(flex: step == shown.last ? 3 : 1, child: face),
-        ];
-        if (hidden.isNotEmpty) {
-          parts.insert(onlyLast ? 0 : 1, _FoldedSteps(steps: hidden));
-        }
-        return Row(
-          children: [
-            for (final (index, part) in parts.indexed) ...[
-              if (index > 0) const _TrailMark(),
-              part,
-            ],
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _TrailMark extends StatelessWidget {
-  const _TrailMark();
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Icon(
-      Icons.chevron_right_rounded,
-      size: PlaceTrail._between,
-      color: context.colors.contentSecondary,
-    ),
-  );
-}
-
-class _TrailStep extends StatelessWidget {
-  const _TrailStep({
-    required this.step,
-    required this.style,
-    required this.last,
-  });
-
-  final PlaceStep step;
-  final TextStyle style;
-
-  /// Whether this is the open place, which names the page.
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = last
-        ? context.colors.contentPrimary
-        : context.colors.contentSecondary;
-    final face = Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: 6,
-        vertical: context.spacing.space1,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (step.icon != null) ...[
-            ResourceIcon(icon: step.icon, color: step.color, size: 18),
-            const SizedBox(width: 6),
-          ],
-          Flexible(
-            child: Text(
-              step.label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: PlaceTrail._faceOf(
-                style,
-                last: last,
-              ).copyWith(color: color),
-            ),
+          Button.icon(
+            label: "Forward",
+            command: PlaceCommands.forward,
+            size: ButtonSize.small,
+            icon: const Icon(Icons.arrow_forward_rounded),
+            onPressed: way.after == null ? null : () => actions.step(1),
           ),
         ],
-      ),
-    );
-    if (last) return Semantics(header: true, child: face);
-    if (step.onPressed == null) return face;
-    return Pressable(
-      radius: context.shapes.small,
-      onPressed: step.onPressed,
-      child: face,
+        Button.icon(
+          key: recentKey,
+          label: "Opened last",
+          command: PlaceCommands.recent,
+          size: ButtonSize.small,
+          icon: const Icon(Icons.schedule_rounded),
+          onPressed: () => unawaited(showRecent()),
+        ),
+      ],
     );
   }
 }
 
-class _FoldedSteps extends StatelessWidget {
-  const _FoldedSteps({required this.steps});
+/// What is wrong in the open place, and what else can be made there beside its
+/// main action.
+class PlaceExtras extends ConsumerWidget {
+  const PlaceExtras({required this.scope, required this.resource, super.key});
 
-  final List<PlaceStep> steps;
+  final AuthoringScope scope;
+  final skir.ResourceId resource;
 
   @override
-  Widget build(BuildContext context) => ContextMenuRegion(
-    enableGestures: false,
-    items: [
-      for (final step in steps)
-        MenuItem(
-          label: step.label,
-          icon: step.icon == null
-              ? const Icon(Icons.folder_outlined)
-              : ResourceIcon(icon: step.icon, color: step.color),
-          onPressed: step.onPressed,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final issues = ref.watch(resourceIssuesProvider(scope)).value;
+    final creations = ref.watch(
+      resourceCreationFieldsProvider(scope, resource),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ResourceIssueBadge(
+          issues: issues?.about(resource) ?? const [],
+          checking: issues?.checking ?? true,
+          unavailable: issues?.unavailable ?? false,
         ),
-    ],
-    builder: (context, menu, _) => Button.icon(
-      label: "Show ${steps.length} more",
-      icon: const Icon(Icons.more_horiz_rounded),
-      onPressed: ContextMenuRegion.onPress(menu),
-    ),
-  );
+        for (final creation in creations.skip(1))
+          Button(
+            label: creation.label,
+            size: ButtonSize.small,
+            icon: const Icon(Icons.add_rounded),
+            onPressed: () =>
+                ref.createSelectedResource(context: context, aim: creation.aim),
+          ),
+      ],
+    );
+  }
 }
 
 /// What a person opened last, with where each of them belongs.
@@ -467,7 +528,7 @@ class _RecentMenu extends ConsumerWidget {
     }
     return ChoiceMenu(
       searchHint: "Search what you opened",
-      emptyMessage: "Books and pages you open show up here",
+      emptyMessage: "What you open shows up here",
       width: 360,
       sections: [ChoiceMenuSection(entries: entries)],
     );

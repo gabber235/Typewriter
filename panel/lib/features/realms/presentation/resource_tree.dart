@@ -295,12 +295,20 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     switch (item) {
       case OutlineFolder():
         _setOpen(item, open: !_isOpen(item));
+      case OutlineMember(:final id) when _isShownAndSelected(id):
+        ref.read(selectionProvider.notifier).selectOrRelease(_idOf(item));
       case OutlineMember():
         unawaited(
           ref.read(realmSurfaceNavigationProvider).open(_scope, item.id),
         );
     }
   }
+
+  /// Whether going to [id] would change nothing.
+  bool _isShownAndSelected(skir.ResourceId id) =>
+      ref.read(routedResourceIdProvider) == id &&
+      ref.read(selectionProvider).singleOrNull ==
+          AuthoringResourceIdentifier.inScope(_scope, id);
 
   void _press(OutlineItem item) {
     _focus.requestFocus();
@@ -433,21 +441,21 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
           final item => item?.parent,
         };
     unawaited(
-      ref
-          .read(resourceCreationProvider(_scope))
-          .createOwnedResource(
-            context: context,
-            type: field.type,
-            owner: field.owner,
-            supplied: [
-              if (_folderField case final name?
-                  when into != null && into.path.isNotEmpty)
-                skir.FieldValue(
-                  name: name,
-                  value: skir.DataValue.wrapStringValue(into.path),
-                ),
-            ],
-          ),
+      ref.createSelectedResource(
+        context: context,
+        aim: CreationAim(
+          type: field.type,
+          owner: field.owner,
+          supplied: [
+            if (_folderField case final name?
+                when into != null && into.path.isNotEmpty)
+              skir.FieldValue(
+                name: name,
+                value: skir.DataValue.wrapStringValue(into.path),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

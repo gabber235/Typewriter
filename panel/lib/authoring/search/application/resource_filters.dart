@@ -54,7 +54,7 @@ extension LinkWords on CheckedEditorCatalog {
       for (final relation in snapshot.relations)
         if (relation.ownsResources) ...{relation.first.id, relation.second.id},
     };
-    final places = {...ownerFilters.keys, authoringTypeSelectorId};
+    final places = {...ownerFilters.keys, ...reservedFilterKeys};
     final words = <String, LinkWord>{};
     void add(
       String key,
@@ -185,6 +185,26 @@ extension ResourceFilters on AuthoringDocument {
     ]);
   }
 
+  /// Whether the filters of [query] name [place] itself, and no other place it
+  /// is not in.
+  bool isNamedPlace(skir.ResourceId place, SearchQueryContext query) {
+    final named = [
+      for (final selector in query.selectors)
+        if (catalog.ownerFilters.containsKey(selector.selectorId))
+          _named(selector),
+    ];
+    return named.any(
+          (filter) => switch (filter) {
+            skir.ResourceFilter_withinWrapper(:final value) => value == place,
+            skir.ResourceFilter_anyWrapper(:final value) => value.contains(
+              skir.ResourceFilter.wrapWithin(place),
+            ),
+            _ => false,
+          },
+        ) &&
+        resourcesMatching(skir.ResourceFilter.wrapAll(named)).contains(place);
+  }
+
   /// The ends of [word] that can link to [target].
   Iterable<skir.EndpointId> _endsTo(LinkWord word, skir.ResourceId target) {
     final kinds = catalog.nominalDefinitions(resource(target)!.configuration);
@@ -200,15 +220,15 @@ extension ResourceFilters on AuthoringDocument {
       ...catalog.typeNames(configuration),
   };
 
-  /// The values of the filter [selectorId] that find some resource together
-  /// with the [others] in the query.
+  /// The values of the filter [selectorId] that find some of what [others]
+  /// keeps, or of everything without it.
   Iterable<SearchFilterValue> resourceFilterValues(
     String selectorId,
-    SearchSelectorExpression? others,
+    skir.ResourceFilter? others,
   ) {
     final found = others == null
         ? entries.keys.toSet()
-        : resourcesMatching(resourceFilter(others));
+        : resourcesMatching(others);
     if (selectorId == authoringTypeSelectorId) {
       return catalog.typeFilterValues({
         for (final id in found)

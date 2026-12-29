@@ -21,11 +21,9 @@ class _LookStage extends StatelessWidget {
         borderRadius: context.shapes.largeBorderRadius,
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          side,
-          context.spacing.space8,
-          side,
-          context.spacing.space6,
+        padding: EdgeInsets.symmetric(
+          horizontal: side,
+          vertical: context.spacing.space6,
         ),
         child: Center(
           child: ConstrainedBox(
@@ -40,11 +38,13 @@ class _LookStage extends StatelessWidget {
 
 class _NameField extends HookConsumerWidget {
   const _NameField({
+    required this.id,
     required this.name,
     required this.enabled,
     required this.onApply,
   });
 
+  final String id;
   final String name;
   final bool enabled;
   final VoidCallback onApply;
@@ -65,7 +65,13 @@ class _NameField extends HookConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle(title: "Name"),
+        Row(
+          spacing: context.spacing.space4,
+          children: [
+            const SectionTitle(title: "Name"),
+            Expanded(child: _SupportId(id)),
+          ],
+        ),
         SizedBox(height: context.spacing.space2),
         EditorTextField(
           text: name,
@@ -75,11 +81,7 @@ class _NameField extends HookConsumerWidget {
             formatters: identifierInputFormatters,
           ),
           semanticLabel: "Name",
-          look: FieldLook(
-            hint: "Name",
-            help: needs ?? "Everyone in the organization sees it.",
-            error: draft.nameRefusal,
-          ),
+          look: FieldLook(hint: "Name", help: needs, error: draft.nameRefusal),
           onChanged: ref.read(organizationDraftingProvider.notifier).rename,
           onSubmitted: (_) => onApply(),
         ),

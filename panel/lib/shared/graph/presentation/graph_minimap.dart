@@ -14,6 +14,8 @@ class GraphMinimap extends HookWidget {
     required this.size,
     this.hold,
     this.above = 0,
+    this.trail,
+    this.film = 0,
     super.key,
   });
 
@@ -28,6 +30,10 @@ class GraphMinimap extends HookWidget {
 
   /// The room below it that something else takes.
   final double above;
+
+  /// What shows on the [GraphFilm], and how much of the film shows.
+  final GraphTrail? trail;
+  final double film;
 
   static const _largest = Size(168, 112);
 
@@ -156,6 +162,8 @@ class GraphMinimap extends HookWidget {
                               light: colors.contentPrimary,
                               plain: colors.contentSecondary,
                               shadow: colors.shadow,
+                              trail: trail,
+                              film: film,
                             ),
                             // A layer of its own, so a drag never paints the
                             // rest of the map again.
@@ -196,11 +204,14 @@ void _paintElement(
   Canvas canvas,
   GraphPlacedElement placed,
   Rect rect,
-  Color plain,
-) {
+  Color plain, {
+  Color? film,
+  double amount = 0,
+}) {
   // One item stays apart from the next, however small they get.
   final shown = rect.deflate(min(0.5, rect.shortestSide / 6));
-  final color = placed.element.color ?? plain;
+  final own = placed.element.color ?? plain;
+  final color = film == null ? own : Color.lerp(own, film, amount)!;
   canvas.drawRRect(
     RRect.fromRectAndRadius(
       shown,
@@ -264,6 +275,8 @@ class _MapPainter extends CustomPainter {
     required this.light,
     required this.plain,
     required this.shadow,
+    required this.trail,
+    required this.film,
   }) : super(repaint: moves);
 
   final GraphLayoutResult layout;
@@ -276,6 +289,8 @@ class _MapPainter extends CustomPainter {
   final Color light;
   final Color plain;
   final Color shadow;
+  final GraphTrail? trail;
+  final double film;
 
   static const _corner = Radius.circular(10);
 
@@ -318,6 +333,15 @@ class _MapPainter extends CustomPainter {
         placed,
         MatrixUtils.transformRect(toMap, placed.bounds),
         plain,
+        film: switch (trail?.elements[placed.id]) {
+          final glow? => Color.lerp(
+            FilmColors.faint,
+            GraphFilm.lightOf(glow),
+            glow.shows,
+          ),
+          null => FilmColors.faint,
+        },
+        amount: film,
       );
     }
     canvas
@@ -340,5 +364,7 @@ class _MapPainter extends CustomPainter {
       old.toMap != toMap ||
       old.ground != ground ||
       old.light != light ||
-      old.plain != plain;
+      old.plain != plain ||
+      old.trail != trail ||
+      old.film != film;
 }

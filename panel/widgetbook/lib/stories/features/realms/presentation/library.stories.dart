@@ -7,8 +7,9 @@ import "package:widgetbook_workspace/stories/features/realms/presentation/realm_
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The library on the first day, with a few books and after years. Search,
-/// sort, pick a tag, open a book and come back.
+/// The library on the first day, with a few books and after years, when a page
+/// has a problem. Search, sort, put a book somewhere else, open one and come
+/// back.
 @widgetbook.UseCase(
   name: "Library",
   type: ResourceShelf,
@@ -23,6 +24,16 @@ Widget libraryUseCase(BuildContext context) {
   return realmStory(
     context,
     realm: libraryOf(int.tryParse(books) ?? 0),
+    traits: [
+      if (books == "150")
+        publication(
+          publicationObservation(
+            publicationBlockedBy(const [
+              "A title is required",
+            ], resource: "page:0:0"),
+          ),
+        ),
+    ],
     target: SurfaceTarget.resource(routed: exampleLibraryId),
   );
 }

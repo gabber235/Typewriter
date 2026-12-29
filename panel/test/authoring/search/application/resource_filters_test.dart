@@ -105,27 +105,13 @@ void main() {
   });
 
   test("the values of a filter find something with the others", () {
-    final element = testTypeId("Element");
-    final document = _library.withCatalogEntries(
-      types: [
-        declaredRecord(
-          element,
-          searchKey: "element",
-          display: defaultTypeDisplay("element"),
-        ),
-      ],
-      relations: [
-        testOwnershipRelation(
-          "test.page.elements",
-          owner: libraryType("page"),
-          member: element,
-        ),
-      ],
-    );
+    final document = _withElements(_library);
     Iterable<String> values(String filter, [String? others]) => document
         .resourceFilterValues(
           filter,
-          others == null ? null : _expression(document, others),
+          others == null
+              ? null
+              : document.resourceFilter(_expression(document, others)),
         )
         .map((value) => value.text);
 
@@ -142,6 +128,64 @@ void main() {
     expect(values("type", "book:New"), ["book"]);
     expect(values("type", "NOT type:book"), isNot(contains("book")));
   });
+
+  test("a query names a place only by its own name, and by nothing it is "
+      "outside of", () {
+    final intro = page("Intro", book: _main);
+    final other = book("Other");
+    final document = _withElements(
+      realmDocument(
+        books: [_main, other],
+        pages: [
+          intro,
+          page("End", book: other),
+        ],
+      ),
+    );
+    for (final (query, named) in [
+      ("page:Intro", true),
+      ("book:Main page:Intro", true),
+      ("page:Intro type:element", true),
+      ("book:Main", false),
+      ("book:Other page:Intro", false),
+      ("page:End", false),
+      ("type:page", false),
+    ]) {
+      expect(
+        document.isNamedPlace(
+          intro.pageId,
+          SearchQueryReading.parse(
+            query,
+            definitions: document.catalog.resourceFilterSelectors,
+          ).context,
+        ),
+        named,
+        reason: query,
+      );
+    }
+  });
+}
+
+/// [document] in a catalog with a type whose resources stand in pages, so that
+/// a filter can name a page.
+AuthoringDocument _withElements(AuthoringDocument document) {
+  final element = testTypeId("Element");
+  return document.withCatalogEntries(
+    types: [
+      declaredRecord(
+        element,
+        searchKey: "element",
+        display: defaultTypeDisplay("element"),
+      ),
+    ],
+    relations: [
+      testOwnershipRelation(
+        "test.page.elements",
+        owner: libraryType("page"),
+        member: element,
+      ),
+    ],
+  );
 }
 
 SearchSelectorExpression _expression(

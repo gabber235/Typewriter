@@ -10,3 +10,6 @@ overrides.
   The tree shows that name, not the class of the widget.
 - Show what a user meets, such as loading, empty, failing and offline. Leave out debug text and
   instructions.
+- When a story tells something by moving for longer than a moment, give it a `Film` with a mark at each
+  beat. Then a person can stop at any frame, and going back shows exactly what playing showed. Record what
+  a person does in it with `Film.act`.

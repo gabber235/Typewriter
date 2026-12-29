@@ -104,14 +104,15 @@ extension RealmWorld on World {
       .singleWhere((entry) => entry.id.driver.domain == domain);
 
   /// The panel's search over the seeded Realm, disposed with the test. It
-  /// searches [query] once on its own.
-  SourceController realmSearch({String query = ""}) {
+  /// searches [query] once on its own, in [place] or everywhere.
+  SourceController realmSearch({String query = "", SearchPlace? place}) {
     final scope = requireRealm.scope;
     final controller = SourceController(
       source: RealmAuthoringSearchSource(
         ref: container.read(_refProvider),
         organizationId: scope.organizationId,
         realmId: scope.realmId,
+        place: place,
       ),
       baseSelectors: const [],
       initialQuery: query,

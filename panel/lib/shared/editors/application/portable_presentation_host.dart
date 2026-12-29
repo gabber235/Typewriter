@@ -209,7 +209,8 @@ abstract class PortableResourceMember with _$PortableResourceMember {
     PortableGraphPlacement? graph,
     @Default(ResourceFlow.goesOn) ResourceFlow flow,
 
-    /// The fields through which it leads on, when it has more than one.
+    /// The fields through which it leads on, first the one it takes when all
+    /// is well.
     @Default(<String>[]) List<String> exits,
   }) = _PortableResourceMember;
 
@@ -343,13 +344,6 @@ abstract interface class PortableResourcesHost {
 
   PortablePresentationWriteResult moveTimelineElements(
     List<PortableTimelineChange> changes, {
-    required PortableInvocationContext context,
-  });
-
-  /// Unlinks [member] from the bound field, or deletes it when [delete].
-  PortablePresentationWriteResult removeMember(
-    PortableResourceMember member, {
-    required bool delete,
     required PortableInvocationContext context,
   });
 }

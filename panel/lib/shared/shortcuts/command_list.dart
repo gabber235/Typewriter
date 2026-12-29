@@ -30,6 +30,11 @@ const commandGroups = [
         PlaceCommands.recent,
       ], title: "Between books and pages"),
       CommandSection([
+        ...PlaceCommands.numbers,
+        ...PlaceCommands.pins,
+        PlaceCommands.board,
+      ], title: "Pinned places"),
+      CommandSection([
         NavigationCommands.openOrganization,
       ], title: "Your organizations"),
       CommandSection([
@@ -123,19 +128,25 @@ const commandGroups = [
         BoardCommands.zoomOut,
         BoardCommands.showAll,
         BoardCommands.showSelection,
+        BoardCommands.followLine,
+        BoardCommands.followLineBack,
+        HeldCommands.moveView,
       ], title: "Changing the view"),
       CommandSection([
         BoardCommands.move,
         BoardCommands.moveItems,
         BoardCommands.tidyUp,
-        HeldCommands.selectBox,
+        HeldCommands.addWithBox,
       ], title: "Moving items"),
       CommandSection([
         BoardCommands.resize,
         BoardCommands.resizeFromStart,
         BoardCommands.resizeItems,
+        BoardCommands.resizeBoth,
+        HeldCommands.bothEdges,
       ], title: "Resizing items"),
       CommandSection([
+        HeldCommands.withoutSnapping,
         BoardCommands.slideTimeline,
         HeldCommands.zoomWithWheel,
       ], title: "Exploring a timeline"),
@@ -397,6 +408,194 @@ abstract final class PlaceCommands {
     repeats: false,
     reach: CommandReach.page,
   );
+
+  static const board = ItemCommand(
+    id: "place_board",
+    label: "Show pinned places",
+    description: "See what each pinned place looks like, and go to one.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyB)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+
+  /// Goes to a pinned place at once, one command for each.
+  static const numbers = [
+    ItemCommand(
+      id: "place_1",
+      label: "Go to pinned place 1",
+      description: "Open your first place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit1)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_2",
+      label: "Go to pinned place 2",
+      description: "Open your second place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit2)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_3",
+      label: "Go to pinned place 3",
+      description: "Open your third place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit3)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_4",
+      label: "Go to pinned place 4",
+      description: "Open your fourth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit4)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_5",
+      label: "Go to pinned place 5",
+      description: "Open your fifth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit5)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_6",
+      label: "Go to pinned place 6",
+      description: "Open your sixth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit6)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_7",
+      label: "Go to pinned place 7",
+      description: "Open your seventh place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit7)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_8",
+      label: "Go to pinned place 8",
+      description: "Open your eighth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit8)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_9",
+      label: "Go to pinned place 9",
+      description: "Open your ninth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit9)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+  ];
+
+  /// Pins where a person is at exactly that number, one command for each.
+  static const pins = [
+    ItemCommand(
+      id: "place_pin_1",
+      label: "Pin as 1",
+      description:
+          "Pin what you have open or selected at 1. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit1, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_2",
+      label: "Pin as 2",
+      description:
+          "Pin what you have open or selected at 2. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit2, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_3",
+      label: "Pin as 3",
+      description:
+          "Pin what you have open or selected at 3. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit3, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_4",
+      label: "Pin as 4",
+      description:
+          "Pin what you have open or selected at 4. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit4, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_5",
+      label: "Pin as 5",
+      description:
+          "Pin what you have open or selected at 5. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit5, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_6",
+      label: "Pin as 6",
+      description:
+          "Pin what you have open or selected at 6. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit6, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_7",
+      label: "Pin as 7",
+      description:
+          "Pin what you have open or selected at 7. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit7, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_8",
+      label: "Pin as 8",
+      description:
+          "Pin what you have open or selected at 8. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit8, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_9",
+      label: "Pin as 9",
+      description:
+          "Pin what you have open or selected at 9. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit9, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+  ];
 }
 
 /// Commands for the tree of a book in the sidebar.
@@ -480,6 +679,15 @@ abstract final class BoardCommands {
         "Change the size by one grid space or the timing by one frame.",
     keys: DirectionKeys(optionalShift: true),
   );
+  static const resizeBoth = ModeCommand(
+    mode: CommandMode.resize,
+    id: "resize_both",
+    label: "Resize both that touch",
+    description:
+        "Move the edge of a timeline segment together with the segment it "
+        "touches.",
+    keys: DirectionKeys(alt: true, optionalShift: true, axis: Axis.horizontal),
+  );
   static const slideTimeline = ItemCommand(
     place: CommandPlace.timeline,
     id: "slide_timeline",
@@ -524,6 +732,22 @@ abstract final class BoardCommands {
     label: "Show the selection",
     description: "Go to the selected items and make them fit on screen.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyS)]),
+    reach: CommandReach.page,
+  );
+  static const followLine = ItemCommand(
+    id: "follow_line",
+    label: "Follow the line",
+    description:
+        "Go to what the line of an item leads to. Come back and press it again "
+        "for its next line.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyG)]),
+    reach: CommandReach.page,
+  );
+  static const followLineBack = ItemCommand(
+    id: "follow_line_back",
+    label: "Go back along the line",
+    description: "Return to where you came from, or go to what leads here.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyG, shift: true)]),
     reach: CommandReach.page,
   );
   static const tidyUp = ItemCommand(
@@ -972,13 +1196,36 @@ abstract final class HeldCommands {
     label: "Add or remove one with a click",
     description: "Hold this key and click to keep the rest of your selection.",
   );
-  static const selectBox = HeldCommand(
+  static const addWithBox = HeldCommand(
     key: HeldKey.shift,
-    id: "select_box",
-    label: "Select with a box",
+    id: "add_with_box",
+    label: "Add with a box",
     description:
-        "Hold this key and drag over the ground of a graph to select what the "
-        "box touches.",
+        "Drag over the empty ground of a canvas or a timeline to select what "
+        "the box touches. Hold this key to keep the rest of your selection.",
+  );
+  static const moveView = HeldCommand(
+    key: HeldKey.space,
+    id: "move_view",
+    label: "Move the view",
+    description:
+        "Hold this key and drag to move a canvas or a timeline. Dragging with "
+        "the right mouse button does the same.",
+  );
+  static const bothEdges = HeldCommand(
+    key: HeldKey.alt,
+    id: "both_edges",
+    label: "Move both edges",
+    description:
+        "Hold this key and drag the edge of a timeline segment to move the one "
+        "it touches too.",
+  );
+  static const withoutSnapping = HeldCommand(
+    key: HeldKey.primary,
+    id: "without_snapping",
+    label: "Move freely",
+    description:
+        "Hold this key while dragging on a timeline to stop at any frame.",
   );
   static const zoomWithWheel = HeldCommand(
     key: HeldKey.primary,

@@ -125,10 +125,14 @@ final class Track {
   const Track({
     required this.trackId,
     required this.name,
+    this.kind = "track",
     this.cues = const [],
   });
 
   final skir.ResourceId trackId;
+
+  /// The type of the library that it is one of.
+  final String kind;
   final String name;
   final List<Cue> cues;
 }

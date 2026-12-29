@@ -22,7 +22,8 @@ final class QueryBarDriver extends ComponentDriver {
   /// The text in the field.
   String get text => _field.getSemanticsData().value;
 
-  /// The filters before the text, such as `Type: Page`, left to right.
+  /// The filters before the text, such as `Type: Page` or `Only new`, left to
+  /// right.
   List<String> get filters => [
     for (final node
         in find.semantics
@@ -31,7 +32,7 @@ final class QueryBarDriver extends ComponentDriver {
       _filter.firstMatch(node.spoken)!.group(1)!,
   ];
 
-  static final _filter = RegExp(r"^Remove (.+: .+)$");
+  static final _filter = RegExp(r"^Remove (.+: .+|Only new)$");
 
   /// Takes the filter that reads [filter] out with a click.
   Future<void> removeFilter(String filter) async {

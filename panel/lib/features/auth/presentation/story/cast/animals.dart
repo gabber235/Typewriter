@@ -6,6 +6,7 @@ class Chicken extends Thing {
     final white = pixels.all("chicken");
     final claw = pixels.all("claw");
     final dark = pixels.all("eye dark");
+    final downy = pixels.all("chicken head");
     Joint wing(double side) => Joint(
       x: side * 3,
       y: 5,
@@ -27,7 +28,7 @@ class Chicken extends Thing {
           4,
           6,
           3,
-          white,
+          downy,
           stuck: [
             for (final side in const [-1.0, 1.0]) ...[
               Box(side * 1.5, 4, 1.52, 1, 1, 0.02, dark),

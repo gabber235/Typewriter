@@ -133,6 +133,27 @@ void main() {
     expect(shows("Echo"), isTrue);
   });
 
+  testWidgets("a second click on the open page selects it no more", (
+    tester,
+  ) async {
+    final panel = await open(tester);
+    final selection = panel.world.container.read(selectionProvider.notifier);
+    await tester.tap(line("Quay"));
+    await panel.settle();
+    expect(selection.state, hasLength(1));
+
+    await tester.tap(line("Quay"));
+    await panel.settle();
+    expect(selection.state, isEmpty);
+    expect(
+      panel.world.container.read(
+        routedResourceProvider(panel.world.requireRealm.scope),
+      ),
+      story[1].pageId,
+      reason: "the page stays open",
+    );
+  });
+
   testWidgets("the keyboard walks, closes, opens and enters", (tester) async {
     final panel = await open(tester);
     await tester.tap(line("Start"));

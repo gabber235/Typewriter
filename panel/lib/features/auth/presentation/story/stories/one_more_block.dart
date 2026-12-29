@@ -316,7 +316,7 @@ class HillScene extends Scene {
   late final hisBed = Bed(pixels);
   late final herBed = Bed(pixels);
   late final _chest = Chest(pixels);
-  late final _lantern = lantern(pixels);
+  late final _lantern = Lantern(pixels);
   late final _post = Thing(
     Joint(boxes: [Box(0, 0, 0, 4, 16, 4, pixels.all("spruce planks"))]),
     round: 0.2,
@@ -325,7 +325,7 @@ class HillScene extends Scene {
   late final _snowball = _item("snowball", 8, 8);
   late final _diamond = _item("diamond", 12, 10, shines: 0.4);
   late final _block = Thing(
-    Joint(boxes: [Box(0, -4, 0, 8, 8, 8, pixels.all("dirt"))]),
+    Joint(boxes: [Box(0, -4, 0, 8, 8, 8, pixels.small("dirt"))]),
     round: 0.2,
   );
   late final _snow = Burst(pixels, "snow", count: 16, shines: 0.3);
@@ -435,6 +435,7 @@ class HillScene extends Scene {
     const post = Spot(x: -1.15, y: 0, z: 0.9);
     _post.stand(post);
     _lantern
+      ..burn(take.life)
       ..stand(Spot(x: post.x, y: 1, z: post.z))
       ..floor = -9;
     if (t > _Hill.throws) _aim(take);

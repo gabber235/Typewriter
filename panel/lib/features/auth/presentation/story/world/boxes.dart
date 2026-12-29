@@ -106,7 +106,8 @@ enum Side { front, back, left, right, top, bottom }
 
 /// What the sides of a box look like: a place in the picture with all pixels. A
 /// side shows as many of them as it is large, from their top left on, so every
-/// pixel in the world has the same size.
+/// pixel in the world has the same size. Only a small copy of a whole block has
+/// smaller ones.
 class Skin {
   const Skin(
     this.front, {
@@ -115,6 +116,7 @@ class Skin {
     this._right,
     this._top,
     this._bottom,
+    this.whole = false,
   });
 
   final Rect front;
@@ -123,6 +125,9 @@ class Skin {
   final Rect? _right;
   final Rect? _top;
   final Rect? _bottom;
+
+  /// Whether a side always shows all of its pixels, however small it is.
+  final bool whole;
 
   Rect on(Side side) => switch (side) {
     Side.front => front,
@@ -168,8 +173,8 @@ class Box {
   /// Flat pixels on its sides, such as eyes, that are always drawn over it.
   final List<Box> stuck;
 
-  /// Whether it is a drawing a pixel thick, with holes where nothing is
-  /// painted, as somebody holds an item.
+  /// Whether it is one drawing with holes where nothing is painted: as thick as
+  /// an item in a hand, or flat as a plant.
   final bool item;
 
   bool shown = true;

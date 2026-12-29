@@ -15,7 +15,12 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
   /// The last global pointer position of the drag, reported by its source.
   /// Drop targets read it instead of the avatar position, which follows the
   /// grab point.
-  Offset? pointer;
+  Offset? get pointer => _at.value;
+  set pointer(Offset? at) => _at.value = at;
+
+  /// The [pointer] for who follows it.
+  ValueListenable<Offset?> get at => _at;
+  final _at = ValueNotifier<Offset?>(null);
 
   /// Where a person took hold of the element, from its top left corner.
   Offset grabbedAt = Offset.zero;
@@ -23,6 +28,17 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
   GraphDragPhase get phase => _phase;
   bool get canHover => _phase == GraphDragPhase.ready || isDragging;
   bool get isDragging => _phase == GraphDragPhase.dragging;
+
+  /// Whether the drag goes on when what it was taken from is gone, such as when
+  /// the page under it turns. Who called [goOn] retires it.
+  bool get goesOn => _goesOn;
+  bool _goesOn = false;
+
+  void goOn() {
+    if (!isDragging || _goesOn) return;
+    _goesOn = true;
+    _publish();
+  }
 
   bool start() {
     if (_phase != GraphDragPhase.ready) return false;

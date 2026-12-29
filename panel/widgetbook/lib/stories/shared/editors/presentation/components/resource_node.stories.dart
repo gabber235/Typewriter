@@ -6,15 +6,15 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
 @widgetbook.UseCase(
-  name: "Resource mark",
-  type: ResourceMark,
+  name: "Cards of a graph",
+  type: ResourceNode,
   path: "Building blocks/Colors and icons",
 )
-Widget resourceMarkUseCase(BuildContext context) =>
-    Story(const [], at: PanelLocation.component(const _Marks()));
+Widget resourceNodeUseCase(BuildContext context) =>
+    Story(const [], at: PanelLocation.component(const _Cards()));
 
-class _Marks extends StatelessWidget {
-  const _Marks();
+class _Cards extends StatelessWidget {
+  const _Cards();
 
   static const _kinds = [
     ("Join event", "material-symbols:door-open", 0xffc98a1b),
@@ -26,12 +26,12 @@ class _Marks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Table(
-    defaultColumnWidth: const FixedColumnWidth(120),
+    defaultColumnWidth: const FixedColumnWidth(220),
     defaultVerticalAlignment: TableCellVerticalAlignment.middle,
     children: [
       TableRow(
         children: [
-          for (final word in ["", "Begins", "Goes on", "Chooses"])
+          for (final word in ["Begins", "Goes on", "Chooses"])
             Padding(
               padding: EdgeInsets.all(context.spacing.space2),
               child: Text(word),
@@ -41,21 +41,24 @@ class _Marks extends StatelessWidget {
       for (final (kind, icon, color) in _kinds)
         TableRow(
           children: [
-            Text(kind),
             for (final flow in ResourceFlow.values)
               Padding(
                 padding: EdgeInsets.all(context.spacing.space2),
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: ResourceMark(
-                    appearance: skir.ResourceAppearance(
-                      label: kind,
-                      accent: Color(color).toSkirColor(),
-                      icon: skir.Icon.wrapIconify(icon),
+                  child: SizedBox(
+                    width: 200,
+                    height: 50,
+                    child: ResourceNode(
+                      appearance: skir.ResourceAppearance(
+                        label: kind,
+                        accent: Color(color).toSkirColor(),
+                        icon: skir.Icon.wrapIconify(icon),
+                      ),
+                      kind: kind,
+                      fact: "What it does",
+                      flow: flow,
                     ),
-                    kind: kind,
-                    flow: flow,
-                    ground: context.colors.surface,
                   ),
                 ),
               ),

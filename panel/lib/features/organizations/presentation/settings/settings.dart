@@ -87,10 +87,16 @@ class _Settings extends HookConsumerWidget {
   final double side;
   final bool live;
 
-  /// From here on the card has room beside the fields.
-  static const _twoColumns = 720.0;
-  static const _stageWidth = 384.0;
+  /// The card gives way before the desk gets so narrow that it grows tall.
+  static const _stageNarrowest = 344.0;
+  static const _stageWidest = 384.0;
   static const _widest = 1080.0;
+
+  /// How wide the card is beside the desk, or null without room for both.
+  static double? _stageBeside(BoxConstraints place, double gap) {
+    final left = place.maxWidth - gap - OrganizationDesk.twoBeside;
+    return left < _stageNarrowest ? null : min(left, _stageWidest);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -115,22 +121,27 @@ class _Settings extends HookConsumerWidget {
     final name = draft.nameOf(organization);
     final editable = live && !applying.running;
 
-    final look = _LookStage(
-      child: OrganizationLook(
-        identity: organization.organizationId.id,
-        name: name.isEmpty ? "Your organization" : name.formatted,
-        picture: picture,
-        enabled: editable,
-      ),
-    );
-    final words = Column(
+    final identity = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _NameField(name: name, enabled: editable, onApply: applying.press),
+        _NameField(
+          id: organization.organizationId.id,
+          name: name,
+          enabled: editable,
+          onApply: applying.press,
+        ),
         SizedBox(height: spacing.space4),
-        _Facts(organization),
+        _LookStage(
+          child: OrganizationLook(
+            identity: organization.organizationId.id,
+            name: name.isEmpty ? "Your organization" : name.formatted,
+            picture: picture,
+            enabled: editable,
+          ),
+        ),
       ],
     );
+    final facts = _Facts(organization);
 
     return ManagedActionSet(
       shortcuts: [
@@ -164,22 +175,23 @@ class _Settings extends HookConsumerWidget {
                           builder: (context, place) => Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (place.maxWidth >= _twoColumns)
+                              if (_stageBeside(place, spacing.space6)
+                                  case final width?)
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: spacing.space8,
+                                  spacing: spacing.space6,
                                   children: [
                                     SizedBox(
-                                      width: _stageWidth,
-                                      child: Rises(child: look),
+                                      width: width,
+                                      child: Rises(child: identity),
                                     ),
-                                    Expanded(child: Rises(child: words)),
+                                    Expanded(child: Rises(child: facts)),
                                   ],
                                 )
                               else ...[
-                                Rises(child: look),
+                                Rises(child: identity),
                                 SizedBox(height: spacing.space6),
-                                Rises(child: words),
+                                Rises(child: facts),
                               ],
                               SizedBox(height: spacing.space8),
                               Rises(child: _LastingThings(organization)),
@@ -299,6 +311,21 @@ class _LastingThing extends StatelessWidget {
     final spacing = context.spacing;
     final texts = context.theme.textTheme;
     final quiet = context.colors.contentSecondary;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          spacing: spacing.space2,
+          children: [
+            Icon(icon, size: 20, color: quiet),
+            Expanded(child: Text(title, style: texts.titleMedium)),
+          ],
+        ),
+        SizedBox(height: spacing.space2),
+        Text(text, style: texts.bodyMedium?.copyWith(color: quiet)),
+      ],
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.colors.canvas,
@@ -306,22 +333,19 @@ class _LastingThing extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.all(spacing.space5),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              spacing: spacing.space2,
-              children: [
-                Icon(icon, size: 20, color: quiet),
-                Expanded(child: Text(title, style: texts.titleMedium)),
-              ],
-            ),
-            SizedBox(height: spacing.space2),
-            Text(text, style: texts.bodyMedium?.copyWith(color: quiet)),
-            SizedBox(height: spacing.space4),
-            button,
-          ],
-        ),
+        child: context.isMobile
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: spacing.space4,
+                children: [words, button],
+              )
+            : Row(
+                spacing: spacing.space4,
+                children: [
+                  Expanded(child: words),
+                  button,
+                ],
+              ),
       ),
     );
   }

@@ -4,7 +4,7 @@ import "package:typewriter_testkit/testing.dart";
 
 void main() {
   final defaults = KeyBindings();
-  const g = KeyChord(LogicalKeyboardKey.keyG);
+  const v = KeyChord(LogicalKeyboardKey.keyV);
   const d = KeyChord(LogicalKeyboardKey.keyD);
 
   PossibleKeyChange possible(KeyChange change) => switch (change) {
@@ -29,13 +29,13 @@ void main() {
     final change = possible(
       defaults.change(
         ItemCommands.create,
-        g,
+        v,
         replaced: const KeyChord(LogicalKeyboardKey.keyN),
       ),
     );
 
     expect(change.losing, isEmpty);
-    expect(change.bindings.chordsOf(ItemCommands.create), [g]);
+    expect(change.bindings.chordsOf(ItemCommands.create), [v]);
   });
 
   test("a taken key names who loses it, and they keep their other keys", () {
@@ -54,7 +54,7 @@ void main() {
   });
 
   test("a new key for an edge still takes bigger steps with Shift", () {
-    final change = possible(defaults.change(SidePanelCommands.moveEdgeLeft, g));
+    final change = possible(defaults.change(SidePanelCommands.moveEdgeLeft, v));
 
     expect(
       change.bindings
@@ -69,14 +69,14 @@ void main() {
     final change = possible(
       defaults.change(
         NavigationCommands.goLeft,
-        g,
+        v,
         replaced: const KeyChord(LogicalKeyboardKey.keyH),
       ),
     );
 
     expect(change.losing, isEmpty);
     expect(keysOf(change.bindings, BoardCommands.moveItems), [
-      LogicalKeyboardKey.keyG,
+      LogicalKeyboardKey.keyV,
       LogicalKeyboardKey.arrowLeft,
       LogicalKeyboardKey.keyJ,
       LogicalKeyboardKey.arrowDown,
@@ -123,9 +123,9 @@ void main() {
   });
 
   test("a key the user chose can be taken over by another command", () {
-    final first = possible(defaults.change(ItemCommands.create, g)).bindings;
+    final first = possible(defaults.change(ItemCommands.create, v)).bindings;
 
-    final second = possible(first.change(ItemCommands.delete, g));
+    final second = possible(first.change(ItemCommands.delete, v));
 
     expect(second.losing, [ItemCommands.create]);
     expect(keysOf(second.bindings, ItemCommands.create), [
@@ -133,7 +133,7 @@ void main() {
     ]);
     expect(
       keysOf(second.bindings, ItemCommands.delete),
-      contains(LogicalKeyboardKey.keyG),
+      contains(LogicalKeyboardKey.keyV),
     );
   });
 
@@ -207,6 +207,44 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft, platform: "web");
   });
 
+  testWidgets("a digit goes by where its key is on the keyboard", (
+    tester,
+  ) async {
+    const one = KeyChord(LogicalKeyboardKey.digit1);
+    const withShift = KeyChord(LogicalKeyboardKey.digit1, shift: true);
+    final pressed = <KeyChord?>[];
+    final answers = <(bool, bool)>[];
+    bool listen(KeyEvent event) {
+      if (event is! KeyDownEvent) return false;
+      if (event.physicalKey != PhysicalKeyboardKey.digit1) return false;
+      pressed.add(KeyChord.pressed(event));
+      answers.add((one.accepts(event), withShift.accepts(event)));
+      return false;
+    }
+
+    HardwareKeyboard.instance.addHandler(listen);
+    addTearDown(() => HardwareKeyboard.instance.removeHandler(listen));
+    Future<void> press(LogicalKeyboardKey writes) => tester.sendKeyEvent(
+      writes,
+      platform: "web",
+      physicalKey: PhysicalKeyboardKey.digit1,
+    );
+
+    // French: the key writes & and takes Shift for the digit.
+    await press(LogicalKeyboardKey.ampersand);
+    await tester.sendKeyDownEvent(
+      LogicalKeyboardKey.shiftLeft,
+      platform: "web",
+    );
+    await press(LogicalKeyboardKey.digit1);
+    // English: the key takes Shift for the exclamation mark.
+    await press(LogicalKeyboardKey.exclamation);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft, platform: "web");
+
+    expect(pressed, [one, withShift, withShift]);
+    expect(answers, [(true, false), (false, true), (false, true)]);
+  });
+
   test("a removed key leaves the command without a key", () {
     final bindings = defaults.without(
       ItemCommands.create,
@@ -219,7 +257,7 @@ void main() {
 
   test("a plain letter, also with Shift, can start a command", () {
     for (final chord in [
-      g,
+      v,
       const KeyChord(LogicalKeyboardKey.keyJ, shift: true),
     ]) {
       expect(
@@ -245,7 +283,7 @@ void main() {
       contains("needs this shortcut"),
     );
     expect(
-      refused(defaults.change(SearchCommands.showNewOrder, g)),
+      refused(defaults.change(SearchCommands.showNewOrder, v)),
       contains("typing"),
     );
     expect(
@@ -270,7 +308,7 @@ void main() {
       refused(
         defaults.change(
           NavigationCommands.goLeft,
-          const KeyChord(LogicalKeyboardKey.keyG, shift: true),
+          const KeyChord(LogicalKeyboardKey.keyV, shift: true),
         ),
       ),
       contains("Press a single key"),
@@ -326,14 +364,14 @@ void main() {
     test("survive an entry that makes no sense", () {
       final storage = FakeLocalStorage({
         CustomKeys.storageKey: jsonEncode({
-          "gone": [g],
+          "gone": [v],
           "delete": "nonsense",
-          "create": [g],
+          "create": [v],
         }),
       });
 
       expect(device(storage).read(customKeysProvider), {
-        "create": [g],
+        "create": [v],
       });
     });
 

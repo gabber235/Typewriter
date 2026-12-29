@@ -211,12 +211,18 @@ final class HeldCommand extends Command {
   bool get isHeld => key.isHeld;
 }
 
-/// A modifier key a [HeldCommand] listens to.
+/// A key a [HeldCommand] listens to.
 enum HeldKey {
   shift,
-  primary;
+  primary,
+  alt,
+  space;
 
   bool get isHeld => switch (this) {
+    alt => HardwareKeyboard.instance.isAltPressed,
+    space => HardwareKeyboard.instance.isLogicalKeyPressed(
+      LogicalKeyboardKey.space,
+    ),
     shift => HardwareKeyboard.instance.isShiftPressed,
     // A browser reports a pinch on a trackpad as a scroll with Control.
     primary =>
@@ -226,6 +232,8 @@ enum HeldKey {
 
   LogicalKeyboardKey get shown => switch (this) {
     shift => LogicalKeyboardKey.shift,
+    alt => LogicalKeyboardKey.alt,
+    space => LogicalKeyboardKey.space,
     primary => isApple ? LogicalKeyboardKey.meta : LogicalKeyboardKey.control,
   };
 }
@@ -247,6 +255,9 @@ enum CommandPlace {
   /// The tree of a book in the sidebar.
   outline,
 
+  /// Everywhere inside a realm.
+  realm,
+
   /// The cards a person chooses an organization from.
   organizations;
 
@@ -257,6 +268,7 @@ enum CommandPlace {
       this == other || _inside.contains(other) || other._inside.contains(this);
 
   Set<CommandPlace> get _inside => switch (this) {
+    realm => {list, board, timeline, search, sidePanel, picker, field, outline},
     sidePanel => {list, board, timeline, search, picker, field, outline},
     outline => {list, search, field},
     list => {search, picker, field},

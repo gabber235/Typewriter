@@ -6,6 +6,9 @@ part "authoring_search_context.freezed.dart";
 
 const authoringTypeSelectorId = "type";
 
+/// The filters that name no owner, whose keys no type can take.
+final reservedFilterKeys = {authoringTypeSelectorId, onlyNewSelector.id};
+
 /// Narrows a search to the types with this name and their subtypes, such as
 /// `type:Dialogue`.
 const authoringTypeSelector = KeyValueSelectorDefinition(
@@ -118,7 +121,7 @@ extension CreationScopes on CheckedEditorCatalog {
       final owner = beginSelection(route.ownerRoot);
       if (isRealmRoot(owner) || isRealmSection(owner)) continue;
       final key = published(route.ownerRoot)?.searchKey;
-      if (key == null || key == authoringTypeSelectorId || !keys.add(key)) {
+      if (key == null || reservedFilterKeys.contains(key) || !keys.add(key)) {
         continue;
       }
       yield ScopeSelector(key: key, route: route);
@@ -353,24 +356,33 @@ extension CreationContexts on AuthoringDocument {
   /// The filter for the place [id] is in: its outermost owner that a filter can
   /// name, such as the Book of a page. A Book is in itself.
   SearchFilter? placeFilter(skir.ResourceId id) {
-    final owners = catalog.ownerFilters;
     for (final place in [id, ...relations.ownerPath(id).owners].reversed) {
-      final record = resource(place);
-      if (record == null) continue;
-      final kinds = catalog.nominalDefinitions(record.configuration);
-      final key = owners.entries
-          .firstWhereOrNull((owner) => kinds.contains(owner.value))
-          ?.key;
-      if (key == null) continue;
-      final value = ownerFilterValue(place);
-      // The query language has no way to write a name with both quotes.
-      if (quotes.every(value.text.contains)) return null;
-      return SearchFilter(
-        catalog.filterSelectors.firstWhere((filter) => filter.id == key),
-        value,
-      );
+      if (_ownerKey(place) != null) return ownerFilter(place);
     }
     return null;
+  }
+
+  /// The filter that names [id] itself, null when its kind of owner has none.
+  SearchFilter? ownerFilter(skir.ResourceId id) {
+    final key = _ownerKey(id);
+    if (key == null) return null;
+    final value = ownerFilterValue(id);
+    // The query language has no way to write a name with both quotes.
+    if (quotes.every(value.text.contains)) return null;
+    return SearchFilter(
+      catalog.filterSelectors.firstWhere((filter) => filter.id == key),
+      value,
+    );
+  }
+
+  /// The key of the filter for owners like [id].
+  String? _ownerKey(skir.ResourceId id) {
+    final record = resource(id);
+    if (record == null) return null;
+    final kinds = catalog.nominalDefinitions(record.configuration);
+    return catalog.ownerFilters.entries
+        .firstWhereOrNull((owner) => kinds.contains(owner.value))
+        ?.key;
   }
 
   /// The context for creating [configuration] scoped by [query], preferring
@@ -553,7 +565,7 @@ extension AuthoringQueryOperations on SearchQueryContext {
     };
     return selectors.every(
       (selector) =>
-          selector.selectorId == authoringTypeSelectorId ||
+          reservedFilterKeys.contains(selector.selectorId) ||
           offered.contains(selector.selectorId),
     );
   }

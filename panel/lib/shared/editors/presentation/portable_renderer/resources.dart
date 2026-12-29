@@ -53,6 +53,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         _renderResourceTimeline(context, value, projection, view, host),
       skir.ResourcesLayout_gridWrapper(:final value) => _renderResourceGrid(
         value,
+        element,
         view,
       ),
       skir.ResourcesLayout_treeWrapper(:final value) => _ResourceTree(
@@ -145,13 +146,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     final interactions = PortableResourcesInteractionScope.maybeOf(context);
     // Its members hang on lines, so all of it comes up as one.
     final selectableFor = interactions?.selectableFor;
-    final words = _outletWords(projection.edges);
-    final tall = {
-      for (final member in members)
-        if (member.exits.isNotEmpty &&
-            (member.graph?.height ?? 1) * cellSize >= ResourceNode.roomy)
-          member.resource,
-    };
+    final exits = {for (final member in members) member.resource: member.exits};
     return Rises(
       child: Builder(
         builder: (context) {
@@ -191,11 +186,11 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                     width: member.graph?.width ?? 4,
                     height: member.graph?.height ?? 1,
                     color: member.appearance.accentColor,
-                    sketch: GraphSketch(
-                      label: member.appearance.name,
-                      ground: ResourceNode.groundOf(context),
-                      accent: member.appearance.accentColor,
-                      mark: problemColor(context, problemsOf(member)),
+                    sketch: ResourceNode.sketchOf(
+                      context,
+                      member.appearance,
+                      flow: member.flow,
+                      mark: problemColor(problemsOf(member)),
                     ),
                     builder: (context) {
                       final presentation = _resourceItem(
@@ -220,12 +215,20 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                     color: edgeColor,
                     sourceSide: sides.$1,
                     targetSide: sides.$2,
-                    sourceAt: _outletPlace(edge, projection.edges),
+                    sourceAt: outletPlace(
+                      edge.outlet,
+                      among: exits[edge.source] ?? const [],
+                    ),
                     label: switch (edge.share) {
                       final share? => "${(share * 100).round()}%",
-                      // A card with room for it names its exits itself.
-                      null when tall.contains(edge.source) => null,
-                      null => words[edge.outlet],
+                      // The way it goes when all is well needs no name.
+                      null
+                          when edge.outlet == exits[edge.source]?.firstOrNull =>
+                        null,
+                      null => switch (edge.outlet) {
+                        final outlet? => outletWords(outlet),
+                        null => null,
+                      },
                     },
                   ),
               ],
@@ -269,8 +272,11 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
               Positioned.fill(
                 child: IgnorePointer(
                   child: Center(
-                    child: _EmptyGraph(
-                      editable: childScope.enabled && !childScope.readOnly,
+                    child: _EmptyPlane(
+                      hint: childScope.enabled && !childScope.readOnly
+                          ? "What you create stands here as a card. Drag from "
+                                "the edge of a card to say what comes next."
+                          : null,
                     ),
                   ),
                 ),
@@ -300,20 +306,26 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
       tracks.add(
         TimelineTrack(
           id: TimelineIdentifier(member.resource.value),
-          header: (context) =>
-              _resourceTimelineHeader(context, member, view, host),
+          header: (context) => _resourceTimelineHeader(context, member, view),
           elements: cues,
         ),
       );
     }
-    return Timeline(
+    final onBoxed = PortableResourcesInteractionScope.maybeOf(context)?.onBoxed;
+    final timeline = Timeline(
+      onBoxed: onBoxed == null
+          ? null
+          : (touched) => onBoxed(context, [
+              for (final id in touched) skir.ResourceId(value: id.id),
+            ]),
       data: TimelineData(tracks: tracks),
       style: layout.appearance == null
           ? null
           : _resourceTimelineStyle(context, childScope, layout.appearance!),
       onElementsCommited: childScope.enabled && !childScope.readOnly
           ? (changes) async {
-              _reportResourcesWrite(
+              // It keeps showing where they were put until this is settled.
+              await _writeResources(
                 childScope,
                 host.moveTimelineElements([
                   for (final change in changes)
@@ -327,75 +339,59 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
             }
           : null,
     );
+    if (tracks.isNotEmpty) return timeline;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        timeline,
+        IgnorePointer(
+          child: Center(
+            child: _EmptyPlane(
+              hint: childScope.enabled && !childScope.readOnly
+                  ? "Every track you create gets a row. What happens on it "
+                        "stands along the frames."
+                  : null,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   /// A track header: the member through its item presentation and the
-  /// application's member interaction, like every other layout, beside the
-  /// track's membership menu.
+  /// application's member interaction, like every other layout.
   Widget _resourceTimelineHeader(
     BuildContext context,
     PortableResourceMember member,
     PortableResourcesView view,
-    PortableResourcesHost host,
   ) {
-    final childScope = view.scope;
-    final editable = childScope.enabled && !childScope.readOnly;
-    void remove({required bool delete}) => _reportResourcesWrite(
-      childScope,
-      host.removeMember(member, delete: delete, context: childScope.invocation),
+    final wrapped = KeyedSubtree(
+      key: ValueKey(member.resource),
+      child: _wrapResourceItem(
+        context,
+        view,
+        member,
+        _resourceItem(context, member, view),
+      ),
     );
-    return Row(
-      children: [
-        Expanded(
-          // Track headers can be narrower than an item row; the item keeps
-          // a usable width and is clipped instead of overflowing.
-          child: ConstraintsTransformBox(
+    // Track headers can be narrower than what a type draws itself, which keeps
+    // a usable width and is clipped instead of overflowing. A card fits always.
+    return _isCard(view, member)
+        ? wrapped
+        : ConstraintsTransformBox(
             alignment: AlignmentDirectional.centerStart,
             clipBehavior: Clip.hardEdge,
             constraintsTransform: (constraints) => constraints.copyWith(
               minWidth: 0,
               maxWidth: max(constraints.maxWidth, _minimumTrackItemWidth),
             ),
-            child: KeyedSubtree(
-              key: ValueKey(member.resource),
-              child: _wrapResourceItem(
-                context,
-                view,
-                member,
-                _resourceItem(context, member, view),
-              ),
-            ),
-          ),
-        ),
-        if (editable)
-          ContextMenuRegion(
-            enableGestures: false,
-            items: [
-              MenuItem(
-                label: "Take off this timeline",
-                icon: const Icon(Icons.link_off_rounded),
-                onPressed: () => remove(delete: false),
-              ),
-              MenuItem(
-                label: "Delete",
-                icon: const Icon(Icons.delete_rounded),
-                color: context.colors.contentDanger,
-                onPressed: () => remove(delete: true),
-              ),
-            ],
-            builder: (context, controller, _) => Button.icon(
-              label: "More for ${member.appearance.name}",
-              icon: const Icon(Icons.more_horiz_rounded),
-              selected: controller.isOpen,
-              onPressed: ContextMenuRegion.onPress(controller),
-            ),
-          ),
-      ],
-    );
+            child: wrapped,
+          );
   }
 
   Widget _renderResourceGrid(
     skir.GridResourcesLayout layout,
+    skir.ResourcesElement element,
     PortableResourcesView view,
   ) {
     final scope = view.scope;
@@ -415,32 +411,35 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     return LayoutBuilder(
       builder: (context, constraints) {
         final bounded = constraints.hasBoundedHeight;
+        final dragged = PortableResourcesInteractionScope.maybeOf(context)
+            ?.draggedMember;
         return _inOrder(
           context,
           view.members,
-          GridView.builder(
-            shrinkWrap: !bounded,
-            physics: bounded ? null : const NeverScrollableScrollPhysics(),
+          SortableGrid<Object>(
+            // A page opens where it was left.
+            key: bounded ? const PageStorageKey("members") : null,
+            keys: [
+              for (final member in view.members) ValueKey(member.resource),
+            ],
+            scrolls: bounded,
             padding: EdgeInsets.all(spacing).copyWith(
               bottom: max(spacing, MediaQuery.paddingOf(context).bottom),
             ),
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: extent * _Magnified.scaleOf(context),
-              childAspectRatio: ratio,
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-            ),
-            itemCount: view.members.length,
-            itemBuilder: (context, index) {
+            extent: extent * _Magnified.scaleOf(context),
+            aspectRatio: ratio,
+            spacing: spacing,
+            onMove: _moveIn(view, element),
+            dragged: dragged == null
+                ? null
+                : (data) => _draggedOf(view, dragged(data)),
+            builder: (context, index) {
               final member = view.members[index];
-              return KeyedSubtree(
-                key: ValueKey(member.resource),
-                child: _wrapResourceItem(
-                  context,
-                  view,
-                  member,
-                  _Magnified(child: _resourceItem(context, member, view)),
-                ),
+              return _wrapResourceItem(
+                context,
+                view,
+                member,
+                _Magnified(child: _resourceItem(context, member, view)),
               );
             },
           ),
@@ -514,19 +513,14 @@ Widget _resourceItem(
   final projected = member.resourceProjection;
   // The lines of a sidebar all look the same, whatever they stand for.
   final navigates = parent.role == skir.PresentationRole.navigator;
-  final selected = navigates
-      ? null
-      : parent.catalog?.selectPresentation(
-          projected.configuration,
-          skir.PresentationRole.item,
-        );
+  final selected = navigates ? null : _itemOf(view, member);
+  final card = _isCard(view, member);
   final content = switch (selected) {
-    // A type that says how it looks itself is drawn that way. What it only
-    // takes over from a wider type says less than a card can.
-    _
-        when view.layout == PortableResourcesLayoutKind.graph &&
-            !_hasOwnItem(selected, projected.configuration) =>
-      _resourceNode(parent, member, problems ?? projected.diagnostics),
+    _ when card => _resourceNode(
+      parent,
+      member,
+      problems ?? projected.diagnostics,
+    ),
     SelectedEditorPresentation() => PortablePresentationNodeRenderer(
       node: selected.material.layout,
       scope: parent.forResourcePresentation(projected, selected),
@@ -561,9 +555,44 @@ Widget _resourceItem(
         value: projected.value,
       ),
     ],
-    child: content,
+    child: navigates || card ? content : _ItemRing(child: content),
   );
 }
+
+/// Shows where the keyboard is, close around the item whatever it looks like.
+/// An item presentation says nothing about it.
+class _ItemRing extends StatelessWidget {
+  const _ItemRing({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ShapeRing(
+    shown: PresentationInteractionScope.of(context).focused,
+    child: child,
+  );
+}
+
+EditorPresentationSelection? _itemOf(
+  PortableResourcesView view,
+  PortableResourceMember member,
+) => view.scope.catalog?.selectPresentation(
+  member.resourceProjection.configuration,
+  skir.PresentationRole.item,
+);
+
+/// Whether [member] is drawn as a card. A type that says how it looks itself is
+/// drawn that way. What it only takes over from a wider type says less than a
+/// card can.
+bool _isCard(PortableResourcesView view, PortableResourceMember member) =>
+    switch (view.layout) {
+      PortableResourcesLayoutKind.graph ||
+      PortableResourcesLayoutKind.timeline => !_hasOwnItem(
+        _itemOf(view, member),
+        member.resourceProjection.configuration,
+      ),
+      _ => false,
+    };
 
 bool _hasOwnItem(
   EditorPresentationSelection? selected,
@@ -591,45 +620,9 @@ Widget _resourceNode(
     kind: resourceKind(parent.catalog?.typeSelectionName(type) ?? ""),
     fact: resourceFact(projected.value),
     flow: member.flow,
-    exits: {
-      for (final exit in member.exits)
-        outletWords(exit): outletPlace(exit, among: member.exits),
-    },
     problems: problems,
   );
 }
-
-/// What to call the lines of each outlet. The one most lines of a graph leave
-/// from needs no name.
-Map<String, String> _outletWords(List<PortableResourceEdge> edges) {
-  final used = groupBy(
-    edges.where((edge) => edge.outlet != null),
-    (edge) => edge.outlet!,
-  );
-  final most = used.entries
-      .sortedBy<num>((entry) => -entry.value.length)
-      .firstOrNull
-      ?.key;
-  return {
-    for (final outlet in used.keys)
-      if (outlet != most) outlet: outletWords(outlet),
-  };
-}
-
-/// Where on its member the line [edge] leaves, among the outlets that are used.
-double _outletPlace(
-  PortableResourceEdge edge,
-  List<PortableResourceEdge> edges,
-) => switch (edge.outlet) {
-  null => 0.5,
-  final outlet => outletPlace(
-    outlet,
-    among: {
-      for (final other in edges)
-        if (other.source == edge.source) ?other.outlet,
-    },
-  ),
-};
 
 /// Adds the application's member interaction, or keyboard and pointer
 /// activation through the open callback when none is installed.
@@ -720,11 +713,12 @@ class _EmptyResources extends StatelessWidget {
   );
 }
 
-/// Says what a canvas is for while it has nothing on it.
-class _EmptyGraph extends StatelessWidget {
-  const _EmptyGraph({required this.editable});
+/// Says what a canvas or a timeline is for while it has nothing on it.
+class _EmptyPlane extends StatelessWidget {
+  const _EmptyPlane({required this.hint});
 
-  final bool editable;
+  /// How a person begins, null when they cannot.
+  final String? hint;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -740,10 +734,9 @@ class _EmptyGraph extends StatelessWidget {
             textAlign: TextAlign.center,
             style: context.theme.textTheme.titleMedium,
           ),
-          if (editable)
+          if (hint case final hint?)
             Text(
-              "What you create stands here as a card. Drag from the edge of a "
-              "card to say what comes next.",
+              hint,
               textAlign: TextAlign.center,
               style: context.theme.textTheme.bodyMedium?.copyWith(
                 color: context.colors.contentSecondary,
@@ -762,28 +755,11 @@ class _ResourceList extends StatelessWidget {
   final PortableResourcesView view;
   final skir.ResourcesElement element;
 
-  // A move needs a one to one correspondence between visible rows and list
-  // items. A projection, sort or missing link must never change precedence.
-  List<skir.ItemId>? get _order {
-    final scope = view.scope;
-    if (element.order != null || !scope.canExecuteAction) return null;
-    final value = scope.read(element.control.binding)?.authoredPayload;
-    if (value is! skir.DataValue_listValueWrapper) return null;
-    final items = value.value.items.toList();
-    if (items.length != view.members.length || items.length < 2) return null;
-    for (final (index, member) in view.members.indexed) {
-      final last = member.occurrence.id.location.path.segments.lastOrNull;
-      if (last != skir.PathSegment.createItem(id: items[index].id)) return null;
-    }
-    return items.map((item) => item.id).toList();
-  }
-
   @override
   Widget build(BuildContext context) {
     if (view.members.isEmpty) return const _EmptyResources();
-    final order = _order;
-    final sorts = PortableResourcesInteractionScope.maybeOf(context)
-        ?.orderBuilder;
+    final dragged = PortableResourcesInteractionScope.maybeOf(context)
+        ?.draggedMember;
     final rows = [
       for (final member in view.members)
         (
@@ -796,22 +772,62 @@ class _ResourceList extends StatelessWidget {
           ),
         ),
     ];
-    void move(int from, int to) {
-      final others = [...order!]..removeAt(from);
-      view.scope.moveListItem(
-        element.control.binding,
-        order[from],
-        to == 0 ? null : others[to - 1],
-      );
-    }
-
     return _inOrder(
       context,
       view.members,
-      sorts?.call(context, view, rows, order == null ? null : move) ??
-          SortableRows<Never>(rows: rows, onMove: order == null ? null : move),
+      SortableRows<Object>(
+        rows: rows,
+        onMove: _moveIn(view, element),
+        dragged: dragged == null
+            ? null
+            : (data) => switch (_draggedOf(view, dragged(data))) {
+                (:final from, :final pointer) => (row: from, pointer: pointer),
+                null => null,
+              },
+      ),
     );
   }
+}
+
+/// Which member of [view] is [dragged], or null when it is not one of them.
+({int from, Offset pointer})? _draggedOf(
+  PortableResourcesView view,
+  ({skir.ResourceId resource, Offset pointer})? dragged,
+) {
+  if (dragged == null) return null;
+  final from = view.members.indexWhere(
+    (member) => member.resource == dragged.resource,
+  );
+  return from < 0 ? null : (from: from, pointer: dragged.pointer);
+}
+
+/// Moves a member of [view] to another place in its list, or null while that
+/// is not possible.
+///
+/// A move needs a one to one correspondence between what shows and the items of
+/// the list. A projection, sort or missing link must never change precedence.
+void Function(int from, int to)? _moveIn(
+  PortableResourcesView view,
+  skir.ResourcesElement element,
+) {
+  final scope = view.scope;
+  if (element.order != null || !scope.canExecuteAction) return null;
+  final value = scope.read(element.control.binding)?.authoredPayload;
+  if (value is! skir.DataValue_listValueWrapper) return null;
+  final items = value.value.items.toList();
+  if (items.length != view.members.length || items.length < 2) return null;
+  for (final (index, member) in view.members.indexed) {
+    final last = member.occurrence.id.location.path.segments.lastOrNull;
+    if (last != skir.PathSegment.createItem(id: items[index].id)) return null;
+  }
+  return (from, to) {
+    final others = [...items]..removeAt(from);
+    scope.moveListItem(
+      element.control.binding,
+      items[from].id,
+      to == 0 ? null : others[to - 1].id,
+    );
+  };
 }
 
 /// One group of a tree layout: members whose hierarchy path equals [path]
@@ -1140,13 +1156,16 @@ void _reportResourcesWrite(
   PortablePresentationScope scope,
   PortablePresentationWriteResult result,
 ) {
-  unawaited(
-    scope.operations.run(
-      key: const PortableOperationKey.status(),
-      operation: () => result,
-    ),
-  );
+  unawaited(_writeResources(scope, result));
 }
+
+Future<void> _writeResources(
+  PortablePresentationScope scope,
+  PortablePresentationWriteResult result,
+) => scope.operations.run(
+  key: const PortableOperationKey.status(),
+  operation: () => result,
+);
 
 TimelineElement? _timelineElement(
   BuildContext context,

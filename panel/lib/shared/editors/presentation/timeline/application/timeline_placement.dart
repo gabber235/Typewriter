@@ -5,6 +5,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// This is the boundary between frame based application state and Flutter
 /// rendering. It computes track backgrounds, content extents, nested offsets,
 /// and overscan culling. It does not create widgets or own scrolling state.
+/// With a [TimelineMotion] everything is where the motion has it now, instead
+/// of where the layout wants it.
 class TimelinePlacementEngine {
   const TimelinePlacementEngine();
 
@@ -12,23 +14,40 @@ class TimelinePlacementEngine {
     required TimelineLayoutResult layout,
     required TimelineViewport viewport,
     required TimelineStyle style,
+    TimelineMotion? motion,
   }) {
-    final tracks = _buildTrackGeometry(layout, style);
+    final poses = motion?.tracks ?? _tracksAtRest(layout, style);
+    final tracks = [
+      for (final (index, pose) in poses.indexed)
+        TimelineTrackGeometry(
+          track: pose.layout.track,
+          top: pose.top,
+          height: pose.height,
+          shown: pose.shown,
+          backgroundColor: index.isEven
+              ? style.palette.trackBackground
+              : style.palette.trackAltBackground,
+        ),
+    ];
     final maxFrame = _maxEndFrame(layout);
     final contentWidth =
         (maxFrame + style.trailingFrames + 1) * viewport.pixelsPerFrame;
-    final contentHeight = tracks.lastOrNull?.bottom ?? 0;
+    final contentHeight = layout.tracks
+        .map((track) => style.trackHeight(track.laneCount))
+        .sum;
 
     var visibleElements = <TimelinePlacedElement>[];
     final visibleBounds = viewport.visibleBounds;
 
-    for (var index = 0; index < layout.tracks.length; index++) {
-      final trackLayout = layout.tracks[index];
+    for (final (index, pose) in poses.indexed) {
       final trackGeometry = tracks[index];
       if (!trackGeometry.isVisible(viewport)) {
         continue;
       }
-      for (final placement in trackLayout.placements) {
+      for (final placement in [
+        ...?motion?.leaving(pose.layout),
+        ...pose.layout.placements,
+      ]) {
         _collectVisibleElements(
           placement: placement,
           visibleElements: visibleElements,
@@ -36,11 +55,16 @@ class TimelinePlacementEngine {
           style: style,
           visibleBounds: visibleBounds,
           trackGeometry: trackGeometry,
+          motion: motion,
         );
       }
     }
 
-    visibleElements = _withRoom(visibleElements);
+    // What a person holds is above what makes room for it.
+    visibleElements = [
+      ..._amongOthers(visibleElements)
+          .sortedBy<num>((it) => it.isPreview ? 1 : 0),
+    ];
 
     return TimelinePlacementResult(
       tracks: tracks,
@@ -50,47 +74,42 @@ class TimelinePlacementEngine {
     );
   }
 
-  /// Tells every one of [elements] how far the next in its lane is.
-  List<TimelinePlacedElement> _withRoom(List<TimelinePlacedElement> elements) {
+  /// Tells every one of [elements] what is before and after it in its lane.
+  List<TimelinePlacedElement> _amongOthers(
+    List<TimelinePlacedElement> elements,
+  ) {
     final lanes = groupBy(elements, (it) => (it.trackId, it.laneIndex));
-    final room = Map<TimelinePlacedElement, double>.identity();
+    final among = Map<TimelinePlacedElement, TimelinePlacedElement>.identity();
     for (final lane in lanes.values) {
       final ordered = lane.sortedBy<num>((it) => it.rect.left);
       for (final (index, placed) in ordered.indexed) {
-        final next = ordered.elementAtOrNull(index + 1);
-        if (next != null) room[placed] = next.rect.left - placed.rect.right;
+        among[placed] = placed.between(
+          index == 0 ? null : ordered[index - 1],
+          ordered.elementAtOrNull(index + 1),
+        );
       }
     }
-    return [for (final placed in elements) placed.withRoom(room[placed])];
+    return [for (final placed in elements) among[placed]!];
   }
 
-  List<TimelineTrackGeometry> _buildTrackGeometry(
+  List<TimelineTrackPose> _tracksAtRest(
     TimelineLayoutResult layout,
     TimelineStyle style,
   ) {
-    var nextTop = 0.0;
-    final tracks = <TimelineTrackGeometry>[];
-    for (var index = 0; index < layout.tracks.length; index++) {
-      final trackLayout = layout.tracks[index];
-      assert(trackLayout.laneCount >= 0);
-      final laneCount = trackLayout.laneCount;
-      final laneAreaHeight = _laneHeight(style: style, laneCount: laneCount);
-      final trackHeight = style.trackPadding * 2 + laneAreaHeight;
-
-      tracks.add(
-        TimelineTrackGeometry(
-          track: trackLayout.track,
-          top: nextTop,
-          height: trackHeight,
-          backgroundColor: index.isEven
-              ? style.palette.trackBackground
-              : style.palette.trackAltBackground,
-        ),
-      );
-
-      nextTop += trackHeight;
-    }
-    return tracks;
+    var top = 0.0;
+    return [
+      for (final track in layout.tracks)
+        () {
+          final height = style.trackHeight(track.laneCount);
+          final pose = TimelineTrackPose(
+            layout: track,
+            top: top,
+            height: height,
+          );
+          top += height;
+          return pose;
+        }(),
+    ];
   }
 
   void _collectVisibleElements({
@@ -100,21 +119,27 @@ class TimelinePlacementEngine {
     required TimelineStyle style,
     required Rect visibleBounds,
     required TimelineTrackGeometry trackGeometry,
+    required TimelineMotion? motion,
     int laneOffset = 0,
     int frameOffset = 0,
+    double laneAt = 0,
+    double frameAt = 0,
   }) {
     final laneIndex = laneOffset + placement.lane;
     assert(laneIndex >= 0);
     assert(placement.height > 0);
 
-    if (!_isFrameVisible(placement.element, frameOffset, viewport)) {
+    final resting = TimelinePose.atRest(placement);
+    final pose = motion?.poseOf(placement) ?? resting;
+    if (!_isFrameVisible(pose, frameAt, viewport)) {
       return;
     }
 
     final rect = _rectForPlacement(
-      placement: placement,
-      laneIndex: laneIndex,
-      frameOffset: frameOffset,
+      element: placement.element,
+      pose: pose,
+      laneAt: laneAt,
+      frameAt: frameAt,
       trackTop: trackGeometry.top,
       viewport: viewport,
       style: style,
@@ -136,6 +161,11 @@ class TimelinePlacementEngine {
           rect: rect,
           childrenRect: childrenRect,
           previewState: placement.previewState,
+          frames: (
+            frameOffset + placement.element.startFrame,
+            frameOffset + placement.element.endFrame,
+          ),
+          shown: pose.shown * trackGeometry.shown,
           shownFrom: clampDouble(
             viewport.horizontalOffset - rect.left,
             0,
@@ -153,40 +183,41 @@ class TimelinePlacementEngine {
         style: style,
         visibleBounds: visibleBounds,
         trackGeometry: trackGeometry,
+        motion: motion,
         laneOffset: laneIndex + 1,
         frameOffset: frameOffset + placement.element.startFrame,
+        laneAt: laneAt + pose.lane + 1,
+        frameAt: frameAt + pose.start,
       );
     }
   }
 
   Rect _rectForPlacement({
-    required TimelineTrackBlockPlacement placement,
-    required int laneIndex,
-    required int frameOffset,
+    required TimelineElement element,
+    required TimelinePose pose,
+    required double laneAt,
+    required double frameAt,
     required double trackTop,
     required TimelineViewport viewport,
     required TimelineStyle style,
   }) {
-    final element = placement.element;
     final y =
         trackTop +
         style.trackPadding +
-        laneIndex * (style.laneHeight + style.laneGap);
-
-    final height = _laneHeight(style: style, laneCount: 1);
+        (laneAt + pose.lane) * (style.laneHeight + style.laneGap);
 
     if (element is TimelineKeyframe) {
       final x =
-          viewport.frameCenterToPixel(frameOffset + element.frame) -
+          viewport.frameCenterToPixel(frameAt + pose.start) -
           style.keyframeWidth / 2;
-      return Rect.fromLTWH(x, y, style.keyframeWidth, height);
+      return Rect.fromLTWH(x, y, style.keyframeWidth, style.laneHeight);
     }
 
-    final startX = viewport.frameToPixel(frameOffset + element.startFrame);
-    final endX = viewport.frameToPixel(frameOffset + element.endFrame + 1);
+    final startX = viewport.frameToPixel(frameAt + pose.start);
+    final endX = viewport.frameToPixel(frameAt + pose.end + 1);
     final width = max(style.minSegmentWidth, endX - startX);
 
-    return Rect.fromLTWH(startX, y, width, height);
+    return Rect.fromLTWH(startX, y, width, style.laneHeight);
   }
 
   Rect? _rectForChildren({
@@ -197,9 +228,7 @@ class TimelinePlacementEngine {
     if (placement.children.isEmpty) return null;
 
     assert(placement.height > 1);
-    final laneHeight =
-        _laneHeight(style: style, laneCount: placement.height) +
-        style.laneGap / 2;
+    final laneHeight = style.lanesHeight(placement.height) + style.laneGap / 2;
     final parentHeight = parentRect.height;
     return Rect.fromLTWH(
       parentRect.left,
@@ -210,18 +239,12 @@ class TimelinePlacementEngine {
   }
 
   bool _isFrameVisible(
-    TimelineElement element,
-    int frameOffset,
+    TimelinePose pose,
+    double frameAt,
     TimelineViewport viewport,
-  ) {
-    if (viewport.visibleStartFrame > frameOffset + element.endFrame) {
-      return false;
-    }
-    if (viewport.visibleEndFrame < frameOffset + element.startFrame) {
-      return false;
-    }
-    return true;
-  }
+  ) =>
+      viewport.visibleStartFrame <= frameAt + pose.end &&
+      viewport.visibleEndFrame >= frameAt + pose.start;
 
   int _maxEndFrame(TimelineLayoutResult layout) {
     return layout.tracks.map(_maxEndFrameInTrack).maxOrNull ?? 0;
@@ -232,12 +255,6 @@ class TimelinePlacementEngine {
             .map((placement) => placement.element.endFrame)
             .maxOrNull ??
         0;
-  }
-
-  double _laneHeight({required TimelineStyle style, required int laneCount}) {
-    final safeLaneCount = max(0, laneCount);
-    final gaps = max(0, safeLaneCount - 1);
-    return safeLaneCount * style.laneHeight + gaps * style.laneGap;
   }
 }
 
@@ -269,12 +286,16 @@ class TimelineTrackGeometry {
     required this.top,
     required this.height,
     required this.backgroundColor,
+    this.shown = 1,
   });
 
   final TimelineTrack track;
   final double top;
   final double height;
   final Color backgroundColor;
+
+  /// How far it came in, from 0 to 1.
+  final double shown;
 
   double get bottom => top + height;
 

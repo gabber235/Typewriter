@@ -37,6 +37,57 @@ abstract class AuthoringSearchResultPayload
   String toString() => "AuthoringSearchResultPayload(${id.value})";
 }
 
+/// What stands in one resource, such as the books of the library: the resources
+/// of [types] that belong to [owner].
+@immutable
+final class SearchPlace {
+  const SearchPlace({required this.owner, required this.types});
+
+  final skir.ResourceId owner;
+  final Set<skir.TypeDefinitionId> types;
+
+  /// Keeps only what stands here.
+  skir.ResourceFilter get filter => skir.ResourceFilter.wrapAll([
+    skir.ResourceFilter.wrapWithin(owner),
+    skir.ResourceFilter.wrapAny([
+      for (final type in types) skir.ResourceFilter.wrapType(type),
+    ]),
+  ]);
+
+  /// Whether [filter] can tell some of what stands here from the rest. The name
+  /// of a thing in it, the only type there is, or a link that nothing here can
+  /// have, cannot.
+  bool narrowsBy(
+    KeyValueSelectorDefinition filter,
+    CheckedEditorCatalog catalog,
+  ) {
+    if (filter.id == authoringTypeSelectorId) return types.length > 1;
+    final configurations = types.map(catalog.beginSelection);
+    if (catalog.ownerFilters[filter.id] case final around?) {
+      return configurations.any(
+        (type) => catalog
+            .scopeSelectors(type)
+            .any((scope) => scope.route.ownerRoot == around),
+      );
+    }
+    final ends = catalog.linkWords[filter.id]?.ends.keys ?? const [];
+    return configurations.any(
+      (type) => catalog
+          .endpointBindings(type)
+          .any((binding) => ends.contains(binding.template.endpoint)),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SearchPlace &&
+      other.owner == owner &&
+      setEquals(other.types, types);
+
+  @override
+  int get hashCode => Object.hash(owner, Object.hashAllUnordered(types));
+}
+
 /// Finds resources through the Realm, which searches the saved state with this
 /// panel's unsaved edits over it.
 ///
@@ -64,6 +115,7 @@ final class RealmAuthoringSearchSource
     required this.organizationId,
     required this.realmId,
     this.hostContext = HostContext.empty,
+    this.place,
   });
 
   /// How many resources one read asks for.
@@ -72,6 +124,9 @@ final class RealmAuthoringSearchSource
   final Ref ref;
   final skir.RecordId organizationId;
   final skir.RecordId realmId;
+
+  /// Looks only through what stands there, null for the whole Realm.
+  final SearchPlace? place;
 
   /// Host values every hit's presentation may read.
   final HostContext hostContext;
@@ -151,16 +206,23 @@ final class RealmAuthoringSearchSource
 
   /// Read once, when the search opens.
   @override
-  late final List<QuerySelectorDefinition> selectors =
-      _document?.catalog.resourceFilterSelectors ??
-      const [authoringTypeSelector];
+  late final List<QuerySelectorDefinition> selectors = switch (_document) {
+    null => const [authoringTypeSelector],
+    final document => [
+      for (final filter in document.catalog.resourceFilterSelectors)
+        if (place?.narrowsBy(filter, document.catalog) ?? true) filter,
+    ],
+  };
 
   @override
   Future<SearchSelectorCompletionResult> completeSelector(
     SearchSelectorCompletionRequest request,
   ) async => switch (_document) {
     final document? => authoringFilterCompletion(
-      document.resourceFilterValues(request.selectorId, request.scope),
+      document.resourceFilterValues(
+        request.selectorId,
+        _filter(document, request.scope),
+      ),
       request.partial,
     ),
     null => const SearchSelectorCompletionResult(),
@@ -327,11 +389,21 @@ final class RealmAuthoringSearchSource
     search: query.normalizedQuery,
     range: skir.CollectionReadRange(from: read.from, limit: rangeSize),
     among: read.among,
-    filter: switch (query.selectorExpression) {
-      null => null,
-      final expression => capture.document.resourceFilter(expression),
-    },
+    filter: _filter(capture.document, query.selectorExpression),
   );
+
+  /// What [expression] asks for in the [place]. Nothing in it reaches outside.
+  skir.ResourceFilter? _filter(
+    AuthoringDocument document,
+    SearchSelectorExpression? expression,
+  ) => switch ([
+    ?place?.filter,
+    if (expression != null) document.resourceFilter(expression),
+  ]) {
+    [] => null,
+    [final only] => only,
+    final filters => skir.ResourceFilter.wrapAll(filters),
+  };
 
   /// Ends the read. Rows found in what [capture] saw stay, since only the
   /// range after them is missing; any other rows are of a state that is gone.

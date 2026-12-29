@@ -416,7 +416,7 @@ class _DialogueCard extends StatelessWidget {
       _Field(
         child: Row(
           spacing: 9,
-          children: [PixelDrawing(portrait, size: 22), _FieldText(speaker)],
+          children: [PixelDrawing(portrait, size: 24), _FieldText(speaker)],
         ),
       ),
       _Field(
@@ -1185,7 +1185,7 @@ class _FieldsCard extends StatelessWidget {
         spacing: 9,
         children: [
           if (field.portrait case final portrait?)
-            PixelDrawing(portrait, size: 22),
+            PixelDrawing(portrait, size: 24),
           _FieldText(field.name, muted: field.portrait == null),
           const Spacer(),
           if (on != null) _Dot(on: on, color: color),

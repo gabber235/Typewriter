@@ -33,8 +33,9 @@ abstract class LinkOutletField with _$LinkOutletField {
 }
 
 extension LinkOutletFields on AuthoringDocument {
-  /// The fields of [resource] that lead to what follows it. The link to its
-  /// owner is not one of them: that is where it lives.
+  /// The fields of [resource] that lead to what follows it, in the order its
+  /// type writes them. The link to its owner is not one of them: that is where
+  /// it lives.
   List<LinkOutletField> linkOutletsOf(skir.ResourceId resource) {
     final record = this.resource(resource);
     if (record == null) return const [];
@@ -83,7 +84,23 @@ extension LinkOutletFields on AuthoringDocument {
         break;
       }
     }
-    return outlets;
+    // The fields of a type begin with those it inherits, whatever it writes
+    // first itself.
+    final written = switch (catalog
+        .selected(record.configuration)
+        ?.definition
+        .representation) {
+      skir.RepresentationTemplate_recordWrapper(:final value) => [
+        for (final field in value.fields) field.owner.name,
+      ],
+      _ => const <String>[],
+    };
+    return outlets.sortedBy<num>(
+      (it) => switch (written.indexOf(it.name)) {
+        -1 => written.length,
+        final at => at,
+      },
+    );
   }
 
   /// The resources of [among] that a new link of [outlet] at [resource] can

@@ -121,6 +121,74 @@ void main() {
     });
   });
 
+  group("in a place", () {
+    final main = book("Main", tags: [dragon.tagId]);
+    final other = book("Other", tags: [dragon.tagId]);
+    Future<_Search> open(String query, {Set<String> types = const {"page"}}) =>
+        _inPlace(
+          query,
+          SearchPlace(
+            owner: main.bookId,
+            types: {for (final type in types) libraryType(type)},
+          ),
+          realm(
+            tags: [dragon, goblin],
+            books: [main, other],
+            pages: [
+              page("Intro", book: main),
+              page("Outside", book: other),
+            ],
+          ),
+        );
+
+    for (final (query, found) in [
+      ("", ["Intro"]),
+      ("outside", <String>[]),
+      ("book:Other OR book:Main", ["Intro"]),
+      ("book:Main OR type:page", ["Intro"]),
+      ("NOT book:Main", <String>[]),
+      ("NOT book:Other", ["Intro"]),
+      ("NOT type:book", ["Intro"]),
+      ("NOT (book:Main AND type:book)", ["Intro"]),
+      ("book:Missing OR type:tag OR type:page", ["Intro"]),
+    ]) {
+      test('"$query" never reaches outside of it', () async {
+        final search = await open(query, types: {"page", "tag"});
+        expect(search.titles, found);
+      });
+    }
+
+    test("a filter offers only what is found there", () async {
+      final search = await open("", types: {"book"});
+      Future<Iterable<String>> values(String filter, [String? others]) async =>
+          (await search.controller.completeSelector(
+            SearchSelectorCompletionRequest(
+              selectorId: filter,
+              partial: "",
+              scope: others == null
+                  ? null
+                  : SearchQueryReading.parse(
+                      others,
+                      definitions: search.source.selectors,
+                    ).context.selectorExpression,
+            ),
+          )).values.map((value) => value.text);
+      expect(await values("type"), ["book"]);
+      expect(await values("tag"), ["Dragon"]);
+      expect(await values("tag", "NOT tag:Dragon"), isEmpty);
+    });
+
+    test("only the filters that tell its things apart are there", () async {
+      Future<Iterable<String>> keys(Set<String> types) async =>
+          (await open("", types: types)).source.selectors
+              .whereType<KeyValueSelectorDefinition>()
+              .map((filter) => filter.key);
+      expect(await keys({"book"}), ["tag:"]);
+      expect(await keys({"page"}), ["book:"]);
+      expect(await keys({"book", "page"}), ["book:", "tag:", "type:"]);
+    });
+  });
+
   test("unsaved edits decide which resources are found", () async {
     final search = await _search([dragon, goblin], query: "dragon");
     search.realm.holdSaves = true;
@@ -619,6 +687,15 @@ Future<_Search> _search(List<Tag> tags, {String query = ""}) async {
   final controller = world.realmSearch(query: query);
   await pumpEventQueue();
   return _Search(world, controller, editing, tags);
+}
+
+/// The search of [query] in [place] of the Realm that [content] seeds.
+Future<_Search> _inPlace(String query, SearchPlace place, Trait content) async {
+  final world = testWorld([signedIn(ada, organization: acme), content]);
+  await world.openRealmEditing();
+  final controller = world.realmSearch(query: query, place: place);
+  await pumpEventQueue();
+  return _Search(world, controller);
 }
 
 /// [count] tags named "Monster 100" and on, in the order the Realm finds them.

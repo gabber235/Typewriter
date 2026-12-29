@@ -1,150 +1,276 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Shows on an entry what it did for the player that is followed: whether it
-/// ran, and under it what it came to. Without a [step] it is only [child].
+/// Tells on an entry what it did for the player that is followed: under it what
+/// it came to and how long ago, and all about it while a person points at it.
+/// Without a [step] it is only [child].
+///
+/// It is painted on the [GraphFilm] with the entry, so its words are white.
 class RunStepLayer extends StatelessWidget {
-  const RunStepLayer({required this.step, required this.child, super.key});
+  const RunStepLayer({
+    required this.step,
+    required this.child,
+    required this.nameOf,
+    this.problems = const [],
+    super.key,
+  });
 
   final RunStep? step;
+
+  /// What other entries are called.
+  final String? Function(skir.ResourceId entry) nameOf;
+
+  /// What is wrong with the entry, which its own tip tells otherwise.
+  final List<PortablePresentationDiagnostic> problems;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.passthrough,
-    clipBehavior: Clip.none,
-    children: [
-      child,
-      if (step case final step?) ...[
+  Widget build(BuildContext context) {
+    final step = this.step;
+    final told = Stack(
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [
+        TooltipVisibility(visible: step == null, child: child),
         PositionedDirectional(
-          top: -8,
-          end: -8,
-          child: _StepMark(state: step.state),
-        ),
-        if (step.shown case final shown?)
-          PositionedDirectional(
-            top: 0,
-            bottom: 0,
-            start: 4,
-            end: 0,
-            child: IgnorePointer(
-              child: Slide(
-                position: const AlwaysStoppedAnimation(Offset(0, 1)),
-                child: Align(
-                  alignment: AlignmentDirectional.topStart,
-                  child: _Shown(shown),
-                ),
+          top: 0,
+          bottom: 0,
+          start: 4,
+          end: 0,
+          child: IgnorePointer(
+            child: Slide(
+              position: const AlwaysStoppedAnimation(Offset(0, 1)),
+              child: ComesAndGoes(
+                child: step == null
+                    ? null
+                    : Align(
+                        key: ValueKey((step.shown, step.state)),
+                        alignment: AlignmentDirectional.topStart,
+                        child: OverflowBox(
+                          alignment: AlignmentDirectional.topStart,
+                          fit: OverflowBoxFit.deferToChild,
+                          maxHeight: double.infinity,
+                          child: _Under(step),
+                        ),
+                      ),
               ),
             ),
           ),
+        ),
       ],
-    ],
-  );
+    );
+    return Tooltip(
+      message: step == null ? "" : step.told(clock.now()),
+      look: TooltipLook(
+        card: const PointingCardLook(fill: FilmColors.card),
+        padding: EdgeInsets.symmetric(
+          horizontal: context.spacing.space4,
+          vertical: context.spacing.space3,
+        ),
+      ),
+      words: step == null
+          ? null
+          : _Told(step: step, nameOf: nameOf, problems: problems),
+      child: told,
+    );
+  }
 }
 
-Color _colorOf(BuildContext context, RunStepState state) => switch (state) {
-  RunStepState.done => context.colors.success,
-  RunStepState.running => context.colors.info,
-  RunStepState.failed => context.colors.danger,
-};
+/// Words that depend on what time it is, and stay true as it passes.
+class _Passing extends HookWidget {
+  const _Passing(this.words, {required this.since, this.style});
 
-class _StepMark extends HookWidget {
-  const _StepMark({required this.state});
+  final String Function(DateTime now) words;
 
-  final RunStepState state;
+  /// What it counts from. All that count from it tick together.
+  final DateTime since;
+  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
-    final beat = useAnimationController(
-      duration: const Duration(milliseconds: 1400),
+    final now = clock.now();
+    const second = Duration.microsecondsPerSecond;
+    final passed = now.difference(since).inMicroseconds % second;
+    useRefreshAt(
+      now.add(Duration(microseconds: second - passed)),
+      now: clock.now,
     );
-    final running = state == RunStepState.running;
-    useEffect(() {
-      running && !still ? unawaited(beat.repeat()) : beat.reset();
-      return null;
-    }, [running, still]);
-    final color = _colorOf(context, state);
-    return Semantics(
-      label: switch (state) {
-        RunStepState.done => "Has run",
-        RunStepState.running => "Runs now",
-        RunStepState.failed => "Went wrong",
-      },
-      child: SizedBox.square(
-        dimension: 20,
-        child: Stack(
-          alignment: Alignment.center,
-          clipBehavior: Clip.none,
-          children: [
-            if (running)
-              FadeTransition(
-                opacity: Tween(begin: 0.5, end: 0.0).animate(beat),
-                child: ScaleTransition(
-                  scale: Tween(begin: 0.8, end: 1.9).animate(
-                    CurvedAnimation(parent: beat, curve: Curves.easeOut),
-                  ),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const SizedBox.square(dimension: 18),
-                  ),
-                ),
-              ),
-            DecoratedBox(
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              child: SizedBox.square(
-                dimension: 18,
-                child: Icon(
-                  switch (state) {
-                    RunStepState.done => Icons.check_rounded,
-                    RunStepState.running => Icons.play_arrow_rounded,
-                    RunStepState.failed => Icons.priority_high_rounded,
-                  },
-                  color: context.colors.surface,
-                  size: 14,
-                ),
-              ),
+    return Text(words(now), style: style);
+  }
+}
+
+class _Under extends StatelessWidget {
+  const _Under(this.step);
+
+  final RunStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.theme.textTheme.bodySmall!.copyWith(
+      fontSize: 12,
+      height: 1.3,
+      color: AccentGround.sign,
+    );
+    return Padding(
+      padding: EdgeInsets.only(top: context.spacing.space1),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (step.shown case final shown?)
+            Text(
+              shown,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: style,
             ),
-          ],
-        ),
+          _Passing(
+            step.saidShort,
+            since: step.until ?? step.at,
+            style: style.copyWith(
+              color: AccentGround.sign.withValues(alpha: 0.72),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// What it came to, in words under the entry. It stands on the canvas, where a
-/// line may pass.
-class _Shown extends StatelessWidget {
-  const _Shown(this.text);
+/// All that is known about one step.
+class _Told extends StatelessWidget {
+  const _Told({
+    required this.step,
+    required this.nameOf,
+    required this.problems,
+  });
 
-  final String text;
+  final RunStep step;
+  final String? Function(skir.ResourceId entry) nameOf;
+  final List<PortablePresentationDiagnostic> problems;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(top: context.spacing.space1),
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: Surface.colorOf(context).withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.spacing.space1,
-          vertical: context.spacing.space1 / 2,
-        ),
-        child: Text(
-          text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: context.theme.textTheme.bodySmall?.copyWith(
-            fontSize: 12,
-            height: 1.3,
-            color: context.colors.contentPrimary,
+  Widget build(BuildContext context) {
+    final text = context.theme.textTheme;
+    final quiet = text.bodySmall!.copyWith(
+      color: FilmColors.bone.withValues(alpha: 0.75),
+      height: 1.4,
+    );
+    final plain = text.bodyMedium!.copyWith(
+      color: FilmColors.bone,
+      height: 1.35,
+    );
+    final light = switch (step.state) {
+      RunStepState.failed => FilmColors.broken,
+      _ => FilmColors.glow,
+    };
+    final from = switch (step.from) {
+      final from? => nameOf(from),
+      null => null,
+    };
+    return Surface(
+      color: FilmColors.card,
+      foreground: FilmColors.bone,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.spacing.space2,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (nameOf(step.entry) case final name?)
+                Text(
+                  name,
+                  style: text.titleSmall!.copyWith(color: plain.color),
+                ),
+              _Passing(
+                step.told,
+                since: step.until ?? step.at,
+                style: plain.strong.copyWith(color: light),
+              ),
+              if ((from, step.after) case (final from?, final after?))
+                Text("${after.lasted} after $from", style: quiet),
+            ],
           ),
-        ),
+          if (step.shown case final shown?) Text(shown, style: plain),
+          if (step.gave.isNotEmpty)
+            Table(
+              defaultColumnWidth: const IntrinsicColumnWidth(),
+              children: [
+                for (final MapEntry(key: part, value: gave)
+                    in step.gave.entries)
+                  TableRow(
+                    children: [
+                      Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          end: context.spacing.space4,
+                        ),
+                        child: FormulaWords("`$part`", style: quiet),
+                      ),
+                      Text(
+                        gave,
+                        style: quiet.technical.copyWith(color: plain.color),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          for (final (message, severe) in problems.told)
+            ProblemLine(message, severe: severe, style: plain),
+        ],
       ),
+    );
+  }
+}
+
+extension RunStepWords on RunStep {
+  /// In as few words as there is room for under a card.
+  String saidShort(DateTime now) => switch (state) {
+    RunStepState.running => "Now, for ${_soFar(now)}",
+    RunStepState.done => _ago(now),
+    RunStepState.failed => "Went wrong ${_ago(now).toLowerCase()}",
+  };
+
+  String told(DateTime now) {
+    final took = switch (until?.difference(at)) {
+      final took? when took >= const Duration(milliseconds: 50) =>
+        ", took ${took.lasted}",
+      _ => "",
+    };
+    return switch (state) {
+      RunStepState.running => "Runs now, for ${_soFar(now)}",
+      RunStepState.done => "Ran ${_ago(now).toLowerCase()}$took",
+      RunStepState.failed => "Went wrong ${_ago(now).toLowerCase()}$took",
+    };
+  }
+
+  /// In whole seconds, as it counts on.
+  String _soFar(DateTime now) =>
+      Duration(seconds: now.difference(at).inSeconds).lasted;
+
+  String _ago(DateTime now) {
+    final passed = now.difference(until ?? at);
+    return passed.inSeconds < 2
+        ? "Just now"
+        : passed.inSeconds < 60
+        ? "${passed.inSeconds} seconds ago"
+        : (until ?? at).describeRelativeTo(now: now).natural;
+  }
+}
+
+extension LastedWords on Duration {
+  /// How long something took, such as 0.4 s or 3 min.
+  String get lasted => switch (inMilliseconds) {
+    < 0 => "0 s",
+    < 9950 => "${(inMilliseconds / 1000).toStringAsFixed(1)} s".replaceFirst(
+      ".0 ",
+      " ",
     ),
-  );
+    < 60000 => "$inSeconds s",
+    < 3600000 => "$inMinutes min",
+    _ => "$inHours h",
+  };
 }

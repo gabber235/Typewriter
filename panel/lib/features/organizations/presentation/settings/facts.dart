@@ -1,6 +1,6 @@
 part of "settings.dart";
 
-/// What there is to know about the organization, one line each.
+/// What there is to know about the organization, on its desk.
 class _Facts extends ConsumerWidget {
   const _Facts(this.organization);
 
@@ -8,90 +8,69 @@ class _Facts extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final size = ref.watch(organizationSizeProvider);
-    final founded = organization.createdAt.toLocal();
-    return Column(
-      children: [
-        _Fact(
-          "Founded",
-          "${founded.day} ${calendarMonthNames[founded.month - 1]} "
-              "${founded.year}",
-        ),
-        _Fact("People", size.people?.toString()),
-        _Fact("Services", size.services?.toString()),
-        _Fact("Realms", size.realms?.toString()),
-        _Fact(
-          "ID for support",
-          organization.organizationId.id,
-          action: Button.icon(
-            label: "Copy the ID",
-            icon: const Icon(Icons.copy_rounded),
-            size: ButtonSize.small,
-            onPressed: () async {
-              final teller = Notices.of(context);
-              await Clipboard.setData(
-                ClipboardData(text: organization.organizationId.id),
-              );
-              teller.done("Copied the ID");
-            },
+    final members = ref.watch(organizationMembersProvider).value ?? const [];
+    final services = ref.watch(canonicalServicesProvider).value ?? const [];
+    final hosts =
+        ref.watch(organizationTopologyProvider).value?.hosts ?? const [];
+    final connections = ref.watch(serviceConnectionsProvider);
+    final names = {
+      for (final service in services) service.serviceId: service.displayName,
+    };
+    return OrganizationDesk(
+      founded: organization.createdAt,
+      size: ref.watch(organizationSizeProvider),
+      people: [
+        for (final member in members.sortedBy((it) => it.joinedAt))
+          member.picture,
+      ],
+      services: [
+        for (final service in services)
+          DeskLamp(
+            service.displayName,
+            on: connections[service.serviceId] ?? false,
           ),
-        ),
+      ],
+      hosts: [
+        for (final host in hosts)
+          DeskLamp(
+            names[host.serviceId] ?? "Unnamed host",
+            on: connections[host.serviceId] ?? false,
+          ),
       ],
     );
   }
 }
 
-class _Fact extends StatelessWidget {
-  const _Fact(this.label, this.value, {this.action});
+/// What somebody passes on when they ask for help.
+class _SupportId extends StatelessWidget {
+  const _SupportId(this.id);
 
-  final String label;
-
-  /// Null while nobody knows it yet.
-  final String? value;
-  final Widget? action;
-
-  static const _labelWidth = 128.0;
-  static const _height = 36.0;
+  final String id;
 
   @override
-  Widget build(BuildContext context) {
-    final style = context.theme.textTheme.bodyMedium;
-    return SizedBox(
-      height: _height,
-      child: Row(
-        children: [
-          SizedBox(
-            width: _labelWidth,
-            child: Text(
-              label,
-              style: style?.copyWith(color: context.colors.contentSecondary),
-            ),
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.end,
+    children: [
+      Flexible(
+        child: Text(
+          "ID for support: $id",
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.theme.textTheme.bodySmall?.copyWith(
+            color: context.colors.contentSecondary,
           ),
-          Flexible(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              layoutBuilder: (current, before) => Stack(
-                alignment: Alignment.centerLeft,
-                children: [...before, ?current],
-              ),
-              child: switch (value) {
-                null => Shimmer(
-                  label: label,
-                  child: Text("12", style: style),
-                ),
-                final value => Text(
-                  value,
-                  key: ValueKey(value),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                ),
-              },
-            ),
-          ),
-          ?action,
-        ],
+        ),
       ),
-    );
-  }
+      Button.icon(
+        label: "Copy the ID",
+        icon: const Icon(Icons.copy_rounded),
+        size: ButtonSize.small,
+        onPressed: () async {
+          final teller = Notices.of(context);
+          await Clipboard.setData(ClipboardData(text: id));
+          teller.done("Copied the ID");
+        },
+      ),
+    ],
+  );
 }

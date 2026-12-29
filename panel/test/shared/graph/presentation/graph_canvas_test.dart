@@ -125,30 +125,163 @@ void main() {
     expect(panel.graph.rectOf("a").size, before.size);
   });
 
-  testWidgets("dragging the ground with shift held selects what the box "
-      "touches", (tester) async {
+  Set<String> selected(PanelDriver panel) => {
+    for (final it in panel.container.read(selectionProvider)) it.id,
+  };
+
+  Future<void> dragMouse(
+    WidgetTester tester,
+    Offset from,
+    Offset to, {
+    int buttons = kPrimaryButton,
+  }) async {
+    final hand = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: buttons,
+    );
+    await hand.addPointer(location: Offset.zero);
+    await hand.moveTo(from);
+    await tester.pump();
+    await hand.down(from);
+    for (var step = 1; step <= 6; step++) {
+      await hand.moveTo(Offset.lerp(from, to, step / 6)!);
+      await tester.pump();
+    }
+    await hand.up();
+    await hand.removePointer();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("dragging the ground with the mouse selects what the box touches "
+      "and leaves the view where it is", (tester) async {
     final panel = await pumpCanvas(tester, [
       graphNode("a"),
       graphNode("b", x: 4),
       graphNode("c", x: 4, y: 6),
     ]);
-    final from = panel.graph.rectOf("a").topLeft - const Offset(20, 20);
-    final to = panel.graph.rectOf("b").center;
+    panel.container
+        .read(selectionProvider.notifier)
+        .select(GraphSelectableIdentifier(id: "c"));
+    final before = panel.graph.rectOf("a");
+
+    await dragMouse(
+      tester,
+      before.topLeft - const Offset(20, 20),
+      panel.graph.rectOf("b").center,
+    );
+
+    expect(selected(panel), {"a", "b"});
+    expect(panel.graph.rectOf("a"), before);
+  });
+
+  testWidgets("with shift held the box adds to the selection, and an empty box "
+      "without it puts the selection away", (tester) async {
+    final panel = await pumpCanvas(tester, [
+      graphNode("a"),
+      graphNode("b", x: 4),
+      graphNode("c", x: 4, y: 6),
+    ]);
+    panel.container
+        .read(selectionProvider.notifier)
+        .select(GraphSelectableIdentifier(id: "c"));
+    final outside = panel.graph.rectOf("a").topLeft - const Offset(20, 20);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    final box = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
-    for (var step = 1; step <= 6; step++) {
-      await box.moveTo(Offset.lerp(from, to, step / 6)!);
-      await tester.pump();
-    }
-    await box.up();
+    await dragMouse(tester, outside, panel.graph.rectOf("b").center);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(selected(panel), {"a", "b", "c"});
+
+    await dragMouse(tester, outside, outside - const Offset(40, 40));
+    expect(selected(panel), isEmpty);
+  });
+
+  for (final (name, buttons) in const [
+    ("right", kSecondaryButton),
+    ("middle", kMiddleMouseButton),
+  ]) {
+    testWidgets("dragging with the $name button moves the view, also from a "
+        "card", (tester) async {
+      var menus = 0;
+      final panel = await pumpCanvas(tester, [
+        graphNode(
+          "a",
+          body: GestureDetector(
+            onSecondaryTap: () => menus++,
+            child: GraphNode("a"),
+          ),
+        ),
+        graphNode("b", x: 4),
+      ]);
+      final before = panel.graph.rectOf("a");
+
+      await dragMouse(
+        tester,
+        before.center,
+        before.center + const Offset(60, 30),
+        buttons: buttons,
+      );
+
+      final moved = panel.graph.rectOf("a").topLeft - before.topLeft;
+      expect(moved.dx, greaterThanOrEqualTo(60));
+      expect(moved.dy, greaterThanOrEqualTo(30));
+      expect(selected(panel), isEmpty);
+      expect(menus, 0);
+    });
+  }
+
+  testWidgets("a right click that stays in place is for the card", (
+    tester,
+  ) async {
+    var menus = 0;
+    final panel = await pumpCanvas(tester, [
+      graphNode(
+        "a",
+        body: GestureDetector(
+          onSecondaryTap: () => menus++,
+          child: GraphNode("a"),
+        ),
+      ),
+    ]);
+    final before = panel.graph.rectOf("a");
+
+    await tester.tapAt(
+      before.center,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryButton,
+    );
     await panel.settle();
 
-    expect(panel.container.read(selectionProvider).map((it) => it.id), {
-      "a",
-      "b",
-    });
+    expect(menus, 1);
+    expect(panel.graph.rectOf("a"), before);
+  });
+
+  testWidgets("with space held a drag moves the view, also from a card", (
+    tester,
+  ) async {
+    final panel = await pumpCanvas(tester, [
+      graphNode("a", body: const DraggableGraphNode("a")),
+      graphNode("b", x: 4),
+    ], onMoved: (_) => fail("The card moved"));
+    final before = panel.graph.rectOf("a");
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await dragMouse(tester, before.center, before.center + const Offset(60, 0));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+
+    final moved = panel.graph.rectOf("a").left - before.left;
+    expect(moved, greaterThanOrEqualTo(60));
+    expect(selected(panel), isEmpty);
+  });
+
+  testWidgets("one finger moves the view", (tester) async {
+    final panel = await pumpCanvas(tester, [graphNode("a")]);
+    final before = panel.graph.rectOf("a");
+
+    await panel.graph.pan(const Offset(-60, 0), from: const Offset(0, 150));
+    await panel.settle();
+
+    expect(panel.graph.rectOf("a").left, lessThan(before.left - 30));
+    expect(selected(panel), isEmpty);
   });
 
   testWidgets("a card dropped on another one lands next to it", (tester) async {
@@ -376,11 +509,10 @@ final class _Linking implements GraphLinking {
     BuildContext context,
     GraphOutlet outlet,
     Offset at, {
-    required Offset pointer,
     GraphEdge? into,
   })?
   get create =>
-      (context, outlet, at, {required pointer, into}) async => did.add(
+      (context, outlet, at, {into}) async => did.add(
         "create after ${outlet.element.id} at ${at.dx.round()}, "
         "${at.dy.round()}${into == null ? "" : " into ${into.id}"}",
       );

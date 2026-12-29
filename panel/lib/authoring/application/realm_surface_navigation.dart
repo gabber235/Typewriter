@@ -121,6 +121,10 @@ abstract class ResourceCreationField with _$ResourceCreationField {
     /// The action label, such as "New page".
     required String label,
   }) = _ResourceCreationField;
+
+  const ResourceCreationField._();
+
+  CreationAim get aim => CreationAim(type: type, owner: owner);
 }
 
 /// The owning link fields of [resource] whose members a person may create, in

@@ -104,40 +104,33 @@ class TimelineCue extends HookConsumerWidget {
     final inside = segment && free >= min(whole, _shortest);
     final behind = data.placed.roomAfter - _between - _before;
     final outside = !inside && behind >= min(whole, _shortest);
-    // A hair of ground keeps two that follow each other apart.
     final surface = segment
-        ? Padding(
-            padding: EdgeInsets.only(
-              right: min(context.spacing.space1, width) / 2,
+        ? TimelineSegmentSurface(
+            data: data,
+            fillColor: Color.alphaBlend(
+              accent.withValues(alpha: data.isPreview || strong ? 0.36 : 0.24),
+              colors.surfaceRaised,
             ),
-            child: TimelineSegmentSurface(
-              data: data,
-              fillColor: Color.alphaBlend(
-                accent.withValues(
-                  alpha: data.isPreview || strong ? 0.36 : 0.24,
-                ),
-                colors.surfaceRaised,
-              ),
-              outlineColor: outlineColor,
-              outlineWidth: outlineWidth,
-              child: inside
-                  ? Padding(
-                      padding: EdgeInsets.only(
-                        left: shown + _before,
-                        right: _before,
-                      ),
-                      child: Row(
-                        spacing: _between,
-                        children: [
-                          icon,
-                          Expanded(child: words),
-                        ],
-                      ),
-                    )
-                  : width >= _icon + 4
-                  ? Center(child: icon)
-                  : const SizedBox.shrink(),
-            ),
+            outlineColor: outlineColor,
+            outlineWidth: outlineWidth,
+            gripColor: ink,
+            child: inside
+                ? Padding(
+                    padding: EdgeInsets.only(
+                      left: shown + _before,
+                      right: _before,
+                    ),
+                    child: Row(
+                      spacing: _between,
+                      children: [
+                        icon,
+                        Expanded(child: words),
+                      ],
+                    ),
+                  )
+                : width >= _icon + 4
+                ? Center(child: icon)
+                : const SizedBox.shrink(),
           )
         : TimelineKeyframeSurface(
             data: data,

@@ -10,8 +10,9 @@ void main() {
     String name, {
     double text = 1,
     List<String> problems = const [],
-    Map<String, double> exits = const {},
     double height = 50,
+    double width = 200,
+    String fact = "You carry 25 coins",
     String icon = "material-symbols:category",
   }) => tester.pumpPanel(
     const [],
@@ -21,7 +22,7 @@ void main() {
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(text)),
           child: SizedBox(
-            width: 200,
+            width: width,
             height: height,
             child: ResourceNode(
               appearance: skir.ResourceAppearance(
@@ -30,7 +31,7 @@ void main() {
                 icon: skir.Icon.wrapIconify(icon),
               ),
               kind: "Message",
-              fact: "You carry 25 coins",
+              fact: fact,
               problems: [
                 for (final problem in problems)
                   PortablePresentationDiagnostic(
@@ -39,7 +40,6 @@ void main() {
                     severity: skir.DiagnosticSeverity.error,
                   ),
               ],
-              exits: exits,
             ),
           ),
         ),
@@ -103,25 +103,81 @@ void main() {
     expect(find.byIcon(Icons.broken_image), findsNothing);
   });
 
-  testWidgets("a card with room for them names its exits", (tester) async {
-    const exits = {"next": 0.5, "refused": 0.82};
-    final low = await show(tester, "welcome", exits: exits);
-    expect(low.shows("refused"), isFalse);
+  testWidgets("an enlarged card uses its room, so nothing has to be told over "
+      "it", (tester) async {
+    const name = "the_keeper_of_the_old_lighthouse_asks_about_the_storm";
+    await show(
+      tester,
+      name,
+      fact: "Nobody has lit that lamp since the storm took the last boat",
+      width: 400,
+      height: 150,
+    );
+
+    final card = tester.getRect(find.byType(ResourceNode));
+    final said = tester.getRect(find.textContaining("Nobody has lit"));
+    expect(said.width, greaterThan(card.width * 0.7));
+    expect(find.text(name.readable), findsOne);
+    expect(find.byTooltip(name.readable), findsNothing);
   });
 
-  testWidgets("a high card names its exits where their lines leave", (
+  testWidgets("a sign stands on a card with a problem and on no other", (
     tester,
   ) async {
+    await show(tester, "welcome");
+    expect(find.byType(ProblemSign), findsNothing);
+
+    await show(tester, "welcome", problems: ["`coins` is unknown"]);
+    await tester.pumpAndSettle();
+    final card = tester.getRect(find.byType(ResourceNode));
+    final sign = tester.getRect(find.byType(ProblemSign));
+    expect(sign.overlaps(card), isTrue);
+    expect(sign.top, lessThan(card.top), reason: "it breaks the outline");
+  });
+
+  testWidgets("a card tells its problems each on a line, with the names as in "
+      "a formula", (tester) async {
     await show(
       tester,
       "welcome",
-      exits: const {"next": 0.5, "refused": 0.82},
-      height: 100,
+      problems: ["`coins` is unknown", "Expected a value", "Expected a value"],
     );
-    final card = tester.getRect(find.byType(ResourceNode));
-    expect(
-      tester.getCenter(find.text("refused")).dy,
-      closeTo(card.top + 82, 3),
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(ResourceNode)));
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+
+    expect(find.byType(ProblemLine), findsNWidgets(2));
+    expect(find.byTooltip("coins is unknown\nExpected a value"), findsOne);
+    final said = tester.widget<RichText>(
+      find.byWidgetPredicate(
+        (it) => it is RichText && it.text.toPlainText() == "coins is unknown",
+      ),
     );
+    TextStyle? styleOf(String part) => said.text
+        .getSpanForPosition(
+          TextPosition(offset: said.text.toPlainText().indexOf(part)),
+        )
+        ?.style;
+    expect(styleOf("coins")?.color, isNotNull);
+    expect(styleOf("coins")?.color, isNot(styleOf("is")?.color));
+  });
+
+  test("white reads on a card of any color", () {
+    for (var hue = 0.0; hue < 360; hue += 15) {
+      for (final lightness in [0.2, 0.5, 0.8]) {
+        for (final dark in [false, true]) {
+          final ground = HSLColor.fromAHSL(
+            1,
+            hue,
+            0.9,
+            lightness,
+          ).toColor().behindWhite(dark: dark);
+          final contrast = 1.05 / (ground.computeLuminance() + 0.05);
+          expect(contrast, greaterThan(5.3), reason: "$hue $lightness");
+        }
+      }
+    }
   });
 }

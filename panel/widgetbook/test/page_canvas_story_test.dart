@@ -36,6 +36,8 @@ void main() {
     final cards = tester.widgetList<ResourceNode>(find.byType(ResourceNode));
     final wrong = cards.where((card) => card.problems.isNotEmpty);
     expect(wrong, isNotEmpty);
+    expect(find.byType(ProblemSign), findsNWidgets(wrong.length));
+    expect(wrong.length, lessThan(cards.length));
     for (final card in wrong) {
       expect(
         find.descendant(
@@ -43,7 +45,7 @@ void main() {
           matching: find.byWidgetPredicate(
             (it) =>
                 it is Tooltip &&
-                it.message.contains(card.problems.first.message),
+                it.message.contains(problemWords([card.problems.first])!),
           ),
         ),
         findsOne,
@@ -93,15 +95,26 @@ void main() {
     expect(visibleFieldValues(), contains("Up the stairs"));
   });
 
-  testWidgets("a track offers to come off the timeline or to be deleted", (
-    tester,
-  ) async {
-    final panel = await tester.pumpStory(sceneUseCase);
+  for (final (kind, name) in const [
+    ("track", "The player's eyes"),
+    ("block", "Up the stairs"),
+  ]) {
+    testWidgets("a right click on a $kind deletes it", (tester) async {
+      final panel = await tester.pumpStory(sceneUseCase);
 
-    await tester.tap(find.byTooltip("More for Camera").first);
-    await tester.runStory();
+      final menu = await panel.item(name).contextMenu();
+      await tester.runStory();
+      expect(menu.entries, ["Open", "Delete"]);
+      await menu.choose("Delete");
+      await tester.runStory();
+      await panel.dialog.choose(
+        "Delete",
+        message: "Delete the selected resources?",
+      );
+      await tester.runStory();
 
-    expect(panel.shows("Take off this timeline"), isTrue);
-    expect(panel.shows("Delete"), isTrue);
-  });
+      expect(panel.shows(name), isFalse);
+      expect(panel.shows("Climbs the stairs"), isTrue);
+    });
+  }
 }

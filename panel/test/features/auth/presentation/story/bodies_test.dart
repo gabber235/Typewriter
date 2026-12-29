@@ -7,7 +7,7 @@ const _meant = {
   // For Bo there is no picnic, so he stands right in the table and the cake.
   "Ankle deep": {(11, 1), (11, 2)},
   // The player is really in the cart.
-  "The littlest gatekeeper": {(25, 1)},
+  "The littlest gatekeeper": {(28, 1)},
 };
 
 const _tales = [LittlestGatekeeper(), AnkleDeep(), TheBigOne(), OneMoreBlock()];
@@ -115,6 +115,67 @@ void main() {
     expect(faults, isEmpty);
   });
 
+  testWidgets("reeds make way for who looks, and never touch the lens", (
+    tester,
+  ) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = LakeScene(pixels);
+    final faults = <String, double>{};
+    var bent = 0.0;
+    for (var at = TheBigOne.races; at < TheBigOne.asks; at += 1 / 60) {
+      scene.play(Take(at: at, life: at, chosen: 0));
+      final eye = scene.shot.eye;
+      for (final (i, reed) in scene.things.whereType<Reed>().indexed) {
+        bent = max(bent, reed.whole.joints.last.nod);
+        for (final joint in reed.whole.joints) {
+          final long = joint.joints.first.boxes.first.high;
+          for (var up = 0.0; up <= long; up += 2) {
+            final near = _far(reed.on(joint, 0, up), eye);
+            if (near > 8) continue;
+            faults["$i at ${at.toStringAsFixed(2)}"] = near;
+          }
+        }
+      }
+    }
+    expect(bent, greaterThan(1), reason: "nothing pushed them");
+    expect(faults, isEmpty);
+  });
+
+  testWidgets("no reed that stands goes through another one", (tester) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = LakeScene(pixels);
+    final faults = <String, (double, double, double)>{};
+    for (final (from, until) in [
+      (TheBigOne.races, TheBigOne.parts - 0.3),
+      // While we go through them they run into each other, as they do.
+      (TheBigOne.parts + 2.6, TheBigOne.heaves[1]),
+    ]) {
+      for (var at = from; at < until; at += 1 / 30) {
+        scene.play(Take(at: at, life: at, chosen: 0));
+        final reeds = [
+          for (final reed in scene.things.whereType<Reed>())
+            (reed, _Solid.of(reed, items: true)),
+        ];
+        for (final (i, (reed, parts)) in reeds.indexed) {
+          for (final (j, (other, others)) in reeds.indexed) {
+            if (j <= i || _far(reed.root, other.root) > 40) continue;
+            var most = 0.0;
+            for (final a in parts) {
+              for (final b in others) {
+                most = max(most, a.into(b));
+              }
+            }
+            if (most < 0.5) continue;
+            final key = "$i through $j";
+            final (from, _, deep) = faults[key] ?? (at, at, 0.0);
+            faults[key] = (from, at, max(deep, most));
+          }
+        }
+      }
+    }
+    expect(faults, isEmpty);
+  });
+
   testWidgets("the pickaxe strikes the emerald of the gate", (tester) async {
     final pixels = (await tester.runAsync(Pixels.painted))!;
     final scene = GateScene(pixels)
@@ -202,20 +263,27 @@ class _Solid {
           ),
       ];
 
-  static List<_Solid> of(Thing thing) {
+  static List<_Solid> of(Thing thing, {bool items = false}) {
     final solids = <_Solid>[];
     thing.whole.visit(thing.place, (box, place) {
-      if (!box.item) solids.add(_Solid(box, place));
+      if (items || !box.item) solids.add(_Solid(box, place));
     });
     return solids;
   }
 
   final List<Spot> _corners;
 
-  late final List<Spot> _axes = [
-    for (final corner in const [1, 2, 4])
-      _less(_corners[corner], _corners.first),
-  ];
+  late final List<Spot> _axes = () {
+    final across = _less(_corners[1], _corners.first);
+    final up = _less(_corners[2], _corners.first);
+    final back = _less(_corners[4], _corners.first);
+    // What is flat still has a way it looks.
+    return [
+      across,
+      up,
+      if (_dot(back, back) == 0) _cross(across, up) else back,
+    ];
+  }();
 
   /// How far it is in another one, in sixteenths of a block.
   double into(_Solid other) {
@@ -231,7 +299,13 @@ class _Solid {
       if (long < 1e-4) continue;
       final (low, high) = _along(axis);
       final (otherLow, otherHigh) = other._along(axis);
-      final both = (min(high, otherHigh) - max(low, otherLow)) / long;
+      // What is flat sticks through as far as the shortest way out of it.
+      final flat = high - low < 1e-6 || otherHigh - otherLow < 1e-6;
+      final both =
+          (flat
+              ? min(high - otherLow, otherHigh - low)
+              : min(high, otherHigh) - max(low, otherLow)) /
+          long;
       if (both <= 0) return 0;
       least = min(least, both);
     }

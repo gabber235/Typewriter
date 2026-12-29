@@ -51,6 +51,62 @@ abstract class ResourceDrag with _$ResourceDrag implements GraphDragData {
   };
 }
 
+/// What a person drags right now, so that what takes it can show itself. It can
+/// [goOn] after the page it was taken from is gone.
+@Riverpod(keepAlive: true)
+class ResourceInHand extends _$ResourceInHand {
+  /// The pointer that drags, while there is one.
+  int? _pointer;
+  ProviderSubscription<Object?>? _candidates;
+
+  @override
+  GraphDragPayload<ResourceDrag>? build() {
+    ref.onDispose(_stopFollowing);
+    return null;
+  }
+
+  /// A person took [drag] with [pointer].
+  void take(GraphDragPayload<ResourceDrag> drag, {required int pointer}) {
+    _stopFollowing();
+    _pointer = pointer;
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_follow);
+    state = drag;
+  }
+
+  /// Keeps the drag going while the page changes under it. Whatever it was
+  /// taken from may leave the screen now.
+  void goOn() {
+    final drag = state;
+    if (drag == null || !drag.isDragging || drag.goesOn) return;
+    drag.goOn();
+    _candidates = ref.listen(dropCandidatesProvider(drag.value), (_, _) {});
+  }
+
+  void letGo(GraphDragPayload<ResourceDrag> drag) {
+    if (!identical(state, drag)) return;
+    _stopFollowing();
+    drag.retire();
+    state = null;
+  }
+
+  void _follow(PointerEvent event) {
+    final drag = state;
+    if (drag == null || event.pointer != _pointer) return;
+    if (event is PointerMoveEvent) drag.pointer = event.position;
+    // What takes it heard about it before this.
+    if (event is PointerUpEvent || event is PointerCancelEvent) letGo(drag);
+  }
+
+  void _stopFollowing() {
+    if (_pointer != null) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_follow);
+    }
+    _pointer = null;
+    _candidates?.close();
+    _candidates = null;
+  }
+}
+
 /// A dragged tree group: the hierarchy path field its members are grouped by
 /// and the group's path.
 @freezed

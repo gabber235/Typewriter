@@ -1,8 +1,13 @@
 package com.typewritermc.presentation
 
+import com.typewritermc.expression.Expr
+import com.typewritermc.expression.Handled
+import com.typewritermc.expression.literal
+import com.typewritermc.expression.shortcuts.gt
+import com.typewritermc.expression.toText
+import com.typewritermc.types.Color
 import skirout.editor.v1.presentation.PresentationAlignment
 import skirout.editor.v1.presentation.PresentationCurve
-import skirout.editor.v1.presentation.PresentationInteractionState.FOCUSED
 import skirout.editor.v1.presentation.PresentationInteractionState.HOVERED
 import skirout.editor.v1.presentation.PresentationInteractionState.SELECTED
 import skirout.editor.v1.presentation.PresentationTransitionPolicy
@@ -24,37 +29,26 @@ fun Layout.hoverLift(body: Layout.() -> Unit) =
         body,
     )
 
-/** Outlines [body] in [accent] while it has keyboard focus. */
-fun Layout.focusRing(
-    accent: PresentationColor,
-    body: Layout.() -> Unit,
-) = container(
-    ContainerStyle(
-        border =
-            PresentationBorder.All(
-                width = 2.0,
-                color = stateColor(accent.withAlpha(0.0)) { whenAll(FOCUSED, color = accent) },
-            ),
-        radius = PresentationRadius.Large,
-        transition = stateTransition(transition(DisplayDelay(120))),
-    ),
-    body,
-)
-
 /**
- * A standing volume of [width] by [height] logical pixels: spine layers in [accent] that fan out on selection behind
- * a cover that tilts open. [cover] fills the cover inside its margins, so any resource type can stand as a volume.
+ * A standing volume of [width] by [height] logical pixels: a cover in [accent] with a hinge, paper pages and a back
+ * cover. On selection the cover tilts open and the pages fan out. [cover] fills the cover inside its margins, and
+ * [ribbons] hang out of the pages at the bottom, so any resource type can stand as a volume.
  */
 fun Layout.stackedCard(
     accent: PresentationColor,
     width: Double,
     height: Double,
+    ribbons: (Layout.() -> Unit)? = null,
     cover: Layout.() -> Unit,
 ) {
     size(width = width, height = height) {
         stack {
-            SPINE_LAYERS.forEach { layer -> spineLayer(accent, layer) }
-            fill {
+            backCover(accent)
+            if (ribbons != null) {
+                positioned(start = number(26.0), bottom = number(0.0), height = number(RIBBON_ROOM + 20.0), body = ribbons)
+            }
+            PAGES.forEach { page -> page(page) }
+            positioned(top = number(0.0), start = number(0.0), end = number(0.0), bottom = number(RIBBON_ROOM)) {
                 transform(
                     TransformStyle(
                         origin = PresentationAlignment.CENTER_START,
@@ -71,77 +65,108 @@ fun Layout.stackedCard(
     }
 }
 
-/**
- * One page edge behind the cover. Insets are logical pixels at rest and when selected; lightness moves the accent in
- * OkLch per editor brightness.
- */
-private data class SpineLayer(
-    val rest: Double,
-    val raised: Double,
-    val restEnd: Double,
+/** One ribbon that hangs out of a [stackedCard] in [color]. */
+fun Layout.cardRibbon(color: PresentationColor) =
+    container(ContainerStyle(background = color, radius = PresentationRadius.Custom(literal(2.0)))) {
+        size(width = 10.0, height = RIBBON_ROOM + 20.0) {}
+    }
+
+/** A small number in a corner of a card, such as how much is in it. Nothing for an empty one. */
+fun Layout.cardCount(count: Expr<Int, Handled>) =
+    showIf(count gt 0) {
+        text(
+            count.toText(),
+            style = TextStyle(sizing = TextSizing.Exact(literal(13.0)), weight = FontWeight(600), lineHeight = 1.0),
+        )
+    }
+
+/** How far ribbons reach out below the pages. */
+private const val RIBBON_ROOM = 14.0
+
+/** One page behind the cover. Insets are logical pixels at rest and when selected. */
+private data class PageLayer(
+    val edge: Double,
+    val raisedEdge: Double,
+    val end: Double,
     val raisedEnd: Double,
-    val light: Double,
-    val dark: Double,
+    val light: Color,
+    val dark: Color,
 )
 
-private val SPINE_LAYERS =
+private val PAGES =
     listOf(
-        SpineLayer(rest = 10.0, raised = 15.0, restEnd = 0.0, raisedEnd = 0.0, light = 0.1, dark = -0.3),
-        SpineLayer(rest = 5.0, raised = 12.0, restEnd = 5.0, raisedEnd = 4.0, light = 0.3, dark = -0.1),
-        SpineLayer(rest = 5.0, raised = 10.0, restEnd = 5.0, raisedEnd = 8.0, light = 0.3, dark = 0.0),
-        SpineLayer(rest = 5.0, raised = 5.0, restEnd = 5.0, raisedEnd = 14.0, light = 0.3, dark = 0.1),
+        PageLayer(edge = 5.0, raisedEdge = 12.0, end = 3.0, raisedEnd = 4.0, light = Color(0xffcfc8b8u), dark = Color(0xff9d978bu)),
+        PageLayer(edge = 5.0, raisedEdge = 10.0, end = 5.0, raisedEnd = 9.0, light = Color(0xfff6f1e4u), dark = Color(0xffcdc7b9u)),
+        PageLayer(edge = 5.0, raisedEdge = 9.0, end = 7.0, raisedEnd = 11.0, light = Color(0xffddd6c6u), dark = Color(0xffaea89bu)),
+        PageLayer(edge = 5.0, raisedEdge = 7.0, end = 8.0, raisedEnd = 15.0, light = Color(0xfffbf7ecu), dark = Color(0xffd9d3c5u)),
     )
 
-private fun StackLayout.spineLayer(
-    accent: PresentationColor,
-    layer: SpineLayer,
-) {
-    val edge = stateNumber(fallback = layer.rest) { whenAll(SELECTED, value = layer.raised) }
+private fun StackLayout.backCover(accent: PresentationColor) {
+    val edge = stateNumber(fallback = 0.0) { whenAll(SELECTED, value = 10.0) }
     positioned(
         top = edge,
-        bottom = edge,
-        end = stateNumber(fallback = layer.restEnd) { whenAll(SELECTED, value = layer.raisedEnd) },
-        width = number(30.0),
+        bottom = stateNumber(fallback = RIBBON_ROOM) { whenAll(SELECTED, value = RIBBON_ROOM + 10.0) },
+        start = number(4.0),
+        end = number(0.0),
         transition = selectMotion,
     ) {
         container(
             ContainerStyle(
-                radius = PresentationRadius.Large,
+                radius = COVER_RADIUS,
                 background =
                     brightnessColor(
-                        light = accent.adjusted(lightness = layer.light, chroma = -0.3),
-                        dark = accent.adjusted(lightness = layer.dark, chroma = -0.3),
+                        light = accent.adjusted(lightness = -0.12, chroma = -0.05),
+                        dark = accent.adjusted(lightness = -0.16, chroma = -0.1),
                     ),
             ),
         ) {}
     }
 }
 
-/** The accent cover with a darker binding strip along its start edge; [content] sits inside its margins. */
+private fun StackLayout.page(layer: PageLayer) {
+    positioned(
+        top = stateNumber(fallback = layer.edge) { whenAll(SELECTED, value = layer.raisedEdge) },
+        bottom =
+            stateNumber(fallback = RIBBON_ROOM + layer.edge) { whenAll(SELECTED, value = RIBBON_ROOM + layer.raisedEdge) },
+        end = stateNumber(fallback = layer.end) { whenAll(SELECTED, value = layer.raisedEnd) },
+        start = number(6.0),
+        transition = selectMotion,
+    ) {
+        container(
+            ContainerStyle(
+                radius = PresentationRadius.Custom(literal(3.0)),
+                background = brightnessColor(light = literalColor(layer.light), dark = literalColor(layer.dark)),
+            ),
+        ) {}
+    }
+}
+
+private val COVER_RADIUS = PresentationRadius.Custom(literal(8.0))
+
+/** The accent cover with the groove it folds along; [content] sits inside its margins. */
 private fun Layout.cardCover(
     accent: PresentationColor,
     content: Layout.() -> Unit,
 ) {
     stack {
         positioned(top = number(0.0), start = number(0.0), bottom = number(0.0), end = number(10.0)) {
-            container(ContainerStyle(background = accent, foreground = accent.monochromeOn(), radius = PresentationRadius.Large)) {
+            container(ContainerStyle(background = accent, foreground = accent.monochromeOn(), radius = COVER_RADIUS)) {
                 padding(
-                    PresentationInsets(start = Spacing(24.0), top = Spacing(10.0), end = Spacing(10.0), bottom = Spacing(10.0)),
+                    PresentationInsets(start = Spacing(21.0), top = Spacing(12.0), end = Spacing(9.0), bottom = Spacing(12.0)),
                     content,
                 )
             }
         }
-        positioned(top = number(0.0), start = number(0.0), bottom = number(0.0), width = number(16.0)) {
-            container(
-                ContainerStyle(
-                    radius = PresentationRadius.Large,
-                    background =
-                        brightnessColor(
-                            light = accent.adjusted(lightness = -0.2, chroma = -0.2),
-                            dark = accent.adjusted(lightness = -0.3, chroma = -0.3),
-                        ),
-                ),
-            ) {}
-        }
+        // Light falls from the start, so the near side of the groove is dark and the far side catches it.
+        groove(at = 11.0, width = 2.0, color = accent.adjusted(lightness = -0.1))
+        groove(at = 13.0, width = 1.0, color = accent.adjusted(lightness = 0.08))
     }
+}
+
+private fun StackLayout.groove(
+    at: Double,
+    width: Double,
+    color: PresentationColor,
+) = positioned(top = number(0.0), start = number(at), bottom = number(0.0), width = number(width)) {
+    container(ContainerStyle(background = color)) {}
 }

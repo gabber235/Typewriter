@@ -1,8 +1,9 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// What stands in the corner over a graph, such as its small map. It steps
-/// aside while one of [cards] lies under it, so a person always sees what they
-/// work with. Everything in it has a key as well.
+/// What stands in the corner over a graph, such as its small map. It goes away
+/// while one of [cards] lies under it, so a person always sees what they work
+/// with, and steps back while they are [Carrying] something. Everything in it has a
+/// key as well.
 class GraphCorner extends HookWidget {
   const GraphCorner({
     required this.viewport,
@@ -42,6 +43,7 @@ class GraphCorner extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final corner = of(size, area);
+    final carries = Carrying.of(context);
     final aside = useListenableSelector(
       Listenable.merge([viewport.transformation, ?hand]),
       () => cards.any(
@@ -52,9 +54,13 @@ class GraphCorner extends HookWidget {
       ),
     );
     return IgnorePointer(
-      ignoring: aside,
+      ignoring: aside || carries,
       child: AnimatedOpacity(
-        opacity: aside ? 0 : 1,
+        opacity: aside
+            ? 0
+            : carries
+            ? StepsAside.shade
+            : 1,
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 180),
