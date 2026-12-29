@@ -69,10 +69,12 @@ import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredOutcome
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
+import skirout.editor.v1.stored.SubmittedCall
 import skirout.editor.v1.type_catalog.DataValue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Logger
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.seconds
 
 /** Delivery enters the same serialized update as claims, publications and provider changes. */
@@ -100,6 +102,10 @@ class EngineStoredData(
     private val identities: StoredCodec,
 ) : Submissions,
     RuntimeRegistrar {
+    /**
+     * Held while a change of [graph], [published] or [queries] is told to [active], and while a new activation gets them.
+     * So an activation hears each change in order, and never something older after it.
+     */
     private val lock = Any()
     private val active = MutableStateFlow<StoredActivation?>(null)
     private val current = MutableStateFlow(StoredView(emptyMap(), emptyMap(), 0, false))
@@ -120,14 +126,12 @@ class EngineStoredData(
                 // The activation owns it before anything can cancel this, since its scope does not end the workers.
                 StoredActivation(context, scope, holding, identities).also { started -> runtime.own { end(started) } }
             }
-        val attached =
-            synchronized(lock) {
-                active.value = next
-                Triple(graph, published, queries.toSet())
-            }
-        attached.first?.let(next::attach)
-        next.publish(attached.second)
-        next.demandChanged(attached.third, emptySet())
+        synchronized(lock) {
+            active.value = next
+            graph?.let(next::attach)
+            next.publish(published)
+            next.demandChanged(queries.toSet(), emptySet())
+        }
         runtime.coroutineScope.launch { next.values.collect { current.value = it } }
         // It ends with this activation and looks again at what waits with the next one.
         runtime.coroutineScope.launch { starts.collectLatest { it?.follow() } }
@@ -149,13 +153,17 @@ class EngineStoredData(
         advance: (() -> Unit) -> Unit = { it() },
     ) {
         val target = StoredTarget(graph, advance)
-        synchronized(lock) { this.graph = target }
-        active.value?.attach(target)
+        synchronized(lock) {
+            this.graph = target
+            active.value?.attach(target)
+        }
     }
 
     fun publish(published: PublishedValues?) {
-        synchronized(lock) { this.published = published }
-        active.value?.publish(published)
+        synchronized(lock) {
+            this.published = published
+            active.value?.publish(published)
+        }
     }
 
     internal fun demandChanged(
@@ -165,8 +173,8 @@ class EngineStoredData(
         synchronized(lock) {
             queries += opened
             queries -= closing
+            active.value?.demandChanged(opened, closing)
         }
-        active.value?.demandChanged(opened, closing)
     }
 
     suspend fun rows(query: StoredPlace): Map<StoredPlace, DataValue> =
@@ -323,7 +331,8 @@ private class StoredActivation(
                     context.host.messaging
                         .filterNotNull()
                         .first()
-                transport(session).commit(id, payload)
+                val subjects = submittedWork[id]?.subjects?.let(::WorkSubjects) ?: EmptyCoroutineContext
+                withContext(subjects) { transport(session).commit(id, payload) }
             },
             changed = ::changed,
             awaitVisible = { id -> visible.first { it >= id.sequence } },
@@ -612,16 +621,25 @@ private class StoredActivation(
         submittedWork.computeIfAbsent(entry.id) {
             val publication = publications.value
             val codec = publication?.let { StoredCodec(it.catalog, it.bindings) }
+            val call = StoredSubmission.serializer.fromBytes(entry.payload.toByteString())
             val subjects =
-                if (codec == null) {
-                    null
-                } else {
-                    val call = StoredSubmission.serializer.fromBytes(entry.payload.toByteString())
-                    val identities = call.lifetimes.map { codec.identity(it.owner).workSubjects }
-                    if (identities.isEmpty() || identities.any { it == null }) {
+                when {
+                    // Only a report of this server is kept apart, and that is for no player.
+                    call.call is SubmittedCall.KeptWrapper -> {
+                        emptySet()
+                    }
+
+                    codec == null -> {
                         null
-                    } else {
-                        identities.flatMapTo(linkedSetOf()) { it.orEmpty() }
+                    }
+
+                    else -> {
+                        val identities = call.lifetimes.map { codec.identity(it.owner).workSubjects }
+                        if (identities.isEmpty() || identities.any { it == null }) {
+                            null
+                        } else {
+                            identities.flatMapTo(linkedSetOf()) { it.orEmpty() }
+                        }
                     }
                 }
             context.host.work.begin("stored submission ${entry.id.sequence}", subjects)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run from the repository root. See tools/boat.md.
+# `cargo xtask check --on-boat` runs this from the repository root. See tools/boat.md.
 set -eu
 : "${BOAT_ID:?Set BOAT_ID to a dedicated Typewriter sandbox id}"
 prefix=$(git rev-parse --show-prefix)
@@ -67,6 +67,6 @@ if test -s "$patch"; then
 fi
 test "$(git write-tree)" = "$tree" || { echo 'Tree mismatch' >&2; exit 1; }
 export XTASK_BASE="$base"
-devenv shell -- cargo xtask check "$@"
+devenv shell -- cargo xtask check --emit-proofs "$@"
 REMOTE
 )"
