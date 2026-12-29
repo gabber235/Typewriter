@@ -346,24 +346,7 @@ val TriggerableTest by testSuite {
 
     test("a let that a link or an entry behind it reads makes the chain wait for the realm, and goes on from there") {
         val asked = CopyOnWriteArrayList<Set<String>>()
-        val realm =
-            object : Submissions {
-                override suspend fun submit(write: Write): Attempt {
-                    val keeps = (write as Changes).keeps.also { asked += it }
-                    return if (keeps.isEmpty()) {
-                        Committed
-                    } else {
-                        Kept(
-                            keeps.associateWith { PortableValue(actualType = int, payload = DataValue.integer(7L)) },
-                        )
-                    }
-                }
-
-                override suspend fun submit(write: GuardedWrite): Decision = error("Nothing here is guarded.")
-            }
-
-        fun reads(name: String) =
-            Var.Computed<Boolean, InteractionContext>(formula("$name == 7").reading(name, producer = "first", output = name))
+        val realm = keepingSevens(asked)
         val source = "let before = 7\nlet after = before\nlet unread = before"
         val changes = Var.Computed<Changes, InteractionContext>(formula(source))
         chain(
@@ -375,6 +358,35 @@ val TriggerableTest by testSuite {
         chain(stepEntry("first", changes = changes, next = listOf("second")), stepEntry("second"), writes = realm) shouldContainExactly
             listOf("first", "second")
         asked shouldContainExactly listOf(setOf("before", "after"), emptySet())
+    }
+
+    test("a let that is published while the action of its entry runs goes along to the links published with it") {
+        val said = plainSource(Said::class)
+        val asked = CopyOnWriteArrayList<Set<String>>()
+
+        fun content(
+            source: String,
+            condition: Var<Boolean, InteractionContext>,
+        ) = FormulaPublication(
+            saidEntry("start", next = listOf("first")),
+            stepEntry("first", changes = Var.Computed(formula(source)), triggers = listOf(link("second", condition))),
+            stepEntry("second"),
+        ).content()
+        lateinit var publishes: () -> Unit
+        val reached =
+            StepsReached {
+                if (it.event.entry.name == "first") publishes()
+                it.complete()
+            }
+        EventHarness(said, Event_startHandler(), reached.handler, writes = keepingSevens(asked)).use { events ->
+            publishes = { events.publish(content("let price = 7", reads("price"))) }
+            events.publish(content("let unread = 7", Var.Value(true)))
+            said.fire(Said(alex, "go"), originOf(alex))
+            repeat(4) { events.tick() }
+        }
+
+        asked shouldContainExactly listOf(setOf("price"))
+        reached.names shouldContainExactly listOf("first", "second")
     }
 
     test("two links to one entry are two ways there, each with its own condition") {
@@ -749,6 +761,22 @@ private object StepOutputs : DynamicProvider {
         produces(StepEntryFields.refused) { field("amount", int.nullable()) }
     }
 }
+
+/** Whether the let [name] that the entry `first` kept is seven, as [keepingSevens] keeps it. */
+private fun reads(name: String) =
+    Var.Computed<Boolean, InteractionContext>(formula("$name == 7").reading(name, producer = "first", output = name))
+
+/** A realm that makes every change and gives back seven for each let it is asked to keep, which it adds to [asked]. */
+private fun keepingSevens(asked: MutableList<Set<String>>) =
+    object : Submissions {
+        override suspend fun submit(write: Write): Attempt {
+            val keeps = (write as Changes).keeps.also { asked += it }
+            if (keeps.isEmpty()) return Committed
+            return Kept(keeps.associateWith { PortableValue(actualType = int, payload = DataValue.integer(7L)) })
+        }
+
+        override suspend fun submit(write: GuardedWrite): Decision = error("Nothing here is guarded.")
+    }
 
 /** The formula function `coins`, which gives what the purse [coins] holds when it is asked. */
 private fun purse(coins: AtomicInteger): FormulaFunction {

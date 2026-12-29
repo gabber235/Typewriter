@@ -261,7 +261,7 @@ private suspend fun Values<*>.made(changes: Changes): Attempt {
     if (changes == Changes.NONE) return Committed
     val keeps =
         chain()
-            .published.values
+            .applied.values
             ?.execution
             ?.keepsOf(resource.resource.toSkir())
             .orEmpty()
@@ -270,7 +270,7 @@ private suspend fun Values<*>.made(changes: Changes): Attempt {
 
 /** This step on its way out, with what its changes [kept] beside all it gave. */
 private suspend fun Values<Refusable>.leaving(kept: Kept): Values<*> {
-    val chains = checkNotNull(chain().published.chains) { "Only a publication has chains that values can go along." }
+    val chains = checkNotNull(chain().applied.chains) { "Only a publication has chains that values can go along." }
     return GoingOn(this, context.producing(resource, given + kept.values.mapValues { (_, value) -> chains.native(value) }))
 }
 

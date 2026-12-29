@@ -1142,6 +1142,9 @@ class EventRuntime(
         private val reader: EntryValueReader,
         private val causedBy: PrincipalId?,
     ) : Emitter {
+        /** The publication that is applied now, which the fields of an entry and its links read, however long ago the chain started. */
+        val applied: EngineContent get() = content
+
         suspend fun chat(subject: Identity): HasChat? {
             val plan =
                 RuleBindings(providers).link(
