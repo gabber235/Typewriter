@@ -2,7 +2,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Connects pointer navigation and visible element builders to [TimelinePlane].
 ///
-/// Scroll and pinch gestures update the controller directly. Element widgets
+/// Scroll and pinch gestures update the controller directly. The mouse draws a
+/// box over the ground that selects what it touches, and moves the plane as
+/// [MovesByHand] tells. A finger moves it on the ground. Element widgets
 /// receive only the visible overscanned projection, while drag gestures are
 /// handled by their specialised surfaces and cannot pan the plane at once.
 class TimelinePlaneSurface extends HookWidget {
@@ -17,6 +19,7 @@ class TimelinePlaneSurface extends HookWidget {
     required this.resolveResize,
     required this.neighbourOf,
     required this.onPoint,
+    required this.onBoxed,
     super.key,
   });
 
@@ -33,11 +36,30 @@ class TimelinePlaneSurface extends HookWidget {
   /// Tells which element the pointer is on, or null when it leaves one.
   final ValueChanged<TimelineIdentifier?> onPoint;
 
+  /// Receives what a box touches. Null where nothing can be selected.
+  final ValueChanged<Iterable<TimelineIdentifier>>? onBoxed;
+
   @override
   Widget build(BuildContext context) {
     final lastScale = useRef(1.0);
     final lastFocalPoint = useRef(Offset.zero);
     final lastPinch = useRef(1.0);
+    final offset = Offset(viewport.horizontalOffset, viewport.verticalOffset);
+    // One corner stays on the plane when that moves, the other with the mouse.
+    final boxFrom = useState<Offset?>(null);
+    final boxTo = useState(Offset.zero);
+    final box = switch (boxFrom.value) {
+      final from? => Rect.fromPoints(from - offset, boxTo.value),
+      null => null,
+    };
+    final touched = box == null
+        ? const <TimelinePlacedElement>[]
+        : [
+            for (final placed in placement.visibleElements)
+              if (placed.rect.overlaps(box)) placed,
+          ];
+    void move(Offset by) =>
+        controller.panBy(dx: -by.dx, dy: -by.dy, animate: false);
 
     void zoomAtPointer(double localDx, double scaleDelta) {
       controller.zoomAt(
@@ -70,103 +92,148 @@ class TimelinePlaneSurface extends HookWidget {
       }
     }
 
-    return ClipRect(
-      child: Listener(
-        onPointerSignal: handlePointerSignal,
-        onPointerPanZoomStart: (_) => lastPinch.value = 1,
-        onPointerPanZoomUpdate: (event) {
-          controller.panBy(
-            dx: -event.panDelta.dx,
-            dy: -event.panDelta.dy,
-            animate: false,
-          );
-          // The scale counts from where the fingers came down.
-          final pinch = event.scale / lastPinch.value;
-          lastPinch.value = event.scale;
-          if (pinch != 1) zoomAtPointer(event.localPosition.dx, pinch);
+    final plane = Listener(
+      onPointerSignal: handlePointerSignal,
+      onPointerPanZoomStart: (_) => lastPinch.value = 1,
+      onPointerPanZoomUpdate: (event) {
+        move(event.panDelta);
+        // The scale counts from where the fingers came down.
+        final pinch = event.scale / lastPinch.value;
+        lastPinch.value = event.scale;
+        if (pinch != 1) zoomAtPointer(event.localPosition.dx, pinch);
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onScaleStart: (details) {
+          lastScale.value = 1;
+          lastFocalPoint.value = details.localFocalPoint;
+        },
+        onScaleUpdate: (details) {
+          if (details.pointerCount < 2) return;
+          final focalDelta = details.localFocalPoint - lastFocalPoint.value;
+          lastFocalPoint.value = details.localFocalPoint;
+          move(focalDelta);
+
+          final scaleDelta = details.scale / lastScale.value;
+          lastScale.value = details.scale;
+          zoomAtPointer(details.localFocalPoint.dx, scaleDelta);
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onScaleStart: (details) {
-            lastScale.value = 1;
-            lastFocalPoint.value = details.localFocalPoint;
+          dragStartBehavior: DragStartBehavior.down,
+          onPanStart: (details) {
+            if (onBoxed == null || details.kind != PointerDeviceKind.mouse) {
+              return;
+            }
+            boxFrom.value = details.localPosition + offset;
+            boxTo.value = details.localPosition;
           },
-          onScaleUpdate: (details) {
-            if (details.pointerCount < 2) return;
-            final focalDelta = details.localFocalPoint - lastFocalPoint.value;
-            lastFocalPoint.value = details.localFocalPoint;
-            controller.panBy(
-              dx: -focalDelta.dx,
-              dy: -focalDelta.dy,
-              animate: false,
-            );
-
-            final scaleDelta = details.scale / lastScale.value;
-            lastScale.value = details.scale;
-            zoomAtPointer(details.localFocalPoint.dx, scaleDelta);
+          onPanUpdate: (details) {
+            if (boxFrom.value != null) {
+              boxTo.value = details.localPosition;
+            } else if (!controller.inPreview) {
+              move(details.delta);
+            }
           },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onPanUpdate: (details) {
-              if (controller.inPreview) return;
-              controller.panBy(
-                dx: -details.delta.dx,
-                dy: -details.delta.dy,
-                animate: false,
-              );
-            },
-            child: FocusTraversalGroup(
-              policy: TwoDFocusTraversalPolicy(
-                requestFocusCallback: FollowsFocus.onlyFocus,
-              ),
-              child: TimelinePlane(
-                placement: placement,
-                viewport: viewport,
-                style: style,
-                guides: controller.motion.guides,
-                guideColor: context.colors.selection,
-                children: [
-                  for (final placed in placement.visibleElements)
-                    TimelinePlaneChild(
-                      key: Key("TimelinePlaneChild-${placed.element.id}"),
-                      rect: placed.rect,
-                      childRect: placed.childrenRect,
-                      color: placed.element.color,
-                      // Each element is its own semantics node, so
-                      // assistive technology reaches cues one by one instead
-                      // of reading the plane as one merged label.
-                      child: Semantics(
-                        container: true,
-                        child: MouseRegion(
-                          onEnter: (_) => onPoint(placed.element.id),
-                          onExit: (_) => onPoint(null),
-                          child: _Comes(
-                            shown: placed.shown,
-                            child: placed.element.builder(
-                              context,
-                              TimelineElementBuildData(
-                                placed: placed,
-                                style: style,
-                                controller: controller,
-                                onCommitPreview: onCommitPreviews,
-                                resolveMovePreview: resolveMovePreview,
-                                snappingFor: snappingFor,
-                                resolveResize: resolveResize,
-                                neighbourOf: neighbourOf,
-                              ),
+          onPanEnd: (_) {
+            if (boxFrom.value == null) return;
+            boxFrom.value = null;
+            onBoxed?.call([for (final placed in touched) placed.element.id]);
+          },
+          onPanCancel: () => boxFrom.value = null,
+          child: FocusTraversalGroup(
+            policy: TwoDFocusTraversalPolicy(
+              requestFocusCallback: FollowsFocus.onlyFocus,
+            ),
+            child: TimelinePlane(
+              placement: placement,
+              viewport: viewport,
+              style: style,
+              guides: controller.motion.guides,
+              guideColor: context.colors.selection,
+              children: [
+                for (final placed in placement.visibleElements)
+                  TimelinePlaneChild(
+                    key: Key("TimelinePlaneChild-${placed.element.id}"),
+                    rect: placed.rect,
+                    childRect: placed.childrenRect,
+                    color: placed.element.color,
+                    // Each element is its own semantics node, so
+                    // assistive technology reaches cues one by one instead
+                    // of reading the plane as one merged label.
+                    child: Semantics(
+                      container: true,
+                      child: MouseRegion(
+                        onEnter: (_) => onPoint(placed.element.id),
+                        onExit: (_) => onPoint(null),
+                        child: _Comes(
+                          shown: placed.shown,
+                          child: placed.element.builder(
+                            context,
+                            TimelineElementBuildData(
+                              placed: placed,
+                              style: style,
+                              controller: controller,
+                              onCommitPreview: onCommitPreviews,
+                              resolveMovePreview: resolveMovePreview,
+                              snappingFor: snappingFor,
+                              resolveResize: resolveResize,
+                              neighbourOf: neighbourOf,
                             ),
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),
       ),
     );
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          MovesByHand(onMove: move, child: plane),
+          IgnorePointer(
+            child: CustomPaint(
+              painter: _TouchedPainter(
+                [for (final placed in touched) placed.rect],
+                context.colors.selection,
+                context.shapes.mediumBorderRadius,
+              ),
+            ),
+          ),
+          SelectionBox(box: box),
+        ],
+      ),
+    );
   }
+}
+
+/// Rings what a box touches.
+class _TouchedPainter extends CustomPainter {
+  _TouchedPainter(this.touched, this.color, this.radius);
+
+  final List<Rect> touched;
+  final Color color;
+  final BorderRadius radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ring = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5;
+    for (final rect in touched) {
+      canvas.drawRRect(radius.toRRect(rect.inflate(2)), ring);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TouchedPainter old) =>
+      color != old.color || !listEquals(touched, old.touched);
 }
 
 /// Lets [child] come in and leave as far as it is [shown].

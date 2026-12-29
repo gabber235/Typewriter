@@ -546,23 +546,10 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       ..color = style.light
       ..style = PaintingStyle.stroke
       ..strokeWidth = max(2.5, 2 * _pixel);
-    for (final touched in marks.rings) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(touched.inflate(2), const Radius.circular(12)),
-        ring,
-      );
-    }
-    if (marks.box case final box?) {
-      final shape = RRect.fromRectAndRadius(box, Radius.circular(6 * _pixel));
-      canvas
-        ..drawRRect(shape, Paint()..color = style.light.withValues(alpha: 0.1))
-        ..drawRRect(
-          shape,
-          Paint()
-            ..color = style.light.withValues(alpha: 0.7)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5 * _pixel,
-        );
+    for (final id in marks.touched) {
+      final touched = graphLayout.placementsById[id];
+      if (touched == null) continue;
+      canvas.drawPath(_shapeOf(id, touched.bounds.inflate(2)), ring);
     }
     if (marks.draft case final corners?) {
       _paintLine(canvas, corners, style.light, arrow: true, width: 2.5);

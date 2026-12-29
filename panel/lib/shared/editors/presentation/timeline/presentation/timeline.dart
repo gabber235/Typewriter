@@ -36,12 +36,16 @@ class Timeline extends HookConsumerWidget {
     required this.data,
     this.style,
     this.onElementsCommited,
+    this.onBoxed,
     super.key,
   });
 
   final TimelineData data;
   final TimelineStyle? style;
   final TimelineCommit? onElementsCommited;
+
+  /// Receives what a box touches. Without it, the mouse draws none.
+  final ValueChanged<Iterable<TimelineIdentifier>>? onBoxed;
 
   int framesJump() => HeldCommands.biggerSteps.isHeld ? 10 : 1;
 
@@ -208,6 +212,7 @@ class Timeline extends HookConsumerWidget {
                 resolveResize: (edge) => data.resizeOf(edge, layout),
                 neighbourOf: (edge) => data.neighbourOf(edge, layout),
                 onPoint: (id) => pointed.value = id,
+                onBoxed: onBoxed,
                 key: planeGlobalKey,
               );
 

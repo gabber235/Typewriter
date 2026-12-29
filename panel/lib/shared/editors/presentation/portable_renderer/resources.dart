@@ -311,7 +311,13 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         ),
       );
     }
+    final onBoxed = PortableResourcesInteractionScope.maybeOf(context)?.onBoxed;
     final timeline = Timeline(
+      onBoxed: onBoxed == null
+          ? null
+          : (touched) => onBoxed(context, [
+              for (final id in touched) skir.ResourceId(value: id.id),
+            ]),
       data: TimelineData(tracks: tracks),
       style: layout.appearance == null
           ? null

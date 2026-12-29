@@ -32,6 +32,14 @@ class AuthoredResourcesInteractions extends StatelessWidget {
     ),
     selectableFor: (resource) =>
         AuthoringResourceIdentifier.inScope(authoringScope, resource),
+    onBoxed: (context, resources) =>
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(selectionProvider.notifier).takeBox([
+          for (final resource in resources)
+            AuthoringResourceIdentifier.inScope(authoringScope, resource),
+        ]),
     itemBuilder: (context, view, member, content) {
       final resources = _AuthoredResourcesScope.of(context);
       if (resources == null) return content;

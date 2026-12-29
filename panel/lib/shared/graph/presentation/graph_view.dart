@@ -197,11 +197,12 @@ class _GraphView extends HookConsumerWidget {
       return () => FocusManager.instance.removeListener(onFocusChange);
     }, [viewport]);
 
+    final box = useState<Rect?>(null);
     final hovered = useState<GraphIdentifier?>(null);
     final selected = {
       for (final id in ref.watch(selectionProvider)) GraphIdentifier(id.id),
     };
-    final linking = holds ? null : graph.linking;
+    final linking = holds || box.value != null ? null : graph.linking;
     final line = useState<GraphPointedLine?>(null);
     final draft = useState<GraphLinkDraft?>(null);
     final light = _useLight(
@@ -210,6 +211,7 @@ class _GraphView extends HookConsumerWidget {
         elements: switch (draft.value) {
           _? => const {},
           _ when holds => interaction.movingIds,
+          _ when box.value != null => selected,
           _ => {?hovered.value, if (hovered.value == null) ...selected},
         },
         edge: draft.value?.line?.id ?? line.value?.id,
@@ -336,10 +338,12 @@ class _GraphView extends HookConsumerWidget {
     // drag of the ground until it is sure.
     final held = useRef<Offset?>(null);
     final pressed = useRef<Offset?>(null);
-    final wheelHeld = useRef(false);
-    final box = useState<Rect?>(null);
+    // A box begins on the scene, so it stays there while the view moves.
     final boxStart = useRef<Offset?>(null);
-    final boxing = box.value != null;
+    // The mouse comes over the graph before it presses, so the viewer knows in
+    // time that it may not move along with a box.
+    final byMouse = useState(false);
+    bool draws() => byMouse.value && graph.selectableFor != null;
     List<GraphPlacedElement> boxed() => switch (box.value) {
       final area? => [
         for (final placed in baseLayout.placementsById.values)
@@ -359,19 +363,11 @@ class _GraphView extends HookConsumerWidget {
     }
 
     void finishBox() {
-      final selectableFor = graph.selectableFor;
       final touched = boxed();
-      box.value = null;
-      boxStart.value = null;
-      if (selectableFor == null || touched.isEmpty) return;
-      ref
-          .read(selectionProvider.notifier)
-          .selectAll(
-            {
-              ...ref.read(selectionProvider),
-              for (final placed in touched) selectableFor(placed.id),
-            }.toList(),
-          );
+      box.value = boxStart.value = null;
+      ref.read(selectionProvider.notifier).takeBox([
+        for (final placed in touched) graph.selectableFor!(placed.id),
+      ]);
     }
 
     void onSignal(PointerSignalEvent signal) {
@@ -449,17 +445,12 @@ class _GraphView extends HookConsumerWidget {
 
     final marks = GraphMarks(
       pointed: hovered.value ?? (selected.length == 1 ? selected.first : null),
-      box: box.value,
       resized: layout.placementsById[interaction.resize?.id]?.bounds,
       draft: switch (draft.value) {
         final draft? => _draftPath(baseLayout, draft),
         null => null,
       },
-      rings: [
-        for (final placed in boxed()) placed.bounds,
-        if (draft.value?.target case final target?)
-          ?baseLayout.placementsById[target]?.bounds,
-      ],
+      touched: {for (final placed in boxed()) placed.id, ?draft.value?.target},
     );
 
     final built = _useBuilt();
@@ -487,23 +478,18 @@ class _GraphView extends HookConsumerWidget {
       maxScale: Graph.kGraphMaxScale,
       // The wheel is answered here, where its steps run into each other.
       scaleFactor: double.infinity,
-      panEnabled: !boxing,
-      scaleEnabled: !boxing,
+      panEnabled: !draws(),
       transformationController: viewport.transformation,
       onInteractionStart: (_) {
         viewport.hold();
         pressed.value = held.value;
-        final at = held.value;
-        if (at == null ||
-            graph.selectableFor == null ||
-            !HeldCommands.selectBox.isHeld) {
-          return;
+        if (held.value case final at? when draws()) {
+          boxStart.value = toScene(at);
         }
-        boxStart.value = toScene(at);
-        if (boxStart.value case final start?) box.value = start & Size.zero;
       },
       onInteractionEnd: (_) {
-        if (boxStart.value != null) return finishBox();
+        if (box.value != null) return finishBox();
+        boxStart.value = null;
         final at = pressed.value;
         if (at == null) return;
         pressed.value = null;
@@ -592,38 +578,42 @@ class _GraphView extends HookConsumerWidget {
       },
     );
 
+    void uses(PointerEvent event) =>
+        byMouse.value = event.kind == PointerDeviceKind.mouse;
     canvas = Listener(
-      onPointerHover: (hover) => pointAtLine(
-        hovered.value == null ? lineAt(hover.position)?.edge.id : null,
-        at: toScene(hover.position),
-      ),
+      onPointerPanZoomStart: uses,
+      onPointerHover: (hover) {
+        uses(hover);
+        pointAtLine(
+          hovered.value == null ? lineAt(hover.position)?.edge.id : null,
+          at: toScene(hover.position),
+        );
+      },
       onPointerDown: (down) {
+        uses(down);
         held.value = down.position;
-        wheelHeld.value = down.buttons == kMiddleMouseButton;
       },
       onPointerMove: (move) {
-        if (wheelHeld.value) return viewport.pan(move.delta);
-        if (boxStart.value case final start?) {
-          if (toScene(move.position) case final at?) {
-            box.value = Rect.fromPoints(start, at);
-          }
-          return;
-        }
         final from = pressed.value;
-        if (from == null) return;
-        if ((move.position - from).distance > kTouchSlop / 2) {
+        final start = boxStart.value;
+        // A hand that shakes a little only clicks.
+        final slop = start == null ? kTouchSlop / 2 : 4;
+        if (from != null && (move.position - from).distance > slop) {
           pressed.value = null;
         }
+        if (start == null || pressed.value != null) return;
+        if (toScene(move.position) case final at?) {
+          box.value = Rect.fromPoints(start, at);
+        }
       },
-      onPointerUp: (_) {
-        held.value = null;
-        wheelHeld.value = false;
-      },
-      onPointerCancel: (_) {
-        held.value = pressed.value = boxStart.value = null;
-        box.value = null;
-        wheelHeld.value = false;
-      },
+      onPointerUp: (_) => held.value = null,
+      onPointerCancel: (_) =>
+          held.value = pressed.value = boxStart.value = box.value = null,
+      child: canvas,
+    );
+    canvas = MovesByHand(
+      onMove: viewport.pan,
+      onLetGo: viewport.roll,
       child: canvas,
     );
 
@@ -704,6 +694,18 @@ class _GraphView extends HookConsumerWidget {
         fit: StackFit.expand,
         children: [
           graph.canvasBuilder?.call(context, toGrid, canvas) ?? canvas,
+          ListenableBuilder(
+            listenable: viewport.transformation,
+            builder: (context, _) => SelectionBox(
+              box: switch (box.value) {
+                final area? => MatrixUtils.transformRect(
+                  viewport.transformation.value,
+                  area,
+                ),
+                null => null,
+              },
+            ),
+          ),
           if (!overview && !holds && draft.value == null)
             GraphSignposts(
               viewport: viewport,

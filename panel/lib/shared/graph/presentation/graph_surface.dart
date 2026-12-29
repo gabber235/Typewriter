@@ -75,11 +75,8 @@ abstract class GraphHold with _$GraphHold {
 @freezed
 abstract class GraphMarks with _$GraphMarks {
   const factory GraphMarks({
-    /// The box that selects what it touches.
-    Rect? box,
-
-    /// What that box touches.
-    @Default(<Rect>[]) List<Rect> rings,
+    /// What a box or the end of a line touches.
+    @Default(<GraphIdentifier>{}) Set<GraphIdentifier> touched,
 
     /// Where the element is that a person resizes.
     Rect? resized,
