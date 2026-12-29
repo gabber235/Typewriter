@@ -90,7 +90,6 @@ class CueTimeline extends StatelessWidget {
                               startFrame: cue.start,
                               endFrame: end,
                               parentId: null,
-                              color: Colors.blue,
                               children: const [],
                               builder: _cue(cue.label),
                             )
@@ -99,7 +98,6 @@ class CueTimeline extends StatelessWidget {
                               id: TimelineIdentifier(cue.label),
                               frame: cue.start,
                               parentId: null,
-                              color: Colors.orange,
                               builder: _cue(cue.label),
                             ),
                       ],

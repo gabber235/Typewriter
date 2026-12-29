@@ -107,7 +107,7 @@ class TimelineSnapping {
     for (final preview in previews)
       if (data.elementsById[preview.id] case final element?)
         ...() {
-          final offset = data.offsetOf(element);
+          final offset = data.offsetOfPreview(preview);
           final start =
               offset +
               (original ? preview.originalStartFrame : preview.startFrame);

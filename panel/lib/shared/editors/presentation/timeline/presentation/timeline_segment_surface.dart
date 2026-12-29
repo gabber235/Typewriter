@@ -32,7 +32,8 @@ class TimelineSegmentSurface extends StatelessWidget {
     final style = data.style;
     final id = data.element.id;
     final placed = data.placed;
-    const round = Radius.circular(8);
+    final nested = placed.element.parentId != null;
+    final round = Radius.circular(nested ? 5 : 8);
     final radius = BorderRadius.horizontal(
       left: placed.joinsBefore ? Radius.zero : round,
       right: placed.joinsAfter ? Radius.zero : round,
@@ -40,6 +41,9 @@ class TimelineSegmentSurface extends StatelessWidget {
     final held = data.isPrimaryPreview;
     // A short segment stays more than its edges.
     final handle = min(style.edgeHandleWidth, data.placed.rect.width / 4);
+    // Some ground of what holds it stays in sight, also where they start or end
+    // together.
+    final inset = min(style.nestedInset, placed.rect.width / 4);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -50,12 +54,17 @@ class TimelineSegmentSurface extends StatelessWidget {
           child: TimelineDrag(
             data: data,
             mode: const TimelineMoveMode(),
+            betweenOwners: true,
             start: () => switch (data.resolveMovePreview(id)) {
               final preview? => TimelineResize(preview),
               null => null,
             },
             child: AnimatedContainer(
               duration: _change,
+              margin: EdgeInsets.only(
+                left: placed.startsOwner ? inset : 0,
+                right: placed.endsOwner ? inset : 0,
+              ),
               decoration: BoxDecoration(
                 color: fillColor,
                 borderRadius: radius,

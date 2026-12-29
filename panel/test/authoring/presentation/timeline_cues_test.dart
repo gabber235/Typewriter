@@ -81,4 +81,100 @@ void main() {
     // The inspector reads the saved cue again.
     await panel.settle();
   });
+
+  group("a cue that can hold cues", () {
+    final breath = cue("Breath", from: 5, to: 15);
+    final climbs = cue("Climbs", from: 20, to: 80, cues: [breath]);
+    final trips = cue("Trips", from: 90, to: 110);
+    final stairs = scene(
+      "Stairs",
+      tracks: [
+        track("Keeper", cues: [climbs, trips]),
+      ],
+    );
+    final keeper = stairs.tracks.single;
+
+    Future<PanelDriver> open(WidgetTester tester) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        realm(scenes: [stairs]),
+      ]);
+      await panel.openSurface(stairs.sceneId);
+      return panel;
+    }
+
+    for (final (name, dragged, by, owner, frames) in [
+      (
+        "takes in what is dragged onto it",
+        trips,
+        (WidgetTester tester, PanelDriver panel) =>
+            panel.item("Breath").rect.center - panel.item("Trips").rect.center,
+        climbs.cueId,
+        null,
+      ),
+      (
+        "lets go of what is dragged off it",
+        breath,
+        (WidgetTester tester, PanelDriver panel) => Offset(
+          panel.item("Trips").rect.right - panel.item("Breath").rect.left + 40,
+          30,
+        ),
+        keeper.trackId,
+        null,
+      ),
+      (
+        "takes along what it holds",
+        climbs,
+        (WidgetTester tester, PanelDriver panel) => const Offset(60, 0),
+        keeper.trackId,
+        (5, 15),
+      ),
+    ]) {
+      testWidgets(name, (tester) async {
+        final panel = await open(tester);
+        final way = by(tester, panel);
+        final pointer = await tester.startGesture(
+          panel.item(dragged.name).rect.topCenter + const Offset(0, 20),
+          kind: PointerDeviceKind.mouse,
+        );
+        for (var step = 0; step < 10; step++) {
+          await pointer.moveBy(way / 10);
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await pointer.up();
+        await panel.settle();
+
+        final realm = panel.world.requireRealm;
+        expect(realm.saves, hasLength(1));
+        expect(realm.document.relations.ownerOf(dragged.cueId), owner);
+        if (frames != null) {
+          expect(realm.document.frames(breath.cueId), frames);
+          expect(realm.document.relations.ownerOf(breath.cueId), climbs.cueId);
+        }
+      });
+    }
+
+    testWidgets("the arrows take a cue out of another and back in", (
+      tester,
+    ) async {
+      final panel = await open(tester);
+      await panel.tabTo("Breath", limit: 40);
+      await panel.press(LogicalKeyboardKey.space);
+      await panel.pressShifted(LogicalKeyboardKey.keyM);
+      await panel.press(LogicalKeyboardKey.arrowUp);
+      await panel.press(LogicalKeyboardKey.escape);
+      await panel.settle();
+
+      final realm = panel.world.requireRealm;
+      expect(realm.document.relations.ownerOf(breath.cueId), keeper.trackId);
+      expect(realm.document.frames(breath.cueId), (25, 35));
+
+      await panel.pressShifted(LogicalKeyboardKey.keyM);
+      await panel.press(LogicalKeyboardKey.arrowDown);
+      await panel.press(LogicalKeyboardKey.escape);
+      await panel.settle();
+      expect(realm.document.relations.ownerOf(breath.cueId), climbs.cueId);
+      expect(realm.document.frames(breath.cueId), (5, 15));
+    });
+  });
 }

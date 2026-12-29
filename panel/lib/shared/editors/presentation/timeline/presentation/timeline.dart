@@ -10,11 +10,15 @@ class TimelineCommitPayload {
     required this.id,
     required this.startFrame,
     required this.endFrame,
+    this.owner,
   });
 
   final TimelineIdentifier id;
   final int startFrame;
   final int endFrame;
+
+  /// The segment or track it goes to, or null when it stays with its owner.
+  final TimelineIdentifier? owner;
 }
 
 /// Persists committed frame changes outside the timeline feature.
@@ -39,12 +43,33 @@ class Timeline extends HookConsumerWidget {
     required this.data,
     this.style,
     this.onElementsCommited,
+    this.canOwn,
     super.key,
   });
 
   final TimelineData data;
   final TimelineStyle? style;
   final TimelineCommit? onElementsCommited;
+
+  /// Whether the first can own the second, a segment or track and an element.
+  /// Without it everything stays with its owner.
+  final bool Function(TimelineIdentifier owner, TimelineIdentifier element)?
+  canOwn;
+
+  /// What takes the element [id] to [owner], or null when it cannot go there.
+  MoveTimelinePreview? _moveTo(
+    TimelineIdentifier owner,
+    TimelineIdentifier id,
+  ) {
+    final element = data.elementsById[id];
+    if (element == null || data.isIn(owner, id)) return null;
+    if (owner == (element.parentId ?? data.trackByElementId[id])) {
+      return data.movePreview(id);
+    }
+    return canOwn?.call(owner, id) ?? false
+        ? data.movePreview(id, into: owner)
+        : null;
+  }
 
   int framesJump() => HeldCommands.biggerSteps.isHeld ? 10 : 1;
 
@@ -123,6 +148,8 @@ class Timeline extends HookConsumerWidget {
                   layout,
                   heightOf: (track) => style.trackHeight(track.laneCount),
                   animate: moves,
+                  laneExtent: style.laneHeight + style.laneGap,
+                  nestedInset: style.nestedInset,
                 )
                 ..guide(controller.guides, animate: moves);
               final didApplyInitialZoom = useRef(false);
@@ -178,12 +205,7 @@ class Timeline extends HookConsumerWidget {
                 try {
                   if (previews.isEmpty) return;
                   await onElementsCommited?.call([
-                    for (final preview in previews)
-                      TimelineCommitPayload(
-                        id: preview.id,
-                        startFrame: preview.startFrame,
-                        endFrame: preview.endFrame,
-                      ),
+                    for (final preview in previews) ...data.changesOf(preview),
                   ]);
                 } finally {
                   if (context.mounted) controller.landed();
@@ -221,6 +243,17 @@ class Timeline extends HookConsumerWidget {
                 placement: placement,
                 onCommitPreviews: commitPreviews,
                 resolveMovePreview: data.movePreview,
+                moveAt: (id, position) => shownNow.value
+                    .ownersAt(
+                      position +
+                          Offset(
+                            controller.horizontalOffset,
+                            controller.verticalOffset,
+                          ),
+                    )
+                    .map((owner) => _moveTo(owner, id))
+                    .nonNulls
+                    .firstOrNull,
                 snappingFor: (id) => TimelineSnapping(data, held: {id}),
                 resolveResize: (edge) => data.resizeOf(edge, layout),
                 neighbourOf: (edge) => data.neighbourOf(edge, layout),
@@ -254,6 +287,21 @@ class Timeline extends HookConsumerWidget {
                   FocusManager.instance.removeListener(onFocusChange);
                 };
               }, [placement]);
+
+              /// Takes what is moved to the owner above or below its own.
+              void change(TraversalDirection direction) {
+                final held = controller.previews.firstOrNull;
+                if (held is! MoveTimelinePreview) return;
+                final moves = [
+                  for (final owner in data.ownersAround(held))
+                    ?_moveTo(owner, held.id),
+                ];
+                final now = moves.indexWhere((it) => it.into == held.into);
+                final next =
+                    now + (direction == TraversalDirection.down ? 1 : -1);
+                if (now < 0 || next < 0 || next >= moves.length) return;
+                controller.moveInto(moves[next]);
+              }
 
               /// Moves what is edited by one key press.
               void step(TraversalDirection direction, {bool both = false}) {
@@ -357,8 +405,15 @@ class Timeline extends HookConsumerWidget {
 
                                 TimelineMoveIntent:
                                     CallbackAction<TimelineMoveIntent>(
-                                      onInvoke: (intent) =>
-                                          step(intent.direction),
+                                      onInvoke: (intent) {
+                                        if (intent.direction
+                                            case TraversalDirection.up ||
+                                                TraversalDirection.down) {
+                                          change(intent.direction);
+                                        }
+                                        step(intent.direction);
+                                        return null;
+                                      },
                                     ),
                                 TimelineResizeIntent:
                                     CallbackAction<TimelineResizeIntent>(
@@ -387,4 +442,24 @@ class Timeline extends HookConsumerWidget {
       ),
     );
   }
+}
+
+extension on TimelineData {
+  /// What a caller has to save for [preview], with what moves along inside it.
+  Iterable<TimelineCommitPayload> changesOf(TimelinePreview preview) => [
+    TimelineCommitPayload(
+      id: preview.id,
+      startFrame: preview.startFrame,
+      endFrame: preview.endFrame,
+      owner: preview.into,
+    ),
+    if (elementsById[preview.id] case final TimelineSegment segment)
+      if (preview is ResizeStartTimelinePreview && preview.change != 0)
+        for (final held in segment.heldUnder(preview))
+          TimelineCommitPayload(
+            id: held.id,
+            startFrame: held.startFrame,
+            endFrame: held.endFrame,
+          ),
+  ];
 }

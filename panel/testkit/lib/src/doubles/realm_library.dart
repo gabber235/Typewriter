@@ -118,6 +118,10 @@ AuthoringDocument realmDocument({
     !scenesInBooks || sceneList.every((scene) => scene.bookId != null),
     "Either every scene has a book, or none has.",
   );
+  final cuesHoldCues = sceneList
+      .expand((scene) => scene.tracks)
+      .expand((track) => track.cues)
+      .any((cue) => cue.cues.isNotEmpty);
   {
     record(realmRootId, "realm", {
       "sections": links(realmRootId, [
@@ -205,11 +209,12 @@ AuthoringDocument realmDocument({
         "cues": links(
           track.trackId,
           track.cues.map((cue) => cue.cueId),
-          _trackCues,
+          cuesHoldCues ? _trackCuesAlone : _trackCues,
         ),
         "scene": backReference(scene.sceneId, _sceneTracks),
       });
-      for (final cue in track.cues) {
+      final ownCues = track.cues.map((cue) => cue.cueId).toSet();
+      for (final cue in track.cues.expand((cue) => cue.withHeld)) {
         record(cue.cueId, cue.kind, {
           "name": skir.DataValue.wrapStringValue(cue.name),
           "placement": switch (cue.endFrame) {
@@ -219,14 +224,22 @@ AuthoringDocument realmDocument({
             ),
             null => TimelineKeyframePlacement(frame: cue.startFrame),
           }.toAuthoredValue(),
-          "track": backReference(track.trackId, _trackCues),
+          if (cuesHoldCues)
+            "cues": links(cue.cueId, cue.cues.map((it) => it.cueId), _cueCues)
+          else if (ownCues.contains(cue.cueId))
+            "track": backReference(track.trackId, _trackCues),
         });
       }
     }
   }
   return AuthoringDocument(
     confirmedObservation: skir.AuthoringObservationId(value: "library:saved"),
-    catalog: catalog ?? libraryCatalog(scenesInBooks: scenesInBooks),
+    catalog:
+        catalog ??
+        libraryCatalog(
+          scenesInBooks: scenesInBooks,
+          cuesHoldCues: cuesHoldCues,
+        ),
     entries: entries,
     links: projections,
   );
@@ -334,6 +347,24 @@ const _trackCues = _LibraryRelation(
   backReference: "track",
   ownership: true,
 );
+
+/// [_trackCues] where a cue can also be in another cue, so it names neither.
+const _trackCuesAlone = _LibraryRelation(
+  kind: "trackCues",
+  relation: "library.track.cues",
+  owner: "track",
+  field: "cues",
+  member: "cue",
+  ownership: true,
+);
+const _cueCues = _LibraryRelation(
+  kind: "cueCues",
+  relation: "library.cue.cues",
+  owner: "cue",
+  field: "cues",
+  member: "cue",
+  ownership: true,
+);
 const _libraryRelations = [
   _realmSections,
   _libraryBooks,
@@ -342,7 +373,6 @@ const _libraryRelations = [
   _bookTags,
   _bookPages,
   _sceneTracks,
-  _trackCues,
 ];
 
 /// The type of resource [kind] (realm, library, taxonomy, book, tag, page,
@@ -360,11 +390,14 @@ skir.TypeDefinitionId libraryType(String kind) => _definition(kind);
 ///
 /// With [scenesInBooks] a scene is a kind of page instead of a section, beside
 /// the kinds "sequencePage", "staticPage" and "manifestPage".
+///
+/// With [cuesHoldCues] a cue owns cues, as a track does.
 CheckedEditorCatalog libraryCatalog({
   skir.CatalogGeneration? generation,
   skir.ResourcesLayout? booksLayout,
   Map<String, String> pageKinds = const {},
   bool scenesInBooks = false,
+  bool cuesHoldCues = false,
 }) {
   final text = skir.TypeTemplate.wrapScalar(skir.ScalarKind.text);
   final integer = skir.TypeTemplate.wrapScalar(
@@ -404,7 +437,10 @@ CheckedEditorCatalog libraryCatalog({
     "cue": {
       "name": text,
       "placement": _template("cuePlacement"),
-      "track": _template("trackCuesBackLink"),
+      if (cuesHoldCues)
+        "cues": _template("cueCuesCollection")
+      else
+        "track": _template("trackCuesBackLink"),
     },
     "segment": {"startFrame": integer, "endFrame": integer},
     "keyframe": {"frame": integer},
@@ -571,7 +607,10 @@ CheckedEditorCatalog libraryCatalog({
   }
   final relations = <skir.RelationContract>[];
   final bindings = <skir.EndpointBindingTemplate>[];
-  for (final spec in _libraryRelations) {
+  for (final spec in [
+    ..._libraryRelations,
+    if (cuesHoldCues) ...[_trackCuesAlone, _cueCues] else _trackCues,
+  ]) {
     types.add(
       _published(
         "${spec.kind}Link",

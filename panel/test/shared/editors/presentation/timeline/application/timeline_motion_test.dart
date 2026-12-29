@@ -46,6 +46,44 @@ void main() {
     expect(motion.moves, isFalse);
   });
 
+  test("what goes to another owner sets off from where it was seen", () {
+    final style = TimelineStyle.fallback(buildTheme(Brightness.light));
+    final data = timeline()
+        .track(
+          id: "first",
+          elements: [
+            .segment("holder", 10, 60, [.segment("cue", 5, 20)]),
+          ],
+        )
+        .build();
+    final motion = TimelineMotion();
+    Rect seen(List<TimelinePreview> previews) {
+      final layout = data.layout(previews: previews);
+      motion.follow(
+        layout,
+        heightOf: (track) => style.trackHeight(track.laneCount),
+        animate: true,
+        laneExtent: style.laneHeight + style.laneGap,
+        nestedInset: style.nestedInset,
+      );
+      return const TimelinePlacementEngine()
+          .build(
+            layout: layout,
+            viewport: defaultTimelineViewport,
+            style: style,
+            motion: motion,
+          )
+          .placementById[cue]!
+          .rect;
+    }
+
+    final before = seen(const []);
+    final out = data.movePreview(cue, into: const TimelineIdentifier("first"))!;
+    expect(seen([out]), rectMoreOrLessEquals(before));
+    motion.finish();
+    expect(seen([out]).top, greaterThan(before.top));
+  });
+
   test("rows make room gradually when a track needs one more", () {
     final motion = following(scene())..to(scene(second: true), animate: true);
     expect(motion.tracks.last.top, 1);

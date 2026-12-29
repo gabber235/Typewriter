@@ -315,6 +315,10 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
       style: layout.appearance == null
           ? null
           : _resourceTimelineStyle(context, childScope, layout.appearance!),
+      canOwn: (owner, element) => host.canOwn(
+        skir.ResourceId(value: owner.id),
+        skir.ResourceId(value: element.id),
+      ),
       onElementsCommited: childScope.enabled && !childScope.readOnly
           ? (changes) async {
               // It keeps showing where they were put until this is settled.
@@ -326,6 +330,10 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                       skir.ResourceId(value: change.id.id),
                       change.startFrame,
                       change.endFrame,
+                      owner: switch (change.owner) {
+                        final owner? => skir.ResourceId(value: owner.id),
+                        null => null,
+                      },
                     ),
                 ], context: childScope.invocation),
               );
@@ -1144,7 +1152,6 @@ TimelineElement? _timelineElement(
   final id = TimelineIdentifier(cue.resource.value);
   final openResource = scope.openResource;
   final open = openResource == null ? null : () => openResource(cue.resource);
-  final color = cue.appearance.accentColor;
   final selectable = PortableResourcesInteractionScope.maybeOf(context)
       ?.selectableFor
       ?.call(cue.resource);
@@ -1160,7 +1167,6 @@ TimelineElement? _timelineElement(
       id: id,
       frame: frame,
       parentId: parent,
-      color: color,
       builder: build,
     ),
     PortableTimelineSegment(:final startFrame, :final endFrame) =>
@@ -1169,7 +1175,6 @@ TimelineElement? _timelineElement(
         startFrame: startFrame,
         endFrame: endFrame,
         parentId: parent,
-        color: color,
         children: [
           for (final child in cue.children)
             if (_timelineElement(context, child, scope, id) case final value?
@@ -1213,6 +1218,7 @@ TimelineStyle _resourceTimelineStyle(
       positive: true,
     ),
     laneGap: dimension(appearance.laneGap, base.laneGap),
+    nestedInset: base.nestedInset,
     headerPadding: dimension(appearance.headerPadding, base.headerPadding),
     minHeaderWidth: base.minHeaderWidth,
     maxHeaderWidth: base.maxHeaderWidth,

@@ -445,6 +445,10 @@ final class AuthoredPresentationHost extends ChangeNotifier
   }) => _moveTimelineElements(changes, context: context);
 
   @override
+  bool canOwn(skir.ResourceId owner, skir.ResourceId resource) =>
+      authored.owningField(owner, resource) != null;
+
+  @override
   Future<PortablePresentationWriteResult> addMapRow(
     skir.BindingRef reference, {
     required PortableInvocationContext context,

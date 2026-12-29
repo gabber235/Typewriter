@@ -49,26 +49,19 @@ class TimelinePlane extends MultiChildRenderObjectWidget {
   }
 }
 
-/// Supplies content geometry and child background geometry to the render plane.
+/// Supplies content geometry to the render plane.
 class TimelinePlaneChild extends ParentDataWidget<_TimelinePlaneParentData> {
   const TimelinePlaneChild({
     required this.rect,
-    required this.childRect,
-    required this.color,
     required super.child,
     super.key,
   });
 
   final Rect rect;
-  final Rect? childRect;
-  final Color color;
 
   @override
   void applyParentData(RenderObject renderObject) {
-    renderObject.parentData! as _TimelinePlaneParentData
-      ..rect = rect
-      ..childRect = childRect
-      ..color = color;
+    (renderObject.parentData! as _TimelinePlaneParentData).rect = rect;
     final parent = renderObject.parent;
     if (parent is RenderObject) {
       parent.markNeedsLayout();
@@ -81,8 +74,6 @@ class TimelinePlaneChild extends ParentDataWidget<_TimelinePlaneParentData> {
 
 class _TimelinePlaneParentData extends ContainerBoxParentData<RenderBox> {
   Rect rect = Rect.zero;
-  Rect? childRect;
-  Color color = Colors.transparent;
 }
 
 /// Flutter render object that paints the timeline's non widget layers.
@@ -174,7 +165,6 @@ class RenderTimelinePlane extends RenderBox
     final bounds = offset & size;
     canvas.drawRect(bounds, Paint()..color = _style.palette.trackBackground);
     _paintTracks(canvas, offset);
-    _paintElementBackgrounds(canvas, offset);
     _paintGrid(canvas, offset);
 
     defaultPaint(context, offset);
@@ -224,33 +214,6 @@ class RenderTimelinePlane extends RenderBox
             ),
         )
         ..drawLine(rect.bottomLeft, rect.bottomRight, dividerPaint);
-    }
-  }
-
-  void _paintElementBackgrounds(Canvas canvas, Offset offset) {
-    var child = firstChild;
-    while (child != null) {
-      final parentData = child.parentData! as _TimelinePlaneParentData;
-      final childRect = parentData.childRect;
-      child = parentData.nextSibling;
-      if (childRect == null) continue;
-      final rect = Rect.fromLTWH(
-        offset.dx + childRect.left - viewport.horizontalOffset,
-        offset.dy + childRect.top - viewport.verticalOffset,
-        childRect.width,
-        childRect.height,
-      );
-      final screenRect = offset & size;
-
-      if (!rect.overlaps(screenRect)) continue;
-      final color = Color.alphaBlend(
-        parentData.color.withValues(alpha: 0.25),
-        style.palette.trackBackground,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(8)),
-        Paint()..color = color,
-      );
     }
   }
 

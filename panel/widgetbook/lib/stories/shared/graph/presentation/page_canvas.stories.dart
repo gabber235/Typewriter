@@ -233,14 +233,34 @@ final _lampGoesOut = scene(
       cues: [
         cue("Over the water", kind: "viewCue", from: 0, to: 90),
         cue("Up the stairs", kind: "viewCue", from: 91, to: 190),
-        cue("The empty lamp room", kind: "viewCue", from: 210, to: 320),
+        cue(
+          "The empty lamp room",
+          kind: "viewCue",
+          from: 210,
+          to: 320,
+          cues: [
+            moment("Door", at: 0, kind: "viewCue"),
+            moment("Window", at: 44, kind: "viewCue"),
+            moment("Lamp", at: 92, kind: "viewCue"),
+          ],
+        ),
       ],
     ),
     track(
       "The keeper",
       kind: "personTrack",
       cues: [
-        cue("Climbs the stairs", kind: "personCue", from: 60, to: 180),
+        cue(
+          "Climbs the stairs",
+          kind: "personCue",
+          from: 60,
+          to: 180,
+          cues: [
+            cue("Runs", kind: "personCue", from: 0, to: 45),
+            cue("Out of breath", kind: "personCue", from: 46, to: 100),
+            moment("Trips", at: 108, kind: "personCue"),
+          ],
+        ),
         cue("Finds the lamp cold", kind: "personCue", from: 200, to: 270),
         cue("Calls for help", kind: "personCue", from: 285, to: 330),
       ],

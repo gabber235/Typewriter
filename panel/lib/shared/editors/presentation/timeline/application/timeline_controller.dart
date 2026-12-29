@@ -94,6 +94,9 @@ sealed class TimelinePreview {
       ? endFrame - originalEndFrame
       : startFrame - originalStartFrame;
 
+  /// The owner it goes to, or null when it stays with its own.
+  TimelineIdentifier? get into => null;
+
   TimelinePreview update(int frameDelta);
 }
 
@@ -104,6 +107,7 @@ class MoveTimelinePreview extends TimelinePreview {
     required this.startFrame,
     required this.endFrame,
     required this.frameRange,
+    this.into,
     int? originalStartFrame,
     int? originalEndFrame,
   }) : originalStartFrame = originalStartFrame ?? startFrame,
@@ -126,13 +130,16 @@ class MoveTimelinePreview extends TimelinePreview {
   final FrameRange frameRange;
 
   @override
+  final TimelineIdentifier? into;
+
+  @override
   TimelinePreview update(int frameDelta) {
     final duration = originalEndFrame - originalStartFrame;
     var nextStart = frameRange.coerceIn(originalStartFrame + frameDelta);
 
     if (!frameRange.isWithin(nextStart + duration)) {
       final nextEnd = frameRange.coerceIn(nextStart + duration);
-      if (frameRange.isWithin(nextStart - duration)) {
+      if (frameRange.isWithin(nextEnd - duration)) {
         nextStart = nextEnd - duration;
       } else {
         return this;
@@ -146,6 +153,7 @@ class MoveTimelinePreview extends TimelinePreview {
       originalStartFrame: originalStartFrame,
       originalEndFrame: originalEndFrame,
       frameRange: frameRange,
+      into: into,
     );
   }
 }
@@ -401,12 +409,13 @@ class TimelineController extends ChangeNotifier {
       return false;
     }
 
-    final startFrame = layout.placementsById.values
-        .map((placement) => placement.element.startFrame)
-        .minOrNull!;
-    final endFrame = layout.placementsById.values
-        .map((placement) => placement.element.endFrame)
-        .maxOrNull!;
+    // What is in a segment never reaches beyond it.
+    final elements = [
+      for (final track in layout.tracks)
+        for (final placement in track.placements) placement.element,
+    ];
+    final startFrame = elements.map((it) => it.startFrame).min;
+    final endFrame = elements.map((it) => it.endFrame).max;
 
     final displayFrameSpan = max(1, endFrame - startFrame);
 
@@ -488,6 +497,17 @@ class TimelineController extends ChangeNotifier {
     _together = false;
     _snapping = snapping;
     _guides = const {};
+    notifyListeners();
+  }
+
+  /// Goes on with [move], which takes what is held to another owner.
+  void moveInto(MoveTimelinePreview move) {
+    final held = _previews.firstWhereOrNull((it) => it.id == move.id);
+    if (held == null || held.into == move.into) return;
+    _previews = List.unmodifiable([
+      for (final preview in _previews)
+        if (preview == held) move else preview,
+    ]);
     notifyListeners();
   }
 
