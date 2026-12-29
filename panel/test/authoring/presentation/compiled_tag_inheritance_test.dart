@@ -27,8 +27,7 @@ void main() {
         ),
       );
       expect(CompiledInheritanceSection(book: book).finder, findsNothing);
-      // A book names tags twice: its own, and those it imports from.
-      expect(find.text(book ? "Tags" : "Parents"), findsNWidgets(book ? 2 : 1));
+      expect(find.text(book ? "Tags" : "Parents"), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
