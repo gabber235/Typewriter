@@ -178,6 +178,7 @@ final class RealmAnswers {
               label: item.label,
               kind: item.kind,
               detail: item.detail,
+              about: item.about,
               insert: item.insert,
               // The Realm was asked right after the receiver, with no word yet.
               replace: skir.FormulaTextSpan(
