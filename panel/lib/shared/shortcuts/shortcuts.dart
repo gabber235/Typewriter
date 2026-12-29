@@ -3,6 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 export "action_shortcuts.dart";
 export "adaptive_single_activator.dart";
 export "command_list.dart";
+export "command_press.dart";
 export "commands.dart";
 export "custom_keys.dart";
 export "held_change.dart";

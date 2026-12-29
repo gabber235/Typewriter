@@ -26,7 +26,6 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) => PortableResourcesInteractionScope(
-    selected: useSelected(ref),
     onGraphCentered: _reportingTo(ref.watch(canvasCentersProvider)),
     layoutBuilder: (context, view, layout) => _AuthoredResourcesLayout(
       authoringScope: authoringScope,
@@ -35,16 +34,19 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
       prepareValue: prepareValue,
       child: layout,
     ),
-    selectableFor: (resource) =>
-        AuthoringResourceIdentifier.inScope(authoringScope, resource),
-    onBoxed: (context, resources) =>
-        ProviderScope.containerOf(
-          context,
-          listen: false,
-        ).read(selectionProvider.notifier).takeBox([
-          for (final resource in resources)
-            AuthoringResourceIdentifier.inScope(authoringScope, resource),
-        ]),
+    selection: PortableResourcesSelection(
+      selected: useSelected(ref),
+      of: (resource) =>
+          AuthoringResourceIdentifier.inScope(authoringScope, resource),
+      onBoxed: (context, resources) =>
+          ProviderScope.containerOf(
+            context,
+            listen: false,
+          ).read(selectionProvider.notifier).takeBox([
+            for (final resource in resources)
+              AuthoringResourceIdentifier.inScope(authoringScope, resource),
+          ]),
+    ),
     itemBuilder: (context, view, member, content) {
       final resources = _AuthoredResourcesScope.of(context);
       if (resources == null) return content;

@@ -219,6 +219,11 @@ class Timeline extends HookConsumerWidget {
                 controller.addListener(remember);
                 return () => controller.removeListener(remember);
               }, [controller]);
+              controller.inUse = {
+                ...selected(),
+                if (SelectableScope.primaryFocusedId() case final focused?)
+                  TimelineIdentifier(focused.id),
+              };
               final canApplyInitialZoom =
                   viewport.planeWidth.isFinite &&
                   viewport.planeWidth > 0 &&

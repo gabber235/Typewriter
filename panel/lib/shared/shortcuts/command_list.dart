@@ -942,7 +942,9 @@ abstract final class NavigationCommands {
   static const dismiss = GlobalCommand(
     id: "dismiss",
     label: "Close or clear",
-    description: "Close a menu or dialog, or clear your selection.",
+    description:
+        "Close a menu or dialog, put back what you drag, or clear your "
+        "selection.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.escape)]),
     intent: CommandFlutterIntent<DismissIntent>(DismissIntent()),
   );

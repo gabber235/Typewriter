@@ -62,6 +62,25 @@ abstract class PortableArrivals with _$PortableArrivals {
   }) = _PortableArrivals;
 }
 
+/// How a layout takes part in what is selected.
+@freezed
+abstract class PortableResourcesSelection with _$PortableResourcesSelection {
+  const factory PortableResourcesSelection({
+    /// What selecting the member [resource] selects.
+    required SelectableIdentifier Function(skir.ResourceId resource) of,
+
+    /// Receives the members that a box touches.
+    required void Function(
+      BuildContext context,
+      Iterable<skir.ResourceId> resources,
+    )
+    onBoxed,
+
+    /// What is selected now, to bring it into sight.
+    required ValueListenable<List<SelectableIdentifier>> selected,
+  }) = _PortableResourcesSelection;
+}
+
 /// Lets an application supply member interaction, such as selection, opening,
 /// dragging and dropping, without coupling portable UI to its resource
 /// identities or editing workspace. Without this scope members only report
@@ -79,9 +98,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     this.graphCompanion,
     this.onGraphCentered,
     this.linkFieldBuilder,
-    this.selectableFor,
-    this.onBoxed,
-    this.selected,
+    this.selection,
     super.key,
   });
 
@@ -155,21 +172,9 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   )?
   linkFieldBuilder;
 
-  /// What selecting the member [resource] selects, for layouts that render
-  /// members without [itemBuilder], such as timeline cues.
-  final SelectableIdentifier Function(skir.ResourceId resource)? selectableFor;
-
-  /// Receives the members that a box touches in a layout that draws one itself,
-  /// such as a timeline.
-  final void Function(
-    BuildContext context,
-    Iterable<skir.ResourceId> resources,
-  )?
-  onBoxed;
-
-  /// What is selected, for layouts that bring it into sight themselves, such as
-  /// a timeline.
-  final ValueListenable<List<SelectableIdentifier>>? selected;
+  /// The selection, for layouts that take part in it themselves instead of
+  /// through [itemBuilder], such as a timeline.
+  final PortableResourcesSelection? selection;
 
   static PortableResourcesInteractionScope? maybeOf(
     BuildContext context,
@@ -201,9 +206,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       arrivals != oldWidget.arrivals ||
       graphCompanion != oldWidget.graphCompanion ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
-      selected != oldWidget.selected ||
-      selectableFor != oldWidget.selectableFor ||
-      onBoxed != oldWidget.onBoxed;
+      selection != oldWidget.selection;
 }
 
 /// Lets what is around a resources layout choose which members show and in

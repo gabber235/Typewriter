@@ -5,10 +5,16 @@ part of "../story.dart";
 typedef ReedLean = ({double x, double z});
 
 /// One reed. It stands on its own, so it never goes through another one, and it
-/// bends in parts from its root.
+/// bends in parts from its root. The first [green] is the darkest of three.
 class Reed extends Thing {
-  factory Reed(Pixels pixels, Spot root, {int high = 3, int kind = 0}) {
-    final whole = pixels["reed"];
+  factory Reed(
+    Pixels pixels,
+    Spot root, {
+    int high = 3,
+    int kind = 0,
+    int green = 0,
+  }) {
+    final whole = pixels.kind("reed", green)!;
     // The picture has three of them next to each other.
     final (from, wide, stem) = const [
       (0.0, 4.0, 2.0),
@@ -33,7 +39,7 @@ class Reed extends Thing {
                     Skin(
                       Rect.fromLTWH(
                         whole.left + from,
-                        whole.bottom - start % 16 - long,
+                        whole.bottom - start - long,
                         wide,
                         long,
                       ),

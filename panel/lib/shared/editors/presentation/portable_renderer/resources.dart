@@ -152,7 +152,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         : _presentationInsets(appearance!.cardPadding);
     final members = view.members;
     final interactions = PortableResourcesInteractionScope.maybeOf(context);
-    final selectableFor = interactions?.selectableFor;
+    final selectableFor = interactions?.selection?.of;
     final exits = {for (final member in members) member.resource: member.exits};
     return Builder(
       builder: (context) {
@@ -317,7 +317,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
   ) {
     final childScope = view.scope;
     final interactions = PortableResourcesInteractionScope.maybeOf(context);
-    final onBoxed = interactions?.onBoxed;
+    final onBoxed = interactions?.selection?.onBoxed;
     final style = layout.appearance == null
         ? null
         : _resourceTimelineStyle(context, childScope, layout.appearance!);
@@ -354,7 +354,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
             ),
         ];
         final timeline = Timeline(
-          selected: interactions?.selected,
+          selected: interactions?.selection?.selected,
           onBoxed: onBoxed == null
               ? null
               : (touched) => onBoxed(context, [
@@ -547,7 +547,8 @@ Widget _inOrder(
   Widget child,
 ) {
   final selectableFor = PortableResourcesInteractionScope.maybeOf(context)
-      ?.selectableFor;
+      ?.selection
+      ?.of;
   return selectableFor == null
       ? child
       : SelectionOrder(
@@ -1255,7 +1256,8 @@ TimelineElement? _timelineElement(
   final openResource = scope.openResource;
   final open = openResource == null ? null : () => openResource(cue.resource);
   final selectable = PortableResourcesInteractionScope.maybeOf(context)
-      ?.selectableFor
+      ?.selection
+      ?.of
       ?.call(cue.resource);
   final projected = cue.resourceProjection;
   final own = scope.catalog?.selectPresentation(

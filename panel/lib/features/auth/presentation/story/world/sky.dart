@@ -152,32 +152,67 @@ extension SkyOnEasel on Easel {
       );
   }
 
-  /// Flat clouds of large squares that drift by, all at the same height.
+  /// Clouds of large squares that drift by, all at the same height. Each is as
+  /// thick as a step, so from below they look soft and not like paper.
   void _clouds(Sky sky, double life) {
     const cell = 7.0;
     const high = 30.0;
-    final path = Path();
+    const thick = 2.6;
     final drift = life * 0.35;
+    final first = (drift / cell).floor();
+    bool isThere(int row, int column) =>
+        _spots((column + first) & 15, row & 15, 4, 2, 211) >= 0.62;
+    void add(Path path, List<Spot> corners) {
+      if (!corners.every(lens.sees)) return;
+      path.addPolygon([for (final corner in corners) lens.of(corner)], true);
+    }
+
+    final eye = lens.shot.eye;
+    final (sides, under) = (Path(), Path());
     for (var row = -10; row < 0; row++) {
       for (var column = -13; column < 13; column++) {
-        final from = column + (drift / cell).floor();
-        if (_spots(from & 15, row & 15, 4, 2, 211) < 0.62) continue;
-        final x = from * cell - drift;
+        if (!isThere(row, column)) continue;
+        final x = (column + first) * cell - drift;
         final z = row * cell;
-        final corners = [
-          Spot(x: x, y: high, z: z),
-          Spot(x: x + cell, y: high, z: z),
-          Spot(x: x + cell, y: high, z: z + cell),
-          Spot(x: x, y: high, z: z + cell),
-        ];
-        if (!corners.every(lens.sees)) continue;
-        path.addPolygon([for (final corner in corners) lens.of(corner)], true);
+        Spot at(double dx, double dy, double dz) =>
+            Spot(x: x + dx, y: high + dy, z: z + dz);
+        add(under, [
+          at(0, 0, 0),
+          at(cell, 0, 0),
+          at(cell, 0, cell),
+          at(0, 0, cell),
+        ]);
+        // Only the sides that look at the camera.
+        if (!isThere(row + 1, column)) {
+          add(sides, [
+            at(0, 0, cell),
+            at(cell, 0, cell),
+            at(cell, thick, cell),
+            at(0, thick, cell),
+          ]);
+        }
+        final side = x > eye.x ? 0.0 : cell;
+        if (!isThere(row, column + (side == 0 ? -1 : 1))) {
+          add(sides, [
+            at(side, 0, 0),
+            at(side, 0, cell),
+            at(side, thick, cell),
+            at(side, thick, 0),
+          ]);
+        }
       }
     }
-    _canvas.drawPath(
-      path,
-      Paint()..color = sky.cloudColor.withValues(alpha: 0.7 * sky.clouds),
-    );
+    final color = sky.cloudColor;
+    final shade = Color.lerp(color, sky.top, 0.16)!;
+    _canvas
+      ..drawPath(
+        sides,
+        Paint()..color = color.withValues(alpha: 0.9 * sky.clouds),
+      )
+      ..drawPath(
+        under,
+        Paint()..color = shade.withValues(alpha: 0.86 * sky.clouds),
+      );
   }
 
   /// Air between here and what is far away, which takes the color of the sky
