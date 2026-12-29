@@ -41,6 +41,8 @@ import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.library.BOOK_TAGS_RELATION_ID
+import com.typewritermc.library.TAG_PARENTS_RELATION_ID
 import com.typewritermc.library.book
 import com.typewritermc.library.color
 import com.typewritermc.library.icon
@@ -50,6 +52,11 @@ import com.typewritermc.library.tag
 import com.typewritermc.library.taxonomy
 import com.typewritermc.library.title
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.searches.Filter
+import com.typewritermc.searches.filter
+import com.typewritermc.searches.name
+import com.typewritermc.searches.savedSearch
+import com.typewritermc.searches.savedSearches
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.setup
 import com.typewritermc.types.Color
@@ -226,6 +233,18 @@ val exampleContent: Setup<*> =
                 name("Harbour chat")
                 scope(ConfigurationScope.Realm)
                 values(MessageStyleDefinition.patch { prefix(Var.Value("[Harbour] ")) })
+            }
+        }
+        savedSearches {
+            searches.savedSearch("harbour-stories") {
+                name("Harbour stories")
+                filter(
+                    Filter.Linked(
+                        Ref(harbour.id),
+                        ends = listOf("$BOOK_TAGS_RELATION_ID:first"),
+                        through = listOf("$TAG_PARENTS_RELATION_ID:first"),
+                    ),
+                )
             }
         }
     }

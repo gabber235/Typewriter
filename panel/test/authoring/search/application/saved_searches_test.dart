@@ -61,7 +61,7 @@ void main() {
             document.resourceFilter(expression("type:book")),
           )
           .map((value) => value.text),
-      unorderedEquals(["Books", "Quests"]),
+      unorderedEquals(["Books", "Quests", "Harbour stories"]),
     );
   });
 
@@ -87,7 +87,7 @@ void main() {
     final document = panel.workingDocument;
     final [id] = [
       for (final id in document.entries.keys)
-        if (document.isSavedSearch(id)) id,
+        if (document.isSavedSearch(id) && !town.entries.containsKey(id)) id,
     ];
     expect(
       document.catalog.appearanceOf(document.resource(id)!).label,
