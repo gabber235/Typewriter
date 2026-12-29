@@ -47,7 +47,7 @@ extension StringX on String {
         letters.length - letters.takeLastWhile((it) => it != " ").length;
     String cut(int kept) {
       final word = letters.length - last;
-      final whole = last > 0 && word <= kept - 3;
+      final whole = last > 0 && word <= kept - 2;
       final tail = whole ? word : kept ~/ 2;
       final head = letters.take(kept - tail).toString().trimRight();
       return "$head…${whole ? " " : ""}"

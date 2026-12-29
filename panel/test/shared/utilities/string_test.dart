@@ -34,7 +34,7 @@ void main() {
           name.shortened((shown) => shown.length <= most);
       expect(cut("Fishmonger", 10), "Fishmonger");
       expect(cut("Harbour master morning", 16), "Harbour… morning");
-      expect(cut("Harbour master morning", 12), "Har… morning");
+      expect(cut("Harbour master morning", 11), "Ha… morning");
       expect(cut("Harbour master morning", 9), "Harb…ning");
       expect(cut("Unbreakable", 6), "Unb…le");
       expect(cut("Ab", 1), "Ab");
