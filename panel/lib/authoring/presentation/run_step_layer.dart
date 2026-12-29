@@ -123,14 +123,17 @@ class _Shown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 4),
+    padding: EdgeInsets.only(top: context.spacing.space1),
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: Surface.colorOf(context).withValues(alpha: 0.9),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        padding: EdgeInsets.symmetric(
+          horizontal: context.spacing.space1,
+          vertical: context.spacing.space1 / 2,
+        ),
         child: Text(
           text,
           maxLines: 2,

@@ -21,7 +21,7 @@ class _Marks extends StatelessWidget {
     ("Message", "material-symbols:mail", 0xff5e7ce2),
     ("Gate", "material-symbols:shield", 0xff2e9e83),
     // No icon has this name, so its letter stands in for it.
-    ("Unknown", "material-symbols:there-is-no-such-icon", 0xffb0508a),
+    ("Unknown", "missing:there-is-no-such-icon", 0xffb0508a),
   ];
 
   @override

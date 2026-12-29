@@ -107,7 +107,9 @@ class TimelineCue extends HookConsumerWidget {
     // A hair of ground keeps two that follow each other apart.
     final surface = segment
         ? Padding(
-            padding: EdgeInsets.only(right: width > 8 ? 2 : 0),
+            padding: EdgeInsets.only(
+              right: min(context.spacing.space1, width) / 2,
+            ),
             child: TimelineSegmentSurface(
               data: data,
               fillColor: Color.alphaBlend(
