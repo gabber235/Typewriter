@@ -29,6 +29,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     around((canvas) {
       _paintLabels(canvas, edges);
       _paintNames(canvas);
+      _paintCalls(canvas);
       _paintMarks(canvas);
     });
   }
@@ -373,7 +374,8 @@ extension _GraphSurfacePainting on RenderGraphSurface {
             .fold(whole.right, min);
         final room = (end - whole.left) / _pixel - 4;
         if (room < 48) continue;
-        words = _word(label, 12, room.floorToDouble(), 600);
+        // In steps, so a zoom does not cut it again in every frame.
+        words = _word(label, 12, (room / 8).floorToDouble() * 8, 600);
         area = aboveOf(placed, words);
         if (!free(area)) continue;
       }
@@ -387,6 +389,52 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       if (label == null) return;
       final words = _word(label, 12, 320, 600);
       _paintName(canvas, words, aboveOf(placed, words), shows, ground: 1);
+    }
+  }
+
+  /// What calls for a look has a dot that never gets too small to see, and
+  /// tells about it to a person who points at it. A card tells that itself.
+  void _paintCalls(Canvas canvas) {
+    double showsOf(GraphPlacedElement placed) =>
+        placed.presence *
+        _opennessOf(placed.id) *
+        (visibleIds.contains(placed.id) ? 1 - detail : 1);
+    final radius = max(7.0, 4 * _pixel);
+    for (final placed in graphLayout.paintOrder) {
+      final sketch = placed.element.sketch;
+      final mark = sketch?.mark;
+      if (sketch == null || mark == null) continue;
+      if (!placed.isVisibleIn(viewport.inflate(radius))) continue;
+      final shows = showsOf(placed);
+      if (shows <= 0) continue;
+      final at = placed.bounds.topRight;
+      canvas
+        ..drawCircle(
+          at,
+          radius + 1.5 * _pixel,
+          Paint()..color = style.ground.withValues(alpha: shows),
+        )
+        ..drawCircle(
+          at,
+          radius,
+          Paint()..color = mark.withValues(alpha: mark.a * shows),
+        );
+    }
+    final pointed = graphLayout.placementsById[marks.pointed];
+    if (pointed?.element.sketch?.note case final note?) {
+      final words = _word(note, 12, 420, 500);
+      _paintName(
+        canvas,
+        words,
+        Rect.fromLTWH(
+          pointed!.bounds.left,
+          pointed.bounds.bottom + 6 * _pixel,
+          words.width * _pixel,
+          words.height * _pixel,
+        ),
+        showsOf(pointed),
+        ground: 1,
+      );
     }
   }
 
@@ -461,19 +509,31 @@ extension _GraphSurfacePainting on RenderGraphSurface {
   }
 
   TextPainter _word(String text, double size, double room, double weight) =>
-      _words[(text, size, room, weight)] ??= TextPainter(
-        text: TextSpan(
-          text: text,
-          style: style.label.copyWith(
-            fontSize: size,
-            // The font is variable, so only its axis changes the weight.
-            fontVariations: [.weight(weight)],
-          ),
-        ),
-        maxLines: 1,
-        ellipsis: "…",
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: room);
+      _words[(text, size, room, weight)] ??= _cutWord(text, size, room, weight);
+
+  TextPainter _cutWord(String text, double size, double room, double weight) {
+    final shown = text.shortened((shown) {
+      final words = _line(shown, size, weight)..layout();
+      final fits = words.width <= room;
+      words.dispose();
+      return fits;
+    });
+    return _line(shown, size, weight)..layout(maxWidth: room);
+  }
+
+  TextPainter _line(String text, double size, double weight) => TextPainter(
+    text: TextSpan(
+      text: text,
+      style: style.label.copyWith(
+        fontSize: size,
+        // The font is variable, so only its axis changes the weight.
+        fontVariations: [.weight(weight)],
+      ),
+    ),
+    maxLines: 1,
+    ellipsis: "…",
+    textDirection: TextDirection.ltr,
+  );
 
   void _paintWords(Canvas canvas, TextPainter words, Offset at, double shows) {
     if (shows <= 0) return;

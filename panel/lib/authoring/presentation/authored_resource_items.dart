@@ -181,10 +181,13 @@ class _AuthoredResourcesLayoutState
           widget.authoringScope == expectedScope,
     );
     final page = _scope.resource;
-    final run =
-        page != null && widget.view.layout == PortableResourcesLayoutKind.graph
+    final onCanvas = widget.view.layout == PortableResourcesLayoutKind.graph;
+    final run = page != null && onCanvas
         ? ref.watch(pageRunProvider(widget.authoringScope, page))
         : null;
+    final problems = onCanvas
+        ? ref.watch(realmProblemsProvider(widget.authoringScope))
+        : const RealmProblems();
     return _AuthoredResourcesScope(
       resources: resources,
       run: run,
@@ -203,6 +206,7 @@ class _AuthoredResourcesLayoutState
           _ => null,
         },
         trail: run?.trail(edges),
+        problems: problems.of,
       ),
       child: ResourceOperationSurface(
         canMutate: resources.canMutate,
