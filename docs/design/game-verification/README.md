@@ -77,8 +77,8 @@ A requirement that needs Typewriter content declares the pages of its book with 
 content("key") { pages.sequencePage("join") { ... } })`. The stack publishes one immutable book per content key during a run through the
 Realm authoring routes. Its condition reads the protagonist's `playtest_content` variable. An attempt
 selects that content for each claimed player and waits until the game engine sees it before the
-first stimulus. The wipe drains earlier work, resets the player's stored values and renews the
-owner lifetime. A delayed submission from the previous attempt cannot restore its selection.
+first stimulus. The wipe drains earlier work, purges the player's stored values without checking
+requirements and renews the owner lifetime. A delayed submission from the previous attempt cannot restore its selection.
 
 Content an attempt edits, including GAME-E3 and GAME-E5, stays in a private book. The attempt waits for
 publication when it creates, changes or removes the book and removes any remaining copy on exit.
