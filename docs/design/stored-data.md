@@ -93,7 +93,7 @@ A key must stay the same value for ever, so a number with a fraction, a list, an
 
 - **Text** is kept exactly, so `Red` and `red` are two keys. More than 256 characters is refused.
 - **Names are never stored.** A row knows its only key by a fixed role, each of several by the id of its list item, and a choice by its id. So renaming a variable, a key or a choice keeps what is stored, and so does changing the order of the keys.
-- **Adding or removing a key**, or giving it another type, reads other rows. The old rows stay, and are found again when that change is undone. One of several keys that is removed and made again by hand is a new key, so it does not find them.
+- **Adding or removing a key**, or giving it another type, reads other rows. The old rows stay, and are found again when that change is undone. One of several keys that is removed and made again by hand is a new key, so it does not find them. An old row cannot refuse anything: when the party it points to is dropped, it is emptied without asking its requirements, since no formula can reach it to solve that.
 
 ### Owners and lifetime
 
