@@ -12,7 +12,6 @@ class TimelineStyle {
     required this.trackPadding,
     required this.laneHeight,
     required this.laneGap,
-    required this.nestedInset,
     required this.headerPadding,
     required this.minHeaderWidth,
     required this.maxHeaderWidth,
@@ -37,7 +36,6 @@ class TimelineStyle {
       trackPadding: 10,
       laneHeight: 52,
       laneGap: 8,
-      nestedInset: 6,
       headerPadding: 12,
       minHeaderWidth: 100,
       maxHeaderWidth: 420,
@@ -102,7 +100,7 @@ class TimelineStyle {
 
   /// How much closer to its owner something in a segment is than two lanes are,
   /// which leaves ground of the owner below it.
-  final double nestedInset;
+  double get nestedInset => laneGap * 0.75;
 
   /// The padding inside the header area.
   final double headerPadding;

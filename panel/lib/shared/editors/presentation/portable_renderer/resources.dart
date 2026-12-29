@@ -1207,7 +1207,6 @@ TimelineStyle _resourceTimelineStyle(
       positive: true,
     ),
     laneGap: dimension(appearance.laneGap, base.laneGap),
-    nestedInset: base.nestedInset,
     headerPadding: dimension(appearance.headerPadding, base.headerPadding),
     minHeaderWidth: base.minHeaderWidth,
     maxHeaderWidth: base.maxHeaderWidth,

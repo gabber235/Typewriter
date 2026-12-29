@@ -439,6 +439,32 @@ class TimelineTrackBlockPlacement {
   List<TimelineTrackBlockPlacement> get children => block.children;
 }
 
+/// What stands around an element that is placed.
+class TimelineSurroundings {
+  const TimelineSurroundings({
+    this.roomAfter = double.infinity,
+    this.joinsBefore = false,
+    this.joinsAfter = false,
+    this.startsOwner = false,
+    this.endsOwner = false,
+  });
+
+  /// The free pixels between its end and the next element in its lane.
+  final double roomAfter;
+
+  /// Whether a segment ends right before it, without a frame between them.
+  final bool joinsBefore;
+
+  /// Whether a segment starts right after it.
+  final bool joinsAfter;
+
+  /// Whether it starts together with the segment that holds it.
+  final bool startsOwner;
+
+  /// Whether it ends together with the segment that holds it.
+  final bool endsOwner;
+}
+
 /// A visible element with pixel geometry derived from layout and viewport state.
 class TimelinePlacedElement {
   const TimelinePlacedElement({
@@ -449,11 +475,7 @@ class TimelinePlacedElement {
     required this.previewState,
     required this.frames,
     this.laneCount = 1,
-    this.roomAfter = double.infinity,
-    this.joinsBefore = false,
-    this.joinsAfter = false,
-    this.startsOwner = false,
-    this.endsOwner = false,
+    this.around = const TimelineSurroundings(),
     this.shownFrom = 0,
     this.shown = 1,
   });
@@ -473,20 +495,7 @@ class TimelinePlacedElement {
   /// How far it came in, from 0 to 1.
   final double shown;
 
-  /// The free pixels between its end and the next element in its lane.
-  final double roomAfter;
-
-  /// Whether a segment ends right before it, without a frame between them.
-  final bool joinsBefore;
-
-  /// Whether a segment starts right after it.
-  final bool joinsAfter;
-
-  /// Whether it starts together with the segment that holds it.
-  final bool startsOwner;
-
-  /// Whether it ends together with the segment that holds it.
-  final bool endsOwner;
+  final TimelineSurroundings around;
 
   /// How far into it the visible part begins, when it is scrolled half away.
   final double shownFrom;
@@ -504,11 +513,13 @@ class TimelinePlacedElement {
     laneCount: laneCount,
     rect: rect,
     previewState: previewState,
-    roomAfter: [roomAfter, if (after != null) after.rect.left - rect.right].min,
-    joinsBefore: before?._joins(this) ?? false,
-    joinsAfter: after != null && _joins(after),
-    startsOwner: within?.frames.$1 == frames.$1,
-    endsOwner: within?.frames.$2 == frames.$2,
+    around: TimelineSurroundings(
+      roomAfter: after == null ? double.infinity : after.rect.left - rect.right,
+      joinsBefore: before?._joins(this) ?? false,
+      joinsAfter: after != null && _joins(after),
+      startsOwner: within?.frames.$1 == frames.$1,
+      endsOwner: within?.frames.$2 == frames.$2,
+    ),
     shownFrom: shownFrom,
     frames: frames,
     shown: shown,

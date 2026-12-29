@@ -113,7 +113,7 @@ class TimelineCue extends HookConsumerWidget {
     final shown = data.placed.shownFrom;
     final free = width - shown - _before - _icon - _between - _before;
     final inside = segment && free >= min(whole, _shortest);
-    final behind = data.placed.roomAfter - _between - _before;
+    final behind = data.placed.around.roomAfter - _between - _before;
     final outside = !inside && behind >= min(whole, _shortest);
     final surface = segment
         ? TimelineSegmentSurface(

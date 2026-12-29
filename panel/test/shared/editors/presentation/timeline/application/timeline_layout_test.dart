@@ -40,8 +40,8 @@ void main() {
         [
           for (final id in ["first", "touching", "a frame later", "moment"])
             (
-              placement.element(id).joinsBefore,
-              placement.element(id).joinsAfter,
+              placement.element(id).around.joinsBefore,
+              placement.element(id).around.joinsAfter,
             ),
         ],
         [(false, true), (true, false), (false, false), (false, false)],
@@ -135,9 +135,9 @@ void main() {
           .build()
           .layout()
           .placement();
-      expect(placed.element("first").roomAfter, greaterThan(200));
-      expect(placed.element("first").startsOwner, isTrue);
-      expect(placed.element("second").endsOwner, isFalse);
+      expect(placed.element("first").around.roomAfter, greaterThan(200));
+      expect(placed.element("first").around.startsOwner, isTrue);
+      expect(placed.element("second").around.endsOwner, isFalse);
     });
 
     test("has lane height 1 when no segments and keyframes overlap", () {
