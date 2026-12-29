@@ -28,6 +28,7 @@ part "stories/the_big_one.dart";
 part "world/blocks.dart";
 part "world/boxes.dart";
 part "world/easel.dart";
+part "world/framing.dart";
 part "world/lens.dart";
 part "world/letters.dart";
 part "world/light.dart";

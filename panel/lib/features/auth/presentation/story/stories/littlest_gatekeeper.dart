@@ -196,6 +196,9 @@ class GateScene extends Scene {
     _build();
   }
 
+  @override
+  Tale get tale => const LittlestGatekeeper();
+
   // The set.
 
   static const _doorway = Doorway(half: 2, high: 4);
@@ -1130,6 +1133,31 @@ class GateScene extends Scene {
   }
 
   // The camera.
+
+  @override
+  double titled(Take take) =>
+      take.at > _Beats.lettered && take.at < _Beats.charge ? 0.3 : 0;
+
+  @override
+  List<Thing> whoMatters(Take take) {
+    final t = take.at;
+    if (t > _Beats.cutscene) {
+      return [
+        if (t > _Beats.chicken - 0.2 && t < _Beats.charge) ...[
+          chicken,
+          if (t > _Beats.flaps + 0.35) pip,
+          if (t > _Beats.lettered - 0.2) player,
+        ],
+      ];
+    }
+    return [
+      player,
+      if (t > _Beats.pipComes + 0.4) pip,
+      if (t > _Beats.whisper + 0.25 && t < _Beats.escape ||
+          t > _Beats.ticks + 0.85)
+        mum,
+    ];
+  }
 
   /// How the mine is seen while everybody plays in it.
   static const wide = Shot(

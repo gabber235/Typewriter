@@ -13,25 +13,27 @@ class Easel {
   late Lens lens;
   late Light light;
 
-  /// Draws [scene] on [size], with what matters inside [stage]. Everything
-  /// around that is more of the world. The bands of a cutscene have the color of
+  /// Draws [scene] on [size], as large as fits [stage]. Everything around that
+  /// is more of the world. Who matters stays [inside] of what is surely seen. The bands of a cutscene have the color of
   /// the [page], so the picture itself gets wider.
   void draw(
     Canvas canvas,
     Size size, {
     required Rect stage,
+    required Rect inside,
     required Scene scene,
     required Take take,
     required Color page,
   }) {
+    final frame = scene.framing.at(take, stage: stage, inside: inside);
     scene.play(take);
     _canvas = canvas;
     _stage = stage;
     light = scene.light;
     lens = Lens(
       scene.shot,
-      size: stage.size,
-      middle: stage.center,
+      size: stage.size * frame.closer,
+      middle: stage.center + frame.by,
       picture: Offset.zero & size,
     );
     canvas.drawRect(Offset.zero & size, Paint()..color = StoryColors.darkness);
