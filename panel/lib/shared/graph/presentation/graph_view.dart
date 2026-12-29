@@ -7,6 +7,10 @@ const _builtAtOnce = 24;
 /// So near to the edge a held element moves the view.
 const _edge = 48.0;
 
+/// So long it stays there first, in seconds. The way out of the graph runs over
+/// its edge.
+const _edgeStay = 0.35;
+
 class _GraphView extends HookConsumerWidget {
   const _GraphView({required this.graph, required this.size});
 
@@ -408,10 +412,14 @@ class _GraphView extends HookConsumerWidget {
       viewport,
       boxOf,
       viewerKey,
-      // A source can take its drag back without ever leaving the graph.
-      () => interaction.movingIds.isEmpty ? null : lastDrag.value,
+      // What it hovers can take the element, but the edge still counts.
+      () => switch (interaction.value) {
+        GraphDragSession(inside: true, :final payload) => payload.pointer,
+        _ => null,
+      },
       followDrag,
     );
+    _useWayBack(viewport, interaction);
     void leaveDrag() => dragStart.value = lastDrag.value = null;
 
     bool updateDrag(
@@ -665,7 +673,7 @@ class _GraphView extends HookConsumerWidget {
       ),
     );
 
-    return ManagedActionSet(
+    final graphView = ManagedActionSet(
       shortcuts: buildGraphShortcuts(
         canMove: editable,
         canResize: graph.onElementsResized != null,
@@ -741,6 +749,10 @@ class _GraphView extends HookConsumerWidget {
             corner(GraphCorner.bar, toolbar),
         ],
       ),
+    );
+    return Carrying(
+      carries: interaction.value != null || Carrying.of(context),
+      child: graphView,
     );
   }
 
@@ -1101,8 +1113,40 @@ class _GraphView extends HookConsumerWidget {
     }, [interaction]);
   }
 
+  /// Goes back to the view a drag began with when it leaves the graph. Only the
+  /// way out moved it.
+  void _useWayBack(
+    GraphViewportController viewport,
+    GraphInteractionController interaction,
+  ) {
+    useEffect(() {
+      Matrix4? home;
+      var inside = false;
+      void follow() {
+        final drag = interaction.value;
+        if (drag == null) {
+          home = null;
+          inside = false;
+          return;
+        }
+        final began = home ??= Matrix4.copy(viewport.transformation.value);
+        final left = inside && !drag.inside;
+        inside = drag.inside;
+        if (!left || viewport.transformation.value == began) return;
+        viewport.animateTo(
+          Matrix4.copy(began),
+          duration: const Duration(milliseconds: 340),
+          curve: Curves.easeInOutCubic,
+        );
+      }
+
+      interaction.addListener(follow);
+      return () => interaction.removeListener(follow);
+    }, [viewport, interaction]);
+  }
+
   /// Moves the view while a person holds an element at its edge, faster the
-  /// nearer it is.
+  /// nearer it is and never before it stayed there a moment.
   void _usePanAtEdge(
     GraphViewportController viewport,
     RenderBox? Function(GlobalKey key) boxOf,
@@ -1113,6 +1157,7 @@ class _GraphView extends HookConsumerWidget {
     final latest = useRef(onMoved)..value = onMoved;
     final held = useRef(pointer)..value = pointer;
     final before = useRef(Duration.zero);
+    final stayed = useRef(0.0);
     final provider = useSingleTickerProvider();
     late final Ticker ticker;
     ticker = useMemoized(
@@ -1132,8 +1177,16 @@ class _GraphView extends HookConsumerWidget {
           push(local.dx, viewer.size.width),
           push(local.dy, viewer.size.height),
         );
-        if (by == Offset.zero || passed <= 0) return;
-        viewport.pan(by * 620 * min(passed, 0.05));
+        if (by == Offset.zero) stayed.value = 0;
+        if (by == Offset.zero || passed <= 0) {
+          // The hand stays where it is while the view is on its way.
+          if (viewport.moving) latest.value();
+          return;
+        }
+        stayed.value += min(passed, 0.05);
+        final ease = clampDouble((stayed.value - _edgeStay) / 0.25, 0, 1);
+        if (ease == 0) return;
+        viewport.pan(by * 620 * ease * min(passed, 0.05));
         latest.value();
       }),
       [provider],
@@ -1143,6 +1196,7 @@ class _GraphView extends HookConsumerWidget {
     useEffect(() {
       if (near && !ticker.isActive) {
         before.value = Duration.zero;
+        stayed.value = 0;
         unawaited(ticker.start());
       } else if (!near && ticker.isActive) {
         ticker.stop();

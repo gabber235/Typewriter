@@ -15,8 +15,7 @@ class RecentAsked extends _$RecentAsked {
 }
 
 /// The bar above a page: the way a person came and the places they keep at
-/// hand. Without a form that stands here there is no bar, and the page gets its
-/// room.
+/// hand.
 class PlaceBar extends ConsumerWidget {
   const PlaceBar({required this.scope, required this.resource, super.key});
 
@@ -28,9 +27,11 @@ class PlaceBar extends ConsumerWidget {
     final places = switch (ref.watch(placeFormProvider)) {
       PlaceForm.tray => PlaceTray(scope: scope),
       PlaceForm.tabs => PlaceTabs(scope: scope),
-      PlaceForm.board => null,
+      PlaceForm.board => Align(
+        alignment: Alignment.centerLeft,
+        child: PlaceBoardButton(scope: scope),
+      ),
     };
-    if (places == null) return const SizedBox.shrink();
     final room = PageRoom.of(context);
     return Padding(
       padding:

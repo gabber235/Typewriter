@@ -84,6 +84,7 @@ export "state_switch.dart";
 export "status_button.dart";
 export "status_indicator.dart";
 export "steady_tickers.dart";
+export "steps_aside.dart";
 export "surface.dart";
 export "surface_container.dart";
 export "taught_terms.dart";
