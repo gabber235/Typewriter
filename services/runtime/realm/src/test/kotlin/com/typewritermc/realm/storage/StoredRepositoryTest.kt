@@ -1,6 +1,8 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.authoring.root
 import com.typewritermc.events.RuleUse
+import com.typewritermc.formula.execution.Mention
 import com.typewritermc.realm.SURREALDB_EMBEDDED_VERSION
 import com.typewritermc.services.libs.telemetry.ErrorSlug
 import com.typewritermc.services.libs.telemetry.mainSpanBlocking
@@ -19,6 +21,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
+import skirout.editor.v1.type_catalog.ValuePath
 import java.nio.file.Files
 import java.time.Instant
 
@@ -320,6 +323,41 @@ val StoredRepositoryTest by testSuite {
 
             listOf(first, last).map { page -> page.bindings.map { it.key } } shouldBe listOf(listOf("a", "b"), listOf("d", "e"))
             listOf(first, last).map { it.finished } shouldBe listOf(false, true)
+        }
+    }
+
+    test("a page of what depends on a change counts each once, however many of the changed rows it reads") {
+        storedDatabase { store ->
+            val changed = listOf("coins", "level", "guild").map { StoredAddress(it) }
+            val dependents = listOf("a", "b", "c", "d").map { StoredDependent(it, emptyMap(), setOf(StoredAddress("output $it"))) }
+            store.advanceScan(store.startScan("initial"), null, dependents, finished = true) shouldBe true
+            for (work in store.work(10)) {
+                val view = store.view("publication", work.owners)
+                changed.forEach(view::get)
+                view.produce(work.key, StoredAddress("output ${work.key}"), JsonPrimitive(1))
+                store.complete(work, view.result()) shouldBe true
+            }
+            val event = StoredInvalidation(1, changed.associateWith { JsonPrimitive(1) }, emptyMap())
+
+            val first = store.dependencyPage(event, 2)
+            val last = store.dependencyPage(event.copy(cursor = first.cursor), 2)
+
+            listOf(first, last).map { page -> page.bindings.map { it.key } } shouldBe listOf(listOf("a", "b"), listOf("c", "d"))
+            listOf(first, last).map { it.finished } shouldBe listOf(false, true)
+        }
+    }
+
+    test("the rows a change empties itself are counted once each, however much of what ends they point to") {
+        storedDatabase(emptiedAtOnce = 2) { store ->
+            val ending = setOf("party", "guild")
+            val rows = listOf("shown", "leader", "rival").map { StoredAddress(it) }
+            val view = store.view("publication", emptyMap())
+            rows.forEach { view.set(it, JsonPrimitive(1)) }
+            val pointing = rows.associateWith { listOf(Mention(ending, ValuePath.root, leavesNull = false)) }
+            store.commit(StoredSubmission("engine", 1), view.result().copy(mentions = pointing)) shouldBe StoredCommit.Decided(Committed)
+
+            val (_, others) = store.mentioning(ending, guarded = emptySet())
+            others.size shouldBe 2
         }
     }
 
