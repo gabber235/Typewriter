@@ -7,6 +7,8 @@ import "package:typewriter_testkit/testing.dart";
 skir.ResourceId _named(String name) =>
     ExampleRealm.named.firstWhere((it) => it.$1.endsWith(": $name")).$2;
 
+final began = DateTime(2026, 12, 29, 12);
+
 final _page = _named("Arrival at the quay");
 
 /// The page canvas on the real definitions of the engine.
@@ -214,12 +216,14 @@ void main() {
         steps: [
           RunStep(
             entry: _named("steps_ashore"),
-            from: null,
+            at: began,
             state: RunStepState.done,
+            until: began,
             shown: "Steve joined",
           ),
           RunStep(
             entry: _named("welcome"),
+            at: began,
             from: _named("steps_ashore"),
             state: RunStepState.running,
             shown: "Welcome ashore",
@@ -235,6 +239,48 @@ void main() {
     expect(trail.lines, hasLength(1));
   });
 
+  testWidgets("pointing at an entry that ran tells what happened there, and "
+      "the card keeps its own tip to itself", (tester) async {
+    tester.reduceMotion();
+    final panel = await openPage(
+      tester,
+      run: PageRun(
+        player: "Steve",
+        steps: [
+          RunStep(
+            entry: _named("steps_ashore"),
+            at: began,
+            until: began,
+            state: RunStepState.done,
+          ),
+          RunStep(
+            entry: _named("welcome"),
+            from: _named("steps_ashore"),
+            after: const Duration(milliseconds: 100),
+            at: began,
+            until: began.add(const Duration(seconds: 4)),
+            state: RunStepState.done,
+            shown: "Welcome ashore",
+            gave: const {"player.name": "Steve"},
+          ),
+        ],
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.text("Welcome").first));
+    // A tip waits a moment before it comes.
+    await tester.pump(const Duration(seconds: 1));
+    await panel.settle();
+
+    expect(find.textContaining("took 4 s"), findsOneWidget);
+    expect(find.text("0.1 s after Steps ashore"), findsOneWidget);
+    expect(find.text("Steve"), findsOneWidget);
+    // On the card and in the tip.
+    expect(find.text("Welcome ashore"), findsNWidgets(2));
+  });
+
   testWidgets("the formulas of an entry know what they gave the followed "
       "player, and those of an entry that did not run know nothing", (
     tester,
@@ -247,6 +293,7 @@ void main() {
         steps: [
           RunStep(
             entry: _named("welcome"),
+            at: began,
             state: RunStepState.running,
             gave: const {"player.name": "Steve"},
           ),
@@ -293,6 +340,7 @@ void main() {
         steps: [
           RunStep(
             entry: _named("welcome"),
+            at: began,
             state: RunStepState.running,
             shown: "Welcome ashore",
           ),

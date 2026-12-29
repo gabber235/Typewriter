@@ -2,6 +2,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Says [message] at [child] while a person points at it.
 ///
+/// Below a [TooltipVisibility] that hides them there is none, for what tells it
+/// all in a tip of its own.
+///
 /// With a [command] its keys stand beside the message, so that people learn the
 /// keys from the buttons they already use.
 class Tooltip extends HookConsumerWidget {
@@ -38,7 +41,7 @@ class Tooltip extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final place = useMemoized(CardPlace.new);
-    if (message.isEmpty) return child;
+    if (message.isEmpty || !TooltipVisibility.of(context)) return child;
     final command = this.command;
     final keys =
         command != null &&

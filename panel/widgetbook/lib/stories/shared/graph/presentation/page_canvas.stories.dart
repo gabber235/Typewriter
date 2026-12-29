@@ -1,3 +1,5 @@
+import "dart:math" as math;
+
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
@@ -149,7 +151,7 @@ Widget xRayOnCanvasUseCase(BuildContext context) => _page(
     const _Runs(),
   ],
   states: WorldStates(
-    names: const ["Joins", "Greeted", "Weather", "Storm", "Asks"],
+    names: const ["Joins", "Greeted", "Weather", "Storm", "Asks", "Breaks"],
     current: (ref) => ref.watch(_stepProvider),
     go: (world, state) =>
         world.container.read(_stepProvider.notifier).go(state),
@@ -181,33 +183,66 @@ final class _Runs extends Trait {
   @override
   void applyTo(WorldBuilder world) => world.overrides.add(
     pageRunProvider.overrideWith(
-      (ref, arguments) => _runUntil(ref.watch(_stepProvider)),
+      (ref, arguments) => ref.watch(xRayProvider(arguments.$1))
+          ? _runUntil(ref.watch(_stepProvider))
+          : null,
     ),
   );
 }
 
-PageRun _runUntil(int now) {
+/// The way of the player up to step [count], where the last one goes wrong when
+/// there is nothing after it.
+PageRun _runUntil(int count) {
+  // When it began, and how long it took.
   final way = [
-    (": steps_ashore", "Steve joined at 21:04"),
-    (": welcome", "Welcome ashore. You carry 25 coins."),
-    (": weather", "Went to Storm warning, 1 in 4"),
-    (": storm_warning", "Black clouds gather behind the lighthouse."),
-    (": ask_about_the_light", "Ask the keeper why the light went out."),
+    (": steps_ashore", "Steve joined", 0, 0),
+    (": welcome", "Welcome ashore. You carry 25 coins.", 100, 4000),
+    (": weather", "Went to Storm warning", 4200, 40),
+    (
+      ": storm_warning",
+      "Black clouds gather behind the lighthouse.",
+      4300,
+      5200,
+    ),
+    (
+      ": ask_about_the_light",
+      "Ask the keeper why the light went out.",
+      9700,
+      0,
+    ),
   ];
+  final now = math.min(count, way.length - 1);
+  final broke = count > now;
+  final began = clock.now().subtract(
+    Duration(milliseconds: way[now].$3 + 3000),
+  );
   return PageRun(
     player: "Steve",
     steps: [
-      for (final (index, (name, shown)) in way.take(now + 1).indexed)
+      for (final (index, (name, shown, after, took))
+          in way.take(now + 1).indexed)
         RunStep(
           entry: exampleResource(name),
           from: index == 0 ? null : exampleResource(way[index - 1].$1),
-          state: index == now ? RunStepState.running : RunStepState.done,
-          shown: shown,
-          gave: const {
-            "player": "Steve",
-            "player.name": "Steve",
-            "coins": "25",
-            "weather": "Storm",
+          after: index == 0
+              ? null
+              : Duration(milliseconds: after - way[index - 1].$3),
+          state: switch (index == now) {
+            false => RunStepState.done,
+            true when broke => RunStepState.failed,
+            true => RunStepState.running,
+          },
+          at: began.add(Duration(milliseconds: after)),
+          until: index == now && !broke
+              ? null
+              : began.add(Duration(milliseconds: after + took)),
+          shown: index == now && broke
+              ? "The keeper is not in this world."
+              : shown,
+          gave: switch (index) {
+            1 => const {"player.name": "Steve", "coins": "25"},
+            2 => const {"weather": "Storm"},
+            _ => const {},
           },
         ),
     ],

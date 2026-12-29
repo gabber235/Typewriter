@@ -24,6 +24,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
 
     final edges = visibleEdges;
     around((canvas) {
+      if (film > 0) _paintFilm(canvas);
       _paintDots(canvas);
       for (final MapEntry(key: id, value: slot) in hold.value.slots.entries) {
         canvas.drawPath(
@@ -32,15 +33,83 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         );
       }
       _paintEdges(canvas, edges);
+      if (film > 0) _paintGlow(canvas);
       _paintSketches(canvas);
     });
     _paintChildren(context, offset);
     around((canvas) {
+      if (film > 0) _paintRims(canvas);
       _paintLabels(canvas, edges);
       _paintNames(canvas);
       _paintCalls(canvas);
       _paintMarks(canvas);
     });
+  }
+
+  GraphGlow? _glowOf(GraphIdentifier id) => trail?.elements[id];
+
+  /// The film itself, lightest in the middle, as if it hangs before a lamp.
+  void _paintFilm(Canvas canvas) => canvas.drawRect(
+    viewport,
+    Paint()
+      ..shader = ui.Gradient.radial(
+        viewport.center,
+        viewport.longestSide * 0.62,
+        [
+          Color.lerp(
+            FilmColors.plate,
+            FilmColors.shade,
+            0.75,
+          )!.withValues(alpha: film),
+          FilmColors.plate.withValues(alpha: film),
+        ],
+      ),
+  );
+
+  Iterable<(GraphPlacedElement, GraphGlow)> get _glowing sync* {
+    for (final placed in graphLayout.paintOrder) {
+      final glow = _glowOf(placed.id);
+      if (glow == null || !placed.isVisibleIn(viewport.inflate(40))) continue;
+      yield (placed, glow);
+    }
+  }
+
+  /// The light that shines past what glows.
+  void _paintGlow(Canvas canvas) {
+    for (final (placed, glow) in _glowing) {
+      final shows = film * placed.presence * glow.shows * glow.heat;
+      final shape = _shapeOf(placed.id, placed.bounds);
+      for (final (reach, strength) in const [(30.0, 0.34), (9.0, 0.5)]) {
+        canvas.drawPath(
+          shape,
+          Paint()
+            ..color = GraphFilm.lightOf(glow)
+                .withValues(alpha: strength * shows)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, reach),
+        );
+      }
+    }
+  }
+
+  /// The edge of what glows is denser, as of anything that is not flat.
+  void _paintRims(Canvas canvas) {
+    for (final (placed, glow) in _glowing) {
+      final shows =
+          film * placed.presence * glow.shows * (0.25 + 0.75 * glow.heat);
+      final shape = _shapeOf(placed.id, placed.bounds);
+      canvas
+        ..save()
+        ..clipPath(shape)
+        ..drawPath(
+          shape,
+          Paint()
+            ..color = GraphFilm.lightOf(glow).withValues(alpha: 0.95 * shows)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 7
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        )
+        ..restore();
+    }
   }
 
   void _paintDots(Canvas canvas) {
@@ -260,7 +329,8 @@ extension _GraphSurfacePainting on RenderGraphSurface {
 
   double _opennessOf(GraphIdentifier id) {
     double open(GraphLight by) => by.open?.contains(id) ?? true ? 1 : 0.32;
-    return lerpDouble(open(lightBefore), open(light), turned)!;
+    // On the film it is a shade already.
+    return max(film, lerpDouble(open(lightBefore), open(light), turned)!);
   }
 
   void _paintSketches(Canvas canvas) {
@@ -271,6 +341,10 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       if (mounted && detail == 1) continue;
       final shows = placed.presence * _opennessOf(placed.id);
       final shape = _shapeOf(placed.id, placed.bounds);
+      final glow = _glowOf(placed.id);
+      final (low, high) = GraphFilm.of(glow);
+      final ground = Color.lerp(sketch.ground, low, film)!;
+      final ink = Color.lerp(sketch.ink, high, film)!;
       if (light.selected.contains(placed.id)) {
         canvas.drawPath(
           shape,
@@ -282,8 +356,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       }
       canvas.drawPath(
         shape,
-        Paint()
-          ..color = sketch.ground.withValues(alpha: sketch.ground.a * shows),
+        Paint()..color = ground.withValues(alpha: ground.a * shows),
       );
       final room = placed.bounds.width - 24;
       final readable = clampDouble((scale - 0.34) / 0.03, 0, 1);
@@ -292,7 +365,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         canvas,
         sketch,
         placed.bounds,
-        _word(sketch.label, _far, room, 600, sketch.ink),
+        _word(sketch.label, _far, room, 600, ink),
         shows * readable,
       );
     }
@@ -335,7 +408,20 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         if (which(parentData.placed!)) {
           final openness = _opennessOf(parentData.placed!.id);
           final at = parentData.offset + offset;
-          if (openness == 1) {
+          final shown = child;
+          if (film > 0) {
+            final (low, high) = GraphFilm.of(_glowOf(parentData.placed!.id));
+            context.pushColorFilter(
+              at,
+              GraphFilm.filter(
+                low,
+                high,
+                film,
+                card: parentData.placed!.element.sketch?.ground,
+              ),
+              (context, at) => context.paintChild(shown, at),
+            );
+          } else if (openness == 1) {
             context.paintChild(child, at);
           } else {
             final faded = child;
@@ -467,7 +553,9 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       }
       if (!area.overlaps(viewport)) continue;
       taken.add(area);
-      _paintName(canvas, words, area, shows, ground: 0.85);
+      // On the film only the way that glows is told out loud.
+      final quiet = film * 0.55 * (1 - (_glowOf(placed.id)?.shows ?? 0));
+      _paintName(canvas, words, area, shows * (1 - quiet), ground: 0.85);
     }
     if (whole != null) {
       _paintName(canvas, whole, taken.first, shows, ground: 1);

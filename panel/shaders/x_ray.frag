@@ -24,6 +24,8 @@ uniform float uTime;
 uniform float uDark;
 uniform vec3 uGlow;
 uniform vec3 uGround;
+// The other ground a page can stand on: a canvas that is a film already.
+uniform vec3 uFilm;
 uniform sampler2D uPage;
 
 out vec4 color;
@@ -43,7 +45,9 @@ vec3 page(vec2 place) {
 
 // How much there is in a place, from nothing to a letter.
 float density(vec2 place) {
-  return clamp(length(page(place) - uGround) * 0.9, 0.0, 1.0);
+  vec3 seen = page(place);
+  float off = min(length(seen - uGround), length(seen - uFilm));
+  return clamp(off * 0.9, 0.0, 1.0);
 }
 
 float hash(vec2 p) {

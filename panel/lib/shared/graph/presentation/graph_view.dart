@@ -218,9 +218,11 @@ class _GraphView extends HookConsumerWidget {
         selected: selected,
         open: switch (draft.value) {
           final draft? => {draft.outlet.element, ...draft.targets},
-          null => holds ? null : graph.trail?.elements,
+          null => holds ? null : graph.trail?.elements.keys.toSet(),
         },
-        trail: draft.value == null ? graph.trail?.lines ?? const {} : const {},
+        trail: draft.value == null
+            ? graph.trail?.lines.keys.toSet() ?? const {}
+            : const {},
       ),
     );
 
@@ -455,18 +457,23 @@ class _GraphView extends HookConsumerWidget {
 
     final built = _useBuilt();
     final detail = _useDetail(context, viewport);
+    final (:trail, film: filmed) = _useFilm(context, graph.trail);
+    Color on(Color plain, Color film) => Color.lerp(plain, film, filmed)!;
     final style = GraphSurfaceStyle(
-      dot: Color.alphaBlend(
-        // Somebody works along the dots of a canvas. In an overview they only
-        // show that it moves.
-        Colors.grey.withValues(alpha: overview ? 0.22 : 0.4),
-        Surface.colorOf(context),
+      dot: on(
+        Color.alphaBlend(
+          // Somebody works along the dots of a canvas. In an overview they only
+          // show that it moves.
+          Colors.grey.withValues(alpha: overview ? 0.22 : 0.4),
+          Surface.colorOf(context),
+        ),
+        Color.lerp(FilmColors.plate, FilmColors.faint, 0.45)!,
       ),
-      ground: Surface.colorOf(context),
-      light: context.colors.selection,
+      ground: on(Surface.colorOf(context), FilmColors.plate),
+      light: on(context.colors.selection, FilmColors.glow),
       shadow: context.colors.shadow,
       label: context.theme.textTheme.labelMedium!.copyWith(
-        color: context.colors.contentPrimary,
+        color: on(context.colors.contentPrimary, FilmColors.bone),
       ),
     );
 
@@ -530,11 +537,11 @@ class _GraphView extends HookConsumerWidget {
                   viewport: area,
                   scale: viewport.scale,
                   style: style,
-                  light: light.now,
-                  lightBefore: light.before,
-                  turned: light.turned,
+                  light: light,
                   detail: detail,
                   marks: marks,
+                  trail: trail,
+                  film: filmed,
                   visibleElements: built.visible(
                     layout,
                     area,
@@ -643,6 +650,22 @@ class _GraphView extends HookConsumerWidget {
       for (final id in holds ? interaction.movingIds : selected)
         ?baseLayout.placementsById[id]?.bounds,
     ];
+    // What stands on the film is as dark as the film.
+    final plain = Theme.of(context);
+    final dark = useMemoized(() {
+      if (filmed == 0 || plain.brightness == Brightness.dark) return plain;
+      final dark = buildTheme(Brightness.dark);
+      // As the one of the context is, or the two could not be mixed.
+      return ThemeData.localize(
+        dark,
+        dark.typography.geometryThemeFor(ScriptCategory.englishLike),
+      );
+    }, [filmed == 0, plain]);
+    final onFilm = switch (filmed) {
+      0 => plain,
+      1 => dark,
+      _ => ThemeData.lerp(plain, dark, filmed),
+    };
     Widget corner(Size area, Widget child) => GraphCorner(
       viewport: viewport,
       size: size,
@@ -651,7 +674,7 @@ class _GraphView extends HookConsumerWidget {
       hand: holds ? interaction.hand : null,
       child: Padding(
         padding: EdgeInsets.only(left: edge.left, bottom: edge.bottom),
-        child: child,
+        child: Theme(data: onFilm, child: child),
       ),
     );
 
@@ -706,6 +729,12 @@ class _GraphView extends HookConsumerWidget {
               },
             ),
           ),
+          GraphTrailLight(
+            trail: trail,
+            film: filmed,
+            layout: layout,
+            viewport: viewport,
+          ),
           if (!overview && !holds && draft.value == null)
             GraphSignposts(
               viewport: viewport,
@@ -737,6 +766,8 @@ class _GraphView extends HookConsumerWidget {
               size: size,
               hold: hold,
               above: overview ? 0 : GraphToolbar.height,
+              trail: trail,
+              film: filmed,
             ),
           ),
           if (!overview && data.elements.isNotEmpty)
@@ -1153,10 +1184,70 @@ class _GraphView extends HookConsumerWidget {
     });
   }
 
-  ({GraphLight before, GraphLight now, double turned}) _useLight(
+  /// What the film shows and how much of the film. It stays on the film until
+  /// all of that is gone.
+  ({GraphTrail? trail, double film}) _useFilm(
     BuildContext context,
-    GraphLight light,
+    GraphTrail? trail,
   ) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final clock = useAnimationController(
+      duration: const Duration(milliseconds: 1000),
+      reverseDuration: const Duration(milliseconds: 360),
+      initialValue: trail == null ? 0 : 1,
+    );
+    final last = useRef(trail);
+    if (trail != null) last.value = trail;
+    useEffect(() {
+      final to = trail == null ? 0.0 : 1.0;
+      still
+          ? clock.value = to
+          : unawaited(trail == null ? clock.reverse() : clock.forward());
+      return null;
+    }, [trail == null, still]);
+    return (
+      trail: _useMoving(last.value, still: still),
+      film: Curves.easeInOutCubic.transform(useAnimation(clock)),
+    );
+  }
+
+  /// Lets the light travel when the trail goes on: along the line first, and
+  /// then into the element at its end.
+  GraphTrail? _useMoving(GraphTrail? trail, {required bool still}) {
+    final clock = useAnimationController(
+      duration: const Duration(milliseconds: 560),
+      initialValue: 1,
+    );
+    final turned = const Interval(
+      0.35,
+      1,
+      curve: Curves.easeOut,
+    ).transform(useAnimation(clock));
+    final from = useRef(trail);
+    final now = useRef(trail);
+    if (now.value != trail) {
+      from.value = switch ((from.value, now.value)) {
+        (final from?, final now?) => GraphTrail.between(from, now, turned),
+        _ => trail,
+      };
+      now.value = trail;
+      if (from.value != trail && !still) clock.value = 0;
+    }
+    useEffect(() {
+      if (clock.value < 1) unawaited(clock.forward());
+      return null;
+    }, [trail]);
+    return switch ((from.value, trail)) {
+      (final from?, final trail?) when clock.value < 1 => GraphTrail.between(
+        from,
+        trail,
+        clock.value == 0 ? 0 : turned,
+      ),
+      _ => trail,
+    };
+  }
+
+  GraphLightTurn _useLight(BuildContext context, GraphLight light) {
     final still = MediaQuery.disableAnimationsOf(context);
     final clock = useAnimationController(
       duration: const Duration(milliseconds: 160),
@@ -1185,7 +1276,7 @@ class _GraphView extends HookConsumerWidget {
         });
       }
     }
-    return (
+    return GraphLightTurn(
       before: before.value,
       now: light,
       turned: still ? 1 : (starts.value ? 0 : turned),
