@@ -100,9 +100,8 @@ void main() {
     );
     expect(panel.queryBar.filters, [
       "Page: Arrival at the quay",
-      "Type: Sequence entry",
-      "Only new",
-    ], reason: "a line leads to less than what a page can hold");
+      "Action: Create",
+    ], reason: "everything this page can hold can follow a line");
     await panel.queryBar.type("random gate");
     await panel.settle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -111,6 +110,8 @@ void main() {
     expect(panel.workingDocument.entries, hasLength(entries + 1));
     expect(after(panel, "ask_about_the_light"), hasLength(before.length + 1));
 
+    // Its name is being typed, and undo there is about the text.
+    await panel.press(LogicalKeyboardKey.escape);
     await panel.pressPrimary(LogicalKeyboardKey.keyZ);
     expect(panel.workingDocument.entries, hasLength(entries));
     expect(after(panel, "ask_about_the_light"), before);
@@ -125,7 +126,10 @@ void main() {
 
       await panel.tapOn(find.text("New element"));
 
-      expect(panel.queryBar.filters, ["Page: Arrival at the quay", "Only new"]);
+      expect(panel.queryBar.filters, [
+        "Page: Arrival at the quay",
+        "Action: Create",
+      ]);
       expect(panel.search.result("Welcome").isShown, isFalse);
       await panel.queryBar.type("random gate");
       await panel.settle();
@@ -138,6 +142,65 @@ void main() {
     },
   );
 
+  testWidgets("a new element stands on the page at once, selected, with its "
+      "name ready to type", (tester) async {
+    final panel = await openPage(tester);
+    final before = panel.workingDocument.entries.keys.toSet();
+
+    await panel.tapOn(find.text("New element"));
+    await panel.queryBar.type("potion effect");
+    await panel.settle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+
+    final created = panel.workingDocument.entries.keys
+        .toSet()
+        .difference(before)
+        .single;
+    expect(find.byType(PaletteContent), findsNothing);
+    expect(panel.container.read(selectionProvider), [
+      isA<AuthoringResourceIdentifier>().having(
+        (selected) => selected.resourceId,
+        "resource",
+        created,
+      ),
+    ]);
+    tester.testTextInput.enterText("Glow in the dark");
+    await panel.settle();
+    expect(
+      panel.workingDocument.catalog
+          .appearanceOf(panel.workingDocument.resource(created)!)
+          .label,
+      "Glow in the dark",
+    );
+    expect(
+      tester
+          .getRect(find.byType(ResourceSurface))
+          .contains(panel.graph.rectOf("Glow in the dark").center),
+      isTrue,
+      reason: "it stands where the person looks",
+    );
+  });
+
+  testWidgets("a creation that fails says what to do, without code words", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    panel.world.requireRealm.answerPrepareStep = (_) async =>
+        throw StateError("scalar ValuePath(placement)");
+
+    await panel.tapOn(find.text("New element"));
+    await panel.queryBar.type("random gate");
+    await panel.settle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+
+    expect(find.textContaining("could not be created"), findsOne);
+    expect(find.textContaining("ValuePath"), findsNothing);
+    expect(find.textContaining("Bad state"), findsNothing);
+    expect(find.text("Copy support details"), findsOne);
+  });
+
   testWidgets(
     "without its filter the search that New element opened finds what "
     "exists too",
@@ -145,7 +208,7 @@ void main() {
       final panel = await openPage(tester);
       await panel.tapOn(find.text("New element"));
 
-      await panel.queryBar.removeFilter("Only new");
+      await panel.queryBar.removeFilter("Action: Create");
       await tester.pump(const Duration(milliseconds: 200));
       await panel.settle();
 

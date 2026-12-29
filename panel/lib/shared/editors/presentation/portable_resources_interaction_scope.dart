@@ -62,6 +62,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     this.orderBuilder,
     this.canvasBuilder,
     this.graphCompanion,
+    this.onGraphCentered,
     this.linkFieldBuilder,
     this.selectableFor,
     super.key,
@@ -121,6 +122,11 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     List<PortableResourceEdge> edges,
   )?
   graphCompanion;
+
+  /// Hears what a person looks at in the middle of a graph layout, in grid
+  /// units, and null when the layout leaves.
+  final void Function(PortableResourcesView view, Offset? center)?
+  onGraphCentered;
 
   /// Wraps a control that edits the links at [location].
   final Widget Function(

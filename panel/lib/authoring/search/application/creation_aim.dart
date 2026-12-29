@@ -16,7 +16,6 @@ final class CreationAim {
     this.owner,
     this.supplied = const [],
     this.fits = _anything,
-    this.misfit,
     this.also,
   });
 
@@ -29,11 +28,8 @@ final class CreationAim {
   /// Narrows [type] further, such as to what a line on the canvas can lead to.
   final bool Function(CreationChoice choice) fits;
 
-  /// Why what does not fit cannot be created in this place. Without it that is
-  /// created there without the aim.
-  final String? misfit;
-
-  /// Changes more in the same edit, such as a line to what was created.
+  /// Changes more in the same edit, such as a line to what was created. In its
+  /// place, only what this aim [takes] can then be created.
   final void Function(AuthoringEdit edit, skir.ResourceId created)? also;
 
   static bool _anything(CreationChoice _) => true;
@@ -58,7 +54,7 @@ final class CreationAim {
   }
 
   /// The query that shows [choices] in a search: the place, the type where the
-  /// place holds other types too, and only what is new.
+  /// place holds other types too, and only what can be created.
   String query(AuthoringDocument document) {
     final catalog = document.catalog;
     final place = _place(document);
@@ -69,8 +65,11 @@ final class CreationAim {
               !catalog.nominalDefinitions(other).contains(type) &&
               (place == null ||
                   catalog
-                      .scopeSelectors(other)
-                      .any((scope) => scope.key == place.definition.id)),
+                          .scopeSelectors(other)
+                          .any((scope) => scope.key == place.definition.id) &&
+                      document.creationContext(other, {
+                        place.definition.id: place.value.text,
+                      }) is! CreationUnfit),
         );
     return [
       ?place,
@@ -79,7 +78,7 @@ final class CreationAim {
           authoringTypeSelector,
           SearchFilterValue(catalog.typeDefinitionName(type)),
         ),
-      onlyNewFilter,
+      createAction.filter,
     ].map((filter) => filter.text).join(" ");
   }
 

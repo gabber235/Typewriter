@@ -6,7 +6,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// boundary: selection and opening for every layout, one [ResourceDrag] from
 /// every member, and drop targets on members, tree group headers, graph
 /// canvases and link field controls.
-class AuthoredResourcesInteractions extends StatelessWidget {
+class AuthoredResourcesInteractions extends ConsumerWidget {
   const AuthoredResourcesInteractions({
     required this.authoringScope,
     required this.binding,
@@ -22,7 +22,11 @@ class AuthoredResourcesInteractions extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => PortableResourcesInteractionScope(
+  Widget build(
+    BuildContext context,
+    WidgetRef ref,
+  ) => PortableResourcesInteractionScope(
+    onGraphCentered: _reportingTo(ref.watch(canvasCentersProvider)),
     layoutBuilder: (context, view, layout) => _AuthoredResourcesLayout(
       authoringScope: authoringScope,
       binding: binding,
@@ -130,6 +134,15 @@ class AuthoredResourcesInteractions extends StatelessWidget {
     },
     child: child,
   );
+
+  /// The canvas also reports when it leaves, too late to read a provider.
+  static void Function(PortableResourcesView view, Offset? center) _reportingTo(
+    CanvasCenters centers,
+  ) => (view, center) {
+    if (view.location?.resource case final owner?) {
+      centers.report(owner, center);
+    }
+  };
 }
 
 class _AuthoredResourcesLayout extends ConsumerStatefulWidget {

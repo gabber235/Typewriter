@@ -16,8 +16,8 @@ const createOrganizationSearchResultType = SearchResultType(
 
 /// Maintains a local search index of the supplied membership projection.
 /// Loading retains available results with stale markers, while provider errors
-/// remain visible beside those results. Navigation and creation are returned
-/// by separate commands as host effects; this source performs no mutation.
+/// remain visible beside those results. Navigation is returned by a command as a
+/// host effect; this source performs no mutation.
 final class OrganizationsSearchSource(
   final ValueListenable<AsyncValue<List<skir.Organization>>> organizations,
 ) implements SearchSource {
@@ -46,17 +46,12 @@ final class OrganizationsSearchSource(
   Stream<SearchSourceSnapshot> get snapshots => _snapshotsController.stream;
 
   @override
-  List<QuerySelectorDefinition> get selectors => const [onlyNewSelector];
+  List<QuerySelectorDefinition> get selectors => const [];
 
   @override
   void initialize(SearchQueryContext context) {
     _searchRefresher.initialize(context);
     _updateIndex();
-
-    _index.insert({
-      "id": createOrganizationSearchResultType.id,
-      "name": createOrganizationSearchResultType.label,
-    });
 
     search(context);
   }
@@ -83,15 +78,6 @@ final class OrganizationsSearchSource(
     final organizations = orgs;
 
     SearchResult createSearchResult(SearchHit hit) {
-      if (hit.id == createOrganizationSearchResultType.id) {
-        return SearchResult(
-          id: hit.id,
-          type: createOrganizationSearchResultType,
-          title: createOrganizationSearchResultType.label,
-          payload: {},
-        );
-      }
-
       if (organizations[hit.id] case final org?) {
         return SearchResult(
           id: org.organizationId.toSurrealQl(),
@@ -107,11 +93,6 @@ final class OrganizationsSearchSource(
 
     final result = _index.search(term: context.normalizedQuery, limit: 10);
     final hits = result.hits
-        .where(
-          (hit) =>
-              !context.onlyNew ||
-              hit.id == createOrganizationSearchResultType.id,
-        )
         .map(createSearchResult)
         .map((r) => SearchNode.result(result: r))
         .toList();
@@ -126,21 +107,12 @@ final class OrganizationsSearchSource(
         ),
     ];
 
-    final nodes = [
-      if (hits.isNotEmpty)
-        SearchNode.section(
-          id: "organizations",
-          title: "Organizations",
-          children: hits,
-        ),
-    ];
-
     _snapshotsController.add(
       SearchSourceSnapshot(
         status: errors.isNotEmpty
             ? SearchSourceStatus.error
             : (loading ? SearchSourceStatus.loading : SearchSourceStatus.ready),
-        nodes: nodes,
+        nodes: hits,
         errorSummaries: errors,
       ),
     );
@@ -151,4 +123,44 @@ final class OrganizationsSearchSource(
     _searchRefresher.dispose();
     _index.dispose();
   }
+}
+
+/// Offers a new organization to whoever types something like it.
+final class CreateOrganizationSearchSource implements SearchSource {
+  final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
+    sync: true,
+  );
+
+  @override
+  Stream<SearchSourceSnapshot> get snapshots => _snapshots.stream;
+
+  @override
+  List<QuerySelectorDefinition> get selectors => const [];
+
+  @override
+  void initialize(SearchQueryContext context) => search(context);
+
+  @override
+  void search(SearchQueryContext context) {
+    const type = createOrganizationSearchResultType;
+    final words = context.normalizedQuery.toLowerCase().split(" ");
+    _snapshots.add(
+      SearchSourceSnapshot.ready(
+        nodes: [
+          if (words.every(type.label!.toLowerCase().contains))
+            SearchNode.result(
+              result: SearchResult(
+                id: type.id,
+                type: type,
+                title: type.label,
+                payload: const Object(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() => unawaited(_snapshots.close());
 }

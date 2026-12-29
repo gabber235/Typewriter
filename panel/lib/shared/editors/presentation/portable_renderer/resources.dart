@@ -164,6 +164,10 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
             selectableFor: selectableFor == null
                 ? null
                 : (id) => selectableFor(skir.ResourceId(value: id.id)),
+            onViewportCenterChanged: switch (interactions?.onGraphCentered) {
+              final centered? => (center) => centered(view, center),
+              null => null,
+            },
             linking: companion?.linking,
             trail: companion?.trail,
             canvasBuilder: interactions?.canvasBuilder == null

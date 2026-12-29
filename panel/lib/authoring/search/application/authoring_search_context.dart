@@ -7,7 +7,7 @@ part "authoring_search_context.freezed.dart";
 const authoringTypeSelectorId = "type";
 
 /// The filters that name no owner, whose keys no type can take.
-final _ownKeys = {authoringTypeSelectorId, onlyNewSelector.id};
+final _ownKeys = {authoringTypeSelectorId, searchActionSelector.id};
 
 /// Narrows a search to the types with this name and their subtypes, such as
 /// `type:Dialogue`.
@@ -69,10 +69,7 @@ extension NamedTypes on CheckedEditorCatalog {
   Iterable<SearchFilterValue> typeFilterValues(
     Iterable<skir.TypeSelection> configurations,
   ) {
-    final kinds = {
-      for (final ownership in ownershipRelations)
-        ?ownership.member.resource.definition,
-    };
+    final kinds = _heldKinds;
     final above = {for (final kind in kinds) ..._above(kind)};
     return {
       for (final configuration in configurations)
@@ -92,6 +89,17 @@ extension NamedTypes on CheckedEditorCatalog {
       );
     });
   }
+
+  /// The most general kinds of things a place holds.
+  Set<skir.TypeDefinitionId> get _heldKinds => {
+    for (final ownership in ownershipRelations)
+      ?ownership.member.resource.definition,
+  };
+
+  /// What a [type] is one of in the place that holds it, such as a Page.
+  String kindName(skir.TypeDefinitionId type) => typeDefinitionName(
+    _above(type).firstWhereOrNull(_heldKinds.contains) ?? type,
+  );
 
   Iterable<skir.TypeDefinitionId> _above(skir.TypeDefinitionId type) =>
       published(type)?.ancestorTemplates
@@ -188,8 +196,15 @@ sealed class ScopeResolution with _$ScopeResolution {
     required String text,
   }) = ScopeUnmatched;
 
+  /// Resources have the name, and none of them can own the created one, such
+  /// as a page for people when an objective is created.
+  const factory ScopeResolution.unfit({
+    required ScopeSelector selector,
+    required String text,
+  }) = ScopeUnfit;
+
   /// The constraint this resolution puts on the created resource, or null
-  /// when nothing matched.
+  /// when nothing matched or fits.
   CreationReferenceConstraint? get constraint => switch (this) {
     ScopeMatched(:final selector, :final target) => CreationReferenceConstraint(
       route: selector.route.endpoints,
@@ -200,7 +215,7 @@ sealed class ScopeResolution with _$ScopeResolution {
         route: selector.route.endpoints,
         targets: candidates,
       ),
-    ScopeUnmatched() => null,
+    ScopeUnmatched() || ScopeUnfit() => null,
   };
 }
 
@@ -215,7 +230,15 @@ sealed class CreationQueryOutcome with _$CreationQueryOutcome {
   /// Scope values that name no resource, such as `book:Missing`.
   const factory CreationQueryOutcome.unmatched(List<ScopeUnmatched> scopes) =
       CreationScopeUnmatched;
+
+  /// A place the query names cannot own what would be created.
+  const factory CreationQueryOutcome.unfit() = CreationUnfit;
 }
+
+/// Resources by type and name, asked once for every type a search offers. A
+/// document never changes.
+final _namedResources =
+    Expando<Map<(skir.TypeDefinitionId, String?), Set<skir.ResourceId>>>();
 
 extension CreationContexts on AuthoringDocument {
   /// Resolves the scope selectors of [configuration] that [query] sets, keyed
@@ -236,8 +259,12 @@ extension CreationContexts on AuthoringDocument {
     });
     return [
       for (final selector in selectors)
-        switch (candidates[selector]!) {
-          final matches when matches.isEmpty => ScopeResolution.unmatched(
+        switch (_owning(selector, candidates[selector]!, [configuration])) {
+          _ when candidates[selector]!.isEmpty => ScopeResolution.unmatched(
+            selector: selector,
+            text: query[selector.key]!,
+          ),
+          final matches when matches.isEmpty => ScopeResolution.unfit(
             selector: selector,
             text: query[selector.key]!,
           ),
@@ -253,6 +280,29 @@ extension CreationContexts on AuthoringDocument {
           ),
         },
     ];
+  }
+
+  /// The [candidates] of [selector] that can own one of [members]. Only the
+  /// nearest owner decides that. One further out holds it through another.
+  Set<skir.ResourceId> _owning(
+    ScopeSelector selector,
+    Set<skir.ResourceId> candidates,
+    Iterable<skir.TypeSelection> members,
+  ) {
+    final endpoint = selector.route.endpoints.singleOrNull;
+    final ownership = catalog.ownershipRelations.firstWhereOrNull(
+      (ownership) => ownership.member.id == endpoint,
+    );
+    if (ownership == null) return candidates;
+    final owning = <skir.TypeSelection, bool>{};
+    return {
+      for (final candidate in candidates)
+        if (resource(candidate)?.configuration case final owner?
+            when owning[owner] ??= members.any(
+              (member) => catalog.canOwn(owner, ownership, member),
+            ))
+          candidate,
+    };
   }
 
   /// Keeps the [candidates] of each selector that are inside the candidates of
@@ -291,30 +341,34 @@ extension CreationContexts on AuthoringDocument {
     String selectorId,
     SearchQueryContext others,
   ) {
+    final query = others.selectorValues;
     final configurations = [
       for (final type in catalog.creatableTypes)
         if (catalog.beginSelection(type) case final configuration
             when others.matchesCreationType(catalog, configuration) &&
-                others.matchesCreationScopes(catalog, configuration))
+                others.matchesCreationScopes(catalog, configuration) &&
+                creationContext(configuration, query) is! CreationUnfit)
           configuration,
     ];
     if (selectorId == authoringTypeSelectorId) {
       return catalog.typeFilterValues(configurations);
     }
 
-    final query = others.selectorValues;
     // Most types live in the same owners, which are looked through once.
-    final scopes = EqualitySet<List<ScopeSelector>>(const ListEquality())
-      ..addAll([
-        for (final configuration in configurations)
-          [
+    final scopes = EqualityMap<List<ScopeSelector>, List<skir.TypeSelection>>(
+      const ListEquality(),
+    );
+    for (final configuration in configurations) {
+      scopes
+          .putIfAbsent([
             for (final selector in catalog.scopeSelectors(configuration))
               if (selector.key == selectorId || query.containsKey(selector.key))
                 selector,
-          ],
-      ]);
+          ], () => [])
+          .add(configuration);
+    }
     return {
-      for (final selectors in scopes)
+      for (final MapEntry(key: selectors, value: members) in scopes.entries)
         for (final MapEntry(key: selector, value: owners) in _narrowed({
           for (final selector in selectors)
             selector: _named(
@@ -322,8 +376,7 @@ extension CreationContexts on AuthoringDocument {
               selector.key == selectorId ? null : query[selector.key],
             ),
         }).entries)
-          if (selector.key == selectorId)
-            for (final owner in owners) owner,
+          if (selector.key == selectorId) ..._owning(selector, owners, members),
     }.map(ownerFilterValue);
   }
 
@@ -455,6 +508,9 @@ extension CreationContexts on AuthoringDocument {
     final resolutions = resolveScopes(configuration, query);
     final unmatched = resolutions.whereType<ScopeUnmatched>().toList();
     if (unmatched.isNotEmpty) return CreationQueryOutcome.unmatched(unmatched);
+    if (resolutions.any((resolution) => resolution is ScopeUnfit)) {
+      return const CreationQueryOutcome.unfit();
+    }
     return CreationQueryOutcome.scoped(
       CreationContext(
         preferredResources: preferredResources,
@@ -469,7 +525,7 @@ extension CreationContexts on AuthoringDocument {
   /// all of them without a [text].
   Set<skir.ResourceId> _named(skir.TypeDefinitionId type, String? text) {
     final name = text?.toLowerCase();
-    return {
+    return (_namedResources[this] ??= {})[(type, name)] ??= Set.unmodifiable({
       for (final entry in entries.values)
         if (catalog
                 .nominalDefinitions(entry.content.configuration)
@@ -478,7 +534,7 @@ extension CreationContexts on AuthoringDocument {
                 catalog.appearanceOf(entry.content).label.toLowerCase() ==
                     name))
           entry.id,
-    };
+    });
   }
 }
 
