@@ -16,6 +16,7 @@ Path paintedShapeOf(RenderBox root, {double radius = 10}) {
     );
   var shape = Path();
   final words = <Offset>[];
+  Rect? last;
 
   void add(Matrix4 at, RRect part, Rect? within) {
     final corners = [
@@ -33,6 +34,14 @@ Path paintedShapeOf(RenderBox root, {double radius = 10}) {
       );
     }
     shape = Path.combine(PathOperation.union, shape, piece);
+    final bounds = piece.getBounds();
+    if (last case final before?) {
+      final gap = _narrowGap(before, bounds);
+      if (gap != null) {
+        shape = Path.combine(PathOperation.union, shape, Path()..addRect(gap));
+      }
+    }
+    last = bounds;
   }
 
   void walk(RenderObject node, Matrix4 at, Rect? within) {
@@ -85,6 +94,20 @@ Path paintedShapeOf(RenderBox root, {double radius = 10}) {
       .where((line) => _isAround(line.getBounds(), whole))
       .firstOrNull;
   return outer ?? box;
+}
+
+/// The room between two parts beside each other that is too narrow for a line
+/// to go in and out of.
+Rect? _narrowGap(Rect before, Rect next) {
+  const narrow = 6;
+  final (left, right) = before.left <= next.left
+      ? (before, next)
+      : (next, before);
+  final top = max(before.top, next.top);
+  final bottom = min(before.bottom, next.bottom);
+  final width = right.left - left.right;
+  if (width <= 0 || width > narrow || bottom <= top) return null;
+  return Rect.fromLTRB(left.right - 0.5, top, right.left + 0.5, bottom);
 }
 
 bool _isAround(Rect line, Rect whole) =>
@@ -335,5 +358,108 @@ class RenderShapeLeftBehind extends RenderProxyBox {
         context.canvas.drawPath(line.extractPath(at, at + _dash), paint);
       }
     }
+  }
+}
+
+/// Puts [mark] on the bottom end corner of whatever [child] looks like, and
+/// lets it reach out a little.
+class ShapeMark extends SlottedMultiChildRenderObjectWidget<bool, RenderBox> {
+  const ShapeMark({required this.mark, required this.child, super.key});
+
+  final Widget mark;
+  final Widget child;
+
+  @override
+  Iterable<bool> get slots => const [false, true];
+
+  @override
+  Widget childForSlot(bool isMark) => isMark ? mark : child;
+
+  @override
+  RenderShapeMark createRenderObject(BuildContext context) =>
+      RenderShapeMark(direction: Directionality.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderShapeMark renderObject) =>
+      renderObject.direction = Directionality.of(context);
+}
+
+/// Lays out as its child, and paints the mark of a [ShapeMark] on top.
+class RenderShapeMark extends RenderBox
+    with SlottedContainerRenderObjectMixin<bool, RenderBox> {
+  RenderShapeMark({required this._direction});
+
+  TextDirection _direction;
+  TextDirection get direction => _direction;
+  set direction(TextDirection value) {
+    if (value == _direction) return;
+    _direction = value;
+    markNeedsPaint();
+  }
+
+  static const _reach = 6.0;
+
+  RenderBox get _child => childForSlot(false)!;
+  RenderBox get _mark => childForSlot(true)!;
+
+  /// Only known once everything has its size, and follows a child that moves.
+  Offset get _place {
+    final shape = paintedShapeOf(_child).getBounds();
+    return Offset(switch (_direction) {
+      TextDirection.ltr => shape.right + _reach - _mark.size.width,
+      TextDirection.rtl => shape.left - _reach,
+    }, shape.bottom - _mark.size.height);
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _child.getMinIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _child.getMaxIntrinsicWidth(height);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _child.getMinIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _child.getMaxIntrinsicHeight(width);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _child.getDryLayout(constraints);
+
+  @override
+  void performLayout() {
+    _child.layout(constraints, parentUsesSize: true);
+    size = _child.size;
+    _mark.layout(BoxConstraints.loose(size), parentUsesSize: true);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    context.paintChild(_child, offset);
+    if (!_mark.size.isEmpty) context.paintChild(_mark, offset + _place);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    if (child != _mark || _mark.size.isEmpty) return;
+    final Offset(:dx, :dy) = _place;
+    transform.translateByDouble(dx, dy, 0, 1);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final onMark =
+        !_mark.size.isEmpty &&
+        result.addWithPaintOffset(
+          offset: _place,
+          position: position,
+          hitTest: (result, at) => _mark.hitTest(result, position: at),
+        );
+    return onMark || _child.hitTest(result, position: position);
   }
 }

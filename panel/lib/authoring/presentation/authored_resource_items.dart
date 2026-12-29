@@ -55,11 +55,13 @@ class AuthoredResourcesInteractions extends StatelessWidget {
         PortableResourcesLayoutKind.grid => AuthoredResourceItem(
           identifier: identifier,
           resources: resources,
-          child: Column(
-            children: [
-              Expanded(child: content),
-              ResourceFacts(scope: authoringScope, resource: member.resource),
-            ],
+          lifts: true,
+          child: ShapeMark(
+            mark: ResourceProblemMark(
+              scope: authoringScope,
+              resource: member.resource,
+            ),
+            child: content,
           ),
         ),
         _ => AuthoredResourceItem(
@@ -78,20 +80,12 @@ class AuthoredResourcesInteractions extends StatelessWidget {
         child: header,
       );
     },
-    orderBuilder: (context, view, rows, onMove) =>
-        SortableRows<GraphDragPayload<ResourceDrag>>(
-          rows: rows,
-          onMove: onMove,
-          dragged: (payload) {
-            final drag = payload.value;
-            final pointer = payload.pointer;
-            if (pointer == null || drag.subjects.length > 1) return null;
-            final row = view.members.indexWhere(
-              (member) => member.resource == drag.primary.resourceId,
-            );
-            return row < 0 ? null : (row: row, pointer: pointer);
-          },
-        ),
+    draggedMember: (payload) => switch (payload) {
+      GraphDragPayload<ResourceDrag>(:final value, pointer: final pointer?)
+          when value.scope == authoringScope && value.subjects.length == 1 =>
+        (resource: value.primary.resourceId, pointer: pointer),
+      _ => null,
+    },
     canvasBuilder: (context, view, toGrid, canvas) {
       final resources = _AuthoredResourcesScope.of(context);
       final location = view.location;
@@ -345,12 +339,17 @@ class AuthoredResourceItem extends HookConsumerWidget {
     required this.identifier,
     required this.resources,
     required this.child,
+    this.lifts = false,
     super.key,
   });
 
   final AuthoringResourceIdentifier identifier;
   final AuthoredResourcesContext resources;
   final Widget child;
+
+  /// Whether a drag takes it along as it is, as a card. A row is too wide for
+  /// that, and only its name follows the pointer.
+  final bool lifts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -359,25 +358,76 @@ class AuthoredResourceItem extends HookConsumerWidget {
       selectableId: identifier,
       focusNode: focus,
       onDoubleTap: () => openAuthoredResource(ref, identifier),
-      builder: (selected, focused, hovered) => _ResourceItemDragAndDrop(
-        identifier: identifier,
-        resources: resources,
-        builder: (context, hover) => PresentationInteractionScope(
-          value: PresentationInteraction(
-            selected: selected,
-            focused: focused,
-            hovered: hovered,
-            routed: resources.isRouted(identifier),
-            disabled: !resources.scope.enabled,
-            readOnly: !resources.canMutate(),
-            dropAccepted: hover.accepted,
-            dropRejected: hover.rejected,
-          ),
-          child: child,
-        ),
-      ),
+      builder: (selected, focused, hovered) {
+        Widget content(ResourceDropHover hover, {bool lifted = false}) =>
+            PresentationInteractionScope(
+              value: PresentationInteraction(
+                selected: selected && !lifted,
+                focused: focused && !lifted,
+                hovered: hovered || lifted,
+                routed: resources.isRouted(identifier),
+                disabled: !resources.scope.enabled,
+                readOnly: !resources.canMutate(),
+                dropAccepted: hover.accepted,
+                dropRejected: hover.rejected,
+              ),
+              child: child,
+            );
+        return _ResourceItemDragAndDrop(
+          identifier: identifier,
+          resources: resources,
+          builder: (context, hover) => content(hover),
+          feedback: lifts
+              ? (feedbackContext) => LiftedCard(
+                  size: (context.findRenderObject()! as RenderBox).size,
+                  count: ResourceDrag.forSelection(
+                    primary: identifier,
+                    selection: ref.read(selectionProvider),
+                  ).subjects.length,
+                  child: PortableDiagnosticPreview(
+                    operations: resources.scope.operations,
+                    child: content(ResourceDropHover.idle, lifted: true),
+                  ),
+                )
+              : null,
+        );
+      },
     );
   }
+}
+
+/// A card that follows the pointer at its full size. Several that go along
+/// show how many there are.
+class LiftedCard extends StatelessWidget {
+  const LiftedCard({
+    required this.size,
+    required this.count,
+    required this.child,
+    super.key,
+  });
+
+  final Size size;
+  final int count;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: SizedBox.fromSize(
+      size: size,
+      child: Stack(
+        children: [
+          Positioned.fill(child: child),
+          if (count > 1)
+            PositionedDirectional(
+              top: context.spacing.space2,
+              end: context.spacing.space2,
+              child: ResourceDragCount(count),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// A member of a navigator: tap or activation opens it, like a sidebar link.

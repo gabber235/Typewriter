@@ -37,6 +37,69 @@ abstract class AuthoringSearchResultPayload
   String toString() => "AuthoringSearchResultPayload(${id.value})";
 }
 
+/// What stands directly in one resource, such as the books of the library: the
+/// resources of [types] that belong to [owner].
+@immutable
+final class SearchPlace {
+  const SearchPlace({required this.owner, required this.types});
+
+  final skir.ResourceId owner;
+  final Set<skir.TypeDefinitionId> types;
+
+  /// Whether [filter] can tell some of what stands here from the rest. The name
+  /// of a thing in it, or the only type there is, cannot.
+  bool narrowsBy(
+    KeyValueSelectorDefinition filter,
+    CheckedEditorCatalog catalog,
+  ) {
+    if (filter.id == authoringTypeSelectorId) return types.length > 1;
+    final around = catalog.ownerFilters[filter.id];
+    if (around == null) return true;
+    return types.any(
+      (type) => catalog
+          .scopeSelectors(catalog.beginSelection(type))
+          .any((scope) => scope.route.ownerRoot == around),
+    );
+  }
+
+  /// Those of [types] that count as one of [named], or all without such a
+  /// filter.
+  Set<skir.TypeDefinitionId> typesOf(
+    Set<skir.TypeDefinitionId>? named,
+    CheckedEditorCatalog catalog,
+  ) => {
+    for (final type in types)
+      if (named == null ||
+          catalog
+              .nominalDefinitions(catalog.beginSelection(type))
+              .any(named.contains))
+        type,
+  };
+
+  /// Those of [named] that are part of this place, or its [owner] without such
+  /// a filter.
+  Set<skir.ResourceId> ownersOf(
+    Set<skir.ResourceId>? named,
+    AuthoringDocument document,
+  ) => named == null
+      ? {owner}
+      : {
+          for (final id in named)
+            if (id == owner ||
+                document.relations.ownerPath(id).owners.contains(owner))
+              id,
+        };
+
+  @override
+  bool operator ==(Object other) =>
+      other is SearchPlace &&
+      other.owner == owner &&
+      setEquals(other.types, types);
+
+  @override
+  int get hashCode => Object.hash(owner, Object.hashAllUnordered(types));
+}
+
 /// Finds resources through the Realm, which searches the saved state with this
 /// panel's unsaved edits over it.
 ///
@@ -64,6 +127,7 @@ final class RealmAuthoringSearchSource
     required this.organizationId,
     required this.realmId,
     this.hostContext = HostContext.empty,
+    this.place,
   });
 
   /// How many resources one read asks for.
@@ -72,6 +136,9 @@ final class RealmAuthoringSearchSource
   final Ref ref;
   final skir.RecordId organizationId;
   final skir.RecordId realmId;
+
+  /// Looks only through what stands there, null for the whole Realm.
+  final SearchPlace? place;
 
   /// Host values every hit's presentation may read.
   final HostContext hostContext;
@@ -151,8 +218,13 @@ final class RealmAuthoringSearchSource
 
   /// Read once, when the search opens.
   @override
-  late final List<QuerySelectorDefinition> selectors =
-      _document?.catalog.filterSelectors ?? const [authoringTypeSelector];
+  late final List<QuerySelectorDefinition> selectors = switch (_document) {
+    null => const [authoringTypeSelector],
+    final document => [
+      for (final filter in document.catalog.filterSelectors)
+        if (place?.narrowsBy(filter, document.catalog) ?? true) filter,
+    ],
+  };
 
   @override
   Future<SearchSelectorCompletionResult> completeSelector(
@@ -276,8 +348,12 @@ final class RealmAuthoringSearchSource
         // Rows of an earlier state stay until the new ones are complete.
         if (_found?.capture.sees(capture) ?? false) _found = found;
         _publish();
-        final types = _types(query, capture.document);
-        final owners = capture.document.filteredOwners(query);
+        var types = _types(query, capture.document);
+        var owners = capture.document.filteredOwners(query);
+        if (place case final place?) {
+          types = place.typesOf(types, capture.document.catalog);
+          owners = place.ownersOf(owners, capture.document);
+        }
         if (types != null && types.isEmpty ||
             owners != null && owners.isEmpty) {
           // To the Realm no types mean every type, and no owners everything.

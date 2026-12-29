@@ -439,7 +439,7 @@ class _RecentMenu extends ConsumerWidget {
     }
     return ChoiceMenu(
       searchHint: "Search what you opened",
-      emptyMessage: "Books and pages you open show up here",
+      emptyMessage: "What you open shows up here",
       width: 360,
       sections: [ChoiceMenuSection(entries: entries)],
     );
