@@ -225,7 +225,7 @@ void main() {
       expect(bindings.chordsOf(ItemCommands.create), v);
       expect(
         panel.world.deviceStorage.items[CustomKeys.storageKey],
-        jsonEncode({"create": b}),
+        jsonEncode({"create": v}),
       );
       expect(find.byTooltip("Replace V"), findsOneWidget);
     });

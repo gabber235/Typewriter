@@ -37,6 +37,22 @@ void main() {
     await check(tester, held: const [], selects: [2]);
   });
 
+  testWidgets("a click on the only one selected lets it go", (tester) async {
+    final selection =
+        (await tester.pumpPanel(
+            const [],
+            at: const PanelLocation.component(SizedBox()),
+          )).container.read(selectionProvider.notifier)
+          ..press(order[1])
+          ..press(order[1]);
+    expect(selection.state, isEmpty);
+
+    selection
+      ..selectAll(order)
+      ..press(order[1]);
+    expect(selection.state, [order[1]], reason: "of several only it stays");
+  });
+
   testWidgets("Shift selects the range", (tester) async {
     await check(
       tester,

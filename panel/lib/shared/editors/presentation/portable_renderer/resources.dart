@@ -573,8 +573,9 @@ Widget _resourceItem(
   // The lines of a sidebar all look the same, whatever they stand for.
   final navigates = parent.role == skir.PresentationRole.navigator;
   final selected = navigates ? null : _itemOf(view, member);
+  final card = _isCard(view, member);
   final content = switch (selected) {
-    _ when _isCard(view, member) => _resourceNode(
+    _ when card => _resourceNode(
       parent,
       member,
       problems ?? projected.diagnostics,
@@ -613,7 +614,21 @@ Widget _resourceItem(
         value: projected.value,
       ),
     ],
-    child: content,
+    child: navigates || card ? content : _ItemRing(child: content),
+  );
+}
+
+/// Shows where the keyboard is, close around the item whatever it looks like.
+/// An item presentation says nothing about it.
+class _ItemRing extends StatelessWidget {
+  const _ItemRing({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ShapeRing(
+    shown: PresentationInteractionScope.of(context).focused,
+    child: child,
   );
 }
 

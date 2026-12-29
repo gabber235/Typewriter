@@ -265,7 +265,7 @@ class Selector extends HookConsumerWidget {
     // The item is one control for assistive technology: its selection,
     // focus and tap merge with the text it shows, so a screen reader names
     // and activates it by what a sighted user reads, however deep the item
-    // nests that text. Activating it selects, as a tap does.
+    // nests that text. Activating it does what a tap does.
     return KeyedSubtree(
       key: Key(selectableId.id),
       child: MergeSemantics(
@@ -301,7 +301,12 @@ class Selector extends HookConsumerWidget {
                   ref
                       .read(selectionProvider.notifier)
                       .press(selectableId, order: SelectionOrder.of(context));
-                  focusNode.requestFocus();
+                  // A ring around what was just let go would look selected.
+                  if (ref.read(selectionProvider).isEmpty) {
+                    focusNode.unfocus();
+                  } else {
+                    focusNode.requestFocus();
+                  }
                 },
               ),
               child: SelectableScope(
@@ -346,7 +351,8 @@ class Selector extends HookConsumerWidget {
                     actions: {
                       ActivateIntent: CallbackAction(
                         onInvoke: (_) => activate(
-                          (selection) => selection.select(selectableId),
+                          (selection) =>
+                              selection.selectOrRelease(selectableId),
                         ),
                       ),
                     },

@@ -34,18 +34,43 @@ class Selection extends _$Selection {
   /// Does what a click on [item] means with the keys that are held now: only
   /// that one, one more or less, or the range up to it in [order].
   ///
+  /// A click on the only one that is selected lets it go again.
+  ///
   /// Without an [order], as on a graph, nothing lies between two items. There
   /// both keys add or remove just that one, as on every canvas.
   void press(
     SelectableIdentifier item, {
     List<SelectableIdentifier> order = const [],
   }) {
-    final one = HeldCommands.selectOne.isHeld;
-    if (HeldCommands.selectRange.isHeld && order.isNotEmpty) {
-      return reach(item, order: order, keep: one);
-    }
-    one || HeldCommands.selectRange.isHeld ? toggle(item) : select(item);
+    if (!_pressWithKeys(item, order)) selectOrRelease(item);
   }
+
+  /// Does what a drag that begins on [item] means. It works as [press], but
+  /// what is selected stays, since the drag goes on from there.
+  void pressToDrag(
+    SelectableIdentifier item, {
+    List<SelectableIdentifier> order = const [],
+  }) {
+    if (!_pressWithKeys(item, order)) select(item);
+  }
+
+  bool _pressWithKeys(
+    SelectableIdentifier item,
+    List<SelectableIdentifier> order,
+  ) {
+    final one = HeldCommands.selectOne.isHeld;
+    final range = HeldCommands.selectRange.isHeld;
+    if (range && order.isNotEmpty) {
+      reach(item, order: order, keep: one);
+    } else if (one || range) {
+      toggle(item);
+    }
+    return one || range;
+  }
+
+  /// Selects only [item], or nothing when it already is the only one.
+  void selectOrRelease(SelectableIdentifier item) =>
+      state.length == 1 && state.single == item ? toggle(item) : select(item);
 
   /// Selects only [item]. The next range starts there.
   void select(SelectableIdentifier item) => _pick(_picked.only(item));

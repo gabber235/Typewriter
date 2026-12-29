@@ -2,7 +2,6 @@ package com.typewritermc.presentation
 
 import skirout.editor.v1.presentation.PresentationAlignment
 import skirout.editor.v1.presentation.PresentationCurve
-import skirout.editor.v1.presentation.PresentationInteractionState.FOCUSED
 import skirout.editor.v1.presentation.PresentationInteractionState.HOVERED
 import skirout.editor.v1.presentation.PresentationInteractionState.SELECTED
 import skirout.editor.v1.presentation.PresentationTransitionPolicy
@@ -23,23 +22,6 @@ fun Layout.hoverLift(body: Layout.() -> Unit) =
         ),
         body,
     )
-
-/** Outlines [body] in [accent] while it has keyboard focus. */
-fun Layout.focusRing(
-    accent: PresentationColor,
-    body: Layout.() -> Unit,
-) = container(
-    ContainerStyle(
-        border =
-            PresentationBorder.All(
-                width = 2.0,
-                color = stateColor(accent.withAlpha(0.0)) { whenAll(FOCUSED, color = accent) },
-            ),
-        radius = PresentationRadius.Large,
-        transition = stateTransition(transition(DisplayDelay(120))),
-    ),
-    body,
-)
 
 /**
  * A standing volume of [width] by [height] logical pixels: spine layers in [accent] that fan out on selection behind
