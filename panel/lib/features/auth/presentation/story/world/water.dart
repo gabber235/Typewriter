@@ -58,7 +58,7 @@ extension WaterOnEasel on Easel {
   /// Draws it, but for the places in [dry], where something else is now.
   void water(Water water, double life, {Set<(int, int)> dry = const {}}) {
     final color = Float64List(3);
-    final pixels = this.pixels["water ${(life * 10).floor() % _waters}"];
+    final beat = (life * 10).floor();
     final y = water.level;
     for (final (cx, cz) in water.cells) {
       if (dry.contains((cx, cz))) continue;
@@ -67,6 +67,9 @@ extension WaterOnEasel on Easel {
       final (ex, ey, ez) = (eye.x - cx - 0.5, eye.y - y, eye.z - cz - 0.5);
       final far = sqrt(ex * ex + ey * ey + ez * ez);
       final (:left, :top, :size) = _PixelSheet.fitFor(lens, far, ey / far);
+      // Each has its own moment, so the waves do not come and go all at once.
+      final own = beat + (_dice(cx, cz, 227) * _waters).floor();
+      final pixels = this.pixels["water ${own % _waters}"];
       // Some are turned around, so the waves do not run on from block to block.
       final turnsX = _dice(cx, cz, 225) < 0.5;
       final turnsZ = _dice(cx, cz, 226) < 0.5;

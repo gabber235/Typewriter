@@ -61,20 +61,25 @@ class Blocks {
 
   /// Finds every side that can be seen from the air around [inside], and in
   /// which [layer] it is. A set that is [outside] is seen from all around.
+  /// What lies in [water] is drawn as it looks through that.
   void build({
     required (int, int, int) inside,
     int Function(int x, int y, int z)? layer,
     bool outside = false,
+    Set<(int, int, int)> water = const {},
   }) {
     final air = _airFrom(inside, room: outside ? 1 : 0);
     for (final MapEntry(key: (x, y, z), value: block) in _blocks.entries) {
       for (final side in _sidesOfBlock) {
         final (nx, ny, nz, _, _, _, _, _, _) = side;
         if (!air.contains((x + nx, y + ny, z + nz))) continue;
+        final kind = (_dice(x + nx, y * 7 + z + ny * 3, 6) * _kinds).floor();
+        final wet = water.contains((x + nx, y + ny, z + nz));
         final pixels =
-            (ny < 0 ? _pixels.maybe("$block bottom") : null) ??
-            (ny != 0 ? _pixels.maybe("$block top") : null) ??
-            _pixels[block];
+            (wet ? _pixels.maybe("$block wet") : null) ??
+            (ny < 0 ? _pixels.kind("$block bottom", kind) : null) ??
+            (ny != 0 ? _pixels.kind("$block top", kind) : null) ??
+            _pixels.kind(block, kind)!;
         // Natural blocks turn, so nobody sees the same one over and over.
         final turns = _natural.contains(block) && _dice(x, y * 7 + z, 5) > 0.5;
         (_layers[layer?.call(x, y, z) ?? 0] ??= []).add(
@@ -90,13 +95,29 @@ class Blocks {
     for (final MapEntry(key: (x, y, z), value: drawing) in _plants.entries) {
       for (final (rx, rz) in const [(1, 1), (-1, -1), (1, -1), (-1, 1)]) {
         (_layers[layer?.call(x, y, z) ?? 0] ??= []).add(
-          _plant(x, y, z, rx, rz, _pixels[drawing]),
+          _plant(
+            x,
+            y,
+            z,
+            rx,
+            rz,
+            _pixels.kind(drawing, (_dice(x, z, 7) * _kinds).floor())!,
+          ),
         );
       }
     }
   }
 
-  static const _natural = {"stone", "deepslate", "gravel", "dirt", "sand"};
+  static const _natural = {
+    "stone",
+    "deepslate",
+    "gravel",
+    "dirt",
+    "grass",
+    "sand",
+    "birch leaves",
+    "spruce leaves",
+  };
 
   /// One side of one plane of a plant. It has the light of the top of the block
   /// it stands on, whichever way it looks.
