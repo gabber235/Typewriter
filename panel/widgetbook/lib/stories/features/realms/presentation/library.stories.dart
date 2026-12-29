@@ -93,23 +93,26 @@ Widget insideBookUseCase(BuildContext context) {
   type: AuthoredResourceNavigator,
   path: "Library and pages/Realm",
 )
-Widget treeInContentUseCase(BuildContext context) => Story(
-  [signedIn(ada, organization: acme), everydayBook],
-  at: PanelLocation.component(
-    Center(
-      child: SizedBox(
-        width: 320,
-        child: SingleChildScrollView(
-          child: AuthoredResourceNavigator(
-            scope: showcaseScope,
-            resource: openBook,
-            routedResource: openPage,
+Widget treeInContentUseCase(BuildContext context) {
+  final empty = context.knobs.boolean(label: "No pages yet");
+  return Story(
+    [signedIn(ada, organization: acme), if (empty) emptyBook else everydayBook],
+    at: PanelLocation.component(
+      Center(
+        child: SizedBox(
+          width: 320,
+          child: SingleChildScrollView(
+            child: AuthoredResourceNavigator(
+              scope: showcaseScope,
+              resource: openBook,
+              routedResource: empty ? null : openPage,
+            ),
           ),
         ),
       ),
     ),
-  ),
-);
+  );
+}
 
 final _books = {
   "Everyday": everydayBook,
