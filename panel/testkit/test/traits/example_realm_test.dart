@@ -341,7 +341,7 @@ void main() {
     Set<skir.ResourceId> created() =>
         double.document.entries.keys.toSet().difference(before);
 
-    await panel.tapOn(find.text("New Book"));
+    await panel.tapOn(find.text("New book"));
     await panel.eventually(() => expect(created(), hasLength(1)));
     final book = created().single;
 
