@@ -26,8 +26,9 @@ module adds what its requirements need to the game's Paper.
   counts work for the harness.
 - The **wire** is Skir (`skir-src/harness/v1/wire.skir`); the run file is `test_run.skir`. The launch
   module (`PartLimit`, `PoolProcess`) holds what the processes share about launching each other.
-- A module adds to Paper with `gamePaper { pluginJars; files { }; environment; awaits }`: plugin jars,
-  files in Paper's folder, Paper's environment, and the files Paper waits for before any player joins.
+- A module adds to Paper with `gamePaper { pluginJars; files { }; links; environment; awaits }`: plugin
+  jars, files in Paper's folder, folders from outside that are linked into it, Paper's environment, and
+  the files Paper waits for before any player joins.
   `fromRun("NAME")` reads a value only the running stack knows, so the game build needs no stack. The
   pool takes the union of the additions of the suite's modules and fails before Paper starts when two
   disagree.
@@ -36,6 +37,11 @@ module adds what its requirements need to the game's Paper.
   stack's `game` spec: Typewriter's module (`services/runtime/engine/runtimes/paper`) adds the loader,
   the stack's config and a registration token path, and the stack's binder binds that loader as the
   engine of the stack's Realm.
+- **What the game stack stores is in memory** where the machine has `/dev/shm`: the Realm's database and
+  what Paper's engine stores, such as its outbox. The scenarios measure in real time, and the disk of a
+  shared machine can hang for seconds. Both keep the engine and the files they always use, so a restart
+  within a run finds its data. The folder belongs to one run and goes with its stack. So this suite says
+  nothing about a slow disk.
 
 ## How a requirement runs
 
