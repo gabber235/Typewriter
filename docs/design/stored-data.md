@@ -105,7 +105,7 @@ Stored values carry no time limit of their own. A value that ends stores its end
 
 ### Purging a subject
 
-Purging is deleting. Setting a player back to the start while they stay is a [reset](#resetting-a-player), which checks requirements. The two are still one operation in the code, where a reset passes requirements as well.
+Purging is deleting. Setting a player back to the start while they stay is a [reset](#resetting-a-player), which checks requirements. The realm offers both through one method, with the kind that is asked for.
 
 The realm offers one operation that removes every stored value keyed by a subject (a protagonist, or any identity), including pending rows and `Due` timers, as one transaction (decided 2026-11-07 for [game verification](game-verification/README.md#obligations-on-typewriter)). It fires `Removed` for each value like any clear. It is general, not a test feature: an operator deleting a player's data uses it too.
 
@@ -113,7 +113,7 @@ The game verification framework wipes the same player before every requirement, 
 
 ### Resetting a player
 
-A reset sets every stored value of a player back to its default, which is not stored, and empties what points to that player. The player stays known. It checks requirements like any write, since a reset must not leave data that is invalid (decided 2026-12-29). Not built: a reset still passes them, and what points to the player stays.
+A reset sets every stored value of a player back to its default, which is not stored, and empties what points to that player. The player stays known. It checks requirements like any write, since a reset must not leave data that is invalid (decided 2026-12-29). Built and not merged. The panel does not offer it yet.
 
 | Alice is reset | After it |
 | --- | --- |
@@ -123,7 +123,9 @@ A reset sets every stored value of a player back to its default, which is not st
 | The same, and Red requires `value.leader != null` | Alice still leads Red |
 
 - What a requirement refuses keeps its value, and the rest is reset in the same transaction. The answer names what stayed and why, so that the panel can show it.
-- The result is judged as a whole, with the values that stayed in place. When that cannot be made to hold, nothing is reset.
+- The result is judged as a whole, with the values that stayed in place. What the requirement of such a value reads stays too when it would fail without it. When that cannot be made to hold, nothing is reset.
+- A requirement that did not hold before the reset keeps nothing.
+- A value that stays still waits for its moments. A moment that passed right before the reset, and that the realm did not handle yet, is lost with the other pending work.
 - A thing that goes with the player stays when what points to it may not be emptied, so nothing points to a thing that is gone.
 - Data in fields follows the same rule as one value. `stats(alice)` starts again with its defaults, so its requirements are checked, and when one refuses, all its fields stay. A thing with an `Id`, such as her pet, ends, so its own requirements are not checked, as with a [`drop`](#drop).
 - Deleting a player checks nothing and always works. A deleted player who is online can store nothing until they connect again.
@@ -447,6 +449,7 @@ Built and not merged:
 - **[Requirements](#requirements) that read keys and other variables**, checked on what the whole write leaves.
 - **[Events](#reacting-to-a-variable) for every variable**, which give their links its keys, `value` and `previous`, and a [`let`](formula-language.md#changes-fields) that goes on to the links.
 - **[What is dropped leaves the chain](#what-is-dropped-leaves-the-chain)**, except that the trace does not say yet which entry dropped it.
+- **[Resetting a player](#resetting-a-player)** with requirements, and the wipe for game verification.
 - **Text, whole number, world and choice keys**, any number of them, given in a call or left out. A change finds a row while it runs, from any value that can be a key, as in `victim.coins += 5` and `players.forEach { it.coins += 25 }`. V1 has one row for each variable, found before the body.
 
 ### Reacting to a variable
