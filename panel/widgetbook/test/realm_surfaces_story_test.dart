@@ -47,8 +47,9 @@ void main() {
     final crumbs = [
       "Library",
       "The Lost Village",
+      // The page after the chapter that is called the same.
       "Arrival",
-    ].map((crumb) => tester.getTopLeft(_inTrail(crumb)).dx).toList();
+    ].map((crumb) => tester.getTopLeft(_inTrail(crumb).last).dx).toList();
     expect(crumbs, orderedEquals([...crumbs]..sort()));
     await tester.runStory();
   });

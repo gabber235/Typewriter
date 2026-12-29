@@ -96,7 +96,11 @@ Widget insideBookUseCase(BuildContext context) {
 Widget treeInContentUseCase(BuildContext context) {
   final empty = context.knobs.boolean(label: "No pages yet");
   return Story(
-    [signedIn(ada, organization: acme), if (empty) emptyBook else everydayBook],
+    [
+      signedIn(ada, organization: acme),
+      if (empty) emptyBook else everydayBook,
+      const _RealmIsOpen(),
+    ],
     at: PanelLocation.component(
       Center(
         child: SizedBox(
@@ -111,6 +115,23 @@ Widget treeInContentUseCase(BuildContext context) {
         ),
       ),
     ),
+  );
+}
+
+/// Has the showcase Realm open without a page around it, so that what a story
+/// shows on its own can be dragged and changed like in the panel.
+final class _RealmIsOpen extends Trait {
+  const _RealmIsOpen();
+
+  @override
+  Slot get slot => const Slot("the Realm a component stands in");
+
+  @override
+  String get description => "the showcase Realm is open";
+
+  @override
+  void applyTo(WorldBuilder world) => world.overrides.add(
+    selectedAuthoringScopeProvider.overrideWithValue(showcaseScope),
   );
 }
 
