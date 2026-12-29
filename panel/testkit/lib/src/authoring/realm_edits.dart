@@ -1,6 +1,7 @@
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/src/doubles/realm.dart";
 
 /// Where the resources of a document can go, planned as the panel plans links.
 extension RealmDestinations on AuthoringDocument {
@@ -194,6 +195,34 @@ extension RealmDestinations on AuthoringDocument {
 /// What the operations every Realm offers do to a document. Where the Realm
 /// asks which of several fields holds a link, these take the first.
 extension RealmEdits on AuthoringEdit {
+  /// Lets [resource] lead to [target] through [outlet], with a link that starts
+  /// as the Realm double starts one.
+  void linkThrough(
+    skir.ResourceId resource,
+    LinkOutletField outlet,
+    skir.ResourceId target,
+  ) {
+    final document = toDocument();
+    final record = outlet.items?.record;
+    final request = record == null
+        ? null
+        : skir.ValuePreparationRequest(
+            catalog: document.generation,
+            target: skir.PreparationTarget.wrapRecord(record),
+            suppliedValue: skir.DataValue.createRecord(fields: const []),
+          );
+    linkDropped(
+      outlet.of(resource),
+      [target],
+      item: request == null
+          ? null
+          : PreparedLinkItem(
+              request: request,
+              prepared: document.prepareValue(request),
+            ),
+    );
+  }
+
   /// Moves [subjects] to [destination], where graph members come to stand around
   /// [anchor], else in the free place nearest the one they had.
   void moveTo(

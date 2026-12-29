@@ -4,36 +4,30 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "authored_graph_linking.freezed.dart";
 
-/// A field of a resource from which links leave: a link, a collection of
-/// links, or a collection whose items each hold one link in [within].
+/// A field of a resource from which links leave: a link, or a collection whose
+/// [items] each hold one.
 @freezed
 abstract class LinkOutletField with _$LinkOutletField {
   const factory LinkOutletField({
     required String name,
     required skir.ResourceMatch target,
 
-    /// The type of the items of a collection of records.
-    skir.TypeUse? item,
-    String? within,
-    @Default(false) bool collection,
+    /// How the items of a collection hold their link.
+    LinkItems? items,
+
+    /// Whether its links have weights to choose between them.
+    @Default(false) bool weighs,
   }) = _LinkOutletField;
 
   const LinkOutletField._();
+
+  bool get collection => items != null;
 
   skir.ValuePath get path => editorRootPath.field(name);
 
   /// Where it is on [resource].
   skir.ValueLocation of(skir.ResourceId resource) =>
       skir.ValueLocation(resource: resource, path: path);
-
-  /// Where one link of it is, in [item] of the collection.
-  skir.ValuePath linkIn(skir.ItemId item) => skir.ValuePath(
-    segments: [
-      ...path.segments,
-      if (collection) skir.PathSegment.createItem(id: item),
-      if (within case final name?) skir.PathSegment.createField(name: name),
-    ],
-  );
 }
 
 extension LinkOutletFields on AuthoringDocument {
@@ -65,31 +59,34 @@ extension LinkOutletFields on AuthoringDocument {
         outlets.add(LinkOutletField(name: name, target: link.target));
         continue;
       }
-      final item = catalog.collectionItemType(field.type);
-      if (item == null) continue;
-      final each = LinkOutletField(
-        name: name,
-        target: skir.ResourceMatch.anyResource,
-        collection: true,
+      final collection = skir.ValueLocation(
+        resource: resource,
+        path: editorRootPath.field(name),
       );
-      if (at(each.linkIn(probe)) case final link?) {
-        outlets.add(each.copyWith(target: link.target));
-        continue;
-      }
-      final use = catalog.namedUse(item);
-      if (use == null) continue;
-      for (final part in catalog.fields(selectionOfUse(use))) {
-        final link = catalog.referenceOf(part.type);
-        if (link == null || unlinked.contains(link.endpoint)) continue;
-        outlets.add(
-          each.copyWith(
-            target: link.target,
-            item: item,
-            within: part.template.key,
-          ),
-        );
-        break;
-      }
+      final items = linkItemsAt(collection);
+      if (items == null) continue;
+      final link = switch (items.record) {
+        null => at(items.linkIn(collection, probe).path),
+        final type => switch (catalog.referenceOf(
+          catalog.valueTypeAt(type, items.link),
+        )) {
+          final found? when !unlinked.contains(found.endpoint) => found,
+          _ => null,
+        },
+      };
+      if (link == null) continue;
+      outlets.add(
+        LinkOutletField(
+          name: name,
+          target: link.target,
+          items: items,
+          weighs: switch (items.record) {
+            final type? =>
+              catalog.fields(type).any((it) => it.template.key == "weight"),
+            null => false,
+          },
+        ),
+      );
     }
     // The fields of a type begin with those it inherits, whatever it writes
     // first itself.
@@ -126,72 +123,13 @@ extension LinkOutletFields on AuthoringDocument {
                     ResourceFit.yes)
               id,
       }.difference(
-        outlet.collection && outlet.item == null
+        outlet.collection && outlet.items?.record == null
             ? linkedAt(outlet.of(resource))
             : {},
       );
 }
 
 extension GraphLinkEdits on AuthoringEdit {
-  /// Lets [resource] lead to [target] through [outlet]. A single link that
-  /// already leads somewhere leads to [target] from then on.
-  void linkThrough(
-    skir.ResourceId resource,
-    LinkOutletField outlet,
-    skir.ResourceId target,
-  ) {
-    final whole = outlet.of(resource);
-    final item = outlet.item;
-    if (item == null) {
-      linkDropped(whole, [target]);
-      return;
-    }
-    final id = skir.ItemId(value: "panel:link:${const Uuid().v4()}");
-    final last = switch (this.resource(resource)?.readAt(outlet.path)) {
-      PortablePathValue(:final value) => value.authoredItems?.lastOrNull,
-      _ => null,
-    };
-    final inserted = insert(
-      whole,
-      last?.id,
-      skir.ListItem(id: id, value: _newWay(item, outlet, last?.value)),
-    );
-    if (inserted case PortablePathUnavailable(:final message)) {
-      throw StateError(message);
-    }
-    lead(
-      skir.ValueLocation(resource: resource, path: outlet.linkIn(id)),
-      target,
-    );
-  }
-
-  /// An item of [type] that leads nowhere yet. What else it holds, such as its
-  /// weight, starts as in [before], the way in front of it.
-  skir.DataValue _newWay(
-    skir.TypeUse type,
-    LinkOutletField outlet,
-    skir.DataValue? before,
-  ) {
-    final checked = catalog;
-    final use = checked?.namedUse(type);
-    if (checked == null || use == null) return defaultValue(type);
-    return skir.DataValue.createNamed(
-      actualType: use,
-      payload: skir.DataValue.createRecord(
-        fields: [
-          for (final part in checked.fields(selectionOfUse(use)))
-            skir.FieldValue(
-              name: part.template.key,
-              value: switch (before?.authoredField(part.template.key)) {
-                final value? when part.template.key != outlet.within => value,
-                _ => defaultValue(part.type),
-              },
-            ),
-        ],
-      ),
-    );
-  }
-
   /// Lets the one link at [link] lead to [target], and keeps what else the item
   /// around it holds.
   void lead(skir.ValueLocation link, skir.ResourceId target) {

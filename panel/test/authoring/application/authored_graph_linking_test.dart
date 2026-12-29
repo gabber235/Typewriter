@@ -48,26 +48,39 @@ void main() {
     final ways = changed
         .resource(_entry("weather"))!
         .readAt(editorRootPath.field("links"));
-    expect(
-      (ways as PortablePathValue<skir.DataValue>).value.authoredItems!.map(
-        (way) => way.value.authoredField("weight")?.authoredInteger?.toInt(),
-      ),
-      [3, 1, 1],
-    );
+    final weights = [
+      for (final way
+          in (ways as PortablePathValue<skir.DataValue>).value.authoredItems!)
+        way.value.authoredField("weight")?.authoredInteger?.toInt(),
+    ];
+    expect(weights, hasLength(3));
+    expect(weights.take(2), [
+      3,
+      1,
+    ], reason: "the ways it had stay as they were");
     expect(after(changed, "weather"), contains(_entry("ask_about_the_light")));
+    expect(
+      changed.storedLinksFrom(_entry("weather")).map((way) => way.conditional),
+      everyElement(isFalse),
+    );
   });
 
-  test("a line can lead to every entry that is not linked yet, but not to "
-      "itself", () {
+  test("a line can lead to every entry that can follow, also to one it leads "
+      "to already, but not to itself", () {
     final targets = document.outletTargets(
       _entry("calm_sea"),
       outlet("calm_sea", "triggers"),
       [
-        for (final name in ["calm_sea", "welcome", "ask_about_the_light"])
+        for (final name in [
+          "calm_sea",
+          "welcome",
+          "ask_about_the_light",
+          "steps_ashore",
+        ])
           _entry(name),
       ],
     );
 
-    expect(targets, {_entry("welcome")});
+    expect(targets, {_entry("welcome"), _entry("ask_about_the_light")});
   });
 }

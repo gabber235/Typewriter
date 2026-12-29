@@ -105,8 +105,9 @@ void main() {
     );
     expect(panel.queryBar.filters, [
       "Page: Arrival at the quay",
+      "Type: Triggerable",
       "Action: Create",
-    ], reason: "everything this page can hold can follow a line");
+    ], reason: "an event begins a chain, so it cannot follow a line");
     await panel.queryBar.type("random gate");
     await panel.settle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -410,6 +411,33 @@ void main() {
     final names = [for (final it in outlets) it.name];
     expect(outletPlace("triggers", among: names), 0.5);
     expect(outletPlace("refused", among: names), lessThan(0.3));
+  });
+
+  testWidgets("only the ways a chain can go are lines, not what a formula "
+      "reads of another entry", (tester) async {
+    final panel = await openPage(tester);
+    final document = panel.workingDocument;
+    final drawn = {for (final link in document.drawnLinks) link};
+    expect(
+      document.links.where((link) => !drawn.contains(link)),
+      isNotEmpty,
+      reason: "the example reads what other entries gave",
+    );
+
+    final lines = tester.widget<Graph>(find.byType(Graph)).data.edges;
+    expect(lines, isNotEmpty);
+    for (final line in lines) {
+      expect(line.source, isNot(line.target));
+      expect(
+        drawn.any(
+          (link) =>
+              link.first.value == line.source.id &&
+              link.second.value == line.target.id,
+        ),
+        isTrue,
+      );
+    }
+    expect(find.byType(GraphLinkHandle), findsNWidgets(lines.length));
   });
 
   testWidgets("a page without entries says how it begins", (tester) async {

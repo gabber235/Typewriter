@@ -83,19 +83,16 @@ final class AuthoredGraphLinking implements GraphLinking {
     if (field == null) return;
     final source = _resource(outlet.element);
     final list = field.of(source);
-    if (_editing.document.isChainList(list)) {
-      unawaited(_connectChain(list, _resource(target)));
+    if (field.items?.record != null) {
+      unawaited(_connectStarted(list, _resource(target)));
       return;
     }
-    _edit(
-      "Connect",
-      (edit) => edit.linkThrough(source, field, _resource(target)),
-    );
+    _edit("Connect", (edit) => edit.linkDropped(list, [_resource(target)]));
   }
 
-  /// A link of a chain starts as the Realm says, and not as the one before it:
-  /// what that one asks for is for another target.
-  Future<void> _connectChain(
+  /// A link that says more than where it leads starts as the Realm says, and
+  /// not as the one before it: what that one asks for is for another target.
+  Future<void> _connectStarted(
     skir.ValueLocation list,
     skir.ResourceId target,
   ) async {
@@ -108,6 +105,30 @@ final class AuthoredGraphLinking implements GraphLinking {
         list,
         ref.read(authoredResourceCommandsProvider(scope)).prepareValue,
       );
+
+  /// How the links start with which any of [choices] can lead on.
+  Future<Map<skir.TypeSelection, PreparedLinkItem>> _startsOf(
+    Iterable<CreationChoice> choices,
+  ) async {
+    final document = _editing.document;
+    final catalog = document.catalog;
+    final prepare = ref
+        .read(authoredResourceCommandsProvider(scope))
+        .prepareValue;
+    final records = {
+      for (final choice in choices)
+        for (final field in catalog.fields(choice.configuration))
+          ?catalog.linkItemsOf(catalog.collectionItemType(field.type))?.record,
+    };
+    return Map.fromEntries(
+      await Future.wait([
+        for (final record in records)
+          document
+              .startOfLinkRecord(record, prepare)
+              .then((start) => MapEntry(record, start)),
+      ]),
+    );
+  }
 
   @override
   void reroute(GraphEdge line, GraphIdentifier target) {
@@ -183,36 +204,40 @@ final class AuthoredGraphLinking implements GraphLinking {
     final source = _resource(outlet.element);
     final before = into == null ? null : edges[into.id];
     final list = field.of(source);
-    final start = _editing.document.isChainList(list)
-        ? await _startOfLink(list)
-        : null;
+    final start = await _startOfLink(list);
+    var starts = const <skir.TypeSelection, PreparedLinkItem>{};
     if (!context.mounted) return;
     final aim = _whatFollows(
       field,
       also: (edit, created) {
         edit.placeNear(created, at);
         if (before == null) {
-          if (start == null) return edit.linkThrough(source, field, created);
           edit.linkDropped(list, [created], item: start);
           return;
         }
         final link = before.at!.id.location;
-        if (start != null && edit.toDocument().takesOver(link, created)) {
-          return edit.putOnLink(link, created, start);
+        final document = edit.toDocument();
+        if (document.whyNotOnLink(created, link) == null) {
+          final ways = document.linkItemsAt(document.waysFrom(created)!)!;
+          return edit.putOnLink(link, created, starts[ways.record]);
         }
         edit.lead(link, created);
-        final next = edit
-            .toDocument()
+        final next = document
             .linkOutletsOf(created)
+            .where((it) => it.items?.record == null)
             .where((it) => it.name == field.name || it.collection)
             .sortedBy<num>((it) => it.name == field.name ? 0 : 1)
             .firstOrNull;
         // What cannot lead on simply ends there.
-        if (next != null) edit.linkThrough(created, next, before.target);
+        if (next != null) edit.linkDropped(next.of(created), [before.target]);
       },
     );
     if (aim == null) {
       return Teller.of(context).problem("Nothing new can follow here");
+    }
+    if (before != null) {
+      starts = await _startsOf(aim.choices(_editing.document.catalog));
+      if (!context.mounted) return;
     }
     await ref.askForResource(context: ref.context, aim: aim);
   }

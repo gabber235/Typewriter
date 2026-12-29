@@ -6,6 +6,7 @@ import com.typewritermc.engine.events.Triggerable
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.chapter
 import com.typewritermc.engine.pages.name
@@ -16,6 +17,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.randomGateEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.extensions.basic.events.PlayerJoin
 import com.typewritermc.extensions.basic.events.PlayerJoinDefinition
 import com.typewritermc.formula.Var
@@ -296,7 +298,7 @@ private fun SetupList<SequenceEntry>.conversation(
                             simpleMessageActionEntry("said-$index-$step") {
                                 placement = GraphPlacement(x = 10 + step / ANSWERS * 5, y = top + row * 3, width = 4)
                                 name("${speaker}_${TALK[step % TALK.size]}_${step + 1}")
-                                triggers = next.map { linkTo(it) }
+                                triggers(next.map { linkTo(it) })
                                 message(Var.Value(LINES[(index + step) % LINES.size]))
                                 handle
                             }
@@ -313,6 +315,6 @@ private fun SetupList<SequenceEntry>.conversation(
     eventEntry<PlayerJoin>("met-$index", PlayerJoinDefinition.id.use()) {
         placement = GraphPlacement(x = 0, y = top, width = 4)
         name("meets_$speaker")
-        triggers = listOf(linkTo(choice))
+        triggers(listOf(linkTo(choice)))
     }
 }

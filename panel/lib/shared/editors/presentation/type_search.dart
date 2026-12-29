@@ -12,7 +12,7 @@ const _typeSearchResultType = SearchResultType(
 ///
 /// [id] must give each candidate a unique, non empty identity; [label] and the
 /// optional [display] metadata drive matching, sorting and the result rows.
-/// Those of [later] are added when they are there. Without them, or when they
+/// [words] tells about one without such metadata. Those of [later] are added when they are there. Without them, or when they
 /// fail, the search goes on with the others. Completes with the chosen
 /// candidate, or null when the search is dismissed.
 Future<T?> showTypeSearch<T extends Object>(
@@ -22,6 +22,7 @@ Future<T?> showTypeSearch<T extends Object>(
   required String Function(T candidate) id,
   required String Function(T candidate) label,
   skir.TypeDisplay? Function(T candidate)? display,
+  TypeInWords? Function(T candidate)? words,
   Future<Iterable<T>>? later,
   String initialQuery = "",
   ValueChanged<String>? onQueryChanged,
@@ -60,7 +61,10 @@ Future<T?> showTypeSearch<T extends Object>(
             later: later,
             id: id,
             label: label,
-            display: display,
+            about: (candidate) =>
+                words?.call(candidate)?.about ??
+                display?.call(candidate)?.description.trim() ??
+                "",
           ),
           interaction: SearchInteraction(
             activation: SearchActivation.custom(
@@ -82,6 +86,7 @@ Future<T?> showTypeSearch<T extends Object>(
           return _TypeSearchResultItem(
             label: label(candidate),
             display: display?.call(candidate),
+            words: words?.call(candidate),
             selected: row.selected,
             focused: row.focused,
             onTap: row.onTap,
@@ -100,14 +105,16 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
     required this.later,
     required this.id,
     required this.label,
-    required this.display,
+    required this.about,
   }) : candidates = List<T>.of(candidates);
 
   final List<T> candidates;
   final Future<Iterable<T>>? later;
   final String Function(T candidate) id;
   final String Function(T candidate) label;
-  final skir.TypeDisplay? Function(T candidate)? display;
+
+  /// What a person reads about a candidate, empty when nobody said anything.
+  final String Function(T candidate) about;
   final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
     sync: true,
   );
@@ -148,9 +155,8 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
         candidates
             .where((candidate) {
               if (term.isEmpty) return true;
-              final metadata = display?.call(candidate);
               return label(candidate).toLowerCase().contains(term) ||
-                  (metadata?.description.toLowerCase().contains(term) ?? false);
+                  about(candidate).toLowerCase().contains(term);
             })
             .toList(growable: false)
           ..sort((left, right) => label(left).compareTo(label(right)));
@@ -164,7 +170,7 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
                 type: _typeSearchResultType,
                 payload: candidate,
                 title: label(candidate),
-                subtitle: display?.call(candidate)?.description,
+                subtitle: about(candidate),
               ),
             ),
         ],
@@ -184,6 +190,7 @@ final class _TypeSearchResultItem extends StatelessWidget {
   const _TypeSearchResultItem({
     required this.label,
     required this.display,
+    required this.words,
     required this.selected,
     required this.focused,
     required this.onTap,
@@ -192,6 +199,7 @@ final class _TypeSearchResultItem extends StatelessWidget {
 
   final String label;
   final skir.TypeDisplay? display;
+  final TypeInWords? words;
   final bool selected;
   final bool focused;
   final VoidCallback? onTap;
@@ -203,13 +211,13 @@ final class _TypeSearchResultItem extends StatelessWidget {
         display?.color.toFlutterColor() ??
         Theme.of(context).colorScheme.primary;
     final icon = display?.icon;
-    final description = display?.description.trim();
+    final description = words?.about ?? display?.description.trim();
     return SearchResultCard(
       color: color,
       density: SearchResultDensity.row,
       prefix: SearchResultIconTile(
         icon: icon?.iconValue == null
-            ? const Icon(Icons.category_outlined)
+            ? Icon(words?.icon ?? Icons.category_outlined)
             : ResourceIcon(icon: icon),
       ),
       selected: selected,
@@ -217,7 +225,6 @@ final class _TypeSearchResultItem extends StatelessWidget {
       onTap: onTap,
       content: SearchResultSummary(
         name: SearchResultTitle(title: label),
-        kindLabel: "type",
         details: [
           if (description != null && description.isNotEmpty)
             SearchResultDescription(description: description),

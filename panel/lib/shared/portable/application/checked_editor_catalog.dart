@@ -138,7 +138,7 @@ final class CheckedEditorCatalog {
   }) => switch (type) {
     skir.TypeUse_namedWrapper(:final value) => _namedTypeName(value, nameOf),
     skir.TypeUse_nullableWrapper(:final value) =>
-      "${typeUseName(value.value, nameOf: nameOf)}?",
+      "${typeUseName(value.value, nameOf: nameOf)} or empty",
     skir.TypeUse_scalarWrapper(:final value) => _scalarName(value),
     skir.TypeUse_functionWrapper(:final value) =>
       "(${value.parameters.map((parameter) => "${parameter.name}: ${typeUseName(parameter.type, nameOf: nameOf)}").join(", ")}) -> ${typeUseName(value.result, nameOf: nameOf)}",

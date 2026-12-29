@@ -16,6 +16,7 @@ extension PortableItemSummary on PortablePresentationScope {
     }
     if (value.enumCaseName case final name?) return name.sentenceCase();
     if (value case skir.DataValue_namedWrapper(value: final named)) {
+      if (_leadsOf(value) case final leads?) return leads;
       final words = _wordsOf(named.payload, inside: inside);
       final definition = named.actualType.definition;
       if (value.colorOf(null) case final color?) {
@@ -54,6 +55,19 @@ extension PortableItemSummary on PortablePresentationScope {
       skir.DataValue_durationWrapper() => portableExpressionDisplayText(value),
       _ => null,
     };
+  }
+
+  /// Where [link] leads when it is one of a chain. What it fills in there is a
+  /// detail, which would only hide the target.
+  String? _leadsOf(skir.DataValue link) {
+    final type = link.authoredActualType?.definition;
+    final links = catalog?.snapshot.chainInputs.links ?? const [];
+    if (!links.any((known) => known.definition == type)) return null;
+    final target = switch (link.authoredField("to")) {
+      final target? => _wordsOf(target, inside: true),
+      null => null,
+    };
+    return _joined([?target, if (link.hasCondition) "with a condition"]);
   }
 
   String? _wordsOfRecord(List<skir.FieldValue> fields) {

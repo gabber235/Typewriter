@@ -35,7 +35,7 @@ final class LinkInputsEditor extends StatelessWidget {
     if (rows.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space2,
+      spacing: context.spacing.space3,
       children: [
         const SectionTitle(title: "Fills in"),
         for (final row in rows)
@@ -109,25 +109,22 @@ final class LinkInputsEditor extends StatelessWidget {
     EntryInput input,
   ) {
     final prepare = prepareValue;
-    return Column(
+    return Row(
       key: ValueKey(input.key),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space1,
+      spacing: context.spacing.space2,
       children: [
-        Button(
-          label: "Fill in ${input.name}",
-          icon: const Icon(Icons.add_rounded),
+        Expanded(
+          child: EntryInputHeading(
+            input: input,
+            document: document,
+            open: input.needed ? "Still to fill in" : null,
+          ),
+        ),
+        FillInButton(
+          about: input.name,
           onPressed: _editable && prepare != null && input.type != null
               ? () => edit!.fillIn(values, input, prepareValue: prepare)
               : null,
-        ),
-        Text(
-          input.type == null
-              ? "This input has no type yet"
-              : input.needed
-              ? "${_typeOf(input)}, needed"
-              : _typeOf(input)!,
-          style: helperTextStyleOf(context).resolve({}),
         ),
       ],
     );

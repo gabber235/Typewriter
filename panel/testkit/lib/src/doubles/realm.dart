@@ -1271,7 +1271,15 @@ extension RealmPreparation on AuthoringDocument {
     RealmStarts starts, [
     Iterable<skir.FieldValue> supplied = const [],
   ]) {
+    final leads = catalog.snapshot.chainInputs.links.any(
+      (link) => link.definition == selection.definition,
+    );
     final known = {
+      if (leads)
+        for (final field in catalog.fields(selection))
+          if (catalog.namedUse(field.type) case final use?
+              when field.template.key == "condition")
+            field.template.key: _always(use),
       for (final field in starts[selection] ?? const <skir.FieldValue>[])
         field.name: field.value,
       for (final field in supplied) field.name: field.value,
@@ -1283,9 +1291,41 @@ extension RealmPreparation on AuthoringDocument {
           value:
               known[field.template.key] ??
               field.fallback?.value ??
-              defaultValue(field.type),
+              _startingValue(field.type, starts),
         ),
     ];
+  }
+
+  /// The engine starts every link of a chain without a condition.
+  skir.DataValue _always(skir.NamedTypeUse condition) =>
+      skir.DataValue.createNamed(
+        actualType: condition.member("Value"),
+        payload: skir.DataValue.createRecord(
+          fields: [
+            skir.FieldValue(
+              name: "value",
+              value: skir.DataValue.wrapBoolean(true),
+            ),
+          ],
+        ),
+      );
+
+  /// How a value of [type] starts: a record with the fields it starts with.
+  skir.DataValue _startingValue(skir.TypeUse? type, RealmStarts starts) {
+    final named = catalog.namedUse(type);
+    final started = defaultValue(type);
+    if (named == null || started != skir.DataValue.unfilled) return started;
+    final form = catalog.published(named.definition)?.definition.representation;
+    return switch (form) {
+      skir.RepresentationTemplate_recordWrapper() when form.isInstantiable =>
+        skir.DataValue.createNamed(
+          actualType: named,
+          payload: skir.DataValue.createRecord(
+            fields: _startingFields(selectionOfUse(named), starts),
+          ),
+        ),
+      _ => started,
+    };
   }
 
   /// The value the Realm double prepares for [request]: what the request

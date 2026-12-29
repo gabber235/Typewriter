@@ -16,6 +16,7 @@ import com.typewritermc.engine.events.formulaEventEntry
 import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.schedule
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.minecraft.item.InventorySlot
 import com.typewritermc.engine.minecraft.item.MinecraftItem
@@ -53,15 +54,18 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.removePotionEf
 import com.typewritermc.extensions.basic.entries.sequence.actions.richMessageActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.server
 import com.typewritermc.extensions.basic.entries.sequence.actions.setItemActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.slot
 import com.typewritermc.extensions.basic.entries.sequence.actions.switchServerActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.teleportActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.to
+import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.extensions.basic.entries.sequence.actions.velocity
 import com.typewritermc.extensions.basic.entries.sequence.events.interval
 import com.typewritermc.extensions.basic.entries.sequence.events.intervalEventEntry
 import com.typewritermc.extensions.basic.entries.sequence.events.name
+import com.typewritermc.extensions.basic.entries.sequence.events.triggers
 import com.typewritermc.extensions.basic.events.BlockBreak
 import com.typewritermc.extensions.basic.events.BlockBreakDefinition
 import com.typewritermc.extensions.basic.time.Cron
@@ -83,9 +87,9 @@ import com.typewritermc.types.Color
 import com.typewritermc.types.Icon
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
+import skirout.editor.v1.type_catalog.ScalarKind
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import skirout.editor.v1.type_catalog.ScalarKind
 
 private val moment = ScalarKind.TIMESTAMP.use
 
@@ -129,7 +133,7 @@ internal fun SetupList<Book>.workshop() =
                 elements.richMessageActionEntry("thanks") {
                     placement = GraphPlacement(x = 20, y = 0, width = 4)
                     name("thanks_for_the_toll")
-                    triggers = emptyList()
+                    triggers(emptyList())
                     message(Var.Value(RichText("<gold>Thank you.</gold> Mind the <blue>wet planks</blue>.")))
                     handle
                 }
@@ -137,7 +141,7 @@ internal fun SetupList<Book>.workshop() =
                 elements.dropItemActionEntry("drop") {
                     placement = GraphPlacement(x = 15, y = 0, width = 4)
                     name("drop_a_spare_lantern")
-                    triggers = listOf(linkTo(message))
+                    triggers(listOf(linkTo(message)))
                     item(Var.Value(lantern))
                     handle
                 }
@@ -145,7 +149,7 @@ internal fun SetupList<Book>.workshop() =
                 elements.setItemActionEntry("hold") {
                     placement = GraphPlacement(x = 15, y = 3, width = 4)
                     name("put_a_lantern_in_the_hand")
-                    triggers = emptyList()
+                    triggers(emptyList())
                     item(Var.Value(lantern))
                     slot(Var.Value(InventorySlot.MainHand))
                     handle
@@ -154,7 +158,7 @@ internal fun SetupList<Book>.workshop() =
                 elements.removeItemFromSlotActionEntry("clear") {
                     placement = GraphPlacement(x = 10, y = 3, width = 4)
                     name("take_what_is_in_the_hand")
-                    triggers = listOf(linkTo(hold))
+                    triggers(listOf(linkTo(hold)))
                     slot(Var.Value(InventorySlot.MainHand))
                     matches(Formula("true"))
                     handle
@@ -163,7 +167,7 @@ internal fun SetupList<Book>.workshop() =
                 elements.removeItemActionEntry("toll") {
                     placement = GraphPlacement(x = 10, y = 0, width = 4)
                     name("take_two_emeralds")
-                    triggers = listOf(linkTo(drop))
+                    triggers(listOf(linkTo(drop)))
                     matches(Formula("item.stack.type == minecraft.item.emerald"))
                     amount(Var.Value(2))
                     handle
@@ -172,14 +176,14 @@ internal fun SetupList<Book>.workshop() =
                 elements.giveItemActionEntry("give") {
                     placement = GraphPlacement(x = 5, y = 0, width = 4)
                     name("give_a_lantern")
-                    triggers = listOf(linkTo(toll), linkTo(clear))
+                    triggers(listOf(linkTo(toll), linkTo(clear)))
                     item(Var.Value(lantern))
                     handle
                 }
             elements.cancelableEventEntry<BlockBreak>("breaks", BlockBreakDefinition.id.use()) {
                 placement = GraphPlacement(x = 0, y = 0, width = 4)
                 name("breaks_the_lamp")
-                triggers = listOf(linkTo(give))
+                triggers(listOf(linkTo(give)))
                 cancel(Var.Value(true))
             }
         }
@@ -189,7 +193,7 @@ internal fun SetupList<Book>.workshop() =
                 elements.switchServerActionEntry("leave") {
                     placement = GraphPlacement(x = 25, y = 0, width = 4)
                     name("sail_to_the_islands")
-                    triggers = emptyList()
+                    triggers(emptyList())
                     server(Var.Value(ServerName("islands")))
                     handle
                 }
@@ -197,7 +201,7 @@ internal fun SetupList<Book>.workshop() =
                 elements.applyVelocityActionEntry("wave") {
                     placement = GraphPlacement(x = 20, y = 0, width = 4)
                     name("a_wave_lifts_the_boat")
-                    triggers = listOf(linkTo(leave))
+                    triggers(listOf(linkTo(leave)))
                     velocity(Var.Value(Vec3(0.0, 0.8, 0.4)))
                     handle
                 }
@@ -205,7 +209,7 @@ internal fun SetupList<Book>.workshop() =
                 elements.removePotionEffectActionEntry("dry") {
                     placement = GraphPlacement(x = 15, y = 3, width = 4)
                     name("breathe_like_before")
-                    triggers = emptyList()
+                    triggers(emptyList())
                     effect(Var.Value(PotionEffectType("minecraft:water_breathing")))
                     handle
                 }
@@ -213,7 +217,7 @@ internal fun SetupList<Book>.workshop() =
                 elements.addPotionEffectActionEntry("dive") {
                     placement = GraphPlacement(x = 10, y = 3, width = 4)
                     name("breathe_under_water")
-                    triggers = listOf(linkTo(dry))
+                    triggers(listOf(linkTo(dry)))
                     effect(Var.Value(PotionEffect(PotionEffectType("minecraft:water_breathing"), duration = 90.seconds)))
                     handle
                 }
@@ -221,7 +225,7 @@ internal fun SetupList<Book>.workshop() =
                 elements.burnPlayerActionEntry("torch") {
                     placement = GraphPlacement(x = 15, y = 0, width = 4)
                     name("too_close_to_the_torch")
-                    triggers = listOf(linkTo(wave))
+                    triggers(listOf(linkTo(wave)))
                     duration(Var.Value(3.seconds))
                     handle
                 }
@@ -229,15 +233,15 @@ internal fun SetupList<Book>.workshop() =
                 elements.teleportActionEntry("board") {
                     placement = GraphPlacement(x = 5, y = 0, width = 4)
                     name("step_on_board")
-                    triggers = listOf(linkTo(torch), linkTo(dive))
+                    triggers(listOf(linkTo(torch), linkTo(dive)))
                     to(Var.Value(quay))
                     handle
                 }
-            elements.deadlineEventEntry<Instant>("departs", moment) {
+            elements.deadlineEventEntry<Protagonist, Instant>("departs", ProtagonistDefinition.id.use(), moment) {
                 placement = GraphPlacement(x = 0, y = 0, width = 4)
                 name("ferry_departs")
                 variable = ready
-                triggers = listOf(linkTo(board))
+                triggers(listOf(linkTo(board)))
             }
         }
         val rounds =
@@ -247,7 +251,7 @@ internal fun SetupList<Book>.workshop() =
                     elements.simpleMessageActionEntry("call") {
                         placement = GraphPlacement(x = 5, y = 3, width = 4)
                         name("all_is_well")
-                        triggers = emptyList()
+                        triggers(emptyList())
                         message(Var.Value("All is well in the harbour."))
                         handle
                     }
@@ -255,25 +259,33 @@ internal fun SetupList<Book>.workshop() =
                     placement = GraphPlacement(x = 0, y = 0, width = 4)
                     name("every_minute")
                     interval(1200)
-                    triggers = listOf(linkTo(call))
+                    triggers(listOf(linkTo(call)))
                 }
+                // A calendar has no player, so what it starts cannot speak to one.
+                val stalls =
+                    elements.simpleActionEntry("stalls") {
+                        placement = GraphPlacement(x = 5, y = 6, width = 4)
+                        name("stalls_open")
+                        triggers(emptyList())
+                        handle
+                    }
                 elements.calendarEventEntry("market") {
                     placement = GraphPlacement(x = 0, y = 3, width = 4)
                     name("market_morning")
                     schedule(Cron("0 8 * * 6", TimeZone("Europe/Amsterdam")))
-                    triggers = listOf(linkTo(call))
+                    triggers(listOf(linkTo(stalls)))
                 }
                 elements.formulaEventEntry("regular") {
                     placement = GraphPlacement(x = 0, y = 6, width = 4)
                     name("becomes_a_regular")
                     formula(Var.Computed(boundFormula("visits >= 10", mapOf("visits" to visits.id.toSkir()))))
-                    triggers = listOf(linkTo(call))
+                    triggers(listOf(linkTo(call)))
                 }
-                elements.variableEventEntry<Int>("visited", wholeNumber) {
+                elements.variableEventEntry<Protagonist, Int>("visited", ProtagonistDefinition.id.use(), wholeNumber) {
                     placement = GraphPlacement(x = 0, y = 9, width = 4)
                     name("visits_changed")
                     variable = visits
-                    triggers = listOf(linkTo(call))
+                    triggers(listOf(linkTo(call)))
                 }
                 call
             }
@@ -290,7 +302,7 @@ internal fun SetupList<Book>.workshop() =
                 placement = GraphPlacement(x = 0, y = 0, width = 4)
                 name("in_the_harbour")
                 children = setOf(regulars)
-                onEnter = setOf(rounds)
+                onEnter(listOf(linkTo(rounds)))
             }
         }
     }

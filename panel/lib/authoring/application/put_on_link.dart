@@ -46,12 +46,6 @@ extension PutOnLinkFacts on AuthoringDocument {
   /// Whether a chain can go on from [entry].
   bool leadsFrom(skir.ResourceId entry) => waysFrom(entry) != null;
 
-  /// Whether [entry] can go on the link at [link] with a new link like it.
-  bool takesOver(skir.ValueLocation link, skir.ResourceId entry) =>
-      whyNotOnLink(entry, link) == null &&
-      linkItemsAt(waysFrom(entry)!)?.record ==
-          linkItemsAt(waysFrom(link.resource)!)?.record;
-
   /// Why [entry] cannot be put on the link at [link], or null when it can.
   String? whyNotOnLink(skir.ResourceId entry, skir.ValueLocation link) {
     final stored = storedLink(link);

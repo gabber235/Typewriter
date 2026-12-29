@@ -46,12 +46,12 @@ extension StoredLinks on AuthoringDocument {
   /// The link stored at [location], or null when none is any more. What content
   /// names there is no link.
   StoredLink? storedLink(skir.ValueLocation location) =>
-      _storedLink(location, _targetsOf(_drawn));
+      _storedLink(location, _targetsOf(drawnLinks));
 
   /// Every link that leads to [target], by the name of where it starts.
   List<StoredLink> storedLinksTo(skir.ResourceId target) {
     final stored = _targetsOf(
-      _drawn.where((link) => link.first == target || link.second == target),
+      drawnLinks.where((link) => link.first == target || link.second == target),
     );
     return [
       for (final entry in stored.entries)
@@ -62,7 +62,7 @@ extension StoredLinks on AuthoringDocument {
   /// Every link [source] stores.
   List<StoredLink> storedLinksFrom(skir.ResourceId source) {
     final stored = _targetsOf(
-      _drawn.where((link) => link.first == source || link.second == source),
+      drawnLinks.where((link) => link.first == source || link.second == source),
     );
     return [
       for (final location in stored.keys)
@@ -71,7 +71,7 @@ extension StoredLinks on AuthoringDocument {
   }
 
   /// The links people make between resources.
-  Iterable<skir.LinkProjection> get _drawn {
+  Iterable<skir.LinkProjection> get drawnLinks {
     final relations = {
       for (final relation in catalog.snapshot.relations)
         if (relation.linksResources) relation.id,
@@ -133,17 +133,13 @@ extension StoredLinks on AuthoringDocument {
   /// Whether the link at [location] is of a chain and its condition is anything
   /// but always met.
   bool _hasCondition(skir.ValueLocation location) {
-    final condition = switch (chainRecordOf(location)) {
+    return switch (chainRecordOf(location)) {
       final record? => switch (read(record)) {
-        PortablePathValue(:final value) => value.authoredField("condition"),
-        PortablePathUnavailable() => null,
+        PortablePathValue(:final value) => value.hasCondition,
+        PortablePathUnavailable() => false,
       },
-      null => null,
+      null => false,
     };
-    if (condition == null) return false;
-    return condition.authoredActualType?.definition != skir.varValueCase ||
-        condition.authoredField("value")?.authoredPayload !=
-            skir.DataValue.wrapBoolean(true);
   }
 }
 

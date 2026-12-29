@@ -87,7 +87,8 @@ class MobileInspector extends HookConsumerWidget {
   static const _handle = 24.0;
 
   /// What stays free around the card in the sheet.
-  static const _margin = EdgeInsets.all(8);
+  static EdgeInsets _marginOf(BuildContext context) =>
+      EdgeInsets.all(context.spacing.space2);
 
   /// What the sheet shows before it is known how tall what is selected is.
   static const _least = 84.0;
@@ -97,7 +98,8 @@ class MobileInspector extends HookConsumerWidget {
     // Before it is pulled up, the sheet shows its handle and all of what is
     // selected and can be done with it.
     final header = useState(0.0);
-    final peek = _margin.vertical + _handle + max(_least, header.value);
+    final peek =
+        _marginOf(context).vertical + _handle + max(_least, header.value);
     return LayoutBuilder(
       builder: (context, constraints) => _InspectorSheet(
         peek: (peek / max(1, constraints.maxHeight)).clamp(0.1, 0.5),
@@ -240,7 +242,7 @@ class _InspectorSheet extends HookConsumerWidget {
                       borderRadius: context.shapes.mediumBorderRadius,
                     ),
                     child: Section(
-                      margin: MobileInspector._margin,
+                      margin: MobileInspector._marginOf(context),
                       child: CustomScrollView(
                         controller: scrollController,
                         slivers: [

@@ -344,13 +344,12 @@ class _Swatch extends StatelessWidget {
 }
 
 extension on CheckedEditorCatalog {
-  /// Whether a value of [type] points at another resource.
+  /// Whether a value of [type] points at another resource, itself or in what it
+  /// holds.
   bool leadsElsewhere(skir.TypeUse type) => switch (type) {
     skir.TypeUse_nullableWrapper(:final value) => leadsElsewhere(value.value),
     skir.TypeUse_namedWrapper(:final value) =>
-      published(value.definition)?.definition.representation
-              is skir.RepresentationTemplate_linkWrapper ||
-          value.arguments.any(leadsElsewhere),
+      onlyReferenceIn(type) != null || value.arguments.any(leadsElsewhere),
     _ => false,
   };
 }
