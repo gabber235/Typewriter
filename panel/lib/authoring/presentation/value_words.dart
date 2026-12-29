@@ -24,8 +24,16 @@ extension DataValueWords on skir.DataValue {
     skir.DataValue_namedWrapper(:final value)
         when value.payload is! skir.DataValue_recordWrapper =>
       value.payload.describe(document),
+    // A formula is what its writer typed.
+    skir.DataValue_namedWrapper(:final value)
+        when value.actualType.definition == skir.formulaUse.definition =>
+      authoredField("source")?.describe(document) ?? "Empty",
+    // What holds one thing reads as that one thing.
+    skir.DataValue_namedWrapper(:final value)
+        when value.payload.onlyField != null =>
+      value.payload.onlyField!.describe(document),
     skir.DataValue_namedWrapper(:final value) =>
-      "${document.catalog.typeUseName(skir.TypeUse.wrapNamed(value.actualType))}: ${value.payload.describe(document)}",
+      "${document.catalog.typeDefinitionName(value.actualType.definition)}: ${value.payload.describe(document)}",
     skir.DataValue_recordWrapper(:final value) =>
       value.fields
           .map(
@@ -54,6 +62,15 @@ extension DataValueWords on skir.DataValue {
           )
           .join("\n"),
     _ => "Unavailable value",
+  };
+}
+
+extension on skir.DataValue {
+  /// The value of the field when this is a record with exactly one.
+  skir.DataValue? get onlyField => switch (this) {
+    skir.DataValue_recordWrapper(:final value) =>
+      value.fields.singleOrNull?.value,
+    _ => null,
   };
 }
 

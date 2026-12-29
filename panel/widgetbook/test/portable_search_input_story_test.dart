@@ -24,13 +24,14 @@ void main() {
       knobs: {"Choices": "Servers"},
     );
 
-    // The story starts with the search open.
+    // The story starts with the search open, once its rows are in.
+    await tester.runStory();
     expect(panel.shows("Does not exist on Survival."), isTrue);
     await tester.tapAt(tester.getCenter(find.text("quests:arena")));
     await tester.runStory();
 
-    expect(panel.shows("quests:arena"), isTrue);
-    expect(panel.shows("minecraft:overworld"), isFalse);
+    expect(panel.shows("Arena (quests)"), isTrue);
+    expect(panel.shows("quests:castle"), isFalse);
   });
 
   testWidgets("a search without choices says nothing matches", (tester) async {

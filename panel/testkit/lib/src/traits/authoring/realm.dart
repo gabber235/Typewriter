@@ -276,7 +276,7 @@ final class _BothChange extends Trait {
     // Work that is not saved yet keeps the panel from going anywhere, so it
     // waits until the page is there and edits.
     final waiting = Timer.periodic(const Duration(milliseconds: 100), (timer) {
-      if (!container.exists(editing) ||
+      if (!container.read(editing.exists) ||
           container.read(userIdProvider).value == null) {
         return;
       }

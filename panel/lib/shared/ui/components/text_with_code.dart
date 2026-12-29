@@ -11,6 +11,15 @@ class TextWithCode extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final overflow = maxLines == null ? null : TextOverflow.ellipsis;
+    if (!text.contains("`")) {
+      return Text(
+        text,
+        style: this.style,
+        maxLines: maxLines,
+        overflow: overflow,
+      );
+    }
     final style = DefaultTextStyle.of(context).style.merge(this.style);
     return Text.rich(
       TextSpan(
@@ -27,7 +36,7 @@ class TextWithCode extends StatelessWidget {
       ),
       style: style,
       maxLines: maxLines,
-      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      overflow: overflow,
     );
   }
 }

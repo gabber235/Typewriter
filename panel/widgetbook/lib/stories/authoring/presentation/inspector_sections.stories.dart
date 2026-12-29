@@ -33,7 +33,7 @@ Widget sharedConfigurationsUseCase(BuildContext context) {
     presses: [
       if (shown == "Creating a configuration") ...[
         Press.on("New shared configuration"),
-        Press.first<SimpleDialogOption>(),
+        Press.on("Dialogue"),
       ],
     ],
     at: PanelLocation.component(

@@ -29,7 +29,7 @@ void main() {
 
     await panel.tapOn(find.tooltip("Collapse"));
     expect(panel.field("Title").exists, isFalse);
-    expect(find.tooltip("1 field diagnostic"), findsOneWidget);
+    expect(find.tooltip("1 problem"), findsOneWidget);
 
     await panel.tapOn(find.tooltip("Expand"));
     expect(panel.field("Title").value, "Fi");
@@ -43,7 +43,7 @@ void main() {
     );
 
     expect(panel.field("Title").exists, isFalse);
-    expect(find.tooltip("1 field diagnostic"), findsOneWidget);
+    expect(find.tooltip("1 problem"), findsOneWidget);
   });
 
   testWidgets("an objective count that is not a number keeps the draft and "

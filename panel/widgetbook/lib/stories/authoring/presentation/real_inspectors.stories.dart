@@ -5,6 +5,7 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 const _oil = ExampleKind("Minecraft item", {
@@ -341,27 +342,31 @@ Widget pageChangedBySomeoneElseUseCase(BuildContext context) {
   type: InspectorScaffold,
   path: "Inspector/Whole inspector",
 )
-Widget severalSelectedUseCase(BuildContext context) => _inspecting(
-  context,
-  options: const {},
-  several: context.knobs.object.dropdown(
+Widget severalSelectedUseCase(BuildContext context) {
+  const messages = [
+    "Simple Message Action Entry: calm_sea",
+    "Simple Message Action Entry: storm_warning",
+    "Simple Message Action Entry: welcome",
+  ];
+  final selected = context.knobs.object.dropdown(
     label: "Selected",
-    options: const [
-      ["Tag: Harbour", "Tag: Quest", "Tag: World"],
-      [
-        "Simple Message Action Entry: calm_sea",
-        "Simple Message Action Entry: storm_warning",
-        "Simple Message Action Entry: welcome",
-      ],
-      ["Book: Market days", "Tag: Quest"],
+    options: const {
+      "Three tags": ["Tag: Harbour", "Tag: Quest", "Tag: World"],
+      "Three messages": messages,
+      "Three messages, choosing one value for all": messages,
+      "A book and a tag": ["Book: Market days", "Tag: Quest"],
+    }.entries.toList(),
+    labelBuilder: (option) => option.key,
+  );
+  return _inspecting(
+    context,
+    options: const {},
+    several: selected.value,
+    presses: [
+      if (selected.key.endsWith("for all")) Press.on("3 different values"),
     ],
-    labelBuilder: (names) => switch (names.first) {
-      "Tag: Harbour" => "Three tags",
-      "Book: Market days" => "A book and a tag",
-      _ => "Three messages",
-    },
-  ),
-);
+  );
+}
 
 skir.ResourceId _named(AuthoringDocument document, String name) =>
     ExampleContent.namesIn(document).firstWhere((it) => it.$1 == name).$2;
@@ -374,6 +379,7 @@ Widget _inspecting(
   List<ExampleResource> adding = const [],
   List<String> several = const [],
   List<Trait> traits = const [],
+  List<Press> presses = const [],
   String? initial,
   ExampleContent? content,
 }) {
@@ -401,6 +407,7 @@ Widget _inspecting(
       ]),
       ...traits,
     ],
+    presses: presses,
     // What has a page of its own shows its inspector where it is listed.
     at: PanelLocation.route(
       const RealmRouteTree().surface(showcaseScope, switch (document.open(

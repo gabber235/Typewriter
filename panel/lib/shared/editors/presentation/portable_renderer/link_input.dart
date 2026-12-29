@@ -363,28 +363,27 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
               ),
             ),
     );
-    final framedContent = _controlFrame(
+    final appearance = control.appearance;
+    return _controlFrame(
       control.control,
       control.inputAppearance == null
           ? scope
           : scope.withAppearance(control.inputAppearance!),
-      content,
-    );
-    if (control.appearance == null ||
-        _CollectionInlineEditor.contains(context)) {
-      return framedContent;
-    }
-    return _collectionSurface(
-      context,
-      control.appearance,
-      scope,
-      owner,
-      Padding(
-        padding: control.appearance?.itemPadding == null
-            ? EdgeInsets.zero
-            : _presentationInsets(control.appearance!.itemPadding),
-        child: framedContent,
-      ),
+      // The look of an item is for the link, not for the name above it.
+      appearance == null || _CollectionInlineEditor.contains(context)
+          ? content
+          : _collectionSurface(
+              context,
+              appearance,
+              scope,
+              owner,
+              Padding(
+                padding: appearance.itemPadding == null
+                    ? EdgeInsets.zero
+                    : _presentationInsets(appearance.itemPadding),
+                child: content,
+              ),
+            ),
     );
   }
 }

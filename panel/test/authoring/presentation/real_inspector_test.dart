@@ -426,6 +426,49 @@ void main() {
       await panel.eventually(() => expect(colors(panel), before));
     });
 
+    testWidgets("a message that differs is offered by what it says", (
+      tester,
+    ) async {
+      const messages = [
+        "Simple Message Action Entry: calm_sea",
+        "Simple Message Action Entry: storm_warning",
+        "Simple Message Action Entry: welcome",
+      ];
+      final panel = await _inspect(
+        tester,
+        messages.first,
+        all: [for (final message in messages) _named(message)],
+      );
+
+      await tester.tap(find.text("3 different values"));
+      final counts = find.text("In 1 of 3");
+      await panel.eventually(() => expect(counts, findsNWidgets(3)));
+
+      final offered = [
+        for (final count in counts.evaluate())
+          tester
+              .widget<Text>(
+                find
+                    .descendant(
+                      of: find
+                          .ancestor(
+                            of: find.byElementPredicate((it) => it == count),
+                            matching: find.byType(Column),
+                          )
+                          .first,
+                      matching: find.byType(Text),
+                    )
+                    .first,
+              )
+              .data,
+      ];
+      expect(offered, [
+        startsWith("The sea is calm"),
+        startsWith("Black clouds"),
+        startsWith('"Welcome ashore'),
+      ]);
+    });
+
     testWidgets("what belongs to one of them is left out", (tester) async {
       await _inspect(tester, "Tag: Harbour", all: tags);
 

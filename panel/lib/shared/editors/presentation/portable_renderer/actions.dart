@@ -208,7 +208,7 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
         enableGestures: false,
         items: [
           for (final item in menu.items)
-            item.separator ? const MenuItem.divider() : item.entry(scope),
+            if (item.separator) const MenuItem.divider() else item.entry(scope),
         ],
         builder: (context, controller, child) {
           void toggle() =>
