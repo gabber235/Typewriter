@@ -33,20 +33,32 @@ class Water {
     final share = flat * flat * flat * flat * (0.62 + 0.38 * ahead);
     final sun = ahead * ahead * ahead * ahead * share * share;
     final sky = mirrors!;
-    // From blue right to orange it would turn gray, so it goes past a rose.
-    final first = min(1, share * 2);
-    final then = max(0, share * 2 - 1);
-    double part(double own, double rose, double low, double sunny) {
-      final dusk = own + (rose - own) * first;
-      final all = dusk + (low - dusk) * then;
-      return (all + (sunny - all) * sun * 0.45) * 255 / (_mirror & 0xFF);
-    }
-
     const rose = StoryColors.eveningRose;
+    const white = 255 / (_mirror & 0xFF);
+    // From blue right to orange it would turn gray, so it goes past a rose.
+    final toRose = min(1, share * 2);
+    final toSky = max(0, share * 2 - 1);
+    final toSun = sun * 0.45;
+    final ofSky = toSky * (1 - toSun) * white;
+    final ofRose = toRose * (1 - toSky) * (1 - toSun) * white;
+    final ofOwn = (1 - toRose) * (1 - toSky) * (1 - toSun) * white;
+    final ofSun = toSun * white;
     color
-      ..[0] = part(shade.r, rose.r, sky.low.r, sky.sunColor.r)
-      ..[1] = part(shade.g, rose.g, sky.low.g, sky.sunColor.g)
-      ..[2] = part(shade.b, rose.b, sky.low.b, sky.sunColor.b);
+      ..[0] =
+          shade.r * ofOwn +
+          rose.r * ofRose +
+          sky.low.r * ofSky +
+          sky.sunColor.r * ofSun
+      ..[1] =
+          shade.g * ofOwn +
+          rose.g * ofRose +
+          sky.low.g * ofSky +
+          sky.sunColor.g * ofSun
+      ..[2] =
+          shade.b * ofOwn +
+          rose.b * ofRose +
+          sky.low.b * ofSky +
+          sky.sunColor.b * ofSun;
   }
 }
 
@@ -89,6 +101,10 @@ extension WaterOnEasel on Easel {
     final beat = (life * 10).floor();
     final y = water.level;
     final mirrors = water.mirrors != null;
+    final name = mirrors ? "mirror" : "water";
+    final drawings = [
+      for (var turn = 0; turn < _waters; turn++) pixels["$name $turn"],
+    ];
     final sun = water.mirrors?.sun;
     final shade = mirrors ? StoryColors.words : water.shade;
     for (final (cx, cz) in water.cells) {
@@ -100,8 +116,7 @@ extension WaterOnEasel on Easel {
       final (:left, :top, :size) = _PixelSheet.fitFor(lens, far, ey / far);
       // Each has its own moment, so the waves do not come and go all at once.
       final own = beat + (_dice(cx, cz, 227) * _waters).floor();
-      final pixels =
-          this.pixels["${mirrors ? "mirror" : "water"} ${own % _waters}"];
+      final pixels = drawings[own % _waters];
       // Some are turned around, so the waves do not run on from block to block.
       final turnsX = _dice(cx, cz, 225) < 0.5;
       final turnsZ = _dice(cx, cz, 226) < 0.5;

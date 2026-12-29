@@ -253,7 +253,8 @@ class Blocks {
     return face;
   }
 
-  final _color = Float64List(3);
+  /// The color of each lamp, as strong as it is now.
+  late final _tones = Float64List(3 * _lamps.length);
 
   void draw(int layer, Lens lens, Light light, Triangles to) {
     final eye = lens.shot.eye;
@@ -274,6 +275,18 @@ class Blocks {
       seen.add(face);
     }
     seen.sort((a, b) => b.far.compareTo(a.far));
+    final lamps = _lamps.length;
+    for (var lamp = 0; lamp < lamps; lamp++) {
+      final color = _lamps[lamp].color;
+      final strong = light.strengths[lamp];
+      _tones
+        ..[lamp * 3] = color.r * strong
+        ..[lamp * 3 + 1] = color.g * strong
+        ..[lamp * 3 + 2] = color.b * strong;
+    }
+    final airRed = light.air * light.tint.r;
+    final airGreen = light.air * light.tint.g;
+    final airBlue = light.air * light.tint.b;
     for (final face in seen) {
       final at = face.corners;
       final parts = at.length ~/ 4;
@@ -289,10 +302,19 @@ class Blocks {
         final x = at[c];
         final y = at[c + 1];
         final z = at[c + 2];
-        light.mix(at[c + 3], (lamp) {
+        final air = at[c + 3];
+        var red = air * airRed;
+        var green = air * airGreen;
+        var blue = air * airBlue;
+        for (var lamp = 0; lamp < lamps; lamp++) {
           final from = c + _Face._first + lamp * 2;
-          return at[from] * light.under(at[from + 1]);
-        }, _color);
+          var got = at[from];
+          if (got <= 0) continue;
+          if (_lamps[lamp].behind != null) got *= light.under(at[from + 1]);
+          red += got * _tones[lamp * 3];
+          green += got * _tones[lamp * 3 + 1];
+          blue += got * _tones[lamp * 3 + 2];
+        }
         to.corner(
           i,
           lens.right(x, y, z),
@@ -300,9 +322,9 @@ class Blocks {
           lens.away(x, y, z),
           left + at[c + 4] * size,
           top + at[c + 5] * size,
-          Light.softly(_color[0]),
-          Light.softly(_color[1]),
-          Light.softly(_color[2]),
+          Light.softly(red),
+          Light.softly(green),
+          Light.softly(blue),
         );
       }
       to.side(lens);

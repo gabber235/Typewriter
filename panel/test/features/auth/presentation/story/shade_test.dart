@@ -93,14 +93,13 @@ void main() {
     tester,
   ) async {
     final ground = await groundOf(tester, sun: 0.35);
-    final dark = ground.reduce(min);
-    final light = ground.reduce(max);
-    final between = ground.where(
-      (at) =>
-          at > dark + (light - dark) * 0.2 && at < light - (light - dark) * 0.2,
-    );
-    expect(light - dark, greaterThan(40));
-    expect(between.length, greaterThanOrEqualTo(2), reason: "$ground");
+    final shadow = ground[5];
+    final light = ground.last - shadow;
+    final edge = ground
+        .skip(5)
+        .where((at) => at > shadow + light * 0.1 && at < shadow + light * 0.9);
+    expect(light, greaterThan(40));
+    expect(edge.length, greaterThanOrEqualTo(3), reason: "$ground");
   });
 
   testWidgets("without a sun it is only darker at the foot of a wall", (
