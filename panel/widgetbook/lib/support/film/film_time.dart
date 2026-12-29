@@ -171,7 +171,10 @@ mixin FilmTime on WidgetsBinding {
     void wait({required bool again}) {
       one.waits[id] = super.scheduleFrameCallback(
         (_) {
-          if (_open && one.story != _steps) return wait(again: true);
+          // What asks for no frame of its own, such as a tooltip that follows
+          // what it is about, wants to know of every one.
+          final every = !scheduleNewFrame;
+          if (_open && !every && one.story != _steps) return wait(again: true);
           one.waits.remove(id);
           _moving.remove(id);
           final before = _running;

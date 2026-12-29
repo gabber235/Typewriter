@@ -113,6 +113,14 @@ Widget _tale(BuildContext context, Tale tale) {
     isReady: (world) =>
         world.container.read(storyPixelsProvider).hasValue &&
         world.container.read(characterFileProvider).hasValue,
+    // It greets who comes, and lets go of that.
+    opens: 3,
+    // All of a story follows from its clock, so that is all that has to run.
+    leap: (
+      restart: (world) => world.container.invalidate(storyClockProvider),
+      advance: (world, time) =>
+          world.container.read(storyClockProvider).advance(time),
+    ),
   );
   return Story(
     [

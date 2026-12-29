@@ -5,8 +5,8 @@ import "package:widgetbook_workspace/support/film/film.dart";
 /// the line, and slower. It says which frame shows, so a picture of it tells
 /// where to look.
 ///
-/// With the keyboard the arrows go one frame, with Shift to the next mark. Home
-/// and End go to the ends.
+/// With the keyboard the arrows go one frame, ten with Shift, and to the next
+/// mark with Alt. Home and End go to the ends.
 class FilmBar extends StatelessWidget {
   const FilmBar({required this.reel, required this.onFocusChange, super.key});
 
@@ -39,12 +39,12 @@ class FilmBar extends StatelessWidget {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final marks = HardwareKeyboard.instance.isShiftPressed;
+    final marks = HardwareKeyboard.instance.isAltPressed;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowLeft:
-        marks ? _toMark(-1) : reel.goTo(reel.frame - 1);
+        marks ? _toMark(-1) : reel.step(-_FrameButton.frames);
       case LogicalKeyboardKey.arrowRight:
-        marks ? _toMark(1) : reel.goTo(reel.frame + 1);
+        marks ? _toMark(1) : reel.step(_FrameButton.frames);
       case LogicalKeyboardKey.home:
         reel.goTo(0);
       case LogicalKeyboardKey.end:
@@ -103,10 +103,10 @@ class FilmBar extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Button.icon(
-              label: "One frame back",
-              icon: const Icon(Icons.chevron_left_rounded),
-              onPressed: () => reel.goTo(reel.frame - 1),
+            _FrameButton(
+              label: "One frame back, ten with Shift",
+              icon: Icons.chevron_left_rounded,
+              onStep: (frames) => reel.step(-frames),
             ),
             Button.icon(
               label: reel.plays ? "Pause" : "Play",
@@ -115,10 +115,10 @@ class FilmBar extends StatelessWidget {
               ),
               onPressed: reel.plays ? reel.pause : reel.play,
             ),
-            Button.icon(
-              label: "One frame forward",
-              icon: const Icon(Icons.chevron_right_rounded),
-              onPressed: () => reel.goTo(reel.frame + 1),
+            _FrameButton(
+              label: "One frame forward, ten with Shift",
+              icon: Icons.chevron_right_rounded,
+              onStep: reel.step,
             ),
           ],
         ),
@@ -151,6 +151,53 @@ class FilmBar extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Goes one frame on or back, and goes on with that while it is held.
+class _FrameButton extends HookWidget {
+  const _FrameButton({
+    required this.label,
+    required this.icon,
+    required this.onStep,
+  });
+
+  final String label;
+  final IconData icon;
+  final ValueChanged<int> onStep;
+
+  /// How many frames a step is now.
+  static int get frames => HardwareKeyboard.instance.isShiftPressed ? 10 : 1;
+
+  static const _waits = Duration(milliseconds: 350);
+  static const _each = Duration(milliseconds: 50);
+
+  @override
+  Widget build(BuildContext context) {
+    final repeats = useRef<Timer?>(null);
+    final went = useRef(false);
+    final step = useRef(onStep)..value = onStep;
+    void stop() => repeats.value?.cancel();
+    useEffect(() => stop, const []);
+    return Listener(
+      onPointerDown: (_) {
+        went.value = false;
+        repeats.value = Timer(_waits, () {
+          repeats.value = Timer.periodic(_each, (_) {
+            went.value = true;
+            step.value(frames);
+          });
+        });
+      },
+      onPointerUp: (_) => stop(),
+      onPointerCancel: (_) => stop(),
+      child: Button.icon(
+        label: label,
+        icon: Icon(icon),
+        // Letting go of it is no step of its own.
+        onPressed: () => went.value ? went.value = false : onStep(frames),
+      ),
     );
   }
 }
@@ -202,12 +249,17 @@ class _Line extends HookWidget {
 
             return MouseRegion(
               cursor: SystemMouseCursors.click,
-              child: GestureDetector(
+              // Without waiting for what else a press could become.
+              child: Listener(
                 behavior: HitTestBehavior.opaque,
-                dragStartBehavior: DragStartBehavior.down,
-                onTapDown: (down) => press(down.localPosition.dx),
-                onHorizontalDragUpdate: (drag) =>
-                    reel.goTo(frameAt(drag.localPosition.dx)),
+                onPointerDown: (down) {
+                  reel.held = true;
+                  press(down.localPosition.dx);
+                },
+                onPointerMove: (move) =>
+                    reel.goTo(frameAt(move.localPosition.dx)),
+                onPointerUp: (_) => reel.held = false,
+                onPointerCancel: (_) => reel.held = false,
                 child: CustomPaint(
                   size: Size(constraints.maxWidth, _high),
                   painter: _LinePainter(

@@ -62,7 +62,7 @@ class _FilmStageState extends State<FilmStage> {
     final reel = _reel;
     if (reel == null || !mounted) return;
     setState(() {
-      if (!reel.seeks) {
+      if (!reel.covers) {
         _cover?.dispose();
         _cover = null;
       } else {
