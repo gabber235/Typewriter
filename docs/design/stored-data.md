@@ -407,9 +407,9 @@ A thing without an `Id` that is dropped itself does not leave, since it starts a
 | --- | --- | --- |
 | Always dropped by this entry | Gone | An error on a link that still uses it: club was dropped in Disband |
 | Maybe dropped, inside an `if` | `Party?` | It may be empty, like any `Party?` |
-| Dropped by somebody else while the chain is on its way | Gone | An entry that needs it does not run. The trace shows which entry was skipped and which dropped it |
+| Dropped by somebody else while the chain is on its way | Gone | An entry that needs it does not run. The trace shows which entry was skipped and which dropped it (the second is not built). The ways beside it go on |
 
-A line in the same `Changes` that uses the thing after its drop is an error. When that only shows while running, because two names meant the same party, the whole change is refused. Keep what is still needed with a [`let`](formula-language.md#changes-fields), then drop. An extension's entry says what it takes away, next to what it gives.
+A line in the same `Changes` that uses the thing after its drop is an error. When that only shows while running, because two names meant the same party, the whole change is refused. Keep what is still needed with a [`let`](formula-language.md#changes-fields), then drop. The editor finds a drop by the name the thing has in that entry. One dropped by another name, or inside a list, is only found while running. An extension's entry says what it takes away, next to what it gives (not built, since Kotlin code cannot drop a thing yet).
 
 ### Reading as something else for a while
 
@@ -433,9 +433,8 @@ A book can use a variable of another book only when it imports that book (decide
 
 ### Variables: not built
 
-What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, except what is named as built and not merged below, and also what this list does not name: **a `let` that goes on to the links** and **what is dropped leaves the chain**. The largest parts first:
+What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, except what is named as built and not merged below. The largest parts first:
 
-- **Events for every variable**, with its keys by name.
 - **The choice of a variable as a type in the panel.** The type picker offers only types from code, so a creator cannot pick `Party` for the field `party` yet.
 - **Ending an entry's identity when it is unpublished** is the rule above, but the realm does not do it yet.
 
@@ -446,11 +445,13 @@ Built and not merged:
 - **[Making](#making-one) and [`drop`](#drop)** in a change. Each stored row keeps what its value points to, found by the type when it is written. The change that ends a thing empties every row of a variable with a requirement, and at most 500 others. The rest reads as empty at once and is cleaned up after it, and each of those is a change of its own for the events that follow it.
 - **[`.all`](#who-is-in-it) on a variable**, fetching only the rows a `filter` needs, and [`follow`](formula-language.md#standard-library).
 - **[Requirements](#requirements) that read keys and other variables**, checked on what the whole write leaves.
+- **[Events](#reacting-to-a-variable) for every variable**, which give their links its keys, `value` and `previous`, and a [`let`](formula-language.md#changes-fields) that goes on to the links.
+- **[What is dropped leaves the chain](#what-is-dropped-leaves-the-chain)**, except that the trace does not say yet which entry dropped it.
 - **Text, whole number, world and choice keys**, any number of them, given in a call or left out. A change finds a row while it runs, from any value that can be a key, as in `victim.coins += 5` and `players.forEach { it.coins += 25 }`. V1 has one row for each variable, found before the body.
 
 ### Reacting to a variable
 
-A `VariableEventEntry` selects a variable and runs its changes on the realm for every change of it, also when no engine watches. Today it follows a variable of a player or of everyone, its condition and changes read `value` and `previous`, and its links get the `protagonist`. Designed, not built: it works for every variable and gives its keys, `value` and `previous` to its links. With fields, `value` is the thing itself and `previous` its fields as they were:
+A `VariableEventEntry` selects a variable and runs its changes on the realm for every change of it, also when no engine watches. It works for every variable and gives its keys by name, `value` and `previous` to its links (built, not merged; V1 follows only a variable of a player or of everyone, and gives the links the `protagonist` alone). With fields, `value` is the thing itself and `previous` its fields as they were:
 
 ```text
 variable   kills
@@ -461,14 +462,15 @@ triggers   Praise
 
 - **Nothing is missed.** The write that changes the variable names the entries that follow it, in the same commit. A hundred kills reached for a moment still earns the trophy, from the `value` and `previous` of that change. An entry published later never sees it. One removed before it ran does not run.
 - **What counts as a change.** The row became different. A clear counts, also when it reads the same as the default before it. Writing what the row already holds does not. Data that goes away because its player was reset or its thing was dropped is not a change, and ends what earlier changes still had to start. A value that is emptied because what it pointed to was dropped is one, and its `previous` is empty too.
+- **With fields**, only a change of a field its condition reads starts it. Without a condition, or with one that asks about the thing as a whole, every field does. The condition reads the fields as that change left them, and the changes write the thing as it is by then.
 - **A side without a row** is the default as it read at the change, so a new default published before the event runs changes nothing.
 - **Once.** Its changes commit together with the end of their work, so they are made once whichever realm runs them. Refused changes keep their reason ([node-7.md](node-7.md#durable-occurrences)) and are not tried again.
 - **Other values** are read as they are when it runs, not as they were at the change.
 - **The book** decides for the player when it runs. A variable without a player has nobody to ask, so its event runs whatever the book says. With two players among the keys, such as `debt(from, to)`, the protagonist that each link fills in decides for the entry behind it, as in [any chain](events-and-handlers.md#firing-and-triggered).
-- **Links** start on the engine that holds the player, after its reads see what the changes wrote, and nowhere when the player is not there. They are told once, with the rows the engine [follows](#where-values-live-at-runtime). What reaches an engine while it renews that follow waits for the rows that cover it. What was sent while it was disconnected is lost. Without a player among the keys the links start once, on the [server the event names](#which-server), and that start is stored together with the change. The links give a `protagonist` only when the variable is kept for a player. Each change starts them on its own, also when several come in one tick (decided 2026-12-28, built and not merged). A refusal starts the refused links.
+- **Links** start on the engine that holds the player, after its reads see what the changes wrote, and nowhere when the player is not there. They are told once, with the rows the engine [follows](#where-values-live-at-runtime). What reaches an engine while it renews that follow waits for the rows that cover it. What was sent while it was disconnected is lost. Without a player among the keys the links start once, on the [server the event names](#which-server), and that start is stored together with the change. The links give a `protagonist` only when a key has that name, and otherwise each key goes by its own name, as `from` and `to`. Each change starts them on its own, also when several come in one tick (decided 2026-12-28, built and not merged). A refusal starts the refused links.
 - **What starts it** will be a choice, [Runs When](overrides.md#events): it reads differently, a save changes it, an override begins, or an override ends. For a save, `value` and `previous` are the saved value. For the other three they are what the variable reads as, and a save that reads the same as before does not start the first. Designed, not built. Today it follows saves, as described here.
 
-A creator is told while writing when an event cannot work: the variable has no player among its keys but the event uses a player's values, or its changes lead back to the variable they follow.
+A creator is told while writing when an event cannot work: it reads something its variable does not give, such as a `protagonist` when no key is called that, or its changes lead back to what starts it. With fields those are the fields its condition reads, so an event on `kills` may write `trophies` of the same thing.
 
 ### Waiting for a moment in a variable
 
@@ -487,7 +489,7 @@ triggers   Finished
 - **A moment that has passed** runs at the next look of the realm, which is once a second. An event cannot set its own deadline to a moment that has passed, and events cannot lead back to one of them that way either, however many there are. The changes that close the round are refused. Events that wait for a later moment each time may go on for ever.
 - **A refusal** leaves the value and keeps the reason. Nothing tries it again until the value says another moment, which also clears the reason.
 - **The book** decides for the player when it runs. A closed book refuses instead of skipping, because the moment does not come back.
-- **Links** start as they do for a [variable event](#reacting-to-a-variable).
+- **Links** start as they do for a [variable event](#reacting-to-a-variable), and get the keys and `value`.
 
 **Publishing** an event, another deadline for it, or something else in the content that deadline reads, also through a definition or a reference, looks at every stored value of its variable once. A job whose moment stays the same is kept, and one that already ran does not run again. The review says how many values that is, because those whose moment has passed run at once. An event cannot be deleted or given another variable while it still has jobs to run. Finish or cancel them first.
 
@@ -508,7 +510,7 @@ triggers   New offer
 - **Late runs once.** When moments passed while the realm was down, it runs for the last of them, and the schedule goes on from there. When a moment comes while the event is still running, it waits. The last one that passed by then runs next.
 - **Once, with one choice.** Its changes commit together with the end of their work. Trying again gives the same random choice, and the next moment another.
 - **A refusal** keeps its reason, and the next moment comes as usual.
-- **The book** has no player to decide for. **Links** start once, on the server below, and give no `protagonist` (built, not merged; in V1 they start for every player a server holds). A message to everyone goes through Continue For Each Member, which is not built.
+- **The book** has no player to decide for. **Links** start once, on the server below, and give no `protagonist` (built, not merged; in V1 they start for every player a server holds). A message to everyone goes through Continue For Each Member.
 - **Deleting** the event ends its schedule. While it is running, the review asks to wait until that is done.
 
 A schedule is a `Recurrence`, which an extension implements by saying the next moment and the last one that passed. One that fails stands still until the next publication or restart, and holds up nothing else. Basic has two:
@@ -678,7 +680,7 @@ Stored data can change while its protagonist is offline, for example through a p
 - A stored event rule returning a portable `Write?` or `GuardedWrite?` runs on the realm. The realm evaluates that call as part of completing the pending work. Returning null finishes the work without a write. Calling `ensure()` inside this rule would wait on the work currently being completed.
 - A live event rule returning `Unit` runs on eligible engines. Acquiring or losing an observation produces `Because.Tracking`. A change to confirmed data produces `Because.Value`. Predictions never emit stored events.
 - Each committed journal occurrence keeps its original values for the realm handler. If a value changes from 9 to 10 and back to 9, both occurrences remain distinct. The returned write and completion of that work commit together. A delayed occurrence cannot write into a recipient lifetime created after it occurred. A maintained rule instead recomputes the current answer from its tracked inputs. Passing time is not one of them, so a rule whose fields read `now` answers for the moment an input last changed. A live observer recovering from a gap can miss both transitions.
-- To pay every member, also those who are offline, write it as one change: `club.members.forEach { it.coins += 25 }`. A [`ContinueForEachMember`](events-and-handlers.md#protagonist-is-an-ordinary-value) reaches only who is on the network (decided 2026-12-27). Changing a value for each player in a list is built and not merged. `members` over a stored party and `ContinueForEachMember` are not built.
+- To pay every member, also those who are offline, write it as one change: `club.members.forEach { it.coins += 25 }`. A [`ContinueForEachMember`](events-and-handlers.md#protagonist-is-an-ordinary-value) reaches only who is on the network (decided 2026-12-27). All of this is built and not merged.
 - Firing links needs an engine (decided 2026-11-04). For a player that is the engine that holds the player, so the links do not start while the player is offline. An event without a player starts its links once, on [one server](#which-server), and can wait until that server is on. Firing from the realm is an error, not a silent no-op. This matches legacy, which watches facts only for online players.
 - Live reactions to a moment can be missed, and missed events are never replayed. The guideline is **store what is owed, not what happened**: a derive produces owed state, and a live handler acts on it whenever the protagonist is online.
 

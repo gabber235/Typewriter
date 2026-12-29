@@ -477,12 +477,12 @@ An entry has a protagonist only when a link fills one in, or when something befo
 | Player killed | `killer`, `victim` | The creator chooses, such as `protagonist = victim` |
 | Furnace finished | `location`, `item`, `viewers` | There is none, so Continue For Each Member comes first |
 
-Block break exists. The other two events are examples, and Continue For Each Member is not built.
+Block break exists. The other two events are examples. Continue For Each Member is built and not merged.
 
 - An event about one player names that field `protagonist`. In V1 the events still call it `player`; the chain pull requests rename it. One about two players names both for what they did. `Protagonist` is their type, not a value with that name.
 - The input `protagonist` follows from the handler: it is there when a required parameter is a `Protagonist` or a trait that extends `OfProtagonist`, such as `HasChat` or `HasInventory`. `Triggered<SimpleMessageActionEntry>.send(chat: HasChat)` needs someone to talk to, so the entry has the input. Drop Item has it too, since without a place the item falls where that player stands. A Simple Action does not, and a creator can add it there like any other input.
 - `coins` is short for `protagonist.coins`, and an error in a chain without a protagonist. `victim.coins` always works, also to write.
-- `ContinueForEachMember(who: Var<List<Protagonist>, InteractionContext>)` goes on once for each listed player and gives each way its `protagonist`. It replaces the legacy group trigger. It is designed and not built, and neither is the warning about offline players below.
+- `ContinueForEachMember(who: Var<List<Protagonist>, InteractionContext>)` goes on once for each listed player and gives each way its `protagonist`. It replaces the legacy group trigger. Its own changes are made once, before that, and are about whom the chain ran for so far. A player who is listed twice goes on once. Behind it `protagonist` always means the player of that way (built, not merged).
 - When the player on a link is held by another engine, that way goes on there with the values of the chain. When they are on no engine, that way stops and the ways beside it go on, also when the entries behind it only change data (decided 2026-12-27). The editor warns when the list of a `ContinueForEachMember` can hold players who are offline, and names the change that [reaches them](stored-data.md#offline-changes).
 
 ### Conditions
@@ -542,7 +542,7 @@ Context is a typed bag of values that passes along the chain. An entry can add t
 
 An entry declares what it gives through `produces { }` in its `dynamic()` ([formula-language.md](formula-language.md)); a Kotlin entry gets that call generated from its declaration. It always gives what it declares. A value that can be missing has a type that says so, such as `Item?`. An extension's entry declares what it takes away beside it.
 
-Every top level `let` in an entry's `changes` will go on to its links too (designed, not built), also from the changes of a start, but not to its `refused` links ([formula-language.md](formula-language.md#changes-fields)).
+Every top level `let` in an entry's `changes` goes on to its links too (built, not merged), also from the changes of a start, but not to its `refused` links ([formula-language.md](formula-language.md#changes-fields)).
 
 Steps keep their context on the step (stored, so it survives server moves) and can add to it while running.
 
@@ -582,7 +582,7 @@ Extra update fields (dialogue options) are applied the same way: `option.changes
 ### Chain: not proven
 
 - **Built and not merged:** conditions, link records, inputs, values on a link, a player per link and chains without a protagonist. See [build-graph.md](build-graph.md) for the state.
-- **Not built:** `ContinueForEachMember`, a `let` that goes on to the links, taking values away, and copying a part of a chain.
+- **Not built:** copying a part of a chain, and an extension's entry that takes values away.
 - **What reads as nullable in V1.** There an output that only some ways bring reads as nullable. The chain pull requests make that an error, with an input as its fix. An output that an entry can leave out has a type that may be null.
 - **An event about two players.** The link chooses the player in the chain pull requests. No built event has two players yet, so it is proven with test entries only. What such an event entry does by itself is open, see the end of this record.
 - **A condition proves something for its own link** (built, not merged). With `killer != null` on a link, the values of that link may use `killer`. It proves nothing for another link or for the entry behind it, and nothing about a stored variable, which can change before the values are worked out. The condition of an entry proves nothing yet for the fields of that entry.
@@ -742,7 +742,7 @@ Of the 30 legacy events, 27 use the shared entry. That includes `PlayerDamaged`,
 
 | Layer | Events | Actions |
 | --- | --- | --- |
-| 4 Events | `PlayerJoin`, `PlayerQuit` (not built; code can use the core event `ProtagonistLeft`, which the panel does not offer), `PlayerChat` (legacy `ChatContainsText` is its entry with a condition on `event.message`), `BlockBreak` | `Simple`, `SimpleMessage`, `ContinueForEachMember` (legacy `GroupTrigger`, not built), `RandomGate` (legacy `RandomTriggerGate` and `WeightedRandomTriggerGate`) |
+| 4 Events | `PlayerJoin`, `PlayerQuit` (not built; code can use the core event `ProtagonistLeft`, which the panel does not offer), `PlayerChat` (legacy `ChatContainsText` is its entry with a condition on `event.message`), `BlockBreak` | `Simple`, `SimpleMessage`, `ContinueForEachMember` (legacy `GroupTrigger`; built, not merged), `RandomGate` (legacy `RandomTriggerGate` and `WeightedRandomTriggerGate`) |
 | 5 Commands | `RunCommand`, `FireTrigger`, `DetectCommandRan` | `ConsoleCommand`, `PlayerCommand` |
 | 6 Stored data | | `BulkFactsReset`, `FactsPreset` (both not built) |
 | 7 Time | | `Delayed`, `Repeat` (both not built) |
