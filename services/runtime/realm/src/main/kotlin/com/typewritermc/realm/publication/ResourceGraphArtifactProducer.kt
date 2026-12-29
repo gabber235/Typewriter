@@ -22,8 +22,7 @@ internal object ResourceGraphArtifactProducer : CompiledArtifactProducer {
             .asSequence()
             .filter { (resource, record) ->
                 record.isCompilationUnit(resource, view.catalog.checked) && !record.isAuthoringOnly(view.catalog.checked)
-            }
-            .map { (resource, _) -> CompilationRoot(projection = projection, resource = resource) }
+            }.map { (resource, _) -> CompilationRoot(projection = projection, resource = resource) }
             .sortedBy { root -> root.resource.value }
             .toCollection(linkedSetOf())
 

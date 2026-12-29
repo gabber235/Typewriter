@@ -1,32 +1,16 @@
 package com.typewritermc.realm.operation
 
 import com.typewritermc.authoring.AuthoredReads
-import com.typewritermc.authoring.Carrier
 import com.typewritermc.authoring.GraphPlacement
-import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.GraphPlacementDraft
 import com.typewritermc.authoring.GraphPlacementDraftProjection
 import com.typewritermc.authoring.PlacementAnchor
-import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.operations.requireAuthored
-import com.typewritermc.realm.catalog.AuthoringCatalogLease
-import com.typewritermc.types.actualType
-import com.typewritermc.types.catalog.completeTypeOf
-import com.typewritermc.types.named
-import com.typewritermc.types.use
-import skirout.editor.v1.type_catalog.AuthoringRecord
-import skirout.editor.v1.type_catalog.DataValue
+import com.typewritermc.realm.authoring.GraphMember
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.math.abs
 import kotlin.math.roundToLong
-
-/** A member of a graph where it stands. One that [carries] has room for others on it, as a [Carrier] has. */
-internal data class GraphMember(
-    val placement: GraphPlacement,
-    val carries: Boolean = false,
-)
 
 /** A graph member read where it keeps its placement. */
 internal data class LocatedGraphMember(
@@ -125,26 +109,3 @@ internal object GraphGroupPlacement {
 context(reads: AuthoredReads)
 private fun GraphPlacementDraft.current(): GraphPlacement =
     GraphPlacement(requireAuthored(x), requireAuthored(y), requireAuthored(width), requireAuthored(height))
-
-/** Where this resource keeps its published placement, or null when its type declares no placement field. */
-internal fun AuthoringCatalogLease.placementLocation(
-    id: ResourceId,
-    record: AuthoringRecord,
-): ValueLocation? {
-    val type =
-        checked
-            .completeTypeOf(id, record.configuration)
-            ?.use
-            ?.named
-            ?.definition ?: return null
-    return placementFields[type]?.let { ValueLocation.of(id, it) }
-}
-
-/** Where this resource keeps a graph placement, or null when it has no placement or holds another placement kind. */
-internal fun AuthoringCatalogLease.graphPlacementLocation(
-    id: ResourceId,
-    record: AuthoringRecord,
-): ValueLocation? =
-    placementLocation(id, record)?.takeIf { location ->
-        (record.valueAt(location.path) as? DataValue.NamedWrapper)?.actualType?.definition == GraphPlacementDefinition.id
-    }

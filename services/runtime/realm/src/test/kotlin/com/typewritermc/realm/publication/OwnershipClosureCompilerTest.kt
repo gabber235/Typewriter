@@ -130,7 +130,10 @@ val OwnershipClosureCompilerTest by testSuite {
             ) as ResourceGraphCompileResult.Blocked
 
         result.diagnostics.map { it.code to it.primary } shouldBe
-            listOf("authoring_only_reference" to ValueLocation.of(pageId, ValuePath(segments = listOf(PathSegment.createField(name = "favourite")))))
+            listOf(
+                "authoring_only_reference" to
+                    ValueLocation.of(pageId, ValuePath(segments = listOf(PathSegment.createField(name = "favourite")))),
+            )
     }
 
     test("a missing owned resource blocks publication as a finding on the page that links it") {

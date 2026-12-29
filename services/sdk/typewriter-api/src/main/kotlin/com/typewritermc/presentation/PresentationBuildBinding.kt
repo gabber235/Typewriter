@@ -20,8 +20,8 @@ import skirout.editor.v1.presentation.CrossAxisAlignment
 import skirout.editor.v1.presentation.FlexFit
 import skirout.editor.v1.presentation.MainAxisAlignment
 import skirout.editor.v1.presentation.PresentationAlignment
-import skirout.editor.v1.presentation.PresentationContainerShape
 import skirout.editor.v1.presentation.PresentationAnchorSelector
+import skirout.editor.v1.presentation.PresentationContainerShape
 import skirout.editor.v1.presentation.PresentationTransitionPolicy
 import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.EndpointId

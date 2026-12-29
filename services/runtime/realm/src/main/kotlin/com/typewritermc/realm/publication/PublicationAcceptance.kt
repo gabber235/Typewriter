@@ -167,7 +167,9 @@ internal class AuthoringAcceptance(
         val snapshot = capture
         return run {
             val forAuthors =
-                snapshot.root.resources.filterValues { it.isAuthoringOnly(snapshot.root.catalog.checked) }.keys
+                snapshot.root.resources
+                    .filterValues { it.isAuthoringOnly(snapshot.root.catalog.checked) }
+                    .keys
             val report = checks.evaluateCapture(snapshot.root)
             val evidence = linkedMapOf<DiagnosticId, DiagnosticEvidence>()
             val findings =

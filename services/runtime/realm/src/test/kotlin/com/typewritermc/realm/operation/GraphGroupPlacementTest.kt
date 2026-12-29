@@ -2,6 +2,7 @@ package com.typewritermc.realm.operation
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.PlacementAnchor
+import com.typewritermc.realm.authoring.GraphMember
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 

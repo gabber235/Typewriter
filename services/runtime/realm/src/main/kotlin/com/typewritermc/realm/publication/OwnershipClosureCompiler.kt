@@ -157,7 +157,10 @@ internal class OwnershipClosureCompiler(
                 },
             )
         if (diagnostics.isNotEmpty()) return ResourceGraphCompileResult.Blocked(fingerprint, diagnostics.distinctBy { it.id })
-        val runtimeResources = resources.map { (id, record) -> record.compile(id, (readiness.getValue(id) as ResourceReadiness.Ready), leftOut) }
+        val runtimeResources =
+            resources.map { (id, record) ->
+                record.compile(id, (readiness.getValue(id) as ResourceReadiness.Ready), leftOut)
+            }
         val relationIds =
             projectedEdges.mapTo(linkedSetOf()) { edge ->
                 edge.relation
@@ -318,7 +321,12 @@ private fun AuthoringRecord.compile(
         actualType = actual,
         bindingProvider = binding.provider,
         bindingSignature = binding.signature,
-        value = (readiness.value.value.withoutItemsNaming(leftOut).mapTypeUses(checked::expand) as DataValue.NamedWrapper).value,
+        value =
+            (
+                readiness.value.value
+                    .withoutItemsNaming(leftOut)
+                    .mapTypeUses(checked::expand) as DataValue.NamedWrapper
+            ).value,
         export = readiness.export,
     )
 }

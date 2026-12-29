@@ -14,7 +14,6 @@ import com.typewritermc.operations.Cloneability
 import com.typewritermc.operations.LinkCapacity
 import com.typewritermc.realm.catalog.graphLinkRelationIds
 import com.typewritermc.realm.catalog.ownershipRelationIds
-import com.typewritermc.realm.operation.withLoad
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.fits

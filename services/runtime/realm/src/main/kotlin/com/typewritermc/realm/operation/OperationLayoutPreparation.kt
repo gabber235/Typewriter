@@ -14,6 +14,8 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.typedAt
 import com.typewritermc.operations.OperationPreparation
 import com.typewritermc.realm.authoring.RelationReads
+import com.typewritermc.realm.authoring.graphPlacementLocation
+import com.typewritermc.realm.authoring.placementLocation
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.encodeGeneratedDefault
 import com.typewritermc.types.ownsResources

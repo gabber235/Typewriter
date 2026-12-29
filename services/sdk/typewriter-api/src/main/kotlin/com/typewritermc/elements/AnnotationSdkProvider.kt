@@ -47,7 +47,13 @@ private const val MARKUP = "^[#>\\s]+|[*`]"
 /** A note without a name goes by its first line, as a person would look for it. */
 object NoteNaming : NoteDisplay {
     override fun NoteDisplayScope.label() =
-        name.orIfBlank(text.substringBefore("\n").replaceRegex(MARKUP, "").trim().orIfBlank(defaultLabel()))
+        name.orIfBlank(
+            text
+                .substringBefore("\n")
+                .replaceRegex(MARKUP, "")
+                .trim()
+                .orIfBlank(defaultLabel()),
+        )
 
     override fun NoteDisplayScope.accent() = color.orElse(defaultAccent())
 }
