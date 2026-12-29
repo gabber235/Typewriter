@@ -203,6 +203,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                         selectsAll: input.entry?.selectAllOnFocus ?? false,
                         minLines: lines?.minimum ?? (multiple ? 3 : 1),
                         maxLines: multiple ? lines.maximum : 1,
+                        wraps: true,
                         keyboard: switch (options.purpose) {
                           skir.TextPurpose.email => TextInputType.emailAddress,
                           skir.TextPurpose.url => TextInputType.url,

@@ -25,23 +25,20 @@ class ResourceInspectionHeader extends ConsumerWidget {
       for (final resource in resources) ?document.resource(resource),
     ];
     if (records.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      spacing: context.spacing.space2,
-      children: [
-        if (records.length == 1)
-          _OneTitle(
+    final problems = _ProblemCount(scope: scope, resources: resources);
+    return records.length == 1
+        ? _OneTitle(
             scope: scope,
             resource: resources.single,
             record: records.single,
             document: document,
+            problems: problems,
           )
-        else
-          _SeveralTitle(records: records, catalog: document.catalog),
-        _ProblemCount(scope: scope, resources: resources),
-      ],
-    );
+        : _SeveralTitle(
+            records: records,
+            catalog: document.catalog,
+            problems: problems,
+          );
   }
 }
 
@@ -51,8 +48,10 @@ class _OneTitle extends ConsumerWidget {
     required this.resource,
     required this.record,
     required this.document,
+    required this.problems,
   });
 
+  final Widget problems;
   final AuthoringScope scope;
   final skir.ResourceId resource;
   final skir.AuthoringRecord record;
@@ -96,6 +95,7 @@ class _OneTitle extends ConsumerWidget {
                     ),
                   ),
           ),
+          problems,
           FindFieldButton(scope: scope, resource: resource, document: document),
         ],
       ),
@@ -153,8 +153,13 @@ class _KindAndPlace extends StatelessWidget {
 }
 
 class _SeveralTitle extends StatelessWidget {
-  const _SeveralTitle({required this.records, required this.catalog});
+  const _SeveralTitle({
+    required this.records,
+    required this.catalog,
+    required this.problems,
+  });
 
+  final Widget problems;
   final List<skir.AuthoringRecord> records;
   final CheckedEditorCatalog catalog;
 
@@ -167,7 +172,7 @@ class _SeveralTitle extends StatelessWidget {
     }
     final looks = [for (final record in records) catalog.appearanceOf(record)];
     final same = looks.every((look) => look.icon == looks.first.icon);
-    return InspectionTitle(
+    return InspectionTitle.custom(
       picture: InspectionPicture(
         icon: same
             ? ResourceIcon(icon: looks.first.icon)
@@ -176,7 +181,13 @@ class _SeveralTitle extends StatelessWidget {
             ? looks.first.accentColor
             : context.colors.contentSecondary,
       ),
-      title: "${records.length} selected",
+      title: Row(
+        spacing: context.spacing.space1,
+        children: [
+          Expanded(child: InspectionName("${records.length} selected")),
+          problems,
+        ],
+      ),
       below: Text(
         kinds.length == 1
             ? kinds.keys.single
@@ -194,7 +205,8 @@ class _SeveralTitle extends StatelessWidget {
   }
 }
 
-/// How much is wrong here. Without a problem it takes no room.
+/// How much is wrong here, beside the name so that nothing below moves when a
+/// problem comes or goes. Without a problem it takes no room.
 class _ProblemCount extends ConsumerWidget {
   const _ProblemCount({required this.scope, required this.resources});
 
@@ -214,18 +226,17 @@ class _ProblemCount extends ConsumerWidget {
         .expand((issue) => issue.locations)
         .where((at) => resources.contains(at.resource))
         .firstOrNull;
+    final said = wrong.length == 1 ? "1 problem" : "${wrong.length} problems";
     return ChangingSize(
       duration: const Duration(milliseconds: 200),
-      alignment: Alignment.topLeft,
+      alignment: AlignmentDirectional.centerEnd,
       child: wrong.isEmpty
-          ? const SizedBox(width: double.infinity)
-          : Align(
-              alignment: AlignmentDirectional.centerStart,
+          ? const SizedBox.shrink()
+          : Semantics(
+              label: said,
               child: Button(
-                label: wrong.length == 1
-                    ? "1 problem"
-                    : "${wrong.length} problems",
-                tooltip: "Go to the first one",
+                label: "${wrong.length}",
+                tooltip: "$said. Go to the first one",
                 size: ButtonSize.small,
                 icon: Icon(
                   errors

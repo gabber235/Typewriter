@@ -2238,9 +2238,15 @@ void main() {
             (skir.CollectionAppearance.mutable()..itemSpacing = 14).toFrozen(),
       );
       await tester.showComponent(fixture.widget);
-      final rows = collectionRowSurfaces(tester, "Remove item");
+      // Each link is a box of its own, without another box around it.
+      final rows = [
+        for (final box in find.byType(Well).evaluate())
+          tester.getRect(find.byWidget(box.widget)),
+      ];
       expect(rows, hasLength(2));
-      expect(rows[1].top - rows[0].bottom, closeTo(14, 0.01));
+      final problem = tester.getRect(find.textContaining("does not fit"));
+      expect(problem.top, greaterThan(rows[0].bottom));
+      expect(rows[1].top - problem.bottom, closeTo(14, 0.01));
       expect(find.text("Target Alpha"), findsOneWidget);
       expect(find.tooltip("Link something else"), findsOneWidget);
       expect(find.tooltip("Remove link"), findsNothing);

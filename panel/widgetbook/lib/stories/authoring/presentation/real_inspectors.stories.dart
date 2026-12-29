@@ -1,0 +1,377 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook/widgetbook.dart";
+import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
+import "package:widgetbook_workspace/support/press.dart";
+import "package:widgetbook_workspace/support/story.dart";
+
+const _oil = ExampleKind("Minecraft item", {
+  "type": "minecraft:potion",
+  "amount": 3,
+  "components": ExampleKind("Inherited", {
+    "overrides": [
+      ExampleKind("Custom name", {"text": "<gold>Keeper's lantern oil"}),
+      ExampleKind("Lore", {
+        "lines": [
+          "<gray>Burns all night.",
+          "<gray>Smells of <aqua>whale</aqua>.",
+        ],
+      }),
+      ExampleKind("Enchantments", {
+        "levels": {"minecraft:unbreaking": 3, "minecraft:mending": 1},
+      }),
+      ExampleKind("Dyed color", {"color": 0xffd9822b}),
+      ExampleKind("Food", {
+        "nutrition": 4,
+        "saturation": 2.5,
+        "canAlwaysEat": true,
+      }),
+      ExampleKind("Potion contents", {
+        "potion": "minecraft:night_vision",
+        "color": 0xff1e88e5,
+        "effects": [
+          {
+            "effect": "minecraft:glowing",
+            "amplifier": 1,
+            "duration": Duration(seconds: 90),
+          },
+        ],
+      }),
+    ],
+    "removed": <Object?>[],
+  }),
+});
+
+const _items = [
+  ExampleResource("Give Item Action", "give_oil", fields: {"item": _oil}),
+  ExampleResource(
+    "Drop Item Action",
+    "wreckage",
+    fields: {
+      "item": _oil,
+      "at": {"world": "minecraft:overworld", "x": 12, "y": 63, "z": 40},
+    },
+  ),
+  ExampleResource(
+    "Remove Item Action",
+    "pay_the_toll",
+    fields: {"amount": 2, "matches": ExampleFormula("item.stack.amount > 0")},
+  ),
+];
+
+const _timesAndNumbers = [
+  ExampleResource(
+    "Calendar Event",
+    "low_tide",
+    fields: {
+      "schedule": ExampleKind("Cron", {
+        "expression": "0 6 * * 1-5",
+        "zone": {"id": "Europe/Amsterdam"},
+      }),
+    },
+  ),
+  ExampleResource(
+    "Burn Player Action",
+    "too_close_to_the_lamp",
+    fields: {"duration": Duration(seconds: 4)},
+  ),
+  ExampleResource(
+    "Add Potion Effect Action",
+    "see_in_the_dark",
+    fields: {
+      "effect": {
+        "type": "minecraft:night_vision",
+        "duration": Duration(minutes: 8),
+        "level": 2,
+      },
+    },
+  ),
+];
+
+const _places = [
+  ExampleResource(
+    "Teleport Action",
+    "to_the_lamp_room",
+    fields: {
+      "to": ExampleKind("Position", {
+        "world": "minecraft:overworld",
+        "x": 128.5,
+        "y": 92,
+        "z": -340.25,
+        "yaw": 90,
+        "pitch": -12,
+      }),
+    },
+  ),
+  ExampleResource("Trigger Audience", "in_the_harbour"),
+];
+
+const _texts = [
+  ExampleResource(
+    "Rich Message Action",
+    "keeper_shouts",
+    fields: {
+      "message":
+          "<gold><bold>Keeper</bold></gold> <gray>»</gray> Mind the "
+          "<aqua>third step</aqua>!",
+    },
+  ),
+  ExampleResource(
+    "Switch Server Action",
+    "sail_away",
+    fields: {"server": "islands"},
+  ),
+];
+
+/// One resource of every type of the town, and of the types it has none of.
+@widgetbook.UseCase(
+  name: "Every type",
+  type: InspectorScaffold,
+  path: "Inspector/Whole inspector",
+)
+Widget everyTypeUseCase(BuildContext context) {
+  const adding = [..._texts, ..._timesAndNumbers, ..._places, ..._items];
+  final types = <String, String>{
+    for (final (name, _) in ExampleRealm.named.reversed)
+      name.split(": ").first: name,
+    for (final it in adding) it.type: "${it.type}: ${it.name}",
+  };
+  return _inspecting(
+    context,
+    adding: adding,
+    // Pages show their inspector next to what they hold.
+    options: {
+      for (final type in types.keys.toList()..sort()) type: types[type]!,
+    },
+    initial: "Book",
+  );
+}
+
+@widgetbook.UseCase(
+  name: "Text",
+  type: InspectorScaffold,
+  path: "Inspector/Fields",
+)
+Widget textFieldsUseCase(BuildContext context) => _inspecting(
+  context,
+  adding: _texts,
+  traits: const [formatsText],
+  options: {
+    "A formatted message": "Rich Message Action: keeper_shouts",
+    "A short text": "Switch Server Action: sail_away",
+    "A message with a value in it": "Simple Message Action Entry: welcome",
+  },
+);
+
+@widgetbook.UseCase(
+  name: "Numbers, durations and dates",
+  type: InspectorScaffold,
+  path: "Inspector/Fields",
+)
+Widget numbersAndTimesUseCase(BuildContext context) => _inspecting(
+  context,
+  adding: _timesAndNumbers,
+  options: {
+    "A schedule": "Calendar Event: low_tide",
+    "A duration": "Burn Player Action: too_close_to_the_lamp",
+    "An effect with a level": "Add Potion Effect Action: see_in_the_dark",
+    "Chances": "Random Gate: weather",
+  },
+);
+
+@widgetbook.UseCase(
+  name: "Places",
+  type: InspectorScaffold,
+  path: "Inspector/Fields",
+)
+Widget placesUseCase(BuildContext context) => _inspecting(
+  context,
+  adding: _places,
+  traits: context.knobs.traits("Players", {
+    "Two online": [
+      playersOnline(["Mira", "Jonas"]),
+    ],
+    "Nobody online": const [],
+  }),
+  options: {
+    "Where a player goes": "Teleport Action: to_the_lamp_room",
+    "Who is somewhere": "Trigger Audience: in_the_harbour",
+  },
+);
+
+@widgetbook.UseCase(
+  name: "Items",
+  type: InspectorScaffold,
+  path: "Inspector/Fields",
+)
+Widget itemsUseCase(BuildContext context) => _inspecting(
+  context,
+  adding: _items,
+  options: {
+    "An item with a lot on it": "Give Item Action: give_oil",
+    "An item at a place": "Drop Item Action: wreckage",
+    "Which items count": "Remove Item Action: pay_the_toll",
+  },
+);
+
+@widgetbook.UseCase(
+  name: "Links, tags and lists",
+  type: InspectorScaffold,
+  path: "Inspector/Fields",
+)
+Widget linksAndListsUseCase(BuildContext context) => _inspecting(
+  context,
+  options: {
+    "Tags of a book": "Book: The drowned lighthouse",
+    "What happens next": "Simple Message Action Entry: ask_about_the_light",
+    "One of several": "Random Gate: weather",
+    "What changes": "Simple Action: pay_reward",
+  },
+);
+
+/// Resources that miss something: what is wrong stands at the field, and the
+/// header counts it.
+@widgetbook.UseCase(
+  name: "Unfinished values",
+  type: InspectorScaffold,
+  path: "Inspector/Problems and conflicts",
+)
+Widget unfinishedValuesUseCase(BuildContext context) => _inspecting(
+  context,
+  adding: const [
+    ExampleResource("Teleport Action", "nowhere_yet"),
+    ExampleResource("Switch Server Action", "which_server"),
+    ExampleResource(
+      "Calendar Event",
+      "bad_schedule",
+      fields: {
+        "schedule": ExampleKind("Cron", {
+          "expression": "every morning",
+          "zone": {"id": "Europe/Amsterdm"},
+        }),
+      },
+    ),
+  ],
+  options: {
+    "Nothing filled in": "Teleport Action: nowhere_yet",
+    "A text that is missing": "Switch Server Action: which_server",
+    "A schedule nobody can read": "Calendar Event: bad_schedule",
+  },
+);
+
+/// Someone else changes the message at the same moment: the notice above the
+/// fields shows both, with the choice which one to keep.
+@widgetbook.UseCase(
+  name: "Changed by someone else",
+  type: InspectorScaffold,
+  path: "Inspector/Problems and conflicts",
+)
+Widget changedBySomeoneElseUseCase(BuildContext context) {
+  const message = "Simple Message Action Entry: ask_about_the_light";
+  final resource = _named(ExampleRealm.document, message);
+  return _inspecting(
+    context,
+    options: {message: message},
+    presses: [
+      // The page takes the keyboard as it opens, so the field comes after it.
+      Press.first<InspectionPicture>(),
+      Press.each<EditorTextField>(2).last,
+      Press.typing("Ask the keeper who put the light out."),
+      Press.first<InspectionPicture>(),
+    ],
+    traits: [
+      someoneElseSavesFirst(
+        (edit) => edit.set(
+          authoredFieldLocation(resource, ["message", "value"]),
+          skir.DataValue.wrapStringValue("Ask the keeper about the dark lamp."),
+        ),
+      ),
+    ],
+  );
+}
+
+/// Several resources at once: what differs says so, and a change goes to all
+/// of them.
+@widgetbook.UseCase(
+  name: "Several selected",
+  type: InspectorScaffold,
+  path: "Inspector/Whole inspector",
+)
+Widget severalSelectedUseCase(BuildContext context) => _inspecting(
+  context,
+  options: const {},
+  several: context.knobs.object.dropdown(
+    label: "Selected",
+    options: const [
+      ["Tag: Harbour", "Tag: Quest", "Tag: World"],
+      [
+        "Simple Message Action Entry: calm_sea",
+        "Simple Message Action Entry: storm_warning",
+        "Simple Message Action Entry: welcome",
+      ],
+      ["Book: Market days", "Tag: Quest"],
+    ],
+    labelBuilder: (names) => switch (names.first) {
+      "Tag: Harbour" => "Three tags",
+      "Book: Market days" => "A book and a tag",
+      _ => "Three messages",
+    },
+  ),
+);
+
+skir.ResourceId _named(AuthoringDocument document, String name) =>
+    ExampleRealm.namesIn(document).firstWhere((it) => it.$1 == name).$2;
+
+/// The whole panel with one of the [options] open, or [several] at once, the
+/// way a click on it shows it.
+Widget _inspecting(
+  BuildContext context, {
+  required Map<String, String> options,
+  List<ExampleResource> adding = const [],
+  List<String> several = const [],
+  List<Trait> traits = const [],
+  List<Press> presses = const [],
+  String? initial,
+}) {
+  final document = exampleRealmWith(adding);
+  final names = [
+    ...several,
+    if (several.isEmpty)
+      if (options.length == 1)
+        options.values.single
+      else
+        options[context.knobs.object.dropdown(
+          label: "Opens",
+          options: options.keys.toList(),
+          initialOption: initial ?? options.keys.first,
+        )]!,
+  ];
+  final resources = [for (final name in names) _named(document, name)];
+  return Story(
+    [
+      signedIn(ada, organization: acme),
+      exampleRealm(adding: adding),
+      selected([
+        for (final resource in resources)
+          AuthoringResourceIdentifier.inScope(showcaseScope, resource),
+      ]),
+      ...traits,
+    ],
+    presses: presses,
+    // What has a page of its own shows its inspector where it is listed.
+    at: PanelLocation.route(
+      const RealmRouteTree().surface(showcaseScope, switch (document.open(
+        resources.first,
+      )) {
+        final target when target.selected != null => target,
+        _ => document.open(
+          document.relations.parents[resources.first]?.singleOrNull ??
+              resources.first,
+        ),
+      }),
+    ),
+  );
+}

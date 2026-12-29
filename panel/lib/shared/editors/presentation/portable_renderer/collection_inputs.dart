@@ -441,6 +441,17 @@ double _collectionSpacing(
   return value;
 }
 
+extension on skir.CollectionAppearance {
+  /// Whether its items get a look. Without one they stand on what is around
+  /// them: a box without room inside would cut them off at its edges, and one
+  /// around a single field would be a box in a box.
+  bool get looksItems =>
+      itemBackground != null ||
+      itemBorder != null ||
+      itemPadding != null ||
+      itemShadows.isNotEmpty;
+}
+
 Widget _collectionSurface(
   BuildContext context,
   skir.CollectionAppearance? appearance,

@@ -63,15 +63,39 @@ extension PortableItemSummary on PortablePresentationScope {
     for (final field in names) {
       if (_wordsOf(field.value, inside: true) case final name?) return name;
     }
-    return _wordsOfAll(fields.map((field) => field.value));
+    return _joined([
+      for (final field in fields)
+        if (_wordsOf(field.value, inside: true) case final words?)
+          // A number among other values says nothing without its name, except
+          // the three of a place.
+          if (field.value.isNumber &&
+              fields.length > 1 &&
+              field.name.length > 1)
+            "${field.name.sentenceCase().toLowerCase()} $words"
+          else
+            words,
+    ]);
   }
 
-  String? _wordsOfAll(Iterable<skir.DataValue> values) {
-    final words = values
-        .map((value) => _wordsOf(value, inside: true))
-        .nonNulls
-        .where((words) => words.isNotEmpty)
-        .take(3);
-    return words.isEmpty ? null : words.join(", ");
+  String? _wordsOfAll(Iterable<skir.DataValue> values) =>
+      _joined(values.map((value) => _wordsOf(value, inside: true)).nonNulls);
+
+  /// The first few [words] as one line, in which only the end closes a
+  /// sentence.
+  String? _joined(Iterable<String> words) {
+    final told = words.where((words) => words.isNotEmpty).take(3).toList();
+    if (told.length < 2) return told.firstOrNull;
+    return told
+        .map((words) => words.replaceFirst(RegExp(r"[.,;:]+$"), ""))
+        .join(", ");
   }
+}
+
+extension on skir.DataValue {
+  bool get isNumber => switch (authoredPayload) {
+    skir.DataValue_integerWrapper() ||
+    skir.DataValue_floatWrapper() ||
+    skir.DataValue_decimalWrapper() => colorOf(null) == null,
+    _ => false,
+  };
 }

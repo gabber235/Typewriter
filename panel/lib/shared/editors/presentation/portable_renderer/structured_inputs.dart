@@ -330,7 +330,10 @@ extension _PortableStructuredInputRendering
                 ),
               ),
             if (present && value != null)
-              PortablePresentationNodeRenderer(node: value, scope: childScope),
+              PortablePresentationNodeRenderer(
+                node: value,
+                scope: childScope.withOpened(control.binding),
+              ),
           ],
         ),
       ),
@@ -386,18 +389,20 @@ extension _PortableStructuredInputRendering
     return Builder(
       builder: (context) {
         Widget decorate(skir.PresentationNode item, Widget child) =>
-            _collectionSurface(
-              context,
-              appearance,
-              scope,
-              item,
-              Padding(
-                padding: appearance.itemPadding == null
-                    ? EdgeInsets.zero
-                    : _presentationInsets(appearance.itemPadding),
-                child: child,
-              ),
-            );
+            appearance.looksItems
+            ? _collectionSurface(
+                context,
+                appearance,
+                scope,
+                item,
+                Padding(
+                  padding: appearance.itemPadding == null
+                      ? EdgeInsets.zero
+                      : _presentationInsets(appearance.itemPadding),
+                  child: child,
+                ),
+              )
+            : child;
         final content = body.element;
         if (body.header == null &&
             content is skir.PresentationElement_childrenWrapper) {

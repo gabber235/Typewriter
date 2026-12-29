@@ -22,7 +22,10 @@ abstract final class ExampleRealm {
 
   /// Every resource below the realm root by its type and name, such as
   /// `Book: Market days`, in that order. Two that read the same are numbered.
-  static final List<(String, skir.ResourceId)> named = () {
+  static final List<(String, skir.ResourceId)> named = namesIn(document);
+
+  /// Every resource of [document] the way [named] names those of the town.
+  static List<(String, skir.ResourceId)> namesIn(AuthoringDocument document) {
     final counts = <String, int>{};
     return [
       for (final (name, id) in [
@@ -34,7 +37,7 @@ abstract final class ExampleRealm {
           final count => ("$name ($count)", id),
         },
     ];
-  }();
+  }
 
   static String _nameOf(skir.AuthoringResource resource) {
     final content = resource.content;

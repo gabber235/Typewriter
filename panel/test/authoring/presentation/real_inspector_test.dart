@@ -134,6 +134,141 @@ void main() {
     );
   });
 
+  testWidgets("a value that may be left out is switched on and off", (
+    tester,
+  ) async {
+    final panel = await _inspect(
+      tester,
+      "Drop Item Action: wreckage",
+      adding: const [ExampleResource("Drop Item Action", "wreckage")],
+    );
+    expect(find.text("Y"), findsOneWidget, reason: "only its placement");
+    expect(find.text("Use player location"), findsNothing);
+    expect(find.textContaining("unavailable"), findsNothing);
+
+    Finder switched() => find.descendant(
+      of: find.byType(InspectorScaffold),
+      matching: find.byType(Switch),
+    );
+    await panel.tapOn(switched().first);
+    await panel.eventually(() => expect(find.text("Y"), findsNWidgets(2)));
+
+    await panel.tapOn(switched().first);
+    await panel.eventually(() => expect(find.text("Y"), findsOneWidget));
+  });
+
+  testWidgets("the numbers of a place stand side by side", (tester) async {
+    await _inspect(
+      tester,
+      "Teleport Action: to_the_lamp",
+      adding: const [
+        ExampleResource(
+          "Teleport Action",
+          "to_the_lamp",
+          fields: {
+            "to": ExampleKind("Position", {
+              "world": "minecraft:overworld",
+              "x": 1.5,
+              "y": 2.5,
+              "z": 3.5,
+            }),
+          },
+        ),
+      ],
+    );
+
+    double top(String value) => tester.getCenter(find.text(value)).dy;
+    expect(top("1.5"), top("2.5"));
+    expect(top("2.5"), top("3.5"));
+  });
+
+  testWidgets("the parts of an item say what they are", (tester) async {
+    await _inspect(
+      tester,
+      "Give Item Action: give_oil",
+      adding: const [
+        ExampleResource(
+          "Give Item Action",
+          "give_oil",
+          fields: {
+            "item": ExampleKind("Minecraft item", {
+              "type": "minecraft:potion",
+              "amount": 3,
+              "components": ExampleKind("Inherited", {
+                "overrides": [
+                  ExampleKind("Custom name", {"text": "<gold>Lantern oil"}),
+                  ExampleKind("Dyed color", {"color": 0xffd9822b}),
+                ],
+                "removed": <Object?>[],
+              }),
+            }),
+          },
+        ),
+      ],
+    );
+
+    expect(find.text("Custom name"), findsOneWidget);
+    expect(find.text("Dyed color"), findsOneWidget);
+  });
+
+  testWidgets("the header counts the problems and goes to the first", (
+    tester,
+  ) async {
+    final panel = await _inspect(
+      tester,
+      "Drop Item Action: wreckage",
+      adding: const [ExampleResource("Drop Item Action", "wreckage")],
+    );
+    await panel.eventually(
+      () => expect(
+        find.byTooltip("1 problem. Go to the first one"),
+        findsOneWidget,
+      ),
+    );
+
+    await panel.tapOn(find.byTooltip("1 problem. Go to the first one"));
+    await panel.eventually(
+      () => expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<PortableLocationTarget>()
+            ?.location
+            ?.path
+            .diagnosticLabel,
+        contains("item"),
+      ),
+    );
+  });
+
+  testWidgets("a value someone else saved first asks which one stays", (
+    tester,
+  ) async {
+    const name = "Simple Message Action Entry: ask_about_the_light";
+    final message = authoredFieldLocation(_named(name), ["message", "value"]);
+    final panel = await _inspect(
+      tester,
+      name,
+      traits: [
+        someoneElseSavesFirst(
+          (edit) => edit.set(message, skir.DataValue.wrapStringValue("Theirs")),
+        ),
+      ],
+    );
+
+    await panel.field("Message").type("Mine");
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.eventually(
+      () => expect(find.text("Review changes"), findsOneWidget),
+    );
+    expect(panel.field("Message").value, "Mine");
+    expect(find.text("Apply"), findsNothing);
+
+    await panel.tapOn(find.text("Discard"));
+    await panel.eventually(
+      () => expect(panel.field("Message").value, "Theirs"),
+    );
+    expect(find.text("Review changes"), findsNothing);
+  });
+
   group("several at once", () {
     final tags = [
       for (final (name, resource) in ExampleRealm.named)
@@ -187,31 +322,34 @@ void main() {
 skir.ValueLocation _color(skir.ResourceId tag) =>
     skir.ValueLocation(resource: tag, path: editorRootPath.field("color"));
 
-skir.ResourceId _named(String named) =>
-    {for (final (name, resource) in ExampleRealm.named) name: resource}[named]!;
+skir.ResourceId _named(String named, [AuthoringDocument? document]) =>
+    ExampleRealm.namesIn(document ?? ExampleRealm.document)
+        .firstWhere((it) => it.$1 == named)
+        .$2;
 
-/// Opens the example realm at the resource [named] so, with it or [all] of these
-/// selected.
+/// Opens the example realm, with what it is [adding], at the resource [named]
+/// so, with it or [all] of these selected.
 Future<PanelDriver> _inspect(
   WidgetTester tester,
   String named, {
   List<skir.ResourceId>? all,
+  List<ExampleResource> adding = const [],
+  List<Trait> traits = const [],
 }) {
-  final resource = _named(named);
+  final document = exampleRealmWith(adding);
+  final resource = _named(named, document);
   return tester.pumpPanel(
     [
       signedIn(ada, organization: acme),
-      exampleRealm(),
+      exampleRealm(adding: adding),
       selected([
         for (final it in all ?? [resource])
           AuthoringResourceIdentifier.inScope(_scope, it),
       ]),
+      ...traits,
     ],
     at: PanelLocation.route(
-      const RealmRouteTree().surface(
-        _scope,
-        ExampleRealm.document.open(resource),
-      ),
+      const RealmRouteTree().surface(_scope, document.open(resource)),
     ),
   );
 }

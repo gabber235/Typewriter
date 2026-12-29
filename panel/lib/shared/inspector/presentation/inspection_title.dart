@@ -30,7 +30,19 @@ class InspectionTitle extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 2,
-          children: [title, ?below],
+          children: [
+            // As tall as with a button in it, so nothing moves when what the
+            // inspector is about changes.
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: ButtonSize.small.height),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                heightFactor: 1,
+                child: title,
+              ),
+            ),
+            ?below,
+          ],
         ),
       ),
     ],
@@ -137,6 +149,7 @@ class NameField extends HookWidget {
             controller: text,
             readOnly: onRenamed == null,
             semanticLabel: "Name",
+            entry: const TextEntry(wraps: true),
             look: FieldLook(
               hint: hint ?? "Give it a name",
               shape: FieldShape(

@@ -157,9 +157,10 @@ extension on CheckedEditorCatalog {
         ),
         payload: formula
             ? _record({
-                "formula": formulaOf(
-                  skir.DataValue.wrapStringValue(given.source),
-                ),
+                "formula": example(skir.TypeUse.wrapNamed(skir.formulaUse), {
+                  "source": given.source,
+                  "references": const <Object?>[],
+                }),
               })
             : _record({"value": example(use.arguments.first, given)}),
       );

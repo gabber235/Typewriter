@@ -115,6 +115,9 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     skir.DefaultPresentationElement element,
     PortablePresentationScope caller,
   ) {
+    if (caller.isOpened(element.control.binding)) {
+      return selectTypeDefault(element, caller);
+    }
     final owner = caller.recordOwning(element.control.binding);
     if (element.presentationId != null) {
       return selectTypeDefault(element, caller, field: owner?.field);
@@ -194,6 +197,39 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       associatedControl: element.control,
       fieldAssociation: association,
     );
+    final expected = controlScope.expectedType(element.control.binding);
+    final opened = caller.isOpened(element.control.binding);
+    // Whether it is there at all comes before what it looks like: a type can
+    // only present a value that is there.
+    if (!opened &&
+        element.presentationId == null &&
+        expected is skir.TypeUse_nullableWrapper) {
+      return EditorSelection.ready(
+        node: skir.PresentationNode(
+          nodeId: "${node.nodeId}.optional",
+          properties: skir.PresentationProperties.defaultInstance,
+          element: skir.PresentationElement.wrapNullableInput(
+            skir.NullableControl(
+              control: element.control,
+              emptyText: null,
+              clearLabel: null,
+              valuePresentation: skir.PresentationNode(
+                nodeId: "${node.nodeId}.present",
+                properties: skir.PresentationProperties.defaultInstance,
+                element: skir.PresentationElement.createDefaultPresentation(
+                  control: _generatedControl(element.control.binding),
+                  presentationId: null,
+                ),
+                header: null,
+              ),
+            ),
+          ),
+          header: null,
+        ),
+        scope: controlScope,
+        fieldAssociation: association,
+      );
+    }
     final nested = controlScope.withConfiguredValue(element.control.binding);
     if (nested == null) {
       return const EditorSelection.failed(
@@ -265,7 +301,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       );
     }
     final generated = _defaultElement(
-      controlScope.expectedType(element.control.binding) ??
+      (opened ? expected.withoutNullableWrappers : expected) ??
           _typeUseForSelection(checked, selection),
       element.control,
       controlScope,
@@ -342,6 +378,52 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     PortablePresentationScope childScope,
   ) => selectDefault(element, childScope).render();
 
+  /// The fields of [selection] no other part of its presentation shows, each
+  /// with where its value is.
+  Iterable<(String, skir.BindingRef)> _fieldsLeft(
+    CheckedEditorCatalog catalog,
+    skir.TypeSelection selection,
+    PortableInspectorClaims claims,
+    PortablePresentationScope scope,
+  ) sync* {
+    for (final field in catalog.fieldsInReadingOrder(selection)) {
+      final name = field.template.key;
+      if (claims.reservedFields.contains(name)) continue;
+      final reference = skir.BindingRef(
+        bindingId: configuredValueBindingId,
+        path: skir.ValuePath(
+          segments: [skir.PathSegment.createField(name: name)],
+        ),
+      );
+      if (!scope.isLeftOut(reference)) yield (name, reference);
+    }
+  }
+
+  /// Whether [item] shows the remaining fields while there are none, so it
+  /// takes no room, nor the gap before it.
+  bool _hasNothingLeft(
+    skir.PresentationNode item,
+    PortablePresentationScope scope,
+  ) {
+    final element = item.element;
+    final catalog = scope.catalog;
+    final selection = scope.configuredSelection;
+    if (element is! skir.PresentationElement_remainingFieldsWrapper ||
+        item.header != null ||
+        catalog == null ||
+        selection == null) {
+      return false;
+    }
+    final claims = scope.withRemainderExclusions(
+      scope.inspectorClaims(),
+      element.value,
+      item.nodeId,
+    );
+    return claims.problems.isEmpty &&
+        _renderInheritedInspector(scope, claims) == null &&
+        _fieldsLeft(catalog, selection, claims, scope).isEmpty;
+  }
+
   Widget _renderRemainingFields(
     BuildContext context,
     skir.RemainingFieldsElement element,
@@ -366,7 +448,6 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     }
     final inherited = _renderInheritedInspector(childScope, claims);
     if (inherited != null) return inherited;
-    final excluded = claims.reservedFields;
     final children = <Widget>[];
     final numbers = <Widget>[];
     void placeNumbers() {
@@ -379,22 +460,19 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       numbers.clear();
     }
 
-    for (final field in checked.fieldsInReadingOrder(selection)) {
-      if (excluded.contains(field.template.key)) continue;
-      final reference = skir.BindingRef(
-        bindingId: configuredValueBindingId,
-        path: skir.ValuePath(
-          segments: [skir.PathSegment.createField(name: field.template.key)],
-        ),
-      );
-      if (childScope.isLeftOut(reference)) continue;
+    for (final (field, reference) in _fieldsLeft(
+      checked,
+      selection,
+      claims,
+      childScope,
+    )) {
       final small = childScope.isPlainNumber(reference);
       if (!small) placeNumbers();
       (small ? numbers : children).add(
         PortablePresentationNodeRenderer(
-          key: ValueKey("${node.nodeId}.${field.template.key}"),
+          key: ValueKey("${node.nodeId}.$field"),
           node: skir.PresentationNode(
-            nodeId: "${node.nodeId}.${field.template.key}.control",
+            nodeId: "${node.nodeId}.$field.control",
             properties: skir.PresentationProperties.defaultInstance,
             element: skir.PresentationElement.createDefaultPresentation(
               control: _generatedControl(reference),

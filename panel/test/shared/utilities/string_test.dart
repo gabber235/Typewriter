@@ -88,5 +88,27 @@ void main() {
         expect(" ".nullIfEmpty, " ");
       });
     });
+
+    group("plainKey", () {
+      test("says a name out of the game in words", () {
+        expect("minecraft:night_vision".plainKey, "Night vision");
+      });
+
+      test("says where a name from somewhere else comes from", () {
+        expect("harbour:oil_lamp".plainKey, "Oil lamp (harbour)");
+      });
+
+      test("leaves any other text alone", () {
+        expect("Keeper: hello".plainKey, "Keeper: hello");
+        expect("minecraft:_".plainKey, "minecraft:_");
+      });
+    });
+
+    test("withoutMarkup keeps the words and what is not a tag", () {
+      expect(
+        "<gold>Mind <#ff0000>the</#ff0000> step</gold>, 1 < 2".withoutMarkup,
+        "Mind the step, 1 < 2",
+      );
+    });
   });
 }

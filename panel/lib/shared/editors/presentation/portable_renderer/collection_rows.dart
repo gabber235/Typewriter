@@ -163,9 +163,11 @@ class _CollectionEntry extends StatelessWidget {
     };
     final inset = appearance?.itemPadding;
     // One field is a box of its own already.
-    if (editor.effectiveInline && appearance == null) {
+    if (editor.effectiveInline && !(appearance?.looksItems ?? false)) {
       return Padding(
-        padding: EdgeInsets.only(bottom: context.spacing.space2),
+        padding: EdgeInsets.only(
+          bottom: _collectionSpacing(context, appearance),
+        ),
         child: child,
       );
     }

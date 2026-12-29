@@ -240,7 +240,7 @@ class _DifferingField extends StatelessWidget {
     }
     final common = found.sortedBy<num>((it) => -it.times);
     final onChosen = this.onChosen;
-    return LabelledPart(
+    return _Labelled(
       label: label,
       child: ContextMenuRegion(
         enableGestures: false,
@@ -309,6 +309,25 @@ class _DifferingField extends StatelessWidget {
     if (line.isEmpty) return "Empty";
     return line.length <= 40 ? line : "${line.substring(0, 39)}…";
   }
+}
+
+/// The label of a field, the same as above the fields of one resource.
+class _Labelled extends StatelessWidget {
+  const _Labelled({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    spacing: context.spacing.space2,
+    children: [
+      Text(label, style: context.theme.textTheme.labelLarge),
+      child,
+    ],
+  );
 }
 
 class _Swatch extends StatelessWidget {

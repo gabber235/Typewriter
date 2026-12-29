@@ -99,6 +99,9 @@ final class _AuthoredResourceInspectionState
           AuthoringConflictNotice(
             workspace: widget.workspace,
             group: _binding.editingGroup,
+            onDiscard: _binding.control.state.canDiscard
+                ? _binding.control.discard
+                : null,
           ),
         if (configuration != null)
           AuthoredTypeArgumentEditor(
@@ -168,7 +171,7 @@ final class _AuthoredResourceInspectionState
             openResource: widget.openResource,
           ),
         if (_binding.status case final message?) Text(message),
-        ApplyControls(control: _binding.control),
+        if (!needsReview) ApplyControls(control: _binding.control),
         for (final group in _binding.relatedGroups.where(
           (group) => group.showControls,
         ))

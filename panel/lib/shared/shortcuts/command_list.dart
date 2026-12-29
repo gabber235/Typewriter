@@ -707,8 +707,8 @@ abstract final class FieldCommands {
     ]),
     repeats: false,
   );
-  static const findInFormula = ModeCommand(
-    mode: CommandMode.typing,
+  static const findInFormula = ItemCommand(
+    place: CommandPlace.formulaEditor,
     id: "formula_find",
     label: "Find in the formula",
     description: "Look for a word in the large editor.",

@@ -115,7 +115,9 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
       var first = true;
       for (final child in element.children) {
         if (child.shown case final node?
-            when childScope.leavesOut(node) || _isHidden(node, childScope)) {
+            when childScope.leavesOut(node) ||
+                _isHidden(node, childScope) ||
+                _hasNothingLeft(node, childScope)) {
           continue;
         }
         if (!first && gap > 0) {

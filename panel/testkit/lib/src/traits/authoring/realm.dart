@@ -3,6 +3,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/authoring/application/application.dart";
 import "package:typewriter_testkit/src/authoring/example_realm.dart";
+import "package:typewriter_testkit/src/authoring/example_values.dart";
+import "package:typewriter_testkit/src/authoring/formatted_text.dart";
 import "package:typewriter_testkit/src/core/trait.dart";
 import "package:typewriter_testkit/src/core/world.dart";
 import "package:typewriter_testkit/src/doubles/realm.dart";
@@ -98,11 +100,15 @@ List<Trait> adaServing(AuthoringDocument document, {String name = "Main"}) => [
 /// A Realm named [name] on the real definitions of the engine and its
 /// extensions, holding the example content the Kotlin side wrote: created
 /// resources start as the Realm starts them, and its Delete works. Everything a
-/// story or test finds in it comes from [ExampleRealm].
-Trait exampleRealm({String name = "Main"}) => _Realm(
+/// story or test finds in it comes from [ExampleRealm], but for what [adding]
+/// puts next to it.
+Trait exampleRealm({
+  String name = "Main",
+  List<ExampleResource> adding = const [],
+}) => _Realm(
   RealmSeed(
     name: name,
-    saved: ExampleRealm.document,
+    saved: adding.isEmpty ? ExampleRealm.document : exampleRealmWith(adding),
     starts: ExampleRealm.starts,
     operations: ExampleRealm.operations,
   ),
@@ -177,9 +183,50 @@ final class _RemoteChange extends Trait {
   );
 }
 
+/// Someone else saves [change] just before the first save of the panel arrives,
+/// so that save is a conflict.
+Trait someoneElseSavesFirst(void Function(AuthoringEdit edit) change) =>
+    _SomeoneElseSavesFirst(change);
+
+final class _SomeoneElseSavesFirst extends Trait {
+  const _SomeoneElseSavesFirst(this.change);
+
+  final void Function(AuthoringEdit edit) change;
+
+  @override
+  Slot get slot => const Slot("someone else saves first");
+
+  @override
+  String get description => "someoneElseSavesFirst";
+
+  @override
+  void applyTo(WorldBuilder world) =>
+      world.onStart((started) => started.requireRealm.savedFirst = change);
+}
+
 /// The Realm answers saves only when the test does, through
 /// [FakeRealm.saves]: a slow, refused or lost reply.
 const Trait heldSaves = _HeldSaves();
+
+/// The Realm shows formatted text the way a player reads it.
+const Trait formatsText = _FormatsText();
+
+final class _FormatsText extends Trait {
+  const _FormatsText();
+
+  @override
+  Slot get slot => const Slot("computations");
+
+  @override
+  String get description => "formatsText";
+
+  @override
+  void applyTo(WorldBuilder world) => world.onStart(
+    (started) =>
+        started.requireRealm.answerComputation = (_, payload) async =>
+            formattedText(payload.authoredString ?? ""),
+  );
+}
 
 /// Every other Realm of the organization opens as well, with the same content.
 const Trait everyRealmOpens = _EveryRealmOpens();
