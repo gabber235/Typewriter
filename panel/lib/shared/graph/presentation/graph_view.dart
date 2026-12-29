@@ -119,12 +119,23 @@ class _GraphView extends HookConsumerWidget {
           _ => null,
         };
     Offset? toScene(Offset global) => boxOf(graphKey)?.globalToLocal(global);
-    bool contains(Offset global) => switch (boxOf(viewerKey)) {
-      final box? => (Offset.zero & box.size).contains(
-        box.globalToLocal(global),
-      ),
-      null => false,
-    };
+    final viewId = View.of(context).viewId;
+    bool contains(Offset global) {
+      final box = boxOf(viewerKey);
+      if (box == null ||
+          !(Offset.zero & box.size).contains(box.globalToLocal(global))) {
+        return false;
+      }
+      // While the page builds nothing has its place yet to ask for.
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        return true;
+      }
+      // What opens over the graph takes the pointer away from it.
+      final under = HitTestResult();
+      WidgetsBinding.instance.hitTestInView(under, global, viewId);
+      return under.path.any((it) => it.target == box);
+    }
 
     void showAll() {
       if (baseLayout.bounds case final bounds?) viewport.showAll(bounds, size);
@@ -408,18 +419,34 @@ class _GraphView extends HookConsumerWidget {
       if (toScene(at) case final scene?) interaction.updateMove(scene - start);
     }
 
+    // What a person carries here from elsewhere moves the view as well.
+    final carried = Carrying.pointerOf(context);
+    bool? dragInside() => switch ((interaction.value, carried?.value)) {
+      (final drag?, _) => drag.inside,
+      (null, final at?) => contains(at),
+      _ => null,
+    };
+    bool nearEdge(Offset at) => switch (boxOf(viewerKey)) {
+      final box? =>
+        !(Offset.zero & box.size)
+            .deflate(_edge)
+            .contains(box.globalToLocal(at)),
+      null => false,
+    };
     _usePanAtEdge(
       viewport,
       boxOf,
       viewerKey,
       // What it hovers can take the element, but the edge still counts.
-      () => switch (interaction.value) {
-        GraphDragSession(inside: true, :final payload) => payload.pointer,
+      () => switch ((interaction.value, carried?.value)) {
+        (GraphDragSession(inside: true, :final payload), _) => payload.pointer,
+        (null, final at?) when nearEdge(at) && contains(at) => at,
         _ => null,
       },
       followDrag,
+      carried,
     );
-    _useWayBack(viewport, interaction);
+    _useWayBack(viewport, dragInside, [interaction, ?carried]);
     void leaveDrag() => dragStart.value = lastDrag.value = null;
 
     bool updateDrag(
@@ -1117,21 +1144,23 @@ class _GraphView extends HookConsumerWidget {
   /// way out moved it.
   void _useWayBack(
     GraphViewportController viewport,
-    GraphInteractionController interaction,
+    ValueGetter<bool?> dragInside,
+    List<Listenable> moves,
   ) {
+    final latest = useRef(dragInside)..value = dragInside;
     useEffect(() {
       Matrix4? home;
       var inside = false;
       void follow() {
-        final drag = interaction.value;
-        if (drag == null) {
+        final now = latest.value();
+        if (now == null) {
           home = null;
           inside = false;
           return;
         }
         final began = home ??= Matrix4.copy(viewport.transformation.value);
-        final left = inside && !drag.inside;
-        inside = drag.inside;
+        final left = inside && !now;
+        inside = now;
         if (!left || viewport.transformation.value == began) return;
         viewport.animateTo(
           Matrix4.copy(began),
@@ -1140,9 +1169,11 @@ class _GraphView extends HookConsumerWidget {
         );
       }
 
-      interaction.addListener(follow);
-      return () => interaction.removeListener(follow);
-    }, [viewport, interaction]);
+      // It may have begun already when what it moves along with is known.
+      follow();
+      final all = Listenable.merge(moves)..addListener(follow);
+      return () => all.removeListener(follow);
+    }, [viewport, ...moves]);
   }
 
   /// Moves the view while a person holds an element at its edge, faster the
@@ -1153,6 +1184,7 @@ class _GraphView extends HookConsumerWidget {
     GlobalKey viewerKey,
     ValueGetter<Offset?> pointer,
     VoidCallback onMoved,
+    Listenable? moves,
   ) {
     final latest = useRef(onMoved)..value = onMoved;
     final held = useRef(pointer)..value = pointer;
@@ -1192,8 +1224,8 @@ class _GraphView extends HookConsumerWidget {
       [provider],
     );
     useEffect(() => ticker.dispose, [ticker]);
-    final near = pointer() != null;
-    useEffect(() {
+    void follow() {
+      final near = held.value() != null;
       if (near && !ticker.isActive) {
         before.value = Duration.zero;
         stayed.value = 0;
@@ -1201,8 +1233,16 @@ class _GraphView extends HookConsumerWidget {
       } else if (!near && ticker.isActive) {
         ticker.stop();
       }
+    }
+
+    useEffect(() {
+      follow();
       return null;
     });
+    useEffect(() {
+      moves?.addListener(follow);
+      return () => moves?.removeListener(follow);
+    }, [moves]);
   }
 
   ({GraphLight before, GraphLight now, double turned}) _useLight(

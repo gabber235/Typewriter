@@ -303,10 +303,10 @@ class _Carries extends ConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Carrying(
-    carries: ref.watch(resourceInHandProvider) != null,
-    child: child,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final held = ref.watch(resourceInHandProvider);
+    return Carrying(carries: held != null, pointer: held?.at, child: child);
+  }
 }
 
 /// Puts [path] below [child]. A canvas that [floats] runs on under it, and what
