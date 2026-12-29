@@ -142,6 +142,14 @@ private fun Checker.meaning(
         answer(name, NameMeaning.Case, candidates)
         return Named.Case(case)
     }
+    return shared(name, candidates)
+}
+
+/** What [name] means everywhere in a realm: a function, else a type. When it is neither, it can still be what an entry gives. */
+private fun Checker.shared(
+    name: Name,
+    candidates: List<ResourceId>,
+): Named {
     val outputs = outputsNamed(name.text)
     val functions = environment.functions(name.text)
     if (functions.isNotEmpty()) {
