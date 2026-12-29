@@ -154,6 +154,38 @@ void main() {
     },
   );
 
+  testWidgets("what floats over the page lets a card through", (tester) async {
+    final panel = await openPage(tester);
+    final page = tester.getRect(find.byType(ResourceSurface));
+    final action = tester.getCenter(find.byType(PageAction));
+    final path = Offset(page.center.dx, page.bottom - 20);
+    final saves = panel.world.requireRealm.saves.length;
+    Rect other() => panel.graph.rectOf("Welcome");
+    GraphGridRect placed() => panel.workingDocument
+        .resource(_named("calm_sea"))!
+        .graphRect(panel.workingDocument.catalog)!;
+    final from = placed();
+
+    final gesture = await panel.graph.grab("Calm sea");
+    await gesture.moveBy(const Offset(0, 25));
+    await tester.pump();
+    final before = other();
+    await gesture.moveTo(path);
+    for (var frame = 0; frame < 50; frame++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(other().top, lessThan(before.top - 100));
+
+    await gesture.moveTo(action);
+    await tester.pump();
+    await tester.pump();
+    await gesture.moveBy(const Offset(1, 0));
+    await gesture.up();
+    await panel.eventually(() => panel.world.requireRealm.saves.length > saves);
+    expect(placed().x, greaterThan(from.x));
+    expect(placed().y, greaterThan(from.y));
+  });
+
   testWidgets("a card dragged elsewhere keeps its place on the page", (
     tester,
   ) async {

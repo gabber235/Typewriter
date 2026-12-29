@@ -238,60 +238,75 @@ class ResourceSurface extends HookConsumerWidget {
       child: PageStorage(
         bucket: ref.watch(leftPagesProvider(scope)).viewOf(resource),
         child: Material(
-          child: ManagedActionSet(
-            shortcuts: [
-              if (creation != null)
-                ActionShortcut(
-                  command: ItemCommands.create,
-                  label: creation.label,
-                  description: creation.label,
-                  priority: 100,
-                  icon: const Icon(Icons.add),
-                  onInvoke: (_) => ref.createSelectedResource(
-                    context: context,
-                    aim: creation.aim,
+          child: _Carries(
+            child: ManagedActionSet(
+              shortcuts: [
+                if (creation != null)
+                  ActionShortcut(
+                    command: ItemCommands.create,
+                    label: creation.label,
+                    description: creation.label,
+                    priority: 100,
+                    icon: const Icon(Icons.add),
+                    onInvoke: (_) => ref.createSelectedResource(
+                      context: context,
+                      aim: creation.aim,
+                    ),
                   ),
-                ),
-            ],
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PlaceBar(scope: scope, resource: resource),
-                Expanded(
-                  child: _AbovePath(
-                    floats: canvas,
-                    path: PlacePath(scope: scope, resource: resource),
-                    child: switch (creation) {
-                      final creation? => Stack(
-                        children: [
-                          Positioned.fill(child: content),
-                          PageAction(
-                            child: Button(
-                              label: creation.label,
-                              busyLabel: "Creating",
-                              icon: const Icon(Icons.add_rounded),
-                              strength: ButtonStrength.solid,
-                              size: ButtonSize.large,
-                              command: ItemCommands.create,
-                              onPressed: () => ref.createSelectedResource(
-                                context: context,
-                                aim: creation.aim,
+              ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PlaceBar(scope: scope, resource: resource),
+                  Expanded(
+                    child: _AbovePath(
+                      floats: canvas,
+                      path: PlacePath(scope: scope, resource: resource),
+                      child: switch (creation) {
+                        final creation? => Stack(
+                          children: [
+                            Positioned.fill(child: content),
+                            PageAction(
+                              child: Button(
+                                label: creation.label,
+                                busyLabel: "Creating",
+                                icon: const Icon(Icons.add_rounded),
+                                strength: ButtonStrength.solid,
+                                size: ButtonSize.large,
+                                command: ItemCommands.create,
+                                onPressed: () => ref.createSelectedResource(
+                                  context: context,
+                                  aim: creation.aim,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      null => content,
-                    },
+                          ],
+                        ),
+                        null => content,
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Tells the page when a person carries a resource, wherever they took it.
+class _Carries extends ConsumerWidget {
+  const _Carries({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Carrying(
+    carries: ref.watch(resourceInHandProvider) != null,
+    child: child,
+  );
 }
 
 /// Puts [path] below [child]. A canvas that [floats] runs on under it, and what
@@ -333,23 +348,25 @@ class _AbovePath extends StatelessWidget {
           left: 0,
           right: 0,
           bottom: 0,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0, 0.45],
-                colors: [ground.withValues(alpha: 0), ground],
+          child: StepsAside(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0, 0.45],
+                  colors: [ground.withValues(alpha: 0), ground],
+                ),
               ),
-            ),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                room.left,
-                context.spacing.space2,
-                room.right,
-                room.bottom / 2,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  room.left,
+                  context.spacing.space2,
+                  room.right,
+                  room.bottom / 2,
+                ),
+                child: path,
               ),
-              child: path,
             ),
           ),
         ),
