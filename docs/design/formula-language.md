@@ -229,7 +229,7 @@ let crew = club.members
 club.drop()
 ```
 
-The links then know `title` and `crew`, and no longer `club` ([stored-data.md](stored-data.md#what-is-dropped-leaves-the-chain)). When a link uses a value that only the realm can decide, the chain waits for the realm first. Designed, not built: in V1 and in the chain pull requests a `let` stays inside the change, and nothing leaves the chain.
+The links then know `title` and `crew`, and no longer `club` ([stored-data.md](stored-data.md#what-is-dropped-leaves-the-chain)). When a link uses a value that only the realm can decide, the chain waits for the realm first. A function stays in the change. Built, not merged: in V1 a `let` stays inside the change, and nothing leaves the chain.
 
 `Settable` members come from `stored()` declarations and their keys fill from scope. Change operators are plain stdlib provider functions; the operations they produce are in [stored-data.md](stored-data.md#change-operations).
 
