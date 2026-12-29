@@ -258,7 +258,7 @@ void main() {
       expect(byId["root_right"]?.endFrame, 50);
     });
 
-    test("clamps each mode independently in paired resize session", () {
+    test("segments that are resized together keep touching", () {
       final controller = timelineController()
         ..startInteractionSession(
           previews: [
@@ -273,7 +273,7 @@ void main() {
 
       expect(byId["root_left"]?.startFrame, 10);
       expect(byId["root_left"]?.endFrame, 10);
-      expect(byId["root_right"]?.startFrame, 0);
+      expect(byId["root_right"]?.startFrame, 11);
       expect(byId["root_right"]?.endFrame, 11);
     });
 
@@ -322,6 +322,28 @@ void main() {
       expect(controller.verticalOffset, 25);
       expect(controller.horizontalOffset, greaterThanOrEqualTo(0));
       expect(controller.verticalOffset, greaterThanOrEqualTo(0));
+    });
+
+    test("shows what was let go until the caller has it", () {
+      final controller = timelineController()
+        ..startInteractionSession(
+          previews: [previewCue("cue").move(startFrame: 4, endFrame: 9)],
+        )
+        ..updateInteraction(24)
+        ..finishInteractionSession();
+      expect(controller.shownPreviews.single.startFrame, 6);
+
+      controller.landed();
+      expect(controller.shownPreviews, isEmpty);
+    });
+
+    test("scrolls no further than what there is", () {
+      final controller = timelineController()
+        ..setExtent(horizontal: 300, vertical: 0)
+        ..panBy(dx: 500, dy: 500, animate: false);
+
+      expect(controller.horizontalOffset, 300);
+      expect(controller.verticalOffset, 0);
     });
 
     test("cancelInteraction clears previews without returning values", () {

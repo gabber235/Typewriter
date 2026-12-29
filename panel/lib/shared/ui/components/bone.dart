@@ -130,7 +130,7 @@ List<BoneShape> collectBones(RenderObject root, {required Color surface}) {
       case RenderImage():
         return add(at, RRect.fromRectXY(Offset.zero & node.size, 4, 4));
       case RenderBox():
-        if (_groundOf(node) case (:final shape, :final color)?
+        if (groundOf(node) case (:final shape, :final color)?
             when color.a > 0.02 && color != on) {
           // A badge is too small for anything on it.
           final small = shape.height <= _badge && shape.width >= shape.height;
@@ -160,8 +160,8 @@ List<BoneShape> collectBones(RenderObject root, {required Color surface}) {
 /// The highest a badge or chip gets.
 const _badge = 32.0;
 
-/// The shape and color [box] lays below its child, if it does.
-({RRect shape, Color color})? _groundOf(RenderBox box) {
+/// The shape and color that [box] itself lays down, if it does.
+({RRect shape, Color color})? groundOf(RenderBox box) {
   final area = Offset.zero & box.size;
   RRect rounded(ShapeBorder border, TextDirection? direction) =>
       switch (border) {
@@ -193,6 +193,18 @@ const _badge = 32.0;
       decoration: ShapeDecoration(:final color?, :final shape),
     ) =>
       (shape: rounded(shape, box.configuration.textDirection), color: color),
+    RenderDecoratedBox(
+      decoration: BoxDecoration(
+        gradient: Gradient(colors: [final color, ...]),
+        :final borderRadius,
+      ),
+    ) =>
+      (
+        shape: (borderRadius ?? BorderRadius.zero)
+            .resolve(box.configuration.textDirection)
+            .toRRect(area),
+        color: color,
+      ),
     RenderPhysicalModel(:final color, :final borderRadius) => (
       shape: (borderRadius ?? BorderRadius.zero).toRRect(area),
       color: color,

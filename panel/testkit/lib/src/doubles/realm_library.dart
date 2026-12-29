@@ -200,7 +200,7 @@ AuthoringDocument realmDocument({
       ),
     });
     for (final track in scene.tracks) {
-      record(track.trackId, "track", {
+      record(track.trackId, track.kind, {
         "name": skir.DataValue.wrapStringValue(track.name),
         "cues": links(
           track.trackId,
@@ -438,6 +438,13 @@ CheckedEditorCatalog libraryCatalog({
   const sectionKinds = {"library", "taxonomy", "scene"};
   const cuePlacements = {"segment", "keyframe"};
   const cueKinds = {"viewCue", "personCue", "wordsCue", "lightCue", "soundCue"};
+  const trackKinds = {
+    "viewTrack",
+    "personTrack",
+    "wordsTrack",
+    "lightTrack",
+    "soundTrack",
+  };
   // Resource types publish a search key, as the Kotlin catalog does.
   const resourceKinds = {
     "realm",
@@ -544,7 +551,10 @@ CheckedEditorCatalog libraryCatalog({
       );
     }
   }
-  for (final name in cueKinds) {
+  for (final (name, wider) in [
+    for (final name in cueKinds) (name, "cue"),
+    for (final name in trackKinds) (name, "track"),
+  ]) {
     types.add(
       _published(
         name,
@@ -552,9 +562,9 @@ CheckedEditorCatalog libraryCatalog({
           form: skir.RecordForm.concrete,
           fields: const [],
         ),
-        fields: fields["cue"]!,
-        fieldsOf: "cue",
-        ancestors: const ["cue"],
+        fields: fields[wider]!,
+        fieldsOf: wider,
+        ancestors: [wider],
         display: _sectionDisplays[name],
       ),
     );
@@ -970,6 +980,36 @@ final _sectionDisplays = {
     description: "Every tag of the realm",
     icon: skir.Icon.wrapIconify("material-symbols:label"),
     color: skir.Color(argb: 0xFF795548),
+  ),
+  "viewTrack": skir.TypeDisplay(
+    name: "Camera",
+    description: "Where the player looks from",
+    icon: skir.Icon.wrapIconify("material-symbols:video-camera-front"),
+    color: skir.Color(argb: 0xFF5E7CE2),
+  ),
+  "personTrack": skir.TypeDisplay(
+    name: "Person",
+    description: "Somebody who plays along",
+    icon: skir.Icon.wrapIconify("material-symbols:person"),
+    color: skir.Color(argb: 0xFFB8557A),
+  ),
+  "wordsTrack": skir.TypeDisplay(
+    name: "Subtitles",
+    description: "What the player reads",
+    icon: skir.Icon.wrapIconify("material-symbols:subtitles"),
+    color: skir.Color(argb: 0xFF7B5FC7),
+  ),
+  "lightTrack": skir.TypeDisplay(
+    name: "Light",
+    description: "A lamp, a fire or the sun",
+    icon: skir.Icon.wrapIconify("material-symbols:wb-incandescent"),
+    color: skir.Color(argb: 0xFFC98A1B),
+  ),
+  "soundTrack": skir.TypeDisplay(
+    name: "Sound",
+    description: "What the player hears",
+    icon: skir.Icon.wrapIconify("material-symbols:graphic-eq"),
+    color: skir.Color(argb: 0xFF2E9E83),
   ),
   "viewCue": skir.TypeDisplay(
     name: "View",

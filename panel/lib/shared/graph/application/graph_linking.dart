@@ -38,17 +38,26 @@ abstract interface class GraphLinking {
   void cut(GraphEdge line);
 
   /// Lets a person choose something new that [outlet] leads to, which stands at
-  /// [at], in cells of the grid. The choice opens at the global [pointer]. In
-  /// [into], it comes between both ends of that line. Null when nothing new can
-  /// follow.
+  /// [at], in cells of the grid. In [into], it comes between both ends of that
+  /// line. Null when nothing new can follow.
   Future<void> Function(
     BuildContext context,
     GraphOutlet outlet,
     Offset at, {
-    required Offset pointer,
     GraphEdge? into,
   })?
   get create;
+}
+
+/// The line under the pointer.
+@freezed
+abstract class GraphPointedLine with _$GraphPointedLine {
+  const factory GraphPointedLine({
+    required String id,
+
+    /// Where the pointer came to it, in the scene.
+    required Offset at,
+  }) = _GraphPointedLine;
 }
 
 /// A line that a person draws: from [outlet], or [line] taken off its end.
@@ -61,8 +70,6 @@ abstract class GraphLinkDraft with _$GraphLinkDraft {
     /// Where the pointer is, in the scene.
     required Offset pointer,
 
-    /// Where it is on the screen.
-    @Default(Offset.zero) Offset global,
     GraphEdge? line,
 
     /// What the line would lead to now.
@@ -74,18 +81,11 @@ abstract class GraphLinkDraft with _$GraphLinkDraft {
 String outletWords(String field) =>
     field.replaceAllMapped(RegExp("[A-Z]"), (it) => " ${it[0]!.toLowerCase()}");
 
-/// Whether [field] leads to what follows when it does not go as meant.
-bool isWayOut(String field) =>
-    const {"refused", "failed", "denied", "otherwise"}.contains(field);
-
-/// Where on its side of the element an outlet is. The one that goes on when all
-/// is well is in the middle, so a chain stays one straight line.
-double outletPlace(String field, {required Iterable<String> among}) {
-  final main = among.where((it) => !isWayOut(it)).toList();
-  if (main.contains(field)) {
-    return main.length == 1
-        ? 0.5
-        : (main.indexOf(field) + 1) / (main.length + 1);
-  }
-  return among.length == 1 ? 0.5 : 0.82;
+/// Where on its side of the element the outlet [field] is, [among] all of them
+/// as the type declares them. The first is where it goes when all is well: in
+/// the middle, so a chain stays one straight line. The others share the part
+/// over it, since a corner below is where an element is resized.
+double outletPlace(String? field, {required List<String> among}) {
+  final at = field == null ? 0 : among.indexOf(field);
+  return at <= 0 ? 0.5 : 0.32 * at / among.length;
 }

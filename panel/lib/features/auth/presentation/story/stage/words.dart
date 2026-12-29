@@ -348,16 +348,25 @@ class PixelDrawing extends ConsumerWidget {
     final pixels = ref.watch(storyPixelsProvider).value;
     return CustomPaint(
       size: Size.square(size),
-      painter: pixels == null ? null : _DrawingPainter(pixels, name),
+      painter: pixels == null
+          ? null
+          : _DrawingPainter(
+              pixels,
+              name,
+              MediaQuery.devicePixelRatioOf(context),
+            ),
     );
   }
 }
 
 class _DrawingPainter extends CustomPainter {
-  const _DrawingPainter(this.pixels, this.name);
+  const _DrawingPainter(this.pixels, this.name, this.sharpness);
 
   final Pixels pixels;
   final String name;
+
+  /// How many pixels of the screen one here has.
+  final double sharpness;
 
   // The eyes and the mouth of a face move in the world, so they are not on the
   // drawing of a head.
@@ -371,9 +380,13 @@ class _DrawingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    pixels.drawOn(canvas, name, Offset.zero & size);
+    // Every pixel gets a whole number of those of the screen, so all are equal.
+    final wide = pixels[name].width;
+    final pixel = max(1, (size.width * sharpness / wide).round()) / sharpness;
+    final left = ((size.width - wide * pixel) / 2 * sharpness).round();
+    canvas.translate(left / sharpness, left / sharpness);
+    pixels.drawOn(canvas, name, Offset.zero & Size.square(wide * pixel));
     if (!name.endsWith(" front")) return;
-    final pixel = size.width / 8;
     for (final (part, Rect(:left, :top, :width, :height)) in _face) {
       pixels.drawOn(
         canvas,
@@ -385,7 +398,7 @@ class _DrawingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DrawingPainter old) =>
-      old.pixels != pixels || old.name != name;
+      old.pixels != pixels || old.name != name || old.sharpness != sharpness;
 }
 
 /// How often it is done, of the one time it takes.

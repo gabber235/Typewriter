@@ -15,7 +15,8 @@ final _barFade = Tween<double>(
 /// Arranges the workspace [child] below an app bar that primary search grows
 /// out of.
 ///
-/// The search button in the bar and its shortcut open the same palette. While
+/// The search button in the bar and its shortcut open the same palette, and so
+/// does everything that asks what to create, see [CreationAsked]. While
 /// it is open the workspace stands lower and the palette has the keyboard. A
 /// [PaletteActionRow] in the workspace stays where it is.
 class AppBarPalette extends ConsumerStatefulWidget {
@@ -89,8 +90,12 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
     }
   }
 
-  void _search() {
-    if (_open) return _session!.focusQuery();
+  /// Opens on everything, or on what can be created for [asked].
+  void _search([AskedCreation? asked]) {
+    if (_open) {
+      if (asked == null) return _session!.focusQuery();
+      _session!.close();
+    }
     _returnFocus ??= FocusManager.instance.primaryFocus;
     _measureOrigin();
     final session = PaletteSession(
@@ -98,7 +103,11 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
       prompts: PalettePromptHost(() => _content.currentContext ?? context),
       onClosed: _closed,
     );
-    unawaited(session.push(ref.read(primarySearchRequestProvider)));
+    unawaited(
+      session
+          .push(ref.read(primarySearchRequestProvider(aim: asked?.aim)))
+          .whenComplete(() => asked?.answered()),
+    );
     _replaceSession(session);
     _unfolded = false;
     _move();
@@ -147,6 +156,9 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(creationAskedProvider, (_, asked) {
+      if (asked != null) _search(asked);
+    });
     final ring = context.isMobile ? 0.0 : _ring;
     final rest =
         MediaQuery.paddingOf(context).top + _margin + 2 * ring + _height;

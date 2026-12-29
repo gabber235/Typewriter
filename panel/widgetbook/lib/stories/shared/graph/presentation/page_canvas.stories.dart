@@ -80,7 +80,7 @@ final _changes = <void Function(AuthoringEdit edit)>[
         [arrivalPage],
       )
       ..set(_nameOf(entry), skir.DataValue.wrapStringValue("fog_rolls_in"))
-      ..linkThrough(from, edit.toDocument().linkOutletsOf(from).last, entry)
+      ..linkThrough(from, edit.toDocument().linkOutletsOf(from).first, entry)
       ..placeNear(entry, const Offset(15, 6));
   },
   (edit) {
@@ -227,7 +227,8 @@ final _lampGoesOut = scene(
   chapter: "Act 1.The harbour.The lighthouse",
   tracks: [
     track(
-      "Camera",
+      "The player's eyes",
+      kind: "viewTrack",
       cues: [
         cue("Over the water", kind: "viewCue", from: 0, to: 90),
         cue("Up the stairs", kind: "viewCue", from: 91, to: 190),
@@ -235,7 +236,8 @@ final _lampGoesOut = scene(
       ],
     ),
     track(
-      "Keeper",
+      "The keeper",
+      kind: "personTrack",
       cues: [
         cue("Climbs the stairs", kind: "personCue", from: 60, to: 180),
         cue("Finds the lamp cold", kind: "personCue", from: 200, to: 270),
@@ -243,7 +245,8 @@ final _lampGoesOut = scene(
       ],
     ),
     track(
-      "Sound",
+      "The harbour",
+      kind: "soundTrack",
       cues: [
         cue("Waves", kind: "soundCue", from: 0, to: 330),
         cue("Door slams", kind: "soundCue", from: 176, to: 192),
@@ -251,7 +254,8 @@ final _lampGoesOut = scene(
       ],
     ),
     track(
-      "Light",
+      "The lamp",
+      kind: "lightTrack",
       cues: [
         cue("Lamp glows", kind: "lightCue", from: 0, to: 120),
         cue("Flicker", kind: "lightCue", from: 121, to: 131),
@@ -259,7 +263,8 @@ final _lampGoesOut = scene(
       ],
     ),
     track(
-      "Subtitles",
+      "Narrator",
+      kind: "wordsTrack",
       cues: [
         cue("It was lit an hour ago", kind: "wordsCue", from: 205, to: 250),
         cue("Who was here?", kind: "wordsCue", from: 255, to: 300),

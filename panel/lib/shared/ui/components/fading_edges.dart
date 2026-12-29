@@ -1,9 +1,15 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Lets the list in [child] fade out where it goes on, instead of cutting a row
-/// in half.
+/// Lets the list in [child] fade out where it goes on along [axis], instead of
+/// cutting an item in half.
 class FadingEdges extends HookWidget {
-  const FadingEdges({required this.child, super.key});
+  const FadingEdges({
+    required this.child,
+    this.axis = Axis.vertical,
+    super.key,
+  });
+
+  final Axis axis;
 
   final Widget child;
 
@@ -11,18 +17,18 @@ class FadingEdges extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final beyond = useState((above: 0.0, below: 0.0));
+    final beyond = useState((before: 0.0, after: 0.0));
     bool follow(ScrollMetrics metrics, int depth) {
-      if (depth == 0 && metrics.axis == Axis.vertical) {
+      if (depth == 0 && metrics.axis == axis) {
         beyond.value = (
-          above: clampDouble(metrics.extentBefore / _reach, 0, 1),
-          below: clampDouble(metrics.extentAfter / _reach, 0, 1),
+          before: clampDouble(metrics.extentBefore / _reach, 0, 1),
+          after: clampDouble(metrics.extentAfter / _reach, 0, 1),
         );
       }
       return false;
     }
 
-    final (:above, :below) = beyond.value;
+    final (:before, :after) = beyond.value;
     // Only how solid it is counts for a mask.
     final solid = context.colors.contentPrimary;
     return NotificationListener<ScrollMetricsNotification>(
@@ -32,15 +38,17 @@ class FadingEdges extends HookWidget {
         child: ShaderMask(
           blendMode: BlendMode.dstIn,
           shaderCallback: (bounds) {
-            final reach = clampDouble(_reach / max(1, bounds.height), 0, 0.5);
+            final across = axis == Axis.horizontal;
+            final length = across ? bounds.width : bounds.height;
+            final reach = clampDouble(_reach / max(1, length), 0, 0.5);
             return LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
+              begin: across ? Alignment.centerLeft : Alignment.topCenter,
+              end: across ? Alignment.centerRight : Alignment.bottomCenter,
               colors: [
-                solid.withValues(alpha: 1 - above),
+                solid.withValues(alpha: 1 - before),
                 solid,
                 solid,
-                solid.withValues(alpha: 1 - below),
+                solid.withValues(alpha: 1 - after),
               ],
               stops: [0, reach, 1 - reach, 1],
             ).createShader(bounds);

@@ -61,11 +61,15 @@ Scene scene(
 );
 
 /// A track named [name] holding [cues], identified by its snake cased name.
-Track track(String name, {List<Cue> cues = const []}) => Track(
-  trackId: skir.ResourceId(value: "track:${name.snakeCase()}"),
-  name: name,
-  cues: cues,
-);
+/// Its [kind] can also be "viewTrack", "personTrack", "wordsTrack",
+/// "lightTrack" or "soundTrack".
+Track track(String name, {List<Cue> cues = const [], String kind = "track"}) =>
+    Track(
+      kind: kind,
+      trackId: skir.ResourceId(value: "track:${name.snakeCase()}"),
+      name: name,
+      cues: cues,
+    );
 
 /// A cue named [name] spanning the frames [from] to [to], identified by its
 /// snake cased name. Its [kind] can also be "viewCue", "personCue", "wordsCue",

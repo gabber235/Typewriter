@@ -92,7 +92,7 @@ void main() {
       window(const Size(420, 900)),
     ]);
     await panel.openSurface(intro);
-    expect(semanticsButtons("Route").isNotEmpty, isFalse);
+    expect(semanticsButtons("Intro").isNotEmpty, isFalse);
 
     await panel.tapOn(find.tooltip("Open navigation"));
 
@@ -108,7 +108,11 @@ void main() {
       window(const Size(1600, 1000)),
     ]);
     await panel.openSurface(route);
-    await panel.tapOn(find.text("Route").last);
+    await panel.tapOn(
+      find.byWidgetPredicate(
+        (it) => it is EditableText && it.controller.text == "Route",
+      ),
+    );
     await panel.press(LogicalKeyboardKey.keyN);
     expect(panel.working.relations.children[route], hasLength(1));
 

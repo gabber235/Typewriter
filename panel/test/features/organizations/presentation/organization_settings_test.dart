@@ -55,6 +55,26 @@ void main() {
     await panel.settle();
   }
 
+  testWidgets("tells the numbers of the organization", (tester) async {
+    final panel = await open(
+      tester,
+      members: [
+        _ada,
+        _grace,
+        member("Kai", roles: [_guest], joinedAt: clock.now()),
+      ],
+    );
+
+    Finder number(String label, String amount) => find.descendant(
+      of: find.ancestor(of: find.text(label), matching: find.byType(Column)),
+      matching: find.text(amount),
+    );
+    await panel.eventually(() => expect(number("People", "3"), findsWidgets));
+    expect(number("Invite links", "1"), findsWidgets);
+    expect(find.text("Days together"), findsOneWidget);
+    expect(find.text("Online now"), findsOneWidget);
+  });
+
   group("who gets in", () {
     testWidgets("the founder finds the settings in the sidebar", (
       tester,

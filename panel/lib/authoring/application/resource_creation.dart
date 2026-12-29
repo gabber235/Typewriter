@@ -135,23 +135,6 @@ extension OwnerRoutes on CheckedEditorCatalog {
   }
 }
 
-/// Resolves the creation template for [type] in the selected Realm.
-///
-/// Null means creation is unavailable: no Realm is selected, its working
-/// catalog is not ready, or a person may not create resources of [type].
-@riverpod
-ResourceCreationTemplate? selectedResourceCreationTemplate(
-  Ref ref,
-  skir.TypeDefinitionId type,
-) {
-  if (ref.watch(selectedAuthoringScopeProvider) == null) return null;
-  return ref
-      .watch(selectedWorkingAuthoringDocumentProvider)
-      .value
-      ?.catalog
-      .resourceCreationTemplate(type);
-}
-
 /// Coordinates one creation action without publishing its unfinished dependencies.
 /// Each invocation owns its draft; the shared provider holds no mutable session.
 /// Scope or catalog changes cancel outstanding prompts. After all dependencies

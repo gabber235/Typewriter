@@ -7,7 +7,7 @@ const _meant = {
   // For Bo there is no picnic, so he stands right in the table and the cake.
   "Ankle deep": {(11, 1), (11, 2)},
   // The player is really in the cart.
-  "The littlest gatekeeper": {(25, 1)},
+  "The littlest gatekeeper": {(28, 1)},
 };
 
 const _tales = [LittlestGatekeeper(), AnkleDeep(), TheBigOne(), OneMoreBlock()];

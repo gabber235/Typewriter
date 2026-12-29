@@ -218,16 +218,16 @@ void main() {
 
       await panel.tapOn(find.byTooltip("Replace N"));
       expect(panel.shows("Press your shortcut"), isTrue);
-      await panel.press(LogicalKeyboardKey.keyG);
+      await panel.press(LogicalKeyboardKey.keyV);
 
-      const g = [KeyChord(LogicalKeyboardKey.keyG)];
+      const v = [KeyChord(LogicalKeyboardKey.keyV)];
       final bindings = panel.container.read(keyBindingsProvider);
-      expect(bindings.chordsOf(ItemCommands.create), g);
+      expect(bindings.chordsOf(ItemCommands.create), v);
       expect(
         panel.world.deviceStorage.items[CustomKeys.storageKey],
-        jsonEncode({"create": g}),
+        jsonEncode({"create": v}),
       );
-      expect(find.byTooltip("Replace G"), findsOneWidget);
+      expect(find.byTooltip("Replace V"), findsOneWidget);
     });
 
     testWidgets("a taken key asks before it is taken over", (tester) async {
@@ -302,8 +302,8 @@ void main() {
         isTrue,
       );
 
-      await panel.press(LogicalKeyboardKey.keyG);
-      expect(find.byTooltip("Replace G"), findsOneWidget);
+      await panel.press(LogicalKeyboardKey.keyV);
+      expect(find.byTooltip("Replace V"), findsOneWidget);
     });
 
     testWidgets("a command can have no key, and gets its defaults back", (

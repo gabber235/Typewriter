@@ -63,7 +63,7 @@ class Miner {
     dirt = Joint(
       y: -10,
       z: 6,
-      boxes: [Box(0, -4, 0, 8, 8, 8, pixels.all("dirt"))],
+      boxes: [Box(0, -4, 0, 8, 8, 8, pixels.small("dirt"))],
     );
     actor = _grown(
       pixels,

@@ -1,27 +1,54 @@
-import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
-    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Creates resources of one type in the selected Realm.
+/// Creates resources in the selected Realm.
 ///
-/// Each invocation rereads the current scope and template, so a catalog change
-/// between build and invocation is respected.
+/// Each invocation rereads the current scope and catalog, so a change between
+/// build and invocation is respected.
 extension ResourceCreationActions on WidgetRef {
-  /// Creates [type] in the selected Realm and reveals the new resource.
-  ///
-  /// With an [owner], the new resource joins that owning link field, such as
-  /// a link field of the routed resource.
+  /// Creates what [aim] asks for and reveals it. With several things to choose
+  /// from the main search opens on them, and this ends at once.
   Future<void> createSelectedResource({
     required BuildContext context,
-    required skir.TypeDefinitionId type,
-    skir.ValueLocation? owner,
+    required CreationAim aim,
   }) async {
-    final scope = read(selectedAuthoringScopeProvider);
-    if (scope == null ||
-        read(selectedResourceCreationTemplateProvider(type)) == null) {
-      throw StateError("Resource creation is unavailable");
+    final choices = _choicesOf(aim);
+    if (choices.length != 1) {
+      unawaited(read(creationAskedProvider.notifier).ask(aim));
+      return;
     }
-    await read(resourceCreationProvider(scope))
-        .createOwnedResource(context: context, type: type, owner: owner);
+    await _create(context, aim, choices.single);
   }
+
+  /// Like [createSelectedResource], but ends when the person chose or left, for
+  /// what has to stay on screen until then.
+  Future<void> askForResource({
+    required BuildContext context,
+    required CreationAim aim,
+  }) => switch (_choicesOf(aim)) {
+    [final only] => _create(context, aim, only),
+    _ => read(creationAskedProvider.notifier).ask(aim),
+  };
+
+  List<CreationChoice> _choicesOf(CreationAim aim) {
+    final catalog = read(selectedWorkingAuthoringDocumentProvider)
+        .value
+        ?.catalog;
+    if (catalog == null) throw StateError("Resource creation is unavailable");
+    return aim.choices(catalog);
+  }
+
+  Future<void> _create(
+    BuildContext context,
+    CreationAim aim,
+    CreationChoice choice,
+  ) =>
+      read(resourceCreationProvider(read(selectedAuthoringScopeProvider)!))
+          .createOwnedResource(
+            context: context,
+            type: choice.configuration.definition,
+            configuration: choice.configuration,
+            owner: aim.owner,
+            supplied: aim.supplied,
+            also: aim.also,
+          );
 }

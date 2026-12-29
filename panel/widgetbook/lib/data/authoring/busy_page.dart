@@ -121,7 +121,7 @@ final class _Talks {
         );
       }
       for (final source in after.nonNulls) {
-        final outlet = edit.toDocument().linkOutletsOf(source).last;
+        final outlet = edit.toDocument().linkOutletsOf(source).first;
         edit.linkThrough(source, outlet, id);
       }
       return id;
@@ -152,7 +152,7 @@ final class _Talks {
     if (gate != null) _weigh(gate, [3, 1, 2]);
     add(_message, "${person}_farewell", 20, 2, after: ways, line: line(4));
     if (before != null && start != null && number % 4 == 3) {
-      final outlet = edit.toDocument().linkOutletsOf(before).lastOrNull;
+      final outlet = edit.toDocument().linkOutletsOf(before).firstOrNull;
       if (outlet != null && greeting != null) {
         edit.linkThrough(before, outlet, greeting);
       }

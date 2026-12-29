@@ -139,14 +139,14 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
                   ),
                   isCurrent: () => runner.isCurrent,
                   navigate: runner.navigate,
-                  create: (type, owner, supplied) => ref
-                      .read(resourceCreationProvider(scope))
-                      .createOwnedResource(
-                        context: context,
-                        type: type,
-                        owner: owner,
-                        supplied: supplied,
-                      ),
+                  create: (type, owner, supplied) => ref.createSelectedResource(
+                    context: context,
+                    aim: CreationAim(
+                      type: type,
+                      owner: owner,
+                      supplied: supplied,
+                    ),
+                  ),
                   invokeCommand: runner.invokeCommand,
                   reload: runner.reload,
                   prepare: runner.prepare,

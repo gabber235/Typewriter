@@ -315,8 +315,7 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     final follows = {for (final line in lines) line.second};
     ResourceFlow flowOf(PortableResourceMember member) {
       final ways = outlets[member.resourceProjection.configuration]!;
-      if (ways.any((way) => way.within != null) ||
-          ways.where((way) => !isWayOut(way.name)).length > 1) {
+      if (ways.any((way) => way.within != null)) {
         return ResourceFlow.chooses;
       }
       return leaves.contains(member.resource) &&
@@ -329,12 +328,10 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
       for (final member in members)
         member.copyWith(
           flow: flowOf(member),
-          exits: switch (outlets[member.resourceProjection.configuration]!) {
-            final ways when ways.length > 1 => [
-              for (final way in ways) way.name,
-            ],
-            _ => const [],
-          },
+          exits: [
+            for (final way in outlets[member.resourceProjection.configuration]!)
+              way.name,
+          ],
         ),
     ];
   }

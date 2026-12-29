@@ -2,6 +2,12 @@ part of "graph_surface.dart";
 
 const _corner = Radius.circular(10);
 
+/// How far a line begins under an element whose outline may step back.
+const _under = 14.0;
+
+/// How large the name of an element is while it stands for all of it.
+const _far = 25.0;
+
 /// What the surface draws, from the ground up.
 extension _GraphSurfacePainting on RenderGraphSurface {
   /// One pixel on screen, in the scene.
@@ -19,8 +25,11 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     final edges = visibleEdges;
     around((canvas) {
       _paintDots(canvas);
-      for (final slot in hold.value.slots) {
-        _paintSlot(canvas, slot);
+      for (final MapEntry(key: id, value: slot) in hold.value.slots.entries) {
+        canvas.drawPath(
+          _shapeOf(id, slot),
+          Paint()..color = style.light.withValues(alpha: 0.18),
+        );
       }
       _paintEdges(canvas, edges);
       _paintSketches(canvas);
@@ -38,17 +47,18 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     final cellSize = graphLayout.data.cellSize;
     final pattern = _dotPattern;
     final spacing = cellSize * pattern.stride;
-    final nextStride = pattern.stride * 2;
     final retained = <Offset>[];
     final fading = <Offset>[];
-    final startX = (viewport.left / spacing).ceil() * spacing;
-    final startY = (viewport.top / spacing).ceil() * spacing;
-    for (var x = startX; x <= viewport.right; x += spacing) {
-      final column = (x / cellSize).round();
-      for (var y = startY; y <= viewport.bottom; y += spacing) {
-        final row = (y / cellSize).round();
-        (column % nextStride == 0 && row % nextStride == 0 ? retained : fading)
-            .add(Offset(x, y));
+    // They mark the middle of a cell. An element covers whole cells, so none
+    // peeks from under its edge, and lines run from one to the next.
+    final half = cellSize / 2;
+    final first = (viewport.topLeft - Offset(half, half)) / spacing;
+    final last = (viewport.bottomRight - Offset(half, half)) / spacing;
+    for (var column = first.dx.ceil(); column <= last.dx; column++) {
+      for (var row = first.dy.ceil(); row <= last.dy; row++) {
+        (column.isEven && row.isEven ? retained : fading).add(
+          Offset(column * spacing + half, row * spacing + half),
+        );
       }
     }
     final paint = Paint()
@@ -56,15 +66,49 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       ..strokeCap = StrokeCap.round
       ..color = style.dot;
     canvas.drawPoints(PointMode.points, retained, paint);
-    if (pattern.fadingOpacity <= 0) return;
-    canvas.drawPoints(
-      PointMode.points,
-      fading,
-      paint
-        ..color = style.dot.withValues(
-          alpha: style.dot.a * pattern.fadingOpacity,
-        ),
-    );
+    if (pattern.fadingOpacity > 0) {
+      canvas.drawPoints(
+        PointMode.points,
+        fading,
+        paint
+          ..color = style.dot.withValues(
+            alpha: style.dot.a * pattern.fadingOpacity,
+          ),
+      );
+    }
+    for (final near in hold.value.slots.values.followedBy([?marks.resized])) {
+      _paintDotsNear(canvas, near, pattern.radius);
+    }
+  }
+
+  /// The dots around what a hand holds light up, the nearest ones most, so the
+  /// grid shows where it counts.
+  void _paintDotsNear(Canvas canvas, Rect area, double radius) {
+    final cellSize = graphLayout.data.cellSize;
+    final reach = cellSize * 2.6;
+    final all = area.inflate(reach);
+    final from = all.topLeft / cellSize - const Offset(0.5, 0.5);
+    final to = all.bottomRight / cellSize - const Offset(0.5, 0.5);
+    final paint = Paint();
+    for (var column = from.dx.ceil(); column <= to.dx; column++) {
+      for (var row = from.dy.ceil(); row <= to.dy; row++) {
+        final at = Offset(column + 0.5, row + 0.5) * cellSize;
+        if (area.contains(at)) continue;
+        final away =
+            at -
+            Offset(
+              clampDouble(at.dx, area.left, area.right),
+              clampDouble(at.dy, area.top, area.bottom),
+            );
+        final near = clampDouble(1 - away.distance / reach, 0, 1);
+        if (near == 0) continue;
+        canvas.drawCircle(
+          at,
+          radius * (1 + near * 0.5),
+          paint..color = style.light.withValues(alpha: near),
+        );
+      }
+    }
   }
 
   _DotPattern get _dotPattern {
@@ -80,10 +124,12 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     );
   }
 
-  void _paintSlot(Canvas canvas, Rect slot) => canvas.drawRRect(
-    RRect.fromRectAndRadius(slot, _corner),
-    Paint()..color = style.light.withValues(alpha: 0.14),
-  );
+  /// The outline of the element [id] when it is at [bounds].
+  Path _shapeOf(GraphIdentifier id, Rect bounds) =>
+      graphLayout.placementsById[id]?.element.sketch?.shape.getOuterPath(
+        bounds,
+      ) ??
+      (Path()..addRRect(RRect.fromRectAndRadius(bounds, _corner)));
 
   void _paintEdges(Canvas canvas, List<GraphPlacedEdge> edges) {
     final any = light.lightsAny(edges);
@@ -129,12 +175,26 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       )!.withValues(alpha: placed.presence);
       _paintLine(
         canvas,
-        placed.path,
+        _fromOutline(placed),
         color,
         arrow: placed.edge.path == null,
         width: 2 + lights[placed]! * 0.5,
       );
     }
+  }
+
+  /// The way of [line]. Where the outline of its element steps back from its
+  /// side, the line begins under it, so it never hangs loose.
+  List<Offset> _fromOutline(GraphPlacedEdge line) {
+    final [start, ...rest] = line.path;
+    if (rest.isEmpty ||
+        line.source.element.sketch == null ||
+        (line.source.bounds.center - start).dy.abs() < 1) {
+      return line.path;
+    }
+    final way = rest.first - start;
+    if (way.distance == 0) return line.path;
+    return [start - way / way.distance * _under, ...rest];
   }
 
   /// How much of a long way [line] goes, up to what steps back from afar.
@@ -210,38 +270,58 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       final mounted = visibleIds.contains(placed.id);
       if (mounted && detail == 1) continue;
       final shows = placed.presence * _opennessOf(placed.id);
-      final shape = RRect.fromRectAndRadius(placed.bounds, _corner);
+      final shape = _shapeOf(placed.id, placed.bounds);
       if (light.selected.contains(placed.id)) {
-        canvas.drawRRect(
-          shape.inflate(max(3, 2 * _pixel)),
-          Paint()..color = style.light.withValues(alpha: shows),
+        canvas.drawPath(
+          shape,
+          Paint()
+            ..color = style.light.withValues(alpha: shows)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = max(5, 4 * _pixel),
         );
       }
-      // The smaller it gets, the more it is only its color.
-      final near = clampDouble((scale - 0.12) / (0.58 - 0.12), 0, 1);
-      final ground = Color.lerp(
-        Color.lerp(sketch.ground, sketch.accent, 0.72),
-        sketch.ground,
-        near,
-      )!;
-      canvas.drawRRect(
+      canvas.drawPath(
         shape,
-        Paint()..color = ground.withValues(alpha: ground.a * shows),
+        Paint()
+          ..color = sketch.ground.withValues(alpha: sketch.ground.a * shows),
       );
       final room = placed.bounds.width - 24;
-      // Its name waits until the one on the card is gone, so there is never
-      // one over the other.
-      final waits = mounted ? clampDouble(1 - detail * 2, 0, 1) : 1.0;
-      final readable = clampDouble((scale - 0.34) / 0.03, 0, 1) * waits;
+      final readable = clampDouble((scale - 0.34) / 0.03, 0, 1);
       if (room < 40 || readable == 0) continue;
-      final words = _word(sketch.label, 25, room, 600);
-      _paintWords(
+      _paintLabel(
         canvas,
-        words,
-        placed.bounds.center - Offset(words.width / 2, words.height / 2),
+        sketch,
+        placed.bounds,
+        _word(sketch.label, _far, room, 600, sketch.ink),
         shows * readable,
       );
     }
+  }
+
+  /// Its name grows from where it is on the element to all of its room, and
+  /// back, so it is one name all the way.
+  void _paintLabel(
+    Canvas canvas,
+    GraphSketch sketch,
+    Rect bounds,
+    TextPainter words,
+    double shows,
+  ) {
+    final grown = Curves.easeInOutCubic.transform(
+      clampDouble((0.9 - detail) / 0.9, 0, 1),
+    );
+    final size = lerpDouble(sketch.labelSize / _far, 1, grown)!;
+    final from = bounds.topLeft + sketch.labelAt;
+    final to = bounds.center - Offset(words.width / 2, 0);
+    canvas
+      ..save()
+      ..translate(
+        lerpDouble(from.dx, to.dx, grown)!,
+        lerpDouble(from.dy, to.dy, grown)!,
+      )
+      ..scale(size);
+    _paintWords(canvas, words, Offset(0, -words.height / 2), shows);
+    canvas.restore();
   }
 
   void _paintChildren(PaintingContext context, Offset offset) {
@@ -277,10 +357,13 @@ extension _GraphSurfacePainting on RenderGraphSurface {
           (placed.element.sketch == null || detail == 1) &&
           !held.contains(placed.id),
     );
+    // The sketch below has the same ground, so only what is on it goes, and is
+    // gone before the name has grown over it.
+    final shown = clampDouble(detail * 1.8 - 0.8, 0, 1);
     if (detail > 0 && detail < 1) {
       _children.layer = context.pushOpacity(
         offset,
-        (detail * 255).round(),
+        (shown * 255).round(),
         (context, _) => each(
           context,
           (placed) =>
@@ -299,11 +382,8 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     for (final id in held) {
       final placed = graphLayout.placementsById[id];
       if (placed == null || !placed.element.takesFocus) continue;
-      context.canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          placed.bounds.shift(const Offset(0, 8)),
-          _corner,
-        ),
+      context.canvas.drawPath(
+        _shapeOf(id, placed.bounds.shift(const Offset(0, 8))),
         Paint()
           ..color = style.shadow.withValues(alpha: 0.24)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
@@ -494,32 +574,51 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     }
   }
 
-  TextPainter _word(String text, double size, double room, double weight) =>
-      _words[(text, size, room, weight)] ??= _cutWord(text, size, room, weight);
+  TextPainter _word(
+    String text,
+    double size,
+    double room,
+    double weight, [
+    Color? ink,
+  ]) => _words[(text, size, room, weight, ink)] ??= _cutWord(
+    text,
+    size,
+    room,
+    weight,
+    ink,
+  );
 
-  TextPainter _cutWord(String text, double size, double room, double weight) {
+  TextPainter _cutWord(
+    String text,
+    double size,
+    double room,
+    double weight,
+    Color? ink,
+  ) {
     final shown = text.shortened((shown) {
       final words = _line(shown, size, weight)..layout();
       final fits = words.width <= room;
       words.dispose();
       return fits;
     });
-    return _line(shown, size, weight)..layout(maxWidth: room);
+    return _line(shown, size, weight, ink)..layout(maxWidth: room);
   }
 
-  TextPainter _line(String text, double size, double weight) => TextPainter(
-    text: TextSpan(
-      text: text,
-      style: style.label.copyWith(
-        fontSize: size,
-        // The font is variable, so only its axis changes the weight.
-        fontVariations: [.weight(weight)],
-      ),
-    ),
-    maxLines: 1,
-    ellipsis: "…",
-    textDirection: TextDirection.ltr,
-  );
+  TextPainter _line(String text, double size, double weight, [Color? ink]) =>
+      TextPainter(
+        text: TextSpan(
+          text: text,
+          style: style.label.copyWith(
+            fontSize: size,
+            color: ink,
+            // The font is variable, so only its axis changes the weight.
+            fontVariations: [.weight(weight)],
+          ),
+        ),
+        maxLines: 1,
+        ellipsis: "…",
+        textDirection: TextDirection.ltr,
+      );
 
   void _paintWords(Canvas canvas, TextPainter words, Offset at, double shows) {
     if (shows <= 0) return;
