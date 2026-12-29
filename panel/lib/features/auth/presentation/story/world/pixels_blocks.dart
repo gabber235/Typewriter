@@ -48,7 +48,8 @@ void _paintBlocks(_PixelSheet sheet) {
     for (final (at, row, wide, from, step) in strokes) {
       if (y != row) continue;
       final long = wide * (0.5 + 0.5 * sin((turn / _waters + from) * 2 * pi));
-      if ((x + 0.5 - at).abs() < long / 2) return _tone(_water, step * 1.2);
+      if ((x + 0.5 - at).abs() < long / 2)
+        return _blend(_water, 0xDDF6FF, step * 0.2);
     }
     return _water;
   };
@@ -142,7 +143,8 @@ void _paintRock(_PixelSheet sheet, _Block block, _Kinds kinds) {
     ["==    ", "-====-", "     -"],
     ["-----", "--   "],
   ];
-  _Paint rock(int kind) => _strewn(_rockGray, 71 + kind, chips, cell: (8, 5));
+  _Paint rock(int kind) =>
+      _strewn(_rockGray, 71 + kind, chips, cell: (8, 5), often: 0.46);
   kinds("stone", rock);
   kinds(
     "deepslate",
@@ -173,7 +175,7 @@ void _paintRock(_PixelSheet sheet, _Block block, _Kinds kinds) {
   );
   kinds("gravel", pebbles);
   final drowned = pebbles(0);
-  block("gravel wet", (x, y) => _blend(drowned(x, y), _wet, 0.6));
+  block("gravel wet", (x, y) => _blend(drowned(x, y), 0x8CCFD6, 0.7));
 
   // Two rows of large bricks. Each has light on its upper edge.
   block("deepslate bricks", (x, y) {

@@ -20,14 +20,14 @@ const _folds = [
 /// How hair falls on a head: its front, a side, the back and the top. The light
 /// lies on it in a band.
 const _locks = [
-  ".+..+... .+...+.. .+..+..- ..+...+.",
-  "++.++.+. ++.+++.. ++.++.+- .+...+..",
+  ".+..+... .+...+.. ..+..+.- ..+...+.",
+  "++.++.+. ++.+++.. +++.+++- .+...+..",
   ".-..-..- .-..-... .-..-..- .+..+...",
-  "..-...-. -...-..- ..-..-.- +...+..-",
-  ".-...-.. .-...-.. .-..-..- ..-+..+.",
-  "-..-...- ..-.-..- -..-.-.= .-..+...",
-  ".-...-.. -.-...-. -.--.-.= ..+..-..",
-  "--.--.-- --.-.--- =-=--=-= .+..-..+",
+  "..-...-. -...-..- .-..-..- +...+..-",
+  ".-...-.. .-...-.. ..-..-.- ..-+..+.",
+  "-..-...- ..-.-..- ..-..-.- .-..+...",
+  ".-...-.. -.-...-. .-..-..- ..+..-..",
+  "--.--.-- --.-.--- -=-.-=-- .+..-..+",
 ];
 
 /// Everybody who is alive. Each has a head, a body, arms and legs under their
@@ -239,14 +239,19 @@ void _paintPeople(_PixelSheet sheet) {
       "bbbbbbbb bbbbbbbb bbbb kkkk bbbb",
     ],
   );
-  sheet.paint("boot", 16, 16, (x, y) {
-    if (y == 0) return _tone(yellow, 2);
-    if (y >= 5) return 0x6B5A36;
-    return _tone(
-      yellow,
-      (x == 1 ? 1.4 : (x > 4 ? -0.8 : 0)) - (y == 1 ? 1 : 0),
+  sheet
+    ..paint("boot", 16, 16, (x, y) {
+      if (y == 0) return _tone(yellow, 2);
+      if (y >= 5) return 0x6B5A36;
+      final round = x == 1 ? 1.4 : (x > 4 ? -0.8 : 0);
+      return _tone(yellow, round - (y == 1 ? 1 : 0));
+    })
+    ..paint(
+      "boot top",
+      6,
+      9,
+      (x, y) => _tone(yellow, x == 1 ? 1.4 : (x == 5 || y == 8 ? -0.6 : 0)),
     );
-  });
 
   // Ann, who is not afraid, with a flower on her shirt. And the one in armor.
   person(

@@ -128,7 +128,8 @@ class Face {
       corner
         ..shown = mood.smiles
         ..x = (i == 0 ? -1 : 1) * min(3.5, mood.wide / 2 + 0.5)
-        ..y = _lips + 1;
+        // Those of an open mouth are next to it, or it would run into the eyes.
+        ..y = mood.high > 1 ? _lips : _lips + 1;
     }
     _tooth
       ..shown = mood.tooth
