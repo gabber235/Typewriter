@@ -311,6 +311,7 @@ class MeadowScene extends Scene {
     blocks.build(
       inside: (0, 3, 6),
       outside: true,
+      water: {for (final (x, z) in water) (x, -1, z)},
       layer: (x, y, z) {
         if (z < -7) return _far;
         if (y >= 0) return _near;

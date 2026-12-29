@@ -1,149 +1,153 @@
 part of "../story.dart";
 
-/// Both zombies, who share their skin.
-void _paintUndead(_PixelSheet sheet) {
-  final zombie = sheet.pictures["mobs_mc_zombie"];
-  final wears = _Wardrobe(sheet.pictures);
-  final cheek = zombie.part(0, 8, 8, 8);
-  final face = zombie.part(8, 8, 8, 8);
-  final flesh = zombie.part(44, 24, 4, 8);
-  final fleshy = zombie.part(40, 24, 4, 8);
-
-  /// The eyes and the mouth move in the world, so there is skin under them.
-  int front(int x, int y) => y == 4 || y == 6 ? cheek.at(x, y) : face.at(x, y);
-  void head(String name, {_Paint? locks, bool Function(int x, int y)? side}) {
-    bool onFront(int x, int y) => y < 2 || (y < 6 && (x == 0 || x == 7));
-    sheet
-      ..paint(
-        "$name front",
-        8,
-        8,
-        locks == null ? front : (x, y) => (onFront(x, y) ? locks : front)(x, y),
-      )
-      ..paint(
-        "$name side",
-        8,
-        8,
-        (x, y) => locks != null && side!(x, y) ? locks(x, y) : cheek.at(x, y),
-      )
-      ..paint("$name back", 8, 8, locks ?? zombie.part(24, 8, 8, 8).at)
-      ..paint("$name top", 8, 8, locks ?? zombie.part(8, 0, 8, 8).at)
-      ..paint("$name bottom", 8, 8, zombie.part(16, 0, 8, 8).at);
-  }
-
-  head("pip");
-  final locks = wears.hair(0x5E4170);
-  head(
-    "mum",
-    locks: locks,
-    side: (x, y) => y < 2 || x < 5 || (x == 5 && y < 5),
-  );
-
-  final cream = wears.chest(0xE4DCCB);
-  final red = wears.chest(0xC24B3C);
-  int stripes(int x, int y) => (y % 4 < 2 ? cream : red)(x, y);
-  final shorts = wears.trousers(0x3D5A96);
-  final bag = sheet.pictures["leather_layer_1"].part(24, 8, 8, 6);
-  final bagged = bag.toned(0xE0A02F, depth: 0.7);
-  sheet
-    ..paint("stripes", 4, 6, stripes)
-    ..paint("pip arm", 2, 6, (x, y) => y < 2 ? stripes(x, y) : flesh.at(x, y))
-    ..paint("pip leg", 2, 6, (x, y) => y < 3 ? shorts(x, y) : flesh.at(x, y))
-    ..paint("bag", 4, 4, (x, y) => y == 1 ? 0x9C6A18 : bagged(x + 2, y))
-    ..paint("tuft", 2, 2, wears.hair(0xB4571F));
-
-  const dress = 0xA84C7C;
-  const apron = 0xD9D2C6;
-  final dressed = wears.chest(dress);
-  final aproned = wears.chest(apron);
-  _Paint banded(_Paint Function(int color) cloth) {
-    final band = cloth(apron);
-    final rest = cloth(dress);
-    return (x, y) => (y == 5 ? band : rest)(x, y);
-  }
-
-  sheet
-    ..paint("mum body front", 8, 12, (x, y) {
-      // Pearls, and an apron with a pocket.
-      if (y == 0 && x.isOdd) return 0xF4F0E4;
-      if (y < 4 || x == 0 || x == 7) return dressed(x, y);
-      if (y == 4) return 0xB9B0A2;
-      return y == 8 && x > 1 && x < 6 ? 0xB9B0A2 : aproned(x, y);
-    })
-    ..paint("mum body back", 8, 12, banded(wears.back))
-    ..paint("mum body side", 4, 12, banded(wears.flank))
-    ..paint("mum body top", 8, 4, wears.shoulders(dress))
-    ..paint("bun", 4, 4, locks);
-  for (final (suffix, side) in const [("", false), (" side", true)]) {
-    final skin = side ? fleshy : flesh;
-    final sleeve = wears.sleeve(dress, side: side);
-    final skirt = wears.trousers(dress, side: side);
-    sheet
-      ..paint(
-        "mum arm$suffix",
-        4,
-        12,
-        (x, y) => y < 5 ? sleeve(x, y) : skin.at(x, y),
-      )
-      ..paint(
-        "mum leg$suffix",
-        4,
-        12,
-        (x, y) => y < 6 ? skirt(x, y) : skin.at(x, y),
-      );
-  }
-}
-
 /// Everybody who is not a person, and what faces are made of.
 void _paintCreatures(_PixelSheet sheet) {
-  final pictures = sheet.pictures;
-
   // The chicken, which is as ordinary as it can be.
-  final chicken = pictures["mobs_mc_chicken"];
+  const feather = 0xFBFAF6;
   sheet
-    ..paint("chicken", 8, 8, chicken.part(18, 15, 6, 8).at)
-    ..paint("chicken head", 4, 6, chicken.part(3, 3, 4, 6).at)
-    ..paint("wing", 6, 6, chicken.part(24, 19, 6, 4).at)
-    ..paint("beak", 4, 2, chicken.part(16, 2, 4, 2).at)
-    ..paint("wattle", 2, 2, chicken.part(16, 6, 2, 2).at)
-    ..paint("claw", 3, 5, chicken.part(36, 3, 1, 5).at)
+    ..paint(
+      "chicken",
+      8,
+      8,
+      _shaded(feather, const [
+        "++++++++",
+        "........",
+        "..-...-.",
+        "........",
+        "-...-...",
+        "........",
+        "--.---.-",
+        "========",
+      ]),
+    )
+    ..paint(
+      "chicken head",
+      4,
+      6,
+      _shaded(feather, const ["++++", "....", "....", "....", "...-", "----"]),
+    )
+    ..paint(
+      "wing",
+      6,
+      6,
+      _shaded(feather, const [
+        "......",
+        "-.....",
+        "--..--",
+        "==--==",
+        "......",
+        "......",
+      ]),
+    )
+    ..paint("beak", 4, 2, (x, y) => y == 0 ? 0xFFB83E : 0xE8892B)
+    ..paint("wattle", 2, 2, (x, y) => y == 0 ? 0xEE4A40 : 0xC4302F)
+    ..paint("claw", 3, 5, (x, y) => y > 3 ? 0xE8892B : 0xFFB03A)
     // What faces are made of: a single pixel of each.
-    ..paint("eye white", 4, 4, (_, _) => 0xF2F2F2)
-    ..paint("eye dark", 4, 4, (_, _) => 0x241C1A)
-    ..paint("eye blue", 4, 4, (_, _) => 0x3A5BA8)
-    ..paint("eye pale", 4, 4, (_, _) => 0xF1F3DC)
-    ..paint("brow", 4, 4, (_, _) => 0x3E2517)
-    ..paint("brow green", 4, 4, (_, _) => 0x2C4A26)
-    ..paint("mouth", 4, 4, (_, _) => 0x5A2A22)
-    ..paint("mouth green", 4, 4, (_, _) => 0x233A1F);
+    ..paint("eye white", 4, 4, (_, _) => 0xFFFFFF)
+    ..paint("eye dark", 4, 4, (_, _) => 0x2A1E22)
+    ..paint("eye pale", 4, 4, (_, _) => 0xFBFBDC)
+    ..paint("brow", 4, 4, (_, _) => 0x4A2C1C)
+    ..paint("brow green", 4, 4, (_, _) => 0x2F5230)
+    ..paint("mouth", 4, 4, (_, _) => 0x7A2E2C)
+    ..paint("mouth green", 4, 4, (_, _) => 0x27401F);
 
-  // Loom, tall and thin and as dark as the night.
-  const night = 0x211C2A;
-  final enderman = pictures["mobs_mc_enderman"];
-  final dark = enderman.part(36, 20, 8, 12).toned(night);
-  final limb = enderman.part(58, 2, 2, 30).toned(night);
+  // Loom, tall and thin and as dark as the night. Soft violet light runs down
+  // his edges, or nobody would see how he bends.
+  const night = 0x2B2440;
+  final dark = _shaded(night, const [
+    "++++++++",
+    "+......-",
+    "+..--..-",
+    "+......-",
+    "+......-",
+    "+.-....-",
+    "+....-.-",
+    "+......-",
+    "+..--..-",
+    "+......-",
+    "+......-",
+    "--------",
+  ]);
+  _paintIris(sheet, "loom", 0xFFF2FF, dark: 0xFFC8FF);
   sheet
     ..paint("loom", 8, 12, dark)
     ..paint("loom portrait", 8, 8, (x, y) {
-      if (y == 4 && x != 0 && x != 3 && x != 4 && x != 7) {
-        return x == 2 || x == 5 ? 0xFFE6FF : 0xE07BFF;
+      if (y < 3 || y > 4 || x == 0 || x == 3 || x == 4 || x == 7) {
+        return y == 6 && (x == 3 || x == 4) ? 0x8E4DB8 : dark(x, y);
       }
-      return dark(x, y);
+      return x == 2 || x == 5 ? 0xFFF2FF : 0xDC6BFF;
     })
-    ..paint("loom limb", 2, 30, limb)
-    ..paint("loom inside", 8, 8, (_, _) => 0x6A2A9E)
-    ..paint("eye violet", 4, 4, (_, _) => 0xE07BFF)
-    ..paint("eye bright", 4, 4, (_, _) => 0xFFE6FF)
-    ..paint("mouth violet", 4, 4, (_, _) => 0x8E4DB8)
-    // A carved pumpkin, which goes over a head.
-    ..paint("mask front", 16, 16, pictures["pumpkin_face_off"].at)
-    ..paint("mask side", 16, 16, pictures["pumpkin_side"].at)
-    ..paint("mask top", 16, 16, pictures["pumpkin_top"].at);
+    ..paint("loom limb", 2, 30, (x, y) {
+      final joint = y == 13 || y == 14;
+      return _tone(night, (x == 0 ? 1.2 : -0.4) + (joint ? 0.8 : 0));
+    })
+    ..paint("loom inside", 8, 8, (_, _) => 0x7A35B4)
+    ..paint("eye violet", 4, 4, (_, _) => 0xDC6BFF)
+    ..paint("mouth violet", 4, 4, (_, _) => 0x9A58C8);
+
+  // A carved pumpkin, which goes over a head. It is lit from within.
+  const rind = 0xF08A2C;
+  int ribs(int x, int y) {
+    if (y == 0) return _tone(rind, 1);
+    if (y == 15) return _tone(rind, -2);
+    return _tone(rind, const [0.6, 0.0, -0.4, -1.8][x % 4]);
+  }
+  const carved = [
+    "................",
+    "................",
+    "................",
+    "...#........#...",
+    "..###......###..",
+    "..####....####..",
+    "..####....####..",
+    "................",
+    ".......##.......",
+    "................",
+    ".##..........##.",
+    ".####.####.####.",
+    "..############..",
+    "...###.###.##...",
+    ".....######.....",
+    "................",
+  ];
+  sheet
+    ..paint("mask front", 16, 16, (x, y) {
+      if (carved[y][x] == "#") {
+        // The cut is thick: its lower edge catches the light.
+        return carved[y + 1][x] == "." ? 0xFFD35A : 0x7A2F12;
+      }
+      return ribs(x, y);
+    })
+    ..paint("mask side", 16, 16, ribs)
+    ..paint("mask top", 16, 16, (x, y) {
+      final (dx, dy) = (x - 7.5, y - 7.5);
+      if (dx.abs() < 2 && dy.abs() < 2) return x + y < 15 ? 0x7FA646 : 0x557A30;
+      final way = (atan2(dy, dx) / (2 * pi) * 8 + 8.12) % 1;
+      return _tone(rind, way < 0.25 ? -1.8 : 0.5);
+    });
 
   // What flies at night to who does not sleep.
-  final bat = pictures["bat"];
+  const wings = [
+    "+...=...",
+    "+...=...",
+    "+..-=...",
+    "+..-=...",
+    "....=+..",
+    "....=+..",
+    ".-..=...",
+    ".-..=...",
+  ];
   sheet
-    ..paint("dusk", 16, 16, bat.part(6, 22, 6, 12).toned(0x4E61A0))
-    ..paint("dusk pale", 16, 16, bat.part(0, 22, 6, 12).toned(0x7C90C4))
-    ..paint("eye green", 4, 4, (_, _) => 0x9BFF5C);
+    ..paint("dusk", 16, 16, _shaded(0x5A72C4, wings))
+    ..paint("dusk pale", 16, 16, _shaded(0x93A8E4, wings))
+    ..paint("eye green", 4, 4, (_, _) => 0xA8FF66);
 }
+
+/// The two pixels of an eye that look at something: the dark of it, and below
+/// that its own [color].
+void _paintIris(
+  _PixelSheet sheet,
+  String name,
+  int color, {
+  int dark = 0x2A1E22,
+}) => sheet.paint("$name iris", 1, 2, (_, y) => y == 0 ? dark : color);

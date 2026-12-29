@@ -7,8 +7,8 @@ class Loom {
     final limb = pixels.all("loom limb");
     final face = Face(
       pixels,
+      "loom",
       white: "eye violet",
-      iris: "eye bright",
       brow: "eye violet",
       mouth: "mouth violet",
     );

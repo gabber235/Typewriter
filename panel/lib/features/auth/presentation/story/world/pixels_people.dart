@@ -1,251 +1,511 @@
 part of "../story.dart";
 
-/// How cloth, hair and skin fall in the pack. Everybody wears their own colors
-/// on these.
-class _Wardrobe {
-  _Wardrobe(_Pictures pictures)
-    : _man = pictures["steve"],
-      _woman = pictures["alex"],
-      _shirt = pictures["mobs_mc_zombie"];
+/// How the light falls on a body: its front, its back, a side, an arm and a leg.
+/// Cloth folds under an arm, at an elbow and at a knee.
+const _folds = [
+  "+......- +......- +..- ++.- +..-",
+  "+......- +......- +..- +..- +..-",
+  ".......- .......- ...- ...- ...-",
+  "-+....-= -.+...-= -..- ...- .+.-",
+  "=......- -......- =..- -.-= ++.-",
+  "-......- =.....-= -..- +--- -.-=",
+  "...-.... ...--... ...- +..- .--=",
+  ".-....-. .-....-. .-.- ...- +..-",
+  "-......- -......- -..- ...- ...-",
+  "-------- -------- ---- ...- +..-",
+  ".......- .......- ...- +..- ...-",
+  "---=---- ---=---- ---- -=-= ====",
+];
 
-  final _Picture _man;
-  final _Picture _woman;
-  final _Picture _shirt;
-
-  /// Under the chin, the only skin of a whole side of a head. It is much darker
-  /// at its edge, which would look like dirt on a face.
-  _Paint face(int color) => _man.part(16, 0, 8, 8).toned(color, depth: 0.35);
-  _Paint hand(int color) => _man.part(44, 30, 4, 2).toned(color, depth: 0.6);
-
-  _Paint hair(int color, {bool top = false}) =>
-      _woman.part(top ? 8 : 24, top ? 0 : 8, 8, 8).toned(color, depth: 1.2);
-  _Paint chest(int color) => _shirt.part(20, 20, 8, 7).toned(color);
-  _Paint back(int color) => _shirt.part(32, 20, 8, 7).toned(color);
-  _Paint flank(int color) => _shirt.part(16, 20, 4, 7).toned(color);
-  _Paint shoulders(int color) => _man.part(44, 16, 4, 4).toned(color);
-  _Paint sleeve(int color, {bool side = false}) =>
-      _man.part(side ? 40 : 44, 20, 4, 7).toned(color);
-  _Paint trousers(int color, {bool side = false}) =>
-      _man.part(side ? 0 : 4, 20, 4, 9).toned(color);
-  _Paint shoe(int color, {bool side = false}) =>
-      _man.part(side ? 0 : 4, 30, 4, 2).toned(color);
-}
+/// How hair falls on a head: its front, a side, the back and the top. The light
+/// lies on it in a band.
+const _locks = [
+  ".+..+... .+...+.. .+..+..- ..+...+.",
+  "++.++.+. ++.+++.. ++.++.+- .+...+..",
+  ".-..-..- .-..-... .-..-..- .+..+...",
+  "..-...-. -...-..- ..-..-.- +...+..-",
+  ".-...-.. .-...-.. .-..-..- ..-+..+.",
+  "-..-...- ..-.-..- -..-.-.= .-..+...",
+  ".-...-.. -.-...-. -.--.-.= ..+..-..",
+  "--.--.-- --.-.--- =-=--=-= .+..-..+",
+];
 
 /// Everybody who is alive. Each has a head, a body, arms and legs under their
-/// own name.
+/// own name, drawn letter by letter below.
 void _paintPeople(_PixelSheet sheet) {
-  final wears = _Wardrobe(sheet.pictures);
+  /// Paints somebody. Their [head] is drawn from the front, the side, the back
+  /// and above, and their [body] from the front, the back and the side, with an
+  /// arm and a leg after that. The side of a head goes from its back to its
+  /// front.
+  ///
+  /// A letter is the color it has in [colors]. The hair is h, the skin k, a nose
+  /// n and cheeks c, which have no color of their own.
   void person(
     String name, {
-    required int skin,
-    required int hair,
-    required int shirt,
-    required int trousers,
-    required int shoes,
-    // How far down the arm a sleeve comes and the leg the trousers, and the
-    // color of a belt.
-    ({int sleeve, int ankle, int? belt}) cut = (
-      sleeve: 8,
-      ankle: 9,
-      belt: null,
-    ),
-    // Where there is hair on the front and on the side of the head.
-    bool Function(int x, int y)? front,
-    bool Function(int x, int y)? side,
-    // What is special about the front and the back, when it is.
-    int? Function(int x, int y)? chest,
-    int? Function(int x, int y)? back,
-    int? Function(int x, int y)? face,
+    required int iris,
+    required Map<String, int> colors,
+    required List<String> head,
+    required List<String> body,
   }) {
-    final (:sleeve, :ankle, :belt) = cut;
-    final skinned = wears.face(skin);
-    final hairy = wears.hair(hair);
-    final hand = wears.hand(skin);
-    final onFront = front ?? (x, y) => y < 2 || (y == 2 && (x < 1 || x > 6));
-    final onSide = side ?? (x, y) => y < 2 || (x < 4 && y < 6);
-
-    /// A side of the body: a shirt, a belt and the top of the trousers. What is
-    /// [special] has the folds of the shirt as well.
-    _Paint body(
-      _Paint Function(int color) shirted, [
-      int? Function(int x, int y)? special,
-    ]) => (x, y) {
-      if (y == 10 && belt != null) return belt;
-      final color = special?.call(x, y) ?? (y > 9 ? trousers : shirt);
-      return shirted(color)(x, y);
+    final skin = colors["k"]!;
+    final all = {
+      ...colors,
+      "n": _tone(skin, -1),
+      "c": _blend(skin, 0xF0604E, 0.26),
     };
-    sheet
-      ..paint("$name front", 8, 8, (x, y) {
-        if (face?.call(x, y) case final special?) {
-          return wears.hair(special)(x, y);
-        }
-        if (onFront(x, y)) return hairy(x, y);
-        // A nose, which is no more than its shade.
-        final nose = y == 5 && (x == 3 || x == 4);
-        return _shade(skinned(x, y), nose ? 0.86 : 1);
-      })
-      ..paint(
-        "$name side",
-        8,
-        8,
-        (x, y) => (onSide(x, y) ? hairy : skinned)(x, y),
-      )
-      ..paint("$name back", 8, 8, (x, y) => (y < 7 ? hairy : skinned)(x, y))
-      ..paint("$name top", 8, 8, wears.hair(hair, top: true))
-      ..paint("$name bottom", 8, 8, skinned)
-      ..paint("$name body front", 8, 12, (x, y) {
-        if (y == 0 && (x == 3 || x == 4)) return skinned(x, y);
-        return body(wears.chest, chest)(x, y);
-      })
-      ..paint("$name body back", 8, 12, body(wears.back, back))
-      ..paint("$name body side", 4, 12, body(wears.flank))
-      ..paint("$name body top", 8, 4, wears.shoulders(shirt));
-    for (final (suffix, side) in const [("", false), (" side", true)]) {
-      final arm = wears.sleeve(shirt, side: side);
-      final leg = wears.trousers(trousers, side: side);
-      final shoe = wears.shoe(shoes, side: side);
-      sheet
-        ..paint(
-          "$name arm$suffix",
-          4,
-          12,
-          // A sleeve ends in a hem.
-          (x, y) => y < sleeve
-              ? _shade(arm(x, y), y == sleeve - 1 ? 0.8 : 1)
-              : hand(x, y),
-        )
-        ..paint(
-          "$name leg$suffix",
-          4,
-          12,
-          (x, y) => (y < ankle ? leg : shoe)(x, y),
-        );
+    bool isSkin(String letter) => "knc".contains(letter);
+
+    void column(
+      String part,
+      int index,
+      List<String> rows,
+      List<String> shades, {
+      double soft = 0.55,
+    }) {
+      final drawn = [for (final row in rows) row.split(" ")[index]];
+      final light = [for (final row in shades) row.split(" ")[index]];
+      sheet.paint("$name $part", drawn.first.length, drawn.length, (x, y) {
+        final letter = drawn[y][x];
+        final color = all[letter]!;
+        if (!isSkin(letter)) return _tone(color, _stepOf(light[y][x]));
+        // Skin has no folds. It is in the shade of what is over it.
+        final covered = y > 0 && !isSkin(drawn[y - 1][x]);
+        if (covered) return _tone(color, -0.9);
+        return part.contains(" ") || drawn.length == 8
+            ? _tone(color, y == 7 ? -0.5 : 0)
+            : _tone(color, _stepOf(light[y][x]) * soft);
+      });
     }
+
+    column("front", 0, head, _locks);
+    column("side", 1, head, _locks);
+    column("back", 2, head, _locks);
+    column("top", 3, head, _locks);
+    column("body front", 0, body, _folds);
+    column("body back", 1, body, _folds);
+    column("body side", 2, body, _folds);
+    column("arm", 3, body, _folds);
+    column("leg", 4, body, _folds);
+    sheet
+      ..paint("$name bottom", 8, 8, (_, _) => _tone(skin, -0.8))
+      ..paint(
+        "$name body top",
+        8,
+        4,
+        (x, y) => _tone(all[body.first[0]]!, y == 0 ? 0.8 : 0),
+      );
+    _paintIris(sheet, name, iris);
   }
 
-  // The player: a miner in an orange shirt with braces, and a yellow helmet.
+  // The player: a miner in an orange shirt and blue overalls, with leather
+  // gloves and a yellow helmet.
   person(
     "player",
-    skin: 0xD9A07A,
-    hair: 0x5B3724,
-    shirt: 0xD9622B,
-    trousers: 0x4A5C98,
-    shoes: 0x5A4030,
-    cut: (sleeve: 7, ankle: 8, belt: 0x3A2718),
-    front: (x, y) => y < 2 || (y == 2 && (x < 2 || x > 5)),
-    // The side goes from the back to the front.
-    side: (x, y) => y < 3 || (x < 4 && y < 6) || (x == 4 && y < 5),
-    chest: (x, y) {
-      if (y > 9 || x != 1 && x != 6) return null;
-      return y == 6 ? 0xE8C04A : 0x4A5C98;
+    iris: 0x3E86E8,
+    colors: const {
+      "k": 0xEBB189,
+      "h": 0x6A3F28,
+      "s": 0xF07A30,
+      "S": 0xF9A052,
+      "b": 0x4168BC,
+      "p": 0x33539C,
+      "g": _gold,
+      "L": 0x5E3A24,
+      "w": 0x9A6236,
+      "f": 0x69432B,
     },
-    back: (x, y) => y < 10 && (x == 2 || x == 5) ? 0x4A5C98 : null,
+    head: const [
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhkkkhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhkkh hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhhkkkk hhhhhhhh hhhhhhhh",
+      "kcknnkck hhhhkkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhkkkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk kkkkkkkk kkkkkkkk hhhhhhhh",
+    ],
+    body: const [
+      "sbskksbs sbssssbs ssss ssss bbbb",
+      "sbssssbs sbssssbs ssss ssss bbbb",
+      "sbssssbs ssbssbss ssss ssss bbbb",
+      "sbssssbs sssbbsss ssss ssss bbbb",
+      "sgbbbbgs sssbbsss ssss ssss bbbb",
+      "sbbbbbbs ssbbbbss ssss SSSS bbbb",
+      "sbppppbs sbbbbbbs sssb kkkk bbbb",
+      "sbppppbs sbbbbbbs ssbb kkkk bbbb",
+      "bbbbbbbb bbbbbbbb bbbb wwww LLLL",
+      "LLLggLLL LLLLLLLL LLLL wwww ffff",
+      "bbbbbbbb bbbbbbbb bbbb wwww ffff",
+      "bbbbbbbb bbbbbbbb bbbb wwww ffff",
+    ],
   );
-  final helmet = sheet.pictures["gold_layer_1"].part(8, 0, 8, 8);
-  final yellow = helmet.toned(0xEDBB35, depth: 0.7);
+  const yellow = 0xFFC933;
   sheet
     ..paint(
       "helmet",
       10,
       10,
-      (x, y) => y == 3 ? _shade(yellow(x, y), 0.72) : yellow(x, y),
+      (x, y) => _tone(
+        yellow,
+        y == 0
+            ? 1.6
+            : y == 3
+            ? -2
+            : (x == 9 ? -0.8 : (x == 2 || x == 3 ? 0.9 : 0)),
+      ),
     )
-    ..paint(
-      "helmet top",
-      10,
-      10,
-      (x, y) => _shade(yellow(x, y), x == 4 || x == 5 ? 1.12 : 1),
-    );
+    ..paint("helmet top", 10, 10, (x, y) {
+      final edge = min(min(x, y), min(9 - x, 9 - y));
+      if (x == 4 || x == 5) return _tone(yellow, 1.8);
+      if (x == 6) return _tone(yellow, -1.2);
+      return _tone(yellow, edge == 0 ? 0.9 : 0);
+    });
 
-  // The two who fish.
+  // The two who fish: one in dungarees, and one with a beard like a bush.
   person(
     "angler",
-    skin: 0xE0AC85,
-    hair: 0x7A4526,
-    shirt: 0xE6E0D0,
-    trousers: 0x4569A0,
-    shoes: 0x6B4B30,
-    chest: (x, y) {
-      if (y > 9) return null;
-      if (x == 1 || x == 6) return 0x4569A0;
-      return y > 5 && x > 1 && x < 6 ? 0x4E74AE : null;
+    iris: 0x5A9A48,
+    colors: const {
+      "k": 0xF1BC93,
+      "h": 0x9A5429,
+      "s": 0xF4EDDC,
+      "S": 0xFFFFFF,
+      "b": 0x4A7CC4,
+      "p": 0x6696D8,
+      "g": _gold,
+      "e": 0x8FB6E6,
+      "f": 0x7A5232,
     },
-    back: (x, y) => y < 10 && (x == 1 || x == 6) ? 0x4569A0 : null,
+    head: const [
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhkhkkhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhhkh hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhhhkkk hhhhhhhh hhhhhhhh",
+      "ccknnkcc hhhhkkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhkkkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hkkkkkkk hhkhhkhh hhhhhhhh",
+    ],
+    body: const [
+      "sbSkkSbs sbssssbs ssss ssss bbbb",
+      "sbssssbs sbssssbs ssss ssss bbbb",
+      "sbssssbs ssbssbss ssss ssss bbbb",
+      "sgbbbbgs ssbssbss ssss ssss bbbb",
+      "sbbbbbbs sssbbsss ssss ssss bbbb",
+      "sbppppbs ssbbbbss ssss SSSS bbbb",
+      "sbppppbs sbbbbbbs ssbb kkkk bbbb",
+      "sbbbbbbs sbbbbbbs sbbb kkkk bbbb",
+      "bbbbbbbb bbbbbbbb bbbb kkkk eeee",
+      "bbbbbbbb bbbbbbbb bbbb kkkk ffff",
+      "bbbbbbbb bppbbppb bbbb kkkk ffff",
+      "bbbbbbbb bppbbppb bbbb kkkk ffff",
+    ],
   );
   person(
     "rival",
-    skin: 0xB67A52,
-    hair: 0xC9C5BC,
-    shirt: 0xA23B34,
-    trousers: 0x6A5844,
-    shoes: 0x4B3D2D,
-    front: (x, y) => y < 1 || (y == 1 && (x < 2 || x > 5)),
-    // A beard all around the mouth.
-    face: (x, y) => y > 4 && !(y == 6 && x > 1 && x < 6) ? 0xC9C5BC : null,
-    side: (x, y) => y < 1 || (x < 3 && y < 5) || (y > 4 && x > 4),
-    chest: (x, y) => y < 10 && (x % 3 == 1 || y % 4 == 2) ? 0x7E2B27 : null,
-    back: (x, y) => y < 10 && (x % 3 == 1 || y % 4 == 2) ? 0x7E2B27 : null,
+    iris: 0x6B7C92,
+    colors: const {
+      "k": 0xD99A6C,
+      "h": 0xE6E2DA,
+      "r": 0xD6433A,
+      "R": 0xA92E30,
+      "q": 0x7E2229,
+      "b": 0x7C6647,
+      "g": _gold,
+      "f": 0x5C4731,
+    },
+    head: const [
+      "hhhkkhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhhhkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhhkkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhkkkkk hhhhhhhh hhhhhhhh",
+      "hhhnnhhh hhkkkhhh hhhhhhhh hhhhhhhh",
+      "hhkkkkhh kkkkhhhh hhhhhhhh hhhhhhhh",
+      "hhhhhhhh kkkhhhhh kkkkkkkk hhkkkkhh",
+    ],
+    body: const [
+      "rRrkkrRr rRrrRrrR rRrr rRrr bbbb",
+      "rRrrRrrR rRrrRrrR rRrr rRrr bbbb",
+      "RqRRqRRq RqRRqRRq RqRR RqRR bbbb",
+      "rRrrRrrR rRrrRrrR rRrr rRrr bbbb",
+      "rRrrRrrR rRrrRrrR rRrr rRrr bbbb",
+      "RqRRqRRq RqRRqRRq RqRR RqRR bbbb",
+      "rRrrRrrR rRrrRrrR rRrr rRrr bbbb",
+      "rRrrRrrR rRrrRrrR rRrr RRRR bbbb",
+      "RqRRqRRq RqRRqRRq RqRR kkkk bbbb",
+      "fffggfff ffffffff ffff kkkk bbbb",
+      "bbbbbbbb bbbbbbbb bbbb kkkk bbbb",
+      "bbbbbbbb bbbbbbbb bbbb kkkk bbbb",
+    ],
   );
-  final rubber = sheet.pictures["leather_layer_1"].part(24, 8, 8, 6);
-  final boot = rubber.toned(0xCBA834);
   sheet.paint("boot", 16, 16, (x, y) {
-    if (y == 0) return 0xE6C64A;
-    return y == 5 ? 0x5F6B30 : boot(x, y);
+    if (y == 0) return _tone(yellow, 2);
+    if (y >= 5) return 0x6B5A36;
+    return _tone(
+      yellow,
+      (x == 1 ? 1.4 : (x > 4 ? -0.8 : 0)) - (y == 1 ? 1 : 0),
+    );
   });
 
-  // Ann, who is not afraid, and the one in armor.
+  // Ann, who is not afraid, with a flower on her shirt. And the one in armor.
   person(
     "ann",
-    skin: 0xC98F66,
-    hair: 0x40302B,
-    shirt: 0xE2C072,
-    trousers: 0x8A6A44,
-    shoes: 0x6A4C30,
-    cut: (sleeve: 3, ankle: 9, belt: null),
-    front: (x, y) => y < 2 || (x == 0 && y < 7) || (x == 7 && y < 7),
-    side: (x, y) => y < 2 || x < 6,
-    chest: (x, y) => y == 7 ? 0x7A4A2C : null,
-    back: (x, y) => y == 7 ? 0x7A4A2C : null,
+    iris: 0x9A5A2C,
+    colors: const {
+      "k": 0xDDA077,
+      "h": 0x5A3728,
+      "o": 0xF2603C,
+      "y": 0xFFC84A,
+      "Y": 0xFFE08A,
+      "w": 0xFFF6E2,
+      "r": 0xE8433D,
+      "L": 0x7A4A2C,
+      "g": _gold,
+      "t": 0x3F7F8C,
+      "f": 0x8A5633,
+    },
+    head: const [
+      "hhhhhhhh hhhhohhh hhhhhhhh hhhhhhhh",
+      "hhhhhhhh hhhhohhh hhhhhhhh hhhhhhhh",
+      "hhhkkkhh hhhhohhh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhohhh hhhhhhhh oooooooo",
+      "hkkkkkkh hhhhhhkh hhhhhhhh hhhhhhhh",
+      "hcknnkch hhhhhhkh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhkkh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhkkkh hhhhhhhh hhhhhhhh",
+    ],
+    body: const [
+      "ywwkkwwy yywwwwyy yyyy yyyy tttt",
+      "yywwwwyy yyyyyyyy yyyy yyyy tttt",
+      "yyyyyyyy yyyyyyyy yyyy yyyy tttt",
+      "yyyyyrgy yyyyyyyy yyyy YYYY tttt",
+      "yyyyyyry yyyyyyyy yyyy kkkk tttt",
+      "yyyyyyyy yyyyyyyy yyyy kkkk tttt",
+      "yyyyyyyy yyyyyyyy yyyy kkkk tttt",
+      "LLLggLLL LLLLLLLL LLLL kkkk tttt",
+      "YyyyyyyY YyyyyyyY YyyY kkkk ffff",
+      "tttttttt tttttttt tttt kkkk ffff",
+      "tttttttt tttttttt tttt kkkk ffff",
+      "tttttttt tttttttt tttt kkkk ffff",
+    ],
   );
-  const plate = 0x5ADFD8;
+  const plate = 0x4FDCD8;
   person(
     "bo",
-    skin: 0xEFC6A2,
-    hair: 0x46D0CB,
-    shirt: plate,
-    trousers: 0x4BCBC6,
-    shoes: 0x37AFAE,
-    front: (x, y) => y < 3 || x == 0 || x == 7,
-    side: (x, y) => true,
-    chest: (x, y) {
-      if (y == 0) return 0xB6FFF8;
-      if (y == 9) return 0x1F8486;
-      if (x == 3 && y < 7) return 0x9BF7F0;
-      return x == 4 && y < 7 ? 0x37AFAE : null;
+    iris: 0x3FA0C8,
+    colors: const {
+      "k": 0xF6CDA8,
+      "h": 0x45CFCF,
+      "H": 0xA6FBF4,
+      "p": plate,
+      "l": 0xB4FFF6,
+      "d": 0x2BA3B4,
+      "D": 0x1F7288,
+      "g": _gold,
     },
+    head: const [
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "HHHHHHHH hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hcknnkch hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "kkkkkkkk kkkkkkkk kkkkkkkk hhhhhhhh",
+    ],
+    body: const [
+      "llpkkpll llppppll llll llll pppp",
+      "lpppppdp lppppppd lppd lppd lppd",
+      "ppllpppd pppddppd pppd pppd lppd",
+      "pplppppd pppddppd pppd dddd lppd",
+      "pppppddd pppddppd ppdd pppp llpd",
+      "ddpppddd ddpddpdd dddd lppd dddd",
+      "pdddddpp pddddddp pddp lppd pppd",
+      "ppppppdd pppppppd pppd lppd lppd",
+      "pddddddp pddddddp pddp DDDD lppd",
+      "DDDggDDD DDDDDDDD DDDD kkkk dddd",
+      "lppddppd lppddppd lppd kkkk pppd",
+      "ppddddpd ppddddpd pppd kkkk DDDD",
+    ],
   );
-  final armor = helmet.toned(plate, depth: 0.8);
-  sheet.paint("plate", 16, 16, (x, y) => y == 0 ? 0xB6FFF8 : armor(x, y));
+  sheet.paint("plate", 16, 16, (x, y) {
+    if (y == 0) return 0xC2FFF8;
+    if (x < 2 && y < 6) return _tone(plate, 1.4);
+    return _tone(plate, x > 7 ? -0.9 : (y > 4 ? -0.6 : 0));
+  });
 
-  // The two at the camp, one of them in pyjamas.
+  // The two at the camp, one of them in pyjamas with small moons.
   person(
     "toby",
-    skin: 0xEDBE97,
-    hair: 0xD9B25A,
-    shirt: 0x8FB4DC,
-    trousers: 0x8FB4DC,
-    shoes: 0xEDBE97,
-    chest: (x, y) => y < 10 && x == 4 && y.isOdd ? 0xF4F6FA : null,
+    iris: 0x3E8FA8,
+    colors: const {
+      "k": 0xF7CBA3,
+      "h": 0xF2C75C,
+      "s": 0x8FBFF2,
+      "S": 0xF6FAFF,
+      "m": 0xFFE58A,
+    },
+    head: const [
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhhkhhkh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhhkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhhkkkk hhhhhhhh hhhhhhhh",
+      "ccknnkcc hhhhkkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhkkkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk kkkkkkkk khhkhhhk hhhhhhhh",
+    ],
+    body: const [
+      "sSSkkSSs sSSSSSSs ssss ssss ssss",
+      "ssSSSSss ssssssss ssss ssss ssms",
+      "sssSssss ssmssmss smss smss ssss",
+      "smsssmss ssssssss ssss ssss ssss",
+      "sssSssss ssssssss ssss ssss msss",
+      "ssssssss smsssmss ssms ssms ssss",
+      "smsSssms ssssssss ssss ssss ssss",
+      "ssssssss ssssssss ssss ssss ssms",
+      "sssSssss ssmssmss smss SSSS ssss",
+      "SSSSSSSS SSSSSSSS SSSS kkkk SSSS",
+      "ssssssss ssssssss ssss kkkk kkkk",
+      "ssssssss ssssssss ssss kkkk kkkk",
+    ],
   );
   person(
     "nora",
-    skin: 0x8A5A3C,
-    hair: 0x3A2B28,
-    shirt: 0x4F9A63,
-    trousers: 0x4C5270,
-    shoes: 0xD9D6CE,
-    front: (x, y) => y < 3 || (y == 3 && (x == 0 || x == 7)),
-    side: (x, y) => y < 3 || (x < 5 && y < 7),
-    chest: (x, y) => y > 5 && y < 9 && x > 1 && x < 6 ? 0x41834F : null,
+    iris: 0x7A4524,
+    colors: const {
+      "k": 0xA96D45,
+      "h": 0x40302F,
+      "s": 0x43AE6E,
+      "S": 0x5FC98A,
+      "p": 0x348F5B,
+      "w": 0xF6FAF2,
+      "b": 0x4A5B96,
+      "f": 0xF4F2EC,
+      "r": 0xE8554A,
+    },
+    head: const [
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhhkkhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhhkh hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhhhkkk hhhhhhhh hhhhhhhh",
+      "kcknnkck hhhhhkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhhhkkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhkkkkkk hhhhhhhh hhhhhhhh",
+    ],
+    body: const [
+      "SSSkkSSS SSSSSSSS SSSS ssss bbbb",
+      "ssSSSSss SSSSSSSS ssss ssss bbbb",
+      "sswsswss sSSSSSSs ssss ssss bbbb",
+      "sswsswss ssSSSSss ssss ssss bbbb",
+      "ssssswss ssssssss ssss ssss bbbb",
+      "ssssssss ssssssss ssss ssss bbbb",
+      "ssppppss ssssssss ssss ssss bbbb",
+      "spppppps ssssssss ssss ssss bbbb",
+      "spppppps ssssssss ssss pppp bbbb",
+      "pppppppp pppppppp pppp kkkk rrrr",
+      "bbbbbbbb bbbbbbbb bbbb kkkk ffff",
+      "bbbbbbbb bbbbbbbb bbbb kkkk ffff",
+    ],
   );
+
+  // The grown up zombie, dressed for a visit: pearls, and an apron with a
+  // pocket.
+  person(
+    "mum",
+    iris: 0x3A4A2A,
+    colors: const {
+      "k": _flesh,
+      "h": 0x8450A8,
+      "s": 0xE0639C,
+      "S": 0xF08CB8,
+      "o": 0xFFF8EA,
+      "w": 0xFBF1DE,
+      "p": 0xE4D3B8,
+      "f": 0x7A3F86,
+    },
+    head: const [
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhhhhhhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hhhkkkhh hhhhhhhh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhhkh hhhhhhhh hhhhhhhh",
+      "hkkkkkkh hhhhhkkh hhhhhhhh hhhhhhhh",
+      "kknkknkk hhhhkkkk hhhhhhhh hhhhhhhh",
+      "kkkkkkkk hhkkkkkk hhhhhhhh hhhhhhhh",
+      "knkkkkkk kkkkkkkk kkkkkkkk hhhhhhhh",
+    ],
+    body: const [
+      "sokokoks ssssssss ssss ssss ssss",
+      "ssokokss ssssssss ssss SSSS ssss",
+      "sssoosss ssssssss ssss SSSS ssss",
+      "swsssssw ssssssss ssss ssss ssss",
+      "swwwwwws ssssssss ssss kkkk ssss",
+      "wwwwwwww wwwwwwww wwww kkkk SSSS",
+      "swwwwwws ssswwsss ssss kknk kkkk",
+      "swppppws sswsswss ssss kkkk kkkk",
+      "swpwwpws swssssws ssss kkkk knkk",
+      "swppppws ssssssss ssss knkk ffff",
+      "swwwwwws ssssssss ssss kkkk ffff",
+      "SSSSSSSS SSSSSSSS SSSS kkkk ffff",
+    ],
+  );
+  sheet.paint("bun", 4, 4, (x, y) => _tone(0x8450A8, y == 0 ? 1.2 : -0.6));
+  _paintPip(sheet);
+}
+
+/// The skin of both zombies.
+const _flesh = 0x7DB95C;
+
+/// The small zombie: a head as large as that of a grown up, on half a body.
+void _paintPip(_PixelSheet sheet) {
+  const spots = [
+    "........",
+    ".--.....",
+    ".-....+.",
+    "........",
+    "........",
+    "......-.",
+    "+....--.",
+    "--------",
+  ];
+  final skin = _shaded(_flesh, spots);
+  for (final (index, side) in const [
+    "front",
+    "side",
+    "back",
+    "top",
+    "bottom",
+  ].indexed) {
+    sheet.paint("pip $side", 8, 8, (x, y) {
+      if (index > 0) return skin(x + index * 3, y);
+      // Round cheeks, and a nose that is no more than its shade.
+      if (y == 5 && (x == 1 || x == 6)) return _blend(_flesh, 0xE8785A, 0.35);
+      return _tone(skin(x, y), y == 5 && (x == 3 || x == 4) ? -0.8 : 0);
+    });
+  }
+  _paintIris(sheet, "pip", 0x3A4A2A);
+  const cream = 0xFFF4DE;
+  const red = 0xE5513F;
+  const shorts = 0x3F6FC2;
+  int stripes(int x, int y) =>
+      _tone(y % 4 < 2 ? cream : red, x == 3 ? -0.9 : 0);
+  int bare(int x, int y) => _tone(_flesh, x == 0 ? 0.5 : -0.8);
+  sheet
+    ..paint("stripes", 4, 6, stripes)
+    ..paint("pip arm", 2, 6, (x, y) => y < 2 ? stripes(x, y) : bare(x, y))
+    ..paint(
+      "pip leg",
+      2,
+      6,
+      (x, y) => y < 3 ? _tone(shorts, x == 0 ? 0.6 : -0.6) : bare(x, y),
+    )
+    ..paint(
+      "bag",
+      4,
+      4,
+      (x, y) => _tone(0xFFB836, y == 1 ? -2.6 : (y == 0 ? 0.8 : 0)),
+    )
+    ..paint("tuft", 2, 2, (x, y) => _tone(0xE07A2E, x == 0 ? 0.8 : -0.6));
 }
