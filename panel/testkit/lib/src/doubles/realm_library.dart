@@ -217,6 +217,8 @@ AuthoringDocument realmDocument({
       for (final cue in track.cues.expand((cue) => cue.withHeld)) {
         record(cue.cueId, cue.kind, {
           "name": skir.DataValue.wrapStringValue(cue.name),
+          if (cue.kind == "wordsCue")
+            "text": skir.DataValue.wrapStringValue(cue.says ?? ""),
           "placement": switch (cue.endFrame) {
             final end? => TimelineSegmentPlacement(
               startFrame: cue.startFrame,
@@ -394,13 +396,15 @@ skir.TypeDefinitionId libraryType(String kind) => _definition(kind);
 /// With [scenesInBooks] a scene is a kind of page instead of a section, beside
 /// the kinds "sequencePage", "staticPage" and "manifestPage".
 ///
-/// With [cuesHoldCues] a cue owns cues, as a track does.
+/// With [cuesHoldCues] a cue owns cues, as a track does. Each of [drawnKinds]
+/// has an item presentation of its own.
 CheckedEditorCatalog libraryCatalog({
   skir.CatalogGeneration? generation,
   skir.ResourcesLayout? booksLayout,
   Map<String, String> pageKinds = const {},
   bool scenesInBooks = false,
   bool cuesHoldCues = false,
+  Set<String> drawnKinds = const {},
 }) {
   final text = skir.TypeTemplate.wrapScalar(skir.ScalarKind.text);
   final integer = skir.TypeTemplate.wrapScalar(
@@ -603,6 +607,7 @@ CheckedEditorCatalog libraryCatalog({
         ),
         fields: fields[wider]!,
         fieldsOf: wider,
+        own: {if (name == "wordsCue") "text": text},
         ancestors: [wider],
         display: _sectionDisplays[name],
       ),
@@ -743,7 +748,15 @@ CheckedEditorCatalog libraryCatalog({
     bindingId: configuredValueBindingId,
     path: skir.ValuePath(segments: [skir.PathSegment.createField(name: name)]),
   );
-  for (final kind in ["tag", "book", "page", "scene", "track", "cue"]) {
+  for (final kind in [
+    "tag",
+    "book",
+    "page",
+    "scene",
+    "track",
+    "cue",
+    ...drawnKinds,
+  ]) {
     final reference = field(kind == "book" ? "title" : "name");
     final input = skir.PresentationNode(
       nodeId: "library.$kind.${reference.path.segments.single}",
@@ -770,7 +783,9 @@ CheckedEditorCatalog libraryCatalog({
     present(kind, skir.PresentationRole.inspector, input);
     present(kind, skir.PresentationRole.referencePreview, label);
     if (kind == "page") present(kind, skir.PresentationRole.workspace, input);
-    if (kind == "tag") present(kind, skir.PresentationRole.item, label);
+    if (kind == "tag" || drawnKinds.contains(kind)) {
+      present(kind, skir.PresentationRole.item, label);
+    }
   }
   // [relation] names the link collection the field holds; members are its links.
   skir.PresentationNode resources(

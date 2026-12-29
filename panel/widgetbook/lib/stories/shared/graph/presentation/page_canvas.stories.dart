@@ -268,6 +268,25 @@ Widget sceneUseCase(BuildContext context) => Story(
   ),
 );
 
+@widgetbook.UseCase(
+  name: "A scene with many tracks",
+  type: Timeline,
+  path: _path,
+)
+Widget crowdedSceneUseCase(BuildContext context) => Story(
+  [
+    signedIn(ada, organization: acme),
+    realm(books: [_lighthouse], pages: _aroundTheScene, scenes: [_storm]),
+    operations(const [RealmOperation.delete()]),
+  ],
+  at: PanelLocation.route(
+    const RealmRouteTree().surface(
+      showcaseScope,
+      SurfaceTarget.resource(routed: _storm.sceneId),
+    ),
+  ),
+);
+
 /// The book of the page with entries above, with the same pages around it.
 final _lighthouse = book("The drowned lighthouse")
     .copyWith(icon: "material-symbols:sailing", color: const Color(0xff1565c0));
@@ -355,5 +374,66 @@ final _lampGoesOut = scene(
         cue("Who was here?", kind: "wordsCue", from: 255, to: 300),
       ],
     ),
+  ],
+);
+
+final _storm = scene(
+  "The night of the storm",
+  book: _lighthouse,
+  chapter: "Act 1.The harbour.The lighthouse",
+  tracks: [
+    ..._lampGoesOut.tracks.take(4),
+    track(
+      "Narrator",
+      kind: "wordsTrack",
+      cues: [
+        cue(
+          "It was lit an hour ago",
+          kind: "wordsCue",
+          from: 40,
+          to: 150,
+          says:
+              "It was lit an hour ago. I saw it from the boat, clear as day, "
+              "and nobody has been up those stairs since the bell rang.",
+        ),
+        cue(
+          "Who was here?",
+          kind: "wordsCue",
+          from: 170,
+          to: 300,
+          says:
+              "Somebody was here before us. Look at the dust on the glass, and "
+              "at the oil that is still warm. Do not touch anything.",
+        ),
+      ],
+    ),
+    for (final (name, what, from, to) in const [
+      ("The fisherman", "Rows ashore", 0, 120),
+      ("The mayor", "Looks away", 80, 210),
+      ("The dog", "Barks", 150, 190),
+    ])
+      track(
+        name,
+        kind: "personTrack",
+        cues: [cue(what, kind: "personCue", from: from, to: to)],
+      ),
+    for (final (name, what, from, to) in const [
+      ("Rain", "Rain on the roof", 0, 300),
+      ("Thunder", "Far away", 60, 100),
+    ])
+      track(
+        name,
+        kind: "soundTrack",
+        cues: [cue(what, kind: "soundCue", from: from, to: to)],
+      ),
+    for (final (name, what, from, to) in const [
+      ("The sky", "Lightning", 58, 66),
+      ("Windows", "Go dark", 140, 260),
+    ])
+      track(
+        name,
+        kind: "lightTrack",
+        cues: [cue(what, kind: "lightCue", from: from, to: to)],
+      ),
   ],
 );

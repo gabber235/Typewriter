@@ -29,6 +29,11 @@ class TimelineData {
   final Map<TimelineIdentifier, TimelineElement> elementsById = {};
   final Map<TimelineIdentifier, TimelineIdentifier> trackByElementId = {};
 
+  /// The track [id] is or stands on.
+  TimelineIdentifier? trackOf(TimelineIdentifier id) =>
+      trackByElementId[id] ??
+      tracks.firstWhereOrNull((track) => track.id == id)?.id;
+
   /// Moves the element [id] within its owner, or [into] another one where it
   /// keeps its place on the whole timeline. Null when it does not fit there.
   MoveTimelinePreview? movePreview(
@@ -479,6 +484,7 @@ class TimelinePlacedElement {
     required this.previewState,
     required this.frames,
     this.laneCount = 1,
+    this.rowHeight = 0,
     this.around = const TimelineSurroundings(),
     this.shownFrom = 0,
     this.shown = 1,
@@ -491,6 +497,9 @@ class TimelinePlacedElement {
   /// The lanes it takes, with those of everything in it.
   final int laneCount;
   final Rect rect;
+
+  /// The height of its own lane, above that of what is in it.
+  final double rowHeight;
   final TimelinePreviewState previewState;
 
   /// The first and the last frame it covers on the whole timeline.
@@ -516,6 +525,7 @@ class TimelinePlacedElement {
     laneIndex: laneIndex,
     laneCount: laneCount,
     rect: rect,
+    rowHeight: rowHeight,
     previewState: previewState,
     around: TimelineSurroundings(
       roomAfter: after == null ? double.infinity : after.rect.left - rect.right,

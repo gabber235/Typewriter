@@ -250,26 +250,28 @@ sealed class PortableTimelinePlacement with _$PortableTimelinePlacement {
 abstract class PortableTimelineCueProjection
     with _$PortableTimelineCueProjection {
   factory PortableTimelineCueProjection({
-    required skir.ResourceId resource,
-    required skir.ResourceAppearance appearance,
+    required PortableResourceProjection resourceProjection,
     required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) => PortableTimelineCueProjection._value(
-    resource: resource,
-    appearance: appearance,
+    resourceProjection: resourceProjection,
     kind: kind,
     placement: placement,
     children: List.unmodifiable(children),
   );
 
   const factory PortableTimelineCueProjection._value({
-    required skir.ResourceId resource,
-    required skir.ResourceAppearance appearance,
+    required PortableResourceProjection resourceProjection,
     required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) = _PortableTimelineCueProjection;
+
+  const PortableTimelineCueProjection._();
+
+  skir.ResourceId get resource => resourceProjection.resource;
+  skir.ResourceAppearance get appearance => resourceProjection.appearance;
 }
 
 /// The members of a resources binding in link order, the edges among them,

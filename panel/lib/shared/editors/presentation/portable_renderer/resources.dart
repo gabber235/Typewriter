@@ -1249,10 +1249,26 @@ TimelineElement? _timelineElement(
   final selectable = PortableResourcesInteractionScope.maybeOf(context)
       ?.selectableFor
       ?.call(cue.resource);
+  final projected = cue.resourceProjection;
+  final own = scope.catalog?.selectPresentation(
+    projected.configuration,
+    skir.PresentationRole.item,
+  );
+  final WidgetBuilder? body =
+      own is SelectedEditorPresentation &&
+          _hasOwnItem(own, projected.configuration)
+      ? (_) => PortablePresentationNodeRenderer(
+          node: own.material.layout,
+          scope: scope.forResourcePresentation(projected, own),
+          fillAvailableSpace: true,
+        )
+      : null;
   Widget build(BuildContext _, TimelineElementBuildData data) => TimelineCue(
     data: data,
     appearance: cue.appearance,
     kind: cue.kind,
+    fact: resourceFact(projected.value),
+    body: body,
     selectableId: selectable,
     onOpen: open,
   );
@@ -1305,13 +1321,15 @@ TimelineStyle _resourceTimelineStyle(
       base.rulerHeight,
       positive: true,
     ),
-    trackPadding: dimension(appearance.trackPadding, base.trackPadding),
-    laneHeight: dimension(
-      appearance.laneHeight,
-      base.laneHeight,
-      positive: true,
+    lanes: TimelineLanes(
+      height: dimension(
+        appearance.laneHeight,
+        base.lanes.height,
+        positive: true,
+      ),
+      gap: dimension(appearance.laneGap, base.lanes.gap),
+      padding: dimension(appearance.trackPadding, base.lanes.padding),
     ),
-    laneGap: dimension(appearance.laneGap, base.laneGap),
     headerPadding: dimension(appearance.headerPadding, base.headerPadding),
     minHeaderWidth: base.minHeaderWidth,
     maxHeaderWidth: base.maxHeaderWidth,
