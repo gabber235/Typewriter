@@ -64,6 +64,16 @@ void main() {
     await panel.openSurface(exampleTagsId);
     await panel.settle();
     expect(panel.shows("Tags bring together what belongs together"), isTrue);
+
+    final catalog = ExampleRealm.catalog;
+    final settings = ExampleRealm.document.entries.values.firstWhere(
+      (entry) =>
+          catalog.typeDefinitionName(entry.content.configuration.definition) ==
+          "Configurations",
+    );
+    await panel.openSurface(settings.id);
+    await panel.settle();
+    expect(panel.shows("Settle it once instead of everywhere"), isTrue);
   });
 
   testWidgets("the shelf finds by name and by tag", (tester) async {
@@ -92,15 +102,39 @@ void main() {
     final panel = await open(tester, books);
     expect(shown().first, "Zebra");
 
-    await tester.tap(find.text("As you placed them"));
+    await tester.tap(find.text("Your order"));
     await panel.settle();
-    await tester.tap(find.text("By name").last);
+    await tester.tap(find.text("Name").last);
     await panel.settle();
 
     expect(shown(), ["Atlas", "Court", "Letters", "Mill", "Salt", "Zebra"]);
     expect(
       panel.world.requireRealm.document.relations.children[libraryId]!.first,
       books.first.bookId,
+    );
+  });
+
+  testWidgets("a card grows as a whole with the text a person reads", (
+    tester,
+  ) async {
+    await open(tester, books);
+    // As a person sees it, whatever size the card thinks it has.
+    double width() {
+      final name = find.text("Zebra", findRichText: true).last;
+      final box = tester.renderObject<RenderBox>(name);
+      return box.localToGlobal(box.size.topRight(Offset.zero)).dx -
+          box.localToGlobal(Offset.zero).dx;
+    }
+
+    final before = width();
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(width(), closeTo(before * 2, before * 0.04));
+    expect(
+      tester.getSize(find.text("Zebra", findRichText: true).last).width,
+      closeTo(before, before * 0.04),
     );
   });
 

@@ -227,14 +227,14 @@ class PlaceBar extends HookConsumerWidget {
       final path = shape == null ? null : document.textAt(id, shape.folder);
       steps.addAll([
         for (final chapter in (path ?? "").split("."))
-          if (chapter.isNotEmpty) PlaceStep(chapter),
+          if (chapter.isNotEmpty) PlaceStep(chapter.readable),
       ]);
       final record = document.resource(id);
       if (record == null) continue;
       final look = document.catalog.appearanceOf(record);
       steps.add(
         PlaceStep(
-          look.label,
+          look.name,
           icon: look.icon,
           color: look.accentColor,
           onPressed: id == resource ? null : () => open(id),
@@ -256,6 +256,9 @@ class PlaceTrail extends StatelessWidget {
   static const _between = 18.0;
   static const _icon = 24.0;
   static const _around = 12.0;
+
+  /// The menu of the steps that do not fit, an icon button.
+  static const _fold = 40.0;
 
   /// The open place, the [last], stands out from the way to it.
   static TextStyle _faceOf(TextStyle style, {required bool last}) =>
@@ -287,7 +290,7 @@ class PlaceTrail extends StatelessWidget {
         double needed() =>
             widths.first +
             (steps.length == 1 ? 0 : widths.skip(1 + folded).sum) +
-            (folded == 0 ? 0 : 36) +
+            (folded == 0 ? 0 : _fold) +
             _between * (steps.length - folded);
         while (folded < steps.length - 2 && needed() > constraints.maxWidth) {
           folded++;
@@ -449,12 +452,12 @@ class _RecentMenu extends ConsumerWidget {
           : document.resource(trail[trail.length - 2]);
       entries.add(
         ChoiceMenuEntry(
-          label: look.label,
+          label: look.name,
           icon: ResourceIcon(icon: look.icon, color: look.accentColor),
           detail: owner == null
               ? null
               : Text(
-                  document.catalog.appearanceOf(owner).label,
+                  document.catalog.appearanceOf(owner).name,
                   style: Theme.of(context).textTheme.bodySmall!
                       .copyWith(color: context.colors.contentSecondary),
                 ),

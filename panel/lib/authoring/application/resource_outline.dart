@@ -104,6 +104,12 @@ sealed class OutlineItem {
 
   /// Tells it apart from every other item, also after a change.
   Object get key;
+
+  /// The name as it is written, which is what a person edits and what a path
+  /// is made of.
+  String get written;
+
+  /// The name as people read it.
   String get name;
 
   /// Every member in it, or itself.
@@ -126,11 +132,13 @@ sealed class OutlineItem {
 
 /// Exists only through the members in it, as a chapter of a Book does.
 final class OutlineFolder extends OutlineItem {
-  OutlineFolder(super.parent, this.path, this.name);
+  OutlineFolder(super.parent, this.path, this.written);
 
   final String path;
   @override
-  final String name;
+  final String written;
+  @override
+  String get name => written.readable;
 
   /// Folders and members, in the order of the tree.
   final items = <OutlineItem>[];
@@ -147,18 +155,24 @@ final class OutlineFolder extends OutlineItem {
 }
 
 final class OutlineMember extends OutlineItem {
-  OutlineMember(super.parent, this.id, this.item, this.look);
+  OutlineMember(super.parent, this.id, this.item, this._look);
 
   final skir.ResourceId id;
 
   /// Its place in the owning list.
   final skir.ItemId item;
-  final skir.ResourceAppearance look;
+  final skir.ResourceAppearance Function() _look;
+
+  /// Worked out for what a person sees or looks for, since a Book can hold
+  /// thousands of pages.
+  late final skir.ResourceAppearance look = _look();
 
   @override
   skir.ResourceId get key => id;
   @override
-  String get name => look.label;
+  String get written => look.label;
+  @override
+  String get name => look.name;
   @override
   Iterable<OutlineMember> get members => [this];
 }
@@ -232,7 +246,7 @@ final class ResourceOutline {
         folder,
         id,
         item.id,
-        _lookOf(document.catalog, record),
+        () => _lookOf(document.catalog, record),
       );
       byId[id] = member;
       folder.items.add(member);
@@ -284,7 +298,7 @@ final class ResourceOutline {
 
     void add(OutlineFolder folder, {required bool all}) {
       for (final item in folder.items) {
-        final hit = all || holds(item.name);
+        final hit = all || holds(item.name) || holds(item.written);
         final at = lines.length;
         lines.add(item);
         if (item is OutlineFolder) add(item, all: hit);
@@ -363,7 +377,7 @@ final class ResourceOutline {
           OutlineMember() => spot.folder,
           OutlineFolder() => joinOutlinePath([
             spot.folder,
-            item.name,
+            item.written,
             member.parent!.path.substring(item.path.length),
           ]),
         };

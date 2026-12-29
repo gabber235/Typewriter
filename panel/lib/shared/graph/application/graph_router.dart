@@ -16,12 +16,16 @@ abstract class GraphLineEnd with _$GraphLineEnd {
 final class GraphRouter {
   const GraphRouter({required this.clearance});
 
-  /// How far a line goes out of a card before it turns. It keeps half of that
-  /// from cards it passes.
+  /// How far a line goes out of a card before it turns. It keeps as far from
+  /// cards it passes, and half of that where there is no other way.
   final double clearance;
 
   static const _turn = 40.0;
   static const _crossing = 100000.0;
+
+  /// What every pixel costs that a line runs closer beside a card than it
+  /// should. A turn is less than a card's length of that.
+  static const _close = 0.6;
 
   /// Where a line between [from] and [to] can go. What lies outside does not
   /// change it.
@@ -46,6 +50,7 @@ final class GraphRouter {
             !(_holds(card, from.at) && _holds(card, to.at)))
           card.inflate(clearance / 2 - 0.5),
     ];
+    final around = [for (final card in near) card.inflate(clearance / 2)];
 
     final straight = [from.at, to.at];
     if ((from.at.dx == to.at.dx || from.at.dy == to.at.dy) &&
@@ -76,6 +81,12 @@ final class GraphRouter {
         for (final card in near) {
           if (_meets(card, corners[i - 1], corners[i])) cost += _crossing;
         }
+        for (final card in around) {
+          if (cost >= least) return;
+          if (_meets(card, corners[i - 1], corners[i])) {
+            cost += _beside(card, corners[i - 1], corners[i]) * _close;
+          }
+        }
       }
       if (cost >= least) return;
       least = cost;
@@ -87,11 +98,13 @@ final class GraphRouter {
     final columns = <double>{
       start.dx,
       end.dx,
+      for (final card in around) ...[card.left - 0.5, card.right + 0.5],
       for (final card in near) ...[card.left - 1, card.right + 1],
     };
     final rows = <double>{
       start.dy,
       end.dy,
+      for (final card in around) ...[card.top - 0.5, card.bottom + 0.5],
       for (final card in near) ...[card.top - 1, card.bottom + 1],
     };
     void upright() {
@@ -167,6 +180,14 @@ final class GraphRouter {
       max(one.dx, other.dx) > card.left &&
       min(one.dy, other.dy) < card.bottom &&
       max(one.dy, other.dy) > card.top;
+
+  /// How long the way from [one] to [other] runs beside [card].
+  static double _beside(Rect card, Offset one, Offset other) =>
+      one.dy == other.dy
+      ? min(card.right, max(one.dx, other.dx)) -
+            max(card.left, min(one.dx, other.dx))
+      : min(card.bottom, max(one.dy, other.dy)) -
+            max(card.top, min(one.dy, other.dy));
 
   /// Leaves out the corners at which the line does not turn.
   static List<Offset> _withoutStops(List<Offset> corners) {

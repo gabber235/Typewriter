@@ -112,7 +112,9 @@ class Graph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) =>
-        _GraphView(graph: this, size: constraints.biggest),
+    // What moves on it leaves the page around it as it is.
+    builder: (context, constraints) => RepaintBoundary(
+      child: _GraphView(graph: this, size: constraints.biggest),
+    ),
   );
 }

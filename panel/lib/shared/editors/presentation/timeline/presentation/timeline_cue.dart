@@ -1,15 +1,19 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// A labelled timeline element its user can drag to new frames, select and
-/// open.
+/// A named timeline element its user can drag to new frames, select and open.
 ///
 /// Segments get [TimelineSegmentSurface], so dragging the body moves them and
 /// dragging an edge resizes them; keyframes get [TimelineKeyframeSurface].
 /// With a [selectableId] the cue is a [Selector]: a tap selects and focuses
 /// it, which lets the timeline's keyboard move and resize modes act on it,
 /// and a double tap opens it. Without one, a tap opens it. The cue reads as
-/// [label] to assistive technology. Committing the frames stays with the
+/// its name to assistive technology. Committing the frames stays with the
 /// timeline's caller.
+///
+/// A name that does not fit on the cue stands in the free room behind it. Where
+/// there is none only the icon is left, and pointing at the cue tells the name.
 ///
 /// While a timeline move or resize mode is active, the arrow keys on a
 /// focused cue drive that mode instead of the cue's closed context menu,
@@ -17,16 +21,16 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class TimelineCue extends HookConsumerWidget {
   const TimelineCue({
     required this.data,
-    required this.label,
+    required this.appearance,
+    required this.kind,
     this.selectableId,
     this.onOpen,
     super.key,
   });
 
   final TimelineElementBuildData data;
-
-  /// The name the user reads on the cue.
-  final String label;
+  final skir.ResourceAppearance appearance;
+  final String kind;
 
   /// What selecting the cue selects; its id must be the element's
   /// [TimelineIdentifier] id. Null leaves the cue unselectable.
@@ -34,6 +38,13 @@ class TimelineCue extends HookConsumerWidget {
 
   /// Opens what the cue stands for; null when the cue opens nothing.
   final VoidCallback? onOpen;
+
+  static const _icon = 18.0;
+  static const _before = 8.0;
+  static const _between = 7.0;
+
+  /// The shortest a name may be cut to and still say something.
+  static const _shortest = 64.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -52,66 +63,121 @@ class TimelineCue extends HookConsumerWidget {
 
   // ignore: avoid_positional_boolean_parameters
   Widget _cue(BuildContext context, bool highlighted) {
-    final color = data.element.color;
+    final colors = context.colors;
+    final accent = appearance.accentColor;
+    // Only what is selected or held has a ring.
     final strong = data.isPrimaryPreview || highlighted;
-    final ground = context.colors.surfaceRaised;
-    // Only what is selected or held has a ring. The bar at its start tells
-    // where a cue begins, also when cues follow each other at once.
-    final outlineColor = strong ? context.colors.selection : color;
+    final outlineColor = strong ? colors.selection : accent;
     final outlineWidth = strong ? 2.0 : 0.0;
-    final text = context.theme.textTheme.bodyMedium?.copyWith(
+    final ink = Color.lerp(
+      accent,
+      colors.contentPrimary,
+      context.isDarkMode ? 0.3 : 0.18,
+    )!;
+    final style = context.theme.textTheme.bodyMedium?.copyWith(
       fontSize: 13,
+      height: 1.2,
       fontVariations: const [.weight(600)],
-      color: context.colors.contentPrimary,
+      color: colors.contentPrimary,
     );
-    final surface = switch (data.element) {
-      TimelineSegment() => TimelineSegmentSurface(
-        data: data,
-        fillColor: Color.alphaBlend(
-          color.withValues(alpha: data.isPreview ? 0.34 : 0.22),
-          ground,
-        ),
-        outlineColor: outlineColor,
-        outlineWidth: outlineWidth,
-        child: Row(
-          children: [
-            Container(
-              width: 4,
-              margin: const EdgeInsetsDirectional.fromSTEB(4, 5, 0, 5),
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(2),
-              ),
+    final words = Text(
+      appearance.name,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    final measured = TextPainter(
+      text: TextSpan(text: appearance.name, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final whole = measured.width.ceilToDouble() + 1;
+    measured.dispose();
+    final width = data.placed.rect.width;
+    final icon = ResourceIcon(icon: appearance.icon, color: ink, size: _icon);
+
+    final segment = data.element is TimelineSegment;
+    final shown = data.placed.shownFrom;
+    final free = width - shown - _before - _icon - _between - _before;
+    final inside = segment && free >= min(whole, _shortest);
+    final behind = data.placed.roomAfter - _between - _before;
+    final outside = !inside && behind >= min(whole, _shortest);
+    // A hair of ground keeps two that follow each other apart.
+    final surface = segment
+        ? Padding(
+            padding: EdgeInsets.only(
+              right: min(context.spacing.space1, width) / 2,
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 8, end: 6),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: text,
+            child: TimelineSegmentSurface(
+              data: data,
+              fillColor: Color.alphaBlend(
+                accent.withValues(
+                  alpha: data.isPreview || strong ? 0.36 : 0.24,
                 ),
+                colors.surfaceRaised,
+              ),
+              outlineColor: outlineColor,
+              outlineWidth: outlineWidth,
+              child: inside
+                  ? Padding(
+                      padding: EdgeInsets.only(
+                        left: shown + _before,
+                        right: _before,
+                      ),
+                      child: Row(
+                        spacing: _between,
+                        children: [
+                          icon,
+                          Expanded(child: words),
+                        ],
+                      ),
+                    )
+                  : width >= _icon + 4
+                  ? Center(child: icon)
+                  : const SizedBox.shrink(),
+            ),
+          )
+        : TimelineKeyframeSurface(
+            data: data,
+            fillColor: ink,
+            outlineColor: outlineColor,
+            outlineWidth: outlineWidth,
+            child: const SizedBox.expand(),
+          );
+    // The cue reads as its name alone whatever its surface draws inside;
+    // the plane gives every element its own node, so the name merges into
+    // the cue's focus node when it is selectable.
+    final readable = inside ? free >= whole : outside && behind >= whole;
+    final cue = ExcludeSemantics(
+      child: Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.expand,
+        children: [
+          surface,
+          if (outside)
+            Positioned(
+              left: width + (segment ? _between : 0),
+              top: 0,
+              bottom: 0,
+              width: min(whole, behind),
+              child: IgnorePointer(
+                child: Align(alignment: Alignment.centerLeft, child: words),
               ),
             ),
-          ],
-        ),
+        ],
       ),
-      TimelineKeyframe() => TimelineKeyframeSurface(
-        data: data,
-        fillColor: color,
-        outlineColor: outlineColor,
-        outlineWidth: outlineWidth,
-        child: const SizedBox.expand(),
-      ),
-    };
-    // The cue reads as its label alone whatever its surface draws inside;
-    // the plane gives every element its own node, so the label merges into
-    // the cue's focus node when it is selectable.
+    );
     return Semantics(
-      label: label,
-      child: ExcludeSemantics(child: surface),
+      label: appearance.name,
+      child: readable || data.isPreview
+          ? cue
+          : Tooltip(
+              message: appearance.name,
+              excludeFromSemantics: true,
+              child: cue,
+            ),
     );
   }
 }

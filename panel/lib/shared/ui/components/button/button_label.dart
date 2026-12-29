@@ -4,7 +4,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// text share stay, and only the rest is erased and typed again. With only a few
 /// letters there is nothing to type, and the label would just blink. Those roll
 /// over instead, each letter pushing the old one out. A label that is not
-/// [typed] changes at once, since a value may change faster than that.
+/// [typed] changes at once, since a value may change faster than that. So does
+/// a label that only just came up, since nobody has read it yet.
 ///
 /// The width goes straight to what the new text needs, so whatever stands beside
 /// the button moves once and one way. A narrower one waits for the letters that
@@ -31,6 +32,7 @@ class ButtonLabel extends HookWidget {
   final double rippleAfter;
 
   static const _stroke = Duration(milliseconds: 22);
+  static const _reading = Duration(milliseconds: 400);
   static const _roll = Duration(milliseconds: 420);
 
   /// The most letters that are too few to type.
@@ -47,7 +49,13 @@ class ButtonLabel extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final still = !typed || MediaQuery.disableAnimationsOf(context);
+    final read = useAnimationController(duration: _reading);
+    useEffect(() {
+      unawaited(read.forward());
+      return null;
+    }, [read]);
+    final still =
+        !typed || !read.isCompleted || MediaQuery.disableAnimationsOf(context);
     // An animation and not a timer, so it stops with everything else that moves.
     final typing = useAnimationController();
     final before = useRef(text);

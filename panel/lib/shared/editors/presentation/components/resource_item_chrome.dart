@@ -43,7 +43,7 @@ class ResourceItemChrome extends StatelessWidget {
         ? accent.withValues(alpha: 0.08)
         : accent.withValues(alpha: 0);
     final label = Text(
-      appearance.label,
+      appearance.name,
       overflow: TextOverflow.ellipsis,
       maxLines: density == ResourceItemDensity.card ? 2 : 1,
       textAlign: density == ResourceItemDensity.card
@@ -129,7 +129,7 @@ class ResourceItemChrome extends StatelessWidget {
             color: appearance.accentColor,
             size: NavigationRowFace.iconSize,
           ),
-          label: appearance.label,
+          label: appearance.name,
           selected: interaction.routed,
         ),
       ),

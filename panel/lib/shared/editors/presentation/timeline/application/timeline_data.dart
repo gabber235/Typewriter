@@ -286,6 +286,8 @@ class TimelinePlacedElement {
     required this.rect,
     required this.previewState,
     this.childrenRect,
+    this.roomAfter = double.infinity,
+    this.shownFrom = 0,
   });
 
   final TimelineIdentifier trackId;
@@ -294,6 +296,35 @@ class TimelinePlacedElement {
   final Rect rect;
   final Rect? childrenRect;
   final TimelinePreviewState previewState;
+
+  /// The free pixels between its end and the next element in its lane.
+  final double roomAfter;
+
+  /// How far into it the visible part begins, when it is scrolled half away.
+  final double shownFrom;
+
+  TimelinePlacedElement withRoom(double? after) => after == null
+      ? this
+      : TimelinePlacedElement(
+          trackId: trackId,
+          element: element,
+          laneIndex: laneIndex,
+          rect: rect,
+          previewState: previewState,
+          childrenRect: childrenRect,
+          roomAfter: after,
+          shownFrom: shownFrom,
+        );
+
+  /// The first and the last frame it covers on the whole timeline.
+  (int, int) framesAt(double pixelsPerFrame) {
+    if (element is TimelineKeyframe) {
+      final frame = (rect.center.dx / pixelsPerFrame - 0.5).round();
+      return (frame, frame);
+    }
+    final start = (rect.left / pixelsPerFrame).round();
+    return (start, start + element.frameDuration);
+  }
 
   bool get isPreview => previewState != TimelinePreviewState.none;
   bool get isPrimaryPreview => previewState == TimelinePreviewState.active;

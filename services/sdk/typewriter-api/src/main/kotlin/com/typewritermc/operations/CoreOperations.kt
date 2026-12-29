@@ -17,7 +17,7 @@ object Delete : ResourceOperation<Unit> {
             group(OperationGroup.DESTRUCTIVE)
             inspector(OperationInspector.ButtonWrapper(ButtonVariant.FILLED))
         }
-        confirm("Delete the selected resources and their owned contents?") { title("Delete resources") }
+        confirm("Everything inside goes too. Undo brings it back.") { title("Delete this?") }
         gestures { shortcut(OperationShortcut.DELETE) }
         availableWhen { if (subjects.any { it.isSingleton }) OperationAvailability.HIDDEN else OperationAvailability.ENABLED }
         return prepare { subjects.delete() }
@@ -31,6 +31,7 @@ object Duplicate : ResourceOperation<Unit> {
             icon("mdi:content-copy")
             group(OperationGroup.ORGANIZE, order = 40)
         }
+        gestures { shortcut(OperationShortcut.DUPLICATE) }
         availableWhen {
             if (subjects.any { it.isSingleton }) OperationAvailability.HIDDEN else subjects.cloneability.availability()
         }

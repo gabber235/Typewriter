@@ -153,14 +153,16 @@ class _OutlineLine extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final hovered = useState(false);
-    final corners = context.shapes.smallBorderRadius;
+    final corners = context.shapes.mediumBorderRadius;
     final folder = item is OutlineFolder;
     final color = look.routed
         ? context.colors.contentPrimary
         : context.colors.contentSecondary;
     final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
       color: color,
-      height: 1.2,
+      // A shortened name is cut at its own line, which has to hold the tail of
+      // a letter.
+      height: 1.4,
       fontVariations: [.weight(look.routed || folder ? 600 : 450)],
     );
     final sign = measures.line >= 40 ? 20.0 : 16.0;
@@ -198,7 +200,7 @@ class _OutlineLine extends HookWidget {
           Expanded(
             child: naming
                 ? _OutlineNameField(
-                    name: item.name,
+                    name: item.written,
                     folder: folder,
                     style: style,
                     onDone: actions.onNamed,
@@ -370,12 +372,20 @@ class _MarkSign extends StatelessWidget {
         children: [
           const SizedBox(width: 2),
           if (mark.unsaved)
-            SizedBox.square(
-              dimension: 6,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.colors.contentSecondary,
-                  shape: BoxShape.circle,
+            // Most changes are saved before anybody could wonder.
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 1200),
+              curve: const Interval(0.8, 1),
+              builder: (context, shown, dot) =>
+                  Opacity(opacity: shown, child: dot),
+              child: SizedBox.square(
+                dimension: 6,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: context.colors.contentSecondary,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
             ),
@@ -446,6 +456,13 @@ class _OutlineNameField extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final text = useTextEditingController(text: name);
+    // Chosen from the first frame on, so that no cursor blinks at the end.
+    useMemoized(
+      () => text.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: name.length,
+      ),
+    );
     final field = useMemoized(InputFieldController.new);
     useEffect(() => field.dispose, [field]);
     // The tree around it has the keyboard, so it does not get it by itself.
@@ -600,17 +617,14 @@ class _KeptFolders extends StatelessWidget {
           top: (folders.last.at + 1) * line,
           left: 0,
           right: 0,
-          height: 6,
+          height: 16,
           child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    context.colors.contentPrimary.withValues(alpha: 0.10),
-                    context.colors.contentPrimary.withValues(alpha: 0),
-                  ],
+                  colors: [ground, ground.withValues(alpha: 0)],
                 ),
               ),
             ),
@@ -653,37 +667,111 @@ class _GuidesPainter extends CustomPainter {
       old.measures.step != measures.step;
 }
 
+/// A line that is drawn away from its place, or not completely yet, while the
+/// tree changes. It is pressed where it will be.
+class _LineOnItsWay extends SingleChildRenderObjectWidget {
+  const _LineOnItsWay({
+    required this.progress,
+    required this.place,
+    required super.child,
+  });
+
+  final Animation<double> progress;
+  final ({double shift, double opacity}) Function(double progress)? place;
+
+  @override
+  _RenderLineOnItsWay createRenderObject(BuildContext context) =>
+      _RenderLineOnItsWay(progress, place);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderLineOnItsWay renderObject,
+  ) => renderObject.show(progress, place);
+}
+
+class _RenderLineOnItsWay extends RenderProxyBox {
+  _RenderLineOnItsWay(this._progress, this._place);
+
+  Animation<double> _progress;
+  ({double shift, double opacity}) Function(double progress)? _place;
+
+  void show(
+    Animation<double> progress,
+    ({double shift, double opacity}) Function(double progress)? place,
+  ) {
+    if (!identical(progress, _progress)) {
+      if (attached) {
+        _progress.removeListener(markNeedsPaint);
+        progress.addListener(markNeedsPaint);
+      }
+      _progress = progress;
+    } else if (place == null && _place == null) {
+      return;
+    }
+    _place = place;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _progress.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _progress.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final now = _place?.call(_progress.value);
+    if (now == null) return super.paint(context, offset);
+    if (now.opacity <= 0) return;
+    final at = offset + Offset(0, now.shift);
+    if (now.opacity >= 1) return super.paint(context, at);
+    context.pushOpacity(at, (now.opacity * 255).round(), super.paint);
+  }
+}
+
 /// The highlight behind the open member, which glides to the next one. It
-/// follows from the number of the line, also when that line is out of sight.
+/// follows from the place of the line, also when that line is out of sight.
 class _OutlinePainter extends CustomPainter {
   _OutlinePainter({
     required this.scroll,
     required this.glide,
+    required this.shifted,
     required this.from,
     required this.to,
     required this.line,
     required this.color,
     required this.radius,
-  }) : super(repaint: Listenable.merge([scroll, glide]));
+  }) : super(repaint: Listenable.merge([scroll, glide, shifted]));
 
   final ScrollController scroll;
   final Animation<double> glide;
-  final double? from;
-  final double? to;
+  final Animation<double> shifted;
+  final ({double at, double opacity})? Function() from;
+  final ({double at, double opacity})? Function() to;
   final double line;
   final Color color;
   final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final to = this.to;
-    if (to == null) return;
-    final from = this.from ?? to;
+    final to = this.to();
+    if (to == null || to.opacity <= 0) return;
+    final from = (glide.isCompleted ? null : this.from()) ?? to;
     // The side that leads stretches the highlight, the other one follows.
     final leads = Curves.easeOutQuint.transform(glide.value);
     final trails = Curves.easeInOutCubic.transform(glide.value);
-    final down = to > from;
-    double at(double progress) => from + (to - from) * progress;
+    final down = to.at > from.at;
+    double at(double progress) => from.at + (to.at - from.at) * progress;
+    // On a long way it stays short, or half of the tree would light up.
+    final first = at(leads);
+    final last = at(trails).clamp(first - 1, first + 1);
     final offset = scroll.hasClients ? scroll.offset : 0.0;
     canvas
       ..save()
@@ -691,22 +779,68 @@ class _OutlinePainter extends CustomPainter {
       ..drawRRect(
         RRect.fromLTRBR(
           0,
-          at(down ? trails : leads) * line - offset,
+          (down ? last : first) * line - offset,
           size.width,
-          (at(down ? leads : trails) + 1) * line - offset,
+          ((down ? first : last) + 1) * line - offset,
           Radius.circular(radius),
         ),
-        Paint()..color = color,
+        Paint()..color = color.withValues(alpha: color.a * to.opacity),
       )
       ..restore();
   }
 
+  /// Another list of lines can put the open member elsewhere.
   @override
-  bool shouldRepaint(_OutlinePainter old) =>
-      old.from != from ||
-      old.to != to ||
-      old.line != line ||
-      old.color != color;
+  bool shouldRepaint(_OutlinePainter old) => true;
+}
+
+/// Shows where a drag would land and glides along with it.
+class _LandingLine extends HookWidget {
+  const _LandingLine({
+    required this.scroll,
+    required this.landing,
+    required this.measures,
+  });
+
+  final ScrollController scroll;
+  final OutlineLanding? landing;
+  final OutlineMeasures measures;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = landing?.gap;
+    final last = useRef<Offset?>(null);
+    final shown = useRef(false);
+    final times = useRef(0);
+    if (gap != null) {
+      last.value = Offset(measures.indent(landing!.depth) + 4, gap.toDouble());
+      // It comes up where it is, instead of gliding from where it once was.
+      if (!shown.value) times.value++;
+    }
+    shown.value = gap != null;
+    final place = last.value;
+    if (place == null) return const SizedBox.shrink();
+    final still = MediaQuery.disableAnimationsOf(context);
+    return AnimatedOpacity(
+      opacity: gap == null ? 0 : 1,
+      duration: still ? Duration.zero : const Duration(milliseconds: 110),
+      child: TweenAnimationBuilder<Offset>(
+        key: ValueKey(times.value),
+        tween: Tween(end: place),
+        duration: still ? Duration.zero : const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        builder: (context, at, _) => CustomPaint(
+          size: Size.infinite,
+          painter: _LandingPainter(
+            scroll: scroll,
+            at: at,
+            line: measures.line,
+            color: context.colors.contentBrand,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The line between two others where a drag would land, starting at the level
@@ -714,23 +848,25 @@ class _OutlinePainter extends CustomPainter {
 class _LandingPainter extends CustomPainter {
   _LandingPainter({
     required this.scroll,
-    required this.landing,
-    required this.measures,
+    required this.at,
+    required this.line,
     required this.color,
   }) : super(repaint: scroll);
 
   final ScrollController scroll;
-  final OutlineLanding? landing;
-  final OutlineMeasures measures;
+
+  /// Where it starts from the side, and how many lines are above it.
+  final Offset at;
+  final double line;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final gap = landing?.gap;
-    if (gap == null) return;
     final offset = scroll.hasClients ? scroll.offset : 0.0;
-    final y = (gap * measures.line - offset).clamp(2.0, size.height - 2);
-    final x = measures.indent(landing!.depth) + 4;
+    final y = (at.dy * line - offset)
+        .clamp(4, max(4, size.height - 4))
+        .toDouble();
+    final x = at.dx;
     canvas
       ..drawCircle(
         Offset(x, y),
@@ -752,7 +888,7 @@ class _LandingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LandingPainter old) =>
-      old.landing != landing || old.color != color;
+      old.at != at || old.line != line || old.color != color;
 }
 
 /// Asks at the global position [at] which folder takes in [moving]. Returns

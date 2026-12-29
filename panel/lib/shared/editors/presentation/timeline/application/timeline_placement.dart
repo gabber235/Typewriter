@@ -19,7 +19,7 @@ class TimelinePlacementEngine {
         (maxFrame + style.trailingFrames + 1) * viewport.pixelsPerFrame;
     final contentHeight = tracks.lastOrNull?.bottom ?? 0;
 
-    final visibleElements = <TimelinePlacedElement>[];
+    var visibleElements = <TimelinePlacedElement>[];
     final visibleBounds = viewport.visibleBounds;
 
     for (var index = 0; index < layout.tracks.length; index++) {
@@ -40,12 +40,28 @@ class TimelinePlacementEngine {
       }
     }
 
+    visibleElements = _withRoom(visibleElements);
+
     return TimelinePlacementResult(
       tracks: tracks,
       visibleElements: visibleElements,
       contentWidth: contentWidth,
       contentHeight: contentHeight,
     );
+  }
+
+  /// Tells every one of [elements] how far the next in its lane is.
+  List<TimelinePlacedElement> _withRoom(List<TimelinePlacedElement> elements) {
+    final lanes = groupBy(elements, (it) => (it.trackId, it.laneIndex));
+    final room = Map<TimelinePlacedElement, double>.identity();
+    for (final lane in lanes.values) {
+      final ordered = lane.sortedBy<num>((it) => it.rect.left);
+      for (final (index, placed) in ordered.indexed) {
+        final next = ordered.elementAtOrNull(index + 1);
+        if (next != null) room[placed] = next.rect.left - placed.rect.right;
+      }
+    }
+    return [for (final placed in elements) placed.withRoom(room[placed])];
   }
 
   List<TimelineTrackGeometry> _buildTrackGeometry(
@@ -120,6 +136,11 @@ class TimelinePlacementEngine {
           rect: rect,
           childrenRect: childrenRect,
           previewState: placement.previewState,
+          shownFrom: clampDouble(
+            viewport.horizontalOffset - rect.left,
+            0,
+            rect.width,
+          ),
         ),
       );
     }

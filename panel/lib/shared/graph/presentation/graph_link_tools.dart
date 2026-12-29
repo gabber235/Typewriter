@@ -68,12 +68,7 @@ class GraphLinkTools extends StatelessWidget {
           if (placed != null && draft?.line == null)
             for (final outlet in linking.outletsOf(placed.id))
               _at(
-                shown(
-                  Offset(
-                    placed.bounds.right,
-                    placed.bounds.top + placed.bounds.height * outlet.at,
-                  ),
-                ),
+                shown(_startOf(placed, outlet)),
                 key: ValueKey((placed.id, outlet.key)),
                 child: _Handle(
                   label: linking.create == null
@@ -84,7 +79,15 @@ class GraphLinkTools extends StatelessWidget {
                   onTap: linking.create == null
                       ? null
                       : () => unawaited(
-                          linking.create!(context, outlet, _after(placed)),
+                          linking.create!(
+                            context,
+                            outlet,
+                            _after(placed),
+                            pointer: _onScreen(
+                              context,
+                              shown(_startOf(placed, outlet)),
+                            ),
+                          ),
                         ),
                   onDraft: (at) => onDraft(outlet, at),
                   onRelease: onRelease,
@@ -108,6 +111,19 @@ class GraphLinkTools extends StatelessWidget {
       );
     },
   );
+
+  static Offset _startOf(GraphPlacedElement placed, GraphOutlet outlet) =>
+      Offset(
+        placed.bounds.right,
+        placed.bounds.top + placed.bounds.height * outlet.at,
+      );
+
+  /// Where [at], in these tools, is on the screen.
+  static Offset _onScreen(BuildContext context, Offset at) =>
+      switch (context.findRenderObject()) {
+        final RenderBox box when box.hasSize => box.localToGlobal(at),
+        _ => at,
+      };
 
   /// The free room right of an element, for what follows it.
   Offset _after(GraphPlacedElement placed) =>
@@ -181,6 +197,7 @@ class GraphLinkTools extends StatelessWidget {
                             context,
                             outlet,
                             middle / layout.data.cellSize,
+                            pointer: _onScreen(context, at),
                             into: edge.edge,
                           ),
                         ),

@@ -53,16 +53,28 @@ abstract class GraphLight with _$GraphLight {
       lines.any((placed) => lights(placed.edge));
 }
 
+/// Where a hand is with the elements it holds. It changes with every move of a
+/// pointer, so the surface hears it by itself and nothing is built for it.
+@freezed
+abstract class GraphHold with _$GraphHold {
+  const factory GraphHold({
+    /// How far they are from their place, in scene pixels.
+    @Default(Offset.zero) Offset by,
+
+    /// Where they would come to stand.
+    @Default(<Rect>[]) List<Rect> slots,
+
+    /// Lines that tell which elements stand in line with that, from end to end.
+    @Default(<(Offset, Offset)>[]) List<(Offset, Offset)> guides,
+  }) = _GraphHold;
+
+  static const none = GraphHold();
+}
+
 /// What a graph draws around its elements while a person works in it.
 @freezed
 abstract class GraphMarks with _$GraphMarks {
   const factory GraphMarks({
-    /// Where what a person holds would come to stand.
-    @Default(<Rect>[]) List<Rect> slots,
-
-    /// Lines that tell which elements stand in line with it, from end to end.
-    @Default(<(Offset, Offset)>[]) List<(Offset, Offset)> guides,
-
     /// The box that selects what it touches.
     Rect? box,
 
@@ -71,6 +83,9 @@ abstract class GraphMarks with _$GraphMarks {
 
     /// The corners of a line that a person draws.
     List<Offset>? draft,
+
+    /// The element a person looks at, which has its whole name from afar.
+    GraphIdentifier? pointed,
   }) = _GraphMarks;
 
   static const none = GraphMarks();
@@ -87,6 +102,7 @@ class GraphSurface extends MultiChildRenderObjectWidget {
     required this.style,
     required List<GraphPlacedElement> visibleElements,
     required Widget Function(GraphPlacedElement placed) buildChild,
+    this.hold = const AlwaysStoppedAnimation(GraphHold.none),
     this.scale = 1,
     this.light = GraphLight.none,
     this.lightBefore = GraphLight.none,
@@ -109,6 +125,9 @@ class GraphSurface extends MultiChildRenderObjectWidget {
        );
 
   final GraphLayoutResult layout;
+
+  /// Where the hand is with what [layout] says moves.
+  final ValueListenable<GraphHold> hold;
   final Rect viewport;
   final GraphSurfaceStyle style;
   final Set<GraphIdentifier> visibleIds;
@@ -130,6 +149,7 @@ class GraphSurface extends MultiChildRenderObjectWidget {
   RenderGraphSurface createRenderObject(BuildContext context) {
     return RenderGraphSurface(
       layout: layout,
+      hold: hold,
       viewport: viewport,
       style: style,
       visibleIds: visibleIds,
@@ -149,6 +169,7 @@ class GraphSurface extends MultiChildRenderObjectWidget {
   ) {
     renderObject
       ..graphLayout = layout
+      ..hold = hold
       ..viewport = viewport
       ..style = style
       ..visibleIds = visibleIds
@@ -178,9 +199,11 @@ class GraphSurfaceChild extends ParentDataWidget<GraphSurfaceParentData> {
     parentData.placed = placed;
     final parent = renderObject.parent;
     if (before == placed || parent is! RenderObject) return;
-    before?.bounds == placed.bounds
-        ? parent.markNeedsPaint()
-        : parent.markNeedsLayout();
+    if (before?.bounds.size != placed.bounds.size) {
+      return parent.markNeedsLayout();
+    }
+    parent.markNeedsPaint();
+    if (parent is RenderGraphSurface) parent.place(parentData);
   }
 
   @override
@@ -203,6 +226,7 @@ class RenderGraphSurface extends RenderBox
         RenderBoxContainerDefaultsMixin<RenderBox, GraphSurfaceParentData> {
   RenderGraphSurface({
     required this._layout,
+    required this._hold,
     required this._viewport,
     required this._style,
     required this._visibleIds,
@@ -215,11 +239,74 @@ class RenderGraphSurface extends RenderBox
   });
 
   GraphLayoutResult _layout;
-  GraphLayoutResult get graphLayout => _layout;
+
+  /// Everything where it shows, also what a person holds.
+  GraphLayoutResult get graphLayout => _shown ??= _hold.value.by == Offset.zero
+      ? _layout
+      : _layout.holding(_layout.movingIds, _hold.value.by);
+  GraphLayoutResult? _shown;
   set graphLayout(GraphLayoutResult value) {
     if (identical(_layout, value)) return;
+    // The size of an element comes with its own placement.
+    if (_layout.data.cellSize != value.data.cellSize) markNeedsLayout();
     _layout = value;
-    markNeedsLayout();
+    _shown = null;
+    _placeAll();
+    markNeedsPaint();
+    if (value.moves) {
+      _moved = true;
+    } else if (_moved) {
+      // A screen reader hears where things stand once they do.
+      _moved = false;
+      markNeedsSemanticsUpdate();
+    }
+  }
+
+  bool _moved = false;
+
+  ValueListenable<GraphHold> _hold;
+  ValueListenable<GraphHold> get hold => _hold;
+  set hold(ValueListenable<GraphHold> value) {
+    if (_hold == value) return;
+    if (attached) {
+      _hold.removeListener(_follow);
+      value.addListener(_follow);
+    }
+    _hold = value;
+    _follow();
+  }
+
+  void _follow() {
+    _shown = null;
+    _placeAll();
+    markNeedsPaint();
+  }
+
+  /// Puts a child where its element shows.
+  void place(GraphSurfaceParentData child) {
+    final placed = child.placed;
+    if (placed == null) return;
+    child.offset = _layout.movingIds.contains(placed.id)
+        ? placed.position + _hold.value.by
+        : placed.position;
+  }
+
+  void _placeAll() {
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      place(child.parentData! as GraphSurfaceParentData);
+    }
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _hold.addListener(_follow);
+  }
+
+  @override
+  void detach() {
+    _hold.removeListener(_follow);
+    super.detach();
   }
 
   Rect _viewport;
@@ -296,6 +383,7 @@ class RenderGraphSurface extends RenderBox
   }
 
   final _words = <Object, TextPainter>{};
+  final _labels = GraphLabels();
   final _children = LayerHandle<OpacityLayer>();
 
   /// Edges attached to currently mounted nodes, exposed for render tests.
@@ -329,7 +417,7 @@ class RenderGraphSurface extends RenderBox
         ),
       );
 
-      parentData.offset = placed.position;
+      place(parentData);
       child = parentData.nextSibling;
     }
     size = const Size(1, 1);

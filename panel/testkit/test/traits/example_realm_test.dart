@@ -337,7 +337,7 @@ void main() {
     await panel.press(LogicalKeyboardKey.delete);
     await panel.dialog.choose(
       "Delete",
-      message: "Delete the selected resources and their owned contents?",
+      message: "Everything inside goes too. Undo brings it back.",
     );
     await panel.eventually(() => expect(created(), isEmpty));
 

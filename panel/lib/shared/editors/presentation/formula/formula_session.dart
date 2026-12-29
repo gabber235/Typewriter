@@ -34,7 +34,20 @@ final class FormulaSession extends ChangeNotifier {
   late final FormulaHistory history;
 
   /// What can be asked here.
-  FormulaHelp help = const FormulaHelp();
+  FormulaHelp get help => _help;
+  FormulaHelp _help = const FormulaHelp();
+  set help(FormulaHelp help) {
+    _help = help;
+    if (watcher.value == help.watch) return;
+    // It is set while a field draws itself, which may not redraw others.
+    scheduleMicrotask(() {
+      if (!_disposed) watcher.value = _help.watch;
+    });
+  }
+
+  /// Who says what the parts give. It is another one when the run that a person
+  /// follows moves on.
+  final watcher = ValueNotifier<FormulaWatcher?>(null);
 
   /// Saves the text, or null while a person may only read it.
   ValueChanged<String>? write;
@@ -386,6 +399,7 @@ final class FormulaSession extends ChangeNotifier {
     _rested?.cancel();
     super.dispose();
     text.dispose();
+    watcher.dispose();
   }
 }
 

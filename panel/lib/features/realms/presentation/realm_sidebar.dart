@@ -196,7 +196,7 @@ class _ResourceHeader extends ConsumerWidget {
                     icon: appearance.icon,
                     color: appearance.accentColor,
                   ),
-                  label: appearance.label,
+                  label: appearance.name,
                   selected: routed,
                   onPressed: () => ref
                       .read(realmSurfaceNavigationProvider)
@@ -240,7 +240,7 @@ class SidebarWayBack extends ConsumerWidget {
     final owner = this.owner;
     final label = owner == null
         ? null
-        : ref.watch(resourceAppearanceProvider(scope, owner))?.label;
+        : ref.watch(resourceAppearanceProvider(scope, owner))?.name;
     final row = Button.icon(
       label: "Back to ${label ?? "Home"}",
       icon: const Icon(Icons.arrow_back_rounded),

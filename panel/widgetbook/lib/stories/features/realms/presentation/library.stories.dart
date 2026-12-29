@@ -5,6 +5,7 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/authoring/libraries.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/press.dart";
+import "package:widgetbook_workspace/support/story.dart";
 
 /// The library on the first day, with a few books and after years. Search,
 /// sort, pick a tag, open a book and come back.
@@ -82,6 +83,55 @@ Widget insideBookUseCase(BuildContext context) {
     target: SurfaceTarget.resource(
       routed: onBook || size == "No pages yet" ? openBook : openPage,
     ),
+  );
+}
+
+/// The tree that an extension puts among its own content, such as the chapters of
+/// a book in an overview. The tree beside an open book is the one above.
+@widgetbook.UseCase(
+  name: "A tree in other content",
+  type: AuthoredResourceNavigator,
+  path: "Library and pages/Realm",
+)
+Widget treeInContentUseCase(BuildContext context) {
+  final empty = context.knobs.boolean(label: "No pages yet");
+  return Story(
+    [
+      signedIn(ada, organization: acme),
+      if (empty) emptyBook else everydayBook,
+      const _RealmIsOpen(),
+    ],
+    at: PanelLocation.component(
+      Center(
+        child: SizedBox(
+          width: 320,
+          child: SingleChildScrollView(
+            child: AuthoredResourceNavigator(
+              scope: showcaseScope,
+              resource: openBook,
+              routedResource: empty ? null : openPage,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Has the showcase Realm open without a page around it, so that what a story
+/// shows on its own can be dragged and changed like in the panel.
+final class _RealmIsOpen extends Trait {
+  const _RealmIsOpen();
+
+  @override
+  Slot get slot => const Slot("the Realm a component stands in");
+
+  @override
+  String get description => "the showcase Realm is open";
+
+  @override
+  void applyTo(WorldBuilder world) => world.overrides.add(
+    selectedAuthoringScopeProvider.overrideWithValue(showcaseScope),
   );
 }
 

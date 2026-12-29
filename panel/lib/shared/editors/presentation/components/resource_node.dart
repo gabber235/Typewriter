@@ -2,7 +2,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// A resource on a graph: its icon in its accent, its name, and under that the
+/// A resource on a graph: its [ResourceMark], its name, and under that the
 /// one [fact] that tells what it does, or its [kind] while there is none.
 ///
 /// All of them stand on the same ground, so the accent tells kinds apart and
@@ -13,6 +13,8 @@ class ResourceNode extends StatelessWidget {
     required this.appearance,
     required this.kind,
     this.fact,
+    this.flow = ResourceFlow.goesOn,
+    this.exits = const {},
     this.problems = const [],
     super.key,
   });
@@ -20,6 +22,14 @@ class ResourceNode extends StatelessWidget {
   final skir.ResourceAppearance appearance;
   final String kind;
   final String? fact;
+  final ResourceFlow flow;
+
+  /// Its exits by name, each with how far along its side it is, from 0 to 1. A
+  /// card with room for them names them where their lines leave.
+  final Map<String, double> exits;
+
+  /// The height from which there is room for more than a name and a fact.
+  static const roomy = 84.0;
 
   /// What is wrong with it, in words.
   final List<String> problems;
@@ -35,7 +45,6 @@ class ResourceNode extends StatelessWidget {
   Widget build(BuildContext context) {
     final interaction = PresentationInteractionScope.of(context);
     final colors = context.colors;
-    final accent = appearance.accentColor;
     final raised = interaction.hovered && !interaction.disabled;
     final ring = switch (interaction) {
       _ when interaction.dropRejected => colors.danger,
@@ -46,7 +55,7 @@ class ResourceNode extends StatelessWidget {
       _ => null,
     };
     return Semantics(
-      label: appearance.label,
+      label: appearance.name,
       hint: [fact ?? kind, ...problems].join(". "),
       excludeSemantics: true,
       child: AnimatedContainer(
@@ -75,40 +84,28 @@ class ResourceNode extends StatelessWidget {
           borderRadius: _corners,
           child: LayoutBuilder(
             builder: (context, constraints) =>
-                _content(context, constraints.biggest, accent),
+                _content(context, constraints.biggest),
           ),
         ),
       ),
     );
   }
 
-  Widget _content(BuildContext context, Size size, Color accent) {
+  Widget _content(BuildContext context, Size size) {
     final colors = context.colors;
-    final dark = context.isDarkMode;
     final text = context.theme.textTheme;
-    final tall = size.height >= 84;
+    final tall = size.height >= roomy;
     final tile = min(min(size.width, size.height) - 14, 34).toDouble();
-    final icon = Container(
-      width: tile,
-      height: tile,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          accent.withValues(alpha: dark ? 0.26 : 0.16),
-          groundOf(context),
-        ),
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: ResourceIcon(
-        icon: appearance.icon,
-        // The accent is chosen for a surface, so it moves towards the text.
-        color: Color.lerp(accent, colors.contentPrimary, dark ? 0.3 : 0.18),
-        size: tile * 0.6,
-      ),
+    final icon = ResourceMark(
+      appearance: appearance,
+      kind: kind,
+      flow: flow,
+      ground: groundOf(context),
+      size: tile,
     );
     if (size.width < 96) {
       return Center(
-        child: Tooltip(message: appearance.label, child: icon),
+        child: Tooltip(message: appearance.name, child: icon),
       );
     }
     final under = fact ?? kind;
@@ -120,9 +117,14 @@ class ResourceNode extends StatelessWidget {
     );
     // A name that is known whole says more than a name and a fact that are
     // both cut.
-    final room = size.width - 28 - tile - (problems.isEmpty ? 0 : 28);
+    final room =
+        size.width -
+        28 -
+        tile -
+        (problems.isEmpty ? 0 : 28) -
+        (tall && exits.isNotEmpty ? 74 : 0);
     final measured = TextPainter(
-      text: TextSpan(text: appearance.label, style: nameStyle),
+      text: TextSpan(text: appearance.name, style: nameStyle),
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
@@ -135,8 +137,9 @@ class ResourceNode extends StatelessWidget {
         !long &&
         line + MediaQuery.textScalerOf(context).scale(12) * 1.3 <= free;
     measured.dispose();
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 10, 6),
+    final named = tall && size.width >= 160 ? exits : const <String, double>{};
+    final card = Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(8, 6, named.isEmpty ? 10 : 84, 6),
       child: Row(
         spacing: 10,
         crossAxisAlignment: tall
@@ -159,10 +162,7 @@ class ResourceNode extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      // Words of a name may stand on their own line.
-                      long
-                          ? appearance.label.replaceAll("_", "_\u200b")
-                          : appearance.label,
+                      appearance.name,
                       maxLines: long ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: nameStyle,
@@ -194,6 +194,36 @@ class ResourceNode extends StatelessWidget {
             ),
         ],
       ),
+    );
+    if (named.isEmpty) return card;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        card,
+        for (final MapEntry(key: exit, value: at) in named.entries)
+          PositionedDirectional(
+            end: 12,
+            top: at * size.height - 10,
+            width: 68,
+            height: 20,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                exit,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: MediaQuery.textScalerOf(context)
+                    .clamp(maxScaleFactor: 1.3),
+                style: text.bodySmall?.copyWith(
+                  fontSize: 12,
+                  height: 1.2,
+                  fontVariations: const [.weight(600)],
+                  color: colors.contentSecondary,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

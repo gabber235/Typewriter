@@ -136,10 +136,23 @@ class GraphLayoutResult {
     GraphRoutes? routes,
     this._movingEdges,
   }) : _routes = routes ?? GraphRoutes(),
+       _held = null,
        placementsById = Map.unmodifiable(placementsById),
        paintOrder = List.unmodifiable(
          placementsById.values.sortedBy((placed) => placed.element),
        );
+
+  /// Only what is held stands elsewhere than in [_held].
+  GraphLayoutResult._holding(
+    GraphLayoutResult this._held, {
+    required this.movingIds,
+    required this.placementsById,
+  }) : data = _held.data,
+       _routes = _held._routes,
+       _movingEdges = null,
+       paintOrder = [
+         for (final placed in _held.paintOrder) placementsById[placed.id]!,
+       ];
 
   /// What is on screen on the way from [from] to [to], at [t] from 0 to 1. What
   /// is in both moves, and the rest comes or goes in its place.
@@ -190,6 +203,20 @@ class GraphLayoutResult {
     );
   }
 
+  /// This layout with [ids] held [by] so far from their place. Nothing else
+  /// changes, so it is made on every move of a hand.
+  GraphLayoutResult holding(Set<GraphIdentifier> ids, Offset by) =>
+      GraphLayoutResult._holding(
+        this,
+        movingIds: ids,
+        placementsById: UnmodifiableMapView({
+          ...placementsById,
+          for (final id in ids)
+            if (placementsById[id] case final placed?)
+              id: placed.copyWith(bounds: placed.bounds.shift(by)),
+        }),
+      );
+
   final GraphData data;
   final Map<GraphIdentifier, GraphPlacedElement> placementsById;
 
@@ -197,6 +224,10 @@ class GraphLayoutResult {
   /// has a place.
   final Set<GraphIdentifier> movingIds;
   final GraphRoutes _routes;
+  final GraphLayoutResult? _held;
+
+  /// Whether what it shows is on its way or in a hand.
+  bool get moves => _movingEdges != null || movingIds.isNotEmpty;
 
   /// The edges of a layout on its way to another one, which no snapshot holds.
   final Map<String, GraphPlacedEdge>? _movingEdges;
@@ -220,6 +251,13 @@ class GraphLayoutResult {
           placed.isVisibleIn(cullingBounds),
     );
   }
+
+  /// Every line, whether it shows or not. It stays the same list as long as
+  /// nothing changes.
+  List<GraphPlacedEdge> get edges => _placedEdges;
+
+  /// Whether it is on its way to another layout.
+  bool get glides => _movingEdges != null;
 
   /// Resolves unique edges attached to [elementIds] for painting.
   ///
@@ -246,7 +284,10 @@ class GraphLayoutResult {
     ];
   }
 
-  late final List<GraphPlacedEdge> _placedEdges = _routes.place(this);
+  late final List<GraphPlacedEdge> _placedEdges = switch (_held) {
+    final held? => _routes.follow(this, held._placedEdges),
+    null => _routes.place(this),
+  };
 
   Iterable<GraphPlacedEdge> get _allEdges =>
       _movingEdges?.values ?? _placedEdges;
@@ -323,10 +364,16 @@ class GraphLayoutEngine {
     GraphInteractionPreview preview = const GraphInteractionPreview(),
     GraphRoutes? routes,
   }) {
+    if (preview.movingIds.isNotEmpty) {
+      return build(
+        data: data,
+        preview: preview.copyWith(movingIds: const {}),
+        routes: routes,
+      ).holding(preview.movingIds, preview.moveOffset);
+    }
     final placements = <GraphIdentifier, GraphPlacedElement>{};
 
     for (final element in data.elements) {
-      final isMoving = preview.movingIds.contains(element.id);
       final resize = preview.resize?.id == element.id ? preview.resize : null;
       final width = resize?.width ?? element.width;
 
@@ -338,14 +385,13 @@ class GraphLayoutEngine {
           element.y * data.cellSize,
           width * data.cellSize,
           height * data.cellSize,
-        ).shift(isMoving ? preview.moveOffset : Offset.zero),
+        ),
       );
     }
 
     return GraphLayoutResult(
       data: data,
       placementsById: placements,
-      movingIds: preview.movingIds,
       routes: routes,
     );
   }
