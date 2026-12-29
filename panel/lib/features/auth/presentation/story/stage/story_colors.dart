@@ -26,6 +26,9 @@ abstract final class StoryColors {
 
   // The lamps.
   static const lantern = Color(0xFFFFC98A);
+
+  /// One that burns under the open sky, where the night around it is blue.
+  static const campLantern = Color(0xFFFFB56E);
   static const soul = Color(0xFF6FE8E4);
   static const emerald = Color(0xFF4DE084);
 
@@ -65,7 +68,8 @@ abstract final class StoryColors {
 
   // The water.
   static const foam = Color(0xFFE6F6FF);
-  static const eveningWater = Color(0xFFF0C4FF);
+  static const eveningWater = Color(0xFF2E78B4);
+  static const eveningRose = Color(0xFFC6929E);
   static const deep = Color(0xFF0B1A2E);
   static const cord = Color(0xFF1B1B20);
 

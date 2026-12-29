@@ -7,6 +7,7 @@ class Water {
     required this.level,
     this.clear = 0.25,
     this.shade = StoryColors.words,
+    this.mirrors,
   });
 
   /// Which places of the grid it fills.
@@ -18,8 +19,35 @@ class Water {
   /// How much there is to see of what is under it.
   final double clear;
 
-  /// What the light on it is colored with, such as that of the evening sky.
+  /// The color of the light on it, or its own color if it [mirrors].
   final Color shade;
+
+  /// The sky it mirrors: far away nearly all of it, and right below the camera
+  /// nothing.
+  final Sky? mirrors;
+
+  /// The color where [far] blocks away, and [low] of them below who looks. It is
+  /// [ahead] of them where the sun is, up to one.
+  void _mirrorOn(Float64List color, double far, double low, double ahead) {
+    final flat = 1 - low / far;
+    final share = flat * flat * flat * flat * (0.62 + 0.38 * ahead);
+    final sun = ahead * ahead * ahead * ahead * share * share;
+    final sky = mirrors!;
+    // From blue right to orange it would turn gray, so it goes past a rose.
+    final first = min(1, share * 2);
+    final then = max(0, share * 2 - 1);
+    double part(double own, double rose, double low, double sunny) {
+      final dusk = own + (rose - own) * first;
+      final all = dusk + (low - dusk) * then;
+      return (all + (sunny - all) * sun * 0.45) * 255 / (_mirror & 0xFF);
+    }
+
+    const rose = StoryColors.eveningRose;
+    color
+      ..[0] = part(shade.r, rose.r, sky.low.r, sky.sunColor.r)
+      ..[1] = part(shade.g, rose.g, sky.low.g, sky.sunColor.g)
+      ..[2] = part(shade.b, rose.b, sky.low.b, sky.sunColor.b);
+  }
 }
 
 /// A ring that goes out over the water from one place.
@@ -60,6 +88,9 @@ extension WaterOnEasel on Easel {
     final color = Float64List(3);
     final beat = (life * 10).floor();
     final y = water.level;
+    final mirrors = water.mirrors != null;
+    final sun = water.mirrors?.sun;
+    final shade = mirrors ? StoryColors.words : water.shade;
     for (final (cx, cz) in water.cells) {
       if (dry.contains((cx, cz))) continue;
       if (!lens.shows(cx + 0.5, y, cz + 0.5, 0.8)) continue;
@@ -69,7 +100,8 @@ extension WaterOnEasel on Easel {
       final (:left, :top, :size) = _PixelSheet.fitFor(lens, far, ey / far);
       // Each has its own moment, so the waves do not come and go all at once.
       final own = beat + (_dice(cx, cz, 227) * _waters).floor();
-      final pixels = this.pixels["water ${own % _waters}"];
+      final pixels =
+          this.pixels["${mirrors ? "mirror" : "water"} ${own % _waters}"];
       // Some are turned around, so the waves do not run on from block to block.
       final turnsX = _dice(cx, cz, 225) < 0.5;
       final turnsZ = _dice(cx, cz, 226) < 0.5;
@@ -81,10 +113,20 @@ extension WaterOnEasel on Easel {
       ].indexed) {
         final x = (cx + dx).toDouble();
         final z = (cz + dz).toDouble();
-        light.mix(1, (index) {
-          final lamp = light.lamps[index];
-          return lamp.falls(x, y, z, 0, 1, 0);
-        }, color);
+        if (mirrors) {
+          final (tx, tz) = (x - eye.x, z - eye.z);
+          final along = sqrt(tx * tx + tz * tz) + 0.001;
+          final low = eye.y - y;
+          final ahead = sun == null
+              ? 0.0
+              : max(0.0, (tx * sun.x + tz * sun.z) / along);
+          water._mirrorOn(color, sqrt(along * along + low * low), low, ahead);
+        } else {
+          light.mix(1, (index) {
+            final lamp = light.lamps[index];
+            return lamp.falls(x, y, z, 0, 1, 0);
+          }, color);
+        }
         _triangles.corner(
           i,
           lens.right(x, y, z),
@@ -96,9 +138,9 @@ extension WaterOnEasel on Easel {
           top +
               ((dz == 0) != turnsZ ? pixels.top + 0.02 : pixels.bottom - 0.02) *
                   size,
-          color[0] * water.shade.r,
-          color[1] * water.shade.g,
-          color[2] * water.shade.b,
+          color[0] * shade.r,
+          color[1] * shade.g,
+          color[2] * shade.b,
           1 - water.clear,
         );
       }
