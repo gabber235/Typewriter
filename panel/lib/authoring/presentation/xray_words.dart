@@ -1,0 +1,105 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
+/// How long ago something was, in words that change seldom: by five seconds in
+/// the first minute, and by whole minutes, hours and days after that.
+extension CalmAge on Duration {
+  static const _first = Duration(seconds: 5);
+
+  /// Such as "just now", "10 s ago" or "3 min ago".
+  String get ago => this < _first ? "just now" : "$_calm ago";
+
+  /// Such as "for 3 min", or nothing while it only began.
+  String get soFar => this < _first ? "" : "for $_calm";
+
+  String get _calm => inSeconds < 60 ? "${inSeconds ~/ 5 * 5} s" : lasted;
+
+  /// How long it stays true.
+  Duration get untilNext {
+    final step = inSeconds < 60
+        ? _first
+        : inMinutes < 60
+        ? const Duration(minutes: 1)
+        : const Duration(hours: 1);
+    final passed = max(0, inMicroseconds) % step.inMicroseconds;
+    return step - Duration(microseconds: passed);
+  }
+}
+
+extension LastedWords on Duration {
+  /// How long something took, such as 0.4 s or 3 min.
+  String get lasted => switch (inMilliseconds) {
+    < 0 => "0 s",
+    < 9950 => "${(inMilliseconds / 1000).toStringAsFixed(1)} s".replaceFirst(
+      ".0 ",
+      " ",
+    ),
+    < 60000 => "$inSeconds s",
+    < 3600000 => "$inMinutes min",
+    < 172800000 => "$inHours h",
+    _ => "$inDays days",
+  };
+}
+
+extension LaterWords on Duration {
+  /// How long after [what] something came, such as "0.4 s after Welcome".
+  String after(String what) =>
+      inMilliseconds < 50 ? "Right after $what" : "$lasted after $what";
+}
+
+extension XRayStateWords on XRayState {
+  /// In as few words as there is room for under a card.
+  String said(DateTime now) {
+    final left = ends?.difference(now);
+    if (left != null && left > Duration.zero) {
+      return "Now, ${left.lasted} to go";
+    }
+    final soFar = since == null ? "" : now.difference(since!).soFar;
+    return soFar.isEmpty ? "Now" : "Now, $soFar";
+  }
+}
+
+extension XRayVisitWords on XRayVisit {
+  String said(DateTime now) {
+    final ago = now.difference(moment.last).ago;
+    final runs = path.times;
+    if (moment.failed) return "Went wrong $ago";
+    if (runs > 2) {
+      return ago == "just now" ? "Keeps happening" : "$runs times, last $ago";
+    }
+    if (times > 1) return "$times times, last $ago";
+    return ago == "just now" ? "Just now" : ago;
+  }
+
+  /// All of it, for who asks.
+  String told(DateTime now) {
+    final took = switch (moment.until?.difference(moment.at)) {
+      final took? when took >= const Duration(milliseconds: 50) =>
+        ", took ${took.lasted}",
+      _ => "",
+    };
+    final ago = now.difference(moment.last).ago;
+    return "${moment.failed ? "Went wrong" : "Happened"} $ago$took";
+  }
+}
+
+/// Words that depend on what time it is, and stay true as it passes. They are
+/// written again only when they change.
+class Aging extends HookWidget {
+  const Aging(this.words, {required this.since, this.style, super.key});
+
+  final String Function(DateTime now) words;
+
+  /// What it counts from. All that count from it change together.
+  final DateTime? since;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = clock.now();
+    useRefreshAt(switch (since) {
+      final since? => now.add(now.difference(since).untilNext),
+      null => now,
+    }, now: clock.now);
+    return Text(words(now), style: style);
+  }
+}

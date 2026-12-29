@@ -171,9 +171,9 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         .read(authoredResourceCommandsProvider(scope!))
         .readCollection(request);
     final page = observation.relations.ownerOf(resource);
-    final run = scope == null || page == null
+    final xray = scope == null || page == null
         ? null
-        : ref.watch(pageRunProvider(scope, page));
+        : ref.watch(pageXRayProvider(scope, page));
     AuthoredResourceCommands commands() =>
         ref.read(authoredResourceCommandsProvider(scope!));
     final formulas = scope == null
@@ -182,8 +182,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             complete: (request) => commands().completeFormula(request),
             display: (request) => commands().displayFormula(request),
             explain: (request) => commands().explainFormula(request),
-            values: (entry) =>
-                run?.of(entry) == null ? null : run!.valuesOf(entry),
+            values: (entry) => xray?.valuesOf(entry),
           );
     final host = useMemoized(
       () => selected is SelectedEditorPresentation

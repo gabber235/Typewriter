@@ -21,14 +21,18 @@ void main() {
   Future<PanelDriver> openPage(
     WidgetTester tester, {
     AuthoringDocument? content,
-    PageRun? run,
+    PlayerXRay? xray,
   }) async {
     final document = content ?? ExampleRealm.document;
     final panel = await tester.pumpPanel(
       [
         signedIn(ada, organization: acme),
         exampleRealm(content: document),
-        if (run != null) _Runs(run),
+        if (xray != null) ...[
+          playersOnline(const ["Steve"]),
+          remembersPlayer("Steve"),
+          _Tells(xray),
+        ],
       ],
       at: PanelLocation.route(
         const RealmRouteTree().surface(_scope, document.open(_page)),
@@ -417,67 +421,57 @@ void main() {
     expect(panel.shows("Nothing here yet"), isTrue);
   });
 
-  testWidgets("a followed player lights the way they went and shows what each "
-      "entry came to", (tester) async {
-    // What runs now keeps beating.
+  /// Steve joined, and was greeted a moment later.
+  XRayPath joined({String run = "1", bool failed = false}) => XRayPath(
+    trigger: XRayTrigger(entry: _named("steps_ashore"), event: "join"),
+    run: run,
+    moments: [
+      XRayMoment(
+        id: "1",
+        entry: _named("steps_ashore"),
+        at: began,
+        told: "Steve joined",
+      ),
+      XRayMoment(
+        id: "2",
+        entry: _named("welcome"),
+        causes: const {"1"},
+        at: began.add(const Duration(milliseconds: 100)),
+        until: began.add(const Duration(milliseconds: 4100)),
+        failed: failed,
+        told: "Welcome ashore",
+        gave: const {"player.name": "Steve"},
+      ),
+    ],
+  );
+  GraphTrail trailOf(WidgetTester tester) =>
+      tester.widget<Graph>(find.byType(Graph)).trail!;
+
+  testWidgets("a followed player outlines the way they went, and lights what "
+      "is so now", (tester) async {
     tester.reduceMotion();
     final panel = await openPage(
       tester,
-      run: PageRun(
-        player: "Steve",
-        steps: [
-          RunStep(
-            entry: _named("steps_ashore"),
-            at: began,
-            state: RunStepState.done,
-            until: began,
-            shown: "Steve joined",
-          ),
-          RunStep(
-            entry: _named("welcome"),
-            at: began,
-            from: _named("steps_ashore"),
-            state: RunStepState.running,
-            shown: "Welcome ashore",
-          ),
-        ],
+      xray: PlayerXRay(
+        states: [XRayState(entry: _named("storm_warning"), holds: true)],
+        paths: [joined()],
       ),
     );
 
     expect(panel.shows("Steve joined"), isTrue);
     expect(panel.shows("Welcome ashore"), isTrue);
-    final trail = tester.widget<Graph>(find.byType(Graph)).trail!;
-    expect(trail.elements, hasLength(2));
+    final trail = trailOf(tester);
     expect(trail.lines, hasLength(1));
+    GraphGlow glowOf(String name) =>
+        trail.elements[GraphIdentifier(_named(name).value)]!;
+    expect(glowOf("welcome"), const GraphGlow(fresh: 1));
+    expect(glowOf("storm_warning"), const GraphGlow(steady: 1));
   });
 
-  testWidgets("pointing at an entry that ran tells what happened there, and "
-      "the card keeps its own tip to itself", (tester) async {
+  testWidgets("pointing at a card tells what happened there, and the card "
+      "keeps its own tip to itself", (tester) async {
     tester.reduceMotion();
-    final panel = await openPage(
-      tester,
-      run: PageRun(
-        player: "Steve",
-        steps: [
-          RunStep(
-            entry: _named("steps_ashore"),
-            at: began,
-            until: began,
-            state: RunStepState.done,
-          ),
-          RunStep(
-            entry: _named("welcome"),
-            from: _named("steps_ashore"),
-            after: const Duration(milliseconds: 100),
-            at: began,
-            until: began.add(const Duration(seconds: 4)),
-            state: RunStepState.done,
-            shown: "Welcome ashore",
-            gave: const {"player.name": "Steve"},
-          ),
-        ],
-      ),
-    );
+    final panel = await openPage(tester, xray: PlayerXRay(paths: [joined()]));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset.zero);
@@ -488,9 +482,111 @@ void main() {
 
     expect(find.textContaining("took 4 s"), findsOneWidget);
     expect(find.text("0.1 s after Steps ashore"), findsOneWidget);
-    expect(find.text("Steve"), findsOneWidget);
-    // On the card and in the tip.
+    expect(find.text("Steve"), findsWidgets);
+    // Under the card and in the tip.
     expect(find.text("Welcome ashore"), findsNWidgets(2));
+  });
+
+  testWidgets("a card that is not so for the player says why", (tester) async {
+    tester.reduceMotion();
+    final panel = await openPage(
+      tester,
+      xray: PlayerXRay(
+        states: [
+          XRayState(
+            entry: _named("calm_sea"),
+            holds: false,
+            told: "visits is 4, and has to be 10",
+          ),
+        ],
+      ),
+    );
+    expect(trailOf(tester).elements, isEmpty);
+
+    final mouse = await mouseOn(panel, "Calm sea");
+    addTearDown(mouse.removePointer);
+    await tester.pump(const Duration(seconds: 1));
+    await panel.settle();
+    expect(find.text("Not true for Steve now"), findsOneWidget);
+    expect(find.text("visits is 4, and has to be 10"), findsOneWidget);
+  });
+
+  testWidgets("clearing takes the outlines away and leaves what is so now, "
+      "also after another page", (tester) async {
+    tester.reduceMotion();
+    final panel = await openPage(
+      tester,
+      xray: PlayerXRay(
+        states: [XRayState(entry: _named("storm_warning"), holds: true)],
+        paths: [joined()],
+      ),
+    );
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await panel.press(LogicalKeyboardKey.keyX);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(trailOf(tester).elements.keys, [
+      GraphIdentifier(_named("storm_warning").value),
+    ]);
+
+    await panel.tapOn(find.text("The keeper's request").first);
+    await panel.tapOn(find.text("Arrival at the quay").first);
+    expect(panel.shows("Steve joined"), isFalse);
+    expect(trailOf(tester).elements, hasLength(1));
+  });
+
+  testWidgets("one path is cleared where it begins", (tester) async {
+    tester.reduceMotion();
+    final other = XRayPath(
+      trigger: XRayTrigger(entry: _named("ask_about_the_light"), event: "asks"),
+      run: "2",
+      moments: [
+        XRayMoment(
+          id: "1",
+          entry: _named("ask_about_the_light"),
+          at: began,
+          told: "Asked the keeper",
+        ),
+      ],
+    );
+    final panel = await openPage(
+      tester,
+      xray: PlayerXRay(paths: [joined(), other]),
+    );
+
+    await panel.tapOn(
+      find.bySemanticsLabel("Clear what began at Steps ashore"),
+    );
+    expect(panel.shows("Welcome ashore"), isFalse);
+    expect(panel.shows("Asked the keeper"), isTrue);
+  });
+
+  testWidgets("a path that goes on elsewhere leads there", (tester) async {
+    tester.reduceMotion();
+    final path = joined();
+    final panel = await openPage(
+      tester,
+      xray: PlayerXRay(
+        paths: [
+          path.copyWith(
+            moments: [
+              ...path.moments,
+              XRayMoment(
+                id: "3",
+                entry: _named("pay_reward"),
+                causes: const {"2"},
+                at: began,
+                told: "Got 40 coins",
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    await panel.tapOn(find.text("On to The keeper's request"));
+    expect(panel.shows("Got 40 coins"), isTrue);
+    expect(panel.shows("From Arrival at the quay"), isTrue);
   });
 
   testWidgets("the formulas of an entry know what they gave the followed "
@@ -498,20 +594,7 @@ void main() {
     tester,
   ) async {
     tester.reduceMotion();
-    final panel = await openPage(
-      tester,
-      run: PageRun(
-        player: "Steve",
-        steps: [
-          RunStep(
-            entry: _named("welcome"),
-            at: began,
-            state: RunStepState.running,
-            gave: const {"player.name": "Steve"},
-          ),
-        ],
-      ),
-    );
+    final panel = await openPage(tester, xray: PlayerXRay(paths: [joined()]));
     FormulaWatcher? watcherOf(String entry) {
       final editor = find.byWidgetPredicate(
         (it) => it is AuthoredResourceEditor && it.resource == _named(entry),
@@ -541,24 +624,11 @@ void main() {
     expect(watcherOf("weather"), isNull);
   });
 
-  testWidgets("an open page shows the run again after it was closed", (
+  testWidgets("a page shows the path again after it was closed", (
     tester,
   ) async {
     tester.reduceMotion();
-    final panel = await openPage(
-      tester,
-      run: PageRun(
-        player: "Steve",
-        steps: [
-          RunStep(
-            entry: _named("welcome"),
-            at: began,
-            state: RunStepState.running,
-            shown: "Welcome ashore",
-          ),
-        ],
-      ),
-    );
+    final panel = await openPage(tester, xray: PlayerXRay(paths: [joined()]));
     expect(panel.shows("Welcome ashore"), isTrue);
 
     await panel.tapOn(find.text("The keeper's request").first);
@@ -569,20 +639,20 @@ void main() {
   });
 }
 
-/// The game tells what it runs.
-final class _Runs extends Trait {
-  const _Runs(this.run);
+/// The game tells this of whoever is followed.
+final class _Tells extends Trait {
+  const _Tells(this.xray);
 
-  final PageRun run;
-
-  @override
-  Slot get slot => const Slot("runs");
+  final PlayerXRay xray;
 
   @override
-  String get description => "runs";
+  Slot get slot => const Slot("x ray");
+
+  @override
+  String get description => "tells";
 
   @override
   void applyTo(WorldBuilder world) => world.overrides.add(
-    pageRunProvider.overrideWith((ref, arguments) => run),
+    playerXRayProvider.overrideWith((ref, arguments) => xray),
   );
 }

@@ -492,59 +492,74 @@ class Timeline extends HookConsumerWidget {
                       ),
                     ),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      child: Stack(
                         children: [
-                          TimelineRuler(
-                            viewport: viewport,
-                            style: style,
-                            span: motion.span,
-                            guides: motion.guides,
-                          ),
-                          Expanded(
-                            child: Actions(
-                              actions: {
-                                SelectedSelectorIntent:
-                                    CallbackAction<SelectedSelectorIntent>(
-                                      onInvoke: (intent) {
-                                        // Tap selection already places the element under the pointer. Centering
-                                        // it again would move the plane away from the user's click target.
-                                        if (!intent.throughTap) return null;
-                                        ignoreCentering.value = [
-                                          ...ignoreCentering.value,
-                                          intent.selectableId,
-                                        ];
-                                        return null;
-                                      },
-                                    ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TimelineRuler(
+                                viewport: viewport,
+                                style: style,
+                                span: motion.span,
+                                guides: motion.guides,
+                              ),
+                              Expanded(
+                                child: Actions(
+                                  actions: {
+                                    SelectedSelectorIntent:
+                                        CallbackAction<SelectedSelectorIntent>(
+                                          onInvoke: (intent) {
+                                            // Tap selection already places the element under the pointer. Centering
+                                            // it again would move the plane away from the user's click target.
+                                            if (!intent.throughTap) return null;
+                                            ignoreCentering.value = [
+                                              ...ignoreCentering.value,
+                                              intent.selectableId,
+                                            ];
+                                            return null;
+                                          },
+                                        ),
 
-                                TimelineMoveIntent:
-                                    CallbackAction<TimelineMoveIntent>(
-                                      onInvoke: (intent) {
-                                        if (intent.direction
-                                            case TraversalDirection.up ||
-                                                TraversalDirection.down) {
-                                          change(intent.direction);
-                                        }
-                                        step(intent.direction);
-                                        return null;
-                                      },
-                                    ),
-                                TimelineResizeIntent:
-                                    CallbackAction<TimelineResizeIntent>(
-                                      onInvoke: (intent) => step(
-                                        intent.direction,
-                                        both: intent.both,
-                                      ),
-                                    ),
-                                TimelineCommitIntent:
-                                    CallbackAction<TimelineCommitIntent>(
-                                      onInvoke: (_) => commitPreviews(),
-                                    ),
-                              },
-                              child: plane,
-                            ),
+                                    TimelineMoveIntent:
+                                        CallbackAction<TimelineMoveIntent>(
+                                          onInvoke: (intent) {
+                                            if (intent.direction
+                                                case TraversalDirection.up ||
+                                                    TraversalDirection.down) {
+                                              change(intent.direction);
+                                            }
+                                            step(intent.direction);
+                                            return null;
+                                          },
+                                        ),
+                                    TimelineResizeIntent:
+                                        CallbackAction<TimelineResizeIntent>(
+                                          onInvoke: (intent) => step(
+                                            intent.direction,
+                                            both: intent.both,
+                                          ),
+                                        ),
+                                    TimelineCommitIntent:
+                                        CallbackAction<TimelineCommitIntent>(
+                                          onInvoke: (_) => commitPreviews(),
+                                        ),
+                                  },
+                                  child: plane,
+                                ),
+                              ),
+                            ],
                           ),
+                          if (TimelinePlays.of(context) case final playhead?)
+                            Positioned.fill(
+                              child: ClipRect(
+                                child: TimelinePlayheadLight(
+                                  playhead: playhead,
+                                  viewport: viewport,
+                                  placement: placement,
+                                  rulerHeight: style.rulerHeight,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),

@@ -24,6 +24,18 @@ class PlayerShortcuts extends ConsumerWidget {
         ? null
         : ref.watch(playerFollowProvider(scope));
     final act = follow?.act;
+    final page = scope == null
+        ? null
+        : ref.watch(routedResourceProvider(scope));
+    final happened =
+        scope != null &&
+        page != null &&
+        ref.watch(
+          pageXRayProvider(
+            scope,
+            page,
+          ).select((xray) => xray?.paths.isNotEmpty ?? false),
+        );
     final active =
         enabled && ref.watch(currentInteractionModeProvider) is NormalMode;
     final actions = <ActionShortcut>[
@@ -43,6 +55,12 @@ class PlayerShortcuts extends ConsumerWidget {
           priority: 9,
           onInvoke: (_) => act(),
           description: follow.label,
+        ),
+      if (active && happened)
+        ActionShortcut(
+          command: GeneralCommands.clearXRay,
+          priority: 8,
+          onInvoke: (ref) => clearPageXRay(ref, scope, page),
         ),
     ];
     return RegisteredActionShortcuts(

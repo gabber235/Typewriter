@@ -17,9 +17,15 @@ abstract final class FilmColors {
 
   /// An element that the trail reached, and what stands on it.
   static const tissue = Color(0xff14406b);
+
+  /// An element that the lamp shines through for as long as something lasts.
+  static const lit = Color(0xff1d62a3);
   static const bone = Color(0xffeaf7ff);
 
   /// The light, and the light of what went wrong.
   static const glow = Color(0xff57b6ff);
   static const broken = Color(0xffff5a52);
+
+  /// Words about that, which are read on the film.
+  static const brokenWords = Color(0xffffa39e);
 }

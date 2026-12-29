@@ -41,8 +41,13 @@ void main() {
 
     test("in a $mode panel, words of any color of card are read on the film "
         "where the trail came", () async {
-      for (final heat in [0.25, 1.0]) {
-        final (ground, ink) = GraphFilm.of(GraphGlow(heat: heat));
+      for (final glow in const [
+        GraphGlow(fresh: 0.3),
+        GraphGlow(fresh: 1),
+        GraphGlow(steady: 1),
+        GraphGlow(steady: 1, fresh: 1),
+      ]) {
+        final (ground, ink) = GraphFilm.of(glow);
         for (final accent in accents) {
           final painted = accent.behindWhite(dark: dark);
           final film = GraphFilm.filter(ground, ink, 1, card: painted);
@@ -53,8 +58,8 @@ void main() {
       }
     });
 
-    test("in a $mode panel, any color of card is lighter where the trail came "
-        "than where it did not", () async {
+    test("in a $mode panel, any color of card is lighter where something "
+        "happened, and most where it lasts", () async {
       Future<List<double>> depths(GraphGlow? glow) async {
         final (ground, ink) = GraphFilm.of(glow);
         return [
@@ -68,8 +73,10 @@ void main() {
       }
 
       final quiet = await depths(null);
-      final reached = await depths(const GraphGlow());
-      expect(reached.min, greaterThan(quiet.max));
+      final happened = await depths(const GraphGlow(fresh: 0.3));
+      final lasts = await depths(const GraphGlow(steady: 1));
+      expect(happened.min, greaterThan(quiet.max));
+      expect(lasts.min, greaterThan(happened.max));
     });
   }
 
