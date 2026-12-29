@@ -183,6 +183,83 @@ void main() {
     );
   });
 
+  Future<skir.ResourceId> createElement(PanelDriver panel) async {
+    final before = panel.workingDocument.entries.keys.toSet();
+    await panel.tapOn(find.text("New element"));
+    await panel.queryBar.type("potion effect");
+    await panel.settle();
+    await panel.tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+    return panel.workingDocument.entries.keys.toSet().difference(before).single;
+  }
+
+  testWidgets("a new element without a name is as large as every other card "
+      "and shows its kind", (tester) async {
+    final panel = await openPage(tester);
+
+    final created = await createElement(panel);
+
+    final kind = panel.workingDocument.catalog.typeSelectionName(
+      panel.workingDocument.resource(created)!.configuration,
+    );
+    final card = panel.graph.rectOf(kind);
+    final other = panel.graph.rectOf("Welcome");
+    expect(card.width, moreOrLessEquals(other.width));
+    expect(card.height, moreOrLessEquals(other.height));
+  });
+
+  testWidgets("a new name is only wrong once a person leaves it empty", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    await createElement(panel);
+    expect(find.textContaining("must not be empty"), findsNothing);
+
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await panel.settle();
+
+    expect(find.textContaining("must not be empty"), findsOne);
+  });
+
+  testWidgets("a new name that is emptied again is wrong at once", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    await createElement(panel);
+
+    tester.testTextInput.enterText("Glow");
+    await panel.settle();
+    expect(find.textContaining("must not be empty"), findsNothing);
+    tester.testTextInput.enterText("");
+    await panel.settle();
+
+    expect(find.textContaining("must not be empty"), findsOne);
+  });
+
+  testWidgets("one undo takes back a new element while its name is untouched", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    final created = await createElement(panel);
+
+    await panel.pressPrimary(LogicalKeyboardKey.keyZ);
+    await panel.settle();
+
+    expect(panel.workingDocument.resource(created), isNull);
+  });
+
+  testWidgets("once a name is typed, undo is about that text", (tester) async {
+    final panel = await openPage(tester);
+    final created = await createElement(panel);
+    tester.testTextInput.enterText("Glow");
+    await panel.settle();
+
+    await panel.pressPrimary(LogicalKeyboardKey.keyZ);
+    await panel.settle();
+
+    expect(panel.workingDocument.resource(created), isNotNull);
+  });
+
   testWidgets("a creation that fails says what to do, without code words", (
     tester,
   ) async {

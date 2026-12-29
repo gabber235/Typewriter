@@ -13,18 +13,23 @@ final class CueSpec {
     required this.track,
     required int from,
     required int to,
+    this.says,
   }) : start = from,
        end = to;
 
   /// A keyframe cue at frame [at].
   const CueSpec.keyframe(this.label, {required this.track, required int at})
     : start = at,
-      end = null;
+      end = null,
+      says = null;
 
   final String label;
   final String track;
   final int start;
   final int? end;
+
+  /// What it tells beside its name, once it is tall enough.
+  final String? says;
 }
 
 /// A timeline of labeled [cues] beside the current interaction mode, as an
@@ -52,18 +57,21 @@ class CueTimeline extends HookConsumerWidget {
   /// The labels of the cues the user opened, in order.
   final opened = <String>[];
 
-  TimelineElementBuilder _cue(String label) =>
-      (_, data) => TimelineCue(
-        data: data,
-        appearance: skir.ResourceAppearance(
-          label: label,
-          accent: skir.Color(argb: 0xff2196f3),
-          icon: skir.Icon.wrapIconify("material-symbols:movie"),
-        ),
-        kind: "Cue",
-        selectableId: selectable ? TestSelectableIdentifier(id: label) : null,
-        onOpen: selectable ? null : () => opened.add(label),
-      );
+  TimelineElementBuilder _cue(CueSpec cue) {
+    final label = cue.label;
+    return (_, data) => TimelineCue(
+      data: data,
+      appearance: skir.ResourceAppearance(
+        label: label,
+        accent: skir.Color(argb: 0xff2196f3),
+        icon: skir.Icon.wrapIconify("material-symbols:movie"),
+      ),
+      kind: "Cue",
+      fact: cue.says,
+      selectableId: selectable ? TestSelectableIdentifier(id: label) : null,
+      onOpen: selectable ? null : () => opened.add(label),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -92,14 +100,14 @@ class CueTimeline extends HookConsumerWidget {
                               endFrame: end,
                               parentId: null,
                               children: const [],
-                              builder: _cue(cue.label),
+                              builder: _cue(cue),
                             )
                           else
                             TimelineKeyframe(
                               id: TimelineIdentifier(cue.label),
                               frame: cue.start,
                               parentId: null,
-                              builder: _cue(cue.label),
+                              builder: _cue(cue),
                             ),
                       ],
                     ),

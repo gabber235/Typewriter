@@ -131,7 +131,7 @@ void main() {
     await drag.moveBy(const Offset(1, 0));
     await tester.pump(const Duration(milliseconds: 200));
     final shown = tester.widget<PlaceSpots>(find.byType(PlaceSpots));
-    expect((shown.aim, shown.spots[1].does), (1, "Replaces"));
+    expect((shown.aim, shown.spots[1].does), (1, "Replace"));
     await drag.moveTo(spots[6]);
     await tester.pump(const Duration(milliseconds: 200));
     await drag.up();
@@ -351,6 +351,143 @@ void main() {
     expect(panel.world.container.read(resourceInHandProvider), isNull);
     expect(find.byType(LiftedCard), findsNothing);
     expect(kept(panel), [null, null, null, "Arrival at the quay"]);
+  });
+
+  group("the card says what letting go does now:", () {
+    Future<void> pass(WidgetTester tester, Duration time) async {
+      const frame = Duration(milliseconds: 20);
+      for (var passed = Duration.zero; passed < time; passed += frame) {
+        await tester.pump(frame);
+      }
+    }
+
+    String? says(WidgetTester tester) => tester
+        .widgetList<DropHintChip>(find.byType(DropHintChip))
+        .lastOrNull
+        ?.hint;
+
+    /// Takes "Quest" from its page, with "Arrival at the quay" pinned at 4.
+    Future<(PanelDriver, TestGesture, List<Offset>)> take(
+      WidgetTester tester,
+    ) async {
+      final panel = await example(tester);
+      await go(panel, arrival);
+      await pin(panel, LogicalKeyboardKey.digit4);
+      await go(panel, exampleTagsId);
+      final drag = await grab(
+        tester,
+        GraphDriver(tester).rectOf("Quest").center,
+      );
+      final spots = await openSpots(tester, drag);
+      return (panel, drag, spots);
+    }
+
+    const soon = Duration(milliseconds: 200);
+    final filling = HeldStill.rests + soon;
+
+    testWidgets("at once it replaces, and undo brings the pin back", (
+      tester,
+    ) async {
+      final (panel, drag, spots) = await take(tester);
+      final semantics = tester.ensureSemantics();
+      await drag.moveTo(spots[6]);
+      await pass(tester, soon);
+      expect(says(tester), "Pin here as 7");
+      await drag.moveTo(spots[3]);
+      await pass(tester, soon);
+      expect(says(tester), startsWith("Replace pin 4"));
+      expect(
+        find.bySemanticsLabel(RegExp("Replace pin 4, Arrival at the quay")),
+        findsOneWidget,
+      );
+      await drag.up();
+      await panel.settle();
+      expect(place(panel), exampleTagsId.value);
+      expect(kept(panel), [null, null, null, "Quest"]);
+      expect(panel.world.requireRealm.saves, isEmpty);
+      await panel.pressPrimary(LogicalKeyboardKey.keyZ);
+      expect(kept(panel), [null, null, null, "Arrival at the quay"]);
+      semantics.dispose();
+    });
+
+    testWidgets("while the pin fills up it opens, and pins nothing", (
+      tester,
+    ) async {
+      final (panel, drag, spots) = await take(tester);
+      await drag.moveTo(spots[3]);
+      await pass(tester, filling);
+      expect(place(panel), exampleTagsId.value);
+      expect(says(tester), "Open Arrival at the quay");
+      await drag.up();
+      await panel.settle();
+      expect(place(panel), arrival.value);
+      expect(kept(panel), [null, null, null, "Arrival at the quay"]);
+      expect(panel.world.requireRealm.saves, isEmpty);
+    });
+
+    testWidgets("a hand that goes on stops the opening at once", (
+      tester,
+    ) async {
+      final (panel, drag, spots) = await take(tester);
+      await drag.moveTo(spots[3]);
+      await pass(tester, filling);
+      await drag.moveBy(const Offset(12, 0));
+      await tester.pump();
+      await tester.pump();
+      expect(says(tester), startsWith("Replace pin 4"));
+      await drag.up();
+      await panel.settle();
+      expect(place(panel), exampleTagsId.value);
+      expect(kept(panel), [null, null, null, "Quest"]);
+    });
+
+    testWidgets("a hand that is late keeps the pin that just opened", (
+      tester,
+    ) async {
+      final (panel, drag, spots) = await take(tester);
+      await drag.moveTo(spots[3]);
+      await pass(tester, const Duration(seconds: 2));
+      expect(place(panel), arrival.value);
+      expect(says(tester), "Arrival at the quay is open");
+      await drag.moveBy(const Offset(1, 0));
+      await pass(tester, soon);
+      expect(says(tester), "Arrival at the quay is open");
+      await drag.up();
+      await panel.settle();
+      expect(kept(panel), [null, null, null, "Arrival at the quay"]);
+      expect(panel.world.requireRealm.saves, isEmpty);
+    });
+
+    testWidgets("a pin trades its number or moves", (tester) async {
+      final panel = await open(tester);
+      await go(panel, intro.pageId);
+      await pin(panel, LogicalKeyboardKey.digit1);
+      await go(panel, far.pageId);
+      await pin(panel, LogicalKeyboardKey.digit2);
+      final drag = await grab(
+        tester,
+        tester.getCenter(
+          find.descendant(
+            of: find.byType(PlaceChip),
+            matching: find.text("Intro"),
+          ),
+        ),
+      );
+      final spots = await openSpots(tester, drag);
+      await drag.moveTo(spots[0]);
+      await pass(tester, soon);
+      expect(says(tester), "Stays pin 1");
+      await drag.moveTo(spots[4]);
+      await pass(tester, soon);
+      expect(says(tester), "Move to 5");
+      await drag.moveTo(spots[1]);
+      await pass(tester, const Duration(seconds: 2));
+      expect(place(panel), far.pageId.value);
+      expect(says(tester), startsWith("Swap with pin 2"));
+      await drag.up();
+      await panel.settle();
+      expect(kept(panel), ["Far away", "Intro"]);
+    });
   });
 
   testWidgets("the open row keeps its columns on a page with less room", (

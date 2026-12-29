@@ -72,12 +72,11 @@ void main() {
     expect(place(panel), request.value);
     expect(find.byType(ResourceDragFeedback), findsNothing);
 
-    Future<void> looksTheSame(Offset at) async {
+    Future<Rect> looksTheSame(Offset at) async {
       await drag.moveTo(at);
       await pass(tester, 400);
       final now = tester.getRect(find.byType(LiftedCard));
       expect(now.size, before.size);
-      expect(at - now.topLeft, _grip);
       expect(
         find.descendant(
           of: find.byType(LiftedCard),
@@ -85,11 +84,96 @@ void main() {
         ),
         findsOneWidget,
       );
+      return now;
     }
 
-    await looksTheSame(tester.getCenter(find.byType(Graph)));
-    await looksTheSame(tester.getCenter(find.byType(ResourceTree)));
-    await looksTheSame(tester.getCenter(find.byType(PlaceTray)));
+    final canvas = tester.getCenter(find.byType(Graph));
+    expect(await looksTheSame(canvas), (canvas - _grip) & before.size);
+    final name = tester.getCenter(inTree("The keeper's request"));
+    final beside = await looksTheSame(name);
+    final tree = tester.getRect(find.byType(ResourceTree));
+    expect(beside.left, greaterThan(tree.right));
+    expect(beside.top, name.dy - _grip.dy);
+    final pins = tester.getCenter(find.byType(PlaceTray));
+    final under = await looksTheSame(pins);
+    expect(
+      under.top,
+      greaterThan(tester.getRect(find.byType(PlaceSpots)).bottom),
+    );
+    expect(under.left, pins.dx - _grip.dx);
+    expect(await looksTheSame(canvas), (canvas - _grip) & before.size);
+    await drag.cancel();
+    await panel.settle();
+  });
+
+  testWidgets("the card glides off the names and tells what letting go does", (
+    tester,
+  ) async {
+    final panel = await open(tester, arrival);
+    final from = GraphDriver(tester).rectOf("Welcome");
+    final drag = await grab(tester, from.topLeft + _grip);
+    final tree = tester.getRect(find.byType(ResourceTree));
+    final name = tester.getRect(inTree("The keeper's request"));
+    Rect card() => tester.getRect(find.byType(LiftedCard));
+    await drag.moveTo(name.center);
+    await tester.pump();
+    await tester.pump();
+    var before = card();
+    expect(before.topLeft, name.center - _grip);
+    for (var passed = 0; passed < 400; passed += 10) {
+      await tester.pump(const Duration(milliseconds: 10));
+      final now = card();
+      expect(now.left, greaterThanOrEqualTo(before.left));
+      expect(now.left - before.left, lessThan(60));
+      before = now;
+    }
+    expect(before.left, greaterThan(tree.right));
+    final hint = tester.getRect(find.byType(DropHintChip));
+    expect(hint.overlaps(tree), isFalse);
+    expect(hint.top, greaterThan(before.bottom));
+    expect(tester.getRect(inTree("The keeper's request")), name);
+    await drag.cancel();
+    await panel.settle();
+  });
+
+  testWidgets("the card glides back from the names to its own canvas", (
+    tester,
+  ) async {
+    final panel = await open(tester, arrival);
+    final from = GraphDriver(tester).rectOf("Welcome");
+    final drag = await grab(tester, from.topLeft + _grip);
+    final tree = tester.getRect(find.byType(ResourceTree));
+    await drag.moveTo(tree.center);
+    await pass(tester, 400);
+    var before = tester.getRect(find.byType(LiftedCard));
+    final canvas = Offset(tree.right + 60, tree.center.dy);
+    await drag.moveTo(canvas);
+    final home = canvas - _grip;
+    for (var passed = 0; passed < 400; passed += 10) {
+      await tester.pump(const Duration(milliseconds: 10));
+      if (find.byType(LiftedCard).evaluate().isEmpty) break;
+      before = tester.getRect(find.byType(LiftedCard));
+    }
+    expect(find.byType(LiftedCard), findsNothing);
+    expect(before.topLeft, offsetMoreOrLessEquals(home, epsilon: 8));
+    await drag.cancel();
+    await panel.settle();
+  });
+
+  testWidgets("without motion the card is beside the names at once", (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final (panel, drag, _) = await carry(tester);
+    await drag.moveTo(tester.getCenter(inTree("Arrival at the quay")));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      tester.getRect(find.byType(LiftedCard)).left,
+      greaterThan(tester.getRect(find.byType(ResourceTree)).right),
+    );
     await drag.cancel();
     await panel.settle();
   });
@@ -120,6 +204,33 @@ void main() {
       Offset(landed.x * size, landed.y * size),
       offsetMoreOrLessEquals(next.topLeft, epsilon: 0.01),
     );
+  });
+
+  testWidgets("let go while it still glides back, it lands from there", (
+    tester,
+  ) async {
+    final (panel, drag, _) = await carry(tester);
+    final tree = tester.getRect(find.byType(ResourceTree));
+    await drag.moveTo(tree.center);
+    await pass(tester, 400);
+    final canvas = tester.getRect(find.byType(Graph));
+    await drag.moveTo(Offset(canvas.left + 300, canvas.center.dy + 140));
+    await pass(tester, 40);
+    final hand = tester.getRect(find.byType(LiftedCard));
+    final home = Offset(canvas.left + 300, canvas.center.dy + 140) - _grip;
+    expect((hand.topLeft - home).distance, greaterThan(30));
+
+    await drag.up();
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(milliseconds: 5));
+      if (find.byType(LiftedCard).evaluate().isEmpty &&
+          GraphDriver(tester).hasNode("Welcome")) {
+        break;
+      }
+    }
+    final first = GraphDriver(tester).rectOf("Welcome");
+    expect(first.topLeft, offsetMoreOrLessEquals(hand.topLeft, epsilon: 12));
+    await panel.settle();
   });
 
   testWidgets("dropped on the name of a page it waits there in the middle, "

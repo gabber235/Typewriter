@@ -180,7 +180,7 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
       final visited = <skir.ResourceId>{member.resource};
       timeline[member.resource] = [
         for (final target in _ownedTimelineTargets(member.resource, ownership))
-          ?_timelineCue(target, ids, visited, ownership),
+          ?_timelineCue(target, ids, visited, ownership, context),
       ];
     }
     return PortableResourcesProjection(
@@ -358,20 +358,21 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     Set<skir.ResourceId> direct,
     Set<skir.ResourceId> visited,
     AuthoringRelationIndex relations,
+    PortableInvocationContext context,
   ) {
     if (direct.contains(resource) || !visited.add(resource)) return null;
     final record = authored.resource(resource);
-    if (record == null) return null;
+    final projected = projectResource(resource, context: context);
+    if (record == null || projected == null) return null;
     final placement = _timelinePlacement(record);
     if (placement == null) return null;
     final children = <PortableTimelineCueProjection>[];
     for (final target in _ownedTimelineTargets(resource, relations)) {
-      final child = _timelineCue(target, direct, visited, relations);
+      final child = _timelineCue(target, direct, visited, relations, context);
       if (child != null) children.add(child);
     }
     return PortableTimelineCueProjection(
-      resource: resource,
-      appearance: authored.catalog.appearanceOf(record),
+      resourceProjection: projected,
       kind: resourceKind(
         authored.catalog.typeSelectionName(record.configuration),
       ),

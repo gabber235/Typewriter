@@ -1,15 +1,13 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Takes [step] in the Realm of [scope] and tells the user when it could not.
-/// Null while the user is in the middle of another interaction.
-VoidCallback? _action(
+VoidCallback _take(
   BuildContext context,
   WidgetRef ref,
   AuthoringScope scope,
   HistoryStep step,
 ) {
   final undo = ref.watch(realmUndoProvider(scope));
-  if (ref.watch(currentInteractionModeProvider) is! NormalMode) return null;
   Future<void> take() async {
     final refusal = await undo.take(step).catchApiExceptionsAndDisplay(context);
     if (refusal != null && context.mounted) {
@@ -19,6 +17,16 @@ VoidCallback? _action(
 
   return () => unawaited(take());
 }
+
+/// [_take], or null while the user is in the middle of another interaction.
+VoidCallback? _action(
+  BuildContext context,
+  WidgetRef ref,
+  AuthoringScope scope,
+  HistoryStep step,
+) => ref.watch(currentInteractionModeProvider) is NormalMode
+    ? _take(context, ref, scope, step)
+    : null;
 
 /// The same undo and redo as a menu, for a phone, which has no keys and shows
 /// no action row.
@@ -56,8 +64,8 @@ class RealmHistoryButton extends HookConsumerWidget {
 }
 
 /// Offers undo and redo of what the user saved in the active Realm, wherever
-/// the keyboard focus is outside a text field. The action row shows a button
-/// for each.
+/// the keyboard focus is outside a text field, or in one that holds nothing of
+/// its own to undo. The action row shows a button for each.
 class RealmUndoShortcuts extends ConsumerWidget {
   const RealmUndoShortcuts({
     required this.scope,
@@ -73,6 +81,9 @@ class RealmUndoShortcuts extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = this.scope;
+    final undoLast = scope != null && enabled
+        ? _take(context, ref, scope, HistoryStep.undo)
+        : null;
     final actions = <ActionShortcut>[
       if (scope != null && enabled)
         for (final (step, command) in const [
@@ -88,7 +99,15 @@ class RealmUndoShortcuts extends ConsumerWidget {
     ];
     return RegisteredActionShortcuts(
       shortcuts: actions,
-      child: ActionSet(shortcuts: actions, child: child),
+      child: Actions(
+        actions: {
+          if (undoLast != null)
+            UndoLastChangeIntent: CallbackAction<UndoLastChangeIntent>(
+              onInvoke: (_) => undoLast(),
+            ),
+        },
+        child: ActionSet(shortcuts: actions, child: child),
+      ),
     );
   }
 }

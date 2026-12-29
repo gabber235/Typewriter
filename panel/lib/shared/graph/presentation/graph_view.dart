@@ -150,6 +150,7 @@ class _GraphView extends HookConsumerWidget {
 
     // What a person carries here from elsewhere.
     final carried = Carrying.pointerOf(context);
+    final aside = Carrying.asideOf(context);
     final takes = useValueNotifier(false);
     Map<GraphIdentifier, GraphGridRect>? arriving(Offset? global) {
       final at = global == null ? null : toScene(global);
@@ -158,6 +159,12 @@ class _GraphView extends HookConsumerWidget {
       final cell = data.cellSize;
       letGo.value = _LetGo(
         at: SchedulerBinding.instance.currentSystemFrameTimeStamp,
+        // It may still be on its way back to the hand when that lets go.
+        aside: () => switch (aside?.call()) {
+          final by? when by != Offset.zero =>
+            (toScene(global! + by) ?? at) - (toScene(global) ?? at),
+          _ => Offset.zero,
+        },
         cards: arrivals
             .inHandAt(at / cell)
             .map(
@@ -292,6 +299,10 @@ class _GraphView extends HookConsumerWidget {
       _ when selected.length == 1 => selected.single,
       _ => null,
     };
+
+    /// Whether a person works with it, who does not wait for it to land.
+    bool isUsed(GraphIdentifier id) =>
+        selected.contains(id) || focusedId.value == id.id || goal.value == id;
     final walk = useMemoized(GraphWalk.new);
     void go(GraphIdentifier to) {
       if (standsOn case final from?) walk.went(from, to);
@@ -641,8 +652,18 @@ class _GraphView extends HookConsumerWidget {
                   buildChild: (placed) => built.widget(
                     placed,
                     // A new graph can answer in another way.
-                    [data, interaction.movingIds.contains(placed.id)],
-                    () => _item(placed, interaction, hovered),
+                    [
+                      data,
+                      interaction.movingIds.contains(placed.id),
+                      isUsed(placed.id),
+                    ],
+                    () => _item(
+                      placed,
+                      interaction,
+                      hovered,
+                      carrier: layout.carrierOf(placed),
+                      used: isUsed(placed.id),
+                    ),
                   ),
                 ),
               ),
@@ -924,9 +945,15 @@ class _GraphView extends HookConsumerWidget {
   Widget _item(
     GraphPlacedElement placed,
     GraphInteractionController interaction,
-    ValueNotifier<GraphIdentifier?> hovered,
-  ) {
+    ValueNotifier<GraphIdentifier?> hovered, {
+    required GraphPlacedElement? carrier,
+    required bool used,
+  }) {
     final element = placed.element;
+    final stays = data.keyedElements.containsKey(element.id);
+    final coming = stays && placed.presence < 1 ? placed.presence : null;
+    // What is new on something that stands lands by itself.
+    final host = coming != null && carrier?.presence == 1 ? null : carrier;
     Widget child = Builder(builder: element.builder);
     if (graph.onElementsResized case final commit?) {
       child = ResizableElement(
@@ -944,9 +971,7 @@ class _GraphView extends HookConsumerWidget {
       );
     }
     return IgnorePointer(
-      ignoring:
-          interaction.movingIds.contains(element.id) ||
-          !data.keyedElements.containsKey(element.id),
+      ignoring: interaction.movingIds.contains(element.id) || !stays,
       child: MouseRegion(
         opaque: false,
         hitTestBehavior: HitTestBehavior.deferToChild,
@@ -961,8 +986,25 @@ class _GraphView extends HookConsumerWidget {
         child: GestureDetector(
           excludeFromSemantics: true,
           onTap: element.takesFocus ? () {} : null,
-          child: RepaintBoundary(
-            child: Opacity(opacity: placed.presence, child: child),
+          child: Lands(
+            along: (host ?? placed).id,
+            within: host?.bounds.shift(-placed.position),
+            // Words only, or a part that lies flat on another one, cast none.
+            shape: carrier != null || !element.takesFocus
+                ? null
+                : element.sketch?.shape ??
+                      const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                      ),
+            taken: used,
+            coming: coming,
+            // What goes only fades.
+            child: RepaintBoundary(
+              child: Opacity(
+                opacity: stays ? 1 : placed.presence,
+                child: child,
+              ),
+            ),
           ),
         ),
       ),
@@ -1519,19 +1561,28 @@ class _GraphView extends HookConsumerWidget {
 /// What a person let go over the graph that it does not have yet.
 @immutable
 class _LetGo {
-  const _LetGo({this.at = Duration.zero, this.cards = const {}});
+  const _LetGo({
+    this.at = Duration.zero,
+    this.cards = const {},
+    this.aside = _none,
+  });
+
+  static Offset _none() => Offset.zero;
 
   final Duration at;
 
   /// Where the hand had them.
   final Map<GraphIdentifier, Rect> cards;
 
+  /// How far they showed from there.
+  final ValueGetter<Offset> aside;
+
   /// The [cards], unless that is too long ago for one that comes now.
   Map<GraphIdentifier, Rect> get now =>
       SchedulerBinding.instance.currentSystemFrameTimeStamp - at >
           const Duration(seconds: 2)
       ? const {}
-      : cards;
+      : cards.map((id, card) => MapEntry(id, card.shift(aside())));
 }
 
 class _Built {

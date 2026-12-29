@@ -1002,33 +1002,36 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
                 },
                 onLeave: (_) => _endHover(),
                 onAcceptWithDetails: (details) => _drop(details.data),
-                builder: (context, _, _) => ClipRect(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      list,
-                      ...leaving,
-                      IgnorePointer(
-                        child: _LandingLine(
-                          scroll: _scroll,
-                          landing: _landing,
-                          measures: _measures,
+                builder: (context, _, _) => ReadWhileHolding(
+                  whole: true,
+                  child: ClipRect(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        list,
+                        ...leaving,
+                        IgnorePointer(
+                          child: _LandingLine(
+                            scroll: _scroll,
+                            landing: _landing,
+                            measures: _measures,
+                          ),
                         ),
-                      ),
-                      ListenableBuilder(
-                        listenable: _scroll,
-                        builder: (context, _) => _KeptFolders(
-                          folders: _scroll.hasClients
-                              ? keptFolders(
-                                  _lines,
-                                  _scroll.offset / _measures.line,
-                                )
-                              : const [],
-                          line: _measures.line,
-                          builder: (folder) => line(folder, kept: true),
+                        ListenableBuilder(
+                          listenable: _scroll,
+                          builder: (context, _) => _KeptFolders(
+                            folders: _scroll.hasClients
+                                ? keptFolders(
+                                    _lines,
+                                    _scroll.offset / _measures.line,
+                                  )
+                                : const [],
+                            line: _measures.line,
+                            builder: (folder) => line(folder, kept: true),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

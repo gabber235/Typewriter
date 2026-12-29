@@ -97,11 +97,13 @@ Widget dragStepsStory(BuildContext context) => Story(
                       1 => const ResourceDropHover(
                         accepted: true,
                         hint: "Move here",
+                        toldInHand: true,
                       ),
                       2 => const ResourceDropHover(rejected: true),
                       3 => const ResourceDropHover(
                         accepted: true,
                         hint: "3 options",
+                        toldInHand: true,
                       ),
                       _ => ResourceDropHover.idle,
                     },
@@ -128,7 +130,11 @@ Widget dragStepsStory(BuildContext context) => Story(
                       _ => 110,
                     },
                     width: step == 3 ? 260 : null,
-                    top: step == 0 ? 90 : 44,
+                    top: switch (step) {
+                      0 => 90,
+                      3 => 44,
+                      _ => 68,
+                    },
                     child: step == 3
                         ? MenuSurface(
                             child: DropChooser(
@@ -136,13 +142,21 @@ Widget dragStepsStory(BuildContext context) => Story(
                               onChoose: (_) {},
                             ),
                           )
-                        : ResourceDragFeedback(
-                            label: "Welcome to the village",
-                            icon: skir.Icon.wrapIconify(
-                              "mdi:message-text-outline",
-                            ),
-                            accent: Colors.teal,
-                            count: 3,
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 6,
+                            children: [
+                              ResourceDragFeedback(
+                                label: "Welcome to the village",
+                                icon: skir.Icon.wrapIconify(
+                                  "mdi:message-text-outline",
+                                ),
+                                accent: Colors.teal,
+                                count: 3,
+                              ),
+                              if (step == 1)
+                                const DropHintChip(hint: "Move here"),
+                            ],
                           ),
                   ),
                 ],

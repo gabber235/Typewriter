@@ -47,6 +47,10 @@ class SpotsLayout {
       ) &
       spot;
 
+  /// Whether [name] is too long to read in a spot.
+  bool cuts(BuildContext context, String name) =>
+      PlaceChip.nameWidthOf(context, name) > spot.width - PlaceChip.side - 5;
+
   /// The spot nearest to [at].
   int indexAt(Offset at) =>
       Iterable<int>.generate(KeptPlaces.most).reduce((nearest, index) {
@@ -65,7 +69,13 @@ class SpotsLayout {
 /// One number of [PlaceSpots] with what stands there.
 @immutable
 class PlaceSpot {
-  const PlaceSpot({this.look, this.from, this.here = false, this.does});
+  const PlaceSpot({
+    this.look,
+    this.from,
+    this.here = false,
+    this.does,
+    this.says,
+  });
 
   /// Null while the number is free.
   final PlaceLook? look;
@@ -76,8 +86,11 @@ class PlaceSpot {
   /// Whether the person is at the place.
   final bool here;
 
-  /// What happens to the place that stands here, such as "Replaces".
+  /// What happens to the place that stands here, such as "Replace".
   final String? does;
+
+  /// All that choosing this number does, for a screen reader.
+  final String? says;
 }
 
 /// Every number with what is pinned there, free or taken. A pinned place comes
@@ -159,6 +172,9 @@ class PlaceSpots extends StatelessWidget {
     },
   );
 
+  static String _read(int index, PlaceSpot spot) =>
+      [spot.says ?? "${index + 1}", ?spot.look?.name].join(", ");
+
   Widget _placed(BuildContext context, int index, PlaceSpot spot, double open) {
     final there = layout.rectOf(index);
     final from = spot.from;
@@ -175,18 +191,22 @@ class PlaceSpots extends StatelessWidget {
     final at = from == null ? there : Rect.lerp(from, there, open)!;
     final press = onPressed;
     final shown = press == null
-        ? face(at.size)
+        ? Semantics(
+            label: aimed
+                ? _read(index, spot)
+                : ["${index + 1}", ?spot.look?.name].join(", "),
+            // What letting go does is told without asking.
+            liveRegion: aimed,
+            excludeSemantics: true,
+            child: face(at.size),
+          )
         : MouseRegion(
             onEnter: (_) => onTurned?.call(index),
             onExit: (_) => onTurned?.call(null),
             child: _AutofocusSpot(
               first: index == first,
               onTurned: (on) => onTurned?.call(on ? index : null),
-              label: switch (spot.look) {
-                null => "Pin here as ${index + 1}",
-                final look =>
-                  "${index + 1}, ${[?spot.does, look.name].join(" ")}",
-              },
+              label: _read(index, spot),
               onPressed: () => press(index),
               child: face(at.size),
             ),
@@ -289,11 +309,7 @@ class _SpotFace extends StatelessWidget {
       side + (key > 0 ? key + between : 0),
       side + number + between,
     );
-    final does = !aimed
-        ? null
-        : filled > 0
-        ? "Opens"
-        : spot.does;
+    final does = aimed ? spot.does : null;
     final fill = aimed
         ? colors.contentBrand.withValues(alpha: 0.24)
         : colors.contentPrimary.withValues(

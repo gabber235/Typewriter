@@ -4,6 +4,7 @@ export "action_shortcuts.dart";
 export "button_hold.dart";
 export "adaptive_single_activator.dart";
 export "command_list.dart";
+export "command_press.dart";
 export "commands.dart";
 export "custom_keys.dart";
 export "held_action.dart";

@@ -26,7 +26,6 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) => PortableResourcesInteractionScope(
-    selected: useSelected(ref),
     onGraphCentered: _reportingTo(ref.watch(canvasCentersProvider)),
     layoutBuilder: (context, view, layout) => _AuthoredResourcesLayout(
       authoringScope: authoringScope,
@@ -35,16 +34,19 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
       prepareValue: prepareValue,
       child: layout,
     ),
-    selectableFor: (resource) =>
-        AuthoringResourceIdentifier.inScope(authoringScope, resource),
-    onBoxed: (context, resources) =>
-        ProviderScope.containerOf(
-          context,
-          listen: false,
-        ).read(selectionProvider.notifier).takeBox([
-          for (final resource in resources)
-            AuthoringResourceIdentifier.inScope(authoringScope, resource),
-        ]),
+    selection: PortableResourcesSelection(
+      selected: useSelected(ref),
+      of: (resource) =>
+          AuthoringResourceIdentifier.inScope(authoringScope, resource),
+      onBoxed: (context, resources) =>
+          ProviderScope.containerOf(
+            context,
+            listen: false,
+          ).read(selectionProvider.notifier).takeBox([
+            for (final resource in resources)
+              AuthoringResourceIdentifier.inScope(authoringScope, resource),
+          ]),
+    ),
     itemBuilder: (context, view, member, content) {
       final resources = _AuthoredResourcesScope.of(context);
       if (resources == null) return content;
@@ -137,6 +139,7 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
       return ResourceDropTarget(
         scope: authoringScope,
         canMutate: resources.canMutate,
+        ground: true,
         // A foreign resource is linked into the field and placed at the
         // pointer; a resource owned elsewhere moves to the canvas owner.
         destinations: (pointer) {
@@ -418,7 +421,7 @@ class _ResourceItemDragAndDrop extends ConsumerWidget {
           fit: StackFit.passthrough,
           children: [
             builder(context, hover),
-            if (hover.hint case final hint? when hover.accepted)
+            if (hover.ownHint case final hint?)
               PositionedDirectional(
                 bottom: 0,
                 end: 0,

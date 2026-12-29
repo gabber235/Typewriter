@@ -4,7 +4,7 @@ part of "../story.dart";
 /// one mood and the next, as in the game.
 class Mood {
   const Mood({
-    this.open = 1,
+    this.open = 2,
     this.brows = Brows.none,
     this.wide = 2,
     this.high = 1,
@@ -12,7 +12,7 @@ class Mood {
     this.smiles = false,
   });
 
-  /// How many pixels the eyes are open: shut, normal or wide.
+  /// How many pixels the eyes are open: 0 is shut, 1 narrow, 2 normal, 3 wide.
   final int open;
   final Brows brows;
 
@@ -29,8 +29,8 @@ class Mood {
   static const laughing = Mood(wide: 4, high: 2, smiles: true);
   static const proud = Mood(brows: Brows.angry, wide: 4, smiles: true);
   static const speaking = Mood(high: 2);
-  static const scared = Mood(open: 2, brows: Brows.worried, high: 2);
-  static const amazed = Mood(open: 2, brows: Brows.up);
+  static const scared = Mood(open: 3, brows: Brows.worried, high: 2);
+  static const amazed = Mood(open: 3, brows: Brows.up);
   static const fierce = Mood(brows: Brows.angry, wide: 4, high: 2, tooth: true);
   static const doubting = Mood(brows: Brows.up);
 }
@@ -40,17 +40,18 @@ enum Brows { none, up, angry, worried }
 /// The eyes, brows and mouth on the front of a head of eight pixels. Every part
 /// is whole pixels and keeps to those of the head.
 class Face {
+  /// The face of who has that [name], and so an iris of their own.
   Face(
-    Pixels pixels, {
+    Pixels pixels,
+    String name, {
     String white = "eye white",
-    String iris = "eye dark",
     String brow = "brow",
     String mouth = "mouth",
   }) {
     Box pixel(String name, [double wide = 1, double high = 1]) =>
         Box(0, 0, _front, wide, high, 0.02, pixels.all(name));
     _whites = [pixel(white, 2), pixel(white, 2)];
-    _pupils = [pixel(iris), pixel(iris)];
+    _pupils = [pixel("$name iris"), pixel("$name iris")];
     _lids = [pixel(brow, 2), pixel(brow, 2)];
     _brows = [for (var i = 0; i < 4; i++) pixel(brow)];
     _mouth = pixel(mouth, 2);
@@ -98,7 +99,8 @@ class Face {
       _pupils[i]
         ..shown = open > 0
         ..x = out * 2 + looks * 0.5
-        ..y = _eyes + (open > 1 && up > -0.34 ? 1 : 0);
+        ..high = min(2, open).toDouble()
+        ..y = _eyes + (open > 2 && up > -0.34 ? 1 : 0);
       _lids[i]
         ..shown = open == 0
         ..x = out * 2
@@ -126,7 +128,8 @@ class Face {
       corner
         ..shown = mood.smiles
         ..x = (i == 0 ? -1 : 1) * min(3.5, mood.wide / 2 + 0.5)
-        ..y = _lips + 1;
+        // Those of an open mouth are next to it, or it would run into the eyes.
+        ..y = mood.high > 1 ? _lips : _lips + 1;
     }
     _tooth
       ..shown = mood.tooth
