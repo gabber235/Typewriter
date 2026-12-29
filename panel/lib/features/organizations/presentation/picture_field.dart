@@ -145,7 +145,6 @@ class PictureField extends HookConsumerWidget {
                   ),
                 ],
               ),
-              SizedBox(height: spacing.space2),
               help,
             ],
           );
@@ -160,7 +159,6 @@ class PictureField extends HookConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   zoom,
-                  SizedBox(height: spacing.space1),
                   help,
                   SizedBox(height: spacing.space2),
                   Row(
@@ -199,8 +197,8 @@ class _Title extends StatelessWidget {
   );
 }
 
-/// What a person can do now, or what is wrong with their file. It keeps the
-/// room for two lines, so nothing moves when it says something else.
+/// How to place their own picture, or what is wrong with their file. It takes
+/// no room while there is nothing to tell.
 class _Help extends StatelessWidget {
   const _Help({
     required this.draft,
@@ -223,27 +221,39 @@ class _Help extends StatelessWidget {
           (_, true) when context.isMobile => "Drag it, and pinch to zoom.",
           (_, true) =>
             "Drag it, or use the arrow keys. Scroll to zoom, also out.",
-          _ when context.isMobile => "Your team knows it at a glance.",
-          _ => "Drop a picture anywhere here, or choose one.",
+          _ => null,
         };
     final style = Theme.of(context).textTheme.bodySmall!;
-    return Semantics(
-      liveRegion: problem != null,
-      child: SizedBox(
-        height: MediaQuery.textScalerOf(context).scale(40),
-        child: _Swaps(
-          id: text,
-          alignment: Alignment.topLeft,
-          child: Text(
-            text,
-            style: style.copyWith(
-              color: problem == null
-                  ? context.colors.contentSecondary
-                  : context.colors.contentDanger,
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topLeft,
+      child: text == null
+          ? const SizedBox(width: double.infinity)
+          : Padding(
+              padding: EdgeInsets.only(top: context.spacing.space2),
+              child: Semantics(
+                liveRegion: problem != null,
+                child: SizedBox(
+                  // Room for two lines, so nothing moves when it says
+                  // something else.
+                  height: MediaQuery.textScalerOf(context).scale(40),
+                  width: double.infinity,
+                  child: _Swaps(
+                    id: text,
+                    alignment: Alignment.topLeft,
+                    child: Text(
+                      text,
+                      style: style.copyWith(
+                        color: problem == null
+                            ? context.colors.contentSecondary
+                            : context.colors.contentDanger,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }
