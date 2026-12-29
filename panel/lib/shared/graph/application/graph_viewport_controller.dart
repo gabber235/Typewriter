@@ -410,6 +410,24 @@ class GraphCamera {
       PageStorage.maybeOf(context)?.readState(context, identifier: _key)
           as GraphCamera?;
 
+  static const _goal = "graph goal";
+
+  /// Lets the graph that opens with [storage] begin in the middle of [elements].
+  static void sendTo(
+    PageStorageBucket storage,
+    BuildContext context,
+    Set<GraphIdentifier> elements,
+  ) => storage.writeState(context, elements, identifier: _goal);
+
+  /// The elements to begin with, once.
+  static Set<GraphIdentifier> takeGoal(BuildContext context) {
+    final storage = PageStorage.maybeOf(context);
+    final goal = storage?.readState(context, identifier: _goal);
+    if (goal is! Set<GraphIdentifier>) return const {};
+    storage!.writeState(context, null, identifier: _goal);
+    return goal;
+  }
+
   final Offset center;
   final double scale;
   final Set<GraphIdentifier> selected;

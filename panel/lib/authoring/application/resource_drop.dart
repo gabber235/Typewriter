@@ -51,57 +51,41 @@ abstract class ResourceDrag with _$ResourceDrag implements GraphDragData {
   };
 }
 
-/// What a person drags right now, so that what takes it can show itself. It can
-/// [goOn] after the page it was taken from is gone.
+/// What a person drags right now, wherever they took it, so that what takes it
+/// can show itself. Another page can open under it.
 @Riverpod(keepAlive: true)
 class ResourceInHand extends _$ResourceInHand {
-  /// The pointer that drags, while there is one.
-  int? _pointer;
   ProviderSubscription<Object?>? _candidates;
+  GraphDragPayload<ResourceDrag>? _held;
 
   @override
   GraphDragPayload<ResourceDrag>? build() {
-    ref.onDispose(_stopFollowing);
+    ref.onDispose(_forget);
     return null;
   }
 
-  /// A person took [drag] with [pointer].
-  void take(GraphDragPayload<ResourceDrag> drag, {required int pointer}) {
-    _stopFollowing();
-    _pointer = pointer;
-    GestureBinding.instance.pointerRouter.addGlobalRoute(_follow);
-    state = drag;
+  /// A person took [drag]. A hand holds one thing, so the one before ends. What
+  /// it can do is asked once, through [from], and kept as long as it is held.
+  void take(
+    GraphDragPayload<ResourceDrag> drag, {
+    required ProviderContainer from,
+  }) {
+    final before = _held;
+    _forget();
+    before?.retire();
+    _candidates = from.listen(dropCandidatesProvider(drag.value), (_, _) {});
+    state = _held = drag..addListener(_changed);
   }
 
-  /// Keeps the drag going while the page changes under it. Whatever it was
-  /// taken from may leave the screen now.
-  void goOn() {
-    final drag = state;
-    if (drag == null || !drag.isDragging || drag.goesOn) return;
-    drag.goOn();
-    _candidates = ref.listen(dropCandidatesProvider(drag.value), (_, _) {});
-  }
-
-  void letGo(GraphDragPayload<ResourceDrag> drag) {
-    if (!identical(state, drag)) return;
-    _stopFollowing();
-    drag.retire();
+  void _changed() {
+    if (_held?.isDragging ?? false) return;
+    _forget();
     state = null;
   }
 
-  void _follow(PointerEvent event) {
-    final drag = state;
-    if (drag == null || event.pointer != _pointer) return;
-    if (event is PointerMoveEvent) drag.pointer = event.position;
-    // What takes it heard about it before this.
-    if (event is PointerUpEvent || event is PointerCancelEvent) letGo(drag);
-  }
-
-  void _stopFollowing() {
-    if (_pointer != null) {
-      GestureBinding.instance.pointerRouter.removeGlobalRoute(_follow);
-    }
-    _pointer = null;
+  void _forget() {
+    _held?.removeListener(_changed);
+    _held = null;
     _candidates?.close();
     _candidates = null;
   }
@@ -592,25 +576,8 @@ skir.DataValue? seedDropInput(
       for (final field in fields)
         skir.FieldValue(
           name: field.template.key,
-          value: switch (_withoutNullable(field.type)) {
-            skir.TypeUse_namedWrapper(:final value)
-                when anchor != null &&
-                    value.definition == placementAnchorTypeRef =>
-              skir.DataValue.createNamed(
-                actualType: value,
-                payload: skir.DataValue.createRecord(
-                  fields: [
-                    skir.FieldValue(
-                      name: "x",
-                      value: skir.DataValue.wrapFloat(anchor.dx),
-                    ),
-                    skir.FieldValue(
-                      name: "y",
-                      value: skir.DataValue.wrapFloat(anchor.dy),
-                    ),
-                  ],
-                ),
-              ),
+          value: switch (placementAnchorOf(field.type)) {
+            final type? when anchor != null => placementAnchor(type, anchor),
             _ => document.defaultValue(field.type),
           },
         ),
@@ -634,11 +601,6 @@ skir.DataValue? seedDropInput(
     PortablePathUnavailable() => null,
   };
 }
-
-skir.TypeUse? _withoutNullable(skir.TypeUse? type) => switch (type) {
-  skir.TypeUse_nullableWrapper(:final value) => _withoutNullable(value.value),
-  _ => type,
-};
 
 extension ResourceDropEdits on AuthoringEdit {
   /// Links every one of [subjects] at [location] with its declared
@@ -671,16 +633,20 @@ extension ResourceDropEdits on AuthoringEdit {
         ),
       );
     }
-    if (anchor != null) placeGraphMembers(subjects, occupants, anchor);
+    if (anchor != null) {
+      placeGraphMembers(subjects, occupants, anchor, exact: true);
+    }
   }
 
   /// Places the graph members among [subjects] around [anchor], in grid units,
-  /// clear of the graph members among [occupants].
+  /// clear of the graph members among [occupants]. An [exact] anchor is a place
+  /// a person saw already, so it counts whatever stands there.
   void placeGraphMembers(
     Iterable<skir.ResourceId> subjects,
     Iterable<skir.ResourceId> occupants,
-    Offset anchor,
-  ) {
+    Offset anchor, {
+    bool exact = false,
+  }) {
     final checked =
         catalog ?? (throw StateError("The editor catalog is unavailable"));
     final moving = [
@@ -692,7 +658,7 @@ extension ResourceDropEdits on AuthoringEdit {
     final placed = const GraphIncrementalPlacer().placeGroup(
       obstacles: [
         for (final occupant in occupants)
-          if (!subjects.contains(occupant))
+          if (!exact && !subjects.contains(occupant))
             ?resource(occupant)?.graphRect(checked),
       ],
       group: [for (final (_, rect) in moving) rect],

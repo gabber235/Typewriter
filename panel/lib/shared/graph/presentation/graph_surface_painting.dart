@@ -504,10 +504,8 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       final placed = graphLayout.placementsById[id];
       if (placed == null || !placed.element.takesFocus) continue;
       context.canvas.drawPath(
-        _shapeOf(id, placed.bounds.shift(const Offset(0, 8))),
-        Paint()
-          ..color = style.shadow.withValues(alpha: 0.24)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+        _shapeOf(id, placed.bounds.shift(ShapeShadow.falls)),
+        ShapeShadow.paintOf(style.shadow),
       );
     }
     context.canvas.restore();

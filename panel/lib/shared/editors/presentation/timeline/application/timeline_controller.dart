@@ -441,6 +441,15 @@ class TimelineController extends ChangeNotifier {
     return true;
   }
 
+  /// Scrolls no further than it takes to show the row from [top] to [bottom].
+  void revealRow(TimelineViewport viewport, double top, double bottom) {
+    final now = _verticalOffset.target;
+    final to = max(min(now, top), bottom - viewport.planeHeight);
+    if (to == now) return;
+    _verticalOffset.target = to;
+    _startTicker();
+  }
+
   /// Brings [place] on the whole timeline to the middle, unless some of it
   /// shows already. Of what is larger than the view the start shows.
   void bringToMiddle(

@@ -84,7 +84,7 @@ Widget dragStepsStory(BuildContext context) => Story(
           ? const LiftedCard(
               size: Size(175, 230),
               count: 3,
-              child: Card(margin: EdgeInsets.zero),
+              child: ShapeShadow(child: Card(margin: EdgeInsets.zero)),
             )
           : SizedBox(
               width: 300,

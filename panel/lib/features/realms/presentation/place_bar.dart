@@ -38,6 +38,23 @@ class PinAsked extends _$PinAsked {
   bool updateShouldNotify(({int index})? previous, ({int index})? next) => true;
 }
 
+/// How many columns the open row has under what is dragged. The page that opens
+/// then may be narrower, and a number must not go elsewhere under the pointer.
+@riverpod
+class SpotColumns extends _$SpotColumns {
+  @override
+  int? build(AuthoringScope scope) {
+    // The bar of the next page asks before the one of this page is gone.
+    ref.keepAlive();
+    ref.listen(resourceInHandProvider, (_, drag) {
+      if (drag == null) state = null;
+    });
+    return null;
+  }
+
+  void keep(SpotsLayout layout) => state = layout.columns;
+}
+
 /// The bar above a page: the way a person came and the places they keep at
 /// hand.
 ///
@@ -75,6 +92,7 @@ class PlaceBar extends HookConsumerWidget {
     useEffect(() => curve.dispose, [curve]);
     final asking = useState(false);
     final held = useState<HeldPlace<int>?>(null);
+    final columns = useRef<int?>(null);
     final turned = useState<int?>(null);
     final leaving = useRef<Timer?>(null);
     useEffect(
@@ -120,7 +138,9 @@ class PlaceBar extends HookConsumerWidget {
         } else if (portal.isShowing) {
           if (still) opening.value = 0;
           opening.reverse().whenComplete(() {
-            if (context.mounted && opening.isDismissed) portal.hide();
+            if (!context.mounted || !opening.isDismissed) return;
+            portal.hide();
+            columns.value = null;
           });
         }
       });
@@ -153,6 +173,7 @@ class PlaceBar extends HookConsumerWidget {
     SpotsLayout layoutOf(RenderBox box) => SpotsLayout.of(
       context,
       min(box.size.width - around.left * 2, SpotsLayout.widest),
+      columns: columns.value,
     );
     int? spotAt(Offset global) =>
         switch (bar.currentContext?.findRenderObject()) {
@@ -179,6 +200,13 @@ class PlaceBar extends HookConsumerWidget {
         leaving.value = Timer(_stay, () => held.value = null);
         return;
       }
+      if (held.value == null && over.carried) {
+        if (bar.currentContext?.findRenderObject() case final RenderBox box) {
+          final layout = layoutOf(box);
+          columns.value = layout.columns;
+          ref.read(spotColumnsProvider(scope).notifier).keep(layout);
+        }
+      }
       held.value = over;
       final aim = over.aim;
       waits.over(over.carried && opens(aim) ? aim : null, over.at);
@@ -188,7 +216,7 @@ class PlaceBar extends HookConsumerWidget {
     // it was open a moment ago.
     useEffect(() {
       final drag = ref.read(resourceInHandProvider);
-      if (drag == null || !drag.goesOn) return null;
+      if (drag == null) return null;
       void check() {
         final box = bar.currentContext?.findRenderObject();
         final at = drag.pointer;
@@ -203,6 +231,7 @@ class PlaceBar extends HookConsumerWidget {
         if (place != null && drag.canHover && at != null && room.contains(at)) {
           if (held.value != null) return;
           opening.value = 1;
+          columns.value = ref.read(spotColumnsProvider(scope));
           held.value = HeldPlace(
             place: place,
             aim: spotAt(at),

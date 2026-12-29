@@ -67,7 +67,19 @@ class _GraphView extends HookConsumerWidget {
         edge: edge,
       ),
     };
-    final left = useMemoized(() => GraphCamera.leftAt(context));
+    final left = useMemoized(() {
+      final left = GraphCamera.leftAt(context);
+      final brought = GraphCamera.takeGoal(context);
+      final among = [
+        for (final id in brought) ?baseLayout.placementsById[id]?.bounds,
+      ];
+      if (among.isEmpty) return left;
+      return GraphCamera(
+        center: among.reduce((all, one) => all.expandToInclude(one)).center,
+        scale: max(left?.scale ?? 1, Graph.kGraphReadableScale),
+        selected: brought,
+      );
+    });
     final viewport = useGraphViewportController(
       tickerProvider: useSingleTickerProvider(),
       initialTransform: useMemoized(() => left?.over(size) ?? opening()),
@@ -93,17 +105,16 @@ class _GraphView extends HookConsumerWidget {
             ),
       [baseLayout, interaction.movingIds, interaction.resize],
     );
+    final letGo = useRef(const _LetGo());
     final layout = useGraphGlide(
       target,
       active: !holds,
       // It leaves from where the hand let it go.
-      seen: (layout) => layout.movingIds.isEmpty
-          ? layout
+      seen: (layout, next) => layout.movingIds.isEmpty
+          ? layout.receiving(next, letGo.value.now)
           : layout.holding(layout.movingIds, interaction.releasedAt),
       duration: Duration(milliseconds: overview ? 520 : 340),
     );
-
-    final hold = _useHold(interaction, baseLayout);
 
     final viewerKey = useGlobalKey();
     final graphKey = useGlobalKey();
@@ -136,6 +147,33 @@ class _GraphView extends HookConsumerWidget {
       WidgetsBinding.instance.hitTestInView(under, global, viewId);
       return under.path.any((it) => it.target == box);
     }
+
+    // What a person carries here from elsewhere.
+    final carried = Carrying.pointerOf(context);
+    final takes = useValueNotifier(false);
+    Map<GraphIdentifier, GraphGridRect>? arriving(Offset? global) {
+      final at = global == null ? null : toScene(global);
+      final arrivals = at == null ? null : graph.arrivals?.call();
+      if (at == null || arrivals == null) return null;
+      final cell = data.cellSize;
+      letGo.value = _LetGo(
+        at: SchedulerBinding.instance.currentSystemFrameTimeStamp,
+        cards: arrivals
+            .inHandAt(at / cell)
+            .map(
+              (id, card) =>
+                  MapEntry(id, card.topLeft * cell & card.size * cell),
+            ),
+      );
+      return arrivals.landingAt(at / cell, data);
+    }
+
+    final hold = _useHold(
+      interaction,
+      baseLayout,
+      arriving: () => takes.value ? arriving(carried?.value) : const {},
+      moves: [takes, viewport.transformation, ?carried],
+    );
 
     void showAll() {
       if (baseLayout.bounds case final bounds?) viewport.showAll(bounds, size);
@@ -172,7 +210,14 @@ class _GraphView extends HookConsumerWidget {
     _useSize(context, viewport, latestSize, latestFocused);
     _useCenterReport(context, viewport);
     _useCamera(context, ref, viewport, baseLayout, latestSize, left);
-    _useDragContainment(interaction, contains);
+    // Over the graph it shows by itself, as long as it is still there.
+    bool showsDragged(Offset global) =>
+        data.keyedElements.containsKey(
+          interaction.value?.payload.value.graphId,
+        ) &&
+        contains(global);
+    _useDragContainment(interaction, showsDragged);
+    _useDragged(interaction, showsDragged);
 
     // It is built first when it was too far away.
     final goal = useState<GraphIdentifier?>(null);
@@ -417,8 +462,7 @@ class _GraphView extends HookConsumerWidget {
       if (toScene(at) case final scene?) interaction.updateMove(scene - start);
     }
 
-    // What a person carries here from elsewhere moves the view as well.
-    final carried = Carrying.pointerOf(context);
+    // What comes from elsewhere moves the view as well.
     bool? dragInside() => switch ((interaction.value, carried?.value)) {
       (final drag?, _) => drag.inside,
       (null, final at?) => contains(at),
@@ -451,22 +495,30 @@ class _GraphView extends HookConsumerWidget {
       DragTargetDetails<GraphDragPayload<GraphDragData>> details,
     ) {
       final offered = details.data;
-      if (!interaction.ownsDrag(offered)) return false;
+      final at = details.offset + offered.anchor;
       final placed = target.placementsById[offered.value.graphId];
+      // It may have been away, on another page or out of sight. Something else
+      // is told to move here as well.
+      if (interaction.value == null && placed != null) {
+        interaction.beginDrag(offered, at, inside: true);
+      }
+      if (!interaction.ownsDrag(offered)) return false;
       if (placed == null || boxOf(graphKey) == null) {
         leaveDrag();
         interaction.cancelMove();
         return false;
       }
       if (interaction.movingIds.isEmpty) {
-        dragStart.value = placed.position + offered.grabbedAt;
+        final size = placed.bounds.size;
+        dragStart.value =
+            placed.position + offered.grip.scale(size.width, size.height);
         interaction.beginMove(
           data: data,
           origin: placed.id,
           selectedIds: selected,
         );
       }
-      lastDrag.value = details.offset + offered.grabbedAt;
+      lastDrag.value = at;
       followDrag();
       return true;
     }
@@ -659,8 +711,9 @@ class _GraphView extends HookConsumerWidget {
       child: canvas,
     );
 
-    Offset? toGrid(Offset global) => switch (toScene(global)) {
-      final at? => at / data.cellSize,
+    Offset? landingAt(Offset global) => switch (toScene(global)) {
+      final at? =>
+        arriving(global)?.values.graphBounds?.center ?? at / data.cellSize,
       null => null,
     };
     final middle = size.center(Offset.zero);
@@ -751,7 +804,12 @@ class _GraphView extends HookConsumerWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          graph.canvasBuilder?.call(context, toGrid, canvas) ?? canvas,
+          graph.canvasBuilder?.call(
+                context,
+                GraphGround(landingAt: landingAt, takes: takes),
+                canvas,
+              ) ??
+              canvas,
           ListenableBuilder(
             listenable: viewport.transformation,
             builder: (context, _) => SelectionBox(
@@ -1098,23 +1156,53 @@ class _GraphView extends HookConsumerWidget {
     }, [size]);
   }
 
-  /// Where the hand is, with the place a drop would lead to.
+  /// Where the hand is, with the place a drop would lead to. What is [arriving]
+  /// stays in the hand itself, and only its place shows.
   ValueListenable<GraphHold> _useHold(
     GraphInteractionController interaction,
-    GraphLayoutResult base,
-  ) {
+    GraphLayoutResult base, {
+    required Map<GraphIdentifier, GraphGridRect>? Function() arriving,
+    required List<Listenable> moves,
+  }) {
     final hold = useValueNotifier(GraphHold.none);
     final cells = useRef<(int, int)?>(null);
     final latest = useRef(base)..value = base;
+    final latestArriving = useRef(arriving)..value = arriving;
+    GraphHold holding(
+      Map<GraphIdentifier, Rect> slots, {
+      Offset by = Offset.zero,
+      Set<GraphIdentifier> except = const {},
+    }) => GraphHold(
+      by: by,
+      slots: slots,
+      guides: slots.length == 1
+          ? graphGuides(latest.value, slots.values.single, except: except)
+          : const [],
+    );
     useEffect(() {
       void follow() {
         final moving = interaction.movingIds;
+        final layout = latest.value;
         if (moving.isEmpty) {
           cells.value = null;
-          hold.value = GraphHold.none;
+          // It was let go here, and its place shows until it stands there.
+          final brought = latestArriving.value();
+          if (brought == null) return;
+          final cell = layout.data.cellSize;
+          final slots = {
+            for (final MapEntry(key: id, value: card) in brought.entries)
+              id: Rect.fromLTWH(
+                card.x * cell,
+                card.y * cell,
+                card.width * cell,
+                card.height * cell,
+              ),
+          };
+          if (!mapEquals(slots, hold.value.slots) || slots.isEmpty) {
+            hold.value = slots.isEmpty ? GraphHold.none : holding(slots);
+          }
           return;
         }
-        final layout = latest.value;
         final by = interaction.moveOffset;
         final now = interaction.moveDelta(layout.data.cellSize);
         if (now == cells.value) {
@@ -1127,23 +1215,35 @@ class _GraphView extends HookConsumerWidget {
           interaction.landing(layout.data),
           moving,
         );
-        hold.value = GraphHold(
-          by: by,
-          slots: slots,
-          guides: moving.length == 1
-              ? graphGuides(layout, slots.values.single, except: moving)
-              : const [],
-        );
+        hold.value = holding(slots, by: by, except: moving);
       }
 
-      interaction.hand.addListener(follow);
-      interaction.addListener(follow);
-      return () {
-        interaction.hand.removeListener(follow);
-        interaction.removeListener(follow);
-      };
-    }, [interaction]);
+      final all = Listenable.merge([interaction, interaction.hand, ...moves])
+        ..addListener(follow);
+      return () => all.removeListener(follow);
+    }, [interaction, ...moves]);
     return hold;
+  }
+
+  /// Hears where the pointer of a drag is, as what it was taken from may be
+  /// gone.
+  void _useDragged(
+    GraphInteractionController interaction,
+    bool Function(Offset global) contains,
+  ) {
+    final latest = useRef(contains)..value = contains;
+    final drag = interaction.value?.payload;
+    useEffect(() {
+      if (drag == null) return null;
+      void follow() {
+        final at = drag.pointer;
+        if (at == null) return;
+        interaction.updateDrag(drag, at, inside: latest.value(at));
+      }
+
+      drag.at.addListener(follow);
+      return () => drag.at.removeListener(follow);
+    }, [interaction, drag]);
   }
 
   void _useDragContainment(
@@ -1416,6 +1516,24 @@ class _GraphView extends HookConsumerWidget {
 ///
 /// A widget stays the same one while its element does, so moving the view or
 /// one element builds none of the others again.
+/// What a person let go over the graph that it does not have yet.
+@immutable
+class _LetGo {
+  const _LetGo({this.at = Duration.zero, this.cards = const {}});
+
+  final Duration at;
+
+  /// Where the hand had them.
+  final Map<GraphIdentifier, Rect> cards;
+
+  /// The [cards], unless that is too long ago for one that comes now.
+  Map<GraphIdentifier, Rect> get now =>
+      SchedulerBinding.instance.currentSystemFrameTimeStamp - at >
+          const Duration(seconds: 2)
+      ? const {}
+      : cards;
+}
+
 class _Built {
   _Built(this._again);
 

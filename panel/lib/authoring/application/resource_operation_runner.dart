@@ -120,6 +120,26 @@ final class ResourceOperationRunner {
     await commands.reload();
   }
 
+  /// The input with a place on the page that [targets] go to, when nobody showed
+  /// one.
+  ({skir.DataValue input, skir.ResourceId page})? _settle(
+    skir.CapabilityId capability,
+    List<skir.ResourceId> targets,
+    skir.DataValue? input,
+  ) {
+    final document = workspace.document;
+    final operation = document.catalog.snapshot.resourceOperations
+        .firstWhereOrNull((it) => it.capability == capability);
+    return operation == null || input == null
+        ? null
+        : document.withSettling(
+            operation,
+            input,
+            targets,
+            near: ref.read(canvasCentersProvider).lastOn,
+          );
+  }
+
   Future<void> prepare(
     skir.CapabilityId capability,
     List<skir.ResourceId> targets,
@@ -197,12 +217,13 @@ final class ResourceOperationRunner {
         }
         submit = false;
         final submittedInput = input?.revision;
+        final settling = _settle(capability, targets, input?.value);
         final result = await commands.prepareAuthoringAction(
           skir.PrepareAuthoringActionRequest(
             invocation: call,
             action: skir.AuthoringAction.createOperation(
               capability: capability,
-              input: input?.value,
+              input: settling?.input ?? input?.value,
               choices: answers.values,
             ),
             context: workspace.captureOperationContext().context,
@@ -240,6 +261,11 @@ final class ResourceOperationRunner {
             );
             if (staged is EditStaged) {
               _applySelection(value.selection);
+              if (settling != null && context.mounted) {
+                ref
+                    .read(leftPagesProvider(scope))
+                    .bring(settling.page, targets, context: context);
+              }
               _navigating = true;
               await ref
                   .read(realmSurfaceNavigationProvider)

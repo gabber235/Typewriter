@@ -361,6 +361,53 @@ class RenderShapeLeftBehind extends RenderProxyBox {
   }
 }
 
+/// Casts the shadow of something held above the page below whatever [child]
+/// looks like. A canvas gives what a person moves on it the same one.
+class ShapeShadow extends SingleChildRenderObjectWidget {
+  const ShapeShadow({required super.child, super.key});
+
+  static Paint paintOf(Color shadow) => Paint()
+    ..color = shadow.withValues(alpha: 0.24)
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
+
+  /// How far below it the shadow falls.
+  static const falls = Offset(0, 8);
+
+  @override
+  RenderShapeShadow createRenderObject(BuildContext context) =>
+      RenderShapeShadow(context.colors.shadow);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderShapeShadow renderObject,
+  ) => renderObject.color = context.colors.shadow;
+}
+
+/// Paints its child and the shadow of a [ShapeShadow] below it.
+class RenderShapeShadow extends RenderProxyBox {
+  RenderShapeShadow(this._color);
+
+  Color _color;
+  Color get color => _color;
+  set color(Color value) {
+    if (value == _color) return;
+    _color = value;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child case final child?) {
+      context.canvas.drawPath(
+        paintedShapeOf(child).shift(offset + ShapeShadow.falls),
+        ShapeShadow.paintOf(_color),
+      );
+    }
+    super.paint(context, offset);
+  }
+}
+
 /// Puts [mark] on the bottom end corner of whatever [child] looks like, and
 /// lets it reach out a little.
 class ShapeMark extends SlottedMultiChildRenderObjectWidget<bool, RenderBox> {

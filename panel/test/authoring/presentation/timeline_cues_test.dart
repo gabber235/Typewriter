@@ -1,4 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
@@ -37,6 +39,66 @@ void main() {
     await panel.press(LogicalKeyboardKey.arrowUp);
 
     expect(panel.focused, "Intro");
+  });
+
+  testWidgets("a track carried over a scene has its row and its frames there "
+      "before it lands", (tester) async {
+    final camera = track("Camera", cues: [intro]);
+    final sound = track("Sound", cues: [music]);
+    final ending = scene("Ending", tracks: [sound, camera]);
+    // The definitions here only link a track that belongs nowhere.
+    final both = realmDocument(scenes: [ending]);
+    final link = both.links.singleWhere(
+      (link) => link.first == ending.sceneId && link.second == camera.trackId,
+    );
+    final panel = await tester.pumpPanel(
+      adaServing(
+        both.changedRemotely(
+          (edit) => edit.disconnect(
+            skir.LinkOccurrence(
+              id: skir.LinkOccurrenceId(
+                endpoint: both.catalog.snapshot.relations
+                    .singleWhere((item) => item.id == link.contract)
+                    .first
+                    .id,
+                location: skir.ValueLocation(
+                  resource: ending.sceneId,
+                  path: link.firstLocation!,
+                ),
+              ),
+              source: ending.sceneId,
+              target: skir.LinkTarget(
+                resource: camera.trackId,
+                opposite: link.secondLocation,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await panel.openSurface(ending.sceneId);
+    final source = await panel.showDraggable(camera.trackId, "Drag track");
+
+    final drag = await tester.startGesture(source.center);
+    await drag.moveBy(const Offset(30, 0));
+    await tester.pump();
+    expect(find.text("Intro"), findsNothing);
+    await drag.moveTo(tester.getCenter(find.byType(Timeline)));
+    await tester.pumpAndSettle();
+    final shown = tester.getRect(find.text("Intro"));
+    expect(panel.working.relations.ownedBy(ending.sceneId), [sound.trackId]);
+
+    await drag.up();
+    await panel.settle();
+    expect(panel.working.relations.ownedBy(ending.sceneId), [
+      sound.trackId,
+      camera.trackId,
+    ]);
+    // It grew a little, as what lands is selected.
+    expect(
+      tester.getCenter(find.text("Intro")),
+      offsetMoreOrLessEquals(shown.center, epsilon: 1),
+    );
   });
 
   testWidgets("a scene without tracks says how it begins", (tester) async {

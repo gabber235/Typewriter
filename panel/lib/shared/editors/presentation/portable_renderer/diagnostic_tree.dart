@@ -196,7 +196,7 @@ class PortableDiagnosticPreview extends HookWidget {
     super.key,
   });
 
-  final PortableOperationResults operations;
+  final ValueListenable<PortableOperationState> operations;
   final Widget child;
 
   @override

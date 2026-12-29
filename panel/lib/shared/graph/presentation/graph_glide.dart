@@ -8,8 +8,9 @@ GraphLayoutResult useGraphGlide(
   GraphLayoutResult target, {
   required bool active,
 
-  /// What was seen of the layout it leaves.
-  GraphLayoutResult Function(GraphLayoutResult layout)? seen,
+  /// What was seen of the layout it leaves for the next.
+  GraphLayoutResult Function(GraphLayoutResult layout, GraphLayoutResult next)?
+  seen,
   Duration duration = const Duration(milliseconds: 520),
 }) {
   final still = !active || MediaQuery.disableAnimationsOf(useContext());
@@ -32,10 +33,10 @@ GraphLayoutResult useGraphGlide(
 
   if (!identical(to.value, target)) {
     // The first elements arrive along with the page.
-    if (still || to.value.data.elements.isEmpty) {
+    final left = seen?.call(to.value, target) ?? to.value;
+    if (still || left.placementsById.isEmpty) {
       from.value = null;
-    } else if (seen?.call(to.value) ?? to.value case final left
-        when !left.standsLike(target)) {
+    } else if (!left.standsLike(target)) {
       from.value = along() < 1 && from.value != null ? shown() : left;
       if (!starts.value) {
         starts.value = true;

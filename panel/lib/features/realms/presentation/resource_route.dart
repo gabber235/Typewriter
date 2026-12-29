@@ -137,6 +137,20 @@ class ResourceSurface extends HookConsumerWidget {
       // Providers may not change while the page builds.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
+        final brought = ref
+            .read(leftPagesProvider(scope))
+            .takeBrought(resource);
+        final selection = ref.read(selectionProvider.notifier);
+        // Who came for something else on the page keeps that.
+        if (brought.isNotEmpty &&
+            ref
+                .read(selectionProvider)
+                .every((it) => it.id == resource.value)) {
+          selection.selectAll([
+            for (final id in brought)
+              AuthoringResourceIdentifier.inScope(scope, id),
+          ]);
+        }
         remember();
         ref.read(realmJourneyProvider(scope).notifier).arrived(resource);
         ref

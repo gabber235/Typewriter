@@ -244,7 +244,11 @@ class TimelineTrack {
     required this.id,
     required this.header,
     required this.elements,
+    this.arrives = false,
   });
+
+  /// Whether a person still holds it, and it would only come to stand here.
+  final bool arrives;
 
   final TimelineIdentifier id;
   final WidgetBuilder header;

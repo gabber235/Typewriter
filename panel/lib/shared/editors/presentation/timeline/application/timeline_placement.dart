@@ -23,7 +23,8 @@ class TimelinePlacementEngine {
           track: pose.layout.track,
           top: pose.top,
           height: pose.height,
-          shown: pose.shown,
+          // What only would come to stand there is not there yet.
+          shown: pose.shown * (pose.layout.track.arrives ? 0.5 : 1),
           backgroundColor: index.isEven
               ? style.palette.trackBackground
               : style.palette.trackAltBackground,
