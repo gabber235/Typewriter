@@ -8,6 +8,7 @@ library;
 export "controller/controller.dart";
 export "filtered_query.dart";
 export "models.dart";
+export "only_new_filter.dart";
 export "search_access.dart";
 export "search_controller.dart";
 export "search_interaction.dart";

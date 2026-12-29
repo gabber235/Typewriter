@@ -136,8 +136,11 @@ const commandGroups = [
         BoardCommands.resize,
         BoardCommands.resizeFromStart,
         BoardCommands.resizeItems,
+        BoardCommands.resizeBoth,
+        HeldCommands.bothEdges,
       ], title: "Resizing items"),
       CommandSection([
+        HeldCommands.withoutSnapping,
         BoardCommands.slideTimeline,
         HeldCommands.zoomWithWheel,
       ], title: "Exploring a timeline"),
@@ -481,6 +484,15 @@ abstract final class BoardCommands {
     description:
         "Change the size by one grid space or the timing by one frame.",
     keys: DirectionKeys(optionalShift: true),
+  );
+  static const resizeBoth = ModeCommand(
+    mode: CommandMode.resize,
+    id: "resize_both",
+    label: "Resize both that touch",
+    description:
+        "Move the edge of a timeline segment together with the segment it "
+        "touches.",
+    keys: DirectionKeys(alt: true, optionalShift: true, axis: Axis.horizontal),
   );
   static const slideTimeline = ItemCommand(
     place: CommandPlace.timeline,
@@ -997,6 +1009,21 @@ abstract final class HeldCommands {
     description:
         "Hold this key and drag over the ground of a graph to select what the "
         "box touches.",
+  );
+  static const bothEdges = HeldCommand(
+    key: HeldKey.alt,
+    id: "both_edges",
+    label: "Move both edges",
+    description:
+        "Hold this key and drag the edge of a timeline segment to move the one "
+        "it touches too.",
+  );
+  static const withoutSnapping = HeldCommand(
+    key: HeldKey.primary,
+    id: "without_snapping",
+    label: "Move freely",
+    description:
+        "Hold this key while dragging on a timeline to stop at any frame.",
   );
   static const zoomWithWheel = HeldCommand(
     key: HeldKey.primary,

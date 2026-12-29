@@ -24,19 +24,30 @@ void main() {
     await panel.openSurface(opening.sceneId);
 
     // Switch Focus moves by direction: down into the surface, past the way
-    // around above it to the Camera track; right past the track's button and
-    // the timeline's header width handle, which lets arrows pass while it is
+    // around above it to the Camera track; right past the
+    // timeline's header width handle, which lets arrows pass while it is
     // not resizing, onto the Sound track's cue; then up to the Camera track's
     // first cue.
     for (var step = 0; step < 3; step++) {
       await panel.press(LogicalKeyboardKey.arrowDown);
     }
-    for (var step = 0; step < 3; step++) {
+    for (var step = 0; step < 2; step++) {
       await panel.press(LogicalKeyboardKey.arrowRight);
     }
     await panel.press(LogicalKeyboardKey.arrowUp);
 
     expect(panel.focused, "Intro");
+  });
+
+  testWidgets("a scene without tracks says how it begins", (tester) async {
+    final empty = scene("Empty");
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(scenes: [empty]),
+    ]);
+    await panel.openSurface(empty.sceneId);
+
+    expect(panel.shows("Nothing here yet"), isTrue);
   });
 
   testWidgets("a cue moved with Shift M and arrows saves its new frames "

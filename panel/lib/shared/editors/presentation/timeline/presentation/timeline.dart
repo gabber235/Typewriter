@@ -22,6 +22,9 @@ typedef TimelineCommit = Future<void> Function(
   List<TimelineCommitPayload> changes,
 );
 
+/// The room below the last track, for the button that floats over the page.
+const _roomBelow = 96.0;
+
 /// Interactive frame editor for tracks, segments, and keyframes.
 ///
 /// The widget derives layout and placement from [data], owns transient focus,
@@ -107,22 +110,33 @@ class Timeline extends HookConsumerWidget {
               final layout = useMemoized(
                 () => TimelineLayoutEngine().build(
                   data: data,
-                  previews: controller.previews,
+                  previews: controller.shownPreviews,
                 ),
-                [data, controller.previews],
+                [data, controller.shownPreviews],
               );
+              final moves = !MediaQuery.disableAnimationsOf(context);
+              final motion = controller.motion
+                ..follow(
+                  layout,
+                  heightOf: (track) => style.trackHeight(track.laneCount),
+                  animate: moves,
+                )
+                ..guide(controller.guides, animate: moves);
               final didApplyInitialZoom = useRef(false);
               final canApplyInitialZoom =
                   viewport.planeWidth.isFinite &&
                   viewport.planeWidth > 0 &&
                   layout.placementsById.isNotEmpty;
-              final placement = useMemoized(
-                () => TimelinePlacementEngine().build(
-                  layout: layout,
-                  viewport: viewport,
-                  style: style,
-                ),
-                [layout, viewport, style],
+              final placement = TimelinePlacementEngine().build(
+                layout: layout,
+                viewport: viewport,
+                style: style,
+                motion: motion,
+              );
+              final shownNow = useRef(placement)..value = placement;
+              controller.setExtent(
+                horizontal: placement.contentWidth - planeWidth,
+                vertical: placement.contentHeight + _roomBelow - bodyHeight,
               );
 
               useDelayedExecution(() {
@@ -140,128 +154,21 @@ class Timeline extends HookConsumerWidget {
                 return null;
               }, [canApplyInitialZoom]);
 
-              List<MoveTimelinePreview> resolveMovePreviews(
-                TimelineIdentifier id,
-              ) => [?data.movePreview(id)];
-
-              TimelinePreview? buildResizePreview(
-                TimelineSegment segment,
-                TimelineInteractionMode mode,
-              ) {
-                switch (mode) {
-                  case TimelineInteractionMode.resizeStart:
-                    return data.resizeStartPreview(segment.id);
-                  case TimelineInteractionMode.resizeEnd:
-                    return data.resizeEndPreview(segment.id);
-                  case TimelineInteractionMode.move:
-                    throw ArgumentError.value(
-                      mode,
-                      "mode",
-                      "Invalid mode for segment resize",
-                    );
+              Future<void> commitPreviews() async {
+                final previews = controller.finishInteractionSession();
+                try {
+                  if (previews.isEmpty) return;
+                  await onElementsCommited?.call([
+                    for (final preview in previews)
+                      TimelineCommitPayload(
+                        id: preview.id,
+                        startFrame: preview.startFrame,
+                        endFrame: preview.endFrame,
+                      ),
+                  ]);
+                } finally {
+                  if (context.mounted) controller.landed();
                 }
-              }
-
-              TimelinePreview? findAdjacentPreview(
-                TimelineIdentifier id,
-                TimelineInteractionMode mode,
-              ) {
-                final source = data.elementsById[id];
-                if (source is! TimelineSegment) return null;
-
-                final targetFrame = switch (mode) {
-                  TimelineInteractionMode.resizeStart => source.startFrame - 1,
-                  TimelineInteractionMode.resizeEnd => source.endFrame + 1,
-                  TimelineInteractionMode.move => null,
-                };
-                if (targetFrame == null) return null;
-
-                final parentId = source.parentId;
-                final parentElement = parentId == null
-                    ? null
-                    : data.elementsById[parentId];
-                List<TimelineTrackBlockPlacement> siblings;
-
-                final placement = layout.placementsById[source.id]!;
-
-                if (parentElement is TimelineSegment) {
-                  siblings = parentElement.children
-                      .where((element) => element.id != source.id)
-                      .map((element) => layout.placementsById[element.id])
-                      .nonNulls
-                      .toList();
-                } else {
-                  final sourceTrackId = data.trackByElementId[id];
-                  if (sourceTrackId == null) return null;
-                  siblings = data.tracks
-                      .firstWhere((track) => track.id == sourceTrackId)
-                      .elements
-                      .where((element) => element.id != source.id)
-                      .map((element) => layout.placementsById[element.id])
-                      .nonNulls
-                      .toList();
-                }
-
-                TimelineSegment? adjacent;
-                for (final sibling in siblings) {
-                  if (sibling.lane != placement.lane) continue;
-                  final siblingElement = sibling.element;
-                  if (siblingElement is! TimelineSegment) continue;
-
-                  final isMatch = switch (mode) {
-                    TimelineInteractionMode.resizeStart =>
-                      siblingElement.endFrame == targetFrame,
-                    TimelineInteractionMode.resizeEnd =>
-                      siblingElement.startFrame == targetFrame,
-                    TimelineInteractionMode.move => false,
-                  };
-                  if (!isMatch) continue;
-
-                  adjacent = siblingElement;
-                  break;
-                }
-
-                if (adjacent == null) return null;
-
-                final adjacentMode = switch (mode) {
-                  TimelineInteractionMode.resizeStart =>
-                    TimelineInteractionMode.resizeEnd,
-                  TimelineInteractionMode.resizeEnd =>
-                    TimelineInteractionMode.resizeStart,
-                  TimelineInteractionMode.move => throw StateError(
-                    "Invalid mode, should not be possible",
-                  ),
-                };
-
-                return buildResizePreview(adjacent, adjacentMode);
-              }
-
-              List<TimelinePreview> resolveResizePreviews(
-                TimelineIdentifier id,
-                TimelineInteractionMode mode,
-              ) {
-                final segment = data.elementsById[id];
-                if (segment is! TimelineSegment) return [];
-                final preview = buildResizePreview(segment, mode);
-                if (preview == null) return [];
-                return [preview, ?findAdjacentPreview(preview.id, mode)];
-              }
-
-              Future<void> commitPreviews(
-                List<TimelinePreview> previews,
-              ) async {
-                if (previews.isEmpty) return;
-
-                if (onElementsCommited == null) return;
-
-                await onElementsCommited!([
-                  for (final preview in previews)
-                    TimelineCommitPayload(
-                      id: preview.id,
-                      startFrame: preview.startFrame,
-                      endFrame: preview.endFrame,
-                    ),
-                ]);
               }
 
               final pointed = useState<TimelineIdentifier?>(null);
@@ -271,6 +178,8 @@ class Timeline extends HookConsumerWidget {
                     (placed) => placed.isPrimaryPreview,
                   ) ??
                   placement.placementById[pointed.value];
+              motion.point(spanning?.frames, animate: moves);
+              controller.keepMoving();
 
               final plane = TimelinePlaneSurface(
                 controller: controller,
@@ -278,8 +187,10 @@ class Timeline extends HookConsumerWidget {
                 viewport: viewport,
                 placement: placement,
                 onCommitPreviews: commitPreviews,
-                resolveMovePreviews: resolveMovePreviews,
-                resolveResizePreviews: resolveResizePreviews,
+                resolveMovePreview: data.movePreview,
+                snappingFor: (id) => TimelineSnapping(data, held: {id}),
+                resolveResize: (edge) => data.resizeOf(edge, layout),
+                neighbourOf: (edge) => data.neighbourOf(edge, layout),
                 onPoint: (id) => pointed.value = id,
                 key: planeGlobalKey,
               );
@@ -301,7 +212,7 @@ class Timeline extends HookConsumerWidget {
                   if (element == null) return;
 
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    controller.centerOn(viewport, element);
+                    controller.reveal(viewport, element);
                   });
                 }
 
@@ -310,6 +221,28 @@ class Timeline extends HookConsumerWidget {
                   FocusManager.instance.removeListener(onFocusChange);
                 };
               }, [placement]);
+
+              /// Moves what is edited by one key press.
+              void step(TraversalDirection direction, {bool both = false}) {
+                final by = switch (direction) {
+                  TraversalDirection.left => -1,
+                  TraversalDirection.right => 1,
+                  _ => 0,
+                };
+                totalDelta.value +=
+                    by * controller.pixelsPerFrame * framesJump();
+                controller.updateInteraction(totalDelta.value, together: both);
+                final focused = SelectableScope.primaryFocusedId();
+                if (focused == null) return;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  final element = shownNow
+                      .value
+                      .placementById[TimelineIdentifier(focused.id)];
+                  if (element != null && context.mounted) {
+                    controller.reveal(viewport, element);
+                  }
+                });
+              }
 
               return ManagedActionSet(
                 shortcuts: buildTimelineShortcuts(
@@ -321,8 +254,8 @@ class Timeline extends HookConsumerWidget {
                   layout: layout,
                   placement: placement,
                   planeGlobalKey: planeGlobalKey,
-                  resolveMovePreviews: resolveMovePreviews,
-                  resolveResizePreviews: resolveResizePreviews,
+                  resolveMovePreview: data.movePreview,
+                  resolveResize: (edge) => data.resizeOf(edge, layout),
                   totalDelta: totalDelta,
                 ),
                 child: Row(
@@ -369,7 +302,8 @@ class Timeline extends HookConsumerWidget {
                           TimelineRuler(
                             viewport: viewport,
                             style: style,
-                            span: spanning?.framesAt(viewport.pixelsPerFrame),
+                            span: motion.span,
+                            guides: motion.guides,
                           ),
                           Expanded(
                             child: Actions(
@@ -390,94 +324,19 @@ class Timeline extends HookConsumerWidget {
 
                                 TimelineMoveIntent:
                                     CallbackAction<TimelineMoveIntent>(
-                                      onInvoke: (intent) {
-                                        assert(
-                                          onElementsCommited != null,
-                                          "onElementsCommited must be provided",
-                                        );
-                                        final direction = intent.direction;
-                                        final moveDelta = switch (direction) {
-                                          TraversalDirection.left => -1,
-                                          TraversalDirection.right => 1,
-                                          _ => 0,
-                                        };
-
-                                        final movePixels =
-                                            moveDelta *
-                                            controller.pixelsPerFrame *
-                                            framesJump();
-                                        totalDelta.value += movePixels;
-                                        controller.updateInteraction(
-                                          totalDelta.value,
-                                        );
-
-                                        final primaryFocusedId =
-                                            SelectableScope.primaryFocusedId();
-                                        if (primaryFocusedId == null) return;
-                                        final identifier = TimelineIdentifier(
-                                          primaryFocusedId.id,
-                                        );
-                                        final element =
-                                            placement.placementById[identifier];
-                                        if (element != null) {
-                                          controller.centerOn(
-                                            viewport,
-                                            element,
-                                          );
-                                        }
-                                        return null;
-                                      },
+                                      onInvoke: (intent) =>
+                                          step(intent.direction),
                                     ),
                                 TimelineResizeIntent:
                                     CallbackAction<TimelineResizeIntent>(
-                                      onInvoke: (intent) {
-                                        assert(
-                                          onElementsCommited != null,
-                                          "onElementsCommited must be provided",
-                                        );
-
-                                        final direction = intent.direction;
-                                        final moveDelta = switch (direction) {
-                                          TraversalDirection.left => -1,
-                                          TraversalDirection.right => 1,
-                                          _ => 0,
-                                        };
-
-                                        final movePixels =
-                                            moveDelta *
-                                            controller.pixelsPerFrame *
-                                            framesJump();
-                                        totalDelta.value += movePixels;
-                                        controller.updateInteraction(
-                                          totalDelta.value,
-                                        );
-
-                                        final primaryFocusedId =
-                                            SelectableScope.primaryFocusedId();
-                                        if (primaryFocusedId == null) return;
-                                        final identifier = TimelineIdentifier(
-                                          primaryFocusedId.id,
-                                        );
-                                        final element =
-                                            placement.placementById[identifier];
-                                        if (element != null) {
-                                          controller.centerOn(
-                                            viewport,
-                                            element,
-                                          );
-                                        }
-                                        return null;
-                                      },
+                                      onInvoke: (intent) => step(
+                                        intent.direction,
+                                        both: intent.both,
+                                      ),
                                     ),
-
                                 TimelineCommitIntent:
                                     CallbackAction<TimelineCommitIntent>(
-                                      onInvoke: (intent) {
-                                        final previews = controller
-                                            .finishInteractionSession();
-                                        commitPreviews(previews);
-                                        return null;
-                                      },
+                                      onInvoke: (_) => commitPreviews(),
                                     ),
                               },
                               child: plane,

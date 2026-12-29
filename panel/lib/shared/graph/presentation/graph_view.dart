@@ -257,7 +257,6 @@ class _GraphView extends HookConsumerWidget {
         line: line,
         targets: targets,
         pointer: at,
-        global: global,
         target: _elementAt(baseLayout, at, among: targets)?.id,
       );
     }
@@ -285,7 +284,6 @@ class _GraphView extends HookConsumerWidget {
             context,
             drawn.outlet,
             drawn.pointer / data.cellSize,
-            pointer: drawn.global,
           ).whenComplete(() {
             if (context.mounted && draft.value == drawn) draft.value = null;
           }),

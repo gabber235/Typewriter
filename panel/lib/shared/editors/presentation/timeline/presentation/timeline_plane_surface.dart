@@ -12,8 +12,10 @@ class TimelinePlaneSurface extends HookWidget {
     required this.viewport,
     required this.placement,
     required this.onCommitPreviews,
-    required this.resolveMovePreviews,
-    required this.resolveResizePreviews,
+    required this.resolveMovePreview,
+    required this.snappingFor,
+    required this.resolveResize,
+    required this.neighbourOf,
     required this.onPoint,
     super.key,
   });
@@ -22,14 +24,11 @@ class TimelinePlaneSurface extends HookWidget {
   final TimelineStyle style;
   final TimelineViewport viewport;
   final TimelinePlacementResult placement;
-  final Future<void> Function(List<TimelinePreview> previews) onCommitPreviews;
-  final List<MoveTimelinePreview> Function(TimelineIdentifier id)
-  resolveMovePreviews;
-  final List<TimelinePreview> Function(
-    TimelineIdentifier id,
-    TimelineInteractionMode mode,
-  )
-  resolveResizePreviews;
+  final Future<void> Function() onCommitPreviews;
+  final MoveTimelinePreview? Function(TimelineIdentifier id) resolveMovePreview;
+  final TimelineSnapping Function(TimelineIdentifier id) snappingFor;
+  final TimelineResize? Function(TimelineEdge edge) resolveResize;
+  final TimelineEdge? Function(TimelineEdge edge) neighbourOf;
 
   /// Tells which element the pointer is on, or null when it leaves one.
   final ValueChanged<TimelineIdentifier?> onPoint;
@@ -124,6 +123,8 @@ class TimelinePlaneSurface extends HookWidget {
                 placement: placement,
                 viewport: viewport,
                 style: style,
+                guides: controller.motion.guides,
+                guideColor: context.colors.selection,
                 children: [
                   for (final placed in placement.visibleElements)
                     TimelinePlaneChild(
@@ -139,15 +140,20 @@ class TimelinePlaneSurface extends HookWidget {
                         child: MouseRegion(
                           onEnter: (_) => onPoint(placed.element.id),
                           onExit: (_) => onPoint(null),
-                          child: placed.element.builder(
-                            context,
-                            TimelineElementBuildData(
-                              placed: placed,
-                              style: style,
-                              controller: controller,
-                              onCommitPreview: onCommitPreviews,
-                              resolveMovePreviews: resolveMovePreviews,
-                              resolveResizePreviews: resolveResizePreviews,
+                          child: _Comes(
+                            shown: placed.shown,
+                            child: placed.element.builder(
+                              context,
+                              TimelineElementBuildData(
+                                placed: placed,
+                                style: style,
+                                controller: controller,
+                                onCommitPreview: onCommitPreviews,
+                                resolveMovePreview: resolveMovePreview,
+                                snappingFor: snappingFor,
+                                resolveResize: resolveResize,
+                                neighbourOf: neighbourOf,
+                              ),
                             ),
                           ),
                         ),
@@ -161,4 +167,21 @@ class TimelinePlaneSurface extends HookWidget {
       ),
     );
   }
+}
+
+/// Lets [child] come in and leave as far as it is [shown].
+class _Comes extends StatelessWidget {
+  const _Comes({required this.shown, required this.child});
+
+  final double shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: shown < 0.5,
+    child: Opacity(
+      opacity: shown,
+      child: Transform.scale(scale: 0.94 + 0.06 * shown, child: child),
+    ),
+  );
 }

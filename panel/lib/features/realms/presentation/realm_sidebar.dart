@@ -214,11 +214,8 @@ class _ResourceHeader extends ConsumerWidget {
             label: creation.label,
             icon: const Icon(Icons.add_rounded),
             size: ButtonSize.small,
-            onPressed: () => ref.createSelectedResource(
-              context: context,
-              type: creation.type,
-              owner: creation.owner,
-            ),
+            onPressed: () =>
+                ref.createSelectedResource(context: context, aim: creation.aim),
           ),
       ],
     );

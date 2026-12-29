@@ -214,9 +214,11 @@ final class HeldCommand extends Command {
 /// A modifier key a [HeldCommand] listens to.
 enum HeldKey {
   shift,
-  primary;
+  primary,
+  alt;
 
   bool get isHeld => switch (this) {
+    alt => HardwareKeyboard.instance.isAltPressed,
     shift => HardwareKeyboard.instance.isShiftPressed,
     // A browser reports a pinch on a trackpad as a scroll with Control.
     primary =>
@@ -226,6 +228,7 @@ enum HeldKey {
 
   LogicalKeyboardKey get shown => switch (this) {
     shift => LogicalKeyboardKey.shift,
+    alt => LogicalKeyboardKey.alt,
     primary => isApple ? LogicalKeyboardKey.meta : LogicalKeyboardKey.control,
   };
 }

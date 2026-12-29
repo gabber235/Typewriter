@@ -376,11 +376,10 @@ final class _Linking implements GraphLinking {
     BuildContext context,
     GraphOutlet outlet,
     Offset at, {
-    required Offset pointer,
     GraphEdge? into,
   })?
   get create =>
-      (context, outlet, at, {required pointer, into}) async => did.add(
+      (context, outlet, at, {into}) async => did.add(
         "create after ${outlet.element.id} at ${at.dx.round()}, "
         "${at.dy.round()}${into == null ? "" : " into ${into.id}"}",
       );

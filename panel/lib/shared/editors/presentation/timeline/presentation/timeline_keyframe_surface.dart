@@ -2,10 +2,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Adds drag to a caller rendered keyframe while preserving its visual child.
 ///
-/// Dragging starts a move preview, updates it in frame space, and commits or
-/// cancels through [TimelineElementBuildData]. Selection and cue semantics stay
-/// with the builder supplied by the feature caller.
-class TimelineKeyframeSurface extends HookConsumerWidget {
+/// Selection and cue semantics stay with the builder supplied by the feature
+/// caller.
+class TimelineKeyframeSurface extends StatelessWidget {
   const TimelineKeyframeSurface({
     required this.data,
     required this.child,
@@ -22,55 +21,32 @@ class TimelineKeyframeSurface extends HookConsumerWidget {
   final double outlineWidth;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final totalDelta = useState(0.0);
-    final keyframe = data.placed.element as TimelineKeyframe;
+  Widget build(BuildContext context) {
     final style = data.style;
-    final controller = data.controller;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.grab,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragStart: (_) {
-          totalDelta.value = 0;
-          controller.startInteractionSession(
-            previews: data.resolveMovePreviews(keyframe.id),
-          );
-          ref
-              .read(currentInteractionModeProvider.notifier)
-              .setMode(TimelineMoveMode());
-        },
-        onHorizontalDragUpdate: (details) {
-          totalDelta.value += details.delta.dx;
-          controller.updateInteraction(totalDelta.value);
-        },
-        onHorizontalDragCancel: () {
-          controller.cancelInteraction();
-          ref.read(currentInteractionModeProvider.notifier).normal();
-        },
-        onHorizontalDragEnd: (_) {
-          data.onCommitPreview(controller.finishInteractionSession());
-          ref.read(currentInteractionModeProvider.notifier).normal();
-        },
-        child: Center(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: style.keyframeSize,
-            height: style.keyframeSize,
-            transform: Matrix4.rotationZ(pi / 4),
-            transformAlignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: fillColor,
-              border: outlineWidth == 0
-                  ? null
-                  : Border.all(color: outlineColor, width: outlineWidth),
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: Transform.rotate(
-              angle: -pi / 4,
-              child: Center(child: IgnorePointer(child: child)),
-            ),
+    return TimelineDrag(
+      data: data,
+      mode: const TimelineMoveMode(),
+      start: () => switch (data.resolveMovePreview(data.element.id)) {
+        final preview? => TimelineResize(preview),
+        null => null,
+      },
+      child: Center(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          width: style.keyframeSize,
+          height: style.keyframeSize,
+          transform: Matrix4.rotationZ(pi / 4),
+          transformAlignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: fillColor,
+            border: outlineWidth == 0
+                ? null
+                : Border.all(color: outlineColor, width: outlineWidth),
+            borderRadius: BorderRadius.circular(2),
+          ),
+          child: Transform.rotate(
+            angle: -pi / 4,
+            child: Center(child: IgnorePointer(child: child)),
           ),
         ),
       ),

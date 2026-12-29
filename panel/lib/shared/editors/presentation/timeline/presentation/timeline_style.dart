@@ -70,6 +70,20 @@ class TimelineStyle {
     );
   }
 
+  /// The frames between two lines that are at least [spacing] pixels apart.
+  int tickStep(double pixelsPerFrame, double spacing) =>
+      gridTickSteps.firstWhereOrNull(
+        (step) => step * pixelsPerFrame >= spacing,
+      ) ??
+      gridTickSteps.last;
+
+  /// The height of a track with [laneCount] lanes.
+  double trackHeight(int laneCount) =>
+      trackPadding * 2 + lanesHeight(laneCount);
+
+  double lanesHeight(int laneCount) =>
+      laneCount * laneHeight + max(0, laneCount - 1) * laneGap;
+
   /// The height of the timeline ruler area at the top.
   final double rulerHeight;
 

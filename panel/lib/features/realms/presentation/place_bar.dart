@@ -201,8 +201,7 @@ class PlaceBar extends HookConsumerWidget {
                     icon: const Icon(Icons.add_rounded),
                     onPressed: () => ref.createSelectedResource(
                       context: context,
-                      type: creation.type,
-                      owner: creation.owner,
+                      aim: creation.aim,
                     ),
                   ),
               ],

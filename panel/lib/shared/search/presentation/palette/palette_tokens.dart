@@ -198,12 +198,15 @@ class PaletteFilterToken extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final SearchFilter(:definition, :value) = filter;
+    final onOrOff = definition.value.onlyValue != null;
     return Tooltip(
       message: "Remove filter",
       command: last ? SearchCommands.removeFilter : null,
       excludeFromSemantics: true,
       child: Pressable(
-        label: "Remove ${definition.label}: ${value.text}",
+        label: onOrOff
+            ? "Remove ${definition.label}"
+            : "Remove ${definition.label}: ${value.text}",
         radius: 8,
         color: colors.contentSecondary,
         onPressed: onRemove,
@@ -216,15 +219,16 @@ class PaletteFilterToken extends StatelessWidget {
               spacing: 5,
               children: [
                 _FilterName(definition: definition, text: text, named: named),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 200),
-                  child: Text(
-                    value.text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text?.copyWith(color: colors.contentPrimary),
+                if (!onOrOff)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 200),
+                    child: Text(
+                      value.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text?.copyWith(color: colors.contentPrimary),
+                    ),
                   ),
-                ),
                 const Icon(Icons.close_rounded, size: 14),
               ],
             ),
@@ -258,7 +262,9 @@ class _FilterName extends StatelessWidget {
         Icones.value(definition.shownIcon, size: 16, color: color),
         if (named)
           Text(
-            "${definition.label}:",
+            definition.value.onlyValue == null
+                ? "${definition.label}:"
+                : definition.label,
             style: text?.copyWith(
               color: color,
               fontVariations: const [FontVariation.weight(600)],
