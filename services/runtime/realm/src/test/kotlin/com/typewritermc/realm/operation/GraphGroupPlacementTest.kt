@@ -33,9 +33,10 @@ val GraphGroupPlacementTest by testSuite {
 
     test("a group inside a huge obstacle lands just past its nearest edge, the same way every time") {
         val obstacle = GraphPlacement(-1_000_000, -1_000_000, 2_000_000, 2_000_000)
-        val placed = GraphGroupPlacement.place(listOf(GraphPlacement()), listOf(obstacle), null)
+        val group = listOf(GraphPlacement(0, 0, 1, 1))
+        val placed = GraphGroupPlacement.place(group, listOf(obstacle), null)
         placed shouldBe listOf(GraphPlacement(1_000_001, 0, 1, 1))
-        GraphGroupPlacement.place(listOf(GraphPlacement()), listOf(obstacle), null) shouldBe placed
+        GraphGroupPlacement.place(group, listOf(obstacle), null) shouldBe placed
     }
 
     test("placement near integer limits stays representable") {

@@ -3,7 +3,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// A resource on a graph: its [ResourceMark], its name, and under that the
-/// one [fact] that tells what it does, or its [kind] while there is none.
+/// one [fact] that tells what it does, or its [kind] while there is none. One
+/// that is not [named] yet shows its [kind], softer, where the name comes.
 ///
 /// Its color tells its kind and its outline the part it plays: round is where a
 /// chain begins, and pointed is where one of several ways is chosen. Its state
@@ -12,6 +13,7 @@ class ResourceNode extends StatelessWidget {
   const ResourceNode({
     required this.appearance,
     required this.kind,
+    this.named = true,
     this.fact,
     this.flow = ResourceFlow.goesOn,
     this.problems = const [],
@@ -20,6 +22,9 @@ class ResourceNode extends StatelessWidget {
 
   final skir.ResourceAppearance appearance;
   final String kind;
+
+  /// Whether [appearance] carries a name a person gave.
+  final bool named;
   final String? fact;
   final ResourceFlow flow;
 
@@ -50,6 +55,11 @@ class ResourceNode extends StatelessWidget {
 
   static const _textAt = 50.0;
 
+  String get _title => named ? appearance.name : kind;
+
+  /// The line under the title, which never repeats it.
+  String? get _detail => fact ?? (named ? kind : null);
+
   @override
   Widget build(BuildContext context) {
     final interaction = PresentationInteractionScope.of(context);
@@ -66,8 +76,8 @@ class ResourceNode extends StatelessWidget {
     final look = AccentGround.of(context, appearance.accentColor);
     final shape = ResourceCardShape(flow);
     return Semantics(
-      label: appearance.name,
-      hint: [fact ?? kind, ?problemWords(problems)].join(". "),
+      label: _title,
+      hint: [?_detail, ?problemWords(problems)].join(". "),
       excludeSemantics: true,
       child: _Signed(
         severe: problems.isEmpty ? null : problems.areSevere,
@@ -137,8 +147,8 @@ class ResourceNode extends StatelessWidget {
     final nameStyle = text.bodyMedium?.copyWith(
       fontSize: nameSize,
       height: 1.25,
-      fontVariations: const [.weight(650)],
-      color: look.content,
+      fontVariations: [.weight(named ? 650 : 400)],
+      color: named ? look.content : look.contentSecondary,
     );
     final factStyle = text.bodySmall?.copyWith(
       fontSize: factSize,
@@ -173,7 +183,8 @@ class ResourceNode extends StatelessWidget {
 
     // Enlarged text keeps the name whole in height and leaves the rest out.
     final most = (height / nameLine + 0.02).floor().clamp(1, tall ? 3 : 2);
-    final name = appearance.name.shortened(
+    final detail = _detail;
+    final name = _title.shortened(
       (shown) => linesOf(shown, nameStyle, most) <= most,
     );
     final lines = min(linesOf(name, nameStyle, most), most);
@@ -224,9 +235,9 @@ class ResourceNode extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: nameStyle,
                     ),
-                    if (factLines > 0)
+                    if (detail != null && factLines > 0)
                       Text(
-                        fact ?? kind,
+                        detail,
                         maxLines: factLines,
                         overflow: TextOverflow.ellipsis,
                         style: factStyle,
@@ -240,7 +251,7 @@ class ResourceNode extends StatelessWidget {
       ),
     );
     return _told(
-      whole: name == appearance.name,
+      whole: name == _title,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -254,7 +265,7 @@ class ResourceNode extends StatelessWidget {
   /// Tells a person who points at it what the card has no room for: its name
   /// when that does not show [whole], and what is wrong with it.
   Widget _told({required bool whole, required Widget child}) {
-    final title = whole ? null : appearance.name;
+    final title = whole ? null : _title;
     return problems.isEmpty && title == null
         ? child
         : ProblemTip(problems: problems, title: title, child: child);
