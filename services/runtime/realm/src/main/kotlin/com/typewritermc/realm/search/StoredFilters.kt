@@ -51,50 +51,45 @@ private fun storedFilter(
 ): ResourceFilter {
     val part = (stored as? DataValue.NamedWrapper)?.value ?: return NOTHING
     val fields = part.payload.unwrapNamed() as? DataValue.RecordWrapper ?: return NOTHING
+    return StoredFilterFields(fields, onGone).filter(part.actualType.definition)
+}
 
-    fun parts() = fields.field("parts").itemValues().map { storedFilter(it, onGone) }
+/** Reads the [fields] of one part of a stored filter. */
+private class StoredFilterFields(
+    private val fields: DataValue.RecordWrapper,
+    private val onGone: () -> Unit,
+) {
+    fun filter(kind: TypeDefinitionId): ResourceFilter =
+        when (kind) {
+            FilterOfTypeDefinition.id -> ofType()
+            FilterWithinDefinition.id -> linked("place", ResourceFilter::WithinWrapper)
+            FilterLinkedDefinition.id -> linked("target", ::links)
+            FilterSavedDefinition.id -> linked("search", ResourceFilter::SavedWrapper)
+            FilterAllDefinition.id -> ResourceFilter.AllWrapper(parts())
+            FilterAnyOfDefinition.id -> ResourceFilter.AnyWrapper(parts())
+            FilterNotDefinition.id -> ResourceFilter.createNot(filter = storedFilter(fields.field("part"), onGone))
+            else -> NOTHING
+        }
 
-    fun ends(name: String) = fields.field(name).itemValues().mapNotNull { it.textOrNull() }.map { EndpointId(value = it) }
+    private fun ofType(): ResourceFilter =
+        fields
+            .field("type")
+            ?.textOrNull()
+            ?.let(::storedType)
+            ?.let(ResourceFilter::TypeWrapper) ?: NOTHING
 
-    fun linked(
+    private fun links(target: ResourceId): ResourceFilter =
+        ResourceFilter.LinksWrapper(ResourceLinkFilter(ends = ends("ends"), target = target, through = ends("through")))
+
+    private fun linked(
         name: String,
         filter: (ResourceId) -> ResourceFilter,
-    ) = fields.field(name)?.linkedResource()?.let(filter) ?: NOTHING.also { onGone() }
-    return when (part.actualType.definition) {
-        FilterOfTypeDefinition.id -> {
-            fields.field("type")?.textOrNull()?.let(::storedType)?.let(ResourceFilter::TypeWrapper) ?: NOTHING
-        }
+    ): ResourceFilter = fields.field(name)?.linkedResource()?.let(filter) ?: NOTHING.also { onGone() }
 
-        FilterWithinDefinition.id -> {
-            linked("place", ResourceFilter::WithinWrapper)
-        }
+    private fun parts(): List<ResourceFilter> = fields.field("parts").itemValues().map { storedFilter(it, onGone) }
 
-        FilterLinkedDefinition.id -> {
-            linked("target") {
-                ResourceFilter.LinksWrapper(ResourceLinkFilter(ends = ends("ends"), target = it, through = ends("through")))
-            }
-        }
-
-        FilterSavedDefinition.id -> {
-            linked("search", ResourceFilter::SavedWrapper)
-        }
-
-        FilterAllDefinition.id -> {
-            ResourceFilter.AllWrapper(parts())
-        }
-
-        FilterAnyOfDefinition.id -> {
-            ResourceFilter.AnyWrapper(parts())
-        }
-
-        FilterNotDefinition.id -> {
-            ResourceFilter.createNot(filter = storedFilter(fields.field("part"), onGone))
-        }
-
-        else -> {
-            NOTHING
-        }
-    }
+    private fun ends(name: String): List<EndpointId> =
+        fields.field(name).itemValues().mapNotNull { it.textOrNull() }.map { EndpointId(value = it) }
 }
 
 /** The type a filter stores as [text], the `canonicalText` of its definition ID. */
