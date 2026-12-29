@@ -39,6 +39,25 @@ void main() {
       });
     });
 
+    test("inSentence writes a kind as a part of a sentence", () {
+      expect("Element".inSentence, "element");
+      expect("Event Entry".inSentence, "event entry");
+      expect("NPC Talk".inSentence, "NPC talk");
+      expect("Élan".inSentence, "élan");
+      expect("page".inSentence, "page");
+    });
+
+    test("shortened cuts the middle and keeps the last word", () {
+      String cut(String name, int most) =>
+          name.shortened((shown) => shown.length <= most);
+      expect(cut("Fishmonger", 10), "Fishmonger");
+      expect(cut("Harbour master morning", 16), "Harbour… morning");
+      expect(cut("Harbour master morning", 11), "Ha… morning");
+      expect(cut("Harbour master morning", 9), "Harb…ning");
+      expect(cut("Unbreakable", 6), "Unb…le");
+      expect(cut("Ab", 1), "Ab");
+    });
+
     group("snakeCase", () {
       test("converts camelCase to snake_case", () {
         expect("helloWorld".snakeCase(), "hello_world");

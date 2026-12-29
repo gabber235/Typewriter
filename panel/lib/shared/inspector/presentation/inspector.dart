@@ -235,8 +235,8 @@ class _InspectorSheet extends HookConsumerWidget {
   }
 }
 
-/// The room between the page and the edge of the inspector, or of the sheet.
-const _handleRoom = 8.0;
+/// As much as a page keeps free beside the inspector.
+const _handleThickness = 8.0;
 
 /// Renders the inspector as a resizable pane on wide layouts.
 ///
@@ -278,28 +278,38 @@ class DesktopInspector extends HookConsumerWidget {
 
         return Row(
           children: [
-            Expanded(child: child),
-            if (hasSelection)
-              DragHandle(
-                semanticLabel: "Inspector width",
-                axis: Axis.horizontal,
-                minSize: minSize,
-                maxSize: maxSize,
-                normalSize: kInspectorDefaultSize,
-                getSize: () => effectiveSize,
-                onSizeChange: (v) {
-                  ref
-                      .read(inspectorSizeProvider.notifier)
-                      .size(v.clamp(minSize, maxSize));
-                },
-                sizeResolver: (s, d) => s - d,
-                onDragStart: () => isDragging.value = true,
-                onDragEnd: () => isDragging.value = false,
-                hitThickness: _handleRoom,
-              )
-            else
-              // The page keeps its place when the handle comes.
-              const SizedBox(width: _handleRoom),
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(child: child),
+                  if (hasSelection)
+                    // It lies in the margin of the page, so the page keeps its
+                    // place when the handle comes.
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: DragHandle(
+                        semanticLabel: "Inspector width",
+                        axis: Axis.horizontal,
+                        minSize: minSize,
+                        maxSize: maxSize,
+                        normalSize: kInspectorDefaultSize,
+                        getSize: () => effectiveSize,
+                        onSizeChange: (v) {
+                          ref
+                              .read(inspectorSizeProvider.notifier)
+                              .size(v.clamp(minSize, maxSize));
+                        },
+                        sizeResolver: (s, d) => s - d,
+                        onDragStart: () => isDragging.value = true,
+                        onDragEnd: () => isDragging.value = false,
+                        hitThickness: _handleThickness,
+                      ),
+                    ),
+                ],
+              ),
+            ),
             ManagedActionSet(
               shortcuts: [
                 ActionShortcut(

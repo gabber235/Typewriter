@@ -89,10 +89,36 @@ final _changes = <void Function(AuthoringEdit edit)>[
   },
 ];
 
+/// What the review of the realm finds shows on the cards, and as a dot on them
+/// from afar.
+@widgetbook.UseCase(name: "Entries with problems", type: Graph, path: _path)
+Widget entriesWithProblemsUseCase(BuildContext context) {
+  final content = ExampleRealm.troubled;
+  final page = content.named
+      .firstWhere((it) => it.$1.endsWith(": The fork in the road"))
+      .$2;
+  return Story(
+    [
+      signedIn(ada, organization: acme),
+      exampleRealm(content: content.document, review: content.review),
+    ],
+    at: PanelLocation.route(
+      const RealmRouteTree().surface(
+        showcaseScope,
+        content.document.open(page),
+      ),
+    ),
+  );
+}
+
 @widgetbook.UseCase(name: "X-ray follows a player", type: XRayCard, path: _path)
 Widget xRayOnCanvasUseCase(BuildContext context) => _page(
   40,
-  traits: [const _Runs()],
+  traits: [
+    playersOnline(const ["Steve"]),
+    remembersPlayer("Steve"),
+    const _Runs(),
+  ],
   states: WorldStates(
     names: const ["Joins", "Greeted", "Weather", "Storm", "Asks"],
     current: (ref) => ref.watch(_stepProvider),
@@ -167,7 +193,7 @@ PageRun _runUntil(int now) {
 Widget sceneUseCase(BuildContext context) => Story(
   [
     signedIn(ada, organization: acme),
-    realm(scenes: [_lampGoesOut]),
+    realm(books: [_lighthouse], pages: _aroundTheScene, scenes: [_lampGoesOut]),
   ],
   at: PanelLocation.route(
     const RealmRouteTree().surface(
@@ -177,8 +203,28 @@ Widget sceneUseCase(BuildContext context) => Story(
   ),
 );
 
+/// The book of the page with entries above, with the same pages around it.
+final _lighthouse = book("The drowned lighthouse")
+    .copyWith(icon: "material-symbols:sailing", color: const Color(0xff1565c0));
+
+final _aroundTheScene = [
+  for (final (name, chapter, kind) in const [
+    ("Wallet", "Shared.Economy", "staticPage"),
+    ("Arrival at the quay", "Act 1.The harbour", "sequencePage"),
+    (
+      "The keeper's request",
+      "Act 1.The harbour.The lighthouse",
+      "sequencePage",
+    ),
+    ("People of the harbour", "Shared", "manifestPage"),
+  ])
+    page(name, book: _lighthouse, chapter: chapter, kind: kind),
+];
+
 final _lampGoesOut = scene(
   "The lamp goes out",
+  book: _lighthouse,
+  chapter: "Act 1.The harbour.The lighthouse",
   tracks: [
     track(
       "Camera",

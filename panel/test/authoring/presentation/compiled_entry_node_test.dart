@@ -10,7 +10,7 @@ void main() {
   testWidgets("an owned graph shows each entry's local name", (tester) async {
     var document = compiledEntryNodeDocument();
     await tester.showCompiledEntryGraph(document);
-    expect(find.text("Welcome to the village"), findsOneWidget);
+    expect(find.textContaining(" village"), findsOneWidget);
 
     document = document.changedRemotely(
       (edit) => edit.set(
@@ -24,7 +24,7 @@ void main() {
     await tester.showCompiledEntryGraph(document);
 
     expect(find.text("Local rename"), findsOneWidget);
-    expect(find.text("Welcome to the village"), findsNothing);
+    expect(find.textContaining(" village"), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -36,7 +36,7 @@ void main() {
     );
 
     expect(find.text("Concrete surface"), findsNWidgets(2));
-    expect(find.text("Welcome to the village"), findsNothing);
+    expect(find.textContaining(" village"), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
