@@ -5,7 +5,10 @@ import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.orNull
 import com.typewritermc.authoring.root
 import com.typewritermc.events.KEPT_VALUE
+import com.typewritermc.events.PREVIOUS_VALUE
 import com.typewritermc.events.StoredVariable
+import com.typewritermc.events.VARIABLE_CHANGE
+import com.typewritermc.events.VARIABLE_MOMENT
 import com.typewritermc.events.VARIABLE_ROW
 import com.typewritermc.formula.BindBuilder
 import com.typewritermc.formula.DynamicProvider
@@ -13,6 +16,8 @@ import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.Holds
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.TypewriterDynamicProvider
+import com.typewritermc.formula.execution.fieldsType
+import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.heldFields
 import com.typewritermc.formula.isThing
 import com.typewritermc.formula.valueType
@@ -58,6 +63,8 @@ object VariableDynamic : DynamicProvider {
         bind(VariableBind.K) { bindKeys(it) }
         bind(VariableBind.T) { bindValue(it) }
         bind(VariableBind.T.beside(VARIABLE_ROW)) { bindRow(it) }
+        bind(VariableBind.T.beside(VARIABLE_CHANGE)) { bindFollowed(it, hasPrevious = true) }
+        bind(VariableBind.T.beside(VARIABLE_MOMENT)) { bindFollowed(it, hasPrevious = false) }
     }
 
     private fun BindBuilder.bindKeys(variable: VariableDraft<*, *>) {
@@ -90,6 +97,19 @@ object VariableDynamic : DynamicProvider {
         val keys = namedKeys(variable) ?: return
         val value = variable.holds.orNull()?.valueType() ?: return
         record(keys + (KEPT_VALUE to value))
+    }
+
+    /** What an event about the variable gives: its keys and its value, which is the thing itself when that holds fields. */
+    private fun BindBuilder.bindFollowed(
+        variable: VariableDraft<*, *>,
+        hasPrevious: Boolean,
+    ) {
+        val keys = namedKeys(variable) ?: return
+        val holds = variable.holds.orNull() ?: return
+        val resource = variable.location.resource
+        val value = holds.valueType()
+        val given = keys + (KEPT_VALUE to (value ?: thingType(resource)))
+        record(if (hasPrevious) given + (PREVIOUS_VALUE to (value ?: fieldsType(resource))) else given)
     }
 
     /** Names that cannot be told apart are a finding where they are written, and make no record. */

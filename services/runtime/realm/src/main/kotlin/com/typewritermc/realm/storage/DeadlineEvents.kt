@@ -191,22 +191,17 @@ internal class DeadlineEvents(
         val (address, entry) = passed.deadline.address to passed.subscription.entry
         val now = maxOf(clock.instant(), passed.deadline.at)
         val execution = published.seenBy(view, now.toKotlinInstant())
-        val protagonist = address.protagonist(codec)
-        val inputs =
-            buildMap {
-                put("value", published.given(passed.subscription.variable, published.decode(address, passed.row)))
-                protagonist?.let { put("protagonist", it) }
-            }
-        val changes =
+        val (given, changes) =
             view.answered {
+                val given = execution.passed(codec.place(address.wire()), published.decode(address, passed.row))
                 // Nothing runs a moment twice, so unlike a change that a closed book ignores, this is said.
-                check(protagonist == null || StoredFieldReads(execution, view).bookApplies(entry, inputs)) {
+                check(given.protagonist == null || StoredFieldReads(execution, view).bookApplies(entry, given.reads)) {
                     "The book of ${published.nameOf(entry)} did not apply when its deadline passed"
                 }
-                execution.field(entry, DeadlineSubscriberFields.changes.path, inputs) as? Changes ?: Changes.NONE
+                given to (execution.field(entry, DeadlineSubscriberFields.changes.path, given.reads) as? Changes ?: Changes.NONE)
             } ?: return
         val run = WriteRun(passed.work.key, now)
-        view.followed(entry, address.owners.singleOrNull(), run, published)
+        view.followed(entry, given, run, published)
         view.make(changes, run, published)
         val next = view.armed(address)?.get(passed.deadline.subscription)
         view.require(

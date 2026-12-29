@@ -235,8 +235,8 @@ private class DynamicCollector(
         links: FieldPath,
         outputs: OutputsBuilder.() -> Unit,
     ) {
-        val said = OutputCollector(links.owner).apply(outputs).outputs
-        this.links += LinkDeclaration(links.owner, links.ownField(), said)
+        val said = OutputCollector(links.owner).apply(outputs)
+        this.links += LinkDeclaration(links.owner, links.ownField(), said.outputs, said.records)
     }
 
     override fun afterChanges(links: FieldPath) {
@@ -310,6 +310,7 @@ private class DynamicCollector(
         private val owner: TypeDefinitionId,
     ) : OutputsBuilder {
         val outputs = mutableListOf<OutputDeclaration>()
+        val records = mutableListOf<TypeTemplate>()
 
         override fun field(
             name: String,
@@ -319,15 +320,21 @@ private class DynamicCollector(
         override fun field(
             name: String,
             type: BindParameter<*>,
-        ) {
+        ) = add(name, type.template("its output $name"))
+
+        override fun fieldsOf(type: BindParameter<*>) {
+            records += type.template("an output for each field of it")
+        }
+
+        private fun BindParameter<*>.template(wanted: String): TypeTemplate {
             val parameter =
                 this@DynamicCollector
                     .declared[owner]
                     .orEmpty()
-                    .takeIf { type.key.owner == owner }
-                    ?.firstNotNullOfOrNull { declaration -> declaration.definition.parameters.firstOrNull { it.name == type.key.name } }
-            requireNotNull(parameter) { "$owner has no type parameter ${type.key.name}, which its output $name needs." }
-            add(name, TypeTemplate.ParameterWrapper(parameter.key))
+                    .takeIf { key.owner == owner }
+                    ?.firstNotNullOfOrNull { declaration -> declaration.definition.parameters.firstOrNull { it.name == key.name } }
+            requireNotNull(parameter) { "$owner has no type parameter ${key.name}, which $wanted needs." }
+            return TypeTemplate.ParameterWrapper(parameter.key)
         }
 
         private fun add(

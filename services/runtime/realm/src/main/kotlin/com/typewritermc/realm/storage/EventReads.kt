@@ -1,6 +1,9 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.formula.check.PROTAGONIST_SLOT
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.FollowedValues
+import com.typewritermc.formula.execution.RowReader
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.stored.Changes
@@ -12,6 +15,7 @@ import com.typewritermc.stored.waitingStarts
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.stored.StoredKeyValue
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -27,12 +31,25 @@ internal fun ExecutionValues.field(
     inputs: Map<String, Any?>,
 ): Any? = read(ValueLocation(resource = entry, path = path), inputs)
 
-/** This publication as the event that runs with [view] reads it at [now], with fields that roll from [rolls]. */
+/** This publication as the event that runs with [view] reads it at [now], with fields that roll from [rolls], from [rows]. */
 internal fun ExecutionValues.seenBy(
     view: StoredView,
     now: Instant,
     rolls: FormulaRun = FormulaRun.Once,
-): ExecutionValues = withStoredRows(now, rolls, view.fieldRows)
+    rows: RowReader = view.fieldRows,
+): ExecutionValues = withStoredRows(now, rolls, rows)
+
+/** What [rows] hold, except that the row at [address] still holds what it did [then]. */
+internal class RowsWithOneAsItWas(
+    private val rows: RowReader,
+    private val address: StoredAddress,
+    private val then: DataValue,
+) : RowReader {
+    override fun row(place: StoredPlace): DataValue? = if (place.address() == address) then else rows.row(place)
+
+    override fun rows(query: StoredPlace): Map<StoredPlace, DataValue> =
+        rows.rows(query).mapValues { (place, row) -> if (place.address() == address) then else row }
+}
 
 /** Makes the [changes] of an event of [published], once for this [run]. */
 internal fun StoredView.make(
@@ -45,31 +62,32 @@ internal fun StoredView.make(
 }
 
 /**
- * The links of the event [entry] of [published] start once this [run] is done: for [owner], whom the changed value is kept
- * for, or on one server when it is kept for nobody.
+ * The links of the event [entry] of [published] start once this [run] is done, with what its variable [given] it: for the
+ * protagonist among that, or on one server when there is none, as for an event about no variable.
  */
 internal fun StoredView.followed(
     entry: ResourceId,
-    owner: String?,
+    given: FollowedValues?,
     run: WriteRun,
     published: ExecutionValues,
 ) {
-    if (owner != null) return follow(StoredEvent.ForPlayer(entry.value, owner))
+    val protagonist = given?.protagonist
+    if (protagonist != null) {
+        val owner = StoredCodec(published.catalog, published.bindings).encode(protagonist).ownerKey()
+        return follow(StoredEvent.ForPlayer(entry.value, owner, given.given))
+    }
     val codec = StoredCodec(published.catalog, published.bindings)
     follow(
         StoredEvent.ForServer(entry.value, codec.wire(waitingStarts().place).address()) { row, refusal ->
             val waiting = row?.let { codec.record(DataValue.serializer.fromJson(it)) as WaitingStarts } ?: WaitingStarts.NONE
-            val start = WaitingStart(run.id, entry.toResourceId(), run.now.toKotlinInstant(), refusal)
+            val start = WaitingStart(run.id, entry.toResourceId(), run.now.toKotlinInstant(), refusal, given = given?.given.orEmpty())
             DataValue.serializer.toJson(codec.encode(waiting.with(start) { it.toSkir() in published.records }))
         },
     )
 }
 
-/** The player the row at this address is kept for, or null when it is not kept for one. */
-internal fun StoredAddress.protagonist(codec: StoredCodec): Protagonist? =
-    wire().keys.firstNotNullOfOrNull { key ->
-        (key.value as? StoredKeyValue.OneWrapper)?.value?.let(codec::identity) as? Protagonist
-    }
+/** The player an event runs for, which is the key of its variable that is called so, or null when it has none. */
+internal val FollowedValues.protagonist: Protagonist? get() = reads[PROTAGONIST_SLOT] as? Protagonist
 
 /** What [read] gives, or null with this evaluation refused when it cannot be answered. */
 internal fun <T : Any> StoredView.answered(read: () -> T?): T? =

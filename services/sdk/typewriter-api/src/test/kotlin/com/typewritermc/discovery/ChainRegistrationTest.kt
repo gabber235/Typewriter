@@ -54,6 +54,7 @@ val ChainRegistrationTest by testSuite {
                     produces(links(BIND_BOARD)) {
                         field("chosen", boardParameter("V"))
                         field("note", text)
+                        fieldsOf(boardParameter("V"))
                     }
                     afterChanges(links(BIND_BOARD, "refused"))
                 },
@@ -72,6 +73,7 @@ val ChainRegistrationTest by testSuite {
                             OutputDeclaration("chosen", TypeTemplate.ParameterWrapper(ParameterKey(owner = BIND_BOARD, index = 1))),
                             OutputDeclaration("note", text.toTemplate()),
                         ),
+                        listOf(TypeTemplate.ParameterWrapper(ParameterKey(owner = BIND_BOARD, index = 1))),
                     ),
                 ),
                 setOf(LinkField(BIND_BOARD, "refused")),

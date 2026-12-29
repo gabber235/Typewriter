@@ -19,11 +19,15 @@ data class OutputDeclaration(
     val type: TypeTemplate,
 )
 
-/** What following a link in [field] gives, for every resource of [definition] and its subtypes. */
+/**
+ * What following a link in [field] gives, for every resource of [definition] and its subtypes: the [outputs], and each field
+ * of the [records], whose types the content of the resource decides.
+ */
 data class LinkDeclaration(
     val definition: TypeDefinitionId,
     val field: String,
     val outputs: List<OutputDeclaration>,
+    val records: List<TypeTemplate> = emptyList(),
 )
 
 /** The [field] of every resource of [definition] and its subtypes. */

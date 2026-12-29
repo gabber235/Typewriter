@@ -27,6 +27,7 @@ import com.typewritermc.formula.eval.FunctionValue
 import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.execution.HoldsOf
 import com.typewritermc.formula.execution.VariableHolds
+import com.typewritermc.formula.execution.aboutVariable
 import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.graph.GraphKey
@@ -84,26 +85,27 @@ data class FormulasOf(
         val values = valuesOf(reads)
         val record = values.input(resource, defaultsOf) ?: return emptyList()
         val sites = record.formulaSites(resource, values.catalog)
-        val rules = values.requirements(resource)?.path ?: return sites
-        return sites.map {
-            if (it.at.path.segments
-                    .startsWith(rules.segments)
-            ) {
-                values.asRule(it)
-            } else {
-                it
-            }
+        val about = values.aboutVariable(resource, record.configuration.definition) ?: return sites
+        return sites.map { site ->
+            val follows =
+                about.fields.any { field ->
+                    site.at.path.segments
+                        .startsWith(field.segments)
+                }
+            if (follows) values.about(about.variable, site) else site
         }
     }
 }
 
 /**
- * This formula in a requirement, which also reads the keys of what it judges by name. With fields that is a thing, which
- * has a name of its own, so `value` can be compared and what is asked of a thing can be asked of it.
+ * This formula of a requirement or an event about [variable], which also reads the keys of that by name. With fields its
+ * value is a thing, which has a name of its own, so `value` can be compared and what is asked of a thing can be asked of it.
  */
 context(reads: QueryReads<ValueSource>)
-private fun ValueReads.asRule(site: FormulaSite): FormulaSite {
-    val variable = site.at.resource
+private fun ValueReads.about(
+    variable: ResourceId,
+    site: FormulaSite,
+): FormulaSite {
     val isThing = reads.read(HoldsOf(variable)) is VariableHolds.Things
     val own = site.expected.context.map { if (isThing && it.name == KEPT_VALUE) it.copy(type = thingType(variable)) else it }
     val keys = variableKeys(variable.toResourceId()).map { FunctionParameterUse(name = it.name, type = it.type) }

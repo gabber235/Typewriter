@@ -21,8 +21,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import java.util.logging.Logger
 
-/** Starts the links of an event for what happened, with why its changes were refused. */
-internal typealias StartLinks = (refused: String?) -> Unit
+/** Starts the links of an event for what happened, with why its changes were refused and what its links are given. */
+internal typealias StartLinks = (WaitingStart) -> Unit
 
 /**
  * Starts the links that belong to no server, those of [WaitingStarts], on this one when it is the first to take them.
@@ -110,7 +110,7 @@ internal class ServerStarts(
                 return true
             }
             val (late, prompt) = mine.partition { it.missed }
-            (late.groupBy { it.start.event }.values.map { it.last() } + prompt).forEach { it.links(it.start.refused) }
+            (late.groupBy { it.start.event }.values.map { it.last() } + prompt).forEach { it.links(it.start) }
             return true
         } finally {
             item.end()

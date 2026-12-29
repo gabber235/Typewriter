@@ -1,3 +1,4 @@
+import { ChainValue } from "editor/v1/event.skir";
 import {
   DataValue,
   ValueLocation,
@@ -83,6 +84,8 @@ struct StoredOutcome(84220011) {
   owner: DataValue = 2;
   /// Why its changes were refused, or null when they were made.
   refused: string? = 3;
+  /// What its links are given, by name. A value that is empty is left out.
+  given: [ChainValue] = 4;
 }
 
 /// The empty batch is a heartbeat. The prefix covers only decisions in the requesting engine epoch.

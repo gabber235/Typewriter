@@ -745,7 +745,8 @@ val DeadlineEventsTest by testSuite {
                     val told = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { store.outcomes.first() }
                     after(10.minutes)
                     val outcome = withTimeout(10_000) { told.await() }
-                    outcome.event shouldBe StoredEvent.ForPlayer(smithy.named.getValue("finished").value, owner)
+                    outcome.event.copy(given = emptyMap()) shouldBe StoredEvent.ForPlayer(smithy.named.getValue("finished").value, owner)
+                    outcome.event.given.keys shouldBe setOf("protagonist", "value")
                     outcome.refusal shouldBe null
                     outcome.change shouldBeGreaterThan joined
                 }

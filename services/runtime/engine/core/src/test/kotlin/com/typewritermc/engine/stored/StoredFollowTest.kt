@@ -148,4 +148,4 @@ val StoredFollowTest by testSuite {
 }
 
 private fun outcome(change: Long) =
-    StoredOutcome(change = change, entry = ResourceId(value = "entry"), owner = DataValue.NULL, refused = null)
+    StoredOutcome(change = change, entry = ResourceId(value = "entry"), owner = DataValue.NULL, refused = null, given = emptyList())

@@ -177,8 +177,8 @@ val VariableEndingsTest by testSuite {
 
     test("more pointers than one change can empty read as empty at once, and each is still a change of its own") {
         val acts = mapOf("make" to MAKE, "join" to JOIN, "drop" to DROP, "look" to LOOK)
-        val follows = { id: (String) -> ResourceId ->
-            mapOf("leave" to Followed("party", thingType(id("Party")).nullable(), "previous == null and value == null", "left += 1"))
+        val follows = { _: (String) -> ResourceId ->
+            mapOf("leave" to Followed("party", "left += 1", "previous == null and value == null"))
         }
         keeping("drop-many", parties, acts, follows = follows, emptiedAtOnce = 1) { kept ->
             kept.act("make") shouldBe Committed

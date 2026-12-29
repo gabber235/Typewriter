@@ -8,6 +8,7 @@ import com.typewritermc.events.Rule
 import com.typewritermc.events.StartsOnServer
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.SubscribedEvent
+import com.typewritermc.events.VARIABLE_CHANGE
 import com.typewritermc.events.VariableContext
 import com.typewritermc.events.VariableLinks
 import com.typewritermc.events.VariableSubscriber
@@ -22,18 +23,21 @@ import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
+import com.typewritermc.stored.WaitingStart
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 
 /**
  * Runs its changes on the realm for every change of [variable], a clear included, while [condition] holds and the book
- * applies to the player it is kept for. A variable everyone shares has no player, so there the book is not asked.
- * Afterwards it starts its links: for that player, or once on one server when everyone shares it.
+ * applies to its player, who is the key called `protagonist`. Without one there is nobody to ask. Afterwards it starts its
+ * links with the keys, the value and the previous one: for that player, or once on one server. `C` is the record of those.
+ *
+ * When the variable holds fields, only a change of one that [condition] reads counts, or of any without a condition.
  */
 @TypewriterType(id = "423a1a1b89954cbcb84b76672ea53d80")
 @TypewriterDisplay(name = "Variable Event", description = "Starts its links when a variable changes.", icon = "mdi:variable")
-data class VariableEventEntry<K, T>(
+data class VariableEventEntry<C, T>(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
@@ -49,15 +53,15 @@ data class VariableEventEntry<K, T>(
     VariableSubscriber<T>
 
 /**
- * An event's value type is the one its variable holds, so `value` and `previous` read as that. Its key is that of the
- * variable, which is who its links run for.
+ * An event's value type is the one its variable holds, so `value` and `previous` read as that. What it gives follows from
+ * the content of the variable too, which knows the names of the keys.
  */
 @TypewriterDynamicProvider
 object VariableEventDynamic : DynamicProvider {
     override fun Dynamics.register() {
-        bind(VariableEventEntryBind.K) { entry ->
+        bind(VariableEventEntryBind.C) { entry ->
             val variable = entry.variable.orNull() ?: return@bind
-            answer(variable.typeArgument(0))
+            answer(variable.typeBeside(VARIABLE_CHANGE))
         }
         bind(VariableEventEntryBind.T) { entry ->
             val variable = entry.variable.orNull() ?: return@bind
@@ -66,16 +70,20 @@ object VariableEventDynamic : DynamicProvider {
     }
 }
 
-/** The realm ran the entry [subscription] for a change of its variable, which is kept for [protagonist], or for everyone when null. */
+/**
+ * The realm ran the entry [subscription] for a change of its variable, which was one for [protagonist], or for nobody when
+ * null. Its links get [given], as [WaitingStart.given] says.
+ */
 @TypewriterType(id = "946a1fa511ba4ff8a2df58c960537cd0")
 data class VariableChanged<S : Any>(
     override val subscription: S,
     val protagonist: Protagonist?,
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
+    val given: Map<String, String> = emptyMap(),
 ) : SubscribedEvent<S>
 
 @Rule
 suspend fun VariableChanged<VariableEventEntry<*, *>>.start(entry: Candidate<VariableEventEntry<*, *>>) {
-    entry.follow(refused?.let(::Refused) ?: Committed, *startedFor(protagonist))
+    entry.follow(refused?.let(::Refused) ?: Committed, given)
 }

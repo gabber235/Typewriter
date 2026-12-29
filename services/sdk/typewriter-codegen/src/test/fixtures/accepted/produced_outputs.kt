@@ -121,6 +121,8 @@ class RecordingOutputs : Dynamics {
                     name: String,
                     type: BindParameter<*>,
                 ) = error("No output here depends on a type argument.")
+
+                override fun fieldsOf(type: BindParameter<*>) = error("No output here depends on a type argument.")
             }
         builder.outputs()
         produced[links] = said

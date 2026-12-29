@@ -45,12 +45,12 @@ object SequenceChains : DynamicProvider {
             TriggerAudienceEntryFields.onEnter,
             TriggerAudienceEntryFields.onExit,
         ).forEach { runsForPlayer(it) }
-        // What everyone shares is kept for nobody, and then the links give nothing.
+        // The keys of a variable have names of their own, so only its content says what an event about it gives.
         listOf(VariableEventEntryFields.triggers, VariableEventEntryFields.refused).forEach { links ->
-            produces(links) { field(protagonistOutput.name, VariableEventEntryBind.K) }
+            produces(links) { fieldsOf(VariableEventEntryBind.C) }
         }
         listOf(DeadlineEventEntryFields.triggers, DeadlineEventEntryFields.refused).forEach { links ->
-            produces(links) { field(protagonistOutput.name, DeadlineEventEntryBind.K) }
+            produces(links) { fieldsOf(DeadlineEventEntryBind.C) }
         }
     }
 }
@@ -60,9 +60,6 @@ object SequenceChains : DynamicProvider {
  * event with one player gives them.
  */
 val protagonistOutput: Output<Protagonist> = Output(PROTAGONIST, typeOf<Protagonist>())
-
-/** What the links of an event give that happened for [player], or for nobody when null. */
-internal fun startedFor(player: Protagonist?): Array<Supplied<*>> = listOfNotNull(player?.let { protagonistOutput.of(it) }).toTypedArray()
 
 /** Declares that following a link in the field [links] gives the player the chain begins for, as [protagonistOutput]. */
 fun Dynamics.runsForPlayer(links: FieldPath) = produces(links) { field(protagonistOutput.name, ProtagonistDefinition.id.use()) }

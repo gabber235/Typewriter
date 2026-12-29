@@ -178,19 +178,11 @@ val DeadlineEventFindingsTest by testSuite {
             )
     }
 
-    test("an event waits for each player or for everyone, who has no player to change values of") {
-        val shared = "Everyone shares `fair`, so its event has no player whose values this could use."
+    test("the changes of an event read what its variable is kept for by the name of that key") {
         problemsOf(
             "deadline-keys",
-            "opening" to Triple("fair", "value", "fair = now + 1.days"),
-            "gift" to Triple("fair", "value", "finished += 1"),
-            "leaving" to Triple("visit", "value", "fair = now"),
-        ) shouldBe
-            mapOf(
-                "opening" to emptyList(),
-                "gift" to listOf("variable_event_without_player" to shared),
-                "leaving" to
-                    listOf("variable_event_key" to "An event can only follow a variable kept for each player or shared by everyone."),
-            )
+            "opening" to Triple("fair", "value", "fair = value + 1.days"),
+            "leaving" to Triple("visit", "value", "visit(session) = value + 1.days"),
+        ) shouldBe mapOf("opening" to emptyList(), "leaving" to emptyList())
     }
 }

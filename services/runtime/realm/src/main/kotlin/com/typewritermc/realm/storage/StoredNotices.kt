@@ -1,6 +1,8 @@
 package com.typewritermc.realm.storage
 
+import skirout.editor.v1.event.ChainValue
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.typed_value.PortableValue
 import skirout.kernel.v1.resource_id.ResourceId
 import skirout.editor.v1.stored.StoredOutcome as WireOutcome
 
@@ -23,6 +25,10 @@ internal class StoredNotices private constructor(
                 entry = ResourceId(value = outcome.event.entry),
                 owner = DataValue.serializer.fromJsonCode(owner),
                 refused = outcome.refusal,
+                given =
+                    outcome.event.given.map { (name, value) ->
+                        ChainValue(name = name, value = PortableValue.serializer.fromJsonCode(value))
+                    },
             )
     }
 

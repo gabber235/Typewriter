@@ -3,13 +3,17 @@ package com.typewritermc.realm.storage
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.FollowedValues
+import com.typewritermc.formula.execution.RowReader
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.Place
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.toResourceId
+import com.typewritermc.types.toSkir
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -64,54 +68,49 @@ internal class VariableEvents(
             )
         val published = load(view.publication, catalog)
         val address = work.after.keys.single()
-        val variable = (StoredDeclaration.serializer.fromJsonCode(address.declaration) as StoredDeclaration.ContentWrapper).value
-        if (entry !in published.subscribers[variable.resource].orEmpty()) return
+        val place = codec.place(address.wire())
+        if (entry !in published.subscribers[(place.declaration as Declaration.Content).resource.toSkir()].orEmpty()) return
         val run = WriteRun(work.key, clock.instant())
         val now = clock.evaluationTime()
         // The book is asked about the player, while the entry rolls for this change.
         val asked = published.seenBy(view, now)
         val execution = published.seenBy(view, now, FormulaRun.Of(work.key))
-        val change = Change(variable, address, work)
-        val changes =
+        val (given, changes) =
             view.answered {
-                val inputs = execution.inputs(change)
-                val applies = "protagonist" !in inputs || StoredFieldReads(asked, view).bookApplies(entry, inputs)
-                if (applies && execution.field(entry, VariableSubscriberFields.condition.path, inputs) == true) {
-                    execution.field(entry, VariableSubscriberFields.changes.path, inputs) as? Changes ?: Changes.NONE
-                } else {
-                    null
-                }
+                val given = execution.change(place, work)
+                val applies = given.protagonist == null || StoredFieldReads(asked, view).bookApplies(entry, given.reads)
+                if (!applies) return@answered null
+                // The condition is about this change, so a thing has the fields it had then. The changes find what is there now.
+                val then = published.seenBy(view, now, FormulaRun.Of(work.key), view.rowsAfter(work))
+                if (then.field(entry, VariableSubscriberFields.condition.path, given.reads) != true) return@answered null
+                given to (execution.field(entry, VariableSubscriberFields.changes.path, given.reads) as? Changes ?: Changes.NONE)
             } ?: return
-        view.followed(entry, address.owners.singleOrNull(), run, published)
+        view.followed(entry, given, run, published)
         view.make(changes, run, published)
     }
 
-    private class Change(
-        val variable: ValueLocation,
-        val address: StoredAddress,
-        val work: StoredWork,
-    )
+    /** What is stored now, except that the row [work] is about holds what its change left in it. */
+    private fun StoredView.rowsAfter(work: StoredWork): RowReader {
+        val (address, row) = work.after.entries.single()
+        return RowsWithOneAsItWas(fieldRows, address, DataValue.serializer.fromJson(checkNotNull(row) { NO_DEFAULT }))
+    }
 
-    /** What the fields of an entry read about [change]. */
-    private fun ExecutionValues.inputs(change: Change): Map<String, Any?> {
-        val declaration = Declaration.Content(change.variable.resource.toResourceId(), change.variable.path)
+    /** What the change of the row at [place] that [work] is about gives an entry that follows it. */
+    private fun ExecutionValues.change(
+        place: Place,
+        work: StoredWork,
+    ): FollowedValues {
+        val address = work.after.keys.single()
 
-        fun side(values: Map<StoredAddress, JsonElement?>) =
-            given(
-                change.variable.resource,
-                decode(
-                    declaration,
-                    DataValue.serializer.fromJson(checkNotNull(values[change.address]) { "The default of the variable cannot be read" }),
-                ),
-            )
-        return buildMap {
-            put("value", side(change.work.after))
-            put("previous", side(change.work.before))
-            change.address.protagonist(codec)?.let { put("protagonist", it) }
+        fun side(values: Map<StoredAddress, JsonElement?>): Any? {
+            val row = checkNotNull(values[address]) { NO_DEFAULT }
+            return decode(place.declaration as Declaration.Content, DataValue.serializer.fromJson(row))
         }
+        return changed(place, before = side(work.before), after = side(work.after))
     }
 
     private companion object {
         const val PREFIX = "variable-event:"
+        const val NO_DEFAULT = "The default of the variable cannot be read"
     }
 }

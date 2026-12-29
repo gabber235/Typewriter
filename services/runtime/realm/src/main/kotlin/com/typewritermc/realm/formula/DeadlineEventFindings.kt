@@ -13,8 +13,7 @@ import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * What is wrong with how the entry [resource] waits for a moment in a variable: a deadline that reads more than the value
- * it belongs to, which could move without that value changing, and a variable no player stands for or everyone shares
- * while its changes need a player. Read through [EntryFindings], which asks only an entry that can wait for a variable.
+ * it belongs to, which could move without that value changing. Read through [EntryFindings], which asks only an entry that can wait for a variable.
  */
 internal data class DeadlineEventFindings(
     override val resource: ResourceId,
@@ -29,9 +28,6 @@ internal data class DeadlineEventFindings(
                     add(ContentFinding(DEADLINE_READS, "A deadline can only read `value`, not $it.", site.at))
                 }
             }
-            val variable = linksAtEnd(resource, DeadlineLinks.id, TraversalDirection.FORWARD).singleOrNull()?.second ?: return@buildList
-            val runs = listOf(DeadlineSubscriberFields.changes.path)
-            addAll(playerFindings(resource, variable, DeadlineSubscriberFields.variable.path, runs))
         }
 }
 

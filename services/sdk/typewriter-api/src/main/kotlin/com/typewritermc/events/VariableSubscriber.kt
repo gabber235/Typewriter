@@ -20,6 +20,12 @@ const val PREVIOUS_VALUE: String = "previous"
 /** The type the content of a variable of one value gives beside its type parameters: a record of its keys and its [KEPT_VALUE]. */
 const val VARIABLE_ROW: String = "Row"
 
+/** Beside that, a record of what an event about a change of the variable gives: its keys, the [KEPT_VALUE] and the [PREVIOUS_VALUE]. */
+const val VARIABLE_CHANGE: String = "Change"
+
+/** And one of what an event about a moment in it gives: its keys and the [KEPT_VALUE]. */
+const val VARIABLE_MOMENT: String = "Moment"
+
 /** An entry holding stored values that formulas read and changes write, one for each set of its [keys]. */
 interface StoredVariable : Entry {
     /** What says which value is meant, in the order a call gives them. Without any, everyone shares one. */

@@ -184,6 +184,12 @@ interface OutputsBuilder {
         name: String,
         type: BindParameter<*>,
     )
+
+    /**
+     * An output for each field of the record that [type] is for the resource, under the name of that field, so the content
+     * decides which there are. An output that is declared by its own name goes before a field that is called the same.
+     */
+    fun fieldsOf(type: BindParameter<*>)
 }
 
 /**
@@ -235,6 +241,12 @@ interface BindBuilder : AuthoredReads {
      * when the resource is gone, its type does not resolve, or its creator has not chosen that argument yet.
      */
     fun Ref<*, *>.typeArgument(index: Int): TypeUse
+
+    /**
+     * The type called [name] that the content of the resource this link names gives [beside][BindParameter.beside] its type
+     * parameters. Fails the bind when the resource is gone or its type does not resolve.
+     */
+    fun Ref<*, *>.typeBeside(name: String): TypeUse
 }
 
 /** What one hook says about one resource. It reads authored content through its own receiver. */

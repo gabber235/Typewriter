@@ -3,14 +3,17 @@ package com.typewritermc.engine.events
 import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.engine.values.PROTAGONIST
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.WhenServerOff
 import com.typewritermc.events.fields
 import com.typewritermc.expression.eq
 import com.typewritermc.expression.literal
+import com.typewritermc.expression.not
 import com.typewritermc.expression.orElse
 import com.typewritermc.expression.size
 import com.typewritermc.formula.ParameterDefinition
+import com.typewritermc.formula.any
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EnginePresentationScope
 import com.typewritermc.presentation.EnumControl
@@ -78,7 +81,7 @@ object EventEntryAuthoring : Authoring {
                 exclude(server)
                 exclude(whenOff)
             }
-            showIf({ isShared(variable.resource) }) {
+            showIf({ isForNobody(variable.resource) }) {
                 chooseServer(server)
                 chooseWhenOff(whenOff)
             }
@@ -92,7 +95,7 @@ object EventEntryAuthoring : Authoring {
                 exclude(server)
                 exclude(whenOff)
             }
-            showIf({ isShared(variable.resource) }) {
+            showIf({ isForNobody(variable.resource) }) {
                 chooseServer(server)
                 chooseWhenOff(whenOff)
             }
@@ -121,5 +124,9 @@ internal fun chooseWhenOff(field: PresentedField<WhenServerOff, EnumControl<When
         )
     }
 
-/** Whether everyone shares the variable [followed], so an event about it has no player whose server runs the links. */
-private fun isShared(followed: ResourceExpr<StoredVariable>) = (followed.fields.keys.size eq literal(0)).orElse(literal(false))
+/** Whether an event about the variable [followed] happens for nobody, so there is no player whose server runs the links. */
+private fun isForNobody(followed: ResourceExpr<StoredVariable>) =
+    followed.fields.keys
+        .any { name eq literal(PROTAGONIST) }
+        .not()
+        .orElse(literal(false))

@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import skirout.editor.v1.stored.StoredOutcome
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValuePath
+import skirout.editor.v1.typed_value.PortableValue
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 
@@ -100,7 +101,7 @@ internal fun EngineStoredData.sources(
     return listOf(source(Added::class), source(Changed::class), source(Removed::class)) +
         heard.source(VariableChanged::class, VariableEventEntry::class, ::VariableChanged) +
         heard.source(DeadlinePassed::class, DeadlineEventEntry::class, ::DeadlinePassed) +
-        heard.source(CalendarMoment::class, CalendarEventEntry::class) { event, _, refused -> CalendarMoment(event, refused) }
+        heard.source(CalendarMoment::class, CalendarEventEntry::class) { event, _, refused, _ -> CalendarMoment(event, refused) }
 }
 
 internal fun StoredShape<*>.subjects(held: Set<Identity>): Set<Identity?> =
@@ -135,7 +136,7 @@ private class Heard(
     fun <E : SubscribedEvent<*>, S : StartsOnServer> source(
         seenAs: KClass<E>,
         entries: KClass<S>,
-        seen: (S, Protagonist?, String?) -> E,
+        seen: (S, Protagonist?, refused: String?, given: Map<String, String>) -> E,
     ) = object : Source<E, S> {
         override val event = seenAs
         override val subscription = entries
@@ -153,10 +154,11 @@ private class Heard(
 
                 private fun tell(outcome: StoredOutcome) {
                     val entry = published(ResourceIdentity(outcome.entry.toResourceId())) ?: return
+                    val given = outcome.given.associate { it.name to PortableValue.serializer.toJsonCode(it.value) }
                     for (key in keys) {
                         val player = key.subject as? Protagonist ?: continue
                         if (key.subscription == entry && ownerKey(player) == outcome.owner) {
-                            sink.decide(seen(key.subscription, player, outcome.refused), null)
+                            sink.decide(seen(key.subscription, player, outcome.refused, given), null)
                         }
                     }
                 }
@@ -168,7 +170,9 @@ private class Heard(
                     keys -= closed
                     keys += opened
                     closed.forNobody().forEach { starts?.leave(it) }
-                    opened.forNobody().forEach { event -> starts?.serve(event) { sink.decide(seen(event, null, it), null) } }
+                    opened.forNobody().forEach { event ->
+                        starts?.serve(event) { sink.decide(seen(event, null, it.refused, it.given), null) }
+                    }
                 }
 
                 override fun close() {

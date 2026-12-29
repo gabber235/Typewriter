@@ -8,9 +8,12 @@ import com.typewritermc.authoring.root
 import com.typewritermc.engine.events.EventEntryFields
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
+import com.typewritermc.engine.events.deadline
+import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
+import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.VariableFields
 import com.typewritermc.engine.pages.definition
@@ -55,6 +58,7 @@ import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.textUse
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
+import com.typewritermc.setup.SetupList
 import com.typewritermc.setup.setup
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
@@ -84,6 +88,11 @@ import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import skirout.editor.v1.authoring.EditIntent
@@ -96,7 +105,9 @@ import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 
 internal val ALICE = Protagonist(PrincipalId("minecraft", "alice"))
 internal val BOB = Protagonist(PrincipalId("minecraft", "bob"))
@@ -111,6 +122,9 @@ internal class Kept(
     private var runs = 0L
     private var writes = 0L
     var published: ExecutionValues? = null
+
+    /** The time it is for every change and for what waits. */
+    var now: Instant = Instant.EPOCH
 
     fun named(name: String) = named.getValue(name)
 
@@ -131,7 +145,7 @@ internal class Kept(
         val owner = codec.encode(who).ownerKey()
         store.admit(owner)
         val changes = codec.encode(values.read(at, mapOf(event)) as Changes)
-        val run = WriteRun("write:${++runs}", Instant.EPOCH)
+        val run = WriteRun("write:${++runs}", now)
 
         fun evaluated(): StoredEvaluation {
             val seen = store.follow("engine", emptyList(), emptySet()).sequence
@@ -171,12 +185,37 @@ internal class Kept(
         val active = routeFixtureCatalog.activate("kept")
         active.owner.use {
             active.lease.use { lease ->
-                StoredRuleRuntime(store, lease as RealmCatalogLease, published = { _, _ -> values }).use { runtime ->
+                val clock = Clock.fixed(now, ZoneOffset.UTC)
+                StoredRuleRuntime(store, lease as RealmCatalogLease, published = { _, _ -> values }, clock = clock).use { runtime ->
                     withTimeout(10_000) { while (runtime.step()) Unit }
                 }
             }
         }
     }
+
+    /** What waits for a server to start its links, by the name of the event, with the names of what each link is given. */
+    fun waiting(): List<Pair<String, Set<String>>> {
+        val values = checkNotNull(published)
+        val names = named.entries.associate { (name, id) -> id to name }
+        return store.waiting(StoredCodec(values.catalog, values.bindings)).map { names.getValue(it.event.toSkir()) to it.given.keys }
+    }
+
+    /** What the links of the players' events are given while [body] runs, each by the name of its event. */
+    suspend fun told(body: suspend () -> Unit): List<Pair<String, Set<String>>> =
+        coroutineScope {
+            val names = named.entries.associate { (name, id) -> id.value to name }
+            val told = mutableListOf<Pair<String, Set<String>>>()
+            val listening =
+                launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
+                    store.outcomes.collect { told += names.getValue(it.event.entry) to it.event.given.keys }
+                }
+            body()
+            listening.cancelAndJoin()
+            told
+        }
+
+    /** Every refusal of what ran by itself. */
+    val refusals: List<String> get() = store.refusals(10).map { it.reason }
 
     /** How many rows are stored of the variable [name], also those that read as empty by now. */
     fun rows(name: String): Long = store.count(checkNotNull(published).declarationOf(named(name)))
@@ -256,12 +295,15 @@ internal class KeptVariable(
     val rules: Map<String, String> = emptyMap(),
 )
 
-/** An event that runs the changes [act] for each change of [variable], which holds a [type] for each player, that [condition] is true for. */
+/**
+ * An event that runs the changes [act] for each change of [variable] that [condition] is true for or, with a [deadline],
+ * once the moment that says has passed.
+ */
 internal class Followed(
     val variable: String,
-    val type: TypeUse,
-    val condition: String,
     val act: String,
+    val condition: String? = null,
+    val deadline: String? = null,
 )
 
 /** A Definition of the function [type] that gives what [source] says. */
@@ -332,26 +374,8 @@ internal suspend fun keeping(
                         }
                     }
                     pages.sequencePage("acts") {
-                        for ((act, source) in acts) {
-                            named[act] =
-                                elements
-                                    .eventEntry<FixtureHappening>(act, FixtureHappeningDefinition.id.use()) {
-                                        this.name(act)
-                                        changes(Var.Computed(boundFormula(source, named)))
-                                    }.id
-                                    .toSkir()
-                        }
-                        for ((name, followed) in follows(named::getValue)) {
-                            named[name] =
-                                elements
-                                    .variableEventEntry<Protagonist, Any>(name, player, followed.type) {
-                                        this.name(name)
-                                        variable = SetupHandle(named.getValue(followed.variable).toResourceId())
-                                        condition(Var.Computed(boundFormula(followed.condition, named)))
-                                        changes(Var.Computed(boundFormula(followed.act, named)))
-                                    }.id
-                                    .toSkir()
-                        }
+                        for ((act, source) in acts) named[act] = elements.act(act, source, named).id.toSkir()
+                        for ((name, event) in follows(named::getValue)) named[name] = elements.event(name, event, named).id.toSkir()
                     }
                 }
             }
@@ -361,5 +385,42 @@ internal suspend fun keeping(
         for ((variable, rules) in ruled) commit(ruling(named, variable, rules)).shouldBeCommitted()
         settle()
         storedDatabase("first", emptiedAtOnce = emptiedAtOnce) { store -> body(Kept(this, named, store).also { it.publish() }) }
+    }
+}
+
+/** An event called [name] that makes the changes [source], which read what is [named]. */
+private fun SetupList<SequenceEntry>.act(
+    name: String,
+    source: String,
+    named: Map<String, ResourceId>,
+): SetupHandle<*> =
+    eventEntry<FixtureHappening>(name, FixtureHappeningDefinition.id.use()) {
+        this.name(name)
+        changes(Var.Computed(boundFormula(source, named)))
+    }
+
+/** An event called [name] on the variable that [followed] says, or on a moment of it, which reads what is [named]. */
+private fun SetupList<SequenceEntry>.event(
+    name: String,
+    followed: Followed,
+    named: Map<String, ResourceId>,
+): SetupHandle<*> {
+    val about = named.getValue(followed.variable)
+    val type = TypeDefinitionId.derived(about, "T").use()
+    val act = boundFormula(followed.act, named)
+    val moment = followed.deadline
+    if (moment != null) {
+        return deadlineEventEntry<Any, Any>(name, ScalarKind.UNIT.use, type) {
+            this.name(name)
+            variable = SetupHandle(about.toResourceId())
+            deadline(Var.Computed(boundFormula(moment, named)))
+            changes(Var.Computed(act))
+        }
+    }
+    return variableEventEntry<Any, Any>(name, ScalarKind.UNIT.use, type) {
+        this.name(name)
+        variable = SetupHandle(about.toResourceId())
+        followed.condition?.let { condition(Var.Computed(boundFormula(it, named))) }
+        changes(Var.Computed(act))
     }
 }

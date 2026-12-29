@@ -38,7 +38,7 @@ internal data class EventServerFindings(
                 ?.unwrapNamed()
         if (chosen == null || chosen == DataValue.NULL) return emptyList()
         val followed = listOf(VariableLinks.id, DeadlineLinks.id).flatMap { linksAtEnd(resource, it, TraversalDirection.FORWARD) }
-        if (followed.any { !isShared(it.second) }) return emptyList()
+        if (followed.any { isForPlayer(it.second) }) return emptyList()
         val servers = realmServers() ?: return emptyList()
         val listed = servers.map { (engine, _) -> storedCodec.encode(EngineDefinition.id, Engine(EngineId(engine))).unwrapNamed() }
         if (chosen in listed) return emptyList()

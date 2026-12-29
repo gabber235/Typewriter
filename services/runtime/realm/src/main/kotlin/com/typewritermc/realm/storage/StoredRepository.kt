@@ -551,8 +551,12 @@ internal class StoredRepository(
         led: Set<String> = emptySet(),
     ): ChangedRows {
         val values = rows.associate { it.address to it.value }
-        val followers = evaluation.subscribers.filterKeys(values::containsKey).mapValues { (_, told) -> told.copy(after = told.before) }
-        return ChangedRows(values, values, followers, led)
+        val followers =
+            rows.mapNotNull { row ->
+                val following = evaluation.followed[row.address]?.let { it.copy(after = it.before) }
+                following?.startedBy(row.emptied)?.let { row.address to it }
+            }
+        return ChangedRows(values, values, followers.toMap(), led)
     }
 
     /**
@@ -1395,8 +1399,13 @@ internal class StoredRepository(
             if (changes.isEmpty()) {
                 lazy { nextChange() }
             } else {
-                val subscribers = evaluation.subscribers.filterKeys { it in different }
-                lazyOf(journal(ChangedRows(changes, taken + different.keys.associateWith(evaluation::before), subscribers, led)))
+                val followers =
+                    different.keys.mapNotNull { address ->
+                        val following = evaluation.followed[address]
+                        following?.startedBy(following.changed)?.let { address to it }
+                    }
+                val before = taken + different.keys.associateWith(evaluation::before)
+                lazyOf(journal(ChangedRows(changes, before, followers.toMap(), led)))
             }
         if (evaluation.ended.isNotEmpty()) empty(evaluation.ended.flatMapTo(linkedSetOf()) { it.finds }, last)
         arm(evaluation, led, clock.instant()) { change.value }

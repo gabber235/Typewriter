@@ -26,6 +26,7 @@ import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedChanges
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.check.PROTAGONIST_SLOT
 import com.typewritermc.formula.check.isDeclared
 import com.typewritermc.formula.check.mayBeAbsent
 import com.typewritermc.formula.eval.Evaluation
@@ -425,7 +426,7 @@ class ExecutionValues(
         sites: List<FormulaSite>,
         supplied: Set<String>,
     ): Map<String, TypeUse> =
-        with(reads) { sites.slots { slot, used -> slot.name in used || (slot.name == "protagonist" && slot.name in supplied) } }
+        with(reads) { sites.slots { slot, used -> slot.name in used || (slot.name == PROTAGONIST_SLOT && slot.name in supplied) } }
             .associate { it.name to it.type }
 
     fun has(at: ValueLocation): Boolean =
@@ -586,16 +587,90 @@ class ExecutionValues(
             }
         }
 
-    /** What an entry that follows [variable] is given for this [row]: its one value, or every field of a thing by name. */
-    fun given(
+    /** What an event is given for a change of the row at [place] from [before] to [after]. */
+    fun changed(
+        place: Place,
+        before: Any?,
+        after: Any?,
+    ): FollowedValues =
+        read { reads ->
+            val variable = checkNotNull(place.variable())
+            val environment = environment(reads)
+            val previous = reads.nativeWhole(variable, before, environment)
+            followed(changeType(variable), reads.kept(place, after, environment) + (PREVIOUS_VALUE to previous))
+        }
+
+    /** What an event is given once a moment has passed that the [row] at [place] says. */
+    fun passed(
+        place: Place,
+        row: Any?,
+    ): FollowedValues = read { reads -> followed(momentType(checkNotNull(place.variable())), reads.kept(place, row, environment(reads))) }
+
+    /** Each key of the row at [place], and the value it holds as [row], or the thing whose fields those are. */
+    private fun QueryReads<ValueSource>.kept(
+        place: Place,
+        row: Any?,
+        environment: SourceEvaluationEnvironment,
+    ): Map<String, Any?> {
+        val variable = checkNotNull(place.variable())
+        val thing = place.thing()
+        val value = if (holdsOf(variable) is VariableHolds.One) nativeWhole(variable, row, environment) else thing
+        val keys =
+            variableKeys(variable.toResourceId()).associate { key ->
+                key.name to binding(key.type).fromValueAny(keyOf(thing, key, environment), environment)
+            }
+        return keys + (KEPT_VALUE to value)
+    }
+
+    /** What [whole] gives, as Kotlin holds it. */
+    private fun QueryReads<ValueSource>.nativeWhole(
         variable: ResourceId,
         row: Any?,
-    ): Any? =
+        environment: SourceEvaluationEnvironment,
+    ): Any? {
+        val type = holdsOf(variable).let { if (it is VariableHolds.One) it.type else fieldsType(variable) }
+        return binding(type).fromValueAny(whole(variable, row, environment, this@ExecutionValues), environment)
+    }
+
+    /** These [values] of the record [type] for an event and its links. */
+    private fun followed(
+        type: TypeUse,
+        values: Map<String, Any?>,
+    ): FollowedValues {
+        val fields = (catalog.resolve(type) as Resolution.Ready).value.schema.fields
+        val given =
+            fields.mapNotNull { field ->
+                val value = values[field.key] ?: return@mapNotNull null
+                val portable = PortableValue(actualType = field.type, payload = binding(field.type).encode(value))
+                field.key to PortableValue.serializer.toJsonCode(portable)
+            }
+        return FollowedValues(values, given.toMap())
+    }
+
+    /**
+     * The entries that follow [variable], each with the fields whose change starts it, by their ids. Null is every change, as
+     * for one that asks about no field.
+     */
+    fun followers(variable: ResourceId): Map<ResourceId, Set<String>?> =
         read { reads ->
-            val environment = environment(reads)
-            val type = reads.holdsOf(variable).let { if (it is VariableHolds.One) it.type else fieldsType(variable) }
-            binding(type).fromValueAny(reads.whole(variable, row, environment, this), environment)
+            val fields = (reads.holdsOf(variable) as? VariableHolds.Things)?.fields.orEmpty()
+            subscribers[variable].orEmpty().associateWith { entry ->
+                val starting = if (fields.isEmpty()) null else reads.read(StartingFields(entry))
+                starting?.let { names -> fields.filter { it.name in names }.mapTo(linkedSetOf()) { it.id } }
+            }
         }
+
+    /**
+     * The ids of the fields that differ between two rows of a variable, which both hold the default of what was not written.
+     * Null is a value without fields, which changes as a whole.
+     */
+    fun changedFields(
+        before: Any?,
+        after: Any?,
+    ): Set<String>? {
+        if (before !is StoredFields || after !is StoredFields) return null
+        return (before.values.keys + after.values.keys).filterTo(linkedSetOf()) { before.values[it] != after.values[it] }
+    }
 
     /** Whether a call given [inputs] can be refused, on any branch. One whose changes are gone is left to the realm. */
     fun canRefuse(inputs: StoredInputs): Boolean =

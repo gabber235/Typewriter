@@ -20,7 +20,9 @@ private const val ORIGIN_SLOT = "${ENGINE_SLOT}of:"
 /** What a creator writes for the server a formula runs on, and after a value for the one it came from. */
 internal const val ENGINE_NAME = "engine"
 internal const val EVENT_SLOT = "event"
-internal const val PROTAGONIST_SLOT = "protagonist"
+
+/** What a formula calls the player it runs for. */
+const val PROTAGONIST_SLOT = "protagonist"
 
 internal val ENGINE: TypeUse = EngineDefinition.id.use()
 

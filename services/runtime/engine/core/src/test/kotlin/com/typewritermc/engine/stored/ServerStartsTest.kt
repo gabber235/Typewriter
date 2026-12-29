@@ -83,7 +83,7 @@ private class Servers(
     /** Starts [engine], which has the event from then on. The result stops it. */
     fun start(engine: Engine): suspend () -> Unit {
         val starts = ServerStarts(engine, waiting, Realm(), InFlightWork()) { event }
-        starts.serve(event) { started += engine to it }
+        starts.serve(event) { started += engine to it.refused }
         val running = scope.backgroundScope.launch { starts.follow() }
         scope.runCurrent()
         return { running.cancelAndJoin() }

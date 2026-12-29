@@ -23,19 +23,20 @@ interface EventContext<E : Event> : InteractionContext {
 }
 
 /**
- * What a formula of an entry about one variable reads: the value a write left in it and the one it found, beside the
- * player the variable is kept for. Without a stored value each is the default.
+ * What a formula of an entry about one variable reads: the value a write left in it and the one it found. Without a stored
+ * value each is the default. The keys of the variable are there too, each by its name, which only its content knows. When it
+ * holds fields, `value` is the thing itself, and `previous` its fields as they were.
  */
-interface VariableContext<T> : PlayerContext {
+interface VariableContext<T> {
     val value: T
     val previous: T
 }
 
 /**
  * What the changes of an entry about a deadline read: the value whose moment has passed, as it is when they run, beside
- * the player it is kept for.
+ * the keys of the variable by their names. When that holds fields, `value` is the thing itself.
  */
-interface DeadlineContext<T> : PlayerContext {
+interface DeadlineContext<T> {
     val value: T
 }
 

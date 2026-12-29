@@ -22,6 +22,8 @@ import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.compiled_content.InstancePath
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.FieldDeclaration
+import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.ParameterKey
@@ -41,6 +43,8 @@ private val REFUSABLE = TypeDefinitionId.qualified("chain", "Refusable")
 private val LISTENER = TypeDefinitionId.qualified("chain", "Listener")
 private val CHOICE = TypeDefinitionId.qualified("chain", "Choice")
 private val STEP = TypeDefinitionId.qualified("chain", "Step")
+private val FOLLOWER = TypeDefinitionId.qualified("chain", "Follower")
+private val CHANGE = TypeDefinitionId.qualified("chain", "Change")
 private val TRIGGERS = RelationId(value = "triggers")
 private val OWNS = RelationId(value = "owns")
 
@@ -71,6 +75,17 @@ val DeclaredChainsTest by testSuite {
                 record(LISTENER, generic = true, parents = arrayOf(REFUSABLE)),
                 record(CHOICE, generic = true, parents = arrayOf(REFUSABLE)),
                 record(STEP, parents = arrayOf(REFUSABLE)),
+                record(FOLLOWER, generic = true, parents = arrayOf(REFUSABLE)),
+                record(CHANGE).copy(
+                    representation =
+                        RepresentationTemplate.createRecord(
+                            fields =
+                                listOf("from" to text, "refusal" to boolean).map { (name, type) ->
+                                    FieldDeclaration.partial(owner = FieldOwner(definition = CHANGE, name = name), type = type.toTemplate())
+                                },
+                            form = RecordForm.CONCRETE,
+                        ),
+                ),
             ),
         )
 
@@ -85,6 +100,8 @@ val DeclaredChainsTest by testSuite {
                     LinkDeclaration(LISTENER, "triggers", listOf(OutputDeclaration("event", ofT(LISTENER)))),
                     LinkDeclaration(LISTENER, "refused", listOf(OutputDeclaration("event", ofT(LISTENER)))),
                     LinkDeclaration(CHOICE, "options", listOf(OutputDeclaration("chosen", ofT(CHOICE)))),
+                    LinkDeclaration(FOLLOWER, "triggers", emptyList(), records = listOf(ofT(FOLLOWER))),
+                    LinkDeclaration(FOLLOWER, "refused", emptyList(), records = listOf(ofT(FOLLOWER))),
                 ),
             afterChanges = setOf(LinkField(REFUSABLE, "refused")),
         )
@@ -123,6 +140,16 @@ val DeclaredChainsTest by testSuite {
         chains.outputs(checked(CHOICE.use(listOf(text))), "options") shouldBe
             setOf(DeclaredOutput("chosen", text))
         chains.outputs(checked(STEP.use()), "triggers") shouldBe emptySet()
+    }
+
+    test("a link gives every field of a record its resource's content decides, except one that is called as another output") {
+        val follower = checked(FOLLOWER.use(listOf(CHANGE.use())))
+        val from = DeclaredOutput("from", text)
+
+        chains.outputs(follower, "triggers") shouldBe setOf(from, DeclaredOutput("refusal", boolean))
+        chains.outputs(follower, "refused") shouldBe setOf(refusal, from)
+        chains.names(FOLLOWER, follower) shouldBe setOf("refusal", "from")
+        chains.names(FOLLOWER, type = null) shouldBe setOf("refusal")
     }
 
     test("the links of a draft and of its publication lead to the same outputs") {
@@ -210,9 +237,9 @@ val DeclaredChainsTest by testSuite {
     }
 
     test("a type has the output names of its own links and of the types above it") {
-        chains.names(LISTENER) shouldBe setOf("refusal", "event")
-        chains.names(CHOICE) shouldBe setOf("refusal", "chosen")
-        chains.names(STEP) shouldBe setOf("refusal")
+        chains.names(LISTENER, type = null) shouldBe setOf("refusal", "event")
+        chains.names(CHOICE, type = null) shouldBe setOf("refusal", "chosen")
+        chains.names(STEP, type = null) shouldBe setOf("refusal")
     }
 
     test("a link of another relation leads no chain, and one only its target stores gives nothing") {

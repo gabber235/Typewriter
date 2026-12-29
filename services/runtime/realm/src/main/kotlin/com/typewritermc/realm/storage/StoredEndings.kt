@@ -3,6 +3,7 @@ package com.typewritermc.realm.storage
 import com.surrealdb.RecordId
 import com.surrealdb.Transaction
 import com.surrealdb.Value
+import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.execution.Mention
 import com.typewritermc.formula.execution.without
 import com.typewritermc.stored.mentionOfResting
@@ -43,6 +44,8 @@ internal class StoredRow(
     val mentions: List<Mention>,
     /** Whether more is stored than it reads, because it was not cleaned up yet. */
     val outdated: Boolean,
+    /** The fields that lost something since it was stored, when it holds those. */
+    val emptied: Set<String> = emptySet(),
 )
 
 /** What the [records] of stored rows read as. Every read of a stored value goes through here. */
@@ -61,6 +64,7 @@ internal fun Transaction.read(records: List<Value>): List<StoredRow> {
             left?.let(DataValue.serializer::toJson),
             mentions.filter { mention -> mention.foundBy.none(gone::contains) },
             outdated = true,
+            emptied = mentions.filter { mention -> mention.foundBy.any(gone::contains) }.mapNotNullTo(linkedSetOf()) { it.at.ownField },
         )
     }
 }

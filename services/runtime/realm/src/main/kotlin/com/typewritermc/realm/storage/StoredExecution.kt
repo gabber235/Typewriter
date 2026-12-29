@@ -42,7 +42,16 @@ internal fun StoredView.execute(
     val result = answered { codec.evaluate(call, evaluation) } ?: return
     result.refusal?.let { require(false, it.message) }
     requireReporter(result, reporter)
-    val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, result.previous, result.changes) }
+    val subscribed =
+        execution?.let {
+            SubscribedChanges(
+                this,
+                codec,
+                it,
+                run,
+                RowChanges(result.expected, result.previous, result.changes),
+            )
+        }
     result.changes.forEach { (place, value) ->
         store(codec, execution, place, value, anyone = occurrence || place in result.emptied)
     }
@@ -110,7 +119,7 @@ internal fun StoredView.empty(
                 ) { codec.decodeRow(execution, place, DataValue.serializer.fromJson(it)) }
             }
         }
-    val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, values, values) }
+    val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, RowChanges(values, values, values)) }
     for ((place, row) in rows) {
         val address = codec.wire(place).address()
         set(address, row)
@@ -162,49 +171,83 @@ private fun ExecutionValues.moments(
     return waitingFor(variable).ifEmpty { null }?.associate { it.encoded to it.moment(this, value) }
 }
 
-/** The changes of variables that entries follow, from [previous] to [next]. Create it before the changes are set, and [bind] it after. */
-@Suppress("LongParameterList")
+/**
+ * The changes of variables that entries follow, from [found] to [next]. Whoever follows one is told it had [previous] before,
+ * which is without everything that ended. Create it before the changes are set, and [bind] it after.
+ */
 private class SubscribedChanges(
     private val view: StoredView,
     private val codec: StoredCodec,
     private val execution: ExecutionValues,
     private val run: WriteRun,
-    previous: Map<Place, Any?>,
-    private val next: Map<Place, Any?>,
+    changes: RowChanges,
 ) {
-    private val entries =
+    private val next = changes.next
+    private val followed =
         next.keys
             .mapNotNull { place ->
-                val variable = (place.declaration as? Declaration.Content)?.resource?.toSkir()
-                execution.subscribers[variable]?.let { followers -> place to followers.map { it.value } }
+                val variable = (place.declaration as? Declaration.Content)?.resource?.toSkir() ?: return@mapNotNull null
+                if (variable !in execution.subscribers) return@mapNotNull null
+                place to execution.followers(variable).map { (entry, fields) -> StoredFollower(entry.value, fields) }
             }.toMap()
 
-    private val before = entries.keys.associateWith { filled(it, previous[it]) }
+    private val before = followed.keys.associateWith { filled(it, changes.previous[it]) }
+    private val found =
+        followed.keys.associateWith {
+            if (changes.found[it] ==
+                changes.previous[it]
+            ) {
+                before[it]
+            } else {
+                filled(it, changes.found[it])
+            }
+        }
 
     fun bind() =
-        entries.forEach { (place, followers) ->
-            view.subscribe(codec.wire(place).address(), StoredSubscription(followers, before[place], filled(place, next[place])))
+        followed.forEach { (place, followers) ->
+            val after = filled(place, next[place])
+            val changed = execution.changedFields(found[place]?.row, after?.row)
+            view.subscribe(codec.wire(place).address(), StoredFollowing(followers, changed, before[place]?.added, after?.added))
         }
+
+    /** A [row] with every default, which is [added] apart when the stored one does not keep all of those itself. */
+    private class Filled(
+        val row: Any?,
+        val added: JsonElement?,
+    )
 
     /**
      * The [row] at [place] with the default of everything it does not keep, as the write has changed the rows so far, or
-     * null when it keeps everything. The write stands without that default, and the events that need it are refused later.
+     * null when one cannot be read. The write stands without that default, and the events that need it are refused later.
      */
     private fun filled(
         place: Place,
         row: Any?,
-    ): JsonElement? {
+    ): Filled? {
         val variable = (place.declaration as Declaration.Content).resource.toSkir()
         val rows = execution.withStoredRows(run.now.toKotlinInstant(), stored = view.fieldRows)
-        val filled =
-            readable("The default of ${place.declaration}, for the events that follow it,") {
-                // An empty default is one too, unlike one that cannot be read.
-                rows.filled(variable, row)?.let { if (it == row) null else codec.encodeRow(execution, place, it) }
-                    ?: DataValue.NULL.takeIf { row == null }
-            }
-        return filled?.let(DataValue.serializer::toJson)
+        return readable("The default of ${place.declaration}, for the events that follow it,") {
+            val filled = rows.filled(variable, row)
+            val added =
+                when (filled) {
+                    // An empty default is one too, unlike one that cannot be read.
+                    null -> DataValue.NULL
+
+                    row -> null
+
+                    else -> codec.encodeRow(execution, place, filled)
+                }
+            Filled(filled, added?.let(DataValue.serializer::toJson))
+        }
     }
 }
+
+/** What rows held as they were [found], which is their [previous] value once what ended is taken out of it, and hold [next]. */
+private class RowChanges(
+    val found: Map<Place, Any?>,
+    val previous: Map<Place, Any?>,
+    val next: Map<Place, Any?>,
+)
 
 /** What [read] gives, or null when it cannot be read, with the cause kept in the log because nothing is refused for it. */
 private fun <T : Any> readable(

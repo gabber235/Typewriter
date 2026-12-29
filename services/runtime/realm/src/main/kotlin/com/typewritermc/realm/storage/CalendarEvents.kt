@@ -136,7 +136,7 @@ internal class CalendarEvents(
         if (entry !in published.calendars) return
         val now = maxOf(clock.instant(), moment.at)
         val run = WriteRun(work.key, now)
-        view.followed(entry, owner = null, run, published)
+        view.followed(entry, given = null, run, published)
         val inputs = mapOf("scheduled" to moment.at.toKotlinInstant())
         val changes =
             view.answered {

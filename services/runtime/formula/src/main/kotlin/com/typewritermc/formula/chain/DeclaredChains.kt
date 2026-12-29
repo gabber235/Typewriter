@@ -1,9 +1,11 @@
 package com.typewritermc.formula.chain
 
 import com.typewritermc.discovery.ChainDeclarations
+import com.typewritermc.discovery.LinkDeclaration
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
+import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.named
 import com.typewritermc.types.toUse
 import com.typewritermc.types.use
@@ -42,22 +44,30 @@ class DeclaredChains(
         field: String,
     ): Set<DeclaredOutput> = outputs(type) { it == field }
 
-    /**
-     * What the links of a resource of [type] supply, whichever of its [fields] they are in. An output of the type of
-     * nothing is none, as for an event of what everyone shares, which happens for nobody.
-     */
+    /** What the links of a resource of [type] supply, whichever of its [fields] they are in. */
     fun outputs(
         type: CheckedType,
         fields: (String) -> Boolean = { true },
     ): Set<DeclaredOutput> {
-        val applications = listOfNotNull(type.use.named) + type.schema.ancestors
-        return applications.distinct().flatMapTo(linkedSetOf()) { applied ->
-            declarations.links
-                .filter { it.definition == applied.definition && fields(it.field) }
-                .flatMap { it.outputs }
-                .map { DeclaredOutput(it.name, it.type.appliedIn(applied)) }
-                .filter { it.type != NOTHING }
-        }
+        val applications = (listOfNotNull(type.use.named) + type.schema.ancestors).distinct()
+        val links =
+            applications.flatMap { applied ->
+                declarations.links.filter { it.definition == applied.definition && fields(it.field) }.map { applied to it }
+            }
+        return links.groupBy { (_, link) -> link.field }.values.flatMapTo(linkedSetOf(), ::outputsOf)
+    }
+
+    /** What the [links] of one field supply. An output with a name of its own goes before a field that is called the same. */
+    private fun outputsOf(links: List<Pair<NamedTypeUse, LinkDeclaration>>): List<DeclaredOutput> {
+        val named = links.flatMap { (applied, link) -> link.outputs.map { DeclaredOutput(it.name, it.type.appliedIn(applied)) } }
+        val names = named.mapTo(hashSetOf()) { it.name }
+        val fields = links.flatMap { (applied, link) -> link.records.flatMap { fieldsOf(it.appliedIn(applied)) } }
+        return named + fields.filter { it.name !in names }
+    }
+
+    private fun fieldsOf(record: TypeUse): List<DeclaredOutput> {
+        val schema = (catalog.resolve(record) as? Resolution.Ready)?.value?.schema ?: return emptyList()
+        return schema.fields.map { DeclaredOutput(it.key, it.type) }
     }
 
     /** The fields of a resource of [definition] that list what every link into it fills in. */
@@ -79,11 +89,17 @@ class DeclaredChains(
             .filter { it.definition == definition || catalog.isNominalSubtype(definition, it.definition) }
             .mapTo(linkedSetOf()) { DeclaredOutput(it.name, it.type, input = it.name) }
 
-    /** The name of every output some link of a resource of [definition] declares, whether or not a chain follows it. */
-    fun names(definition: TypeDefinitionId): Set<String> =
-        declarations.links
-            .filter { it.definition == definition || catalog.isNominalSubtype(definition, it.definition) }
-            .flatMapTo(linkedSetOf()) { link -> link.outputs.map { it.name } }
+    /**
+     * The name of every output some link of a resource of [definition] declares, whether or not a chain follows it. Those its
+     * content decides are only known with its whole [type].
+     */
+    fun names(
+        definition: TypeDefinitionId,
+        type: CheckedType?,
+    ): Set<String> {
+        val declared = declarations.links.filter { it.definition == definition || catalog.isNominalSubtype(definition, it.definition) }
+        return declared.flatMapTo(linkedSetOf()) { link -> link.outputs.map { it.name } } + type?.let(::outputs).orEmpty().map { it.name }
+    }
 
     /**
      * What a resource of [type] gave by the time a formula at [place] of it runs, whose links sit in the [linked] fields.
@@ -137,8 +153,4 @@ class DeclaredChains(
         checkNotNull(toUse { key -> applied.arguments.getOrNull(key.index).takeIf { key.owner == applied.definition } }) {
             "An output of ${applied.definition} has a type parameter that is not its own."
         }
-
-    private companion object {
-        val NOTHING = ScalarKind.UNIT.use
-    }
 }

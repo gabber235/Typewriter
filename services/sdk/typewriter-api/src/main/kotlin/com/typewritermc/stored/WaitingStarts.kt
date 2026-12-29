@@ -33,7 +33,8 @@ data class WaitingStarts(
 
 /**
  * The links of [event] still have to start for what happened [at] a time: its refused links with the reason when its
- * changes were [refused]. The [server] that took it has not said yet that it starts them.
+ * changes were [refused]. The [server] that took it has not said yet that it starts them. The links give [given] on, each
+ * value by its name as the text of a portable one. One that is empty is left out.
  */
 @TypewriterType(id = "13a66ee760264dfba6fde8f5fd71416c")
 data class WaitingStart(
@@ -42,6 +43,7 @@ data class WaitingStart(
     val at: Instant,
     val refused: String? = null,
     val server: Engine? = null,
+    val given: Map<String, String> = emptyMap(),
 )
 
 /** Gives the starts [ids] to [server]. It refuses them all when another server has one of them, or one is gone. */

@@ -39,7 +39,7 @@ internal data class InputFindings(
 context(reads: RealmReads)
 private fun nameFindings(resource: ResourceId): List<ContentFinding> {
     val type = tracked().configuredType(resource) ?: return emptyList()
-    val gives = declaredChains().names(type)
+    val gives = namesGiven(resource)
     val needed = declaredChains().needed(type).map { it.name }
     return inputListsOf(resource, type).flatMap { (list, value) ->
         val seen = needed.toHashSet()

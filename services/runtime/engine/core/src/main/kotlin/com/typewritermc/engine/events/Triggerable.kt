@@ -36,6 +36,7 @@ import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.TypewriterTypeImports
 import kotlinx.coroutines.currentCoroutineContext
 import skirout.editor.v1.type_catalog.ValuePath
+import skirout.editor.v1.typed_value.PortableValue
 
 /** A sequence entry whose action or changes can be refused, and which then goes on through its [refused] links instead. */
 interface Refusable : SequenceEntry {
@@ -131,6 +132,25 @@ suspend fun Candidate<Linking>.follow(
 ) {
     checkBegins()
     val step = producing(outputs.asList())
+    step.checkGiven(TRIGGERS)
+    step.advance(result, step.ways(step.triggers()))
+}
+
+/** As the other [follow], with what the realm gave for the links: each value by its name, as the text of a portable one. */
+@OptIn(GeneratedSdkApi::class)
+internal suspend fun Candidate<Linking>.follow(
+    result: Attempt,
+    given: Map<String, String>,
+) {
+    checkBegins()
+    val values =
+        if (given.isEmpty()) {
+            emptyMap()
+        } else {
+            val chains = checkNotNull(chain().published.chains) { "Only a publication has chains that values can go along." }
+            given.mapValues { (_, value) -> chains.native(PortableValue.serializer.fromJsonCode(value)) }
+        }
+    val step = Candidate(resource, entry, priority, subject, context.producing(resource, values).givenFrom(resource, null), reader)
     step.checkGiven(TRIGGERS)
     step.advance(result, step.ways(step.triggers()))
 }

@@ -186,11 +186,13 @@ internal data class OutputNamesOf(
     val entry: ResourceId,
 ) : RealmQuery<Set<String>> {
     context(reads: RealmReads)
-    override fun compute(): Set<String> {
-        val given = typeAt(entry.chained)?.let { declaredChains().names(it.definition) }.orEmpty()
-        return given + reads.read(InputsOf(entry)).map { it.name }
-    }
+    override fun compute(): Set<String> = namesGiven(entry) + reads.read(InputsOf(entry)).map { it.name }
 }
+
+/** The name of every output [entry] itself declares, wherever chains take it. */
+context(reads: RealmReads)
+internal fun namesGiven(entry: ResourceId): Set<String> =
+    typeAt(entry.chained)?.let { declaredChains().names(it.definition, it.type) }.orEmpty()
 
 /** What every link into [resource] fills in. It is all that other entries depend on of one, besides its type and links. */
 internal data class InputsOf(

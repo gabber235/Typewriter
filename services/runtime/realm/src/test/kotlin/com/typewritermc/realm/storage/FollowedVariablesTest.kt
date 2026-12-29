@@ -1,0 +1,167 @@
+package com.typewritermc.realm.storage
+
+import com.typewritermc.formula.DefinitionScope
+import com.typewritermc.formula.Var
+import com.typewritermc.formula.execution.thingType
+import com.typewritermc.identity.IdDefinition
+import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.keyed
+import com.typewritermc.realm.testing.textUse
+import com.typewritermc.stored.Committed
+import com.typewritermc.testkit.setup.SetupField
+import com.typewritermc.testkit.setup.fields
+import com.typewritermc.testkit.setup.oneValue
+import com.typewritermc.types.nullable
+import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
+import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.kernel.v1.resource_id.ResourceId
+import java.time.Instant
+
+private val moment = ScalarKind.TIMESTAMP.use
+private val nothing: Var<Nothing?, DefinitionScope> = Var.Value(null)
+
+/** A party with its kills and its bank, the debt of one player to another, and what the events on those leave behind. */
+private val town = { id: (String) -> ResourceId ->
+    mapOf(
+        "Party" to
+            KeptVariable(
+                keyed("id" to IdDefinition.id.use()),
+                fields(
+                    SetupField("kills", intUse, Var.Value(0)),
+                    SetupField("bank", intUse, Var.Value(0)),
+                    SetupField("ends", moment.nullable(), nothing),
+                    SetupField("rival", thingType(id("Party")).nullable(), nothing),
+                ),
+            ),
+        "latest" to KeptVariable(emptyList(), oneValue(thingType(id("Party")).nullable(), nothing)),
+        "debt" to KeptVariable(keyed("from" to player, "to" to player)),
+        "tokens" to KeptVariable(keyed("protagonist" to player)),
+        "worth" to KeptVariable(keyed("from" to player)),
+        "visits" to KeptVariable(keyed("place" to textUse)),
+        "seen" to KeptVariable(),
+        "paid" to KeptVariable(),
+    )
+}
+
+private fun scored(line: String) = "let club = latest\nif (club != null) { $line }"
+
+/** What an event on any variable is given, and which changes start it. */
+val FollowedVariablesTest by testSuite {
+    test("an event on a thing sees every change of it as it was then, and only the fields its condition reads start it") {
+        val acts =
+            mapOf(
+                "make" to "latest = Party(kills = 99)",
+                "score" to scored("club.kills += 1"),
+                "lose" to scored("club.kills -= 50"),
+                "look" to scored("seen = club.kills * 10000 + club.bank"),
+            )
+        val follows = { _: (String) -> ResourceId ->
+            mapOf(
+                "hundred" to Followed("Party", "value.bank += 500", "previous.kills < 100 and value.kills >= 100"),
+                // The bank it writes would start it again without end if every field did.
+                "above" to Followed("Party", "value.bank += 1\npaid += value.kills", "value.kills >= 100"),
+            )
+        }
+        keeping("followed-fields", town, acts, follows = follows) { kept ->
+            for (act in listOf("make", "score", "lose")) kept.act(act) shouldBe Committed
+            kept.drain()
+            kept.act("look") shouldBe Committed
+            kept.held("seen") shouldBe 500_501
+            // Its changes read the party as it is by now.
+            kept.held("paid") shouldBe 50
+            kept.refusals.shouldBeEmpty()
+        }
+    }
+
+    test("an event reads the keys of its variable by name, and only one called protagonist says for whom its links start") {
+        val acts =
+            mapOf(
+                "lend" to "debt(protagonist, protagonist) += 5",
+                "earn" to "tokens += 3",
+                "visit" to "visits(\"the mill\") += 1",
+            )
+        val follows = { _: (String) -> ResourceId ->
+            mapOf(
+                "owe" to Followed("debt", "worth(to) -= value - previous", "from == to"),
+                "reward" to Followed("tokens", "worth(protagonist) += value"),
+                "count" to Followed("visits", "seen += place.length", "place != \"\""),
+            )
+        }
+        keeping("followed-keys", town, acts, follows = follows) { kept ->
+            val told =
+                kept.told {
+                    for (act in listOf("lend", "earn", "visit")) kept.act(act) shouldBe Committed
+                    kept.drain()
+                }
+            kept.held("worth", ALICE) shouldBe -2
+            kept.held("seen") shouldBe 8
+            told shouldBe listOf("reward" to setOf("protagonist", "value", "previous"))
+            kept.waiting() shouldContainExactlyInAnyOrder
+                listOf("owe" to setOf("from", "to", "value", "previous"), "count" to setOf("place", "value", "previous"))
+        }
+    }
+
+    test("what an earlier change of a thing still had to start ends when the thing is dropped") {
+        val acts = mapOf("make" to "latest = Party(kills = 5)", "score" to scored("club.kills += 1"), "drop" to "latest?.drop()")
+        val follows = { _: (String) -> ResourceId -> mapOf("every" to Followed("Party", "paid += 1")) }
+        keeping("followed-dropped", town, acts, follows = follows) { kept ->
+            kept.act("make") shouldBe Committed
+            kept.drain()
+            kept.held("paid") shouldBe 1
+            kept.act("score") shouldBe Committed
+            kept.act("drop") shouldBe Committed
+            kept.drain()
+            kept.held("paid") shouldBe 1
+            kept.refusals.shouldBeEmpty()
+        }
+    }
+
+    test("a field that empties because what it pointed to was dropped starts only the events that read it") {
+        val acts =
+            mapOf(
+                "first" to "latest = Party()",
+                "second" to "latest = Party(kills = 7, rival = latest)",
+                "drop" to "latest?.rival?.drop()",
+            )
+        val follows = { _: (String) -> ResourceId ->
+            mapOf(
+                "alone" to Followed("Party", "paid += 1", "value.rival == null and value.kills == 7"),
+                "strong" to Followed("Party", "seen += 1", "value.kills == 7"),
+            )
+        }
+        keeping("followed-emptied", town, acts, follows = follows) { kept ->
+            for (act in listOf("first", "second")) kept.act(act) shouldBe Committed
+            kept.drain()
+            kept.held("paid") shouldBe null
+            kept.held("seen") shouldBe 1
+            kept.act("drop") shouldBe Committed
+            kept.drain()
+            kept.held("paid") shouldBe 1
+            kept.held("seen") shouldBe 1
+            kept.refusals.shouldBeEmpty()
+        }
+    }
+
+    test("a deadline in a field of a thing changes that thing once its moment has passed") {
+        val acts = mapOf("make" to "latest = Party(kills = 60, ends = now + 1.minutes)", "look" to scored("seen = club.bank"))
+        val follows = { _: (String) -> ResourceId ->
+            mapOf("over" to Followed("Party", "value.bank += value.kills\nvalue.ends = null", deadline = "value.ends"))
+        }
+        keeping("followed-deadline", town, acts, follows = follows) { kept ->
+            kept.act("make") shouldBe Committed
+            kept.drain()
+            kept.act("look") shouldBe Committed
+            kept.held("seen") shouldBe 0
+            kept.now = Instant.ofEpochSecond(61)
+            kept.drain()
+            kept.act("look") shouldBe Committed
+            kept.held("seen") shouldBe 60
+            kept.waiting() shouldBe listOf("over" to setOf("id", "value"))
+            kept.refusals.shouldBeEmpty()
+        }
+    }
+}

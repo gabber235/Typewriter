@@ -60,9 +60,7 @@ class PublishedOutputs(
     /** The name of every output and input [entry] declares, wherever a chain takes it. */
     fun names(entry: ResourceId): Set<String> =
         types[entry.chained]
-            ?.use
-            ?.named
-            ?.let { declared.names(it.definition) }
+            ?.let { type -> type.use.named?.let { declared.names(it.definition, type) } }
             .orEmpty() + inputs(entry.chained).map { it.name }
 
     companion object {

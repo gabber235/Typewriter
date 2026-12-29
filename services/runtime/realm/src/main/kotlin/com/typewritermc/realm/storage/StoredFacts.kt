@@ -137,7 +137,7 @@ internal data class StoredEvaluation(
     val fields: List<StoredFieldEvidence> = emptyList(),
     val directReads: Set<StoredAddress> = reads,
     val directMembership: Set<StoredQuery> = membership.keys,
-    val subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
+    val followed: Map<StoredAddress, StoredFollowing> = emptyMap(),
     val event: StoredEvent? = null,
     /** What each row is waited for from now on, by who waits. Null is nothing, and who is left out keeps what they had. */
     val deadlines: Map<StoredAddress, Map<String, Instant?>> = emptyMap(),
@@ -162,14 +162,39 @@ internal data class StoredSubscription(
     val after: JsonElement? = null,
 )
 
+/** The [entry] that follows a variable, started by a change of one of these [fields], or by every change without them. */
+internal data class StoredFollower(
+    val entry: String,
+    val fields: Set<String>? = null,
+)
+
+/**
+ * The [followers] of a changed variable, and what each is told as [StoredSubscription] says. The write itself [changed] these
+ * fields, or the whole value when that is null.
+ */
+internal data class StoredFollowing(
+    val followers: List<StoredFollower>,
+    val changed: Set<String>? = null,
+    val before: JsonElement? = null,
+    val after: JsonElement? = null,
+) {
+    /** The followers a change of the fields [changed] starts, or null without any. */
+    fun startedBy(changed: Set<String>?): StoredSubscription? =
+        followers
+            .filter { it.fields == null || changed == null || it.fields.any(changed::contains) }
+            .ifEmpty { null }
+            ?.let { started -> StoredSubscription(started.map { it.entry }, before, after) }
+}
+
 /** The [entry] some work ran, whose links start once its outcome is known. */
 internal sealed interface StoredEvent {
     val entry: String
 
-    /** The engines that hold [owner] are told. */
+    /** The engines that hold [owner] are told, with what the links are [given], as [WaitingStart.given] keeps it. */
     data class ForPlayer(
         override val entry: String,
         val owner: String,
+        val given: Map<String, String> = emptyMap(),
     ) : StoredEvent
 
     /** Nobody is there to tell, so the start waits in the row at [waits] until a server takes it. */
@@ -251,7 +276,7 @@ internal class StoredView(
 
     private val absentOwners = mutableSetOf<String>()
     private var refusal: Refused? = null
-    private val subscribers = linkedMapOf<StoredAddress, StoredSubscription>()
+    private val followed = linkedMapOf<StoredAddress, StoredFollowing>()
     private val deadlines = linkedMapOf<StoredAddress, Map<String, Instant?>>()
     private val mentions = linkedMapOf<StoredAddress, List<Mention>>()
     private val guards = mutableMapOf<String, Set<StoredAddress>>()
@@ -427,9 +452,9 @@ internal class StoredView(
     @Synchronized
     fun subscribe(
         address: StoredAddress,
-        subscription: StoredSubscription,
+        following: StoredFollowing,
     ) {
-        subscribers[address] = subscription
+        followed[address] = following
     }
 
     /** From this change on, everyone in [moments] waits for their moment at [address], or for nothing when it is null. */
@@ -568,7 +593,7 @@ internal class StoredView(
             fields.toList(),
             directReads.toSet(),
             directMembership.toSet(),
-            subscribers.toMap(),
+            followed.toMap(),
             event,
             deadlines.toMap(),
             mentions.toMap(),

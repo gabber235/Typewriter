@@ -237,7 +237,7 @@ context(reads: QueryReads<ValueSource>)
 fun holdsFields(resource: ResourceId): Boolean = reads.read(HoldsOf(resource)) is VariableHolds.Things
 
 /** The record of every field of a thing of the variable [resource] by name, as a rule and an event read them together. */
-internal fun fieldsType(resource: ResourceId): TypeUse = TypeDefinitionId.derived(resource, HELD).use()
+fun fieldsType(resource: ResourceId): TypeUse = TypeDefinitionId.derived(resource, HELD).use()
 
 private const val HELD = "T"
 
