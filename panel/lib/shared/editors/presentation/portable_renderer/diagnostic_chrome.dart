@@ -39,6 +39,8 @@ class PortableDiagnosticFrame extends HookWidget {
     );
     final currentIdentity = useRef(identity)..value = identity;
     final parseMessage = useState<String?>(null);
+    // Nothing a person did is wrong yet while a field waits for them.
+    final quiet = useState(false);
     useEffect(() {
       parseMessage.value = null;
       return null;
@@ -68,10 +70,12 @@ class PortableDiagnosticFrame extends HookWidget {
         diagnostics: local,
       ),
       builder: (context, summary, owner) {
-        final direct = {...summary.direct, ...local}.toList();
+        final direct = [
+          if (!quiet.value) ...{...summary.direct, ...local},
+        ];
         final effective = PortableDiagnosticSummary(
           direct: direct,
-          descendants: summary.descendants,
+          descendants: quiet.value ? const [] : summary.descendants,
         );
         final severity = effective.highestSeverity;
         final color = severity?.color(context);
@@ -157,7 +161,13 @@ class PortableDiagnosticFrame extends HookWidget {
                     identity: identity,
                     invalid: severity == skir.DiagnosticSeverity.error,
                     onValidationChanged: reportParseMessage,
-                    child: child,
+                    child: NotificationListener<AwaitsFirstLetter>(
+                      onNotification: (field) {
+                        quiet.value = field.waits;
+                        return true;
+                      },
+                      child: child,
+                    ),
                   ),
                   PortableDiagnosticMessages(diagnostics: direct, fill: fill),
                 ],
@@ -214,15 +224,18 @@ class PortableDiagnosticMessages extends StatelessWidget {
               ),
               child: Semantics(
                 liveRegion: true,
-                label: diagnostics.map((item) => item.message).join("\n"),
+                label: problemWords(diagnostics),
                 child: ExcludeSemantics(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (final diagnostic in diagnostics)
-                        Text(
+                        ProblemLine(
                           diagnostic.message,
+                          severe:
+                              diagnostic.severity ==
+                              skir.DiagnosticSeverity.error,
                           style: context.theme.textTheme.bodySmall?.copyWith(
                             color: diagnostic.severity.messageColor(
                               context,
@@ -338,9 +351,9 @@ class PortablePresentationChrome extends HookWidget {
               visible: diagnostics.isNotEmpty,
               maintainState: true,
               child: IgnorePointer(
-                child: Tooltip(
+                child: ProblemTip(
                   state: tooltip,
-                  message: diagnostics.map((item) => item.message).join("\n"),
+                  problems: diagnostics,
                   trigger: TooltipTriggerMode.manual,
                   excludeFromSemantics: true,
                   child: Semantics(

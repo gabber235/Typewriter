@@ -117,6 +117,24 @@ class CharacterPlay extends ChangeNotifier {
     _still ? _pose() : _start(_opening);
   }
 
+  /// Does [act] as if it began [since] seconds ago.
+  void performSince(TypewriterAct act, double since) {
+    _act = act;
+    if (_still) return _pose();
+    // It idles without a beginning when it was there from the start.
+    _part = act == TypewriterAct.idle ? _rest : _opening;
+    var frame = since * _parts.frameRate;
+    final opens = _parts.framesOf(_part);
+    if (_part != _rest && frame >= opens) {
+      _part = _rest;
+      frame -= opens;
+    }
+    _since = frame / _parts.frameRate;
+    _frame = _part == _rest ? frame % _parts.framesOf(_part) : frame;
+    _parts.settle();
+    notifyListeners();
+  }
+
   /// Makes it hop, on top of what it does. It finishes what it does only once
   /// first.
   void press() {
@@ -139,9 +157,11 @@ class CharacterPlay extends ChangeNotifier {
       final next = hop + seconds * _parts.frameRate;
       _hop = next < _parts.framesOf(_poke) ? next : null;
     }
-    _frame += seconds * _parts.frameRate;
-    final over = _frame - _parts.framesOf(_part);
-    if (over >= 0) {
+    final next = _frame + seconds * _parts.frameRate;
+    final over = next - _parts.framesOf(_part);
+    if (over < 0) {
+      _frame = next;
+    } else {
       if (_part != _rest) _start(_rest);
       _frame = over;
     }
@@ -166,10 +186,13 @@ class CharacterPlay extends ChangeNotifier {
   static const _poke = "poke";
 
   void _start(String part) {
+    // It eases from here to there, also when nobody drew one of the two.
+    _goToNow();
     _part = part;
     _frame = 0;
     _since = 0;
     _parts.cut();
+    _goToNow();
     notifyListeners();
   }
 

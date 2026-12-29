@@ -139,9 +139,37 @@ fn formatter(ctx: &Context, path: &str) -> Option<Command> {
             // `--stdin-name` lets dart find the package's language version and page width.
             let mut command = ctx.tool(".", "dart", &["format", "--output=show"]);
             command.arg(format!("--stdin-name={path}"));
+            // Flutter's `dart` asks Git for the revision of its own checkout. Pointed at this
+            // repository it takes the SDK for outdated and deletes its version file, which breaks
+            // every Flutter command running at that moment.
+            leave_repository(&mut command);
             Some(command)
         }
         _ => None,
+    }
+}
+
+/// The variables through which Git tells a hook which repository it runs for: `git rev-parse
+/// --local-env-vars` without the configuration ones, which hold for any repository.
+const REPOSITORY_VARIABLES: [&str; 12] = [
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_DIR",
+    "GIT_GRAFT_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_PREFIX",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_SHALLOW_FILE",
+    "GIT_WORK_TREE",
+];
+
+/// Lets the Git commands `command` runs find their repository from their own directory.
+fn leave_repository(command: &mut Command) {
+    for variable in REPOSITORY_VARIABLES {
+        command.env_remove(variable);
     }
 }
 
@@ -233,5 +261,29 @@ mod tests {
         root.write("notes.txt", "text\n");
         root.git(&["add", "--force", ".gitignore", "notes.txt"]);
         assert!(check(&root.ctx).is_ok());
+    }
+
+    #[test]
+    fn a_tool_that_leaves_the_repository_sees_its_own_and_keeps_the_configuration() {
+        let committing = TempRoot::new();
+        committing.git(&["init", "--quiet"]);
+        let own = TempRoot::new();
+        own.git(&["init", "--quiet"]);
+        let git = |args: &[&str]| {
+            let mut command = own.ctx.tool(".", "git", args);
+            command
+                .env("GIT_DIR", committing.ctx.root.join(".git"))
+                .env("GIT_INDEX_FILE", committing.ctx.root.join(".git/index"))
+                .env("GIT_CONFIG_COUNT", "1")
+                .env("GIT_CONFIG_KEY_0", "user.name")
+                .env("GIT_CONFIG_VALUE_0", "Someone");
+            leave_repository(&mut command);
+            command.output_text().unwrap().trim().to_owned()
+        };
+        assert_eq!(
+            fs::canonicalize(git(&["rev-parse", "--absolute-git-dir"])).unwrap(),
+            fs::canonicalize(own.ctx.root.join(".git")).unwrap()
+        );
+        assert_eq!(git(&["config", "user.name"]), "Someone");
     }
 }

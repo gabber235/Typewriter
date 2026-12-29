@@ -44,6 +44,15 @@ class InputFieldController {
   /// Focus node of the surrounding input container.
   final FocusNode surroundingFocusNode;
 
+  /// Whether typing began here with [BeginTypingIntent] and nothing was typed
+  /// since. Such a field holds nothing a person did, so it has nothing wrong
+  /// to tell and nothing of its own to undo.
+  ValueListenable<bool> get awaitsFirstLetter => _awaitsFirstLetter;
+  final _awaitsFirstLetter = ValueNotifier(false);
+
+  /// Tells that a person changed what the field holds.
+  void typed() => _awaitsFirstLetter.value = false;
+
   VoidCallback? _endInteraction;
   VoidCallback? _beginInteraction;
 
@@ -69,6 +78,7 @@ class InputFieldController {
   bool _travelled = false;
 
   void dispose() {
+    _awaitsFirstLetter.dispose();
     if (_ownsInputFocusNode) inputFocusNode.dispose();
     if (_ownsSurroundingFocusNode) surroundingFocusNode.dispose();
   }
@@ -164,6 +174,28 @@ class InputFieldContainer extends HookConsumerWidget {
       };
     }, [controller, id, modeCoordinator, onInputFocus, travels]);
 
+    final awaitsFirstLetter = useValueListenable(controller.awaitsFirstLetter);
+    useEffect(() {
+      void tell() {
+        if (!context.mounted) return;
+        AwaitsFirstLetter(controller.awaitsFirstLetter.value).dispatch(context);
+      }
+
+      var wasTyping = inputFocusNode.hasFocus;
+      void follow() {
+        final typing = inputFocusNode.hasFocus;
+        if (wasTyping && !typing) controller._awaitsFirstLetter.value = false;
+        wasTyping = typing;
+      }
+
+      controller.awaitsFirstLetter.addListener(tell);
+      inputFocusNode.addListener(follow);
+      return () {
+        controller.awaitsFirstLetter.removeListener(tell);
+        inputFocusNode.removeListener(follow);
+      };
+    }, [controller]);
+
     final typing = inputFocusNode.hasPrimaryFocus;
     return Actions(
       actions: {
@@ -172,6 +204,19 @@ class InputFieldContainer extends HookConsumerWidget {
           goesIn: !readOnly,
           onBegin: () => modeCoordinator.begin(id),
         ),
+        if (enabled && !readOnly)
+          BeginTypingIntent: CallbackAction<BeginTypingIntent>(
+            onInvoke: (_) {
+              modeCoordinator.begin(id);
+              controller._awaitsFirstLetter.value = true;
+              return null;
+            },
+          ),
+        if (awaitsFirstLetter)
+          UndoTextIntent: CallbackAction<UndoTextIntent>(
+            onInvoke: (_) =>
+                Actions.maybeInvoke(context, const UndoLastChangeIntent()),
+          ),
       },
       child: ManagedActionSet(
         shortcuts: [
@@ -368,6 +413,26 @@ class _FieldFrame extends StatelessWidget {
 /// Starts editing from around the field.
 ///
 /// It is off while the field itself is edited, so Enter still reaches the text.
+/// Goes into the field that has the keyboard, ready to type. Only a field
+/// answers it, so it never presses a button.
+class BeginTypingIntent extends Intent {
+  const BeginTypingIntent();
+}
+
+/// Undoes the last change of whatever surrounds a field, which a field asks for
+/// that holds nothing typed to undo.
+class UndoLastChangeIntent extends Intent {
+  const UndoLastChangeIntent();
+}
+
+/// Tells what surrounds a field whether it now [waits] for its first letter,
+/// see [InputFieldController.awaitsFirstLetter].
+class AwaitsFirstLetter extends Notification {
+  const AwaitsFirstLetter(this.waits);
+
+  final bool waits;
+}
+
 class _BeginInputAction extends Action<ActivateIntent> {
   _BeginInputAction({
     required this.surroundingNode,

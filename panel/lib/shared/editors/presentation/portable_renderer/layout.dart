@@ -21,6 +21,39 @@ Widget _row({
   );
 }
 
+Widget _wrap(skir.WrapChildrenLayout layout, List<Widget> children) =>
+    layout.folds
+    ? FoldWrap(
+        spacing: layout.spacing,
+        lineSpacing: layout.runSpacing,
+        folded: _Folded.new,
+        children: children,
+      )
+    : Wrap(
+        spacing: layout.spacing,
+        runSpacing: layout.runSpacing,
+        alignment: _wrapAlignment(layout.mainAxisAlignment),
+        crossAxisAlignment: _wrapCrossAlignment(layout.crossAxisAlignment),
+        children: children,
+      );
+
+/// Says how many more there are than have room.
+class _Folded extends StatelessWidget {
+  const _Folded(this.count);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    "+$count",
+    maxLines: 1,
+    softWrap: false,
+    style: context.theme.textTheme.chipLabel?.copyWith(
+      color: Surface.foregroundOf(context),
+    ),
+  );
+}
+
 extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
   Widget _renderChildren(
     skir.ChildrenElement element,
@@ -39,16 +72,10 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
       vertical: false,
       fillAvailableSpace: fillAvailableSpace,
     ),
-    skir.ChildrenElement_wrapWrapper(:final value) => Wrap(
-      spacing: value.layout.spacing,
-      runSpacing: value.layout.runSpacing,
-      alignment: _wrapAlignment(value.layout.mainAxisAlignment),
-      crossAxisAlignment: _wrapCrossAlignment(value.layout.crossAxisAlignment),
-      children: [
-        for (final child in value.children)
-          PortablePresentationNodeRenderer(node: child, scope: childScope),
-      ],
-    ),
+    skir.ChildrenElement_wrapWrapper(:final value) => _wrap(value.layout, [
+      for (final child in value.children)
+        PortablePresentationNodeRenderer(node: child, scope: childScope),
+    ]),
     skir.ChildrenElement_gridWrapper(:final value) => _presentationGrid(
       value.layout,
       children: [
@@ -291,13 +318,7 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
       children: children,
       spacing: value.spacing,
     ),
-    skir.ChildrenLayout_wrapWrapper(:final value) => Wrap(
-      spacing: value.spacing,
-      runSpacing: value.runSpacing,
-      alignment: _wrapAlignment(value.mainAxisAlignment),
-      crossAxisAlignment: _wrapCrossAlignment(value.crossAxisAlignment),
-      children: children,
-    ),
+    skir.ChildrenLayout_wrapWrapper(:final value) => _wrap(value, children),
     skir.ChildrenLayout_gridWrapper(:final value) => _presentationGrid(
       value,
       children: children,

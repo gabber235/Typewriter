@@ -200,9 +200,12 @@ class LakeScene extends Scene {
     _build();
   }
 
+  @override
+  Tale get tale => const TheBigOne();
+
   // The set.
 
-  static const _level = -1.125;
+  static const level = -1.125;
   static const _sunset = Spot(x: 0.1, y: 0.075, z: -1);
   static final _sun = Lamp.sun(
     const Spot(x: 0.62, y: 0.5, z: 0.75),
@@ -232,9 +235,10 @@ class LakeScene extends Scene {
               x < _bend(z) + 2 - (_dice(z, 0, 403) * 2).floor())
             (x, z),
     ],
-    level: _level,
+    level: level,
     clear: 0,
     shade: StoryColors.eveningWater,
+    mirrors: _sky,
   );
 
   /// Where the shore at the right begins. It comes closer towards the camera.
@@ -338,30 +342,47 @@ class LakeScene extends Scene {
     for (var i = 0; i < 6; i++) Burst(pixels, "spray", count: 18, shines: 0.3),
   ];
 
-  /// Where the reeds stand, and how high. They hide a whole pier.
-  static const _reedsAt = [
-    (1.5, -0.6, 3),
-    (0.5, -0.9, 3),
-    (2.3, -0.3, 3),
-    (1.0, 0.0, 3),
-    (0.1, 0.1, 2),
-    (1.8, 0.35, 3),
-    (0.55, 0.55, 3),
-    (2.35, 0.7, 3),
-    (1.3, 0.95, 3),
-    (0.2, 1.2, 3),
-    (1.95, 1.4, 3),
-    (0.8, 1.55, 3),
-    (2.4, 1.9, 3),
-    (1.4, 2.05, 3),
-    (0.35, 2.2, 2),
-    (-0.5, -1.7, 2),
-    (1.3, -1.9, 2),
-  ];
+  /// The reeds hide a whole pier. They stand in rows, each a bit out of line.
   late final _reeds = [
-    for (final (i, (_, _, high)) in _reedsAt.indexed)
-      plant(pixels, "reed", high: high, turn: i * 0.7),
+    for (var row = 0; row < 8; row++)
+      for (var i = 0; i < 7; i++)
+        Reed(
+          pixels,
+          Spot(
+            x: -0.05 + i * 0.4 + (row.isOdd ? 0.2 : 0) + _off(row * 7 + i, 0),
+            y: level - 0.05,
+            z: -0.85 + row * 0.42 + _off(row * 7 + i, 1),
+          ),
+          high: (row * 7 + i) % 9 == 4 ? 2 : 3,
+          kind: row * 7 + i,
+          // Those behind stand in the shade of the others.
+          green: (row / 8 + _dice(row, i, 405) * 1.9).floor().clamp(0, 2),
+        ),
   ];
+
+  static double _off(int number, int axis) =>
+      ((number * 0.7548 + axis * 0.31 + number * axis * 0.5698) % 1 - 0.5) *
+      0.16;
+
+  late final _pushed = ReedsPushed(
+    _reeds,
+    from: _Lake.races,
+    until: _Lake.asks + 2,
+    parted: _Lake.parts + 0.9,
+    through: (t) {
+      final now = _shotAt(t, 1);
+      // It opens a way from us to who stands behind it, for as long as we look
+      // through it.
+      const parts = _Lake.parts;
+      final ahead =
+          during(t, parts - 0.45, parts + 0.55, Curves.easeInOutSine) *
+          (1 - during(t, parts + 1.5, parts + 2.1));
+      return (
+        at: now.eye,
+        to: mixed(now.eye, const Spot(x: 3, y: 0, z: 1), ahead),
+      );
+    },
+  );
 
   @override
   List<Thing> get things => [
@@ -382,7 +403,7 @@ class LakeScene extends Scene {
 
   static const _yours = Spot(x: -3.7, y: 0, z: 0.9);
   static const _his = Spot(x: 3.7, y: 0, z: 0.9);
-  static const _float = Spot(x: -0.95, y: _level + 0.06, z: -0.3);
+  static const _float = Spot(x: -0.95, y: level + 0.06, z: -0.3);
   static const double _toLake = 1.05;
   static const double _throws = _Lake.flies + 0.4;
 
@@ -658,8 +679,9 @@ class LakeScene extends Scene {
     actor
       ..x -= side * (0.62 * slides + 0.4 * leaves + 1.3 * falls)
       ..y -= 7 * falls * falls
+      ..z += 0.35 * leaves
       ..roll = side * tips * 1.5
-      ..floor = falls > 0 ? _level : 0
+      ..floor = falls > 0 ? level : 0
       ..shown = t < _Lake.splash + 0.2;
   }
 
@@ -702,10 +724,11 @@ class LakeScene extends Scene {
       x: x,
       y: _mix(
         0.95,
-        _level + 0.2,
+        level + 0.2,
         during(t, over + 0.14, _entersWater, Curves.easeInQuad),
       ),
-      z: 0.95,
+      // Along the reeds that still stand, and not through them.
+      z: 0.95 + 0.27 * during(t, over + 0.05, over + 0.45),
     );
     var nod = -1.2 * during(t, over + 0.05, over + 0.42);
     for (final heave in _Lake.heaves.skip(2)) {
@@ -763,7 +786,7 @@ class LakeScene extends Scene {
       ..feel(_Lake.twitches + 0.65, Mood.amazed)
       ..feel(_Lake.tugs, Mood.scared)
       ..pose(_Lake.tugs, _Lake.tugs + 0.15, Pose.cheers, _out)
-      ..floor = x.abs() < 3 && flight < 1 ? _level : 0
+      ..floor = x.abs() < 3 && flight < 1 ? level : 0
       ..shown = t < _Lake.splash + 0.2;
   }
 
@@ -789,7 +812,7 @@ class LakeScene extends Scene {
   void _wearHat(double t, int chosen) {
     final off = chosen == 1 && t > _Lake.flies + 0.1;
     // Whoever is held up lies on it, and presses its crown flat.
-    final flat = during(t, _Lake.trophy + 0.15, _Lake.trophy + 0.4);
+    final flat = during(t, _Lake.trophy, _Lake.trophy + 0.2);
     for (final hat in [you.actor.head.boxes, _hat.whole.boxes]) {
       hat.last.high = _mix(3, 0.8, flat);
     }
@@ -816,30 +839,41 @@ class LakeScene extends Scene {
       ..shown = rival.actor.shown;
   }
 
-  /// Lets go of a rod, which falls to the [side] of the lake.
+  /// Lets go of a rod, which falls to the [side] of the lake. It leaves the hand
+  /// as it was held, and turns over from there.
   void _drop(double t, Fisher fisher, double since, double side) {
     final mine = identical(fisher, you);
-    final rod = _dropped[mine ? 0 : 1];
+    final thing = _dropped[mine ? 0 : 1];
     final gone = t >= since;
     fisher.rod.whole.shown = !gone;
-    rod.shown = gone;
+    thing.shown = gone;
     if (!gone) return;
     final time = t - since;
     // Off the pier, for the fish may have it.
     final x = mine ? -3.0 : 3.0;
     final out = mine ? 1.0 : -1.0;
-    rod
-      ..stand(
-        Spot(
-          x: x + out * min(1.6, time * 1.9),
-          y: 0.95 + 1.1 * time - 7 * time * time,
-          z: 1.75,
-        ),
-        turn: out * pi / 2,
-      )
-      ..whole.nod = 0.6 + time * 3.2
-      ..shown = rod.y > _level - 0.3;
-    (mine ? _yourRod : _hisRod).bend(0);
+    final turns = 0.6 + time * 3.2;
+    final free = during(time, 0, 0.3);
+    final from = fisher.actor.on(fisher.rod.whole);
+    final along = fisher.actor.on(fisher.rod.whole, 0, 16);
+    final at = mixed(
+      from,
+      Spot(
+        x: x + out * min(1.6, time * 1.9),
+        y: 0.95 + 1.1 * time - 7 * time * time,
+        // Before the one in the water, and the float.
+        z: 1.75 + 0.35 * during(time, 0, 0.2),
+      ),
+      free,
+    );
+    final dx = _mix(along.x - from.x, out * sin(turns), free);
+    final dy = _mix(along.y - from.y, cos(turns), free);
+    final dz = _mix(along.z - from.z, 0, free);
+    thing
+      ..stand(at, turn: atan2(dx, dz))
+      ..whole.nod = atan2(sqrt(dx * dx + dz * dz), dy)
+      ..shown = thing.y > level - 0.3;
+    (mine ? _yourRod : _hisRod).bend(0.7 * (1 - free));
   }
 
   // The lines, the hooks and the float.
@@ -863,7 +897,7 @@ class LakeScene extends Scene {
     // Under the water to the reeds, and there it is in somebody's trousers.
     final swims = during(t, pulls - 0.12, pulls + 0.5, _soft);
     final yours = mixed(
-      Spot(x: _bobber.x, y: max(_level, _bobber.y + 0.2), z: _bobber.z),
+      Spot(x: _bobber.x, y: max(level, _bobber.y + 0.2), z: _bobber.z),
       rival.trousers,
       swims,
     );
@@ -915,15 +949,23 @@ class LakeScene extends Scene {
     const twitches = _Lake.twitches;
     const tugs = _Lake.tugs;
     final lets = _Lake.heaves[1] + 0.05;
-    final swims = during(t, lets, lets + 1.1);
-    final place = Spot(x: side * 1.95, y: _level + 0.06, z: 1.75);
+    final mine = identical(loser, you);
+    // It goes down with the rod that fell, and comes loose under the water.
+    final swims = during(t, lets + 0.55, lets + 1.1);
+    final place = Spot(x: side * 1.95, y: level + 0.06, z: 1.75);
     final dips =
         bump(t, twitches, twitches + 0.22) +
         bump(t, twitches + 0.4, twitches + 0.56) +
         bump(t, twitches + 0.6, twitches + 0.78);
     final under = during(t, tugs - 0.1, tugs, _in);
     final end = swims < 1
-        ? mixed(loser.tip, Spot(x: place.x, y: _level, z: place.z), swims)
+        ? mixed(
+            t < lets
+                ? loser.tip
+                : (mine ? _yourRod : _hisRod).tipOn(_dropped[mine ? 0 : 1]),
+            Spot(x: place.x, y: level, z: place.z),
+            swims,
+          )
         : Spot(
             x: place.x - side * under * 1.2,
             y: place.y + floats + 0.2 - dips * 0.12 - under * 0.4,
@@ -965,8 +1007,8 @@ class LakeScene extends Scene {
     const pulls = _Lake.pulls;
     const tugs = _Lake.tugs;
     const splash = _Lake.splash;
-    final beside = Spot(x: side * 1.95, y: _level + 0.01, z: 1.75);
-    Spot on(double x, [double z = 0.95]) => Spot(x: x, y: _level + 0.01, z: z);
+    final beside = Spot(x: side * 1.95, y: level + 0.01, z: 1.75);
+    Spot on(double x, [double z = 0.95]) => Spot(x: x, y: level + 0.01, z: z);
     final float = on(_float.x, _float.z);
     for (final (since, at, wide) in [
       (0.4, float, 0.9),
@@ -1012,7 +1054,7 @@ class LakeScene extends Scene {
         since,
         at,
         up: up,
-        floor: _level,
+        floor: level,
         water: true,
       );
     }
@@ -1025,7 +1067,7 @@ class LakeScene extends Scene {
           side *
           (_mix(-2.5, 2.2, during(t, tugs - 0.45, tugs + 0.1, _out)) -
               3.4 * during(t, tugs + 0.1, splash + 0.6)),
-      y: _level + 0.005,
+      y: level + 0.005,
       z: 1.75,
     );
     // Somebody had a hat.
@@ -1035,7 +1077,7 @@ class LakeScene extends Scene {
       ..stand(
         Spot(
           x: side * 1.75,
-          y: _level - 0.42 + 0.35 * during(t, comes, comes + 0.3, _over),
+          y: level - 0.42 + 0.35 * during(t, comes, comes + 0.3, _over),
           z: 1.3,
         ),
         turn: 0.5 + t * 0.4,
@@ -1055,32 +1097,55 @@ class LakeScene extends Scene {
     final pulled = _pulled(take).abs();
     final over = _Lake.heaves[1];
     final skims = t > over && t < _Lake.lands;
-    for (final (i, clump) in _reeds.indexed) {
-      final (x, z, _) = _reedsAt[i];
-      // From the middle outwards, each away from the way through.
-      final away = z - 1.15;
-      final late = away.abs() * 0.16 + (2.4 - x).abs() * 0.05;
-      final apart =
-          during(t, parts - 0.35 + late, parts + 0.1 + late, _over) *
-          (1 - during(t, _Lake.above + late, _Lake.above + 0.6 + late));
+    for (final (i, reed) in _reeds.indexed) {
+      final Spot(:x, :z) = reed.root;
       // The line mows down what stands before it, and it goes under.
-      final flat = z > 0.8 ? during(t, over, over + 0.35, _out) : 0.0;
-      final sinks = z > 0.8 ? during(t, over + 0.35, over + 1.1) : 0.0;
-      final near = skims ? exp(-pow((loser.x - x) / 0.7, 2) * 1.0) : 0.0;
-      clump
-        ..stand(Spot(x: x, y: _level - 0.05, z: z))
-        ..whole.high = 1 - sinks
-        ..shown = sinks < 1
-        ..roll =
-            sin(life * 1.3 + i) * 0.03 +
-            sin(life * 19 + i * 2) * 0.05 * shakes * (0.3 + pulled)
-        ..whole.nod =
-            (away < 0 ? -1.0 : 1.0) *
-            min(1.45, apart * 0.95 + flat * 1.45 + near);
+      final before = z > 0.8;
+      final flat = before
+          ? 1.4 * during(t, over + x.abs() * 0.05, over + 0.35, _out)
+          : 0.0;
+      final sinks = before ? during(t, over + 0.35, over + 1.1) : 0.0;
+      final near = skims
+          ? exp(-pow(max(0, (loser.x - x).abs() - 0.5) / 0.5, 2) * 1.0)
+          : 0.0;
+      // It goes through them as a wave, so none runs into the next.
+      final wave = x * 0.9 + z * 0.6;
+      final sways = sin(life * 1.3 + wave) * 0.035;
+      final shivers = sin(life * 19 + wave) * 0.05 * shakes * (0.3 + pulled);
+      reed.bend((late) {
+        final pushed = _pushed.of(i, t - late);
+        return (
+          x: pushed.x + sways + shivers,
+          z: pushed.z + (before ? flat + near : -near),
+        );
+      }, sinks: sinks);
     }
   }
 
   // The camera.
+
+  @override
+  double titled(Take take) {
+    final t = take.at;
+    // Who flies goes right through where it is.
+    final flies = t > _Lake.flies - 0.9 && t < _Lake.lands + 0.7;
+    return t > _Lake.lettered && t < _Lake.twitches - 0.4 && !flies ? 0.24 : 0;
+  }
+
+  @override
+  List<Thing> whoMatters(Take take) {
+    final t = take.at;
+    if (t < _Lake.races) return [you.actor];
+    // Along the line there is nobody.
+    if (t < _Lake.parts + 0.9) return const [];
+    if (t < _Lake.parts + 2.4) return [rival.actor];
+    if (t < _Lake.chosen) return [you.actor, rival.actor];
+    final (winner, caught) = take.chosen == 0 ? (you, rival) : (rival, you);
+    return [
+      if (t < _Lake.tugs + 0.4) winner.actor,
+      if (t > _Lake.heaves[1] && t < _Lake.twitches - 0.5) caught.actor,
+    ];
+  }
 
   static const pier = Shot(
     eye: Spot(x: -0.4, y: 0.3, z: 6.6),
@@ -1103,10 +1168,18 @@ class LakeScene extends Scene {
     high: 0.42,
   );
   static const _through = Shot(
-    eye: Spot(x: 1, y: 0.7, z: 2.3),
+    eye: Spot(x: 0.9, y: 0.75, z: 1.8),
     look: Spot(x: 3.7, y: 1.1, z: 0.9),
+    wide: 0.68,
+    high: 0.52,
+  );
+
+  /// Further back, on the way around who is there.
+  static const _around = Shot(
+    eye: Spot(x: 3.3, y: 1.7, z: 5.6),
+    look: Spot(x: 3.4, y: 1.05, z: 0.9),
     wide: 0.55,
-    high: 0.42,
+    high: 0.38,
   );
 
   /// The one with the boots, and far away at the other end of the line a hat.
@@ -1129,18 +1202,13 @@ class LakeScene extends Scene {
     high: 0.27,
   );
 
-  void _camera(Take take, double side) {
-    final t = take.at;
+  /// Where the camera is, before anything knocks it.
+  Shot _shotAt(double t, double side) {
     const races = _Lake.races;
     const parts = _Lake.parts;
     const above = _Lake.above;
     const chosen = _Lake.chosen;
     const calm = Curves.easeInOutSine;
-    wideness =
-        during(t, races - 0.2, races + 0.4) *
-            (1 - during(t, _Lake.asks - 0.4, _Lake.asks)) +
-        during(t, chosen, chosen + 0.5) *
-            (1 - during(t, _Lake.splash, _Lake.splash + 0.4));
     // Who reels has the picture first, and then the other comes into it.
     final reels = Shot(
       eye: Spot(x: side * 2.9, y: 1.25, z: 7.2),
@@ -1179,7 +1247,8 @@ class LakeScene extends Scene {
       (races - 0.2, races + 1.4, _lake, calm),
       (races + 1.2, parts - 0.4, _along, calm),
       (parts - 0.2, parts + 0.9, _through, calm),
-      (parts + 1, parts + 2.5, other, calm),
+      (parts + 0.9, parts + 1.8, _around, calm),
+      (parts + 1.5, parts + 2.6, other, calm),
       (above - 0.1, above + 0.8, _near, calm),
       (above + 2.4, _Lake.asks, _both, calm),
       (chosen, chosen + 0.55, reels, calm),
@@ -1190,6 +1259,19 @@ class LakeScene extends Scene {
     ]) {
       at = Shot.between(at, shot, during(t, from, to, curve));
     }
+    return at;
+  }
+
+  void _camera(Take take, double side) {
+    final t = take.at;
+    const races = _Lake.races;
+    const chosen = _Lake.chosen;
+    wideness =
+        during(t, races - 0.2, races + 0.4) *
+            (1 - during(t, _Lake.asks - 0.4, _Lake.asks)) +
+        during(t, chosen, chosen + 0.5) *
+            (1 - during(t, _Lake.splash, _Lake.splash + 0.4));
+    final at = _shotAt(t, side);
     final knock =
         shake(t, _Lake.pulls) * 0.03 +
         shake(t, _Lake.lands) * 0.05 +
@@ -1213,7 +1295,7 @@ class LakeScene extends Scene {
       ..blocks(blocks, layer: _under)
       ..water(_water, take.life)
       ..glitter(
-        _level,
+        level,
         take.life,
         StoryColors.eveningSun,
         0.5,
@@ -1233,7 +1315,7 @@ class LakeScene extends Scene {
         wide: 7,
         count: 24,
       )
-      ..players(things, above: _level);
+      ..players(things, above: level);
   }
 
   @override

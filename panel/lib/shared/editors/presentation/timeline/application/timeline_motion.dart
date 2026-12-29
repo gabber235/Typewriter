@@ -28,6 +28,12 @@ class _Glide {
     _velocity = 0;
   }
 
+  /// Goes on as before when what it heads for is somewhere else now.
+  void carry(double to) {
+    value += to - target;
+    target = to;
+  }
+
   /// Follows a critically damped spring, exact for a step of any length.
   void tick(double seconds) {
     if (!moves) return;
@@ -46,50 +52,83 @@ class _MovingElement {
   _MovingElement(this.placement)
     : start = _Glide(placement.element.startFrame.toDouble()),
       end = _Glide(placement.element.endFrame.toDouble()),
-      lane = _Glide(placement.lane.toDouble());
+      lane = _Glide(placement.lane.toDouble()),
+      height = _Glide(placement.height.toDouble());
 
   TimelineTrackBlockPlacement placement;
   final _Glide start;
   final _Glide end;
   final _Glide lane;
+  final _Glide height;
   final _Glide shown = _Glide(0, pace: _presence);
 
-  List<_Glide> get glides => [start, end, lane, shown];
+  /// The pixels it is higher than its lanes, for one that came from a taller
+  /// track.
+  final _Glide grown = _Glide(0);
+
+  List<_Glide> get glides => [start, end, lane, height, shown, grown];
 }
 
 class _MovingTrack {
-  _MovingTrack(this.layout, double top, double height)
+  _MovingTrack(this.layout, this.size, double top, double height)
     : top = _Glide(top),
       height = _Glide(height);
 
   TimelineTrackLayout layout;
+  TimelineRowSize size;
   final _Glide top;
   final _Glide height;
   final _Glide shown = _Glide(0, pace: _presence);
 
-  List<_Glide> get glides => [top, height, shown];
+  /// One for every lane it ever had, since what leaves the last one is still on
+  /// its way.
+  final lanes = <_Glide>[];
+
+  TimelineRows get rows =>
+      TimelineRows([for (final lane in lanes) lane.value], size);
+
+  List<_Glide> get glides => [top, height, shown, ...lanes];
+
+  /// Has the lanes of [layout] as high as [size] tells.
+  void head(void Function(_Glide glide, double to) head) {
+    final to = TimelineRows.of(layout, size).heights;
+    for (final (lane, height) in to.indexed) {
+      lane < lanes.length
+          ? head(lanes[lane], height)
+          : lanes.add(_Glide(height));
+    }
+  }
 }
 
-/// Where an element is now: its frames, its lane and how far it came in.
+/// Where an element is now: its frames, its lane, how many lanes it takes and
+/// how far it came in.
 @immutable
 class TimelinePose {
   const TimelinePose({
     required this.start,
     required this.end,
     required this.lane,
+    this.height = 1,
     this.shown = 1,
+    this.grown = 0,
   });
 
   TimelinePose.atRest(TimelineTrackBlockPlacement placement)
     : start = placement.element.startFrame.toDouble(),
       end = placement.element.endFrame.toDouble(),
       lane = placement.lane.toDouble(),
-      shown = 1;
+      height = placement.height.toDouble(),
+      shown = 1,
+      grown = 0;
 
   final double start;
   final double end;
   final double lane;
+  final double height;
   final double shown;
+
+  /// The pixels it is higher than its lanes.
+  final double grown;
 }
 
 /// Where a track is now.
@@ -99,16 +138,18 @@ class TimelineTrackPose {
     required this.layout,
     required this.top,
     required this.height,
+    required this.rows,
     this.shown = 1,
   });
 
   final TimelineTrackLayout layout;
   final double top;
   final double height;
+  final TimelineRows rows;
   final double shown;
 }
 
-/// The part of the ruler that stands out, on its way to [first] and [last].
+/// The part of the ruler that is marked, on its way to [first] and [last].
 @immutable
 class TimelineSpan {
   const TimelineSpan({
@@ -131,14 +172,18 @@ class TimelineSpan {
 /// Moves everything on a timeline from where it was to where the layout wants
 /// it, so nothing appears, disappears or shifts at once.
 ///
-/// It counts in frames and lanes. Scrolling and zooming change neither, so they
-/// never lag behind the hand.
+/// It counts in frames and lanes. Scrolling and zooming change neither, and a new
+/// height of the rows counts at once, so they never lag behind the hand.
 class TimelineMotion {
   final _elements = <TimelineIdentifier, _MovingElement>{};
   final _tracks = <TimelineIdentifier, _MovingTrack>{};
   final _guides = <TimelineGuide, _Glide>{};
   var _started = false;
 
+  /// The tracks of the last layout from top to bottom.
+  var _order = const <_MovingTrack>[];
+
+  TimelineIdentifier? _spanOf;
   (int, int)? _span;
   final _spanStart = _Glide(0, pace: _held);
   final _spanEnd = _Glide(0, pace: _held);
@@ -155,13 +200,14 @@ class TimelineMotion {
 
   bool get moves => _glides.any((glide) => glide.moves);
 
-  /// Heads for [layout], whose tracks have the heights that [heightOf] tells.
-  /// What it shows first is there at once, and so is all without [animate].
+  /// Heads for [layout], whose rows have the measures that [sizeOf] tells. What
+  /// it shows first is there at once, and so is all without [animate].
   void follow(
     TimelineLayoutResult layout, {
-    required double Function(TimelineTrackLayout track) heightOf,
+    required TimelineSizeOf sizeOf,
     required bool animate,
   }) {
+    _resize(sizeOf);
     final jumps = !_started || !animate;
     void head(_Glide glide, double to) =>
         jumps ? glide.jump(to) : glide.target = to;
@@ -171,15 +217,18 @@ class TimelineMotion {
     for (final track in layout.tracks) {
       final id = track.track.id;
       tracks.add(id);
-      final height = heightOf(track);
+      final size = sizeOf(id);
+      final height = TimelineRows.of(track, size).height;
       final moving = (_tracks[id] ??= _MovingTrack(
         track,
+        size,
         top,
         jumps ? height : 0,
       ))..layout = track;
       head(moving.top, top);
       head(moving.height, height);
       head(moving.shown, 1);
+      moving.head(head);
       top += height;
     }
     for (final MapEntry(:key, value: track) in _tracks.entries) {
@@ -188,17 +237,41 @@ class TimelineMotion {
       head(track.shown, 0);
     }
 
+    _order = [for (final track in layout.tracks) _tracks[track.track.id]!];
+
+    // What goes to another owner counts from there, and sets off from where it
+    // was seen.
+    final leftFrom = {
+      for (final MapEntry(:key, value: placement)
+          in layout.placementsById.entries)
+        if (_elements[key]?.placement case final before?
+            when before.element.parentId != placement.element.parentId ||
+                before.trackId != placement.trackId)
+          key: _seenAt(before),
+    };
     for (final placement in layout.placementsById.values) {
       final element = placement.element;
       final moving = _elements[element.id] ??= _MovingElement(placement);
-      final isHeld = placement.previewState == TimelinePreviewState.active;
+      // What is in something held goes along with it.
+      final isHeld = placement.previewState != TimelinePreviewState.none;
       moving.placement = placement;
+      if (leftFrom[element.id] case final before?) {
+        final now = _seenAt(placement);
+        moving.start.value += before.frame - now.frame;
+        moving.end.value += before.frame - now.frame;
+        final rows = _tracks[placement.trackId]!.rows;
+        moving.lane.value += rows.laneAt(before.y - now.origin) - now.lane;
+        final height = _seenAt(placement).height;
+        moving.grown.value += before.height - height;
+      }
       moving.start.pace = isHeld ? _held : _calm;
       moving.end.pace = moving.start.pace;
       head(moving.start, element.startFrame.toDouble());
       head(moving.end, element.endFrame.toDouble());
       head(moving.lane, placement.lane.toDouble());
+      head(moving.height, placement.height.toDouble());
       head(moving.shown, 1);
+      head(moving.grown, 0);
     }
     for (final MapEntry(:key, value: element) in _elements.entries) {
       if (!layout.placementsById.containsKey(key)) head(element.shown, 0);
@@ -207,14 +280,61 @@ class TimelineMotion {
     _forgetGone();
   }
 
-  /// Lets the part of the ruler from the first to the last frame of [span]
-  /// stand out, or none.
-  void point((int, int)? span, {required bool animate}) {
-    if (span == null) {
+  /// Gives the rows of the last layout their new measures at once.
+  void _resize(TimelineSizeOf sizeOf) {
+    var top = 0.0;
+    for (final track in _order) {
+      track
+        ..size = sizeOf(track.layout.track.id)
+        ..head((glide, to) => glide.carry(to));
+      final height = TimelineRows.of(track.layout, track.size).height;
+      track.top.carry(top);
+      track.height.carry(height);
+      top += height;
+    }
+  }
+
+  /// Where [placement] is seen now. Its [origin] is where its lanes count from.
+  ({double frame, double lane, double y, double origin, double height}) _seenAt(
+    TimelineTrackBlockPlacement placement,
+  ) {
+    final own = poseOf(placement);
+    final track = _tracks[placement.trackId];
+    if (track == null) {
+      return (frame: own.start, lane: own.lane, y: 0, origin: 0, height: 0);
+    }
+    var (frame, lane, depth) = (own.start, own.lane, 0);
+    var owner = _elements[placement.element.parentId];
+    while (owner != null) {
+      final pose = poseOf(owner.placement);
+      frame += pose.start;
+      lane += pose.lane + 1;
+      depth += 1;
+      owner = _elements[owner.placement.element.parentId];
+    }
+    final rows = track.rows;
+    final origin = track.top.value - rows.size.inset * depth;
+    return (
+      frame: frame,
+      lane: lane,
+      y: origin + rows.at(lane),
+      origin: origin,
+      height: rows.heightOf(lane) + own.grown,
+    );
+  }
+
+  /// Marks the frames that [placed] covers on the ruler, or none.
+  ///
+  /// The marks follow it when it moves, and never travel from one element to
+  /// the next: they come in where they belong, at once when it is held.
+  void point(TimelinePlacedElement? placed, {required bool animate}) {
+    if (placed == null) {
       animate ? _spanShown.target = 0 : _spanShown.jump(0);
       return;
     }
-    final (first, last) = span;
+    final id = placed.element.id;
+    if (_spanOf != id) _spanShown.jump(0);
+    final (first, last) = _span = placed.frames;
     final jumps = !animate || _spanShown.value == 0;
     for (final (glide, to) in [
       (_spanStart, first.toDouble()),
@@ -222,8 +342,9 @@ class TimelineMotion {
     ]) {
       jumps ? glide.jump(to) : glide.target = to;
     }
+    _spanOf = id;
+    _spanShown.pace = placed.isPrimaryPreview ? _held : _presence;
     animate ? _spanShown.target = 1 : _spanShown.jump(1);
-    _span = span;
   }
 
   TimelineSpan? get span => switch (_span) {
@@ -260,7 +381,9 @@ class TimelineMotion {
           start: moving.start.value,
           end: moving.end.value,
           lane: moving.lane.value,
+          height: moving.height.value,
           shown: moving.shown.value.clamp(0, 1),
+          grown: moving.grown.value,
         ),
         null => TimelinePose.atRest(placement),
       };
@@ -272,20 +395,31 @@ class TimelineMotion {
         layout: track.layout,
         top: track.top.value,
         height: track.height.value,
+        rows: track.rows,
         shown: track.shown.value.clamp(0, 1),
       ),
   ].sortedBy<num>((track) => track.top);
 
   /// What leaves [track] and is not in its layout any more.
-  Iterable<TimelineTrackBlockPlacement> leaving(TimelineTrackLayout track) => [
+  Iterable<TimelineTrackBlockPlacement> leaving(TimelineTrackLayout track) =>
+      _leaving(track.track.id, null, track.placements);
+
+  /// What leaves the segment [owner] and is not in it any more.
+  Iterable<TimelineTrackBlockPlacement> leavingOwner(
+    TimelineTrackBlockPlacement owner,
+  ) => _leaving(owner.trackId, owner.element.id, owner.children);
+
+  Iterable<TimelineTrackBlockPlacement> _leaving(
+    TimelineIdentifier track,
+    TimelineIdentifier? owner,
+    List<TimelineTrackBlockPlacement> still,
+  ) => [
     for (final moving in _elements.values)
       if (moving.shown.target == 0 &&
-          moving.placement.trackId == track.track.id &&
-          moving.placement.element.parentId == null)
-        if (!track.placements.any(
-          (it) => it.element.id == moving.placement.element.id,
-        ))
-          moving.placement,
+          moving.placement.trackId == track &&
+          moving.placement.element.parentId == owner &&
+          still.none((it) => it.element.id == moving.placement.element.id))
+        moving.placement,
   ];
 
   void tick(Duration elapsed) {

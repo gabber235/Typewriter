@@ -399,11 +399,7 @@ Future<_Reading> _reading(List<Tag> tags) async {
   final reader = RealmCollectionReader(
     editing: editing,
     read: realmDouble.commands.readCollection,
-    source: skir.CollectionReadSource.createResources(
-      contexts: const [],
-      roots: const [],
-      target: null,
-    ),
+    source: skir.CollectionReadSource.resources,
   );
   addTearDown(reader.dispose);
   return _Reading(realmDouble, editing, reader, tags);

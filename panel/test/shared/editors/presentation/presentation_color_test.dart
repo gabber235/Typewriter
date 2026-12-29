@@ -127,6 +127,7 @@ void main() {
               fallback: skir.PresentationTransition(
                 milliseconds: 100,
                 curve: skir.PresentationCurve.linear,
+                delayMilliseconds: 0,
               ),
             ),
             shadows: const [],

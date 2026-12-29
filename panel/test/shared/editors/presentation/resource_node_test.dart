@@ -12,7 +12,8 @@ void main() {
     List<String> problems = const [],
     double height = 50,
     double width = 200,
-    String fact = "You carry 25 coins",
+    String? fact = "You carry 25 coins",
+    bool named = true,
     String icon = "material-symbols:category",
   }) => tester.pumpPanel(
     const [],
@@ -31,6 +32,7 @@ void main() {
                 icon: skir.Icon.wrapIconify(icon),
               ),
               kind: "Message",
+              named: named,
               fact: fact,
               problems: [
                 for (final problem in problems)
@@ -51,6 +53,22 @@ void main() {
     final panel = await show(tester, "the_quay");
     expect(panel.shows("The quay"), isTrue);
     expect(panel.shows("You carry 25 coins"), isTrue);
+  });
+
+  testWidgets("a card without a name shows its kind once, softer than a name", (
+    tester,
+  ) async {
+    Color? colorOf(String words) =>
+        tester.widget<Text>(find.text(words)).style?.color;
+    await show(tester, "message", fact: null);
+    expect(find.text("Message"), findsExactly(2));
+
+    await show(tester, "Quay", fact: null);
+    final name = colorOf("Quay");
+    await show(tester, "Message", named: false, fact: null);
+
+    expect(find.text("Message"), findsOne);
+    expect(colorOf("Message"), isNot(name));
   });
 
   testWidgets("enlarged text never leaves the card", (tester) async {
@@ -119,6 +137,49 @@ void main() {
     expect(said.width, greaterThan(card.width * 0.7));
     expect(find.text(name.readable), findsOne);
     expect(find.byTooltip(name.readable), findsNothing);
+  });
+
+  testWidgets("a sign stands on a card with a problem and on no other", (
+    tester,
+  ) async {
+    await show(tester, "welcome");
+    expect(find.byType(ProblemSign), findsNothing);
+
+    await show(tester, "welcome", problems: ["`coins` is unknown"]);
+    await tester.pumpAndSettle();
+    final card = tester.getRect(find.byType(ResourceNode));
+    final sign = tester.getRect(find.byType(ProblemSign));
+    expect(sign.overlaps(card), isTrue);
+    expect(sign.top, lessThan(card.top), reason: "it breaks the outline");
+  });
+
+  testWidgets("a card tells its problems each on a line, with the names as in "
+      "a formula", (tester) async {
+    await show(
+      tester,
+      "welcome",
+      problems: ["`coins` is unknown", "Expected a value", "Expected a value"],
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(ResourceNode)));
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+
+    expect(find.byType(ProblemLine), findsNWidgets(2));
+    expect(find.byTooltip("coins is unknown\nExpected a value"), findsOne);
+    final said = tester.widget<RichText>(
+      find.byWidgetPredicate(
+        (it) => it is RichText && it.text.toPlainText() == "coins is unknown",
+      ),
+    );
+    TextStyle? styleOf(String part) => said.text
+        .getSpanForPosition(
+          TextPosition(offset: said.text.toPlainText().indexOf(part)),
+        )
+        ?.style;
+    expect(styleOf("coins")?.color, isNotNull);
+    expect(styleOf("coins")?.color, isNot(styleOf("is")?.color));
   });
 
   test("white reads on a card of any color", () {

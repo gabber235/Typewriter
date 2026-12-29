@@ -12,17 +12,19 @@ void _stepAlong(WidgetRef ref, AuthoringScope scope, int by) {
   );
 }
 
-/// What a person does with the places on [shelf]. Keys, chips and menus share
-/// it, so they cannot differ.
+/// What a person does with the pinned places. Keys, chips and menus share it, so
+/// they cannot differ.
 class PlaceActions {
-  PlaceActions(this.context, this.ref, this.scope, this.shelf);
+  PlaceActions(this.context, this.ref, this.scope, {this.shownAt});
 
   final BuildContext context;
   final WidgetRef ref;
   final AuthoringScope scope;
-  final PlaceShelf shelf;
 
-  KeptPlaces get _kept => ref.read(keptPlacesProvider(scope, shelf).notifier);
+  /// Where a pinned place is on the screen, to tell about it there.
+  final BuildContext? Function(RealmPlace place)? shownAt;
+
+  KeptPlaces get _kept => ref.read(keptPlacesProvider(scope).notifier);
   PlaceTravel get _travel => ref.read(placeTravelProvider(scope).notifier);
   AuthoringDocument? get _document =>
       ref.read(workingAuthoringDocumentProvider(scope)).value;
@@ -32,9 +34,7 @@ class PlaceActions {
   /// Goes to the place at [index], or back when the person is there already.
   /// One that was deleted gives its number back.
   void hop(int index) {
-    final kept = ref
-        .read(keptPlacesProvider(scope, shelf))
-        .elementAtOrNull(index);
+    final kept = ref.read(keptPlacesProvider(scope)).elementAtOrNull(index);
     final document = _document;
     if (kept == null || document == null) return;
     if (kept.place.existsIn(document)) {
@@ -46,57 +46,104 @@ class PlaceActions {
         .problem("${kept.name} was deleted, so ${index + 1} is free again");
   }
 
-  /// Keeps [place], at the number [at] or at the first that is free.
-  void keep(RealmPlace place, {int? at}) {
+  /// What [pin] with the same [place] and [at] does. The card in the hand, the
+  /// spots and a screen reader all say it like this.
+  PinChange changeOf(RealmPlace place, int at) {
+    final kept = ref.read(keptPlacesProvider(scope));
+    final other = kept.elementAtOrNull(at)?.place;
+    if (other == place) return PinChange.stays;
+    return switch ((
+      moves: _kept.numberOf(place) != null,
+      taken: other != null,
+    )) {
+      (moves: false, taken: false) => PinChange.pins,
+      (moves: false, taken: true) => PinChange.replaces,
+      (moves: true, taken: false) => PinChange.moves,
+      (moves: true, taken: true) => PinChange.swaps,
+    };
+  }
+
+  /// Pins [place] at the number [at], over what stands there.
+  void pin(RealmPlace place, int at) {
     final document = _document;
     if (document == null || !place.existsIn(document)) return;
-    final kept = KeptPlace(
-      place: place,
-      name: PlaceLook.of(document, place).name,
+    final before = ref.read(keptPlacesProvider(scope));
+    final other = before.elementAtOrNull(at);
+    if (other?.place == place) return;
+    final moves = _kept.numberOf(place) != null;
+    final name = PlaceLook.of(document, place).name;
+    _kept.keep(KeptPlace(place: place, name: name), at);
+    _tell(
+      switch (other?.name) {
+        null =>
+          moves ? "Moved $name to ${at + 1}" : "Pinned $name at ${at + 1}",
+        final other =>
+          moves
+              ? "$name and $other changed places"
+              : "Pinned $name at ${at + 1} instead of $other",
+      },
+      place,
+      before,
     );
-    if (_kept.keep(kept, at: at) == null) {
-      Notices.of(
-        context,
-      ).problem("All ${KeptPlaces.most} keys are taken. Unpin a place first");
-    }
   }
 
-  void takeOut(int index) => _kept.takeOut(index);
-
-  void keepHere({int? at}) {
-    final now = ref.read(placeNowProvider(scope));
-    if (now != null) keep(now, at: at);
-  }
-
-  /// Pins where the person is, or takes it out when it has a pin.
-  void toggleHere() {
+  /// Pins where the person is at the number [at], or takes it out when that is
+  /// its number already.
+  void pinHere(int at) {
     final now = ref.read(placeNowProvider(scope));
     if (now == null) return;
-    final number = _kept.numberOf(now);
-    number == null ? keep(now) : takeOut(number);
+    _kept.numberOf(now) == at ? takeOut(at) : pin(now, at);
   }
 
-  /// Closes the tab at [index]. When it is the open one, its neighbour opens.
-  void close(int index) {
-    final tabs = ref.read(keptPlacesProvider(scope, shelf));
-    final tab = tabs.elementAtOrNull(index);
-    if (tab == null) return;
-    final next =
-        tabs.elementAtOrNull(index + 1) ??
-        (index > 0 ? tabs.elementAtOrNull(index - 1) : null);
-    if (_travel.isAt(tab.place)) {
-      if (next == null) return;
-      unawaited(_travel.go(next.place));
-    }
-    takeOut(index);
+  void takeOut(int index) {
+    final before = ref.read(keptPlacesProvider(scope));
+    final kept = before.elementAtOrNull(index);
+    if (kept == null) return;
+    _kept.takeOut(index);
+    _tell("Unpinned ${kept.name}", kept.place, before);
   }
 
-  void closeHere() {
-    final tabs = ref.read(keptPlacesProvider(scope, shelf));
-    close(tabs.indexWhere((it) => it != null && _travel.isAt(it.place)));
+  void _tell(String message, RealmPlace place, List<KeptPlace?> before) {
+    // The bar this came from may be gone when a person takes it back.
+    final container = ProviderScope.containerOf(context, listen: false);
+    // What was pinned just now shows in the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = shownAt?.call(place) ?? context;
+      if (!at.mounted) return;
+      Notices.of(at).done(
+        message,
+        undo: () =>
+            container.read(keptPlacesProvider(scope).notifier).restore(before),
+      );
+    });
   }
 
   Future<void> showBoard() => showPlaceBoard(context, scope);
+}
+
+/// What happens to a number that a place is brought to.
+enum PinChange {
+  pins,
+  replaces,
+  moves,
+  swaps,
+  stays;
+
+  /// All of it, for the number at [index].
+  String at(int index) => switch (this) {
+    pins => "Pin here as ${index + 1}",
+    replaces => "Replace pin ${index + 1}",
+    moves => "Move to ${index + 1}",
+    swaps => "Swap with pin ${index + 1}",
+    stays => "Stays pin ${index + 1}",
+  };
+
+  /// What a pin that stands there has room for beside its own number.
+  String? get short => switch (this) {
+    replaces => "Replace",
+    swaps => "Swap",
+    pins || moves || stays => null,
+  };
 }
 
 /// What the panel shows of a place.
@@ -141,6 +188,14 @@ class PlaceLook {
   final bool gone;
 
   String get full => inside == null ? name : "$name in $inside";
+
+  Widget iconOf(BuildContext context, double size) => gone
+      ? Icon(
+          Icons.link_off_rounded,
+          size: size,
+          color: context.colors.contentDisabled,
+        )
+      : ResourceIcon(icon: icon, color: color, size: size);
 }
 
 /// Lets a person go around in a Realm with the keyboard wherever they are in
@@ -182,8 +237,7 @@ class PlaceShortcuts extends ConsumerWidget {
             : trail[trail.length - 2];
       }),
     );
-    final form = ref.watch(placeFormProvider);
-    final actions = PlaceActions(context, ref, scope, form.shelf);
+    final actions = PlaceActions(context, ref, scope);
     return [
       if (way.before != null)
         ActionShortcut(
@@ -215,18 +269,13 @@ class PlaceShortcuts extends ConsumerWidget {
               ref.read(recentAskedProvider(scope).notifier).ask(),
         ),
         ActionShortcut(
-          command: PlaceCommands.pin,
+          command: PlaceCommands.board,
           priority: 0,
-          onInvoke: (_) => form == PlaceForm.tabs
-              ? actions.closeHere()
-              : actions.toggleHere(),
+          onInvoke: (_) => actions.showBoard(),
         ),
-        if (form == PlaceForm.board)
-          ActionShortcut(
-            command: PlaceCommands.board,
-            priority: 0,
-            onInvoke: (_) => actions.showBoard(),
-          ),
+        ...placePins(
+          (index) => ref.read(pinAskedProvider(scope).notifier).ask(index),
+        ),
       ],
       ...placeNumbers(ref, actions),
     ];
@@ -240,7 +289,7 @@ List<ActionShortcut> placeNumbers(
   VoidCallback? before,
 }) => [
   for (final (index, kept)
-      in ref.watch(keptPlacesProvider(actions.scope, actions.shelf)).indexed)
+      in ref.watch(keptPlacesProvider(actions.scope)).indexed)
     if (kept != null)
       ActionShortcut(
         command: PlaceCommands.numbers[index],
@@ -250,4 +299,14 @@ List<ActionShortcut> placeNumbers(
           actions.hop(index);
         },
       ),
+];
+
+/// The number that pins at each spot runs [onPin].
+List<ActionShortcut> placePins(ValueChanged<int> onPin) => [
+  for (final (index, command) in PlaceCommands.pins.indexed)
+    ActionShortcut(
+      command: command,
+      priority: 0,
+      onInvoke: (_) => onPin(index),
+    ),
 ];

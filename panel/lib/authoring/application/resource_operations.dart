@@ -101,7 +101,7 @@ List<SelectionOperation> resourceSelectionOperationsFor(
   final ids = targets.toSet().toList(growable: false);
   final canMutate = ResourceOperationSurface.maybeOf(ref.context)?.canMutate;
   final navigation = [
-    if (ids.length == 1) ...[
+    if (ids.length == 1)
       if (document.resource(ids.single) case final record?
           when (canMutate?.call() ?? false) &&
               document.catalog.isWrittenInPlace(record.configuration))
@@ -112,10 +112,6 @@ List<SelectionOperation> resourceSelectionOperationsFor(
         ResourceOpenOperation(
           AuthoringResourceIdentifier.inScope(scope, ids.single),
         ),
-      ResourceInspectOperation(
-        AuthoringResourceIdentifier.inScope(scope, ids.single),
-      ),
-    ],
   ];
   final invocation = captureResourceOperationInvocation(
     document: document,
@@ -352,42 +348,6 @@ final class ResourceOpenOperation extends ShortcutableOperation {
       ),
     ),
   );
-}
-
-/// Selects one resource and reveals its inspector without leaving the
-/// current surface. Menus only: the inspector already shows it.
-final class ResourceInspectOperation extends SelectionOperation {
-  const ResourceInspectOperation(this.resource);
-
-  final AuthoringResourceIdentifier resource;
-
-  @override
-  String get name => "Inspect";
-  @override
-  String get description => "Show the resource in the inspector";
-  @override
-  bool get showInInspector => false;
-  @override
-  Object get menuGroup => ResourceOperationMenuGroup.navigation;
-  @override
-  bool canExecuteOn(List<Selectable> selection) => true;
-  @override
-  Future<void> executeOn(WidgetRef ref) => ref
-      .read(realmSurfaceNavigationProvider)
-      .navigate(
-        resource.scope,
-        resource.resourceId,
-        skir.ResourceNavigationMode.edit,
-        isCurrent: () => ref.context.mounted,
-      );
-  @override
-  MenuItem menuItem(WidgetRef ref) => MenuItem(
-    label: name,
-    icon: const Icon(Icons.info_outline),
-    onPressed: () => executeOn(ref),
-  );
-  @override
-  Widget inspectorButton(List<Selectable> selection) => const SizedBox.shrink();
 }
 
 /// Opens the nearest surface of [resource], as the Open entry does.

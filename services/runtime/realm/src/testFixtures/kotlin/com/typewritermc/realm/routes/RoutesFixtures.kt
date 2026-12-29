@@ -144,7 +144,7 @@ import skirout.editor.v1.collection.CollectionReadRange
 import skirout.editor.v1.collection.CollectionReadSource
 import skirout.editor.v1.collection.ReadCollectionRequest
 import skirout.editor.v1.collection.ReadCollectionResponse
-import skirout.editor.v1.collection.ResourceCollection
+import skirout.editor.v1.collection.ResourceFilter
 import skirout.editor.v1.compilation_root.CompilationProjectionId
 import skirout.editor.v1.compilation_root.CompilationRoot
 import skirout.editor.v1.compiled_content.CompilationStatusSelection
@@ -217,10 +217,11 @@ internal fun RealmFixture.readRequest(
     search: String = "",
     edited: Map<skirout.kernel.v1.resource_id.ResourceId, AuthoringRecord> = emptyMap(),
     removed: Set<skirout.kernel.v1.resource_id.ResourceId> = emptySet(),
-    source: CollectionReadSource = CollectionReadSource.ResourcesWrapper(ResourceCollection.partial()),
+    source: CollectionReadSource = CollectionReadSource.RESOURCES,
     from: Int = 0,
     limit: Int = 10,
     among: List<skirout.kernel.v1.resource_id.ResourceId>? = null,
+    filter: ResourceFilter? = null,
 ) = ReadCollectionRequest(
     generation = generation,
     context =
@@ -236,6 +237,7 @@ internal fun RealmFixture.readRequest(
     search = search,
     range = CollectionReadRange(from = from, limit = limit),
     among = among,
+    filter = filter,
 )
 
 internal suspend fun RouteFixture.read(request: ReadCollectionRequest) = call(RealmRouteScope::collectionRead, request)

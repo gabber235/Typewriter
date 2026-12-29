@@ -205,7 +205,7 @@ void main() {
       );
       await tester.pressInStory(LogicalKeyboardKey.keyK, primary: true);
       await tester.runStory();
-      for (final filter in ["Only new", "Type"]) {
+      for (final filter in ["Action", "Type"]) {
         await tab(tester, back: true);
         expect(panel.hasFocusOn(filter), isTrue, reason: filter);
       }

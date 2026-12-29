@@ -83,36 +83,24 @@ abstract class KeptPlace with _$KeptPlace {
   };
 }
 
-/// The rows of places a person has.
-enum PlaceShelf {
-  /// Each place has a number that stays the same, so a hand can learn it. One
-  /// that is taken out leaves its number free.
-  pinned,
-
-  /// What was opened, one after the other without a gap.
-  tabs,
-}
-
 /// The places a person keeps at hand in a Realm on this device, by number. A
-/// number that is free holds null.
+/// number belongs to the place a person gave it, so a hand can learn it. One
+/// that is free holds null.
 @riverpod
 class KeptPlaces extends _$KeptPlaces {
   /// One for each digit.
   static const most = 9;
 
-  static String storageKey(
-    String user,
-    AuthoringScope scope,
-    PlaceShelf shelf,
-  ) => "kept_places:${shelf.name}:$user:${scope.realmId.id}";
+  static String storageKey(String user, AuthoringScope scope) =>
+      "kept_places:$user:${scope.realmId.id}";
 
   @override
-  List<KeptPlace?> build(AuthoringScope scope, PlaceShelf shelf) {
+  List<KeptPlace?> build(AuthoringScope scope) {
     final user = ref.watch(userIdProvider).value;
     if (user == null) return const [];
     final saved = readKept(
       ref.watch(deviceStorageProvider),
-      storageKey(user, scope, shelf),
+      storageKey(user, scope),
     );
     return saved is List<Object?>
         ? _tidied(saved.take(most).map(KeptPlace.fromJson))
@@ -124,76 +112,40 @@ class KeptPlaces extends _$KeptPlaces {
     return index < 0 ? null : index;
   }
 
-  /// Keeps [kept], at the number [at] or else at the first one that is free,
-  /// and returns its number. What stood at [at] goes to where [kept] was, or to
-  /// a free number. Null when every number is taken. Tabs make room instead.
-  int? keep(KeptPlace kept, {int? at}) {
-    final places = [...state];
+  /// Keeps [kept] at the number [at]. A place that has a number already trades
+  /// it with what stands there. Another one takes the place of that.
+  void keep(KeptPlace kept, int at) {
     final before = numberOf(kept.place);
-    if (at == null && before != null) return before;
-    if (shelf == PlaceShelf.tabs) {
-      if (before != null) {
-        places.removeAt(before);
-      } else if (places.length == most) {
-        places.removeAt(_longestAgo(places));
-      }
-      _save(places..insert(min(at ?? places.length, places.length), kept));
-      return numberOf(kept.place);
-    }
-    final full = !places.contains(null) && places.length >= most;
-    if (at == null && full) return null;
-    final free = places.contains(null) ? places.indexOf(null) : places.length;
-    final to = min(at ?? free, most - 1);
-    while (places.length <= to) {
+    final places = [...state];
+    while (places.length <= at) {
       places.add(null);
     }
-    final pushed = places[to];
-    if (before != null) {
-      places[before] = pushed;
-    } else if (pushed != null && !full) {
-      final spare = places.indexOf(null);
-      spare < 0 ? places.add(pushed) : places[spare] = pushed;
-    }
-    places[to] = kept;
-    _save(places);
-    return numberOf(kept.place);
+    if (before != null) places[before] = places[at];
+    places[at] = kept;
+    restore(places);
   }
 
   /// Lets go of the place at [index].
   void takeOut(int index) {
-    if (index < state.length) _save([...state]..[index] = null);
+    if (index < state.length) restore([...state]..[index] = null);
   }
 
-  /// The tab a person had open longest ago. Those they never opened go first.
-  int _longestAgo(List<KeptPlace?> places) {
-    final recent = [
-      for (final place in ref.read(recentPlacesProvider(scope))) place.resource,
-    ];
-    int age(int index) {
-      final at = recent.indexOf(places[index]!.place.open);
-      return at < 0 ? recent.length : at;
-    }
-
-    return Iterable<int>.generate(places.length)
-        .reduce((oldest, index) => age(index) > age(oldest) ? index : oldest);
-  }
-
-  List<KeptPlace?> _tidied(Iterable<KeptPlace?> places) {
-    if (shelf == PlaceShelf.tabs) return places.nonNulls.toList();
-    final all = places.toList();
-    while (all.isNotEmpty && all.last == null) {
-      all.removeLast();
-    }
-    return all;
-  }
-
-  void _save(List<KeptPlace?> places) {
+  /// Keeps exactly [places], such as those from before a change.
+  void restore(List<KeptPlace?> places) {
     state = _tidied(places);
     final user = ref.read(userIdProvider).value;
     if (user == null) return;
     ref
         .read(deviceStorageProvider)
-        .setItem(storageKey(user, scope, shelf), jsonEncode(state));
+        .setItem(storageKey(user, scope), jsonEncode(state));
+  }
+
+  List<KeptPlace?> _tidied(Iterable<KeptPlace?> places) {
+    final all = places.toList();
+    while (all.isNotEmpty && all.last == null) {
+      all.removeLast();
+    }
+    return all;
   }
 }
 
@@ -212,6 +164,26 @@ class LeftPages {
 
   void select(skir.ResourceId page, List<skir.ResourceId> selected) =>
       _selected[page] = selected;
+
+  final _brought = <skir.ResourceId, List<skir.ResourceId>>{};
+
+  /// [things] came to stand on [page] while a person was elsewhere, so it opens
+  /// with them.
+  void bring(
+    skir.ResourceId page,
+    List<skir.ResourceId> things, {
+    required BuildContext context,
+  }) {
+    _brought[page] = things;
+    select(page, things);
+    GraphCamera.sendTo(viewOf(page), context, {
+      for (final id in things) GraphIdentifier(id.value),
+    });
+  }
+
+  /// What was brought to [page] since it was open last. It tells once.
+  List<skir.ResourceId> takeBrought(skir.ResourceId page) =>
+      _brought.remove(page) ?? const [];
 }
 
 @Riverpod(keepAlive: true)
@@ -244,7 +216,7 @@ class PlaceTravel extends _$PlaceTravel {
   @override
   void build(AuthoringScope scope) {}
 
-  /// Opens [place] the way it was left.
+  /// Opens [place] the way it was left. What a person drags comes along.
   Future<void> go(RealmPlace place) async {
     final from = ref.read(placeNowProvider(scope));
     final left = ref.read(leftPagesProvider(scope));

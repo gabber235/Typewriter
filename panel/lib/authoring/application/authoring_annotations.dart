@@ -27,6 +27,31 @@ extension AnnotationCapabilities on CheckedEditorCatalog {
 }
 
 extension GraphSurroundings on AuthoringDocument {
+  /// [resources], then everything that lies on the ones among them that carry.
+  List<skir.ResourceId> withLoad(Iterable<skir.ResourceId> resources) {
+    final load = [
+      for (final graph in resources.map(relations.ownerOf).nonNulls.toSet())
+        ...GraphCarriers([
+          for (final id in relations.children[graph] ?? const <Never>[])
+            if (resource(id) case final record?)
+              if (record.graphRect(catalog) case final place?)
+                GraphElement(
+                  id: GraphIdentifier(id.value),
+                  x: place.x,
+                  y: place.y,
+                  width: place.width,
+                  height: place.height,
+                  carries: catalog.carries(record.configuration),
+                  builder: (_) => const SizedBox.shrink(),
+                ),
+        ]).withLoad({for (final id in resources) GraphIdentifier(id.value)}),
+    ];
+    return {
+      ...resources,
+      for (final id in load) skir.ResourceId(value: id.id),
+    }.toList();
+  }
+
   /// What to create to have something around [resources] that carries them, or
   /// null when they do not stand together on one graph or nothing on it can.
   CreationAim? groundAround(Iterable<skir.ResourceId> resources) {
@@ -52,12 +77,11 @@ extension GraphSurroundings on AuthoringDocument {
                 catalog
                     .nominalDefinitions(choice.configuration)
                     .contains(member)) &&
-            fitsIn(
+            catalog.canOwn(
+              owner.configuration,
+              field.ownership,
               choice.configuration,
-              page,
-              through: field.ownership.member.id,
             ),
-        misfit: "Nothing can lie on it",
         also: (edit, created) => edit
           ..moveGraphPlacement(created, around.x - _margin, around.y - _margin)
           ..resizeGraphPlacement(

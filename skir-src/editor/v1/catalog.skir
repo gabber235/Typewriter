@@ -94,6 +94,12 @@ const RESOURCE_OWNERSHIP_FAMILY: RelationFamilyId = {
   value: "resource.ownership",
 };
 
+/// The family of relations whose links, followed from first to second, never return to the start,
+/// such as a Tag and its parents.
+const ACYCLIC_RELATION_FAMILY: RelationFamilyId = {
+  value: "relation.acyclic",
+};
+
 enum DeclarationStatus(84060007) {
   ready = 1;
   unavailable: [DeclarationDiagnostic] = 2;

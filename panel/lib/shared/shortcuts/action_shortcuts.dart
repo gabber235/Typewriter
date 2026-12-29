@@ -282,7 +282,7 @@ class RegisteredActionShortcuts extends HookConsumerWidget {
             () => intent.action(() => invoke(ref)),
           );
         }
-        for (final activator in bound.chord.activators(
+        for (final activator in bound.chord.listeners(
           repeats: command.repeats,
         )) {
           keys[activator] = intent?.intent ?? _ActionIntent(invoke);

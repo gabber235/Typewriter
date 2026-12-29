@@ -40,7 +40,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/
-    - assets/story_textures/
   shaders:
     - shaders/x_ray.frag
   fonts:

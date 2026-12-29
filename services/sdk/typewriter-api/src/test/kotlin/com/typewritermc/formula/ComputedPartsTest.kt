@@ -50,6 +50,26 @@ val ComputedPartsTest by testSuite {
         plain(mapUse(int, int), map(DataValue.integer(1), computed(int))).verdict(mapUse(int, int)) shouldBe COMPLETE
     }
 
+    test("a Var starts as a plain value, unfinished only where its value is") {
+        fun start(type: TypeUse) =
+            DefaultInitializationRuntime(formulaCatalog, formulaBindings).stepNow(
+                PreparationOperation.StartWrapper(
+                    ValuePreparationRequest(
+                        catalog = formulaCatalog.generation,
+                        target = PreparationTarget.ValueWrapper(type),
+                        suppliedValue = null,
+                    ),
+                ),
+            )
+
+        start(varOf(int, CHAIN)).shouldBeInstanceOf<PrepareValueResult.ReadyWrapper>().value.content shouldBe
+            PreparedContent.ValueWrapper(plain(int, DataValue.integer(0)))
+        val union = PlacementDefinition.id.use()
+        val asked = start(varOf(union, CHAIN)).shouldBeInstanceOf<PrepareValueResult.NeedsInputWrapper>().value
+        asked.content shouldBe PreparedContent.ValueWrapper(plain(union, DataValue.UNFILLED))
+        asked.requiredInputs.map { it.expected } shouldBe listOf(union)
+    }
+
     test("a field of the case a union value holds may hold a formula") {
         val union = PlacementDefinition.id.use()
         plain(union, placed(computed(int))).verdict(union) shouldBe COMPLETE

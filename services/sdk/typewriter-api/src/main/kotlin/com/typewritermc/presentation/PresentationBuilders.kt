@@ -624,6 +624,12 @@ enum class ConnectorAnchor { Start, Center }
 interface SequenceLayoutScope {
     fun clippedRow(spacing: Spacing = Spacing.NONE)
 
+    /** Lines of items as wide as they need. Those without room for another line fold into one that counts them. */
+    fun foldingWrap(
+        spacing: Spacing = Spacing.NONE,
+        lineSpacing: Spacing = spacing,
+    )
+
     fun column(
         spacing: Spacing = Spacing.NONE,
         cross: CrossAxisAlignment = CrossAxisAlignment.START,

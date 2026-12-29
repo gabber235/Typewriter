@@ -47,13 +47,15 @@ final class KeyChord {
   /// makes a chord.
   static KeyChord? pressed(KeyEvent event) {
     final keyboard = HardwareKeyboard.instance;
+    final digit = DigitActivator.digitOf(event);
     final twinOf = _mainOf[event.logicalKey];
     // Without Shift a colon or a brace is a key of its own on some keyboards.
     final key =
-        twinOf != null &&
-            (keyboard.isShiftPressed || !event.logicalKey.isCharacter)
-        ? twinOf
-        : event.logicalKey;
+        digit ??
+        (twinOf != null &&
+                (keyboard.isShiftPressed || !event.logicalKey.isCharacter)
+            ? twinOf
+            : event.logicalKey);
     if (_modifiers.contains(key)) return null;
     if (!isApple && keyboard.isMetaPressed) return null;
     final control = keyboard.isControlPressed;
@@ -117,11 +119,21 @@ final class KeyChord {
       ),
   ];
 
+  /// The activators that listen to the keyboard. A digit goes by where its key
+  /// is, since on some keyboards the digit itself takes Shift.
+  List<ShortcutActivator> listeners({bool repeats = true}) => [
+    for (final activator in activators(repeats: repeats))
+      if (DigitActivator.isDigit(activator.trigger))
+        DigitActivator(activator)
+      else
+        activator,
+  ];
+
   /// The keys a hint shows, modifiers first.
   SingleActivator get shown => activators().first;
 
   /// Whether [event] presses this chord right now.
-  bool accepts(KeyEvent event) => activators().any(
+  bool accepts(KeyEvent event) => listeners().any(
     (activator) => activator.accepts(event, HardwareKeyboard.instance),
   );
 
@@ -302,4 +314,69 @@ final class KeyChord {
         LogicalKeyboardKey(LogicalKeyboardKey.numpad0.keyId + digit),
       ],
   };
+}
+
+/// Answers to the key of a digit in the row above the letters, whatever that
+/// key writes. A digit from anywhere else goes by what it writes.
+@immutable
+final class DigitActivator extends ShortcutActivator {
+  const DigitActivator(this.shown);
+
+  /// The digit with its modifiers.
+  final SingleActivator shown;
+
+  static final _row = {
+    PhysicalKeyboardKey.digit0: LogicalKeyboardKey.digit0,
+    PhysicalKeyboardKey.digit1: LogicalKeyboardKey.digit1,
+    PhysicalKeyboardKey.digit2: LogicalKeyboardKey.digit2,
+    PhysicalKeyboardKey.digit3: LogicalKeyboardKey.digit3,
+    PhysicalKeyboardKey.digit4: LogicalKeyboardKey.digit4,
+    PhysicalKeyboardKey.digit5: LogicalKeyboardKey.digit5,
+    PhysicalKeyboardKey.digit6: LogicalKeyboardKey.digit6,
+    PhysicalKeyboardKey.digit7: LogicalKeyboardKey.digit7,
+    PhysicalKeyboardKey.digit8: LogicalKeyboardKey.digit8,
+    PhysicalKeyboardKey.digit9: LogicalKeyboardKey.digit9,
+  };
+
+  static bool isDigit(LogicalKeyboardKey key) => _row.containsValue(key);
+
+  /// The digit in whose place the pressed key is, or null for another key.
+  static LogicalKeyboardKey? digitOf(KeyEvent event) => _row[event.physicalKey];
+
+  /// Null lets Flutter ask for every key, since any may stand there.
+  @override
+  Iterable<LogicalKeyboardKey>? get triggers => null;
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) =>
+      (event is KeyDownEvent ||
+          shown.includeRepeats && event is KeyRepeatEvent) &&
+      (digitOf(event) ?? event.logicalKey) == shown.trigger &&
+      state.isShiftPressed == shown.shift &&
+      state.isControlPressed == shown.control &&
+      state.isAltPressed == shown.alt &&
+      state.isMetaPressed == shown.meta;
+
+  @override
+  String debugDescribeKeys() => shown.debugDescribeKeys();
+
+  @override
+  bool operator ==(Object other) =>
+      other is DigitActivator &&
+      other.shown.trigger == shown.trigger &&
+      other.shown.shift == shown.shift &&
+      other.shown.control == shown.control &&
+      other.shown.alt == shown.alt &&
+      other.shown.meta == shown.meta &&
+      other.shown.includeRepeats == shown.includeRepeats;
+
+  @override
+  int get hashCode => Object.hash(
+    shown.trigger,
+    shown.shift,
+    shown.control,
+    shown.alt,
+    shown.meta,
+    shown.includeRepeats,
+  );
 }

@@ -88,6 +88,12 @@ class Selection extends _$Selection {
   /// Selects exactly [items].
   void selectAll(List<SelectableIdentifier> items) => _pick(_picked.all(items));
 
+  /// Selects what a box [touched], and with [HeldCommands.addWithBox] held also
+  /// what was selected before.
+  void takeBox(Iterable<SelectableIdentifier> touched) => selectAll(
+    {if (HeldCommands.addWithBox.isHeld) ...state, ...touched}.toList(),
+  );
+
   /// Removes [item] if it is currently selected.
   void unselect(SelectableIdentifier item) => unselectAll([item]);
 
@@ -143,4 +149,11 @@ class SelectableNotFoundException implements Exception {
   SelectableNotFoundException(this.id);
 
   final SelectableIdentifier id;
+}
+
+/// What is selected, to hand to a part that does not know the selection itself.
+ValueListenable<List<SelectableIdentifier>> useSelected(WidgetRef ref) {
+  final selected = useValueNotifier(ref.read(selectionProvider));
+  ref.listen(selectionProvider, (_, now) => selected.value = now);
+  return selected;
 }

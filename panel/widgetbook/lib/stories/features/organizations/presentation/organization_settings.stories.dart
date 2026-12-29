@@ -49,9 +49,6 @@ enum _Start {
   const _Start(this.label);
 
   final String label;
-
-  bool get opensDialog =>
-      this == handingOver || this == deleting || this == deleted;
 }
 
 class _SettingsStory extends HookWidget {
@@ -82,9 +79,6 @@ class _SettingsStory extends HookWidget {
       return later.cancel;
     }, [world]);
     final presses = [
-      if (StoryWindow.of(context) == StoryWindow.phone &&
-          start.value.opensDialog)
-        Press.scrolling<OrganizationLook>(500),
       ...switch (start.value) {
         _Start.handingOver => [Press.on("Hand over")],
         _Start.deleting => [Press.on("Delete")],

@@ -28,7 +28,8 @@ internal data class LocatedGraphMember(
  */
 internal object GraphGroupPlacement {
     /**
-     * Free placements for the graph placements at [subjects], avoiding the placements at [occupants].
+     * Free placements for the graph placements at [subjects], avoiding the placements at [occupants]. An [anchor] is a
+     * place a creator saw already, so the group stands around it whatever is there.
      *
      * Occupants that are also subjects are ignored, so a group never collides with its own previous position.
      */
@@ -82,7 +83,7 @@ internal object GraphGroupPlacement {
             x: Long,
             y: Long,
         ) = rects.map { it.copy(x = Math.toIntExact(it.x.toLong() + x), y = Math.toIntExact(it.y.toLong() + y)) }
-        if (valid(dx, dy)) return translated(dx, dy)
+        if (anchor != null || valid(dx, dy)) return translated(dx, dy)
         val occupied = obstacles.map { it.placement }
         val escapes =
             listOf(

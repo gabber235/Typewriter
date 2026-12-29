@@ -13,18 +13,23 @@ final class CueSpec {
     required this.track,
     required int from,
     required int to,
+    this.says,
   }) : start = from,
        end = to;
 
   /// A keyframe cue at frame [at].
   const CueSpec.keyframe(this.label, {required this.track, required int at})
     : start = at,
-      end = null;
+      end = null,
+      says = null;
 
   final String label;
   final String track;
   final int start;
   final int? end;
+
+  /// What it tells beside its name, once it is tall enough.
+  final String? says;
 }
 
 /// A timeline of labeled [cues] beside the current interaction mode, as an
@@ -33,7 +38,7 @@ final class CueSpec {
 /// With [selectable] each cue joins the selection when chosen; otherwise
 /// choosing a cue opens it and lands in [opened]. With [editable] false the
 /// caller cannot save, so the timeline offers no edits.
-class CueTimeline extends StatelessWidget {
+class CueTimeline extends HookConsumerWidget {
   CueTimeline(
     this.cues, {
     super.key,
@@ -52,21 +57,24 @@ class CueTimeline extends StatelessWidget {
   /// The labels of the cues the user opened, in order.
   final opened = <String>[];
 
-  TimelineElementBuilder _cue(String label) =>
-      (_, data) => TimelineCue(
-        data: data,
-        appearance: skir.ResourceAppearance(
-          label: label,
-          accent: skir.Color(argb: 0xff2196f3),
-          icon: skir.Icon.wrapIconify("material-symbols:movie"),
-        ),
-        kind: "Cue",
-        selectableId: selectable ? TestSelectableIdentifier(id: label) : null,
-        onOpen: selectable ? null : () => opened.add(label),
-      );
+  TimelineElementBuilder _cue(CueSpec cue) {
+    final label = cue.label;
+    return (_, data) => TimelineCue(
+      data: data,
+      appearance: skir.ResourceAppearance(
+        label: label,
+        accent: skir.Color(argb: 0xff2196f3),
+        icon: skir.Icon.wrapIconify("material-symbols:movie"),
+      ),
+      kind: "Cue",
+      fact: cue.says,
+      selectableId: selectable ? TestSelectableIdentifier(id: label) : null,
+      onOpen: selectable ? null : () => opened.add(label),
+    );
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tracks = {for (final cue in cues) cue.track};
     return SizedBox(
       width: 1000,
@@ -76,6 +84,7 @@ class CueTimeline extends StatelessWidget {
           const ModeDisplayWidget(),
           Expanded(
             child: Timeline(
+              selected: useSelected(ref),
               data: TimelineData(
                 tracks: [
                   for (final track in tracks)
@@ -90,17 +99,15 @@ class CueTimeline extends StatelessWidget {
                               startFrame: cue.start,
                               endFrame: end,
                               parentId: null,
-                              color: Colors.blue,
                               children: const [],
-                              builder: _cue(cue.label),
+                              builder: _cue(cue),
                             )
                           else
                             TimelineKeyframe(
                               id: TimelineIdentifier(cue.label),
                               frame: cue.start,
                               parentId: null,
-                              color: Colors.orange,
-                              builder: _cue(cue.label),
+                              builder: _cue(cue),
                             ),
                       ],
                     ),

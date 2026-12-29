@@ -13,7 +13,11 @@ extension _GraphGroundPainting on RenderGraphSurface {
       .takeWhile((placed) => placed.element.carries)
       .where((placed) => placed.isVisibleIn(viewport));
 
-  void _paintGrounds(PaintingContext context, Offset offset) {
+  void _paintGrounds(
+    PaintingContext context,
+    Offset offset,
+    PageDrawing? drawing,
+  ) {
     context.canvas
       ..save()
       ..translate(offset.dx, offset.dy);
@@ -25,8 +29,12 @@ extension _GraphGroundPainting on RenderGraphSurface {
         context.canvas.drawPath(
           shape,
           Paint()
-            ..color = sketch.ground.withValues(
-              alpha: sketch.ground.a * placed.presence,
+            ..color = _groundOf(placed, sketch).withValues(
+              alpha:
+                  sketch.ground.a *
+                  placed.presence *
+                  _opennessOf(placed.id) *
+                  _shownAt(placed, drawing),
             ),
         );
       }
@@ -53,6 +61,9 @@ extension _GraphGroundPainting on RenderGraphSurface {
       if (detail == 1) _paintEach(context, offset, carries);
     }
   }
+
+  Color _groundOf(GraphPlacedElement placed, GraphSketch sketch) =>
+      Color.lerp(sketch.ground, GraphFilm.of(_glowOf(placed.id)).$1, film)!;
 
   /// The titles of carriers from afar. They stand on the upper edge, where no
   /// card on the carrier can cover them, and stay as large on screen. One runs
@@ -106,14 +117,19 @@ extension _GraphGroundPainting on RenderGraphSurface {
     return (end - bounds.left) / _pixel - 8;
   }
 
-  void _paintGroundTitles(Canvas canvas) {
+  void _paintGroundTitles(Canvas canvas, PageDrawing? drawing) {
     final shows = clampDouble((0.6 - detail) / 0.6, 0, 1);
     for (final (placed, words, area) in _groundTitles()) {
       canvas
         ..save()
         ..translate(area.left, area.top)
         ..scale(_pixel);
-      _paintWords(canvas, words, Offset.zero, shows * placed.presence);
+      _paintWords(
+        canvas,
+        words,
+        Offset.zero,
+        shows * placed.presence * _shownAt(placed, drawing),
+      );
       canvas.restore();
     }
   }

@@ -491,6 +491,7 @@ skir.ReadCollectionRequest _request(
   search: text,
   range: skir.CollectionReadRange(from: from, limit: limit),
   among: among,
+  filter: null,
 );
 
 /// The rows [take] finds in [response], or null when the Realm refused the sent

@@ -219,12 +219,15 @@ class HillScene extends Scene {
     _build();
   }
 
+  @override
+  Tale get tale => const OneMoreBlock();
+
   // The set.
 
   static const _lanternLamp = Lamp(
     at: Spot(x: -1.15, y: 1.3, z: 1.1),
-    color: StoryColors.lantern,
-    reach: 8.5,
+    color: StoryColors.campLantern,
+    reach: 7.6,
   );
   static final _moon = Lamp.sun(
     const Spot(x: 0.5, y: 0.8, z: 0.5),
@@ -292,6 +295,9 @@ class HillScene extends Scene {
       (12, -5, 7),
     ]) {
       blocks.spruce(x, _top(x, z), z, high: high);
+    }
+    for (final (x, z, wide) in const [(-3.4, 5.2, 2.2), (3.8, 4.6, 2.4)]) {
+      blocks.shadeOver(x, z, wide, from: _sun, high: 5);
     }
     blocks.build(
       inside: (0, 4, 3),
@@ -409,10 +415,14 @@ class HillScene extends Scene {
         0.97 + 0.02 * sin(take.life * 9.1) + 0.015 * sin(take.life * 23.7);
     light = Light(
       lamps: [_lanternLamp, _moon, _sun],
-      strengths: [2.6 * flicker * (1 - day * 0.8), 0.3 * (1 - day), 1.2 * day],
-      air: _mix(0.62, 0.95, day),
+      strengths: [
+        1.75 * flicker * (1 - day * 0.8),
+        0.4 * (1 - day),
+        1.35 * day,
+      ],
+      air: _mix(0.62, 0.78, day),
       tint: Color.lerp(StoryColors.nightAir, StoryColors.dayAir, day)!,
-      fill: 1.1,
+      fill: 1.1 + 0.3 * (1 - day),
     );
     hisBed
       ..stand(_bed)
@@ -1108,6 +1118,22 @@ class HillScene extends Scene {
   }
 
   // The camera.
+
+  @override
+  double titled(Take take) =>
+      take.at > _Hill.lettered && take.at < _Hill.morning - 0.4 ? 0.3 : 0;
+
+  @override
+  List<Thing> whoMatters(Take take) {
+    final t = take.at;
+    return [
+      toby,
+      hisBed,
+      nora,
+      if (t < _Hill.hops) herBed,
+      if (t > _Hill.shocked && t < _Hill.burns + 0.4) _swooper,
+    ];
+  }
 
   static const wide = Shot(
     eye: Spot(x: 0.15, y: 2.3, z: 10),

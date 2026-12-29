@@ -51,14 +51,44 @@ abstract class ResourceDrag with _$ResourceDrag implements GraphDragData {
   };
 }
 
-/// What a person drags right now, so that what takes it can show itself.
+/// What a person drags right now, wherever they took it, so that what takes it
+/// can show itself. Another page can open under it.
 @Riverpod(keepAlive: true)
 class ResourceInHand extends _$ResourceInHand {
-  @override
-  ResourceDrag? build() => null;
+  ProviderSubscription<Object?>? _candidates;
+  GraphDragPayload<ResourceDrag>? _held;
 
-  ResourceDrag? get held => state;
-  set held(ResourceDrag? drag) => state = drag;
+  @override
+  GraphDragPayload<ResourceDrag>? build() {
+    ref.onDispose(_forget);
+    return null;
+  }
+
+  /// A person took [drag]. A hand holds one thing, so the one before ends. What
+  /// it can do is asked once, through [from], and kept as long as it is held.
+  void take(
+    GraphDragPayload<ResourceDrag> drag, {
+    required ProviderContainer from,
+  }) {
+    final before = _held;
+    _forget();
+    before?.retire();
+    _candidates = from.listen(dropCandidatesProvider(drag.value), (_, _) {});
+    state = _held = drag..addListener(_changed);
+  }
+
+  void _changed() {
+    if (_held?.isDragging ?? false) return;
+    _forget();
+    state = null;
+  }
+
+  void _forget() {
+    _held?.removeListener(_changed);
+    _held = null;
+    _candidates?.close();
+    _candidates = null;
+  }
 }
 
 /// A dragged tree group: the hierarchy path field its members are grouped by
@@ -435,7 +465,8 @@ String _joinPath(List<String> segments) =>
   return matches.length == 1 ? matches.single : null;
 }
 
-extension on skir.ValueLocation {
+extension CollectionItems on skir.ValueLocation {
+  /// Where [id] is in the collection here.
   skir.ValueLocation item(skir.ItemId id) => skir.ValueLocation(
     resource: resource,
     path: skir.ValuePath(
@@ -545,25 +576,8 @@ skir.DataValue? seedDropInput(
       for (final field in fields)
         skir.FieldValue(
           name: field.template.key,
-          value: switch (_withoutNullable(field.type)) {
-            skir.TypeUse_namedWrapper(:final value)
-                when anchor != null &&
-                    value.definition == placementAnchorTypeRef =>
-              skir.DataValue.createNamed(
-                actualType: value,
-                payload: skir.DataValue.createRecord(
-                  fields: [
-                    skir.FieldValue(
-                      name: "x",
-                      value: skir.DataValue.wrapFloat(anchor.dx),
-                    ),
-                    skir.FieldValue(
-                      name: "y",
-                      value: skir.DataValue.wrapFloat(anchor.dy),
-                    ),
-                  ],
-                ),
-              ),
+          value: switch (placementAnchorOf(field.type)) {
+            final type? when anchor != null => placementAnchor(type, anchor),
             _ => document.defaultValue(field.type),
           },
         ),
@@ -587,11 +601,6 @@ skir.DataValue? seedDropInput(
     PortablePathUnavailable() => null,
   };
 }
-
-skir.TypeUse? _withoutNullable(skir.TypeUse? type) => switch (type) {
-  skir.TypeUse_nullableWrapper(:final value) => _withoutNullable(value.value),
-  _ => type,
-};
 
 extension ResourceDropEdits on AuthoringEdit {
   /// Links every one of [subjects] at [location] with its declared
@@ -624,16 +633,20 @@ extension ResourceDropEdits on AuthoringEdit {
         ),
       );
     }
-    if (anchor != null) placeGraphMembers(subjects, occupants, anchor);
+    if (anchor != null) {
+      placeGraphMembers(subjects, occupants, anchor, exact: true);
+    }
   }
 
   /// Places the graph members among [subjects] around [anchor], in grid units,
-  /// clear of the graph members among [occupants].
+  /// clear of the graph members among [occupants]. An [exact] anchor is a place
+  /// a person saw already, so it counts whatever stands there.
   void placeGraphMembers(
     Iterable<skir.ResourceId> subjects,
     Iterable<skir.ResourceId> occupants,
-    Offset anchor,
-  ) {
+    Offset anchor, {
+    bool exact = false,
+  }) {
     final checked =
         catalog ?? (throw StateError("The editor catalog is unavailable"));
     final moving = [
@@ -643,7 +656,7 @@ extension ResourceDropEdits on AuthoringEdit {
     ];
     if (moving.isEmpty) return;
     final placed = const GraphIncrementalPlacer().placeGroup(
-      obstacles: obstaclesFor(subjects, among: occupants),
+      obstacles: exact ? const [] : obstaclesFor(subjects, among: occupants),
       group: [for (final (_, rect) in moving) rect],
       anchor: anchor,
     );

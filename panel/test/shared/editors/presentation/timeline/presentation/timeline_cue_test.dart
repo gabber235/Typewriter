@@ -138,6 +138,112 @@ void main() {
     expect(timeline.commits.single.single.start, greaterThan(17));
   });
 
+  testWidgets("the ruler marks a cue once the pointer rests on it", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(CueTimeline(_cues)),
+    );
+    (int, int)? marked() =>
+        switch (tester.widget<TimelineRuler>(find.byType(TimelineRuler)).span) {
+          final span? => (span.first, span.last),
+          null => null,
+        };
+    final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(pointer.removePointer);
+    await pointer.addPointer(location: Offset.zero);
+    for (final id in [_scene, _start, _scene, _mark]) {
+      await pointer.moveTo(panel.item(id).rect.center);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(marked(), isNull, reason: "the pointer only passes $id");
+    }
+
+    await pointer.moveTo(panel.item(_scene).rect.center);
+    await panel.eventually(() => expect(marked(), (10, 20)));
+  });
+
+  group("what gets selected from elsewhere", () {
+    final cues = [
+      for (var row = 0; row < 14; row++)
+        for (final at in [0, 100, 200])
+          CueSpec.segment(
+            "$row at $at",
+            track: "Track $row",
+            from: at,
+            to: at + 20,
+          ),
+    ];
+    void select(PanelDriver panel, String id) => panel.container
+        .read(selectionProvider.notifier)
+        .selectAll([TestSelectableIdentifier(id: id)]);
+
+    Future<(PanelDriver, Rect)> open(WidgetTester tester) async {
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(CueTimeline(cues, selectable: true)),
+      );
+      await panel.settle();
+      final plane = tester.getRect(find.byType(TimelinePlane));
+      return (panel, plane);
+    }
+
+    testWidgets("comes to the middle when it is out of sight", (tester) async {
+      final (panel, plane) = await open(tester);
+      await tester.sendEventToBinding(
+        PointerScaleEvent(position: plane.topLeft, scale: 5),
+      );
+      await panel.settle();
+
+      select(panel, "7 at 100");
+      await panel.settle();
+      final there = panel.item("7 at 100").rect.center;
+      expect(there.dx, closeTo(plane.center.dx, 2));
+      expect(there.dy, closeTo(plane.center.dy, 2));
+
+      select(panel, "3 at 100");
+      await panel.settle();
+      expect(
+        panel.item("3 at 100").rect.center.dy,
+        closeTo(plane.center.dy, 2),
+      );
+    });
+
+    testWidgets("stays where it is when it shows", (tester) async {
+      final (panel, _) = await open(tester);
+      final before = panel.item("0 at 200").rect;
+
+      select(panel, "0 at 200");
+      await panel.settle();
+      expect(panel.item("0 at 200").rect, before);
+    });
+
+    testWidgets("is in the middle when the timeline opens", (tester) async {
+      final shown = ValueNotifier(false);
+      addTearDown(shown.dispose);
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (context, shown, _) => shown
+                ? CueTimeline(cues, selectable: true)
+                : const SizedBox.shrink(),
+          ),
+        ),
+      );
+      select(panel, "7 at 100");
+      shown.value = true;
+      await panel.settle();
+
+      final plane = tester.getRect(find.byType(TimelinePlane));
+      expect(
+        panel.item("7 at 100").rect.center.dy,
+        closeTo(plane.center.dy, 2),
+      );
+    });
+  });
+
   testWidgets("tapping a cue opens it", (tester) async {
     final timeline = CueTimeline(_cues);
     final panel = await tester.pumpPanel(

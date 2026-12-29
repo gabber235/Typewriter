@@ -77,7 +77,8 @@ class DraggableGraphNode extends HookWidget {
     );
     final offered = source.payload;
     onOffered?.call(offered);
-    return Draggable<GraphDragPayload<GraphDragData>>(
+    final finger = useRef(0);
+    final node = Draggable<GraphDragPayload<GraphDragData>>(
       data: offered,
       key: ObjectKey(offered),
       maxSimultaneousDrags: 1,
@@ -85,14 +86,14 @@ class DraggableGraphNode extends HookWidget {
       ignoringFeedbackSemantics: false,
       dragAnchorStrategy: (widget, context, position) =>
           source.anchor(offered, widget, context, position),
-      onDragStarted: () => source.begin(offered),
-      onDragUpdate: (details) => source.update(offered, details),
+      onDragStarted: () => source.begin(offered, finger: finger.value),
       onDragEnd: (_) => source.end(offered),
       feedback: HookBuilder(
         builder: (context) {
-          useListenable(source.state);
           useListenable(offered);
-          if (!source.showFeedback(offered)) return const SizedBox.shrink();
+          if (!offered.isDragging || offered.onGraph) {
+            return const SizedBox.shrink();
+          }
           return Semantics(
             container: true,
             label: "Dragging $label",
@@ -101,6 +102,10 @@ class DraggableGraphNode extends HookWidget {
         },
       ),
       child: child ?? GraphNode(label),
+    );
+    return Listener(
+      onPointerDown: (event) => finger.value = event.pointer,
+      child: node,
     );
   }
 }

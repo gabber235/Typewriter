@@ -10,8 +10,8 @@ import "package:widgetbook_workspace/stories/features/realms/presentation/realm_
 import "package:widgetbook_workspace/support/story.dart";
 
 /// How a whole page arrives when the panel opens: the light passes over it once,
-/// and everything on it comes up in one wave from the top left to the bottom
-/// right, the small print too. The sidebar stays calm. Turn Play again on or
+/// and everything on it comes in one wave from the top left to the bottom
+/// right, the small print too. The cards of a graph fall onto their dots. The sidebar stays calm. Turn Play again on or
 /// off to see it from the start, and use the page at once: nothing waits for
 /// the light. Go to another page and it arrives the same way. A page you come
 /// back to only gets the light.

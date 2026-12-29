@@ -11,8 +11,8 @@ List<ActionShortcut> buildTimelineShortcuts({
   required Object currentInteractionMode,
   required TimelineController controller,
   required TimelineStyle style,
-  required TimelineViewport viewport,
-  required TimelineLayoutResult layout,
+  required TimelineSizing sizing,
+  required TimelineIdentifier? Function() focusedTrack,
   required TimelinePlacementResult placement,
   required GlobalKey planeGlobalKey,
   required MoveTimelinePreview? Function(TimelineIdentifier id)
@@ -20,6 +20,7 @@ List<ActionShortcut> buildTimelineShortcuts({
   required TimelineResize? Function(TimelineEdge edge) resolveResize,
   required ValueNotifier<double> totalDelta,
 }) {
+  final TimelineSizing(:layout, :viewport) = sizing;
   // Edits start from normal mode only, so starting one never drops another
   // that was not saved yet.
   final canStartEdit = canCommit && currentInteractionMode is NormalMode;
@@ -92,6 +93,39 @@ List<ActionShortcut> buildTimelineShortcuts({
         layout: layout,
       ),
     ),
+    for (final (command, by) in const [
+      (BoardCommands.tallerTracks, TimelineSizing.step),
+      (BoardCommands.lowerTracks, 1 / TimelineSizing.step),
+    ])
+      ActionShortcut(
+        command: command,
+        priority: -2,
+        onInvoke: (_) => sizing.all(by, around: focusedTrack()),
+      ),
+    ActionShortcut(
+      command: BoardCommands.normalTracks,
+      priority: -2,
+      onInvoke: (_) => sizing.normalAll(around: focusedTrack()),
+    ),
+    for (final (command, size)
+        in <(ItemCommand, void Function(TimelineIdentifier))>[
+          (
+            BoardCommands.tallerTrack,
+            (track) => sizing.one(track, TimelineSizing.step),
+          ),
+          (
+            BoardCommands.lowerTrack,
+            (track) => sizing.one(track, 1 / TimelineSizing.step),
+          ),
+          (BoardCommands.normalTrack, sizing.normal),
+        ])
+      ActionShortcut(
+        command: command,
+        priority: -2,
+        onInvoke: (_) {
+          if (focusedTrack() case final track?) size(track);
+        },
+      ),
     if (currentInteractionMode is NormalMode)
       ActionShortcut.direction(
         command: BoardCommands.slideTimeline,

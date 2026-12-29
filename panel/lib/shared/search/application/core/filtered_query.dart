@@ -172,7 +172,8 @@ final class FilteredQuery {
       text,
       definitions: definitions,
     ).context;
-    if (context.selectors.isEmpty || !_onlyAnd(context.selectorExpression)) {
+    if (context.selectors.isEmpty ||
+        !(context.selectorExpression?.joinedByAnd ?? true)) {
       return _with(words: text);
     }
     var next = _with(words: _spaced(context.normalizedQuery));
@@ -190,23 +191,9 @@ final class FilteredQuery {
     return unfinished == null ? next : next.start(unfinished);
   }
 
-  /// Asks for the value of [definition], unless it can only have one.
+  /// Asks for the value of [definition].
   FilteredQuery start(KeyValueSelectorDefinition definition) =>
-      switch (definition.value.onlyValue) {
-        final value? => _adding(definition, SearchFilterValue(value)),
-        null => _with(draft: SearchFilterDraft(definition)),
-      };
-
-  /// Starts [definition], or takes it out when it is on already and has no
-  /// other value to choose.
-  FilteredQuery toggle(KeyValueSelectorDefinition definition) {
-    final used = filters.firstWhereOrNull(
-      (filter) => filter.definition.id == definition.id,
-    );
-    return used != null && definition.value.onlyValue != null
-        ? without(used)
-        : start(definition);
-  }
+      _with(draft: SearchFilterDraft(definition));
 
   /// The first of [definitions] whose name the last word begins, and that is
   /// not used yet.
@@ -298,13 +285,6 @@ bool _replacedBy(KeyValueSelectorDefinition? definition, SearchFilter filter) =>
     definition != null &&
     definition.multiplicity == QueryMultiplicity.single &&
     filter.definition.id == definition.id;
-
-bool _onlyAnd(SearchSelectorExpression? expression) => switch (expression) {
-  null || SearchSelectorLeafExpression() => true,
-  SearchSelectorNotExpression() => false,
-  SearchSelectorBinaryExpression(:final operator, :final left, :final right) =>
-    operator == SearchSelectorOperator.and && _onlyAnd(left) && _onlyAnd(right),
-};
 
 String _spaced(String text) => switch (text.trim()) {
   "" => "",

@@ -275,6 +275,7 @@ class EditorTextField extends HookWidget {
                 events.onEditingComplete ?? surroundingFocusNode.requestFocus,
             onSubmitted: onSubmitted,
             onChanged: (draft) {
+              inputFieldController.typed();
               ownTextChanges.value.add(draft);
               onChanged?.call(draft);
             },

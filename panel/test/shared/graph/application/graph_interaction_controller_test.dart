@@ -3,6 +3,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
+  // A drag hears its own pointer.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group("GraphInteractionController", () {
     test("disposal during notification defers final cleanup until listeners return", () async {
       final payload = GraphDragPayload(
@@ -21,7 +24,7 @@ void main() {
 
       payload
         ..addListener(observe)
-        ..start();
+        ..start(finger: 1);
       await retired.future;
       expect(phases, [GraphDragPhase.dragging, GraphDragPhase.retired]);
       expect(payload.canHover, isFalse);
@@ -31,7 +34,7 @@ void main() {
         ..addListener(() => fail("A retired avatar cannot subscribe again"))
         ..retire()
         ..dispose();
-      expect(payload.start(), isFalse);
+      expect(payload.start(finger: 1), isFalse);
       expect(payload.claim(), isFalse);
     });
 
@@ -40,10 +43,10 @@ void main() {
       addTearDown(controller.dispose);
       final old = GraphDragPayload<GraphDragData>(
         value: const TestGraphDragData(GraphIdentifier("same")),
-      )..start();
+      )..start(finger: 1);
       final replacement = GraphDragPayload<GraphDragData>(
         value: const TestGraphDragData(GraphIdentifier("same")),
-      )..start();
+      )..start(finger: 1);
       controller
         ..beginDrag(old, Offset.zero, inside: true)
         ..beginDrag(replacement, const Offset(40, 50), inside: true);
@@ -74,7 +77,7 @@ void main() {
       addTearDown(controller.dispose);
       final payload = GraphDragPayload(
         value: const TestGraphDragData(GraphIdentifier("same")),
-      )..start();
+      )..start(finger: 1);
       controller
         ..beginDrag(payload, const Offset(20, 30), inside: true)
         ..cancelMove();
@@ -84,17 +87,20 @@ void main() {
       expect(controller.value?.inside, isFalse);
     });
 
-    test("closure retires authority and blocks late writes", () {
+    test("closure lets a drag go on and blocks late writes", () {
       final controller = GraphInteractionController();
       final payload = GraphDragPayload(
         value: const TestGraphDragData(GraphIdentifier("same")),
-      )..start();
+      )..start(finger: 1);
       controller
         ..beginDrag(payload, Offset.zero, inside: true)
         ..close();
-      final replacement = GraphDragPayload(value: payload.value)..start();
+      final replacement = GraphDragPayload(value: payload.value)
+        ..start(finger: 1);
       addTearDown(replacement.retire);
-      expect(payload.canHover, isFalse);
+      addTearDown(payload.retire);
+      expect(payload.canHover, isTrue);
+      expect(payload.onGraph, isFalse);
       expect(controller.value, isNull);
       expect(
         controller.beginDrag(replacement, Offset.zero, inside: true),
@@ -118,7 +124,7 @@ void main() {
         payload.addListener(() => observations.add(payload.phase));
         expect(payload.canHover, isTrue);
         expect(payload.claim(), isFalse);
-        expect(payload.start(), isTrue);
+        expect(payload.start(finger: 1), isTrue);
         expect(payload.claim(), isTrue);
         expect(payload.claim(), isFalse);
         final accepted = payload.value;
@@ -131,7 +137,7 @@ void main() {
         payload
           ..addListener(() => fail("A retired payload cannot notify again"))
           ..dispose();
-        expect(payload.start(), isFalse);
+        expect(payload.start(finger: 1), isFalse);
       },
     );
 

@@ -52,32 +52,11 @@ class GraphInteractionController extends ChangeNotifier
   /// The whole cells to go to a place where what moves covers nothing. It is
   /// where a drop puts it: the nearest free place, or right under the pointer
   /// when there is none near. A carrier covers nothing and may be covered.
-  (int, int) landing(GraphData data) {
-    final wanted = moveDelta(data.cellSize);
-    if (_movingIds.isEmpty) return wanted;
-    final moving = [
-      for (final id in _movingIds)
-        if (data.keyedElements[id] case final element? when element.blocks)
-          element.place,
-    ];
-    final others = [
-      for (final element in data.elements)
-        if (element.blocks && !_movingIds.contains(element.id)) element.place,
-    ];
-    bool free(int dx, int dy) =>
-        moving.every((card) => !others.any(card.translate(dx, dy).overlaps));
-    if (free(wanted.$1, wanted.$2)) return wanted;
-    final near = [
-      for (var dx = -4; dx <= 4; dx++)
-        for (var dy = -3; dy <= 3; dy++) (dx, dy),
-    ].sortedBy<num>((it) => it.$1.abs() + it.$2.abs());
-    for (final (dx, dy) in near) {
-      if (free(wanted.$1 + dx, wanted.$2 + dy)) {
-        return (wanted.$1 + dx, wanted.$2 + dy);
-      }
-    }
-    return wanted;
-  }
+  (int, int) landing(GraphData data) => graphLanding(data, {
+    for (final id in _movingIds)
+      if (data.keyedElements[id] case final element? when element.blocks)
+        id: element.place,
+  }, moveDelta(data.cellSize));
 
   /// Starts moving [origin], selected elements, and what lies on them.
   ///
@@ -255,14 +234,29 @@ class GraphInteractionController extends ChangeNotifier
     if (previous != null && !identical(previous.payload, payload)) {
       previous.payload.retire();
     }
+    _forgetDrag();
     _letGo();
     _drag = GraphDragSession(
-      payload: payload,
+      payload: payload..addListener(_dragChanged),
       globalPosition: position,
       inside: inside,
     );
+    payload.onGraph = inside;
     notifyListeners();
     return true;
+  }
+
+  /// It can end while its source is gone, or by Escape.
+  void _dragChanged() {
+    final payload = _drag?.payload;
+    if (payload?.phase == GraphDragPhase.retired) endDrag(payload!);
+  }
+
+  void _forgetDrag() {
+    _drag?.payload
+      ?..removeListener(_dragChanged)
+      ..onGraph = false;
+    _drag = null;
   }
 
   /// Checks exact gesture identity before any movement or target callback.
@@ -279,6 +273,7 @@ class GraphInteractionController extends ChangeNotifier
     final next = current.copyWith(globalPosition: position, inside: inside);
     if (next == current) return;
     _drag = next;
+    payload.onGraph = inside;
     // Nobody shows where exactly the pointer is.
     if (next.inside != current.inside) notifyListeners();
   }
@@ -296,20 +291,20 @@ class GraphInteractionController extends ChangeNotifier
 
   void endDrag(GraphDragPayload<GraphDragData> payload) {
     if (_closed || !identical(_drag?.payload, payload)) return;
-    _drag = null;
+    _forgetDrag();
     _letGo();
     notifyListeners();
   }
 
-  /// Blocks writes synchronously during graph removal.
+  /// Blocks writes synchronously during graph removal. What a person holds
+  /// goes on without the graph.
   void close() {
     if (_closed) return;
     _closed = true;
     _letGo();
     _resize = null;
     _keyboardPositions.clear();
-    _drag?.payload.retire();
-    _drag = null;
+    _forgetDrag();
   }
 
   @override

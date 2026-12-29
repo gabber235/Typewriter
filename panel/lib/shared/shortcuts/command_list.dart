@@ -30,9 +30,9 @@ const commandGroups = [
         PlaceCommands.recent,
       ], title: "Between books and pages"),
       CommandSection([
-        PlaceCommands.pin,
-        PlaceCommands.board,
         ...PlaceCommands.numbers,
+        ...PlaceCommands.pins,
+        PlaceCommands.board,
       ], title: "Pinned places"),
       CommandSection([
         NavigationCommands.openOrganization,
@@ -130,13 +130,14 @@ const commandGroups = [
         BoardCommands.showSelection,
         BoardCommands.followLine,
         BoardCommands.followLineBack,
+        HeldCommands.moveView,
       ], title: "Changing the view"),
       CommandSection([
         BoardCommands.move,
         BoardCommands.moveItems,
         BoardCommands.tidyUp,
         BoardCommands.surround,
-        HeldCommands.selectBox,
+        HeldCommands.addWithBox,
       ], title: "Moving items"),
       CommandSection([
         BoardCommands.resize,
@@ -150,6 +151,15 @@ const commandGroups = [
         BoardCommands.slideTimeline,
         HeldCommands.zoomWithWheel,
       ], title: "Exploring a timeline"),
+      CommandSection([
+        BoardCommands.tallerTracks,
+        BoardCommands.lowerTracks,
+        BoardCommands.normalTracks,
+        BoardCommands.tallerTrack,
+        BoardCommands.lowerTrack,
+        BoardCommands.normalTrack,
+        HeldCommands.sizeWithWheel,
+      ], title: "Sizing tracks"),
     ],
   ),
   CommandGroup(
@@ -409,19 +419,11 @@ abstract final class PlaceCommands {
     reach: CommandReach.page,
   );
 
-  static const pin = ItemCommand(
-    id: "place_pin",
-    label: "Pin or unpin this place",
-    description: "Give what you have open or selected a key of its own.",
-    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyB)]),
-    repeats: false,
-    reach: CommandReach.page,
-  );
   static const board = ItemCommand(
     id: "place_board",
     label: "Show pinned places",
-    description: "See all places you pinned and choose the key of each.",
-    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyB, shift: true)]),
+    description: "See what each pinned place looks like, and go to one.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyB)]),
     repeats: false,
     reach: CommandReach.page,
   );
@@ -506,6 +508,100 @@ abstract final class PlaceCommands {
       description: "Open your ninth place. Press it again to go back.",
       place: CommandPlace.realm,
       keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit9)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+  ];
+
+  /// Pins where a person is at exactly that number, one command for each.
+  static const pins = [
+    ItemCommand(
+      id: "place_pin_1",
+      label: "Pin as 1",
+      description:
+          "Pin what you have open or selected at 1. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit1, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_2",
+      label: "Pin as 2",
+      description:
+          "Pin what you have open or selected at 2. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit2, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_3",
+      label: "Pin as 3",
+      description:
+          "Pin what you have open or selected at 3. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit3, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_4",
+      label: "Pin as 4",
+      description:
+          "Pin what you have open or selected at 4. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit4, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_5",
+      label: "Pin as 5",
+      description:
+          "Pin what you have open or selected at 5. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit5, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_6",
+      label: "Pin as 6",
+      description:
+          "Pin what you have open or selected at 6. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit6, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_7",
+      label: "Pin as 7",
+      description:
+          "Pin what you have open or selected at 7. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit7, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_8",
+      label: "Pin as 8",
+      description:
+          "Pin what you have open or selected at 8. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit8, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_9",
+      label: "Pin as 9",
+      description:
+          "Pin what you have open or selected at 9. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit9, shift: true)]),
       repeats: false,
       reach: CommandReach.page,
     ),
@@ -609,6 +705,54 @@ abstract final class BoardCommands {
     description:
         "Look across tracks or move through time without moving any items.",
     keys: DirectionKeys(alt: true, optionalShift: true),
+    reach: CommandReach.page,
+  );
+  static const tallerTracks = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "taller_tracks",
+    label: "Taller tracks",
+    description: "Give all tracks of a timeline more room.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA)]),
+    reach: CommandReach.page,
+  );
+  static const lowerTracks = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "lower_tracks",
+    label: "Lower tracks",
+    description: "Fit more tracks of a timeline on screen.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA, shift: true)]),
+    reach: CommandReach.page,
+  );
+  static const normalTracks = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "normal_tracks",
+    label: "Normal height for all tracks",
+    description: "Undo every change to the height of the tracks.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyO, shift: true)]),
+    reach: CommandReach.page,
+  );
+  static const tallerTrack = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "taller_track",
+    label: "Taller track",
+    description: "Give the track you are on more room.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI)]),
+    reach: CommandReach.page,
+  );
+  static const lowerTrack = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "lower_track",
+    label: "Lower track",
+    description: "Give the track you are on less room.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI, shift: true)]),
+    reach: CommandReach.page,
+  );
+  static const normalTrack = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "normal_track",
+    label: "Normal height",
+    description: "Make the track you are on as high as the others.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyO)]),
     reach: CommandReach.page,
   );
   static const zoomIn = ItemCommand(
@@ -797,7 +941,9 @@ abstract final class NavigationCommands {
   static const dismiss = GlobalCommand(
     id: "dismiss",
     label: "Close or clear",
-    description: "Close a menu or dialog, or clear your selection.",
+    description:
+        "Close a menu or dialog, put back what you drag, or clear your "
+        "selection.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.escape)]),
     intent: CommandFlutterIntent<DismissIntent>(DismissIntent()),
   );
@@ -1118,13 +1264,21 @@ abstract final class HeldCommands {
     label: "Add or remove one with a click",
     description: "Hold this key and click to keep the rest of your selection.",
   );
-  static const selectBox = HeldCommand(
+  static const addWithBox = HeldCommand(
     key: HeldKey.shift,
-    id: "select_box",
-    label: "Select with a box",
+    id: "add_with_box",
+    label: "Add with a box",
     description:
-        "Hold this key and drag over the ground of a graph to select what the "
-        "box touches.",
+        "Drag over the empty ground of a canvas or a timeline to select what "
+        "the box touches. Hold this key to keep the rest of your selection.",
+  );
+  static const moveView = HeldCommand(
+    key: HeldKey.space,
+    id: "move_view",
+    label: "Move the view",
+    description:
+        "Hold this key and drag to move a canvas or a timeline. Dragging with "
+        "the right mouse button does the same.",
   );
   static const bothEdges = HeldCommand(
     key: HeldKey.alt,
@@ -1146,5 +1300,13 @@ abstract final class HeldCommands {
     id: "zoom_with_wheel",
     label: "Zoom with scrolling",
     description: "Hold this key and scroll to zoom where the pointer is.",
+  );
+  static const sizeWithWheel = HeldCommand(
+    key: HeldKey.alt,
+    id: "size_with_wheel",
+    label: "Size tracks with scrolling",
+    description:
+        "Hold this key and scroll to make all tracks of a timeline taller or "
+        "lower.",
   );
 }

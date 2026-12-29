@@ -149,8 +149,7 @@ void main() {
 
       expect(panel.path, "$realmPath/resource/${intro.pageId.value}");
       expect(panel.resources.selected, [intro.pageId]);
-      // Revealed in the inspector: keyboard focus on the page's first field,
-      // as Inspect gives it on a surface with a side inspector.
+      // Revealed in the inspector: keyboard focus on the page's first field.
       await panel.eventually(() => expect(panel.focused, "name"));
     });
   });

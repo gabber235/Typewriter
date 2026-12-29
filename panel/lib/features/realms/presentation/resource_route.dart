@@ -137,6 +137,20 @@ class ResourceSurface extends HookConsumerWidget {
       // Providers may not change while the page builds.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
+        final brought = ref
+            .read(leftPagesProvider(scope))
+            .takeBrought(resource);
+        final selection = ref.read(selectionProvider.notifier);
+        // Who came for something else on the page keeps that.
+        if (brought.isNotEmpty &&
+            ref
+                .read(selectionProvider)
+                .every((it) => it.id == resource.value)) {
+          selection.selectAll([
+            for (final id in brought)
+              AuthoringResourceIdentifier.inScope(scope, id),
+          ]);
+        }
         remember();
         ref.read(realmJourneyProvider(scope).notifier).arrived(resource);
         ref
@@ -303,10 +317,15 @@ class _Carries extends ConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Carrying(
-    carries: ref.watch(resourceInHandProvider) != null,
-    child: child,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final held = ref.watch(resourceInHandProvider);
+    return Carrying(
+      carries: held != null,
+      pointer: held?.at,
+      aside: held == null ? null : () => held.aside,
+      child: child,
+    );
+  }
 }
 
 /// Puts [path] below [child]. A canvas that [floats] runs on under it, and what

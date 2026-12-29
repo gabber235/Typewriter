@@ -76,6 +76,18 @@ class CharacterPart extends ChangeNotifier {
     if (!_goes) _play?.perform(act);
   }
 
+  /// Does [act] as if it began [since] seconds ago.
+  void actSince(TypewriterAct act, double since) {
+    _act = act;
+    _since = since;
+    // It was there all that time.
+    _way = _strength = 1;
+    _play?.performSince(act, since);
+  }
+
+  /// How long it did its act when it came, or null to go on from another one.
+  double? _since;
+
   bool _ownPage = true;
   bool get ownPage => _ownPage;
   set ownPage(bool ownPage) {
@@ -122,8 +134,9 @@ class CharacterPart extends ChangeNotifier {
       ..ownPage = _ownPage
       ..still = _still
       ..perform(_act);
+    if (_since case final since?) play.performSince(_act, since);
     _strength = 1;
-    if (from == null || _still) {
+    if (from == null || _still || _since != null) {
       _way = 1;
     } else {
       _from = from;

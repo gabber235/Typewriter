@@ -5,14 +5,27 @@ part "graph_view.dart";
 /// Receives an element identifier and its preview dimensions during resizing.
 typedef GraphResizeCallback = void Function(GraphIdentifier, int, int);
 
-/// Wraps the graph viewport, for example in a drop target. [toGrid] converts
-/// a global position into grid units of the canvas, or null while the canvas
-/// is not laid out.
+/// Wraps the graph viewport, for example in a drop target that lets something
+/// come to stand on its [ground].
 typedef GraphCanvasBuilder = Widget Function(
   BuildContext context,
-  Offset? Function(Offset globalPosition) toGrid,
+  GraphGround ground,
   Widget canvas,
 );
+
+/// The ground of a graph, for what brings something new to it.
+class GraphGround {
+  const GraphGround({required this.landingAt, required this.takes});
+
+  /// Where the middle of what a person carries comes to stand when they let it
+  /// go at a global position, in grid units. Null while the graph is not laid
+  /// out.
+  final Offset? Function(Offset globalPosition) landingAt;
+
+  /// Whether it can land where the pointer is now. The graph shows the place
+  /// while it can.
+  final ValueNotifier<bool> takes;
+}
 
 /// How a graph uses its place.
 enum GraphFraming {
@@ -48,9 +61,11 @@ class GraphGuide extends ChangeNotifier {
 /// resulting snapshot.
 ///
 /// A click on the empty ground puts away the selection, and without one it
-/// shows all of the graph, as [BoardCommands.showAll] does. Dragging it moves
-/// the view, and with [HeldCommands.selectBox] held it selects what the box
-/// touches. While something lies outside, a [GraphMinimap] tells where.
+/// shows all of the graph, as [BoardCommands.showAll] does. Dragging it with the
+/// mouse selects what the box touches, and a finger moves the view, as
+/// [MovesByHand] does with the other buttons. Where nothing can be selected
+/// every drag moves it. While something lies outside, a [GraphMinimap] tells
+/// where.
 ///
 /// An element follows the hand that drags it, and the place it goes to is
 /// marked on the grid. It never lands on another one when there is a free place
@@ -62,6 +77,7 @@ class Graph extends StatelessWidget {
     this.onElementsMoved,
     this.onElementsResized,
     this.canvasBuilder,
+    this.arrivals,
     this.framing = GraphFraming.centered,
     this.guide,
     this.selectableFor,
@@ -89,6 +105,10 @@ class Graph extends StatelessWidget {
   /// Wraps the viewport. Drags the graph does not own fall through its own
   /// move target to drop targets installed here.
   final GraphCanvasBuilder? canvasBuilder;
+
+  /// Tells what a person carries that is not of this graph. It lands as the
+  /// elements of the graph do.
+  final GraphArrivals? Function()? arrivals;
 
   final GraphFraming framing;
   final GraphGuide? guide;

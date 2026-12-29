@@ -122,6 +122,14 @@ class Light {
   static double sideOn(double nx, double ny, double nz) =>
       nx * nx * 0.62 + nz * nz * 0.82 + ny * ny * (ny > 0 ? 1 : 0.5);
 
+  /// Full light that comes on slowly, so the shade in the brightest places does
+  /// not get lost over white.
+  static double softly(double light) {
+    if (light <= 0.8) return light;
+    final over = (light - 0.8) * 3;
+    return 0.8 + 0.34 * over / (1 + over);
+  }
+
   /// How much an open door lets through at that [height].
   double under(double height) => ((open - height + 0.3) / 0.8).clamp(0, 1);
 

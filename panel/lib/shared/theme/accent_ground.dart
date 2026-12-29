@@ -14,9 +14,12 @@ final class AccentGround {
   Color get content => Colors.white;
   Color get contentSecondary => Colors.white.withValues(alpha: 0.9);
 
-  /// What calls for a look at it, on [content].
+  /// What calls for a look at it, on [sign].
   static const danger = Color(0xffc62828);
   static const warning = Color(0xffb26a00);
+
+  /// The ground of a sign on any card.
+  static const sign = Color(0xffffffff);
 
   /// The large icon in its corner. It is darker than the ground, so words over
   /// it read as well as beside it.

@@ -90,6 +90,51 @@ void main() {
     expect(shape.contains(const Offset(1, 1)), isFalse, reason: "it is round");
   });
 
+  testWidgets("parts close beside each other are one", (tester) async {
+    final shape = await shapeOf(
+      tester,
+      Stack(
+        children: [
+          Positioned(left: 0, top: 0, child: card(100, 100)),
+          for (final left in [10.0, 24.0, 60.0])
+            Positioned(left: left, top: 90, child: card(10, 30)),
+        ],
+      ),
+    );
+
+    expect(shape.contains(const Offset(22, 110)), isTrue);
+    expect(shape.contains(const Offset(45, 110)), isFalse);
+  });
+
+  testWidgets("a mark stands on the corner of the shape, not of the box", (
+    tester,
+  ) async {
+    const mark = ValueKey("mark");
+    var pressed = 0;
+    await tester.showComponent(
+      Center(
+        child: SizedBox(
+          key: root,
+          width: 200,
+          height: 200,
+          child: ShapeMark(
+            mark: GestureDetector(
+              key: mark,
+              onTap: () => pressed++,
+              child: card(20, 20),
+            ),
+            child: Center(child: card(100, 100)),
+          ),
+        ),
+      ),
+    );
+
+    final corner = tester.getTopLeft(find.byKey(root)) + const Offset(149, 149);
+    expect(tester.getRect(find.byKey(mark)).contains(corner), isTrue);
+    await tester.tapAt(corner);
+    expect(pressed, 1);
+  });
+
   testWidgets("what is cut off is not part of it", (tester) async {
     final shape = await shapeOf(
       tester,

@@ -203,6 +203,27 @@ class GraphLayoutResult {
     );
   }
 
+  /// This layout with those of [next] that are new in it, each where [from] has
+  /// it already.
+  GraphLayoutResult receiving(
+    GraphLayoutResult next,
+    Map<GraphIdentifier, Rect> from,
+  ) {
+    final arrived = {
+      for (final MapEntry(key: id, value: bounds) in from.entries)
+        if (!placementsById.containsKey(id))
+          id: ?next.placementsById[id]?.copyWith(bounds: bounds),
+    };
+    return arrived.isEmpty
+        ? this
+        : GraphLayoutResult(
+            data: data,
+            placementsById: {...placementsById, ...arrived},
+            movingIds: movingIds,
+            movingEdges: {for (final edge in _allEdges) edge.edge.id: edge},
+          );
+  }
+
   /// This layout with [ids] held [by] so far from their place. Nothing else
   /// changes, so it is made on every move of a hand.
   GraphLayoutResult holding(Set<GraphIdentifier> ids, Offset by) =>
@@ -304,6 +325,17 @@ class GraphLayoutResult {
           placed,
     ];
   }();
+
+  /// What [placed] stands in, such as the card of a host with its parts, or
+  /// null when it stands by itself.
+  GraphPlacedElement? carrierOf(GraphPlacedElement placed) =>
+      placed.element.priority == 0
+      ? null
+      : paintOrder.firstWhereOrNull(
+          (other) =>
+              other.element.priority < placed.element.priority &&
+              other.element.place.contains(placed.element.place),
+        );
 
   GraphPlacedEdge? edge(String id) =>
       _allEdges.firstWhereOrNull((placed) => placed.edge.id == id);
