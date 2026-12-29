@@ -210,6 +210,41 @@ void main() {
     expect(faults, isEmpty);
   });
 
+  testWidgets("who is reeled in swims along the reeds, not through them", (
+    tester,
+  ) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = LakeScene(pixels);
+    final faults = <String, double>{};
+    for (var chosen = 0; chosen < 2; chosen++) {
+      final actor = (chosen == 0 ? scene.rival : scene.you).actor;
+      // Arms that flail may brush them.
+      final arms = <Box>{};
+      for (final arm in [actor.leftArm, actor.rightArm]) {
+        arm.visit(actor.place, (box, _) => arms.add(box));
+      }
+      // Before this the line still mows them down.
+      for (var at = TheBigOne.heaves[2]; at < TheBigOne.flies; at += 1 / 30) {
+        scene.play(Take(at: at, life: at, chosen: chosen));
+        final body = <_Solid>[];
+        actor.whole.visit(actor.place, (box, place) {
+          if (!box.item && !arms.contains(box)) body.add(_Solid(box, place));
+        });
+        for (final (i, reed) in scene.things.whereType<Reed>().indexed) {
+          if (!reed.shown) continue;
+          for (final part in _Solid.of(reed, items: true)) {
+            for (final solid in body) {
+              final deep = solid.into(part);
+              if (deep < 1.6) continue;
+              faults["$chosen: reed $i at ${at.toStringAsFixed(2)}"] = deep;
+            }
+          }
+        }
+      }
+    }
+    expect(faults, isEmpty);
+  });
+
   testWidgets("the pickaxe strikes the emerald of the gate", (tester) async {
     final pixels = (await tester.runAsync(Pixels.painted))!;
     final scene = GateScene(pixels)
