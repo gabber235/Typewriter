@@ -47,8 +47,6 @@ void main() {
     expect(panel.field("amount from Guard formula").value, "bounty");
     expect(find.text("value"), findsNothing);
 
-    await panel.field("Name").focus();
-    await panel.tabTo("Fill in amount from Thief", limit: 80);
     await panel.field("amount from Smith formula").type("250");
     await panel.eventually(
       () => expect(amounts(panel), {
@@ -78,10 +76,7 @@ void main() {
     await panel.item("Greet").select();
 
     expect(panel.field("protagonist from Smith formula").value, "100");
-    expect(
-      find.bySemanticsLabel("Fill in protagonist from Thief"),
-      findsOneWidget,
-    );
+    expect(find.byTooltip("Fill in protagonist from Thief"), findsOneWidget);
   });
 
   testWidgets("an entry no link leads to shows no table", (tester) async {
@@ -130,8 +125,10 @@ void main() {
 
     await panel.item("Pay").select();
     await panel.field("Name").focus();
-    await panel.tabTo("Fill in amount from Thief", limit: 80);
-    await panel.press(LogicalKeyboardKey.enter);
+    await panel.activateWithKeyboard(
+      find.tooltip("Fill in amount from Thief"),
+      limit: 80,
+    );
     await panel.settle();
 
     expect(panel.working.read(_amountOf("Thief")), isA<PortablePathValue>());

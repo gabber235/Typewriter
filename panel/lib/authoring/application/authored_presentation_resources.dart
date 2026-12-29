@@ -141,7 +141,8 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     ]);
     final ids = memberList.map((member) => member.resource).toSet();
     final edges = <PortableResourceEdge>[];
-    for (final link in authored.links) {
+    // What a formula reads of another entry is no way to go, so it is no line.
+    for (final link in authored.drawnLinks) {
       if (!ids.contains(link.first) || !ids.contains(link.second)) continue;
       final stored = switch ((link.firstLocation, link.secondLocation)) {
         (final path?, _) => skir.ValueLocation(
@@ -334,17 +335,17 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
           .linkOutletsOf(member.resource);
     }
     // An event can follow on another entry like any other, so only the lines of
-    // the page tell where something begins.
+    // the page tell where something begins. What a formula reads draws none.
     final ids = {for (final member in members) member.resource};
     final lines = [
-      for (final link in authored.links)
+      for (final link in authored.drawnLinks)
         if (ids.contains(link.first) && ids.contains(link.second)) link,
     ];
     final leaves = {for (final line in lines) line.first};
     final follows = {for (final line in lines) line.second};
     ResourceFlow flowOf(PortableResourceMember member) {
       final ways = outlets[member.resourceProjection.configuration]!;
-      if (ways.any((way) => way.within != null)) {
+      if (ways.any((way) => way.weighs)) {
         return ResourceFlow.chooses;
       }
       return leaves.contains(member.resource) &&

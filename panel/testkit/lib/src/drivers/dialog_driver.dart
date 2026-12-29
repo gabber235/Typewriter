@@ -2,6 +2,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/drivers/component_driver.dart";
 import "package:typewriter_testkit/src/drivers/semantics.dart";
+import "package:typewriter_testkit/src/drivers/shared/holding.dart";
 
 /// The dialog in front of the panel, found by the message it shows.
 final class DialogDriver extends ComponentDriver {

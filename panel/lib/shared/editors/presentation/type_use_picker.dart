@@ -49,6 +49,10 @@ Future<skir.TypeUse?> showTypeUsePicker(
       ),
       DirectTypeUseCandidate(:final type) => _typeUseDisplay(catalog, type),
     },
+    words: (candidate) => switch (candidate) {
+      DirectTypeUseCandidate(:final type) => type.inWords,
+      TypeSelectionCandidate() => null,
+    },
   );
   if (selected == null || !context.mounted) return null;
   return switch (selected) {
@@ -163,7 +167,8 @@ List<TypeUseCandidate> _typeUseSearchCandidates(CheckedEditorCatalog catalog) {
   for (final scalar in _scalarTypes) {
     for (final type in [
       skir.TypeUse.wrapScalar(scalar),
-      skir.TypeUse.createNullable(value: skir.TypeUse.wrapScalar(scalar)),
+      if (scalar != skir.ScalarKind.unit)
+        skir.TypeUse.createNullable(value: skir.TypeUse.wrapScalar(scalar)),
     ]) {
       candidates.add(TypeUseCandidate.direct(type));
     }
@@ -321,6 +326,56 @@ final class _TypeUseCompositionPickerState
         Teller.of(context).problem(message);
     }
   }
+}
+
+/// How a type looks and reads that no extension describes.
+typedef TypeInWords = ({IconData icon, String about});
+
+extension PlainTypesInWords on skir.TypeUse {
+  /// What a creator reads about a plain type, or null for any other.
+  TypeInWords? get inWords => switch (this) {
+    skir.TypeUse_nullableWrapper(:final value) => value.value.inWords,
+    skir.TypeUse_scalarWrapper(:final value) => switch (value) {
+      skir.ScalarKind.unit => (
+        icon: Icons.block_rounded,
+        about: "Holds no value at all",
+      ),
+      skir.ScalarKind.boolean => (
+        icon: Icons.toggle_on_outlined,
+        about: "Whether something is so, such as a door that is open",
+      ),
+      skir.ScalarKind.text => (
+        icon: Icons.notes_rounded,
+        about: "Words, such as a name or a message",
+      ),
+      skir.ScalarKind.bytes => (
+        icon: Icons.data_array_rounded,
+        about: "Data that only an extension can read",
+      ),
+      skir.ScalarKind.decimal => (
+        icon: Icons.payments_outlined,
+        about: "A number that never rounds, such as money",
+      ),
+      skir.ScalarKind.timestamp => (
+        icon: Icons.event_rounded,
+        about: "A moment, such as when a player joined",
+      ),
+      skir.ScalarKind.duration => (
+        icon: Icons.timer_outlined,
+        about: "How long something takes, such as five minutes",
+      ),
+      skir.ScalarKind_integerWrapper() => (
+        icon: Icons.tag_rounded,
+        about: "Counts in whole steps, such as coins or kills",
+      ),
+      skir.ScalarKind_floatWrapper() => (
+        icon: Icons.straighten_rounded,
+        about: "A number with decimals, such as a distance",
+      ),
+      _ => null,
+    },
+    _ => null,
+  };
 }
 
 /// Tells [selection] apart from every other in a search.

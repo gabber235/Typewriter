@@ -137,7 +137,7 @@ void main() {
     await tester.pumpAndSettle();
     await chooser.search("Text");
     expect(chooser.result("Text"), findsOneWidget);
-    expect(chooser.result("Text?"), findsOneWidget);
+    expect(chooser.result("Text or empty"), findsOneWidget);
     await tester.tap(chooser.result("Text"));
     await tester.pumpAndSettle();
 

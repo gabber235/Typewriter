@@ -119,15 +119,25 @@ void main() {
     );
   });
 
+  testWidgets(
+    "a folded link says where it leads and what makes it special, not "
+    "what it fills in there",
+    (tester) async {
+      await _inspect(tester, "Random Gate: weather");
+
+      expect(find.text("Calm sea, weight 3"), findsOneWidget);
+      expect(find.textContaining("Input value"), findsNothing);
+    },
+  );
+
   testWidgets("a folded part stays folded for the next of its kind", (
     tester,
   ) async {
     final panel = await _inspect(tester, "Event: says_the_light_burns");
-    final folds = find.bySemanticsLabel("Expand").evaluate().length;
     await tester.tap(find.bySemanticsLabel("Collapse").first);
     await panel.settle();
     await panel.eventually(
-      () => expect(find.bySemanticsLabel("Expand"), findsNWidgets(folds + 1)),
+      () => expect(find.bySemanticsLabel("Collapse"), findsNothing),
     );
 
     panel.container.read(selectionProvider.notifier).selectAll([
@@ -138,7 +148,12 @@ void main() {
     ]);
     await panel.settle();
     await panel.eventually(
-      () => expect(find.bySemanticsLabel("Expand"), findsNWidgets(folds + 1)),
+      () => expect(panel.field("Name").value, "steps_ashore"),
+    );
+    expect(find.bySemanticsLabel("Collapse"), findsNothing);
+    await tester.tap(find.bySemanticsLabel("Expand").first);
+    await panel.eventually(
+      () => expect(find.bySemanticsLabel("Collapse"), findsOneWidget),
     );
   });
 

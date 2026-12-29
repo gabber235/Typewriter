@@ -67,6 +67,16 @@ extension PortableValueTree on skir.DataValue {
     _ => null,
   };
 
+  /// Whether this link of a chain has a condition that is anything but always
+  /// met.
+  bool get hasCondition {
+    final condition = authoredField("condition");
+    if (condition == null) return false;
+    return condition.authoredActualType?.definition != skir.varValueCase ||
+        condition.authoredField("value")?.authoredPayload !=
+            skir.DataValue.wrapBoolean(true);
+  }
+
   skir.DataValue? authoredField(String name) {
     final record = authoredRecord;
     if (record == null) return null;

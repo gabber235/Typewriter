@@ -374,14 +374,7 @@ extension ResourceDropFacts on AuthoringDocument {
         value: skir.DataValue.createRecord(fields: record.fields),
       ),
     );
-    final link = catalog.onlyReferenceIn(item);
-    if (link == null) return null;
-    return LinkItems(
-      link: link,
-      record: link.segments.isEmpty
-          ? null
-          : selectionOfUse(catalog.namedUse(item)!),
-    );
+    return catalog.linkItemsOf(item);
   }
 
   /// The resources linked at or below [location].
@@ -531,6 +524,19 @@ abstract class LinkItems with _$LinkItems {
       );
 }
 
+extension LinkItemTypes on CheckedEditorCatalog {
+  /// How items of the type [item] hold a link, or null when they do not hold
+  /// one each.
+  LinkItems? linkItemsOf(skir.TypeUse? item) {
+    final link = onlyReferenceIn(item);
+    if (link == null) return null;
+    return LinkItems(
+      link: link,
+      record: link.segments.isEmpty ? null : selectionOfUse(namedUse(item)!),
+    );
+  }
+}
+
 /// A new item for a dropped link: what the Realm was asked to prepare, and what
 /// it prepared.
 @freezed
@@ -550,7 +556,15 @@ extension LinkItemStarts on AuthoringDocument {
     prepareValue,
   ) async {
     final record = linkItemsAt(location)?.record;
-    if (record == null) return null;
+    return record == null ? null : startOfLinkRecord(record, prepareValue);
+  }
+
+  /// What a new item of the type [record] starts as.
+  Future<PreparedLinkItem> startOfLinkRecord(
+    skir.TypeSelection record,
+    Future<skir.PreparedValue> Function(skir.ValuePreparationRequest request)
+    prepareValue,
+  ) async {
     final request = skir.ValuePreparationRequest(
       catalog: generation,
       target: skir.PreparationTarget.wrapRecord(record),
