@@ -125,7 +125,9 @@ A reset sets every stored value of a player back to its default, which is not st
 - What a requirement refuses keeps its value, and the rest is reset in the same transaction. The answer names what stayed and why, so that the panel can show it.
 - The result is judged as a whole, with the values that stayed in place. When that cannot be made to hold, nothing is reset.
 - A thing that goes with the player stays when what points to it may not be emptied, so nothing points to a thing that is gone.
-- Deleting a player checks nothing and always works.
+- Data in fields follows the same rule as one value. `stats(alice)` starts again with its defaults, so its requirements are checked, and when one refuses, all its fields stay. A thing with an `Id`, such as her pet, ends, so its own requirements are not checked, as with a [`drop`](#drop).
+- Deleting a player checks nothing and always works. A deleted player who is online can store nothing until they connect again.
+- A wipe is for game verification only. It removes everything like a delete and checks nothing, and the player can go on at once.
 
 ### Lifecycle events
 
