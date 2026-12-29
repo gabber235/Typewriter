@@ -205,8 +205,11 @@ void main() {
       );
       await tester.pressInStory(LogicalKeyboardKey.keyK, primary: true);
       await tester.runStory();
-      await tab(tester, back: true);
-      expect(panel.hasFocusOn("Type"), isTrue);
+      for (final filter in ["Only new", "Type"]) {
+        await tab(tester, back: true);
+        expect(panel.hasFocusOn(filter), isTrue, reason: filter);
+      }
+      await tab(tester);
       await tab(tester);
       expect(panel.queryBar.isFocused, isTrue);
 
