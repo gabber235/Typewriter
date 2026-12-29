@@ -1036,9 +1036,10 @@ class _GraphView extends HookConsumerWidget {
       if (one == null) return;
       final wasThere = known.value.contains(one.id);
       known.value = const {};
-      // What a person clicks stays where it is, also at the edge.
+      // What a person clicks stays where it is, also at the edge. What was out
+      // of sight comes to the middle, where the eye finds it at once.
       if (!wasThere && !viewport.visible(size.value).overlaps(one.bounds)) {
-        viewport.reveal(one.bounds, size.value);
+        viewport.lookAt(one.bounds.center, size.value, animate: true);
       }
     });
   }

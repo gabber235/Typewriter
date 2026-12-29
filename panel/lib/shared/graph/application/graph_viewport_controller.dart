@@ -20,14 +20,17 @@ class GraphViewportController {
   VoidCallback? _valueListener;
   AnimationStatusListener? _statusListener;
 
+  /// The way of the running animation.
+  Matrix4Tween? _way;
+
   /// Where the running animation ends.
-  Matrix4? _goal;
+  Matrix4? get _goal => _way?.end;
 
   /// Whether everything goes to its place at once, for reduced motion.
   bool still = false;
 
   /// Whether it is on its way to another place.
-  bool get moving => _goal != null;
+  bool get moving => _way != null;
 
   /// Stops where it is, for a person who takes over.
   void hold() {
@@ -46,11 +49,13 @@ class GraphViewportController {
       transformation.value = target;
       return;
     }
-    _goal = target;
-    final tween = Matrix4Tween(
+    final way = _way = Matrix4Tween(
       begin: Matrix4.copy(transformation.value),
       end: target,
-    ).animate(CurvedAnimation(parent: _animation, curve: curve));
+    );
+    final tween = way.animate(
+      CurvedAnimation(parent: _animation, curve: curve),
+    );
 
     void valueListener() {
       transformation.value = tween.value;
@@ -61,7 +66,7 @@ class GraphViewportController {
           status != AnimationStatus.dismissed) {
         return;
       }
-      transformation.value = target;
+      transformation.value = way.end!;
       _removeAnimationListeners();
     }
 
@@ -126,13 +131,18 @@ class GraphViewportController {
   }
 
   /// Keeps the scene point at the viewport's center there after the viewport
-  /// grew by [sizeChange], such as when a pane opens beside the graph.
+  /// grew by [sizeChange], such as when a pane opens beside the graph. What is
+  /// on its way to the middle still arrives there.
   void keepCenter({required Offset sizeChange}) {
-    transformation.value = Matrix4.translationValues(
-      sizeChange.dx / 2,
-      sizeChange.dy / 2,
-      0,
-    )..multiply(transformation.value);
+    Matrix4 moved(Matrix4 from) =>
+        Matrix4.translationValues(sizeChange.dx / 2, sizeChange.dy / 2, 0)
+          ..multiply(from);
+    if (_way case final way?) {
+      way
+        ..begin = moved(way.begin!)
+        ..end = moved(way.end!);
+    }
+    transformation.value = moved(transformation.value);
   }
 
   /// Puts the scene where all of [content] shows in [viewport], never larger
@@ -371,7 +381,7 @@ class GraphViewportController {
     }
     _valueListener = null;
     _statusListener = null;
-    _goal = null;
+    _way = null;
   }
 
   void dispose() {
