@@ -67,8 +67,11 @@ void main() {
 
     await panel.eventually(() => expect(panel.shows("3 people"), isTrue));
     expect(panel.shows("1 joined lately"), isTrue);
-    expect(find.bySemanticsLabel("No services yet"), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp("^1 invite link,")), findsOneWidget);
+    expect(find.bySemanticsLabel("No services."), findsOneWidget);
+    expect(
+      find.bySemanticsLabel("1 invite link. No uses yet."),
+      findsOneWidget,
+    );
   });
 
   group("who gets in", () {

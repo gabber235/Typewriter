@@ -11,6 +11,11 @@ final began = DateTime(2026, 12, 29, 12);
 
 final _page = _named("Arrival at the quay");
 
+final _scope = AuthoringScope(
+  organizationId: acme.organizationId,
+  realmId: skir.recordId("realm_instance:main"),
+);
+
 /// The page canvas on the real definitions of the engine.
 void main() {
   Future<PanelDriver> openPage(
@@ -26,13 +31,7 @@ void main() {
         if (run != null) _Runs(run),
       ],
       at: PanelLocation.route(
-        const RealmRouteTree().surface(
-          AuthoringScope(
-            organizationId: acme.organizationId,
-            realmId: skir.recordId("realm_instance:main"),
-          ),
-          document.open(_page),
-        ),
+        const RealmRouteTree().surface(_scope, document.open(_page)),
       ),
     );
     await panel.eventually(() => find.byType(Graph).evaluate().isNotEmpty);
@@ -233,6 +232,32 @@ void main() {
       expect(panel.search.result("Welcome").isShown, isTrue);
     },
   );
+
+  testWidgets("what gets selected from elsewhere while it is out of sight "
+      "comes to the middle, also when the inspector opens beside it", (
+    tester,
+  ) async {
+    final panel = await openPage(tester);
+    final graph = find.byType(Graph);
+    final card = find.ancestor(
+      of: find.descendant(of: graph, matching: find.text("Welcome")),
+      matching: find.byType(ResourceNode),
+    );
+    expect(card, findsOneWidget);
+    for (var i = 0; i < 6; i++) {
+      await panel.graph.pan(const Offset(-300, 0));
+    }
+    expect(card, findsNothing);
+    final before = tester.getSize(graph);
+
+    await panel.selectAll([
+      AuthoringResourceIdentifier.inScope(_scope, _named("welcome")),
+    ]);
+
+    expect(tester.getSize(graph).width, lessThan(before.width));
+    final off = tester.getCenter(card) - tester.getCenter(graph);
+    expect(off.distance, lessThan(1));
+  });
 
   testWidgets("what floats over the page lets a card through", (tester) async {
     final panel = await openPage(tester);

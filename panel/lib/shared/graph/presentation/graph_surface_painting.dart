@@ -23,25 +23,26 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     }
 
     final edges = visibleEdges;
+    final drawing = this.drawing;
     around((canvas) {
       if (film > 0) _paintFilm(canvas);
-      _paintDots(canvas);
+      _paintDots(canvas, drawing);
       for (final MapEntry(key: id, value: slot) in hold.value.slots.entries) {
         canvas.drawPath(
           _shapeOf(id, slot),
           Paint()..color = style.light.withValues(alpha: 0.18),
         );
       }
-      _paintEdges(canvas, edges);
+      _paintEdges(canvas, edges, drawing);
       if (film > 0) _paintGlow(canvas);
-      _paintSketches(canvas);
+      _paintSketches(canvas, drawing);
     });
     _paintChildren(context, offset);
     around((canvas) {
       if (film > 0) _paintRims(canvas);
-      _paintLabels(canvas, edges);
-      _paintNames(canvas);
-      _paintCalls(canvas);
+      _paintLabels(canvas, edges, drawing);
+      _paintNames(canvas, drawing);
+      _paintCalls(canvas, drawing);
       _paintMarks(canvas);
     });
   }
@@ -112,7 +113,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     }
   }
 
-  void _paintDots(Canvas canvas) {
+  void _paintDots(Canvas canvas, PageDrawing? drawing) {
     final cellSize = graphLayout.data.cellSize;
     final pattern = _dotPattern;
     final spacing = cellSize * pattern.stride;
@@ -130,21 +131,28 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         );
       }
     }
-    final paint = Paint()
-      ..strokeWidth = pattern.radius * 2
-      ..strokeCap = StrokeCap.round
-      ..color = style.dot;
-    canvas.drawPoints(PointMode.points, retained, paint);
-    if (pattern.fadingOpacity > 0) {
-      canvas.drawPoints(
-        PointMode.points,
-        fading,
-        paint
-          ..color = style.dot.withValues(
-            alpha: style.dot.a * pattern.fadingOpacity,
-          ),
-      );
+    // Dots that are as far as each other are drawn at once.
+    const steps = 8;
+    int stepOf(Offset dot) =>
+        drawing == null ? steps : (drawing.groundAt(dot) * steps).round();
+    void paintAll(List<Offset> dots, double shows) {
+      for (final MapEntry(key: step, value: same)
+          in dots.groupListsBy(stepOf).entries) {
+        if (step == 0) continue;
+        canvas.drawPoints(
+          PointMode.points,
+          same,
+          Paint()
+            ..strokeWidth =
+                pattern.radius * 2 * Curves.easeOutBack.transform(step / steps)
+            ..strokeCap = StrokeCap.round
+            ..color = style.dot.withValues(alpha: style.dot.a * shows),
+        );
+      }
     }
+
+    paintAll(retained, 1);
+    if (pattern.fadingOpacity > 0) paintAll(fading, pattern.fadingOpacity);
     for (final near in hold.value.slots.values.followedBy([?marks.resized])) {
       _paintDotsNear(canvas, near, pattern.radius);
     }
@@ -200,7 +208,11 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       ) ??
       (Path()..addRRect(RRect.fromRectAndRadius(bounds, _corner)));
 
-  void _paintEdges(Canvas canvas, List<GraphPlacedEdge> edges) {
+  void _paintEdges(
+    Canvas canvas,
+    List<GraphPlacedEdge> edges,
+    PageDrawing? drawing,
+  ) {
     final any = light.lightsAny(edges);
     final anyBefore = lightBefore.lightsAny(edges);
     double lit(GraphLight by, GraphEdge edge) => by.lights(edge) ? 1 : 0;
@@ -242,14 +254,48 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         ),
         shows,
       )!.withValues(alpha: placed.presence);
+      final whole = _fromOutline(placed);
+      // It sets off once what it comes from is there.
+      final drawn = _drawnOf(placed, drawing);
+      if (drawn == 0) continue;
       _paintLine(
         canvas,
-        _fromOutline(placed),
+        drawn == 1 ? whole : _startOf(whole, drawn),
         color,
-        arrow: placed.edge.path == null,
+        arrow: placed.edge.path == null && drawn == 1,
         width: 2 + lights[placed]! * 0.5,
       );
     }
+  }
+
+  /// How much of the way of [line] is drawn.
+  double _drawnOf(GraphPlacedEdge line, PageDrawing? drawing) => drawing == null
+      ? 1
+      : const Interval(
+          0.3,
+          1,
+          curve: Curves.easeInOut,
+        ).transform(drawing.risenAt(line.path.first));
+
+  /// The first [share] of [way].
+  List<Offset> _startOf(List<Offset> way, double share) {
+    final lengths = [
+      for (final (index, corner) in way.skip(1).indexed)
+        (corner - way[index]).distance,
+    ];
+    var left = lengths.sum * share;
+    final start = [way.first];
+    for (final (index, length) in lengths.indexed) {
+      if (length >= left) {
+        if (length > 0) {
+          start.add(Offset.lerp(way[index], way[index + 1], left / length)!);
+        }
+        break;
+      }
+      start.add(way[index + 1]);
+      left -= length;
+    }
+    return start;
   }
 
   /// The way of [line]. Where the outline of its element steps back from its
@@ -292,34 +338,18 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       canvas.drawPath(roundedPath(corners, radius: 12), paint);
       return;
     }
-    final end = corners.last;
-    final way = end - corners[corners.length - 2];
-    if (way.distance == 0) {
+    final (:way, :head) = arrowedLine(corners, pixel: _pixel);
+    if (head == null) {
       canvas.drawPath(roundedPath(corners, radius: 12), paint);
       return;
     }
-    final along = way / way.distance;
-    final aside = Offset(-along.dy, along.dx);
-    final length = min(max(9.0, 4.5 * _pixel), way.distance * 0.7);
-    final tip = end - along * min(3, way.distance * 0.1);
-    final base = tip - along * length;
     canvas
       ..drawPath(
-        roundedPath([...corners.take(corners.length - 1), base], radius: 12),
+        roundedPath(way, radius: 12),
         paint..strokeCap = StrokeCap.butt,
       )
       ..drawPath(
-        Path()
-          ..moveTo(tip.dx, tip.dy)
-          ..lineTo(
-            base.dx + aside.dx * length * 0.52,
-            base.dy + aside.dy * length * 0.52,
-          )
-          ..lineTo(
-            base.dx - aside.dx * length * 0.52,
-            base.dy - aside.dy * length * 0.52,
-          )
-          ..close(),
+        head,
         Paint()
           ..color = color
           ..strokeWidth = 1.5
@@ -333,13 +363,14 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     return max(film, lerpDouble(open(lightBefore), open(light), turned)!);
   }
 
-  void _paintSketches(Canvas canvas) {
+  void _paintSketches(Canvas canvas, PageDrawing? drawing) {
     for (final placed in graphLayout.paintOrder) {
       final sketch = placed.element.sketch;
       if (sketch == null || !placed.isVisibleIn(viewport)) continue;
       final mounted = visibleIds.contains(placed.id);
       if (mounted && detail == 1) continue;
-      final shows = placed.presence * _opennessOf(placed.id);
+      final shows =
+          placed.presence * _opennessOf(placed.id) * _shownAt(placed, drawing);
       final shape = _shapeOf(placed.id, placed.bounds);
       final glow = _glowOf(placed.id);
       final (low, high) = GraphFilm.of(glow);
@@ -370,6 +401,10 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       );
     }
   }
+
+  /// How much of [placed] is there while the page is drawn.
+  double _shownAt(GraphPlacedElement placed, PageDrawing? drawing) =>
+      clampDouble((drawing?.risenAt(placed.bounds.topLeft) ?? 1) * 3, 0, 1);
 
   /// Its name grows from where it is on the element to all of its room, and
   /// back, so it is one name all the way.
@@ -479,7 +514,11 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     each(context, (placed) => detail > 0 && held.contains(placed.id));
   }
 
-  void _paintLabels(Canvas canvas, List<GraphPlacedEdge> edges) {
+  void _paintLabels(
+    Canvas canvas,
+    List<GraphPlacedEdge> edges,
+    PageDrawing? drawing,
+  ) {
     final readable = clampDouble((scale - 0.5) / 0.12, 0, 1);
     if (readable == 0) return;
     final any = light.lightsAny(edges);
@@ -494,13 +533,16 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     for (final placed in edges) {
       final area = places[placed];
       if (area == null) continue;
+      // The line has to get there first.
+      final drawn = const Interval(0.5, 1).transform(_drawnOf(placed, drawing));
       final shows =
           placed.presence *
           readable *
+          drawn *
           (any && !light.lights(placed.edge) ? 0.45 : 1);
       canvas.drawRRect(
         RRect.fromRectAndRadius(area, const Radius.circular(6)),
-        Paint()..color = style.ground.withValues(alpha: 0.8 * readable),
+        Paint()..color = style.ground.withValues(alpha: 0.8 * readable * drawn),
       );
       final words = wordsOf(placed.edge.label!);
       _paintWords(
@@ -514,7 +556,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
 
   /// Far away only where a line of elements begins has its name, always as
   /// large, and never one over another.
-  void _paintNames(Canvas canvas) {
+  void _paintNames(Canvas canvas, PageDrawing? drawing) {
     final shows = 1 - clampDouble((scale - 0.3) / 0.06, 0, 1);
     if (shows == 0) return;
     Rect aboveOf(GraphPlacedElement placed, TextPainter words) => Rect.fromLTWH(
@@ -555,7 +597,13 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       taken.add(area);
       // On the film only the way that glows is told out loud.
       final quiet = film * 0.55 * (1 - (_glowOf(placed.id)?.shows ?? 0));
-      _paintName(canvas, words, area, shows * (1 - quiet), ground: 0.85);
+      _paintName(
+        canvas,
+        words,
+        area,
+        shows * _shownAt(placed, drawing) * (1 - quiet),
+        ground: 0.85,
+      );
     }
     if (whole != null) {
       _paintName(canvas, whole, taken.first, shows, ground: 1);
@@ -564,10 +612,11 @@ extension _GraphSurfacePainting on RenderGraphSurface {
 
   /// What calls for a look has a dot that never gets too small to see. Its
   /// card tells about it, which answers a pointer from afar too.
-  void _paintCalls(Canvas canvas) {
+  void _paintCalls(Canvas canvas, PageDrawing? drawing) {
     double showsOf(GraphPlacedElement placed) =>
         placed.presence *
         _opennessOf(placed.id) *
+        _shownAt(placed, drawing) *
         (visibleIds.contains(placed.id) ? 1 - detail : 1);
     final radius = max(GraphSketch.markRadius, 8 * _pixel);
     for (final placed in graphLayout.paintOrder) {

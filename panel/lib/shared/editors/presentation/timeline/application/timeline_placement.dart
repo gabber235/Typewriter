@@ -75,18 +75,36 @@ class TimelinePlacementEngine {
     );
   }
 
-  /// Tells every one of [elements] what is before and after it in its lane.
+  /// Tells every one of [elements] what is before and after it in its lane. One
+  /// that holds others is in all of theirs.
   List<TimelinePlacedElement> _amongOthers(
     List<TimelinePlacedElement> elements,
   ) {
-    final lanes = groupBy(elements, (it) => (it.trackId, it.laneIndex));
+    final lanes = <(TimelineIdentifier, int), List<TimelinePlacedElement>>{};
+    final byId = {for (final placed in elements) placed.element.id: placed};
+    for (final placed in elements) {
+      for (var lane = 0; lane < placed.laneCount; lane++) {
+        lanes
+            .putIfAbsent((placed.trackId, placed.laneIndex + lane), () => [])
+            .add(placed);
+      }
+    }
+    bool holds(TimelinePlacedElement outer, TimelinePlacedElement? inner) =>
+        switch (byId[inner?.element.parentId]) {
+          final owner? => identical(owner, outer) || holds(outer, owner),
+          null => false,
+        };
     final among = Map<TimelinePlacedElement, TimelinePlacedElement>.identity();
-    for (final lane in lanes.values) {
-      final ordered = lane.sortedBy<num>((it) => it.rect.left);
+    for (final MapEntry(key: (_, lane), value: there) in lanes.entries) {
+      final ordered = there.sortedBy<num>((it) => it.rect.left);
       for (final (index, placed) in ordered.indexed) {
+        if (placed.laneIndex != lane) continue;
         among[placed] = placed.between(
-          index == 0 ? null : ordered[index - 1],
-          ordered.elementAtOrNull(index + 1),
+          ordered.take(index).lastWhereOrNull((other) => !holds(other, placed)),
+          ordered
+              .skip(index + 1)
+              .firstWhereOrNull((other) => !holds(other, placed)),
+          within: byId[placed.element.parentId],
         );
       }
     }
@@ -121,6 +139,7 @@ class TimelinePlacementEngine {
     required Rect visibleBounds,
     required TimelineTrackGeometry trackGeometry,
     required TimelineMotion? motion,
+    int depth = 0,
     int laneOffset = 0,
     int frameOffset = 0,
     double laneAt = 0,
@@ -137,8 +156,9 @@ class TimelinePlacementEngine {
     }
 
     final rect = _rectForPlacement(
-      element: placement.element,
+      placement: placement,
       pose: pose,
+      depth: depth,
       laneAt: laneAt,
       frameAt: frameAt,
       trackTop: trackGeometry.top,
@@ -146,21 +166,14 @@ class TimelinePlacementEngine {
       style: style,
     );
 
-    final childrenRect = _rectForChildren(
-      placement: placement,
-      parentRect: rect,
-      style: style,
-    );
-
-    if (rect.overlaps(visibleBounds) ||
-        (childrenRect?.overlaps(visibleBounds) ?? false)) {
+    if (rect.overlaps(visibleBounds)) {
       visibleElements.add(
         TimelinePlacedElement(
           trackId: placement.trackId,
           element: placement.element,
           laneIndex: laneIndex,
+          laneCount: placement.height,
           rect: rect,
-          childrenRect: childrenRect,
           previewState: placement.previewState,
           frames: (
             frameOffset + placement.element.startFrame,
@@ -176,7 +189,10 @@ class TimelinePlacementEngine {
       );
     }
 
-    for (final child in placement.children) {
+    for (final child in [
+      ...?motion?.leavingOwner(placement),
+      ...placement.children,
+    ]) {
       _collectVisibleElements(
         placement: child,
         visibleElements: visibleElements,
@@ -185,6 +201,7 @@ class TimelinePlacementEngine {
         visibleBounds: visibleBounds,
         trackGeometry: trackGeometry,
         motion: motion,
+        depth: depth + 1,
         laneOffset: laneIndex + 1,
         frameOffset: frameOffset + placement.element.startFrame,
         laneAt: laneAt + pose.lane + 1,
@@ -193,21 +210,26 @@ class TimelinePlacementEngine {
     }
   }
 
+  /// A segment is as high as everything in it, with some of its own ground left
+  /// below that.
   Rect _rectForPlacement({
-    required TimelineElement element,
+    required TimelineTrackBlockPlacement placement,
     required TimelinePose pose,
+    required int depth,
     required double laneAt,
     required double frameAt,
     required double trackTop,
     required TimelineViewport viewport,
     required TimelineStyle style,
   }) {
+    final inset = style.nestedInset * depth;
     final y =
         trackTop +
         style.trackPadding +
-        (laneAt + pose.lane) * (style.laneHeight + style.laneGap);
+        (laneAt + pose.lane) * (style.laneHeight + style.laneGap) -
+        inset;
 
-    if (element is TimelineKeyframe) {
+    if (placement.element is TimelineKeyframe) {
       final x =
           viewport.frameCenterToPixel(frameAt + pose.start) -
           style.keyframeWidth / 2;
@@ -218,25 +240,7 @@ class TimelinePlacementEngine {
     final endX = viewport.frameToPixel(frameAt + pose.end + 1);
     final width = max(style.minSegmentWidth, endX - startX);
 
-    return Rect.fromLTWH(startX, y, width, style.laneHeight);
-  }
-
-  Rect? _rectForChildren({
-    required TimelineTrackBlockPlacement placement,
-    required Rect parentRect,
-    required TimelineStyle style,
-  }) {
-    if (placement.children.isEmpty) return null;
-
-    assert(placement.height > 1);
-    final laneHeight = style.lanesHeight(placement.height) + style.laneGap / 2;
-    final parentHeight = parentRect.height;
-    return Rect.fromLTWH(
-      parentRect.left,
-      parentRect.top + parentHeight / 2,
-      parentRect.width,
-      laneHeight - parentHeight / 2,
-    );
+    return Rect.fromLTWH(startX, y, width, style.lanesHeight(pose.height));
   }
 
   bool _isFrameVisible(
@@ -278,6 +282,21 @@ class TimelinePlacementResult {
   final double contentHeight;
 
   late final Map<TimelineIdentifier, TimelinePlacedElement> placementById;
+
+  /// What could own something at [position]: the segments there, from the inside
+  /// out, and then their track.
+  Iterable<TimelineIdentifier> ownersAt(Offset position) sync* {
+    for (final placed in visibleElements.reversed) {
+      if (placed.element is TimelineSegment && placed.rect.contains(position)) {
+        yield placed.element.id;
+      }
+    }
+    for (final track in tracks) {
+      if (position.dy >= track.top && position.dy < track.bottom) {
+        yield track.track.id;
+      }
+    }
+  }
 }
 
 /// Vertical geometry and alternating background for one timeline track.

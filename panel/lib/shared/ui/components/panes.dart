@@ -271,9 +271,16 @@ class PagePane extends StatelessWidget {
     borderRadius: context.shapes.largeBorderRadius,
     margin: EdgeInsets.all(context.spacing.space2),
     fills: fills,
-    child: PageRoom(
-      room: fills ? roomOf(context) : EdgeInsets.zero,
-      child: child,
+    // A page lies inside of the ring, so it turns the corner along with it.
+    child: ClipRRect(
+      clipBehavior: fills ? Clip.none : Clip.antiAlias,
+      borderRadius: BorderRadius.all(
+        context.shapes.largeRadius - const Radius.circular(Pane.ringSize),
+      ),
+      child: PageRoom(
+        room: fills ? roomOf(context) : EdgeInsets.zero,
+        child: child,
+      ),
     ),
   );
 }

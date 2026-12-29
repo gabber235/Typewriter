@@ -15,10 +15,10 @@ class _Founding extends StatelessWidget {
     final days = max(0, clock.now().difference(founded).inDays);
     return _Explained(
       says: days == 0
-          ? "Founded today"
-          : "${_countOf(days, "day")} together, founded on "
-                "${day.day} $month ${day.year}",
-      about: "You founded it on ${day.day} $month ${day.year}",
+          ? "Your organization started on ${day.day} $month ${day.year}. This is its first day."
+          : "Your organization started on ${day.day} $month ${day.year}, "
+                "${_countOf(days, "day")} ago.",
+      about: "The calendar counts full days since your organization started.",
       child: _Drawn(
         child: SizedBox.fromSize(
           size: _size,

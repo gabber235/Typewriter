@@ -10,11 +10,15 @@ class TimelineCommitPayload {
     required this.id,
     required this.startFrame,
     required this.endFrame,
+    this.owner,
   });
 
   final TimelineIdentifier id;
   final int startFrame;
   final int endFrame;
+
+  /// The segment or track it goes to, or null when it stays with its owner.
+  final TimelineIdentifier? owner;
 }
 
 /// Persists committed frame changes outside the timeline feature.
@@ -39,6 +43,7 @@ class Timeline extends HookConsumerWidget {
     required this.data,
     this.style,
     this.onElementsCommited,
+    this.canOwn,
     this.onBoxed,
     super.key,
   });
@@ -47,8 +52,63 @@ class Timeline extends HookConsumerWidget {
   final TimelineStyle? style;
   final TimelineCommit? onElementsCommited;
 
+  /// Whether the first can own the second, a segment or track and an element.
+  /// Without it everything stays with its owner.
+  final bool Function(TimelineIdentifier owner, TimelineIdentifier element)?
+  canOwn;
+
+  /// What takes the element [id] to [owner], or null when it cannot go there.
+  MoveTimelinePreview? _moveTo(
+    TimelineIdentifier owner,
+    TimelineIdentifier id,
+  ) {
+    final element = data.elementsById[id];
+    if (element == null || data.isIn(owner, id)) return null;
+    if (owner == (element.parentId ?? data.trackByElementId[id])) {
+      return data.movePreview(id);
+    }
+    return canOwn?.call(owner, id) ?? false
+        ? data.movePreview(id, into: owner)
+        : null;
+  }
+
   /// Receives what a box touches. Without it, the mouse draws none.
   final ValueChanged<Iterable<TimelineIdentifier>>? onBoxed;
+
+  /// Where [id] is on the whole timeline once all is at rest, also when it is
+  /// not built. A track is wherever the view is from left to right.
+  Rect? _placeOf(
+    TimelineIdentifier id,
+    TimelineController controller,
+    TimelineLayoutResult layout,
+    TimelineViewport viewport,
+    TimelineStyle style,
+  ) {
+    const engine = TimelinePlacementEngine();
+    TimelinePlacementResult from(double width, double height) => engine.build(
+      layout: layout,
+      viewport: TimelineViewport(
+        headerWidth: viewport.headerWidth,
+        planeWidth: width,
+        planeHeight: height,
+        horizontalOffset: 0,
+        verticalOffset: 0,
+        pixelsPerFrame: viewport.pixelsPerFrame,
+      ),
+      style: style,
+    );
+    final size = from(0, 0);
+    final all = from(size.contentWidth, size.contentHeight);
+    final track = all.tracks.firstWhereOrNull((it) => it.track.id == id);
+    return track == null
+        ? all.placementById[id]?.rect
+        : Rect.fromLTWH(
+            controller.horizontalOffset,
+            track.top,
+            viewport.planeWidth,
+            track.height,
+          );
+  }
 
   int framesJump() => HeldCommands.biggerSteps.isHeld ? 10 : 1;
 
@@ -127,14 +187,23 @@ class Timeline extends HookConsumerWidget {
                   layout,
                   heightOf: (track) => style.trackHeight(track.laneCount),
                   animate: moves,
+                  laneExtent: style.laneHeight + style.laneGap,
+                  nestedInset: style.nestedInset,
                 )
                 ..guide(controller.guides, animate: moves);
               final didApplyInitialZoom = useRef(false);
               final left = useMemoized(() => TimelineLook.leftAt(context));
+              Set<TimelineIdentifier> selected() => {
+                for (final id in ref.read(selectionProvider))
+                  TimelineIdentifier(id.id),
+              };
               useEffect(() {
                 void remember() {
                   if (didApplyInitialZoom.value) {
-                    TimelineLook.of(controller).leave(context);
+                    TimelineLook.of(
+                      controller,
+                      selected: selected(),
+                    ).leave(context);
                   }
                 }
 
@@ -157,10 +226,44 @@ class Timeline extends HookConsumerWidget {
                 vertical: placement.contentHeight + _roomBelow - bodyHeight,
               );
 
+              final known = useRef(left?.selected ?? const {});
+
+              /// Shows what gets selected from elsewhere, such as by a search.
+              void showSelected({bool animate = true}) {
+                final chosen = selected();
+                final wasThere = chosen.any(known.value.contains);
+                known.value = const {};
+                if (chosen.length != 1 || wasThere) return;
+                final place = _placeOf(
+                  chosen.single,
+                  controller,
+                  layout,
+                  viewport,
+                  style,
+                );
+                if (place == null) return;
+                controller.bringToMiddle(viewport, place, animate: animate);
+              }
+
+              final latestShow = useRef(showSelected)..value = showSelected;
+              useEffect(
+                () => ref
+                    .listenManual(
+                      selectionProvider,
+                      (_, _) => latestShow.value(),
+                    )
+                    .close,
+                const [],
+              );
+
               useDelayedExecution(() {
                 if (didApplyInitialZoom.value || !canApplyInitialZoom) {
                   return null;
                 }
+                // The next build knows how far it can scroll.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (context.mounted) latestShow.value(animate: false);
+                });
                 if (left != null) {
                   controller.show(left);
                   didApplyInitialZoom.value = true;
@@ -206,12 +309,7 @@ class Timeline extends HookConsumerWidget {
                 try {
                   if (previews.isEmpty) return;
                   await onElementsCommited?.call([
-                    for (final preview in previews)
-                      TimelineCommitPayload(
-                        id: preview.id,
-                        startFrame: preview.startFrame,
-                        endFrame: preview.endFrame,
-                      ),
+                    for (final preview in previews) ...data.changesOf(preview),
                   ]);
                 } finally {
                   if (context.mounted) controller.landed();
@@ -249,6 +347,17 @@ class Timeline extends HookConsumerWidget {
                 placement: placement,
                 onCommitPreviews: commitPreviews,
                 resolveMovePreview: data.movePreview,
+                moveAt: (id, position) => shownNow.value
+                    .ownersAt(
+                      position +
+                          Offset(
+                            controller.horizontalOffset,
+                            controller.verticalOffset,
+                          ),
+                    )
+                    .map((owner) => _moveTo(owner, id))
+                    .nonNulls
+                    .firstOrNull,
                 snappingFor: (id) => TimelineSnapping(data, held: {id}),
                 resolveResize: (edge) => data.resizeOf(edge, layout),
                 neighbourOf: (edge) => data.neighbourOf(edge, layout),
@@ -283,6 +392,21 @@ class Timeline extends HookConsumerWidget {
                   FocusManager.instance.removeListener(onFocusChange);
                 };
               }, [placement]);
+
+              /// Takes what is moved to the owner above or below its own.
+              void change(TraversalDirection direction) {
+                final held = controller.previews.firstOrNull;
+                if (held is! MoveTimelinePreview) return;
+                final moves = [
+                  for (final owner in data.ownersAround(held))
+                    ?_moveTo(owner, held.id),
+                ];
+                final now = moves.indexWhere((it) => it.into == held.into);
+                final next =
+                    now + (direction == TraversalDirection.down ? 1 : -1);
+                if (now < 0 || next < 0 || next >= moves.length) return;
+                controller.moveInto(moves[next]);
+              }
 
               /// Moves what is edited by one key press.
               void step(TraversalDirection direction, {bool both = false}) {
@@ -386,8 +510,15 @@ class Timeline extends HookConsumerWidget {
 
                                 TimelineMoveIntent:
                                     CallbackAction<TimelineMoveIntent>(
-                                      onInvoke: (intent) =>
-                                          step(intent.direction),
+                                      onInvoke: (intent) {
+                                        if (intent.direction
+                                            case TraversalDirection.up ||
+                                                TraversalDirection.down) {
+                                          change(intent.direction);
+                                        }
+                                        step(intent.direction);
+                                        return null;
+                                      },
                                     ),
                                 TimelineResizeIntent:
                                     CallbackAction<TimelineResizeIntent>(
@@ -416,4 +547,24 @@ class Timeline extends HookConsumerWidget {
       ),
     );
   }
+}
+
+extension on TimelineData {
+  /// What a caller has to save for [preview], with what moves along inside it.
+  Iterable<TimelineCommitPayload> changesOf(TimelinePreview preview) => [
+    TimelineCommitPayload(
+      id: preview.id,
+      startFrame: preview.startFrame,
+      endFrame: preview.endFrame,
+      owner: preview.into,
+    ),
+    if (elementsById[preview.id] case final TimelineSegment segment)
+      if (preview is ResizeStartTimelinePreview && preview.change != 0)
+        for (final held in segment.heldUnder(preview))
+          TimelineCommitPayload(
+            id: held.id,
+            startFrame: held.startFrame,
+            endFrame: held.endFrame,
+          ),
+  ];
 }

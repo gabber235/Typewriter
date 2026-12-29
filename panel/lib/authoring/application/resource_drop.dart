@@ -463,7 +463,8 @@ String _joinPath(List<String> segments) =>
   return matches.length == 1 ? matches.single : null;
 }
 
-extension on skir.ValueLocation {
+extension CollectionItems on skir.ValueLocation {
+  /// Where [id] is in the collection here.
   skir.ValueLocation item(skir.ItemId id) => skir.ValueLocation(
     resource: resource,
     path: skir.ValuePath(

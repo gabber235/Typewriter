@@ -250,6 +250,9 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     required PortableInvocationContext context,
   }) => _pageEdit(context, "Move timeline elements", (operation) {
     for (final change in changes) {
+      if (change.owner case final owner?) {
+        operation.giveTo(owner, change.resource);
+      }
       operation.moveTimelinePlacement(
         change.resource,
         change.startFrame,

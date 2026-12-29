@@ -35,13 +35,12 @@ class _Ticket extends StatelessWidget {
     );
     return _Explained(
       says: links == 0
-          ? "No invite links"
-          : "${_countOf(links, "invite link")}, "
-                "${cameIn == 0 ? "nobody" : _amount(cameIn)} came in",
+          ? "No invite links yet."
+          : "${_countOf(links, "invite link")}. "
+                "${cameIn == 0 ? "No uses yet" : _countOf(cameIn, "use")}.",
       about: links == 0
-          ? "Make an invite link on the People page to let others in"
-          : "Invite links that still work, and how often somebody came in by "
-                "one",
+          ? "Create an invite link on the People page."
+          : "Open the People page to copy or revoke an invite link.",
       child: _Crooked(
         0.045,
         child: Bone(
