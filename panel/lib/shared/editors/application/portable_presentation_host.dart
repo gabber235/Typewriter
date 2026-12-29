@@ -207,6 +207,12 @@ abstract class PortableResourceMember with _$PortableResourceMember {
     required skir.DataValue link,
     required PortableResourceProjection resourceProjection,
     PortableGraphPlacement? graph,
+
+    /// Whether what lies on it on the graph goes along with it.
+    @Default(false) bool carries,
+
+    /// Whether it is only there for the people who author.
+    @Default(false) bool authoringOnly,
     @Default(ResourceFlow.goesOn) ResourceFlow flow,
 
     /// The fields through which it leads on, first the one it takes when all

@@ -463,6 +463,7 @@ Widget _collectionSurface(
             radius: appearance.itemRadius ?? skir.PresentationRadius.none,
             transition: appearance.itemTransition,
             shadows: appearance.itemShadows,
+            shape: skir.PresentationContainerShape.rounded,
           ),
           scope: scope,
           diagnostic: _diagnostic,

@@ -10,6 +10,7 @@ export "authoring_conflict_comparison.dart";
 export "authoring_conflict_notice.dart";
 export "engine_actions.dart";
 export "engine_live_views.dart";
+export "in_place_writer.dart";
 export "player_head.dart";
 export "player_selector.dart";
 export "player_shortcuts.dart";

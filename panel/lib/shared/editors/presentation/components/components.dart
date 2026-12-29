@@ -1,7 +1,9 @@
 library;
 
+export "annotation_sketch.dart";
 export "color_picker/color_picker.dart";
 export "date_time_picker/date_time_picker.dart";
+export "paper_sheet.dart";
 export "picker_anchor.dart";
 export "resource_card_look.dart";
 export "resource_icon.dart";

@@ -120,6 +120,9 @@ final class AuthoringCreationSearchSource
       final configuration = catalog.beginSelection(type);
       if (!_query.matchesCreationType(catalog, configuration)) continue;
       if (!_query.matchesCreationScopes(catalog, configuration)) continue;
+      if (!document.canBeCreatedIn(configuration, _query.selectorValues)) {
+        continue;
+      }
       for (final choice in catalog.creationChoices(type)) {
         if (term.isNotEmpty && !choice.matches(term)) continue;
         final chosen = catalog.isFullyChosen(choice.configuration);

@@ -445,6 +445,39 @@ extension CreationContexts on AuthoringDocument {
         .map(ownerFilterValue);
   }
 
+  /// Whether something of [configuration] can be in a place that [query] names.
+  /// A type can ask for a narrower place than the place asks of what is in it.
+  bool canBeCreatedIn(
+    skir.TypeSelection configuration,
+    Map<String, String> query,
+  ) => resolveScopes(configuration, query)
+      .map((scope) => scope.constraint)
+      .nonNulls
+      .where((constraint) => constraint.route.length == 1)
+      .every(
+        (constraint) => constraint.targets.any(
+          (owner) =>
+              fitsIn(configuration, owner, through: constraint.route.single),
+        ),
+      );
+
+  /// Whether [owner] is what [configuration] asks for at its [through] end.
+  bool fitsIn(
+    skir.TypeSelection configuration,
+    skir.ResourceId owner, {
+    required skir.EndpointId through,
+  }) => catalog
+      .endpointBindings(configuration)
+      .where((binding) => binding.template.endpoint == through)
+      .every(
+        (binding) => switch (binding.target) {
+          final asked? =>
+            catalog.fits(resource(owner)!.configuration, asked) !=
+                ResourceFit.no,
+          null => true,
+        },
+      );
+
   /// The context for creating [configuration] scoped by [query], preferring
   /// [preferredResources] wherever the query leaves a destination open.
   CreationQueryOutcome creationContext(

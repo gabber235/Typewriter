@@ -397,6 +397,21 @@ final class ResourceCreationNavigationIntent {
           presentation: skir.PresentationRole.inspector,
           isCurrent: () => isCurrent,
         );
+    _writeInPlace(resource);
+  }
+
+  /// What is written where it stands starts empty, so its writer goes on there.
+  void _writeInPlace(AuthoringResourceIdentifier created) {
+    final document = _ref.read(realmEditingProvider(created.scope)).document;
+    final record = document.resource(created.resourceId);
+    if (record == null ||
+        record.graphRect(document.catalog) == null ||
+        !document.catalog.isWrittenInPlace(record.configuration)) {
+      return;
+    }
+    _ref
+        .read(writingInPlaceProvider(created.scope).notifier)
+        .start(created.resourceId);
   }
 }
 

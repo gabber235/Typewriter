@@ -99,11 +99,19 @@ List<SelectionOperation> resourceSelectionOperationsFor(
   final document = observed.value;
   if (document == null) return [];
   final ids = targets.toSet().toList(growable: false);
+  final canMutate = ResourceOperationSurface.maybeOf(ref.context)?.canMutate;
   final navigation = [
     if (ids.length == 1) ...[
-      ResourceOpenOperation(
-        AuthoringResourceIdentifier.inScope(scope, ids.single),
-      ),
+      if (document.resource(ids.single) case final record?
+          when (canMutate?.call() ?? false) &&
+              document.catalog.isWrittenInPlace(record.configuration))
+        WriteInPlaceOperation(
+          AuthoringResourceIdentifier.inScope(scope, ids.single),
+        )
+      else
+        ResourceOpenOperation(
+          AuthoringResourceIdentifier.inScope(scope, ids.single),
+        ),
       ResourceInspectOperation(
         AuthoringResourceIdentifier.inScope(scope, ids.single),
       ),
@@ -115,27 +123,36 @@ List<SelectionOperation> resourceSelectionOperationsFor(
     invocationId: skir.InvocationId(value: "operation-resolution"),
   );
   final resolved = ref.watch(resourceOperationsProvider(scope, invocation));
+  final surround = SurroundOperation.of(
+    document,
+    scope,
+    ids,
+    canMutate: canMutate,
+  );
   if (resolved.isLoading) {
     return [
       ...navigation,
+      ?surround,
       const _UnavailableResourceOperation("Loading operations"),
     ];
   }
   if (resolved.hasError) {
     return [
       ...navigation,
+      ?surround,
       const _UnavailableResourceOperation("Resource operations unavailable"),
     ];
   }
   return [
     ...navigation,
+    ?surround,
     for (final operation in resolved.requireValue.operations)
       if (operation.availability != skir.OperationAvailability.hidden)
         ResourceSelectionOperation.create(
           scope: scope,
           invocation: invocation,
           operation: operation,
-          canMutate: ResourceOperationSurface.maybeOf(ref.context)?.canMutate,
+          canMutate: canMutate,
         ),
   ];
 }

@@ -135,6 +135,7 @@ const commandGroups = [
         BoardCommands.move,
         BoardCommands.moveItems,
         BoardCommands.tidyUp,
+        BoardCommands.surround,
         HeldCommands.selectBox,
       ], title: "Moving items"),
       CommandSection([
@@ -662,6 +663,14 @@ abstract final class BoardCommands {
     description: "Return to where you came from, or go to what leads here.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyG, shift: true)]),
     reach: CommandReach.page,
+  );
+  static const surround = ItemCommand(
+    id: "surround",
+    label: "Put an area around",
+    description:
+        "Keep the selected items together on a tinted area that moves them "
+        "along.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA)]),
   );
   static const tidyUp = ItemCommand(
     id: "tidy_up",

@@ -163,6 +163,7 @@ void main() {
             child: presentationNode(
               "surface",
               skir.PresentationElement.createContainer(
+                shape: skir.PresentationContainerShape.rounded,
                 child: label,
                 border: null,
                 backgroundColor: skir.PresentationColor.wrapValue(
@@ -196,6 +197,7 @@ void main() {
     final root = presentationNode(
       "surface",
       skir.PresentationElement.createContainer(
+        shape: skir.PresentationContainerShape.rounded,
         child: label,
         border: null,
         backgroundColor: null,
@@ -228,6 +230,75 @@ void main() {
       [shadow.blurRadius, shadow.spreadRadius, shadow.offset.dy],
       [8, 1, 2],
     );
+  });
+
+  testWidgets("a sheet has no lower right corner, where it is folded over", (
+    tester,
+  ) async {
+    await tester.showInteractiveNode(
+      presentationNode(
+        "sheet",
+        skir.PresentationElement.createContainer(
+          shape: skir.PresentationContainerShape.sheet,
+          child: label,
+          border: null,
+          backgroundColor: null,
+          radius: skir.PresentationRadius.none,
+          foregroundColor: null,
+          transition: null,
+          shadows: const [],
+        ),
+      ),
+      scope: scope,
+    );
+
+    final sheet = tester.widget<ClipPath>(
+      find.ancestor(of: _surface, matching: find.byType(ClipPath)).first,
+    );
+    const size = Size(200, 100);
+    final shape = sheet.clipper!.getClip(size);
+    expect(shape.contains(const Offset(197, 97)), isFalse);
+    expect(shape.contains(const Offset(3, 97)), isTrue);
+    expect(shape.contains(const Offset(197, 3)), isTrue);
+  });
+
+  testWidgets("words longer than their sheet stop at its edge", (tester) async {
+    final words = [for (var line = 0; line < 40; line++) "line $line"];
+    await tester.showComponent(
+      Center(
+        child: SizedBox(
+          width: 200,
+          height: 120,
+          child: PortablePresentationNodeRenderer(
+            node: presentationNode(
+              "sheet",
+              skir.PresentationElement.createContainer(
+                shape: skir.PresentationContainerShape.sheet,
+                child: presentationNode(
+                  "words",
+                  skir.PresentationElement.wrapMarkdown(
+                    (skir.TextContent.mutable()
+                          ..value = textLiteral(words.join("\n\n")))
+                        .toFrozen(),
+                  ),
+                ),
+                border: null,
+                backgroundColor: null,
+                radius: skir.PresentationRadius.none,
+                foregroundColor: null,
+                transition: null,
+                shadows: const [],
+              ),
+            ),
+            scope: scope,
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.text("line 0").hitTestable(), findsOneWidget);
+    expect(find.text("line 39").hitTestable(), findsNothing);
   });
 
   testWidgets(
