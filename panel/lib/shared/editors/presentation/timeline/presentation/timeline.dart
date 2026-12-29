@@ -45,6 +45,7 @@ class Timeline extends HookConsumerWidget {
     this.onElementsCommited,
     this.canOwn,
     this.onBoxed,
+    this.selected,
     super.key,
   });
 
@@ -74,6 +75,10 @@ class Timeline extends HookConsumerWidget {
 
   /// Receives what a box touches. Without it, the mouse draws none.
   final ValueChanged<Iterable<TimelineIdentifier>>? onBoxed;
+
+  /// What is selected, by the id of its element or track. What gets selected
+  /// while it is out of sight comes to the middle.
+  final ValueListenable<List<SelectableIdentifier>>? selected;
 
   /// Where [id] is on the whole timeline once all is at rest, also when it is
   /// not built. A track is wherever the view is from left to right.
@@ -194,7 +199,7 @@ class Timeline extends HookConsumerWidget {
               final didApplyInitialZoom = useRef(false);
               final left = useMemoized(() => TimelineLook.leftAt(context));
               Set<TimelineIdentifier> selected() => {
-                for (final id in ref.read(selectionProvider))
+                for (final id in this.selected?.value ?? const [])
                   TimelineIdentifier(id.id),
               };
               useEffect(() {
@@ -246,15 +251,11 @@ class Timeline extends HookConsumerWidget {
               }
 
               final latestShow = useRef(showSelected)..value = showSelected;
-              useEffect(
-                () => ref
-                    .listenManual(
-                      selectionProvider,
-                      (_, _) => latestShow.value(),
-                    )
-                    .close,
-                const [],
-              );
+              useEffect(() {
+                void show() => latestShow.value();
+                this.selected?.addListener(show);
+                return () => this.selected?.removeListener(show);
+              }, [this.selected]);
 
               useDelayedExecution(() {
                 if (didApplyInitialZoom.value || !canApplyInitialZoom) {

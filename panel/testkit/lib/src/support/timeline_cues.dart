@@ -33,7 +33,7 @@ final class CueSpec {
 /// With [selectable] each cue joins the selection when chosen; otherwise
 /// choosing a cue opens it and lands in [opened]. With [editable] false the
 /// caller cannot save, so the timeline offers no edits.
-class CueTimeline extends StatelessWidget {
+class CueTimeline extends HookConsumerWidget {
   CueTimeline(
     this.cues, {
     super.key,
@@ -66,7 +66,7 @@ class CueTimeline extends StatelessWidget {
       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tracks = {for (final cue in cues) cue.track};
     return SizedBox(
       width: 1000,
@@ -76,6 +76,7 @@ class CueTimeline extends StatelessWidget {
           const ModeDisplayWidget(),
           Expanded(
             child: Timeline(
+              selected: useSelected(ref),
               data: TimelineData(
                 tracks: [
                   for (final track in tracks)

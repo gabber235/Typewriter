@@ -66,6 +66,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     this.linkFieldBuilder,
     this.selectableFor,
     this.onBoxed,
+    this.selected,
     super.key,
   });
 
@@ -144,6 +145,10 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   )?
   onBoxed;
 
+  /// What is selected, for layouts that bring it into sight themselves, such as
+  /// a timeline.
+  final ValueListenable<List<SelectableIdentifier>>? selected;
+
   static PortableResourcesInteractionScope? maybeOf(
     BuildContext context,
   ) => context
@@ -173,6 +178,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       canvasBuilder != oldWidget.canvasBuilder ||
       graphCompanion != oldWidget.graphCompanion ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
+      selected != oldWidget.selected ||
       selectableFor != oldWidget.selectableFor ||
       onBoxed != oldWidget.onBoxed;
 }

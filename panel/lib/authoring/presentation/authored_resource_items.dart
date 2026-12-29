@@ -6,7 +6,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// boundary: selection and opening for every layout, one [ResourceDrag] from
 /// every member, and drop targets on members, tree group headers, graph
 /// canvases and link field controls.
-class AuthoredResourcesInteractions extends ConsumerWidget {
+class AuthoredResourcesInteractions extends HookConsumerWidget {
   const AuthoredResourcesInteractions({
     required this.authoringScope,
     required this.binding,
@@ -26,6 +26,7 @@ class AuthoredResourcesInteractions extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) => PortableResourcesInteractionScope(
+    selected: useSelected(ref),
     onGraphCentered: _reportingTo(ref.watch(canvasCentersProvider)),
     layoutBuilder: (context, view, layout) => _AuthoredResourcesLayout(
       authoringScope: authoringScope,

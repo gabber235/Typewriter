@@ -307,8 +307,10 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         ),
       );
     }
-    final onBoxed = PortableResourcesInteractionScope.maybeOf(context)?.onBoxed;
+    final interactions = PortableResourcesInteractionScope.maybeOf(context);
+    final onBoxed = interactions?.onBoxed;
     final timeline = Timeline(
+      selected: interactions?.selected,
       onBoxed: onBoxed == null
           ? null
           : (touched) => onBoxed(context, [
