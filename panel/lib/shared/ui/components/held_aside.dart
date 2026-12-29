@@ -130,6 +130,10 @@ class _HeldAsideState extends State<HeldAside>
   )..addListener(_show);
   final _aside = ValueNotifier(Offset.zero);
   final _says = ValueNotifier<String?>(null);
+
+  /// Where the start of it is on the screen, without going aside and with.
+  double _heldLeft = 0;
+  final _left = ValueNotifier<double>(0);
   RenderBox? _beside;
   AxisDirection? _along;
   Offset _goal = Offset.zero;
@@ -156,6 +160,7 @@ class _HeldAsideState extends State<HeldAside>
     _glide.dispose();
     _aside.dispose();
     _says.dispose();
+    _left.dispose();
     super.dispose();
   }
 
@@ -172,6 +177,7 @@ class _HeldAsideState extends State<HeldAside>
     final box = context.findRenderObject();
     if (pointer == null || box is! RenderBox || !box.hasSize) return;
     final held = (pointer - widget.anchor) & box.size;
+    _heldLeft = held.left;
     final room = Offset.zero & MediaQuery.sizeOf(context);
     RenderBox? beside;
     Offset? goal;
@@ -213,6 +219,7 @@ class _HeldAsideState extends State<HeldAside>
   void _show() {
     final left = 1 - Curves.easeOutCubic.transform(_glide.value);
     _aside.value = _goal + _from * left;
+    _left.value = _heldLeft + _aside.value.dx;
     widget.onAside?.call(_aside.value);
   }
 
@@ -227,7 +234,7 @@ class _HeldAsideState extends State<HeldAside>
           child: ValueListenableBuilder(
             valueListenable: _says,
             builder: (context, says, _) =>
-                _Note(says, above: _along == AxisDirection.up),
+                _Note(says, above: _along == AxisDirection.up, left: _left),
           ),
         ),
       ],
@@ -240,14 +247,19 @@ class _HeldAsideState extends State<HeldAside>
 /// What letting go does, on the side of what is held that is away from the
 /// names.
 class _Note extends StatelessWidget {
-  const _Note(this.says, {required this.above});
+  const _Note(this.says, {required this.above, required this.left});
 
   final String? says;
   final bool above;
+  final ValueListenable<double> left;
 
   @override
   Widget build(BuildContext context) => CustomSingleChildLayout(
-    delegate: _NotePlace(above: above),
+    delegate: _NotePlace(
+      above: above,
+      left: left,
+      screen: MediaQuery.sizeOf(context).width,
+    ),
     child: AnimatedSwitcher(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
@@ -294,20 +306,33 @@ class DropHintChip extends StatelessWidget {
 }
 
 class _NotePlace extends SingleChildLayoutDelegate {
-  const _NotePlace({required this.above});
+  _NotePlace({required this.above, required this.left, required this.screen})
+    : super(relayout: left);
 
   static const _gap = 6.0;
 
+  /// How far it stays from the edges of the screen.
+  static const _edge = 8.0;
+
   final bool above;
+
+  /// Where what is held starts on the [screen], which is this wide.
+  final ValueListenable<double> left;
+  final double screen;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      const BoxConstraints(maxWidth: 280);
+      BoxConstraints(maxWidth: max(0, min(280, screen - _edge * 2)));
 
   @override
-  Offset getPositionForChild(Size size, Size childSize) =>
-      Offset(0, above ? -childSize.height - _gap : size.height + _gap);
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    max(_edge, min(left.value, screen - _edge - childSize.width)) - left.value,
+    above ? -childSize.height - _gap : size.height + _gap,
+  );
 
   @override
-  bool shouldRelayout(_NotePlace oldDelegate) => above != oldDelegate.above;
+  bool shouldRelayout(_NotePlace oldDelegate) =>
+      above != oldDelegate.above ||
+      left != oldDelegate.left ||
+      screen != oldDelegate.screen;
 }

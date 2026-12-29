@@ -126,7 +126,8 @@ class _Spots extends HookWidget {
                 final pin => PlaceSpot(
                   look: PlaceLook.of(_content, pin.place, name: pin.name),
                   here: index == 0,
-                  does: "Replaces",
+                  does: PinChange.replaces.short,
+                  says: PinChange.replaces.at(index),
                 ),
               },
           ],

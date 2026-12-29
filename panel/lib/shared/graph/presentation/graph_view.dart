@@ -150,6 +150,7 @@ class _GraphView extends HookConsumerWidget {
 
     // What a person carries here from elsewhere.
     final carried = Carrying.pointerOf(context);
+    final aside = Carrying.asideOf(context);
     final takes = useValueNotifier(false);
     Map<GraphIdentifier, GraphGridRect>? arriving(Offset? global) {
       final at = global == null ? null : toScene(global);
@@ -158,6 +159,12 @@ class _GraphView extends HookConsumerWidget {
       final cell = data.cellSize;
       letGo.value = _LetGo(
         at: SchedulerBinding.instance.currentSystemFrameTimeStamp,
+        // It may still be on its way back to the hand when that lets go.
+        aside: () => switch (aside?.call()) {
+          final by? when by != Offset.zero =>
+            (toScene(global! + by) ?? at) - (toScene(global) ?? at),
+          _ => Offset.zero,
+        },
         cards: arrivals
             .inHandAt(at / cell)
             .map(
@@ -1519,19 +1526,28 @@ class _GraphView extends HookConsumerWidget {
 /// What a person let go over the graph that it does not have yet.
 @immutable
 class _LetGo {
-  const _LetGo({this.at = Duration.zero, this.cards = const {}});
+  const _LetGo({
+    this.at = Duration.zero,
+    this.cards = const {},
+    this.aside = _none,
+  });
+
+  static Offset _none() => Offset.zero;
 
   final Duration at;
 
   /// Where the hand had them.
   final Map<GraphIdentifier, Rect> cards;
 
+  /// How far they showed from there.
+  final ValueGetter<Offset> aside;
+
   /// The [cards], unless that is too long ago for one that comes now.
   Map<GraphIdentifier, Rect> get now =>
       SchedulerBinding.instance.currentSystemFrameTimeStamp - at >
           const Duration(seconds: 2)
       ? const {}
-      : cards;
+      : cards.map((id, card) => MapEntry(id, card.shift(aside())));
 }
 
 class _Built {
