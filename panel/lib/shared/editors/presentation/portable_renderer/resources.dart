@@ -520,13 +520,17 @@ Widget _resourceItem(
           projected.configuration,
           skir.PresentationRole.item,
         );
+  final node =
+      view.layout == PortableResourcesLayoutKind.graph &&
+      !_hasOwnItem(selected, projected.configuration);
   final content = switch (selected) {
     // A type that says how it looks itself is drawn that way. What it only
     // takes over from a wider type says less than a card can.
-    _
-        when view.layout == PortableResourcesLayoutKind.graph &&
-            !_hasOwnItem(selected, projected.configuration) =>
-      _resourceNode(parent, member, problems ?? projected.diagnostics),
+    _ when node => _resourceNode(
+      parent,
+      member,
+      problems ?? projected.diagnostics,
+    ),
     SelectedEditorPresentation() => PortablePresentationNodeRenderer(
       node: selected.material.layout,
       scope: parent.forResourcePresentation(projected, selected),
@@ -561,7 +565,21 @@ Widget _resourceItem(
         value: projected.value,
       ),
     ],
-    child: content,
+    child: navigates || node ? content : _ItemRing(child: content),
+  );
+}
+
+/// Shows where the keyboard is, close around the item whatever it looks like.
+/// An item presentation says nothing about it.
+class _ItemRing extends StatelessWidget {
+  const _ItemRing({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ShapeRing(
+    shown: PresentationInteractionScope.of(context).focused,
+    child: child,
   );
 }
 
