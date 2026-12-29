@@ -6,8 +6,6 @@ import "package:typewriter_panel/typewriter_panel.dart" hide Box;
 const _meant = {
   // For Bo there is no picnic, so he stands right in the table and the cake.
   "Ankle deep": {(11, 1), (11, 2)},
-  // The player is really in the cart.
-  "The littlest gatekeeper": {(28, 1)},
 };
 
 const _tales = [LittlestGatekeeper(), AnkleDeep(), TheBigOne(), OneMoreBlock()];
@@ -85,6 +83,42 @@ void main() {
       expect(faults, isEmpty);
     });
   }
+
+  testWidgets("the miner fits in the cart with everything they have", (
+    tester,
+  ) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = GateScene(pixels);
+    final faults = <String, (double, double, double)>{};
+    for (var at = 0.0; at < const LittlestGatekeeper().ends; at += 1 / 60) {
+      scene.play(Take(at: at, life: at, chosen: 0));
+      final who = scene.player;
+      final cart = _Solid.of(scene.cart);
+      for (final (part, joint) in [
+        ("head", who.head),
+        ("body", who.body),
+        ("left arm", who.leftArm),
+        ("right arm", who.rightArm),
+        ("left leg", who.leftLeg),
+        ("right leg", who.rightLeg),
+      ]) {
+        final place = who.whole.find(joint, who.place)!;
+        expect(joint.shown, isTrue, reason: "$part at $at");
+        for (final box in joint.boxes) {
+          expect(box.shown, isTrue, reason: "$part at $at");
+          final solid = _Solid(box, place);
+          var most = 0.0;
+          for (final iron in cart) {
+            most = max(most, solid.into(iron));
+          }
+          if (most < 1) continue;
+          final (from, _, deep) = faults[part] ?? (at, at, 0.0);
+          faults[part] = (from, at, max(deep, most));
+        }
+      }
+    }
+    expect(faults, isEmpty);
+  });
 
   testWidgets("who is in a bed lies on it and not in it", (tester) async {
     final pixels = (await tester.runAsync(Pixels.painted))!;
