@@ -287,9 +287,7 @@ class _GraphView extends HookConsumerWidget {
           final draft? => {draft.outlet.element, ...draft.targets},
           null => holds ? null : graph.trail?.elements.keys.toSet(),
         },
-        trail: draft.value == null
-            ? graph.trail?.lines.keys.toSet() ?? const {}
-            : const {},
+        trail: draft.value == null ? graph.trail?.lines ?? const {} : const {},
       ),
     );
 
@@ -848,7 +846,16 @@ class _GraphView extends HookConsumerWidget {
             film: filmed,
             layout: layout,
             viewport: viewport,
+            pointed: holds ? null : hovered.value,
           ),
+          if (graph.noteOf case final noteOf? when !holds)
+            GraphTrailNotes(
+              trail: graph.trail,
+              film: filmed,
+              layout: layout,
+              viewport: viewport,
+              noteOf: noteOf,
+            ),
           if (!overview && !holds && draft.value == null)
             GraphSignposts(
               viewport: viewport,
@@ -1448,18 +1455,14 @@ class _GraphView extends HookConsumerWidget {
     );
   }
 
-  /// Lets the light travel when the trail goes on: along the line first, and
-  /// then into the element at its end.
+  /// Lets what the trail lights come and go softly. How light goes along it is
+  /// up to the [GraphTrailMotion].
   GraphTrail? _useMoving(GraphTrail? trail, {required bool still}) {
     final clock = useAnimationController(
-      duration: const Duration(milliseconds: 560),
+      duration: const Duration(milliseconds: 200),
       initialValue: 1,
     );
-    final turned = const Interval(
-      0.35,
-      1,
-      curve: Curves.easeOut,
-    ).transform(useAnimation(clock));
+    final turned = Curves.easeOut.transform(useAnimation(clock));
     final from = useRef(trail);
     final now = useRef(trail);
     if (now.value != trail) {

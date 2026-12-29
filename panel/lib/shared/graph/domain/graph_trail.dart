@@ -2,58 +2,139 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "graph_trail.freezed.dart";
 
-/// The way something took through a graph. While it shows, the graph is an
-/// X-ray film on which only this way glows.
+/// What lights up in a graph. While it shows, the graph is an X-ray film on
+/// which only this glows.
+///
+/// There are two lights. An element that [holds] is lit as long as that is so,
+/// and never moves. What happened in one of the [ways] flashes once and keeps
+/// an outline. Light goes along a line only as one step leads to the next.
 @freezed
 abstract class GraphTrail with _$GraphTrail {
   const factory GraphTrail({
-    /// In the order it came by.
     required Map<GraphIdentifier, GraphGlow> elements,
 
-    /// The identities of the [GraphEdge]s it went along
-    /// in order, each with when it was led to its end, from 0 for the beginning
-    /// of the way to 1 for the end of it.
+    /// The identities of the [GraphEdge]s that something came along, each with
+    /// how fresh that is, from 0 to 1.
     required Map<String, double> lines,
+
+    /// The newest first.
+    required List<GraphWay> ways,
   }) = _GraphTrail;
 
   const GraphTrail._();
 
-  /// The trail on its way from [before] to [now], as far as [turned]. The lines
-  /// are there at once, so light reaches an element along them.
+  factory GraphTrail.of({
+    Set<GraphIdentifier> holds = const {},
+    List<GraphWay> ways = const [],
+  }) {
+    final elements = {for (final id in holds) id: const GraphGlow(steady: 1)};
+    final lines = <String, double>{};
+    for (final (rank, way) in ways.indexed) {
+      final fresh = freshOf(rank);
+      final by = way.steps.groupListsBy((step) => step.element);
+      for (final MapEntry(key: element, value: steps) in by.entries) {
+        final glow = elements[element] ?? const GraphGlow();
+        // The newest way says how it went.
+        if (glow.fresh > 0) continue;
+        elements[element] = glow.copyWith(
+          fresh: fresh,
+          broken: steps.last.broken,
+          comesIn: steps.any((step) => step.comesIn),
+          goesOn: steps.any((step) => step.goesOn),
+        );
+      }
+      for (final step in way.steps) {
+        for (final line in step.lines) {
+          lines.putIfAbsent(line, () => fresh);
+        }
+      }
+    }
+    return GraphTrail(elements: elements, lines: lines, ways: ways);
+  }
+
+  /// How fresh a way looks that has [rank] newer ones. It goes by their order
+  /// and not by the time, so a graph does not change while nothing happens.
+  static double freshOf(int rank) => switch (rank) {
+    0 => 1,
+    1 => 0.62,
+    2 => 0.44,
+    _ => 0.3,
+  };
+
+  /// The trail on its way from [before] to [now], as far as [turned].
   static GraphTrail between(GraphTrail before, GraphTrail now, double turned) {
     if (turned >= 1) return now;
+    double turn(double from, double to) => lerpDouble(from, to, turned)!;
     return now.copyWith(
       elements: {
         for (final MapEntry(key: id, value: glow) in before.elements.entries)
           if (!now.elements.containsKey(id))
-            id: glow.copyWith(shows: glow.shows * (1 - turned), alive: false),
+            id: glow.copyWith(
+              steady: turn(glow.steady, 0),
+              fresh: turn(glow.fresh, 0),
+            ),
         for (final MapEntry(key: id, value: glow) in now.elements.entries)
           id: switch (before.elements[id]) {
             final before? => glow.copyWith(
-              heat: lerpDouble(before.heat, glow.heat, turned)!,
-              shows: lerpDouble(before.shows, glow.shows, turned)!,
+              steady: turn(before.steady, glow.steady),
+              fresh: turn(before.fresh, glow.fresh),
             ),
-            null => glow.copyWith(shows: glow.shows * turned),
+            null => glow.copyWith(
+              steady: turn(0, glow.steady),
+              fresh: turn(0, glow.fresh),
+            ),
           },
       },
     );
   }
 }
 
-/// How an element of a [GraphTrail] glows.
+/// One way that something took through a graph.
 @freezed
-abstract class GraphGlow with _$GraphGlow {
-  const factory GraphGlow({
-    /// From 0 for what is long over to 1 for the last of it.
-    @Default(1.0) double heat,
+abstract class GraphWay with _$GraphWay {
+  const factory GraphWay({
+    /// Stays the same when the way is taken again.
+    required String id,
 
-    /// Whether it goes on now.
-    @Default(false) bool alive,
+    /// In the order they came.
+    required List<GraphStep> steps,
+
+    /// Another one each time it is taken anew.
+    @Default("") String run,
+  }) = _GraphWay;
+}
+
+@freezed
+abstract class GraphStep with _$GraphStep {
+  const factory GraphStep({
+    /// Unique within its way.
+    required String id,
+    required GraphIdentifier element,
+
+    /// The steps that led to it, and the lines they did that along.
+    @Default(<String>{}) Set<String> after,
+    @Default(<String>{}) Set<String> lines,
 
     /// Whether it ended in a way a person must see.
     @Default(false) bool broken,
 
-    /// How far the light has come into it.
-    @Default(1.0) double shows,
+    /// Whether the way came from outside the graph, or went on there.
+    @Default(false) bool comesIn,
+    @Default(false) bool goesOn,
+  }) = _GraphStep;
+}
+
+/// How an element of a [GraphTrail] glows.
+@freezed
+abstract class GraphGlow with _$GraphGlow {
+  const factory GraphGlow({
+    /// How much of the light is on of what is so now.
+    @Default(0.0) double steady,
+
+    /// How clear the outline is of what happened, or 0 without one.
+    @Default(0.0) double fresh,
+    @Default(false) bool broken,
+    @Default(false) bool comesIn,
+    @Default(false) bool goesOn,
   }) = _GraphGlow;
 }

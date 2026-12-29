@@ -98,6 +98,7 @@ class NameField extends HookWidget {
   const NameField({
     required this.name,
     required this.onRenamed,
+    this.onTyping,
     this.hint,
     super.key,
   });
@@ -110,6 +111,9 @@ class NameField extends HookWidget {
   /// Null while the name cannot change.
   final ValueChanged<String>? onRenamed;
 
+  /// Tells what is typed so far, and null once typing ends.
+  final ValueChanged<String?>? onTyping;
+
   @override
   Widget build(BuildContext context) {
     final text = useTextEditingController(text: name);
@@ -121,6 +125,7 @@ class NameField extends HookWidget {
     }, [name]);
     void done(String typed) {
       typing.value = false;
+      onTyping?.call(null);
       final next = typed.trim();
       if (next.isEmpty || next == name) {
         text.text = name;
@@ -169,6 +174,7 @@ class NameField extends HookWidget {
               onEnter: () => typing.value = true,
               onDismiss: () => text.text = name,
             ),
+            onChanged: onTyping,
             onDone: done,
           ),
         ),

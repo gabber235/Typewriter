@@ -25,33 +25,29 @@ class ResourceInspectionHeader extends ConsumerWidget {
       for (final resource in resources) ?document.resource(resource),
     ];
     if (records.isEmpty) return const SizedBox.shrink();
-    final problems = _ProblemCount(scope: scope, resources: resources);
     return records.length == 1
         ? _OneTitle(
             scope: scope,
             resource: resources.single,
             record: records.single,
             document: document,
-            problems: problems,
           )
         : _SeveralTitle(
             records: records,
             catalog: document.catalog,
-            problems: problems,
+            problems: _ProblemCount(scope: scope, resources: resources),
           );
   }
 }
 
-class _OneTitle extends ConsumerWidget {
+class _OneTitle extends HookConsumerWidget {
   const _OneTitle({
     required this.scope,
     required this.resource,
     required this.record,
     required this.document,
-    required this.problems,
   });
 
-  final Widget problems;
   final AuthoringScope scope;
   final skir.ResourceId resource;
   final skir.AuthoringRecord record;
@@ -71,6 +67,19 @@ class _OneTitle extends ConsumerWidget {
     final named = field == null
         ? null
         : skir.ValueLocation(resource: resource, path: field);
+    // The resource whose name a person is about to give. Until typing ends, a
+    // name that is missing is not wrong yet.
+    final naming = useState<skir.ResourceId?>(null);
+    final unjudged = naming.value == resource ? named : null;
+    final nameProblems = [
+      if (named != null && unjudged == null)
+        ...?ref
+            .watch(resourceIssuesProvider(scope))
+            .value
+            ?.currentFor(resource)
+            .where((issue) => issue.locations.contains(named))
+            .map((issue) => issue.diagnostic),
+    ];
     final workspace = ref.watch(realmEditingProvider(scope));
     final owner = document.relations.parents[resource]?.singleOrNull;
     final around = owner == null ? null : document.resource(owner);
@@ -90,33 +99,53 @@ class _OneTitle extends ConsumerWidget {
                     controller: ref.watch(realmLocationRevealProvider(scope)),
                     child: PortableLocationTarget(
                       location: named,
-                      child: NameField(
-                        key: ValueKey(resource),
-                        name: name,
-                        hint: name.trim().isEmpty ? appearance.name : null,
-                        onRenamed: (name) => workspace.edit(
-                          label: "Rename",
-                          apply: (edit) => edit.set(
-                            named!,
-                            skir.DataValue.wrapStringValue(name),
+                      child: NotificationListener<AwaitsFirstLetter>(
+                        onNotification: (field) {
+                          naming.value = field.waits ? resource : null;
+                          return true;
+                        },
+                        child: NameField(
+                          key: ValueKey(resource),
+                          name: name,
+                          hint: name.trim().isEmpty ? appearance.name : null,
+                          onTyping: (typed) => naming.value =
+                              typed == null || typed.trim().isEmpty
+                              ? null
+                              : resource,
+                          onRenamed: (name) => workspace.edit(
+                            label: "Rename",
+                            apply: (edit) => edit.set(
+                              named!,
+                              skir.DataValue.wrapStringValue(name),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
           ),
-          problems,
+          _ProblemCount(
+            scope: scope,
+            resources: [resource],
+            unjudged: unjudged,
+          ),
           FindFieldButton(scope: scope, resource: resource, document: document),
         ],
       ),
-      below: _KindAndPlace(
-        kind: catalog.kindInWords(record.configuration),
-        place: around == null ? null : catalog.appearanceOf(around).name,
-        onPlace: owner == null
-            ? null
-            : () => unawaited(
-                ref.read(realmSurfaceNavigationProvider).open(scope, owner),
-              ),
+      below: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PortableDiagnosticMessages(diagnostics: nameProblems),
+          _KindAndPlace(
+            kind: catalog.kindInWords(record.configuration),
+            place: around == null ? null : catalog.appearanceOf(around).name,
+            onPlace: owner == null
+                ? null
+                : () => unawaited(
+                    ref.read(realmSurfaceNavigationProvider).open(scope, owner),
+                  ),
+          ),
+        ],
       ),
     );
   }
@@ -218,7 +247,14 @@ class _SeveralTitle extends StatelessWidget {
 /// How much is wrong here, beside the name so that nothing below moves when a
 /// problem comes or goes. Without a problem it takes no room.
 class _ProblemCount extends ConsumerWidget {
-  const _ProblemCount({required this.scope, required this.resources});
+  const _ProblemCount({
+    required this.scope,
+    required this.resources,
+    this.unjudged,
+  });
+
+  /// A place that is not judged yet, so what is wrong there does not count.
+  final skir.ValueLocation? unjudged;
 
   final AuthoringScope scope;
   final List<skir.ResourceId> resources;
@@ -227,7 +263,10 @@ class _ProblemCount extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final issues = ref.watch(resourceIssuesProvider(scope)).value;
     final wrong = {
-      for (final resource in resources) ...?issues?.currentFor(resource),
+      for (final resource in resources)
+        ...?issues
+            ?.currentFor(resource)
+            .where((issue) => !issue.locations.contains(unjudged)),
     };
     final errors = wrong.any(
       (issue) => issue.diagnostic.severity == skir.DiagnosticSeverity.error,

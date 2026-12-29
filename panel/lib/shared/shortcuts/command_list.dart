@@ -114,6 +114,7 @@ const commandGroups = [
       CommandSection([
         GeneralCommands.choosePlayer,
         GeneralCommands.followPlayer,
+        GeneralCommands.clearXRay,
       ], title: "Players"),
     ],
   ),
@@ -285,6 +286,15 @@ abstract final class GeneralCommands {
     label: "Switch X-ray on or off",
     description: "Open what the chosen player selects in the game in this tab.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyF, shift: true)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+  static const clearXRay = ModeCommand(
+    mode: CommandMode.normal,
+    id: "clear_x_ray",
+    label: "Clear what happened",
+    description: "Take the outlines of the X-ray off this page and wait for something new.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyX, shift: true)]),
     repeats: false,
     reach: CommandReach.page,
   );

@@ -177,6 +177,13 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
           },
           linking: companion?.linking,
           trail: companion?.trail,
+          noteOf: switch (companion?.noteOf) {
+            final noteOf? => (context, id) => noteOf(
+              context,
+              skir.ResourceId(value: id.id),
+            ),
+            null => null,
+          },
           canvasBuilder: interactions?.canvasBuilder == null
               ? null
               : (context, ground, canvas) =>
@@ -1250,8 +1257,7 @@ TimelineElement? _timelineElement(
   final open = openResource == null ? null : () => openResource(cue.resource);
   final selectable = PortableResourcesInteractionScope.maybeOf(context)
       ?.selection
-      ?.of
-      ?.call(cue.resource);
+      ?.of(cue.resource);
   final projected = cue.resourceProjection;
   final own = scope.catalog?.selectPresentation(
     projected.configuration,
