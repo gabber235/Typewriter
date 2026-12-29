@@ -9,3 +9,8 @@ subprojects {
 tasks.named("check") {
     dependsOn(subprojects.map { "${it.path}:check" })
 }
+
+tasks.register("lint") {
+    group = "verification"
+    dependsOn(subprojects.map { "${it.path}:lint" })
+}

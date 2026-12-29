@@ -26,7 +26,7 @@ STUB
 cat > "$tmp/devenv" <<'STUB'
 #!/usr/bin/env bash
 set -eu
-test "$*" = "shell -- cargo xtask check quality services"
+test "$*" = "shell -- cargo xtask check --emit-proofs quality services"
 test "$XTASK_BASE" = "$(git rev-parse HEAD)"
 test ! -e old
 test "$(cat tracked)" = unstaged
