@@ -213,6 +213,7 @@ const commandGroups = [
     icon: Icons.view_sidebar_outlined,
     sections: [
       CommandSection([
+        SidePanelCommands.findField,
         SidePanelCommands.moveEdgeLeft,
         SidePanelCommands.moveEdgeRight,
         SidePanelCommands.normalSize,
@@ -962,6 +963,14 @@ abstract final class NavigationCommands {
 
 /// Commands for the edge of a side panel.
 abstract final class SidePanelCommands {
+  static const findField = ItemCommand(
+    place: CommandPlace.sidePanel,
+    id: "find_field",
+    label: "Find a field",
+    description: "Go to a field of what you selected by its name or value.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyF, primary: true)]),
+    reach: CommandReach.page,
+  );
   static const moveEdgeLeft = ItemCommand(
     place: CommandPlace.sidePanel,
     id: "move_edge_left",
@@ -1103,8 +1112,8 @@ abstract final class FieldCommands {
     ]),
     repeats: false,
   );
-  static const findInFormula = ModeCommand(
-    mode: CommandMode.typing,
+  static const findInFormula = ItemCommand(
+    place: CommandPlace.formulaEditor,
     id: "formula_find",
     label: "Find in the formula",
     description: "Look for a word in the large editor.",

@@ -49,7 +49,7 @@ void main() {
     );
     final panel = await inspector.show(tester);
 
-    await panel.field("name").enter("  Renamed  ");
+    await panel.field("Name").enter("  Renamed  ");
 
     expect(inspector.value.authoredField("name")?.authoredString, "Renamed");
   });
@@ -99,7 +99,7 @@ void main() {
       catalog: CheckedEditorCatalog(compiledSdkControlCatalog),
     );
     final panel = await edited.show(tester);
-    await panel.field("name").enter("Renamed");
+    await panel.field("Name").enter("Renamed");
     await panel.field("Notes").submit("Changed note");
     await panel.field("X coordinate").enter("37");
     await tester.pumpWidget(const SizedBox.shrink());

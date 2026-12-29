@@ -51,6 +51,6 @@ void main() {
       isTrue,
     );
     expect(panel.applyControls.isEnabled("Apply"), isFalse);
-    expect(panel.applyControls.actions, isNot(contains("Retry")));
+    expect(panel.applyControls.actions, isNot(contains("Try again")));
   });
 }

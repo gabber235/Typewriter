@@ -24,11 +24,11 @@ final class EditingGroupPanel<S, E> extends HookWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(group.label),
+        Text(group.label, style: context.theme.textTheme.titleSmall),
         ApplyControls(control: control),
         if (review != null)
           Button(
-            label: "View changes",
+            label: "See what changes",
             strength: ButtonStrength.plain,
             onPressed: () => showAdvancedDialog<void>(
               context: context,

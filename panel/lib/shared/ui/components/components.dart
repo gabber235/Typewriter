@@ -92,6 +92,7 @@ export "steps_aside.dart";
 export "surface.dart";
 export "surface_container.dart";
 export "taught_terms.dart";
+export "text_with_code.dart";
 export "tooltip.dart";
 export "typed_text.dart";
 export "typewriter_character/typewriter_character.dart";

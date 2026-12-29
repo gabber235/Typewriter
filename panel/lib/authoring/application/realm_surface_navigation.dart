@@ -378,7 +378,7 @@ final class ResourceCreationNavigationIntent {
           _revealing && _router.navigationRevision == _navigation + 1);
 
   /// Opens the created resource's surface and its inspector, ready to
-  /// type its first field, such as its name.
+  /// type its name, or its first field when it has none.
   Future<void> reveal(AuthoringResourceIdentifier resource) async {
     if (!isCurrent) return;
     _revealing = true;
@@ -388,12 +388,17 @@ final class ResourceCreationNavigationIntent {
     if (!opened || !_ref.mounted) return;
     // Opening selected the created resource; later reveals follow that state.
     _selection = _ref.read(selectionProvider);
+    final document = _ref.read(realmEditingProvider(resource.scope)).document;
+    final created = document.resource(resource.resourceId);
+    final name = created == null
+        ? null
+        : document.catalog.nameFieldOf(created.configuration);
     _ref
         .read(realmLocationRevealProvider(resource.scope))
         .request(
           skir.ValueLocation(
             resource: resource.resourceId,
-            path: editorRootPath,
+            path: name ?? editorRootPath,
           ),
           presentation: skir.PresentationRole.inspector,
           typing: true,

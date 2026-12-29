@@ -45,3 +45,12 @@ extension IterableX<T> on Iterable<T> {
 extension EntryMapIterable<K, V> on Iterable<MapEntry<K, V>> {
   Map<K, V> toMap() => Map.fromEntries(this);
 }
+
+extension SpokenNames on List<String> {
+  /// The names in a sentence, such as "Admin, Editor and Writer".
+  String get spoken => switch (this) {
+    [] => "",
+    [final only] => only,
+    [...final first, final last] => "${first.join(", ")} and $last",
+  };
+}

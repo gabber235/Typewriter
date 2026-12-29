@@ -50,7 +50,7 @@ void main() {
         tester.binding.focusManager.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
         expect(written, isEmpty);
-        expect(find.text("Enter a valid number"), findsOneWidget);
+        expect(find.text("Write a number, such as 12"), findsOneWidget);
         await field.type(scenario.complete);
         expect(written, [scenario.expected]);
         await field.type("");
@@ -417,7 +417,7 @@ void main() {
       onWrite: written.add,
     );
 
-    expect(find.text("This value is Unfilled"), findsOneWidget);
+    expect(find.text("Not filled in yet"), findsOneWidget);
     await panel.tapOn(find.text("Use empty bytes"));
     expect(written.last, skir.DataValue.wrapBytes(skir.ByteString.empty));
 
@@ -443,12 +443,12 @@ void main() {
     );
 
     expect(find.text(mixedValueReplacementMessage), findsNothing);
-    expect(find.text("This value is Unfilled"), findsOneWidget);
+    expect(find.text("Not filled in yet"), findsOneWidget);
     await panel.fieldAt(0).type("#AABBCC");
     expect(written.last, skir.DataValue.wrapInteger(0xFFAABBCC.toString()));
     await panel.fieldAt(0).type("");
     expect(find.text(mixedValueReplacementMessage), findsNothing);
-    expect(find.text("This value is Unfilled"), findsOneWidget);
+    expect(find.text("Not filled in yet"), findsOneWidget);
     expect(written, [
       skir.DataValue.wrapInteger(0xFFAABBCC.toString()),
       skir.DataValue.unfilled,
@@ -498,7 +498,7 @@ void main() {
 
         await input.type("");
         expect(find.text(mixedValueReplacementMessage), findsNothing);
-        expect(find.text("This value is Unfilled"), findsOneWidget);
+        expect(find.text("Not filled in yet"), findsOneWidget);
         expect(written, [filled, skir.DataValue.unfilled]);
         expect(input.value, isEmpty);
         await tester.testTextInput.receiveAction(TextInputAction.done);

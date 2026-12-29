@@ -4,7 +4,13 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// A value the way a person reads it.
 extension DataValueWords on skir.DataValue {
-  String describe(AuthoringDocument document) => switch (this) {
+  /// [type] is what its field takes, which tells a color from a number.
+  String describe(
+    AuthoringDocument document, {
+    skir.TypeUse? type,
+  }) => switch (this) {
+    final value when value.colorOf(type) != null =>
+      value.colorOf(type)!.formatHex(includeAlpha: false),
     final value when value == skir.DataValue.unfilled => "Not filled in",
     final value when value == skir.DataValue.null_ => "Nothing",
     skir.DataValue_stringValueWrapper(:final value) =>
@@ -18,8 +24,16 @@ extension DataValueWords on skir.DataValue {
     skir.DataValue_namedWrapper(:final value)
         when value.payload is! skir.DataValue_recordWrapper =>
       value.payload.describe(document),
+    // A formula is what its writer typed.
+    skir.DataValue_namedWrapper(:final value)
+        when value.actualType.definition == skir.formulaUse.definition =>
+      authoredField("source")?.describe(document) ?? "Empty",
+    // What holds one thing reads as that one thing.
+    skir.DataValue_namedWrapper(:final value)
+        when value.payload.onlyField != null =>
+      value.payload.onlyField!.describe(document),
     skir.DataValue_namedWrapper(:final value) =>
-      "${document.catalog.typeUseName(skir.TypeUse.wrapNamed(value.actualType))}: ${value.payload.describe(document)}",
+      "${document.catalog.typeDefinitionName(value.actualType.definition)}: ${value.payload.describe(document)}",
     skir.DataValue_recordWrapper(:final value) =>
       value.fields
           .map(
@@ -49,6 +63,25 @@ extension DataValueWords on skir.DataValue {
           .join("\n"),
     _ => "Unavailable value",
   };
+}
+
+extension on skir.DataValue {
+  /// The value of the field when this is a record with exactly one.
+  skir.DataValue? get onlyField => switch (this) {
+    skir.DataValue_recordWrapper(:final value) =>
+      value.fields.singleOrNull?.value,
+    _ => null,
+  };
+}
+
+extension FieldTypeIn on AuthoringDocument {
+  /// What the value at [at] may be, as far as the definitions say.
+  skir.TypeUse? typeAt(skir.ValueLocation at) {
+    final record = resource(at.resource);
+    return record == null
+        ? null
+        : catalog.valueTypeAt(record.configuration, at.path);
+  }
 }
 
 extension ResourceWords on skir.ResourceId {

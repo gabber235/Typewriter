@@ -11,6 +11,7 @@ export "field_look.dart";
 export "field_message.dart";
 export "field_parts.dart";
 export "file_drags.dart";
+export "first_line.dart";
 export "held_still.dart";
 export "helper_text_style.dart";
 export "input_field_container.dart";

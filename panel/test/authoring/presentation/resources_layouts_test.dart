@@ -79,7 +79,7 @@ void main() {
         );
     await panel.openSurface(libraryId);
     await panel.eventually(
-      () => expect(find.text("New configuration"), findsOneWidget),
+      () => expect(find.text("New shared configuration"), findsOneWidget),
     );
   });
 

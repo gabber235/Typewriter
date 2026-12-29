@@ -333,7 +333,7 @@ extension CommitPreparedEditResponseMessaging
     skir.CommitPreparedEditResponse_rejectedErrorWrapper(:final value) =>
       value.rejectionMessage,
     skir.CommitPreparedEditResponse_conflictErrorWrapper() =>
-      "The Realm changed before this edit was saved",
+      "Someone else changed this at the same moment",
     skir.CommitPreparedEditResponse_catalogChangedErrorWrapper() =>
       "The editor catalog changed",
     skir.CommitPreparedEditResponse.unknownSubmissionError =>

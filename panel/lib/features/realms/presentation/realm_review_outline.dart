@@ -323,10 +323,9 @@ class _OutlineRow extends StatelessWidget {
                           ?.copyWith(color: colors.contentPrimary),
                     ),
                     if (detail != null)
-                      Text(
+                      TextWithCode(
                         detail,
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: texts.bodySmall?.copyWith(
                           color: colors.contentSecondary,
                         ),

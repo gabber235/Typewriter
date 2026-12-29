@@ -2,30 +2,6 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Names a part of the inspector or of a card, right above it.
-class LabelledPart extends StatelessWidget {
-  const LabelledPart({required this.label, required this.child, super.key});
-
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    spacing: context.spacing.space2,
-    children: [
-      Text(
-        label,
-        style: context.theme.textTheme.labelMedium?.copyWith(
-          color: Surface.secondaryForegroundOf(context),
-        ),
-      ),
-      child,
-    ],
-  );
-}
-
 /// Things known about something, with the answers in one line.
 class Facts extends StatelessWidget {
   const Facts(this.facts, {super.key});
@@ -94,41 +70,6 @@ class TimeAgo extends HookWidget {
       style: style,
     );
   }
-}
-
-/// What the inspector is about: its picture, its name, and one line below.
-class InspectionTitle extends StatelessWidget {
-  const InspectionTitle({
-    required this.picture,
-    required this.title,
-    this.below,
-    super.key,
-  });
-
-  final Widget picture;
-  final String title;
-  final Widget? below;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    spacing: context.spacing.space3,
-    children: [
-      picture,
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 2,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(title, style: context.theme.textTheme.titleMedium),
-            ),
-            ?below,
-          ],
-        ),
-      ),
-    ],
-  );
 }
 
 class _Body extends StatelessWidget {

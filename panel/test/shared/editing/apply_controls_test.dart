@@ -105,7 +105,7 @@ void main() {
 
     void expectHidden() {
       expect(panel.shows("Edit value"), isFalse);
-      expect(panel.shows("View changes"), isFalse);
+      expect(panel.shows("See what changes"), isFalse);
       expect(panel.applyControls.actions, isEmpty);
     }
 
@@ -210,7 +210,7 @@ void main() {
 
     expect(
       panel.applyControls.actions,
-      containsAll(["Discard", "Retry", "Apply"]),
+      containsAll(["Discard", "Try again", "Apply"]),
     );
     expect(panel.shows("Name is unavailable"), isTrue);
     expect(
@@ -267,9 +267,9 @@ void main() {
 
     await panel.applyControls.press("Apply");
     await panel.settle();
-    expect(panel.applyControls.actions, contains("Retry"));
+    expect(panel.applyControls.actions, contains("Try again"));
 
-    await panel.applyControls.press("Retry");
+    await panel.applyControls.press("Try again");
     await panel.settle();
 
     expect(panel.applyControls.actions, isEmpty);

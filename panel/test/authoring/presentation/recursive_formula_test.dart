@@ -41,22 +41,22 @@ void main() {
       PortablePathValue(:final value) => value,
       _ => null,
     };
-    expect(find.tooltip("Use a formula for spot"), findsOneWidget);
-    expect(find.tooltip("Use a formula for speed"), findsNothing);
+    expect(find.tooltip("Use a formula for Spot"), findsOneWidget);
+    expect(find.tooltip("Use a formula for Speed"), findsNothing);
 
-    await panel.activateWithKeyboard(find.tooltip("Use a formula for yaw"));
+    await panel.activateWithKeyboard(find.tooltip("Use a formula for Yaw"));
     await panel.settle();
-    expect(panel.holdsFocus(find.tooltip("Use a value for yaw")), isTrue);
+    expect(panel.holdsFocus(find.tooltip("Use a value for Yaw")), isTrue);
     expect(yaw(), chainFormula(_number, "90"));
-    await panel.field("yaw formula").submit("chain * 90");
+    await panel.field("Yaw formula").submit("chain * 90");
     expect(yaw(), chainFormula(_number, "chain * 90"));
 
-    await panel.tapOn(find.tooltip("Use a value for yaw"));
+    await panel.tapOn(find.tooltip("Use a value for Yaw"));
     expect(yaw(), skir.DataValue.wrapFloat(90));
-    await panel.field("yaw").submit("45");
+    await panel.field("Yaw").submit("45");
     expect(yaw(), skir.DataValue.wrapFloat(45));
 
-    await panel.tapOn(find.tooltip("Use a formula for yaw"));
+    await panel.tapOn(find.tooltip("Use a formula for Yaw"));
     expect(yaw(), chainFormula(_number, "chain * 90"));
   });
 
@@ -64,16 +64,16 @@ void main() {
       "goes on typing", (tester) async {
     final panel = await tester.pumpPanel(adaServing(computedTeleport()));
     final workspace = await _inspect(panel);
-    await panel.field("yaw").focus();
+    await panel.field("Yaw").focus();
 
     await panel.pressPrimary(LogicalKeyboardKey.keyE);
     await panel.settle();
-    expect(panel.field("yaw formula").isFocused, isTrue);
-    expect(panel.field("yaw formula").value, "90");
+    expect(panel.field("Yaw formula").isFocused, isTrue);
+    expect(panel.field("Yaw formula").value, "90");
 
     await panel.pressPrimary(LogicalKeyboardKey.keyE);
     await panel.settle();
-    expect(panel.field("yaw").isFocused, isTrue);
+    expect(panel.field("Yaw").isFocused, isTrue);
     expect(
       workspace.document.read(_yaw),
       PortablePathValue(skir.DataValue.wrapFloat(90)),
@@ -83,10 +83,10 @@ void main() {
   testWidgets("a function is always edited as a formula", (tester) async {
     final panel = await tester.pumpPanel(adaServing(computedTeleport()));
     final workspace = await _inspect(panel);
-    expect(find.tooltip("Use a formula for condition"), findsNothing);
+    expect(find.tooltip("Use a formula for Condition"), findsNothing);
 
-    await panel.field("condition formula").submit("yaw > 90");
-    await panel.field("condition formula").submit("yaw > 180");
+    await panel.field("Condition formula").submit("yaw > 90");
+    await panel.field("Condition formula").submit("yaw > 180");
 
     expect(
       workspace.document.read(_condition),
@@ -119,7 +119,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await panel.settle();
-    await panel.field("turns formula").submit("chain + 1");
+    await panel.field("Turns formula").submit("chain + 1");
 
     final stored =
         workspace.document.read(_turns) as PortablePathValue<skir.DataValue>;
@@ -165,11 +165,11 @@ void main() {
     expect(message, findsOneWidget);
     expect(
       tester.getTopLeft(message).dy,
-      greaterThan(panel.field("yaw formula").rect.top),
+      greaterThan(panel.field("Yaw formula").rect.top),
     );
     expect(
       tester.getTopLeft(message).dy,
-      lessThan(tester.getTopLeft(find.text("turns")).dy),
+      lessThan(tester.getTopLeft(find.text("Turns")).dy),
     );
   });
 }

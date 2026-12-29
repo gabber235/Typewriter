@@ -9,6 +9,7 @@ class TextEntry {
     this.hidden = false,
     this.minLines,
     this.maxLines = 1,
+    this.wraps = false,
     this.limit,
     this.limitEnforcement,
     this.formatters = const [],
@@ -26,6 +27,10 @@ class TextEntry {
 
   /// The most lines before the text scrolls, or null to grow with it.
   final int? maxLines;
+
+  /// Whether one line of text too long for the field goes on below, so all of
+  /// it can be read. Enter still finishes it, and it never holds a line break.
+  final bool wraps;
 
   /// The most characters. The field counts them while someone types.
   final int? limit;
@@ -45,6 +50,7 @@ class TextEntry {
     hidden: hidden,
     minLines: minLines,
     maxLines: maxLines,
+    wraps: wraps,
     limit: limit,
     limitEnforcement: limitEnforcement,
     formatters: formatters,

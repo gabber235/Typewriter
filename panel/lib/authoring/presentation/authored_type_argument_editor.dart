@@ -64,116 +64,165 @@ final class _AuthoredTypeArgumentEditorState
     }
     final changed = _selection != widget.selection;
     final pending = !widget.catalog.isFullyChosen(_selection);
-    return Card(
-      margin: EdgeInsets.only(bottom: context.spacing.space3),
-      child: Padding(
-        padding: EdgeInsets.all(context.spacing.space3),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.spacing.space1),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.spacing.space3,
+        children: [
+          for (final (index, parameter) in parameters.indexed)
+            if (!parameter.derived)
+              _argument(
+                context,
+                index: index,
+                label: parameter.inWords(
+                  alone: parameters.where((it) => !it.derived).length == 1,
+                  of: widget.catalog
+                      .selectionDisplay(widget.selection)
+                      ?.name
+                      .nullIfEmpty,
+                ),
+                argument: _selection.chosenAt(index),
+              ),
+          if (!widget.enabled && widget.disabledMessage != null)
+            Text(widget.disabledMessage!, style: _quiet(context))
+          else if (pending)
             Text(
-              "Type arguments",
-              style: Theme.of(context).textTheme.titleSmall,
+              "The fields that depend on this appear once it is chosen.",
+              style: _quiet(context),
             ),
-            SizedBox(height: context.spacing.space2),
-            for (final (index, parameter) in parameters.indexed)
-              if (!parameter.derived)
-                _argumentRow(
-                  context,
-                  index: index,
-                  parameter: parameter,
-                  argument: _selection.chosenAt(index),
-                ),
-            if (pending)
-              Padding(
-                padding: EdgeInsets.only(top: context.spacing.space2),
-                child: Text(
-                  "This unfinished selection can be saved. Existing independent fields remain editable.",
+          if (_error case final error?)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: context.theme.textTheme.bodySmall?.copyWith(
+                  color: context.colors.contentDanger,
                 ),
               ),
-            if (!widget.enabled && widget.disabledMessage != null)
-              Padding(
-                padding: EdgeInsets.only(top: context.spacing.space2),
-                child: Text(widget.disabledMessage!),
-              ),
-            if (_error case final error?)
-              Padding(
-                padding: EdgeInsets.only(top: context.spacing.space2),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    error,
-                    style: context.theme.textTheme.bodyMedium?.copyWith(
-                      color: context.colors.contentDanger,
+            ),
+          ChangingSize(
+            duration: const Duration(milliseconds: 200),
+            alignment: Alignment.topLeft,
+            child: changed
+                ? SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: context.spacing.space2,
+                      runSpacing: context.spacing.space1,
+                      children: [
+                        Button(
+                          label: "Keep it as it was",
+                          strength: ButtonStrength.plain,
+                          size: ButtonSize.small,
+                          onPressed: _working
+                              ? null
+                              : () => setState(() {
+                                  _selection = widget.selection;
+                                  _error = null;
+                                }),
+                        ),
+                        Button(
+                          label: "See what changes",
+                          size: ButtonSize.small,
+                          strength: ButtonStrength.solid,
+                          onPressed: _working || !widget.enabled
+                              ? null
+                              : () => _preview(_selection),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-              ),
-            if (changed) ...[
-              SizedBox(height: context.spacing.space2),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Button(
-                  label: _working ? "Checking" : "Review type change",
-                  strength: ButtonStrength.solid,
-                  onPressed: _working || !widget.enabled
-                      ? null
-                      : () => _preview(_selection),
-                ),
-              ),
-            ],
-          ],
-        ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _argumentRow(
+  TextStyle? _quiet(BuildContext context) => context.theme.textTheme.bodySmall
+      ?.copyWith(color: Surface.secondaryForegroundOf(context));
+
+  Widget _argument(
     BuildContext context, {
     required int index,
-    required skir.TypeParameter parameter,
+    required String label,
     required skir.TypeUse? argument,
   }) {
-    final chosen = argument;
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: context.spacing.space1),
-      child: Row(
-        children: [
-          SizedBox(width: 120, child: Text(parameter.name)),
-          Expanded(
-            child: Button(
-              label: chosen == null
-                  ? "Choose a type"
-                  : widget.catalog.typeUseName(chosen),
-              trailing: const Icon(Icons.arrow_drop_down),
-              onPressed: _working || !widget.enabled
-                  ? null
-                  : () => _choose(index, parameter.name),
-            ),
+    final available = !_working && widget.enabled;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.space1,
+      children: [
+        Text(label, style: context.theme.textTheme.labelMedium),
+        Well(
+          enabled: available,
+          child: Row(
+            children: [
+              Expanded(
+                child: Pressable(
+                  radius: Well.radius,
+                  label: argument == null
+                      ? "$label: choose"
+                      : "$label: ${widget.catalog.typeUseName(argument)}",
+                  onPressed: available ? () => _choose(index, label) : null,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: controlHeight),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: context.spacing.space3,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              argument == null
+                                  ? "Choose"
+                                  : widget.catalog.typeUseName(argument),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.theme.textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: argument == null
+                                        ? Surface.secondaryForegroundOf(context)
+                                        : null,
+                                  ),
+                            ),
+                          ),
+                          const Icon(Icons.unfold_more_rounded, size: 18),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (argument != null)
+                Button.icon(
+                  label: "Empty $label",
+                  size: ButtonSize.small,
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: available
+                      ? () => setState(() {
+                          _selection = widget.catalog.clearArgument(
+                            _selection,
+                            index,
+                          );
+                          _error = null;
+                        })
+                      : null,
+                ),
+            ],
           ),
-          if (chosen != null)
-            Button.icon(
-              label: "Clear ${parameter.name}",
-              icon: const Icon(Icons.close),
-              onPressed: _working || !widget.enabled
-                  ? null
-                  : () => setState(() {
-                      _selection = widget.catalog.clearArgument(
-                        _selection,
-                        index,
-                      );
-                      _error = null;
-                    }),
-            ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   Future<void> _choose(int index, String name) async {
     final chosen = await showAuthoredTypeUsePicker(
       context,
-      title: "Choose $name",
+      title: "Search ${name.toLowerCase()}",
       catalog: widget.catalog,
     );
     if (chosen == null || !mounted) return;
@@ -208,8 +257,9 @@ final class _AuthoredTypeArgumentEditorState
           :final value,
         ):
           setState(
-            () => _error =
-                "${value.length} type arguments still need a selection",
+            () => _error = value.length == 1
+                ? "Choose the last kind first"
+                : "Choose the other ${value.length} kinds first",
           );
         case skir.PreviewTypeArgumentChangeResponse_invalidArgumentsErrorWrapper(
           :final value,
@@ -220,7 +270,7 @@ final class _AuthoredTypeArgumentEditorState
         ):
           setState(() => _error = value.map((item) => item.code).join("\n"));
         default:
-          setState(() => _error = "The type change preview is unavailable");
+          setState(() => _error = "This could not be checked. Try again.");
       }
     } on Object catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -233,8 +283,8 @@ final class _AuthoredTypeArgumentEditorState
     final response = await widget.commit(preview);
     if (!mounted) return;
     final message = switch (response) {
-      EditStaged() => "Type arguments staged",
-      EditUnchanged() => "Type arguments are unchanged",
+      EditStaged() => "Kind changed",
+      EditUnchanged() => "Nothing changed",
       EditStageRejected(:final message) => message,
     };
     setState(() => _error = response is EditStageRejected ? message : null);
@@ -251,25 +301,39 @@ final class _TypeRepairReview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final clears = preview.clearedLocations.toList(growable: false);
-    final linkRepairs = preview.linkRepairs.toList(growable: false);
+    final links = preview.linkRepairs.length;
+    final values = preview.edit.intents.length;
     return AlertDialog(
-      title: const Text("Review type change"),
+      title: const Text("Change the kind?"),
       content: SizedBox(
-        width: 480,
+        width: 440,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.spacing.space3,
           children: [
-            Text("New type: ${catalog.typeSelectionName(preview.next)}"),
-            SizedBox(height: context.spacing.space2),
-            Text("Values cleared: ${clears.length}"),
-            for (final location in clears)
-              Text(
-                "${location.resource.value} ${_valuePathLabel(location.path)}",
-              ),
-            SizedBox(height: context.spacing.space2),
-            Text("Links repaired: ${linkRepairs.length}"),
-            Text("Value repairs: ${preview.edit.intents.length}"),
+            Text("It becomes ${catalog.typeSelectionName(preview.next)}."),
+            if (clears.isEmpty && links == 0 && values == 0)
+              const Text("Everything filled in here stays.")
+            else ...[
+              if (clears.isNotEmpty)
+                Text(
+                  "These no longer fit and become empty: "
+                  "${clears.map((at) => at.path.inWords.nullIfEmpty ?? "everything").toSet().toList().spoken}.",
+                ),
+              if (values > 0)
+                Text(
+                  values == 1
+                      ? "1 value is adjusted to fit."
+                      : "$values values are adjusted to fit.",
+                ),
+              if (links > 0)
+                Text(
+                  links == 1
+                      ? "1 link is adjusted to fit."
+                      : "$links links are adjusted to fit.",
+                ),
+            ],
           ],
         ),
       ),
@@ -280,7 +344,7 @@ final class _TypeRepairReview extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(false),
         ),
         Button(
-          label: "Apply type change",
+          label: "Change it",
           strength: ButtonStrength.solid,
           onPressed: () => Navigator.of(context).pop(true),
         ),
@@ -289,12 +353,20 @@ final class _TypeRepairReview extends StatelessWidget {
   }
 }
 
-String _valuePathLabel(skir.ValuePath path) => path.segments
-    .map(
-      (segment) => switch (segment) {
-        skir.PathSegment_fieldWrapper(:final value) => value.name,
-        skir.PathSegment_itemWrapper(:final value) => value.id.value,
-        _ => "?",
-      },
-    )
-    .join(".");
+extension TypeParameterInWords on skir.TypeParameter {
+  /// What a creator chooses here. Definitions often name a parameter by one
+  /// letter, which tells nobody anything.
+  ///
+  /// The only choice of a type tells which kind of it this is, so it is called
+  /// after what the type is [of], such as an event.
+  String inWords({required bool alone, String? of}) => switch (name) {
+    _ when alone && of != null && name.length == 1 =>
+      "Kind of ${of.toLowerCase()}",
+    "K" => "Kind of key",
+    "V" => "Kind of value",
+    "E" => "Kind of item",
+    _ when name.length == 1 =>
+      alone ? "Kind of value" : "Kind of value ($name)",
+    _ => name.sentenceCase(),
+  };
+}

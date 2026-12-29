@@ -41,6 +41,7 @@ final class InspectionSession extends ChangeNotifier {
 
   List<PortablePresentationHost> hosts = const [];
   Widget? body;
+  Widget? header;
 
   void _refresh() {
     final selection = ref.read(inspectedSelectionProvider).value;
@@ -71,6 +72,7 @@ final class InspectionSession extends ChangeNotifier {
           ? const []
           : [content.host, ...content.additionalHosts].nonNulls.toList();
       body = content?.body;
+      header = content?.header;
       previous?.releaseHosts(hosts);
       previous?.dispose();
       notifyListeners();

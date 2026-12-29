@@ -1257,8 +1257,7 @@ TimelineElement? _timelineElement(
   final open = openResource == null ? null : () => openResource(cue.resource);
   final selectable = PortableResourcesInteractionScope.maybeOf(context)
       ?.selection
-      ?.of
-      ?.call(cue.resource);
+      ?.of(cue.resource);
   final projected = cue.resourceProjection;
   final own = scope.catalog?.selectPresentation(
     projected.configuration,

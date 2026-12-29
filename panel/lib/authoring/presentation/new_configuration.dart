@@ -13,42 +13,40 @@ final class _NewConfigurationButton extends StatelessWidget {
   final Map<skir.InspectorSectionId, String> styles;
   final _CreateConfiguration? onCreate;
 
-  Future<void> _choose(
+  void _create(
     BuildContext context,
+    skir.InspectorSectionId style,
     _CreateConfiguration create,
-  ) async {
-    final style = await showAdvancedDialog<skir.InspectorSectionId>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text("New configuration"),
-        children: [
-          for (final MapEntry(key: id, value: label) in styles.entries)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, id),
-              child: Text(label),
-            ),
-        ],
-      ),
-    );
-    if (style == null || !context.mounted) return;
-    await showAdvancedDialog<void>(
+  ) => unawaited(
+    showAdvancedDialog<void>(
       context: context,
       builder: (_) => _NewConfigurationDialog(
         title: styles[style]!,
         create: (request) => create(style, request),
       ),
-    );
-  }
+    ),
+  );
 
   @override
-  Widget build(BuildContext context) => Button(
-    label: "New configuration",
-    icon: const Icon(Icons.add),
-    strength: ButtonStrength.plain,
-    onPressed: switch (onCreate) {
-      final create? => () => _choose(context, create),
-      null => null,
-    },
+  Widget build(BuildContext context) => ContextMenuRegion(
+    enableGestures: false,
+    items: [
+      for (final MapEntry(key: id, value: label) in styles.entries)
+        MenuItem(
+          label: label,
+          onPressed: switch (onCreate) {
+            final create? => () => _create(context, id, create),
+            null => null,
+          },
+        ),
+    ],
+    builder: (context, menu, _) => Button(
+      label: "New shared configuration",
+      icon: const Icon(Icons.add),
+      strength: ButtonStrength.plain,
+      size: ButtonSize.small,
+      onPressed: onCreate == null ? null : ContextMenuRegion.onPress(menu),
+    ),
   );
 }
 
@@ -86,7 +84,7 @@ final class _NewConfigurationDialog extends HookWidget {
     return PopScope(
       canPop: !sending.value,
       child: AlertDialog(
-        title: Text("New $title configuration"),
+        title: Text("New shared ${title.toLowerCase()}"),
         content: SizedBox(
           width: 420,
           child: SingleChildScrollView(
@@ -115,17 +113,26 @@ final class _NewConfigurationDialog extends HookWidget {
                   enabled: !sending.value,
                   onSelected: (value) => realm.value = value,
                   options: const [
-                    RadioOption(value: true, label: Text("Entire realm")),
+                    RadioOption(
+                      value: true,
+                      label: Text("Everywhere in this realm"),
+                    ),
                     RadioOption(
                       value: false,
-                      label: Text("Selected places"),
+                      label: Text("Only in places I choose"),
                       detail: Text(
-                        "Applies nowhere until you add places in its inspector",
+                        "It does nothing until you add places in its inspector",
                       ),
                     ),
                   ],
                 ),
-                if (error.value case final message?) Text(message),
+                if (error.value case final message?)
+                  Text(
+                    message,
+                    style: context.theme.textTheme.bodySmall?.copyWith(
+                      color: context.colors.contentDanger,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -137,7 +144,7 @@ final class _NewConfigurationDialog extends HookWidget {
             onPressed: sending.value ? null : () => Navigator.pop(context),
           ),
           Button(
-            label: "Create configuration",
+            label: "Create",
             strength: ButtonStrength.solid,
             onPressed: complete && !sending.value ? submit : null,
           ),

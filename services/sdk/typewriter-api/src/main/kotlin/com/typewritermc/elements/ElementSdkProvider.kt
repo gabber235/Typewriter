@@ -38,7 +38,7 @@ object ElementInspectorPresentation : Authoring {
     val elementView =
         ElementDefinition.presentation {
             name {
-                label("name")
+                label("Name")
                 textInput { onComplete { value.trim() } }
             }
             remainingFields()

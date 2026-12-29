@@ -1461,7 +1461,10 @@ fun NativeBinding<*>.toValueAny(
     return (this as NativeBinding<Any?>).toValue(value, values)
 }
 
+/** The definition of Var. */
 internal val VAR_DEFINITION: TypeDefinitionId = TypeDefinitionId.declared(VAR_TYPE_ID)
+
+/** The case of Var that holds a value as written. */
 internal val VAR_VALUE: TypeDefinitionId = VAR_DEFINITION.member("Value")
 
 /** Where a value handed to a binding stands: it belongs to no resource. */

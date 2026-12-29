@@ -166,9 +166,7 @@ class DateTimePickerField extends HookConsumerWidget {
         ),
         look: look.copyWith(
           hint: mixed ? "Multiple values" : look.hint ?? format,
-          help: !mixed && currentValue == null
-              ? "This value is Unfilled"
-              : null,
+          help: !mixed && currentValue == null ? "Not filled in yet" : null,
           trailing: [
             Row(
               mainAxisSize: MainAxisSize.min,

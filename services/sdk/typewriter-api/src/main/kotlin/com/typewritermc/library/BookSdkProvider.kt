@@ -33,7 +33,6 @@ import com.typewritermc.presentation.icon
 import com.typewritermc.presentation.number
 import com.typewritermc.presentation.paperLabel
 import com.typewritermc.presentation.resource
-import com.typewritermc.presentation.resourceHeading
 import com.typewritermc.presentation.searchChip
 import com.typewritermc.presentation.stackedCard
 import com.typewritermc.presentation.textParagraph
@@ -73,31 +72,32 @@ object BookInspectorPresentation : Authoring {
         BookDefinition.presentation {
             val tagOptions = libraryTagCollectionSource()
             inspectorLayout {
-                resourceHeading(title = appearance.label, color = appearance.accent)
-                inspectorSection("title", "Title", input = title.input) {
-                    title { textInput { onComplete { value.trim() } } }
+                title {
+                    label("Name")
+                    textInput { onComplete { value.trim() } }
                 }
-                inspectorSection("icon", "Icon", input = icon.input) {
-                    icon {
-                        polymorphicInput {
-                            form(
-                                AppliedPresentation(IconIconifyDefinition.use, CoreIconSdkProvider.iconIconifyView),
-                                literal("Iconify"),
-                            )
-                            form(
-                                AppliedPresentation(IconSvgDefinition.use, CoreIconSdkProvider),
-                                literal("SVG"),
-                            )
-                        }
+                icon {
+                    label("Icon")
+                    polymorphicInput {
+                        form(
+                            AppliedPresentation(IconIconifyDefinition.use, CoreIconSdkProvider.iconIconifyView),
+                            literal("Icon library"),
+                        )
+                        form(
+                            AppliedPresentation(IconSvgDefinition.use, CoreIconSdkProvider),
+                            literal("SVG"),
+                        )
                     }
                 }
-                inspectorSection("color", "Color", input = color.input) {
-                    color { colorInput { includeAlpha(false) } }
+                color {
+                    label("Color")
+                    colorInput { includeAlpha(false) }
                 }
-                inspectorSection("tags", "Direct Tags", input = tags.input) {
-                    tags { collectionInput { items { linkInput(source = tagOptions) } } }
+                tags {
+                    label("Tags")
+                    collectionInput { items { linkInput(source = tagOptions) } }
                 }
-                tagInheritanceSection("effective-tags", "Effective Tags", tagOptions, expressions.tags.map { target })
+                tagInheritanceSection("effective-tags", "Tags that apply", tagOptions, expressions.tags.map { target })
                 remainingFields {
                     exclude(library)
                     exclude(pages)
@@ -131,13 +131,6 @@ object BookOutline : Authoring {
                     }
                 }
             }
-        }
-}
-
-object BookReferencePresentation : Authoring {
-    val bookView =
-        BookDefinition.presentation(roles = setOf(PresentationRole.REFERENCE_PREVIEW)) {
-            librarySubjectLayout(appearance.label) { icon(appearance.icon) }
         }
 }
 

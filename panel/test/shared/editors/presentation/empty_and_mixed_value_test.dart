@@ -47,7 +47,7 @@ void main() {
               ),
       );
       expect(panel.shows(mixedValueReplacementMessage), mixed);
-      expect(panel.shows("This value is Unfilled"), !mixed);
+      expect(panel.shows("Not filled in yet"), !mixed);
       await panel.tapOn(find.tooltip("Open color picker"));
       expect(panel.shows("Choose one replacement color."), mixed);
       await panel.tapOn(find.tooltip("Close color picker"));
@@ -58,7 +58,7 @@ void main() {
       await panel.field("").type("");
       expect(field.clears, 1);
       expect(field.writes, [const Color(0xFFAABBCC)]);
-      expect(panel.shows("This value is Unfilled"), isTrue);
+      expect(panel.shows("Not filled in yet"), isTrue);
       expect(panel.shows("Multiple colors"), isFalse);
       expect(panel.shows(mixedValueReplacementMessage), isFalse);
     });
@@ -87,7 +87,7 @@ void main() {
         );
         expect(panel.shows("Multiple values"), mixed);
         expect(panel.shows(mixedValueReplacementMessage), mixed);
-        expect(panel.shows("This value is Unfilled"), !mixed);
+        expect(panel.shows("Not filled in yet"), !mixed);
         await panel.tapOn(find.tooltip("Open picker"));
         expect(panel.shows("Choose one replacement value."), mixed);
         await panel.tapOn(find.tooltip("Close picker"));
@@ -117,7 +117,7 @@ void main() {
         await panel.field("").type("");
         expect(field.clears, 1);
         expect(field.writes, [expected]);
-        expect(panel.shows("This value is Unfilled"), isTrue);
+        expect(panel.shows("Not filled in yet"), isTrue);
         expect(panel.shows("Multiple values"), isFalse);
         expect(panel.shows(mixedValueReplacementMessage), isFalse);
       });

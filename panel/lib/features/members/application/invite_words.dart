@@ -51,12 +51,3 @@ extension InviteWords on skir.JoinCode {
       if (autoAccept.roleIds.contains(role.roleId)) role,
   ];
 }
-
-extension SpokenNames on List<String> {
-  /// The names in a sentence, such as "Admin, Editor and Writer".
-  String get spoken => switch (this) {
-    [] => "",
-    [final only] => only,
-    [...final first, final last] => "${first.join(", ")} and $last",
-  };
-}

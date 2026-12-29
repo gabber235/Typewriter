@@ -34,11 +34,14 @@ extension _PortableStructuredInputRendering
     });
     final selected = selectedIndex < 0 ? null : choices[selectedIndex];
     if (current == null || choices.isEmpty) {
-      return _diagnostic("The selected concrete type is unavailable");
+      return _diagnostic("Nothing on this server offers a kind for this yet.");
     }
     final nested = selected?.presentation == null
         ? null
-        : childScope.withConfiguredValue(control.control.binding);
+        : childScope
+              .withConfiguredValue(control.control.binding)
+              // The kinds are offered right here.
+              ?.withActivePresentation(_kindChoiceId);
     String choiceLabel(skir.ConcreteTypePresentation candidate) =>
         switch (_string(childScope, candidate.label)) {
           _ResolvedValue(:final value) => value,
@@ -256,68 +259,101 @@ extension _PortableStructuredInputRendering
     if (childScope.read(recordControl.control.binding) == null) {
       return _diagnostic("The record control binding is unavailable");
     }
+    final fields = _configuredCollectionBody(
+      custom,
+      childScope,
+      recordControl.appearance,
+    );
     return _controlFrame(
       recordControl.control,
       childScope,
-      _configuredCollectionBody(custom, childScope, recordControl.appearance),
+      _isGrouped(recordControl, childScope)
+          ? _NestedFields(child: fields)
+          : fields,
       renderPrefix: true,
     );
   }
 
+  /// Whether a generated record needs a sign of what belongs to it. Numbers
+  /// side by side already read as one.
+  bool _isGrouped(skir.RecordControl record, PortablePresentationScope scope) {
+    if (scope.associationFor(record.control).label == null) return false;
+    final selection = _selectionFor(record.control.binding, scope);
+    final fields = selection == null ? null : scope.catalog?.fields(selection);
+    return fields != null &&
+        fields.any(
+          (field) => !scope.isPlainNumber(
+            record.control.binding._field(field.template.key),
+          ),
+        );
+  }
+
+  /// A value that may be left out. The switch at the end of its label says
+  /// whether it is there, and turning it on starts one.
   Widget _renderNullableInput(
     skir.NullableControl nullable,
     PortablePresentationScope childScope,
   ) {
-    final current = childScope.read(nullable.control.binding);
+    final control = nullable.control;
+    final current = childScope.read(control.binding);
     if (current == null) {
       return _diagnostic("The nullable control binding is unavailable");
     }
-    final isNull = current.authoredPayload == skir.DataValue.null_;
-    if (isNull) {
-      return _compositeControlContent(
-        nullable.control,
+    final present = current.authoredPayload != skir.DataValue.null_;
+    final association = childScope.associationFor(control);
+    final detail = switch (present ? nullable.clearLabel : nullable.emptyText) {
+      final text? => _operationText(childScope, text, ""),
+      null => "",
+    };
+    final value = nullable.valuePresentation;
+    void change(bool wanted) => childScope.write(
+      control.binding,
+      wanted ? _startOf(control.binding, childScope) : skir.DataValue.null_,
+    );
+    return LabelEnd(
+      label: association.label,
+      end: Switch(
+        value: present,
+        semanticLabel: association.semanticLabel ?? association.label,
+        onChanged: childScope.canExecuteAction ? change : null,
+      ),
+      child: _controlAssociation(
+        control,
         childScope,
-        Switch(
-          value: false,
-          label: _switchLabel(
-            _fieldLabel(nullable.control, childScope),
-            _operationText(childScope, nullable.emptyText, "No value"),
-          ),
-          onChanged: null,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (detail.isNotEmpty)
+              Builder(
+                builder: (context) => Text(
+                  detail,
+                  style: context.theme.textTheme.bodySmall?.copyWith(
+                    color: context.colors.contentSecondary,
+                  ),
+                ),
+              ),
+            if (present && value != null)
+              PortablePresentationNodeRenderer(
+                node: value,
+                scope: childScope.withOpened(control.binding),
+              ),
+          ],
         ),
-      );
-    }
-    final custom = nullable.valuePresentation;
-    return _compositeControlContent(
-      nullable.control,
-      childScope,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Switch(
-            value: true,
-            label: _switchLabel(
-              _fieldLabel(nullable.control, childScope),
-              nullable.clearLabel == null
-                  ? null
-                  : _operationText(
-                      childScope,
-                      nullable.clearLabel,
-                      "Clear value",
-                    ),
-            ),
-            onChanged: childScope.enabled && !childScope.readOnly
-                ? (_) => childScope.write(
-                    nullable.control.binding,
-                    skir.DataValue.null_,
-                  )
-                : null,
-          ),
-          if (custom != null)
-            PortablePresentationNodeRenderer(node: custom, scope: childScope),
-        ],
       ),
     );
+  }
+
+  /// What a value that was left out starts as.
+  skir.DataValue _startOf(
+    skir.BindingRef reference,
+    PortablePresentationScope scope,
+  ) {
+    final type = scope.expectedType(reference);
+    return switch (type) {
+      skir.TypeUse_nullableWrapper(:final value) =>
+        scope.catalog?.plainValue(value.value) ?? skir.DataValue.unfilled,
+      _ => skir.DataValue.unfilled,
+    };
   }
 
   Widget _renderNamed(
@@ -356,18 +392,20 @@ extension _PortableStructuredInputRendering
     return Builder(
       builder: (context) {
         Widget decorate(skir.PresentationNode item, Widget child) =>
-            _collectionSurface(
-              context,
-              appearance,
-              scope,
-              item,
-              Padding(
-                padding: appearance.itemPadding == null
-                    ? EdgeInsets.zero
-                    : _presentationInsets(appearance.itemPadding),
-                child: child,
-              ),
-            );
+            appearance.looksItems
+            ? _collectionSurface(
+                context,
+                appearance,
+                scope,
+                item,
+                Padding(
+                  padding: appearance.itemPadding == null
+                      ? EdgeInsets.zero
+                      : _presentationInsets(appearance.itemPadding),
+                  child: child,
+                ),
+              )
+            : child;
         final content = body.element;
         if (body.header == null &&
             content is skir.PresentationElement_childrenWrapper) {
@@ -392,6 +430,7 @@ extension _PortableStructuredInputRendering
               .withEnabled(available);
           final axis = switch (content.value) {
             skir.ChildrenElement_columnWrapper(:final value) => renderer._axis(
+              context,
               value,
               nested,
               vertical: true,
@@ -400,6 +439,7 @@ extension _PortableStructuredInputRendering
               decorateItem: decorate,
             ),
             skir.ChildrenElement_rowWrapper(:final value) => renderer._axis(
+              context,
               value,
               nested,
               vertical: false,
@@ -429,18 +469,3 @@ extension _PortableStructuredInputRendering
 }
 
 /// A label with a quieter line below it.
-Widget _switchLabel(Widget? label, String? detail) => Builder(
-  builder: (context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      ?label,
-      if (detail != null)
-        Text(
-          detail,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: context.colors.contentSecondary),
-        ),
-    ],
-  ),
-);
