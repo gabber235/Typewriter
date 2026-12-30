@@ -56,25 +56,23 @@ void main() {
     final start = world(tester);
     expect(chosen(tester, "Loading"), isTrue);
 
-    for (final from in shows.keys) {
-      for (final to in shows.keys) {
-        if (from == to) continue;
-        await tester.tap(state(from));
-        await tester.runStory(duration: const Duration(milliseconds: 900));
-        await tester.tap(state(to));
-        for (var frame = 0; frame < 55; frame++) {
-          await tester.pump(_frame);
-          expect(tester.takeException(), isNull, reason: "$from to $to");
-          expect(
-            find.byType(ErrorWidget),
-            findsNothing,
-            reason: "$from to $to",
-          );
-        }
-        expect(chosen(tester, to), isTrue, reason: "$from to $to");
-        expect(shows[to], findsWidgets, reason: "$from to $to");
-        expect(world(tester), same(start), reason: "$from to $to");
+    final changes = [
+      for (final from in shows.keys)
+        for (final to in shows.keys)
+          if (from != to) (from, to),
+    ];
+    for (final (from, to) in Cases.now.of(changes, short: 5)) {
+      await tester.tap(state(from));
+      await tester.runStory(duration: const Duration(milliseconds: 900));
+      await tester.tap(state(to));
+      for (var frame = 0; frame < 55; frame++) {
+        await tester.pump(_frame);
+        expect(tester.takeException(), isNull, reason: "$from to $to");
+        expect(find.byType(ErrorWidget), findsNothing, reason: "$from to $to");
       }
+      expect(chosen(tester, to), isTrue, reason: "$from to $to");
+      expect(shows[to], findsWidgets, reason: "$from to $to");
+      expect(world(tester), same(start), reason: "$from to $to");
     }
   });
 
