@@ -125,14 +125,14 @@ impl<'a> History<'a> {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
                 Err(error) => return Err(error).context("cannot list the nights"),
             },
-            Self::Branch(ctx) => git(
-                ctx,
-                &["ls-tree", "--name-only", &format!("{BRANCH}:nights")],
-            )
-            .output_text()
-            .map(|names| names.lines().map(str::to_owned).collect())
             // No night has run yet.
-            .unwrap_or_default(),
+            Self::Branch(ctx) if !exists(ctx, BRANCH)? => Vec::new(),
+            Self::Branch(ctx) => git(ctx, &["ls-tree", "--name-only", BRANCH, "nights/"])
+                .output_text()?
+                .lines()
+                .filter_map(|path| path.strip_prefix("nights/"))
+                .map(str::to_owned)
+                .collect(),
         };
         let mut nights: Vec<Date> = names.iter().filter_map(|name| name.parse().ok()).collect();
         nights.sort();
@@ -219,6 +219,15 @@ impl<'a> History<'a> {
             .and_then(|mut file| file.write_all(bytes))
             .with_context(|| format!("cannot write {}", path.display()))
     }
+}
+
+/// Whether `reference` is a commit here.
+fn exists(ctx: &Context, reference: &str) -> Result<bool> {
+    Ok(git(ctx, &["rev-parse", "--verify", "--quiet", reference])
+        .output()
+        .context("cannot start git")?
+        .status
+        .success())
 }
 
 fn json_bytes<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>> {
@@ -352,7 +361,7 @@ pub fn merge(ctx: &Context, commit: &str) -> Result<Merge> {
 
 fn named_merge(commit: &str, message: &str) -> Merge {
     let mut lines = message.lines().filter(|line| !line.trim().is_empty());
-    let subject = lines.next().unwrap_or_default();
+    let subject = lines.next().unwrap_or(commit);
     let digits = |text: &str| -> Option<u32> {
         let end = text
             .find(|it: char| !it.is_ascii_digit())

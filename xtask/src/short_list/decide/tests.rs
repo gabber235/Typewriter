@@ -239,6 +239,22 @@ fn a_newcomer_replaces_a_unit_only_when_it_is_clearly_better() {
 }
 
 #[test]
+fn a_unit_on_the_list_stays_when_a_slow_night_puts_it_just_over_the_limit() {
+    let on_the_list = |millis: u64| {
+        let at = |millis| units([("a", unit(&[millis], 0..100))]);
+        let before = run(&core(&[]), &at(1900), &[], &[]);
+        !run(&core(&[]), &at(millis), &before.places, &[])
+            .places
+            .is_empty()
+    };
+    assert!(on_the_list(2300));
+    assert!(!on_the_list(2500));
+    // Nobody new gets in that way.
+    let new = units([("a", unit(&[2300], 0..100))]);
+    assert!(run(&core(&[]), &new, &[], &[]).places.is_empty());
+}
+
+#[test]
 fn a_test_that_fails_now_and_then_is_held_until_it_is_fixed_unless_it_is_core() {
     let mut flaky = mistake(1, 3, &["a", "b"]);
     flaky.cause = Cause::Sometimes;

@@ -127,7 +127,7 @@ fn of_simple(words: &[Word]) -> Option<String> {
             while rest.first().is_some_and(|it| it.starts_with('-')) {
                 rest = &rest[1..];
             }
-            rest = rest.get(1..).unwrap_or_default();
+            rest = rest.get(1..)?;
         } else {
             break;
         }

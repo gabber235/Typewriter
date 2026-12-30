@@ -134,7 +134,7 @@ fn with_a_short_list(ctx: &Context, section: Section, found: &mut Found) -> Resu
     fs::create_dir_all(&logs)?;
     let log_file = logs.join(format!("night-{}.log", part.name()));
     let log = File::create(&log_file)?;
-    let seed = new_seed();
+    let seed = new_seed()?;
     found.seed = Some(seed.clone());
     if part == Part::Panel
         && let Err(error) = panel::analyze(ctx, &log)
@@ -227,11 +227,11 @@ fn failed_step(step: &str, message: String) -> Ran {
 }
 
 /// A new start for tonight's random searches, which `cargo xtask test --night` repeats.
-fn new_seed() -> String {
+fn new_seed() -> Result<String> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    (now.as_nanos() % 1_000_000_000).to_string()
+        .context("the clock is before 1970")?;
+    Ok((now.as_nanos() % 1_000_000_000).to_string())
 }
 
 /// A section that has no short list, which runs before a merge as it does here or not at all.
@@ -297,12 +297,14 @@ fn steps(ctx: &Context, areas: &[Area], found: &mut Found) -> Result<()> {
             });
             continue;
         };
-        let log = failed
-            .log
-            .as_ref()
-            .and_then(|log| fs::read_to_string(log).ok())
-            .unwrap_or_default();
-        let tests = measured::cargo_failures(step.name, &log);
+        let tests = match &failed.log {
+            Some(log) => {
+                let text = fs::read_to_string(log)
+                    .with_context(|| format!("cannot read {}", log.display()))?;
+                measured::cargo_failures(step.name, &text)
+            }
+            None => Vec::new(),
+        };
         if tests.is_empty() {
             found.ran.push(failed_step(step.name, failed.why.clone()));
         }

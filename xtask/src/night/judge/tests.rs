@@ -9,13 +9,6 @@ use crate::night::history::{TestFacts, UnitFacts};
 
 const TONIGHT: Date = date(2026, 12, 30);
 
-fn test(unit: &str) -> TestId {
-    TestId {
-        unit: unit.to_owned(),
-        name: "t".to_owned(),
-    }
-}
-
 fn merge(commit: &str, title: &str) -> Merge {
     Merge {
         commit: commit.to_owned(),

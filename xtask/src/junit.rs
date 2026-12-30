@@ -80,7 +80,7 @@ pub struct Case {
 pub struct Thrown {
     pub message: String,
     /// The class of what was thrown.
-    pub kind: String,
+    pub kind: Option<String>,
     /// The first frame of the project's own code, when the report names one.
     pub first_broken: Option<String>,
 }
@@ -121,7 +121,7 @@ fn parse(text: &str) -> Result<Vec<Case>> {
                                 .map(str::to_owned)
                         })
                         .unwrap_or_else(|| "failed without a message".to_owned()),
-                    kind: failure.attribute("type").unwrap_or_default().to_owned(),
+                    kind: failure.attribute("type").map(str::to_owned),
                     first_broken: trace
                         .into_iter()
                         .flat_map(str::lines)
@@ -134,12 +134,15 @@ fn parse(text: &str) -> Result<Vec<Case>> {
             .attribute("time")
             .and_then(|time| time.parse().ok())
             .unwrap_or(0.0);
+        let named = |attribute: &str| {
+            testcase
+                .attribute(attribute)
+                .map(str::to_owned)
+                .with_context(|| format!("a test case has no {attribute}"))
+        };
         cases.push(Case {
-            class: testcase
-                .attribute("classname")
-                .unwrap_or_default()
-                .to_owned(),
-            name: testcase.attribute("name").unwrap_or_default().to_owned(),
+            class: named("classname")?,
+            name: named("name")?,
             millis: (seconds.max(0.0) * 1000.0).round() as u64,
             failure,
         });

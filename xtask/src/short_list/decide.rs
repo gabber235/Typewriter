@@ -85,8 +85,7 @@ pub fn unreliable<'a>(rules: &TestRules, incidents: &'a [Incident]) -> BTreeMap<
         let core = incident
             .section
             .short_list()
-            .map(|part| rules.core_tests(part))
-            .unwrap_or_default();
+            .map_or_else(BTreeSet::new, |part| rules.core_tests(part));
         for seen in &incident.sightings {
             if !core.contains(&seen.test) {
                 held.entry(&seen.test).or_insert(incident.found);
