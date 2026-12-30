@@ -777,7 +777,7 @@ final class _PortableSearchSurface extends HookConsumerWidget {
   /// What stands in the place of no results, null for the usual words.
   Widget? _empty(SearchController<dynamic> controller, PaletteSession session) {
     if (controller.validationIssues.firstOrNull case final issue?) {
-      return SearchInlineMessage(child: Text(issue.message));
+      return SearchInlineMessage(child: Text(issue));
     }
     if (session.filteredAway) {
       return PaletteNothingInFilters(onEverywhere: session.searchEverywhere);

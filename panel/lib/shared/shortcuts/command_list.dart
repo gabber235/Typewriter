@@ -1062,7 +1062,7 @@ abstract final class SearchCommands {
     mode: CommandMode.typing,
     id: "remove_filter",
     label: "Remove filter",
-    description: "Take out the filter right before the text you type.",
+    description: "Take out the filter right before the cursor.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.backspace)]),
     repeats: false,
   );

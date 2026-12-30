@@ -6,3 +6,4 @@ export "creation_aim.dart";
 export "realm_authoring_search_commands.dart";
 export "realm_authoring_search_source.dart";
 export "resource_filters.dart";
+export "saved_searches.dart";

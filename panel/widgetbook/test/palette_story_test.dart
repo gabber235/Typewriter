@@ -91,7 +91,7 @@ void main() {
       ) async {
         final panel = await tester.pumpStory(paletteUseCase);
         await panel.queryBar.type(key);
-        await panel.queryBar.type(value.substring(0, 3));
+        await panel.queryBar.press(value.substring(0, 3));
         await answer(tester);
         expect(choices(tester), contains(value));
 

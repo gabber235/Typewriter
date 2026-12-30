@@ -70,8 +70,7 @@ class SearchController<T> extends ChangeNotifier
   List<QuerySelectorDefinition> get selectors => _sourceController.selectors;
   String get query => _sourceController.query;
   SearchQueryContext get queryContext => _sourceController.queryContext;
-  List<QueryParseIssue> get validationIssues =>
-      _sourceController.validationIssues;
+  List<String> get validationIssues => _sourceController.validationIssues;
   SearchSelectionMode get selectionMode => _session.interaction.selectionMode;
   SearchCommandExecutionState get commandState => _commandController.state;
   bool get activationRunning => _activationRunning;

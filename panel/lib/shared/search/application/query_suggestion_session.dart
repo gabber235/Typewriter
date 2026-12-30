@@ -23,7 +23,6 @@ final class QuerySuggestionSession {
   final _requests = PublishSubject<SearchSelectorCompletionRequest>(sync: true);
   final _results = BehaviorSubject<SearchSelectorCompletionResult>.seeded(
     const SearchSelectorCompletionResult(),
-    sync: true,
   );
   late final StreamSubscription<_CompletedSelectorRequest> _subscription;
 
@@ -32,6 +31,8 @@ final class QuerySuggestionSession {
   SearchSelectorCompletionRequest? _answeredRequest;
   bool _disposed = false;
 
+  /// Tells of every change of [value] right after it, so that a listener can
+  /// [update] the request in answer to it.
   Stream<SearchSelectorCompletionResult> get results => _results.stream;
   SearchSelectorCompletionResult get value => _results.value;
 

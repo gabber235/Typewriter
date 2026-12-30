@@ -29,6 +29,7 @@ import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.titleOf
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.realm.authoring.unimportedUses
+import com.typewritermc.searches.SavedSearchDefinition
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -129,9 +130,9 @@ private fun importFindings(resource: ResourceId): List<ContentFinding> {
 /**
  * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], what it uses of
  * books it does not import, what is wrong with its requirements, its keys and what it holds, with how it follows or waits
- * for a variable, with the server its links run on, with the list it goes on for, and with its inputs and those its links
- * fill in. The graph keeps a result and its reads for
- * every resource, so each kind is asked here, once it applies, and costs every other resource no result of its own.
+ * for a variable, with what a saved search lost, with the server its links run on, with the list it goes on for, and with
+ * its inputs and those its links fill in. The graph keeps a result and its reads for every resource, so each kind is
+ * asked here, once it applies, and costs every other resource no result of its own.
  */
 internal data class EntryFindings(
     override val resource: ResourceId,
@@ -154,6 +155,9 @@ internal data class EntryFindings(
             }
             if (authored.typeCatalog.isNominalSubtype(type, DeadlineSubscriberDefinition.id)) {
                 addAll(reads.read(DeadlineEventFindings(resource)))
+            }
+            if (authored.typeCatalog.isNominalSubtype(type, SavedSearchDefinition.id)) {
+                addAll(reads.read(SavedSearchFindings(resource)))
             }
             if (authored.typeCatalog.isNominalSubtype(type, StartsOnServerDefinition.id)) {
                 addAll(reads.read(EventServerFindings(resource)))

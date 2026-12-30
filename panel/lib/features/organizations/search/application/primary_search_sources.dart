@@ -52,6 +52,7 @@ PaletteRequest<void> buildPrimarySearchRequest(Ref ref, {CreationAim? aim}) {
           buildAuthoringResourceSearchResultItem,
       authoringCreationSearchResultType.rowRendererId:
           buildAuthoringCreationSearchResultItem,
+      saveSearchResultType.rowRendererId: buildSaveSearchResultItem,
     },
     openableSections: true,
     contributionBuilder: (ref) => _contribution(ref, aim),
@@ -92,6 +93,7 @@ SearchContribution<void> _contribution(Ref ref, CreationAim? aim) {
         initialQuery = document.placeFilter(place)?.text ?? "";
       }
       sources.addAll([
+        SaveSearchSource(ref).offering(saveAction),
         AuthoringCreationSearchSource(ref, aim: aim).offering(createAction),
         RealmAuthoringSearchSource(
               ref: ref,
@@ -106,6 +108,7 @@ SearchContribution<void> _contribution(Ref ref, CreationAim? aim) {
       commands.addAll([
         ...openAuthoringCommands(organizationId, realmId),
         createAuthoringResourceCommand(ref: ref, scope: scope, aim: aim),
+        saveSearchCommand(ref: ref, scope: scope),
       ]);
     }
   }
@@ -135,6 +138,7 @@ SearchCommandId? _primaryCommandId(SearchResult result) =>
       realmSearchResultType => openRealmCommandId,
       authoringResourceSearchResultType => openAuthoringResourceCommandId,
       authoringCreationSearchResultType => createAuthoringResourceCommandId,
+      saveSearchResultType => saveSearchCommandId,
       _ => null,
     };
 

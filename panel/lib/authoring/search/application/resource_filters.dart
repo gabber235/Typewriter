@@ -3,7 +3,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// A word of the search bar for what links to a resource, such as `tag:` for
-/// what is tagged. The catalog's own link fields make it.
+/// what is tagged. The catalog's own links make it.
 @immutable
 final class LinkWord {
   const LinkWord({
@@ -17,9 +17,8 @@ final class LinkWord {
   final String name;
   final IconValue? icon;
 
-  /// The ends that hold such a link, with the type each one links to. A null
-  /// type is any resource.
-  final Map<skir.EndpointId, skir.TypeDefinitionId?> ends;
+  /// The ends that hold such a link, with the type each one links to.
+  final Map<skir.EndpointId, skir.TypeDefinitionId> ends;
 
   KeyValueSelectorDefinition get selector => KeyValueSelectorDefinition(
     id: key,
@@ -34,10 +33,13 @@ final class LinkWord {
 final _linkWords = Expando<Map<String, LinkWord>>();
 
 extension LinkWords on CheckedEditorCatalog {
-  /// One word for every kind of resource that others link to, by its search
-  /// key. A field gets a word of its own when that key already names a place,
-  /// or when its type has two links to the same kind, such as the giver and the
-  /// receiver of a quest. Derived once per catalog.
+  /// One word for every kind of resource that marks others, by its search key.
+  ///
+  /// A kind marks what links to it when the Realm keeps it in a section, where
+  /// it belongs to nothing else, such as the tags and the states of a quest
+  /// board. A link to something inside a page or another place says what a
+  /// resource refers to, not how to find it. A saved search asks about others
+  /// and is not about them, so its links get no word. Derived once per catalog.
   Map<String, LinkWord> get linkWords =>
       _linkWords[this] ??= Map.unmodifiable(_findLinkWords());
 
@@ -46,6 +48,7 @@ extension LinkWords on CheckedEditorCatalog {
     for (final selector in filterSelectors)
       if (selector.id != authoringTypeSelectorId) selector,
     for (final word in linkWords.values) word.selector,
+    if (published(savedSearchTypeId) != null) savedSearchSelector,
     authoringTypeSelector,
   ];
 
@@ -59,48 +62,34 @@ extension LinkWords on CheckedEditorCatalog {
     };
     final places = {...ownerFilters.keys, ...reservedFilterKeys};
     final words = <String, LinkWord>{};
-    void add(
-      String key,
-      String name,
-      skir.EndpointId end,
-      skir.TypeDefinitionId? target,
-    ) => words[key] = LinkWord(
-      key: key,
-      name: words[key]?.name ?? name,
-      icon:
-          words[key]?.icon ??
-          (target == null ? null : typeDisplay(target)?.icon.iconValue),
-      ends: {...?words[key]?.ends, end: target},
-    );
-
     for (final type in creatableTypes) {
-      final links = {
-        for (final binding in endpointBindings(beginSelection(type)))
-          if (!unlinked.contains(binding.template.endpoint))
-            binding.template.endpoint: (
-              field: binding.template.relativePath.segments
-                  .whereType<skir.FieldPatternSegment_fieldWrapper>()
-                  .lastOrNull
-                  ?.value
-                  .name,
-              target: binding.template.target.definition,
-            ),
-      };
-      for (final MapEntry(key: end, value: link) in links.entries) {
-        final target = link.target;
-        final key = target == null ? null : published(target)?.searchKey;
-        final named = key != null && !places.contains(key);
-        if (named) add(key, typeDefinitionName(target!), end, target);
-        final alike = links.values.where((other) => other.target == target);
-        final field = link.field;
-        if (field == null || named && alike.length == 1) continue;
-        final word = places.contains(field)
-            ? "${published(type)?.searchKey}.$field"
-            : field;
-        add(word, field.titleCase(), end, target);
+      if (type == savedSearchTypeId) continue;
+      for (final binding in endpointBindings(beginSelection(type))) {
+        final end = binding.template.endpoint;
+        final target = binding.template.target.definition;
+        if (target == null || unlinked.contains(end) || !_marks(target))
+          continue;
+        final key = published(target)?.searchKey;
+        if (key == null || places.contains(key)) continue;
+        words[key] = LinkWord(
+          key: key,
+          name: words[key]?.name ?? typeDefinitionName(target),
+          icon: words[key]?.icon ?? typeDisplay(target)?.icon.iconValue,
+          ends: {...?words[key]?.ends, end: target},
+        );
       }
     }
     return words;
+  }
+
+  /// Whether nothing but a section of the Realm can own a resource of [type].
+  bool _marks(skir.TypeDefinitionId type) {
+    final owners = ownerRoutes(beginSelection(type));
+    return owners.isNotEmpty &&
+        owners.every((route) {
+          final owner = beginSelection(route.ownerRoot);
+          return isRealmSection(owner) || isRealmRoot(owner);
+        });
   }
 
   /// The ends through which a resource of [type] links to its parents: those of
@@ -158,6 +147,18 @@ extension ResourceFilters on AuthoringDocument {
     final value = selector.value;
     if (value == null) return _nothing;
     final id = selector.selectorId;
+    // Everything here can be opened, and nothing here is still to be created.
+    if (id == searchActionSelector.id) {
+      return value.toLowerCase() == openAction.label.toLowerCase()
+          ? skir.ResourceFilter.wrapAll(const [])
+          : _nothing;
+    }
+    if (id == savedSearchSelector.id) {
+      return _anyOf([
+        for (final search in resourcesNamed(savedSearchTypeId, value))
+          skir.ResourceFilter.wrapSaved(search),
+      ]);
+    }
     if (id == authoringTypeSelectorId) {
       return _anyOf([
         for (final MapEntry(key: type, value: name) in _typeNames.entries)
@@ -212,7 +213,7 @@ extension ResourceFilters on AuthoringDocument {
   Iterable<skir.EndpointId> _endsTo(LinkWord word, skir.ResourceId target) {
     final kinds = catalog.nominalDefinitions(resource(target)!.configuration);
     return word.ends.entries
-        .where((end) => end.value == null || kinds.contains(end.value))
+        .where((end) => kinds.contains(end.value))
         .map((end) => end.key);
   }
 
@@ -241,6 +242,15 @@ extension ResourceFilters on AuthoringDocument {
             configuration,
       });
     }
+    if (selectorId == savedSearchSelector.id) {
+      return resourcesNamed(savedSearchTypeId, null)
+          .where(
+            (search) =>
+                resourcesMatching(skir.ResourceFilter.wrapSaved(search))
+                    .any(found.contains),
+          )
+          .map(ownerFilterValue);
+    }
     if (catalog.ownerFilters[selectorId] case final owner?) {
       final places = {
         for (final id in found) ...[id, ...relations.ownerPath(id).owners],
@@ -267,39 +277,58 @@ extension ResourceFilters on AuthoringDocument {
   /// The resources of this document that [filter] keeps, for what the panel
   /// suggests. Whatever a list shows is asked from the Realm.
   Set<skir.ResourceId> resourcesMatching(skir.ResourceFilter filter) =>
-      switch (filter) {
-        skir.ResourceFilter_typeWrapper(:final value) => {
-          for (final entry in entries.values)
-            if (catalog
-                .nominalDefinitions(entry.content.configuration)
-                .contains(value))
-              entry.id,
-        },
-        skir.ResourceFilter_withinWrapper(:final value) => {
-          for (final id in entries.keys)
-            if (id == value || relations.ownerPath(id).owners.contains(value))
-              id,
-        },
-        skir.ResourceFilter_linksWrapper(:final value) =>
-          resource(value.target) == null
-              ? const {}
-              : _linkingTo(
-                  _reached({
-                    value.target,
-                  }, (targets) => _linkingTo(targets, value.through.toSet())),
-                  value.ends.toSet(),
-                ),
-        skir.ResourceFilter_allWrapper(:final value) => value.fold(
-          entries.keys.toSet(),
-          (kept, part) => kept.intersection(resourcesMatching(part)),
-        ),
-        skir.ResourceFilter_anyWrapper(:final value) => {
-          for (final part in value) ...resourcesMatching(part),
-        },
-        skir.ResourceFilter_notWrapper(:final value) =>
-          entries.keys.toSet().difference(resourcesMatching(value.filter)),
-        skir.ResourceFilter_unknown() => const {},
-      };
+      _matching(filter, const {});
+
+  /// What [filter] keeps, where [inside] are the saved searches it is part of.
+  Set<skir.ResourceId> _matching(
+    skir.ResourceFilter filter,
+    Set<skir.ResourceId> inside,
+  ) => switch (filter) {
+    skir.ResourceFilter_typeWrapper(:final value) => {
+      for (final entry in entries.values)
+        if (catalog
+            .nominalDefinitions(entry.content.configuration)
+            .contains(value))
+          entry.id,
+    },
+    skir.ResourceFilter_withinWrapper(:final value) => {
+      for (final id in entries.keys)
+        if (id == value || relations.ownerPath(id).owners.contains(value)) id,
+    },
+    skir.ResourceFilter_linksWrapper(:final value) =>
+      resource(value.target) == null
+          ? const {}
+          : _linkingTo(
+              _reached({
+                value.target,
+              }, (targets) => _linkingTo(targets, value.through.toSet())),
+              value.ends.toSet(),
+            ),
+    skir.ResourceFilter_savedWrapper(:final value) => _saved(value, inside),
+    skir.ResourceFilter_allWrapper(:final value) => value.fold(
+      entries.keys.toSet(),
+      (kept, part) => kept.intersection(_matching(part, inside)),
+    ),
+    skir.ResourceFilter_anyWrapper(:final value) => {
+      for (final part in value) ..._matching(part, inside),
+    },
+    skir.ResourceFilter_notWrapper(:final value) =>
+      entries.keys.toSet().difference(_matching(value.filter, inside)),
+    skir.ResourceFilter_unknown() => const {},
+  };
+
+  /// What the saved search [id] finds, which is nothing when it needs its own
+  /// answer.
+  Set<skir.ResourceId> _saved(skir.ResourceId id, Set<skir.ResourceId> inside) {
+    final search = inside.contains(id) ? null : savedSearch(id);
+    if (search == null) return const {};
+    final around = {...inside, id};
+    final found = _matching(search.filter, around);
+    return switch (search.narrows) {
+      final outer? => found.intersection(_saved(outer, around)),
+      null => found,
+    };
+  }
 
   /// What holds one of [ends] of a link to one of [targets].
   Set<skir.ResourceId> _linkingTo(

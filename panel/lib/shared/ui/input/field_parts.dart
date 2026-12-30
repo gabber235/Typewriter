@@ -14,6 +14,7 @@ class TextEntry {
     this.limitEnforcement,
     this.formatters = const [],
     this.selectsAll = false,
+    this.copied,
   });
 
   /// The keyboard a phone shows.
@@ -41,6 +42,10 @@ class TextEntry {
   /// people replace as a whole, such as a number.
   final bool selectsAll;
 
+  /// What a copied part of the text says elsewhere, when that is not the part
+  /// itself.
+  final String Function(String part)? copied;
+
   /// The same, but going in selects the text when [selectsAll] is given and
   /// true.
   TextEntry selecting({required bool? selectsAll}) => TextEntry(
@@ -55,6 +60,7 @@ class TextEntry {
     limitEnforcement: limitEnforcement,
     formatters: formatters,
     selectsAll: selectsAll ?? this.selectsAll,
+    copied: copied,
   );
 }
 

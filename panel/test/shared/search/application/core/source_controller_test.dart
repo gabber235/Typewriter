@@ -183,12 +183,7 @@ void main() {
         ),
       );
 
-      expect(controller.validationIssues, hasLength(1));
-      expect(
-        controller.validationIssues.single.code,
-        QueryIssueCode.invalidSelectorValue,
-      );
-      expect(controller.validationIssues.single.range, const QueryRange(5, 12));
+      expect(controller.validationIssues, ["No book is called “Missing”."]);
     });
 
     test("searches with filters on both sides of words", () {
@@ -221,10 +216,7 @@ void main() {
           ],
         ),
       );
-      expect(
-        controller.validationIssues.single.range,
-        const QueryRange(10, 13),
-      );
+      expect(controller.validationIssues.single, contains("“two”"));
     });
 
     test("releases a source that fails to start", () {

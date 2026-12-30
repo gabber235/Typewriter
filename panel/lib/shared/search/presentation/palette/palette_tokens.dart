@@ -1,233 +1,205 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// The most of the query box the filters take before they scroll.
-const _mostWidth = 0.62;
-
 /// Below this width of the query box the icon alone says which filter it is.
 const _roomForNames = 480.0;
 
-/// What stands before the text field: the finished filters, and the name of
-/// the filter that is being filled in.
-///
-/// While a filter is filled in, the field holds its value, so the words of the
-/// query stand here in the place they had.
-class PaletteTokens extends HookWidget {
-  const PaletteTokens({
-    required this.session,
-    required this.width,
-    required this.text,
-    super.key,
-  });
+/// Holds the text of the query field and draws it: a chip for every finished
+/// filter, and operators, brackets and names of filters apart from words.
+class PaletteFieldController extends TextEditingController {
+  PaletteFieldController(this._session);
 
-  final PaletteSession session;
-
-  /// The width of the query box.
-  final double width;
-  final TextStyle? text;
+  final PaletteSession _session;
 
   @override
-  Widget build(BuildContext context) {
-    final applied = session.applied;
-    final draft = session.draft;
-    final words = draft == null ? "" : session.step.query.words.trim();
-    // The filters on screen, with the ones that are on their way out. A search
-    // that comes up shows its filters at once.
-    final step = session.step;
-    final shown = useRef<(PaletteStep<dynamic>, List<SearchFilter>)?>(null);
-    final gone = useState(0);
-    final before = shown.value;
-    final moves =
-        before != null &&
-        identical(before.$1, step) &&
-        !MediaQuery.disableAnimationsOf(context);
-    final filters = moves ? _withLeaving(before.$2, applied) : applied;
-    shown.value = (step, filters);
-    if (filters.isEmpty && draft == null) return const SizedBox.shrink();
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: width * _mostWidth),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        // The filter that was added last is the one in sight.
-        reverse: true,
-        child: Row(
-          children: [
-            for (final filter in filters)
-              _Coming(
-                key: ValueKey((filter.definition.id, filter.value.text)),
-                moves: moves,
-                stays: applied.contains(filter),
-                onGone: () {
-                  shown.value = (
-                    step,
-                    [...filters.where((other) => other != filter)],
-                  );
-                  gone.value++;
-                },
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: PaletteFilterToken(
-                    filter: filter,
-                    text: text,
-                    last: filter == applied.lastOrNull && draft == null,
-                    named: width >= _roomForNames,
-                    onRemove: () => session.removeFilter(filter),
-                  ),
-                ),
-              ),
-            if (words.isNotEmpty)
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.space1,
-                ),
-                child: Text(words, style: text),
-              ),
-            if (draft != null)
-              Padding(
-                padding: EdgeInsets.only(left: context.spacing.space1),
-                child: _FilterName(definition: draft.definition, text: text),
-              ),
-          ],
-        ),
-      ),
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    required bool withComposing,
+    TextStyle? style,
+  }) {
+    final query = _session.shownQuery;
+    if (query == null || query.field != text) {
+      return super.buildTextSpan(
+        context: context,
+        withComposing: withComposing,
+        style: style,
+      );
+    }
+    final composing = withComposing && value.isComposingRangeValid
+        ? value.composing
+        : TextRange.empty;
+    final sign = TextStyle(
+      color: context.colors.contentInfo,
+      fontVariations: const [FontVariation.weight(600)],
     );
-  }
-}
-
-/// The [now] filters, with the [before] ones that left still in their place.
-List<SearchFilter> _withLeaving(
-  List<SearchFilter> before,
-  List<SearchFilter> now,
-) {
-  final all = [...now];
-  for (final (index, filter) in before.indexed) {
-    if (!now.contains(filter)) all.insert(min(index, all.length), filter);
-  }
-  return all;
-}
-
-/// Makes room for [child] when it comes and gives it back when it goes,
-/// instead of pushing the text aside at once.
-class _Coming extends HookWidget {
-  const _Coming({
-    required this.moves,
-    required this.stays,
-    required this.onGone,
-    required this.child,
-    super.key,
-  });
-
-  /// Whether it comes in, instead of being there from the start.
-  final bool moves;
-  final bool stays;
-  final VoidCallback onGone;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final room = useAnimationController(
-      duration: const Duration(milliseconds: 240),
-      reverseDuration: const Duration(milliseconds: 160),
-      initialValue: moves ? 0 : 1,
-    );
-    useEffect(() {
-      if (stays) {
-        unawaited(room.forward());
-      } else {
-        unawaited(
-          room.reverse().then((_) {
-            if (context.mounted) onGone();
-          }),
+    final spans = <InlineSpan>[];
+    void write(int start, int end, [TextStyle? style]) {
+      final cuts = {
+        start,
+        for (final cut in [composing.start, composing.end])
+          if (cut > start && cut < end) cut,
+        end,
+      }.toList();
+      for (var index = 0; index < cuts.length - 1; index++) {
+        final typing =
+            cuts[index] >= composing.start && cuts[index + 1] <= composing.end;
+        spans.add(
+          TextSpan(
+            text: text.substring(cuts[index], cuts[index + 1]),
+            style: typing
+                ? (style ?? const TextStyle()).copyWith(
+                    decoration: TextDecoration.underline,
+                  )
+                : style,
+          ),
         );
       }
-      return null;
-    }, [room, stays]);
-    final eased = useMemoized(
-      () => CurvedAnimation(
-        parent: room,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      ),
-      [room],
-    );
-    useEffect(() => eased.dispose, [eased]);
-    return IgnorePointer(
-      ignoring: !stays,
-      child: ExcludeFocus(
-        excluding: !stays,
-        child: ExcludeSemantics(
-          excluding: !stays,
-          child: SizeTransition(
-            axis: Axis.horizontal,
-            alignment: Alignment.centerLeft,
-            sizeFactor: eased,
-            child: FadeTransition(opacity: eased, child: child),
+    }
+
+    var at = 0;
+    for (final piece in query.reading.pieces) {
+      write(at, piece.start);
+      at = piece.end;
+      if (query.marks[text[piece.start]] case final filter?) {
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: PaletteFilterToken(
+              filter: filter,
+              isLeftOut: piece.isNegated,
+              text: style,
+              onTurn: () => _session.turnFilter(piece.start),
+              onRemove: () => _session.removeFilter(piece.start),
+            ),
           ),
-        ),
-      ),
-    );
+        );
+      } else if (piece.filter?.definition.key.length case final name?) {
+        write(piece.start, piece.start + name, sign);
+        write(piece.start + name, piece.end);
+      } else {
+        write(piece.start, piece.end, sign);
+      }
+    }
+    write(at, text.length);
+    return TextSpan(style: style, children: spans);
   }
 }
 
-/// A finished filter in the query. Pressing it takes it out.
+/// Tells the filters in the field whether there is room for their names.
+class PaletteFieldRoom extends InheritedWidget {
+  PaletteFieldRoom({required double width, required super.child, super.key})
+    : _named = width >= _roomForNames;
+
+  final bool _named;
+
+  static bool _namesFit(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PaletteFieldRoom>()?._named ??
+      true;
+
+  @override
+  bool updateShouldNotify(PaletteFieldRoom oldWidget) =>
+      oldWidget._named != _named;
+}
+
+/// A finished filter in the query. Pressing it leaves out what it finds, or
+/// stops leaving it out.
 ///
-/// It reads as the words that were typed, in the place they had, so finishing
-/// a filter only settles the text.
+/// It is as tall as the text around it, so the field never grows.
 class PaletteFilterToken extends StatelessWidget {
   const PaletteFilterToken({
     required this.filter,
+    required this.onTurn,
     required this.onRemove,
     required this.text,
-    this.last = false,
-    this.named = true,
+    this.isLeftOut = false,
     super.key,
   });
 
   final SearchFilter filter;
+  final VoidCallback onTurn;
   final VoidCallback onRemove;
+
+  /// Whether the query leaves out what the filter finds.
+  final bool isLeftOut;
 
   /// How the words of the query look.
   final TextStyle? text;
-
-  /// Whether the text field comes right behind it, so its key takes it out.
-  final bool last;
-
-  /// Whether the name of the filter stands before its value.
-  final bool named;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final SearchFilter(:definition, :value) = filter;
-    return Tooltip(
-      message: "Remove filter",
-      command: last ? SearchCommands.removeFilter : null,
-      excludeFromSemantics: true,
-      child: Pressable(
-        label: "Remove ${definition.label}: ${value.text}",
-        radius: 8,
-        color: colors.contentSecondary,
-        onPressed: onRemove,
-        child: Padding(
-          padding: EdgeInsets.only(left: context.spacing.space1, right: 5),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 28),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 5,
-              children: [
-                _FilterName(definition: definition, text: text, named: named),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 200),
-                  child: Text(
-                    value.text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text?.copyWith(color: colors.contentPrimary),
+    final color = isLeftOut ? colors.contentDanger : colors.contentInfo;
+    final name = "${definition.label}: ${value.text}";
+    final height = MediaQuery.textScalerOf(context)
+        .scale((text?.fontSize ?? 14) * (text?.height ?? 1.4));
+    return TextFieldTapRegion(
+      child: ExcludeFocus(
+        child: Container(
+          height: height,
+          margin: const EdgeInsets.symmetric(horizontal: 1),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Pressable(
+                label: isLeftOut ? "Stop leaving out $name" : "Leave out $name",
+                tooltip: isLeftOut ? "Stop leaving out" : "Leave out",
+                radius: 6,
+                onPressed: onTurn,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 5, right: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
+                    children: [
+                      Icones.value(
+                        definition.shownIcon,
+                        size: 15,
+                        color: color,
+                      ),
+                      if (PaletteFieldRoom._namesFit(context))
+                        Text(
+                          "${definition.label}:",
+                          style: text?.copyWith(
+                            color: color,
+                            fontVariations: const [FontVariation.weight(600)],
+                          ),
+                        ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 200),
+                        child: Text(
+                          value.text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text?.copyWith(
+                            color: colors.contentPrimary,
+                            decoration: isLeftOut
+                                ? TextDecoration.lineThrough
+                                : null,
+                            decorationColor: color,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const Icon(Icons.close_rounded, size: 14),
-              ],
-            ),
+              ),
+              Pressable(
+                label: "Remove $name",
+                tooltip: "Remove filter",
+                command: SearchCommands.removeFilter,
+                radius: 6,
+                color: colors.contentSecondary,
+                onPressed: onRemove,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  child: Icon(Icons.close_rounded, size: 14),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -235,126 +207,170 @@ class PaletteFilterToken extends StatelessWidget {
   }
 }
 
-/// The name of a filter in the query, the same while its value is typed and
-/// after.
-class _FilterName extends StatelessWidget {
-  const _FilterName({
-    required this.definition,
-    required this.text,
-    this.named = true,
+/// Stands behind the text of the query field, in the place of what still has to
+/// be typed: the letters that complete a name, or what is missing.
+///
+/// It is laid over the field, whose text starts at [inset]. A text that fills
+/// the field leaves no room for it.
+class PaletteTypingHint extends StatelessWidget {
+  const PaletteTypingHint({
+    required this.field,
+    required this.style,
+    required this.inset,
+    required this.child,
+    super.key,
   });
 
-  final KeyValueSelectorDefinition definition;
-  final TextStyle? text;
-  final bool named;
+  final PaletteFieldController field;
+  final TextStyle? style;
+  final double inset;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final color = context.colors.contentInfo;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 5,
-      children: [
-        Icones.value(definition.shownIcon, size: 16, color: color),
-        if (named)
-          Text(
-            "${definition.label}:",
-            style: text?.copyWith(
-              color: color,
-              fontVariations: const [FontVariation.weight(600)],
+    final style = DefaultTextStyle.of(context).style.merge(this.style);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: CustomMultiChildLayout(
+        delegate: _BehindText(),
+        children: [
+          LayoutId(
+            id: _HintPart.typed,
+            // Only its width counts. The field shows the same.
+            child: ExcludeSemantics(
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: 0,
+                  child: Text.rich(
+                    field.buildTextSpan(
+                      context: context,
+                      withComposing: false,
+                      style: style,
+                    ),
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                ),
+              ),
             ),
           ),
-      ],
+          LayoutId(id: _HintPart.hint, child: child),
+        ],
+      ),
     );
   }
 }
 
-/// Shows the letters that are [missing] behind [typed], with the key that adds
-/// them, over a field with the same [style] whose text starts at [inset].
+enum _HintPart { typed, hint }
+
+class _BehindText extends MultiChildLayoutDelegate {
+  /// Less than this holds no word.
+  static const _least = 48.0;
+
+  @override
+  void performLayout(Size size) {
+    final typed = layoutChild(
+      _HintPart.typed,
+      BoxConstraints(maxHeight: size.height),
+    );
+    positionChild(_HintPart.typed, Offset(0, (size.height - typed.height) / 2));
+    final room = size.width - typed.width;
+    final hint = layoutChild(
+      _HintPart.hint,
+      room < _least
+          ? BoxConstraints.tight(Size.zero)
+          : BoxConstraints(maxWidth: room, maxHeight: size.height),
+    );
+    positionChild(
+      _HintPart.hint,
+      Offset(typed.width, (size.height - hint.height) / 2),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_BehindText oldDelegate) => false;
+}
+
+/// What the query still waits for, quieter than what is typed.
+class PaletteMissing extends StatelessWidget {
+  const PaletteMissing({required this.text, required this.style, super.key});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(left: 5),
+        child: Text(
+          text,
+          style: style?.copyWith(
+            color: context.colors.contentSecondary.withValues(alpha: 0.75),
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    ),
+  );
+}
+
+/// The letters that are [missing] of a name, with the key that adds them.
 ///
 /// Pressing the key does the same as the real one, and the field keeps the
 /// keyboard.
 class PaletteCompletionHint extends StatelessWidget {
   const PaletteCompletionHint({
-    required this.typed,
     required this.missing,
     required this.style,
-    required this.inset,
     required this.label,
     required this.onComplete,
     super.key,
   });
 
-  final String typed;
   final String missing;
   final TextStyle? style;
-  final double inset;
 
   /// What completing it does.
   final String label;
   final VoidCallback onComplete;
 
-  /// The room for the key and the gap before it.
-  static const _keyRoom = 52.0;
-
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final quiet = context.colors.contentSecondary;
-      final hint = Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: typed,
-              style: style?.copyWith(color: quiet.withValues(alpha: 0)),
-            ),
-            TextSpan(
-              text: missing,
-              style: style?.copyWith(color: quiet.withValues(alpha: 0.75)),
-            ),
-          ],
-        ),
-        style: style,
-        maxLines: 1,
-        softWrap: false,
-      );
-      // A long text scrolls in the field, and the hint would miss its end.
-      final painter = TextPainter(
-        text: TextSpan(
-          text: "$typed$missing",
-          style: DefaultTextStyle.of(context).style.merge(style),
-        ),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: 1,
-      )..layout();
-      final needed = painter.width + 2 * inset + _keyRoom;
-      painter.dispose();
-      if (needed > constraints.maxWidth) return const SizedBox.shrink();
-      return Padding(
-        padding: EdgeInsets.symmetric(horizontal: inset),
-        child: Row(
-          spacing: context.spacing.space2,
-          children: [
-            IgnorePointer(child: ExcludeSemantics(child: hint)),
-            // Part of the field, so a click on it is not one outside.
-            TextFieldTapRegion(
-              child: ExcludeFocus(
-                child: Pressable(
-                  label: label,
-                  tooltip: label,
-                  radius: 6,
-                  onPressed: onComplete,
-                  child: const CommandKeysDisplay(
-                    SearchCommands.completeFilter,
-                    size: 11,
-                  ),
-                ),
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: context.spacing.space2,
+    children: [
+      Flexible(
+        child: IgnorePointer(
+          child: ExcludeSemantics(
+            child: Text(
+              missing,
+              style: style?.copyWith(
+                color: context.colors.contentSecondary.withValues(alpha: 0.75),
               ),
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              softWrap: false,
             ),
-          ],
+          ),
         ),
-      );
-    },
+      ),
+      // Part of the field, so a click on it is not one outside.
+      TextFieldTapRegion(
+        child: ExcludeFocus(
+          child: Pressable(
+            label: label,
+            tooltip: label,
+            radius: 6,
+            onPressed: onComplete,
+            child: const CommandKeysDisplay(
+              SearchCommands.completeFilter,
+              size: 11,
+            ),
+          ),
+        ),
+      ),
+    ],
   );
 }

@@ -270,70 +270,146 @@ class EditorTextField extends HookWidget {
           validator: validator,
           focusNode: focusNode,
           onError: (message) => invalid.value = message,
-          child: TextField(
-            statesController: states,
-            focusNode: focusNode,
-            autofocus: autofocus,
+          child: _CopiesAs(
             controller: controller,
-            onEditingComplete:
-                events.onEditingComplete ?? surroundingFocusNode.requestFocus,
-            onSubmitted: onSubmitted,
-            onChanged: (draft) {
-              inputFieldController.typed();
-              ownTextChanges.value.add(draft);
-              onChanged?.call(draft);
-            },
-            style: textStyle,
-            cursorColor: error == null ? null : context.colors.danger,
-            textCapitalization: entry.capitalization,
-            enableSuggestions: entry.suggestions,
-            obscureText: entry.hidden,
-            maxLength: entry.limit,
-            maxLengthEnforcement: entry.limitEnforcement,
-            textInputAction: isSingleLine
-                ? TextInputAction.done
-                : TextInputAction.newline,
-            textAlign: shape.align,
-            minLines: wraps ? 1 : entry.minLines,
-            maxLines: wraps ? _mostWrappedLines : entry.maxLines,
-            keyboardType: isSingleLine
-                ? entry.keyboard
-                : TextInputType.multiline,
-            enabled: enabled,
-            readOnly: readOnly,
-            // Someone may be typing while it becomes read only, such as during
-            // a conflict. They keep their place.
-            canRequestFocus: !readOnly || focusNode.hasFocus,
-            onTap: readOnly ? surroundingFocusNode.requestFocus : null,
-            // The effect above does that. Flutter would select again whenever
-            // anything about the focus node changes, such as when Tab starts
-            // to carry the typing on, and so replace every letter by the next.
-            selectAllOnFocus: false,
-            inputFormatters: [
-              if (isSingleLine) FilteringTextInputFormatter.singleLineFormatter,
-              ...entry.formatters,
-            ],
-            // The frame draws everything but the hint, which the text field
-            // has to lay out along with the text.
-            decoration: InputDecoration(
-              hintText: look.hint,
-              hintStyle: hintStyle,
-              counterText: "",
-              isCollapsed: true,
-              filled: false,
-              contentPadding: padding,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              disabledBorder: InputBorder.none,
-              errorBorder: InputBorder.none,
-              focusedErrorBorder: InputBorder.none,
+            copied: entry.copied,
+            child: TextField(
+              contextMenuBuilder: entry.copied == null
+                  ? _systemMenu
+                  : _CopiesAs.menu,
+              statesController: states,
+              focusNode: focusNode,
+              autofocus: autofocus,
+              controller: controller,
+              onEditingComplete:
+                  events.onEditingComplete ?? surroundingFocusNode.requestFocus,
+              onSubmitted: onSubmitted,
+              onChanged: (draft) {
+                inputFieldController.typed();
+                ownTextChanges.value.add(draft);
+                onChanged?.call(draft);
+              },
+              style: textStyle,
+              cursorColor: error == null ? null : context.colors.danger,
+              textCapitalization: entry.capitalization,
+              enableSuggestions: entry.suggestions,
+              obscureText: entry.hidden,
+              maxLength: entry.limit,
+              maxLengthEnforcement: entry.limitEnforcement,
+              textInputAction: isSingleLine
+                  ? TextInputAction.done
+                  : TextInputAction.newline,
+              textAlign: shape.align,
+              minLines: wraps ? 1 : entry.minLines,
+              maxLines: wraps ? _mostWrappedLines : entry.maxLines,
+              keyboardType: isSingleLine
+                  ? entry.keyboard
+                  : TextInputType.multiline,
+              enabled: enabled,
+              readOnly: readOnly,
+              // Someone may be typing while it becomes read only, such as during
+              // a conflict. They keep their place.
+              canRequestFocus: !readOnly || focusNode.hasFocus,
+              onTap: readOnly ? surroundingFocusNode.requestFocus : null,
+              // The effect above does that. Flutter would select again whenever
+              // anything about the focus node changes, such as when Tab starts
+              // to carry the typing on, and so replace every letter by the next.
+              selectAllOnFocus: false,
+              inputFormatters: [
+                if (isSingleLine)
+                  FilteringTextInputFormatter.singleLineFormatter,
+                ...entry.formatters,
+              ],
+              // The frame draws everything but the hint, which the text field
+              // has to lay out along with the text.
+              decoration: InputDecoration(
+                hintText: look.hint,
+                hintStyle: hintStyle,
+                counterText: "",
+                isCollapsed: true,
+                filled: false,
+                contentPadding: padding,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  static Widget _systemMenu(BuildContext context, EditableTextState field) =>
+      AdaptiveTextSelectionToolbar.editableText(editableTextState: field);
+}
+
+/// Puts what [copied] makes of the selected text on the clipboard, instead of
+/// the text itself, when a person copies or cuts it.
+class _CopiesAs extends StatelessWidget {
+  const _CopiesAs({
+    required this.controller,
+    required this.copied,
+    required this.child,
+  });
+
+  final TextEditingController controller;
+  final String Function(String part)? copied;
+  final Widget child;
+
+  static Widget menu(BuildContext context, EditableTextState field) {
+    void copy(CopySelectionTextIntent intent) {
+      Actions.maybeInvoke(field.context, intent);
+      field.hideToolbar();
+    }
+
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: field.contextMenuAnchors,
+      buttonItems: [
+        for (final item in field.contextMenuButtonItems)
+          switch (item.type) {
+            ContextMenuButtonType.copy => item.copyWith(
+              onPressed: () => copy(CopySelectionTextIntent.copy),
+            ),
+            ContextMenuButtonType.cut => item.copyWith(
+              onPressed: () => copy(
+                const CopySelectionTextIntent.cut(
+                  SelectionChangedCause.toolbar,
+                ),
+              ),
+            ),
+            _ => item,
+          },
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (copied) {
+    null => child,
+    final copied => Actions(
+      actions: {
+        CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
+          onInvoke: (intent) {
+            final TextEditingValue(:text, :selection) = controller.value;
+            if (!selection.isValid || selection.isCollapsed) return null;
+            final part = copied(selection.textInside(text));
+            unawaited(Clipboard.setData(ClipboardData(text: part)));
+            if (!intent.collapseSelection) return null;
+            controller.value = TextEditingValue(
+              text: selection.textBefore(text) + selection.textAfter(text),
+              selection: TextSelection.collapsed(offset: selection.start),
+            );
+            return null;
+          },
+        ),
+      },
+      child: child,
+    ),
+  };
 }
 
 /// Checks the text of a field, by itself and for a [Form] around it.

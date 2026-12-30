@@ -49,7 +49,6 @@ dependencies:
   oidc: ^5.0.2
   oidc_default_store: ^2.0.0
   okcolor: ^1.1.0
-  petitparser: ^7.1.0
   responsive_framework: ^1.5.1
   riverpod_annotation: 4.0.8
   skir_client:

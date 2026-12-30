@@ -134,6 +134,29 @@ void main() {
     });
   });
 
+  test("an answer can lead straight to the next request", () {
+    fakeAsync((async) {
+      final session = QuerySuggestionSession(
+        completeSelector: (request) async => SearchSelectorCompletionResult(
+          values: [SearchFilterValue(request.partial)],
+        ),
+      );
+      addTearDown(session.dispose);
+      session.results.listen((result) {
+        if (result.values.firstOrNull?.text == firstRequest.partial) {
+          session.update(secondRequest);
+        }
+      });
+
+      session.update(firstRequest);
+      async
+        ..elapse(const Duration(milliseconds: 150))
+        ..elapse(const Duration(milliseconds: 150));
+
+      expect(session.value.values.single.text, secondRequest.partial);
+    });
+  });
+
   test("converts completion failures into a warning", () {
     fakeAsync((async) {
       final session = QuerySuggestionSession(

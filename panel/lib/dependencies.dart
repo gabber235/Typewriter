@@ -13,7 +13,6 @@ import "package:nats_core/nats_core.dart"
         NatsConnecting,
         NatsReconnecting,
         NatsSubscription;
-import "package:petitparser/petitparser.dart" show Parser, any;
 import "package:responsive_framework/responsive_framework.dart" show Breakpoint;
 
 export "dart:async" hide AsyncError;
@@ -132,8 +131,6 @@ export "package:nats_jetstream/nats_jetstream.dart";
 export "package:oidc/oidc.dart";
 export "package:oidc_default_store/oidc_default_store.dart";
 export "package:okcolor/models/extensions.dart";
-export "package:petitparser/debug.dart";
-export "package:petitparser/petitparser.dart" hide Context, any, anyOf, ref;
 export "package:responsive_framework/responsive_framework.dart" hide Breakpoint;
 export "package:riverpod/misc.dart";
 export "package:riverpod/riverpod.dart";
@@ -161,7 +158,3 @@ typedef CoreNatsReconnecting = NatsReconnecting;
 typedef CoreNatsSubscription = NatsSubscription;
 
 typedef ResponsiveBreakpoint = Breakpoint;
-
-/// Matches a single character in a query parser.
-const Parser<String> Function({String message, bool unicode}) anyCharacter =
-    any;

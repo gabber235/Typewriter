@@ -7,7 +7,11 @@ part "authoring_search_context.freezed.dart";
 const authoringTypeSelectorId = "type";
 
 /// The filters that name no owner, whose keys no type can take.
-final reservedFilterKeys = {authoringTypeSelectorId, searchActionSelector.id};
+final reservedFilterKeys = {
+  authoringTypeSelectorId,
+  searchActionSelector.id,
+  savedSearchSelector.id,
+};
 
 /// Narrows a search to the types with this name and their subtypes, such as
 /// `type:Dialogue`.

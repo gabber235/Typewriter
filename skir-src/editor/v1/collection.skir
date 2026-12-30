@@ -43,6 +43,9 @@ enum ResourceFilter(84090001) {
   not: struct {
     filter: ResourceFilter = 0;
   } = 6;
+  /// What this saved search finds, which is inside every search it narrows. A search that needs its
+  /// own answer finds nothing.
+  saved: ResourceId = 7;
 }
 
 /// The resources that hold any of ends of a link to target. What links to the target from an end in

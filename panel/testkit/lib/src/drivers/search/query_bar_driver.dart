@@ -19,11 +19,14 @@ final class QueryBarDriver extends ComponentDriver {
         (throw TestFailure("No search field is shown"));
   }
 
-  /// The text in the field.
-  String get text => _field.getSemanticsData().value;
+  /// The text in the field, without its filters.
+  String get text =>
+      _field.getSemanticsData().value.replaceAll(RegExp("\uFFFC ?"), "");
 
-  /// The filters before the text, such as `Type: Page`, left to
-  /// right.
+  /// The text in the field, with a `*` for every filter.
+  String get shown => _field.getSemanticsData().value.replaceAll("\uFFFC", "*");
+
+  /// The filters in the text that count, such as `Type: Page`, left to right.
   List<String> get filters => [
     for (final node
         in find.semantics
@@ -57,15 +60,66 @@ final class QueryBarDriver extends ComponentDriver {
     await tester.pump();
   }
 
-  /// Replaces the text in the field with [query], the way typing does, with
+  /// Presses the keys of [text] one by one where the cursor is.
+  Future<void> press(String text) async {
+    if (!isFocused) await focus();
+    for (final key in text.characters) {
+      final value = _editing.textEditingValue;
+      final at = value.selection.isValid
+          ? value.selection
+          : TextSelection.collapsed(offset: value.text.length);
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: value.text.replaceRange(at.start, at.end, key),
+          selection: TextSelection.collapsed(offset: at.start + key.length),
+        ),
+      );
+      await tester.pump();
+    }
+  }
+
+  EditableTextState get _editing => tester
+      .stateList<EditableTextState>(find.byType(EditableText))
+      .firstWhere((field) => field.widget.focusNode.hasFocus);
+
+  /// Turns the filter that reads [filter] around with a click.
+  Future<void> turnFilter(String filter) async {
+    final node = [
+      ...semanticsLabeled("Leave out $filter"),
+      ...semanticsLabeled("Stop leaving out $filter"),
+    ].single;
+    await tester.tapAt(node.screenRect.center);
+    await settle();
+  }
+
+  /// The filters whose finds are left out.
+  List<String> get leftOut => [
+    for (final node
+        in find.semantics
+            .byPredicate((node) => _leftOut.hasMatch(node.spoken))
+            .evaluate())
+      _leftOut.firstMatch(node.spoken)!.group(1)!,
+  ];
+
+  static final _leftOut = RegExp(r"^Stop leaving out (.+: .+)$");
+
+  /// Replaces the text behind the last filter with [query], the way typing
+  /// does, with
   /// the cursor at [cursor] or at the end, and lets the search react without
   /// waiting for slower completions.
   Future<void> type(String query, {int? cursor}) async {
     if (!isFocused) await focus();
+    // A filter is one of the characters that Unicode leaves to programs.
+    final kept =
+        RegExp("^.*[\uE000-\uF8FF] ?")
+            .stringMatch(_editing.textEditingValue.text) ??
+        "";
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
-        text: query,
-        selection: TextSelection.collapsed(offset: cursor ?? query.length),
+        text: "$kept$query",
+        selection: TextSelection.collapsed(
+          offset: kept.length + (cursor ?? query.length),
+        ),
       ),
     );
     await tester.pump();
