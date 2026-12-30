@@ -260,7 +260,9 @@ fn who_starts(
     let since = free
         .first()
         .and_then(|at| Some(line[*at].as_ref()?.since_secs));
-    let waited = Duration::from_secs(now_secs().saturating_sub(since.unwrap_or_default()));
+    let waited = since.map_or(Duration::ZERO, |since| {
+        Duration::from_secs(now_secs().saturating_sub(since))
+    });
     admission::next(&needs, waited, &runs, machine).map(|at| free[at])
 }
 
