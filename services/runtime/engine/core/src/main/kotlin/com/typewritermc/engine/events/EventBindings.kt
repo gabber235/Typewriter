@@ -26,6 +26,7 @@ import com.typewritermc.events.ruleType
 import com.typewritermc.events.suppliesRuleInput
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.LiveReads
 import com.typewritermc.stored.StoredReads
@@ -293,6 +294,14 @@ internal class EventBindings(
 
 /** The subscription [event] was raised for, when it is of the kind this parameter asks. */
 internal fun Param.Subscription.valueFor(event: Event): Any? = (event as? SubscribedEvent<*>)?.subscription?.takeIf(type::isInstance)
+
+/**
+ * An event for one copy of the entry it was emitted for: that at [path], which every use of a reusable book makes its own
+ * of. Without it, an event is for each copy.
+ */
+interface OfUse {
+    val path: InstancePath
+}
 
 /** Whether this handler takes [event]: its class, its subscription, and for a step handler the entry it fired into. */
 internal fun HandlerPlan<*>.takes(event: Event): Boolean {

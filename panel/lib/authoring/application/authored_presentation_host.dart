@@ -50,6 +50,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.offerTypes,
     this.edit,
     this.issues,
+    this.viewedUses = const {},
   });
 
   final skir.ResourceId resource;
@@ -105,6 +106,9 @@ final class AuthoredPresentationHost extends ChangeNotifier
   offerTypes;
   final RealmEditingBinding? edit;
   ResourceIssues? issues;
+
+  /// The use whose values are shown for a book, by that book.
+  Map<skir.ResourceId, skir.ResourceId> viewedUses;
   var _disposed = false;
 
   /// Updates view metadata without replacing an active operation's host.
@@ -114,6 +118,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     required bool available,
     required bool readOnly,
     ResourceIssues? issues,
+    Map<skir.ResourceId, skir.ResourceId> viewedUses = const {},
     Future<skir.PreparedValue> Function(skir.ValuePreparationRequest)?
     prepareValue,
     Future<skir.ReadCollectionResponse> Function(skir.ReadCollectionRequest)?
@@ -133,6 +138,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
   }) {
     _source = source;
     this.issues = issues;
+    this.viewedUses = viewedUses;
     this.capabilities = capabilities;
     this.available = available;
     this.readOnly = readOnly;

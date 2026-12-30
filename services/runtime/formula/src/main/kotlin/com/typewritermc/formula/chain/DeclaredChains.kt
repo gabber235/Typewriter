@@ -27,13 +27,15 @@ import skirout.editor.v1.type_catalog.TypeUse
 
 /**
  * What a chain passes: a resource of [definition], with its whole [type] once every type argument is known, and the
- * [inputs] every link into it fills in. Its changes [left] something for its links.
+ * [inputs] every link into it fills in. Its changes [left] something for its links. A chain can begin here when its type
+ * says so, and also where one crosses the border of a reusable book and brings nothing but the inputs, which [isBorder] says.
  */
 data class ChainStop(
     val definition: TypeDefinitionId,
     val type: CheckedType?,
     val inputs: Set<DeclaredOutput> = emptySet(),
     val left: LeftByChanges = LeftByChanges.NOTHING,
+    val isBorder: Boolean = false,
 )
 
 /**
@@ -191,6 +193,10 @@ class DeclaredChains(
                 given(type, linked)
             }
 
+            is FormulaPlace.Behind -> {
+                null
+            }
+
             is FormulaPlace.Field -> {
                 place.name?.let { field ->
                     supplied(
@@ -236,7 +242,7 @@ class DeclaredChains(
         val stops = (entries + links.flatMap { listOf(it.source, it.target) }).distinct().associateWith(stop)
         return ChainOutputs.analyse(
             entries = stops.keys,
-            starts = stops.filterValues { it != null && begins(it.definition) }.keys,
+            starts = stops.filterValues { it != null && (it.isBorder || begins(it.definition)) }.keys,
             links = links,
             inputsOf = { stops[it]?.inputs.orEmpty() },
             droppedOf = { source, field -> stops[source]?.let { along(it.definition, field, it.left).dropped }.orEmpty() },

@@ -10,6 +10,7 @@ import com.typewritermc.formula.execution.ledger
 import com.typewritermc.formula.execution.mentions
 import com.typewritermc.formula.execution.toldPlace
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Due
 import com.typewritermc.stored.EvaluatedWrite
@@ -244,8 +245,8 @@ private fun ExecutionValues.moments(
     place: Place,
     row: ReadRow,
 ): Map<String, Instant?>? {
-    val variable = (place.declaration as? Declaration.Content)?.resource?.toSkir() ?: return null
-    return waitingFor(variable).ifEmpty { null }?.associate { it.encoded to it.moment(this, row) }
+    if (place.declaration !is Declaration.Content) return null
+    return waitingFor(place).ifEmpty { null }?.associate { it.encoded to it.moment(this, row) }
 }
 
 /**
@@ -304,14 +305,17 @@ private class SubscribedChanges(
             val savedAfter = if (isSaved) changes.next[place] else savedBefore
             val toldAfter = if (isTold) told(changes.next) else toldBefore
             val after = filled(savedAfter, rows)
-            val followers = execution.followers(variable).map { (entry, fields) -> Triple(entry, execution.runsWhen(entry), fields) }
+            val followers =
+                execution.followers(place).map { (entry, fields) ->
+                    Triple(entry, execution.runsWhen(entry.resource.toSkir()), fields)
+                }
             val started = followers.filter { (_, runsWhen, fields) -> starts(runsWhen, fields, savedAfter, after, toldAfter) }
             val waiting = followers.mapNotNull { (entry, runsWhen, fields) -> waits(entry, runsWhen, fields) }
             view.subscribe(
                 address,
                 StoredFollowing(
                     rows = setOfNotNull(address, toldPlace?.let { codec.wire(it).address() }),
-                    started = started.map { (entry) -> entry.value },
+                    started = started.map { (entry) -> entry },
                     waiting = waiting,
                     before = rows(savedBefore, before, toldBefore),
                     after = rows(savedAfter, after, toldAfter),
@@ -336,13 +340,13 @@ private class SubscribedChanges(
 
         /** What the next save has to know of the event [entry], or null for one that no save starts. */
         private fun waits(
-            entry: ResourceId,
+            entry: ResourceIdentity<*>,
             runsWhen: RunsWhen,
             fields: Set<String>?,
         ): StoredFollower? =
             when (runsWhen) {
-                RunsWhen.Saved -> StoredFollower(entry.value, fields)
-                RunsWhen.ReadsDifferently -> StoredFollower(entry.value, fields, toldBefore?.values?.keys.orEmpty())
+                RunsWhen.Saved -> StoredFollower(entry, fields)
+                RunsWhen.ReadsDifferently -> StoredFollower(entry, fields, toldBefore?.values?.keys.orEmpty())
                 is RunsWhen.OverrideBegins, is RunsWhen.OverrideEnds -> null
             }
 
@@ -392,7 +396,7 @@ private class SubscribedChanges(
             rows: ExecutionValues,
         ): Filled? =
             readable("The default of ${place.declaration}, for the events that follow it,") {
-                val filled = rows.filled(variable, row)
+                val filled = rows.filled(place, row)
                 val added =
                     when (filled) {
                         // An empty default is one too, unlike one that cannot be read.

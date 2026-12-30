@@ -36,7 +36,7 @@ val WaitingStartsTest by testSuite {
     test("a start of an event that is no longer published is forgotten") {
         val waiting = WaitingStarts(listOf(start("gone", event = "deleted"), start("other", event = "spawn")))
 
-        waiting.with(start("next")) { it.value != "deleted" }.ids() shouldBe listOf("other", "next")
+        waiting.with(start("next")) { it.event.value != "deleted" }.ids() shouldBe listOf("other", "next")
     }
 
     test("one server takes a start, and only that one can take it again") {

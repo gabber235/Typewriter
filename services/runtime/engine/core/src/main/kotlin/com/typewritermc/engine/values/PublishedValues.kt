@@ -4,11 +4,13 @@ import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.OwnedConfigurationUse
 import com.typewritermc.engine.runtime.AdmittedPublication
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.books.CopiedLink
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.eval.NoAnswerYet
 import com.typewritermc.formula.execution.PublishedCatalog
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinition
 
 /**
@@ -23,13 +25,18 @@ class PublishedValues(
     uses: List<OwnedConfigurationUse>,
     val outputs: PublishedOutputs,
 ) {
-    private val content = publication.graph.values
+    private val graph = publication.graph
+    private val content = graph.values
     val bindings: NativeBindingRegistry = publication.bindings
     val contentTypes: List<TypeDefinition> = publication.contentTypes
     val catalog: CheckedCatalog = PublishedCatalog(publication.catalog)
     val records = content.records
     val exports = content.exports
     val owners = content.rootOwners
+    val copies = content.copies
+
+    /** The links of [relation] in every copy that runs. */
+    fun linksOf(relation: RelationId): List<CopiedLink> = graph.linksOf(relation)
 
     val execution by lazy {
         com.typewritermc.formula.execution.ExecutionValues(
@@ -43,6 +50,7 @@ class PublishedValues(
             owners = owners,
             outputs = outputs,
             literals = formulas.literals,
+            copies = copies,
         )
     }
     val configurations = records.entries.singleOrNull { it.value.configuration.definition == ConfigurationsDefinition.id }?.key

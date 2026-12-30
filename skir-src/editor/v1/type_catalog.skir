@@ -228,9 +228,12 @@ struct ItemId(84230039) {
 }
 /// Targets an authored resource and optionally the exact inverse value location.
 /// An absent opposite path allows a relation authored on only one side.
+/// With an inlet, resource is a use of a reusable book, and the link leads to what that inlet of the
+/// book leads to, in the copy of this use. Such a link never has an opposite path.
 struct LinkTarget(84230040) {
   resource: ResourceId = 0;
   opposite: ValuePath? = 1;
+  inlet: ResourceId? = 2;
 }
 struct LinkValue(84230041) {
   endpoint: EndpointId = 0;

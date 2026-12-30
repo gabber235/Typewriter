@@ -22,3 +22,6 @@ export "resource_creation_action.dart";
 export "resource_drop_target.dart";
 export "resource_issue_badge.dart";
 export "resource_operation_button.dart";
+export "uses_table.dart";
+export "uses_to_look_at.dart";
+export "view_as_choice.dart";

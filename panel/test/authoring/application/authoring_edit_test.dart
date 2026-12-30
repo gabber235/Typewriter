@@ -279,7 +279,7 @@ void main() {
       final target = skir.ResourceId(value: "resource:2");
       final link = skir.DataValue.createLink(
         endpoint: skir.EndpointId(value: "reference.source"),
-        target: skir.LinkTarget(resource: target, opposite: null),
+        target: skir.LinkTarget(resource: target, opposite: null, inlet: null),
       );
       final reference = skir.ItemId(value: "first");
       final yaw = valueAt("resource:1", ["yaw"]);
@@ -309,6 +309,7 @@ void main() {
               ],
             ),
             secondLocation: null,
+            inlet: null,
           ),
         ],
       );
@@ -347,7 +348,11 @@ void main() {
                 id: reference,
                 value: skir.DataValue.createLink(
                   endpoint: skir.EndpointId(value: "reference.source"),
-                  target: skir.LinkTarget(resource: target, opposite: null),
+                  target: skir.LinkTarget(
+                    resource: target,
+                    opposite: null,
+                    inlet: null,
+                  ),
                 ),
               ),
             ],
@@ -367,6 +372,7 @@ void main() {
           ],
         ),
         secondLocation: null,
+        inlet: null,
       );
       final edit = authoredDoc(
         [
@@ -946,6 +952,7 @@ void main() {
             target: skir.LinkTarget(
               resource: fixture.originalOpposite.resource,
               opposite: null,
+              inlet: null,
             ),
           ),
           fixture.originalOpposite.resource,
@@ -984,7 +991,11 @@ void main() {
           location: bookAt,
         ),
         source: fixture.book,
-        target: skir.LinkTarget(resource: fixture.page, opposite: pageAt.path),
+        target: skir.LinkTarget(
+          resource: fixture.page,
+          opposite: pageAt.path,
+          inlet: null,
+        ),
       );
       final pageOccurrence = skir.LinkOccurrence(
         id: skir.LinkOccurrenceId(
@@ -992,7 +1003,11 @@ void main() {
           location: pageAt,
         ),
         source: fixture.page,
-        target: skir.LinkTarget(resource: fixture.book, opposite: bookAt.path),
+        target: skir.LinkTarget(
+          resource: fixture.book,
+          opposite: bookAt.path,
+          inlet: null,
+        ),
       );
       edit.connect(
         reverse ? pageOccurrence : bookOccurrence,
@@ -1051,6 +1066,7 @@ void main() {
       target: skir.LinkTarget(
         resource: skir.ResourceId(value: "resource:2"),
         opposite: null,
+        inlet: null,
       ),
     );
 
@@ -1225,6 +1241,7 @@ void main() {
             target: skir.LinkTarget(
               resource: fixture.newTarget,
               opposite: null,
+              inlet: null,
             ),
           ),
           fixture.newTarget,

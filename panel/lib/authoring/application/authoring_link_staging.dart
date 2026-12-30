@@ -76,6 +76,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
     skir.LinkOccurrence source,
     skir.ResourceId target, {
     skir.CounterpartChoice? counterpart,
+    skir.ResourceId? inlet,
   }) {
     if (!_resources.containsKey(source.source) ||
         !_resources.containsKey(target) ||
@@ -106,12 +107,16 @@ extension _AuthoringLinkStaging on AuthoringEdit {
       case skir.CounterpartChoice_unknown():
     }
     _insertMissingCollectionLinkItem(source.id.location);
-    _stageConnection(source, target, counterpart);
+    _stageConnection(source, target, counterpart, inlet);
     final wireSource = source.target.resource.value.isEmpty
         ? skir.LinkOccurrence(
             id: source.id,
             source: source.source,
-            target: skir.LinkTarget(resource: target, opposite: null),
+            target: skir.LinkTarget(
+              resource: target,
+              opposite: null,
+              inlet: inlet,
+            ),
           )
         : source;
     _intents.add(
@@ -119,6 +124,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
         source: wireSource,
         target: target,
         counterpart: counterpart,
+        inlet: inlet,
       ),
     );
   }
@@ -212,6 +218,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
     skir.LinkOccurrence source,
     skir.ResourceId target,
     skir.CounterpartChoice? counterpart,
+    skir.ResourceId? inlet,
   ) {
     final relations = catalog?.snapshot.relations ?? const [];
     final relation = relations
@@ -251,7 +258,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
         "The counterpart does not belong to the target endpoint",
       );
     }
-    final automaticOpposite = counterpart == null
+    final automaticOpposite = counterpart == null && inlet == null
         ? _automaticScalarCounterpart(target, oppositeEndpoint)
         : null;
     if (automaticOpposite != null) {
@@ -286,7 +293,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
     _stageLinkValue(
       source.id.location,
       source.id.endpoint,
-      skir.LinkTarget(resource: target, opposite: oppositePath),
+      skir.LinkTarget(resource: target, opposite: oppositePath, inlet: inlet),
     );
     if (oppositeOccurrence != null) {
       _stageLinkValue(
@@ -295,6 +302,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
         skir.LinkTarget(
           resource: source.source,
           opposite: source.id.location.path,
+          inlet: null,
         ),
       );
     }
@@ -305,6 +313,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
         skir.LinkTarget(
           resource: source.source,
           opposite: source.id.location.path,
+          inlet: null,
         ),
       );
     }
@@ -315,6 +324,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
         skir.LinkTarget(
           resource: source.source,
           opposite: source.id.location.path,
+          inlet: null,
         ),
       );
     }
@@ -329,6 +339,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
         second: sourceIsFirst ? target : source.source,
         firstLocation: sourceIsFirst ? source.id.location.path : oppositePath,
         secondLocation: sourceIsFirst ? oppositePath : source.id.location.path,
+        inlet: inlet,
       ),
     );
   }

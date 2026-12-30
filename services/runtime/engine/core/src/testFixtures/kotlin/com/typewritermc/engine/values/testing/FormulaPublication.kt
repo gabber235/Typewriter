@@ -29,6 +29,9 @@ import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.assemble
 import com.typewritermc.engine.RESOURCE_GRAPH_FORMAT_REVISION
 import com.typewritermc.engine.Root
+import com.typewritermc.engine.audiences.AudienceChild
+import com.typewritermc.engine.audiences.AudienceEntry
+import com.typewritermc.engine.audiences.AudienceTree
 import com.typewritermc.engine.events.CancelableEventEntry
 import com.typewritermc.engine.events.CancelableEventEntryDefinition
 import com.typewritermc.engine.events.CompiledContent
@@ -134,6 +137,7 @@ import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.NativeBindingId
 import skirout.editor.v1.type_catalog.PublicationId
 import skirout.editor.v1.type_catalog.RecordForm
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.RuleOrigin
 import skirout.editor.v1.type_catalog.ScalarKind
@@ -608,7 +612,12 @@ private fun CatalogAssembly.assemble(
 ): CompiledResourceGraph {
     val compiled = resources.map { it.compiled(this) }
     val steps = resources.filter { it.value is Triggerable }.mapTo(hashSetOf()) { ResourceId(it.id).toSkir() }
-    val stored = compiled.flatMap { it.chainEdges(steps) }
+    val audiences = resources.filter { it.value is AudienceEntry }.mapTo(hashSetOf()) { ResourceId(it.id).toSkir() }
+    val underAudiences = resources.filter { it.value is AudienceChild }.mapTo(hashSetOf()) { ResourceId(it.id).toSkir() }
+    val stored =
+        compiled.flatMap { it.linksTo(steps, SequenceTriggers.contract.id) } +
+            // A setting can name an override too, and is no audience it hangs under.
+            compiled.filter { it.key.source in audiences }.flatMap { it.linksTo(underAudiences, AudienceTree.contract.id) }
     val facts =
         RuntimeCompilationFacts(
             formatRevision = RESOURCE_GRAPH_FORMAT_REVISION,
@@ -617,21 +626,26 @@ private fun CatalogAssembly.assemble(
             edges = edges + stored,
             types = resources.flatMap { it.computed },
             relations = emptyList(),
+            imports = emptyList(),
         )
     return CompiledResourceGraph.assemble(listOf(facts), relations, checked, bindings)
 }
 
-/** Each link this record stores to one of [steps], at the place it is stored, as the realm compiles them. */
-private fun CompiledResource.chainEdges(steps: Set<skirout.kernel.v1.resource_id.ResourceId>): List<CompiledEdge> =
-    value.payload.linked(ValuePath.root).filter { (_, target) -> target in steps }.map { (at, target) ->
+/** Each link of [relation] this record stores to one of [targets], at the place it is stored, as the realm compiles them. */
+private fun CompiledResource.linksTo(
+    targets: Set<skirout.kernel.v1.resource_id.ResourceId>,
+    relation: RelationId,
+): List<CompiledEdge> =
+    value.payload.linked(ValuePath.root).filter { (_, target) -> target in targets }.map { (at, target) ->
         CompiledEdge(
             source = key,
             target = CompiledResourceKey(source = target, context = key.context),
             origin =
                 CompiledEdgeOrigin.createRelation(
-                    relation = SequenceTriggers.contract.id,
+                    relation = relation,
                     firstLocation = at,
                     secondLocation = null,
+                    inlet = null,
                 ),
         )
     }

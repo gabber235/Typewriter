@@ -91,6 +91,7 @@ skir.PublishedType _draftPublished(
 /// translates the resulting value into a complete host configuration command.
 final _hostConfigurationCatalog = skir.EditorCatalog(
   chainInputs: skir.ChainInputs.defaultInstance,
+  reuse: skir.ReuseTypes.defaultInstance,
   resourceDisplays: const [],
   resourceOperations: const [],
   generation: skir.CatalogGeneration(value: "panel.host.configuration"),

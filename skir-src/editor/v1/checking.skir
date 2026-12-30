@@ -110,6 +110,8 @@ enum FormulaPlace(84080007) {
   changes = 1;
   /// In this field. A formula on a link reads what the links of its field give.
   field: string = 2;
+  /// In what a use of a book hangs behind this outlet, which reads what the outlet gives.
+  outlet: ResourceId = 3;
 }
 
 /// What `producer` gives a chain as `name`. Without `always` some ways to get there do not bring it

@@ -96,6 +96,7 @@ import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.FilledInputFields
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.InputValueFields
+import com.typewritermc.formula.books.CopiedLink
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
@@ -103,6 +104,7 @@ import com.typewritermc.formula.graph.RunRefused
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
@@ -1243,12 +1245,17 @@ class EventRuntime(
                 }
             val inputs = together(cells.flatten().map { it.at(FilledInputFields.input.path) }).iterator()
             val given =
-                mapIndexed { index, _ ->
-                    cells[index].map { inputs.next().getOrNull() to it }.filter { (input, _) -> asked[index].any { it.key == input } }
+                mapIndexed { index, exit ->
+                    cells[index].map { cell -> (inputs.next().getOrNull() as String?)?.let(exit.way.input) to cell }.filter { (input, _) ->
+                        asked[index].any {
+                            it.key ==
+                                input
+                        }
+                    }
                 }
             val read = together(given.flatten().map { (_, cell) -> cell.at(InputValueFields.value.path) }).iterator()
             return mapIndexedNotNull { index, exit ->
-                val values = given[index].associate { (input, _) -> input as String to read.next() }
+                val values = given[index].associate { (input, _) -> checkNotNull(input) to read.next() }
                 val failure = values.values.firstNotNullOfOrNull { it.exceptionOrNull() }
                 val missing = asked[index].any { it.isNeeded && values[it.key]?.getOrNull() == null }
                 if (failure == null && !missing) {
@@ -1293,7 +1300,38 @@ class EventRuntime(
          * player caused, a start equal to one of another event they caused in the same tick merges into it and rolls as that
          * one does, on whichever engine it runs.
          */
-        suspend fun start(arrivals: List<Arrival>) {
+        suspend fun start(arrivals: List<Arrival>) = startAll(arrivals.throughOutlets())
+
+        /**
+         * These, with each arrival at an outlet of a used book replaced by those of the links that the use hangs behind it,
+         * as far as these can be followed. The outlet is one step, so whatever leads to it leads to all of them.
+         */
+        private suspend fun List<Arrival>.throughOutlets(): List<Arrival> =
+            flatMap { arrival ->
+                val links = published.chains?.behindOutlet(arrival.at) ?: return@flatMap listOf(arrival)
+                behind(arrival, links).throughOutlets()
+            }
+
+        private suspend fun behind(
+            arrival: Arrival,
+            links: List<CopiedLink>,
+        ): List<Arrival> {
+            val path = arrival.at.path.segments
+            val around = InstancePath(path.dropLast(1))
+            val use = published.entry(ResourceIdentity<Entry>(ResourceId(path.last()), around)) ?: return emptyList()
+            // The links are of the use, which knows the outlet as something in the book it is in itself.
+            val given = arrival.context.filled[arrival.at].orEmpty()
+            val context = arrival.context.arrivingAt(ResourceIdentity<Entry>(arrival.at.resource, around), given)
+            val step = Triggered(TriggeredEvent(use.id, use.entry, arrival.subject), context, reader)
+            val leaving = GoingOn(step, subject = arrival.subject, isAnother = arrival.isAnother)
+            return links
+                .mapNotNull { link -> link.at?.let { wayAlong(ValuePath(segments = it.segments.dropLast(1)), link) } }
+                .map { Exit(leaving, it) }
+                .possible()
+                .filledIn()
+        }
+
+        private suspend fun startAll(arrivals: List<Arrival>) {
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
             val started = lineage.copy(origin = null)
             val repeats = HashMap<Pair<ResourceIdentity<*>, Identity?>, Int>()
@@ -1618,12 +1656,11 @@ class EventRuntime(
 
     private fun Handling.candidates(plan: HandlerPlan<*>): List<Map<Int, PublishedEntry<*>?>> {
         val live = liveKeyOf(event)
-        val subscription = (event as? SubscribedEvent<*>)?.subscription
         return plan.candidateCombinations { param ->
             val about = if (param.ofEvent) event::class else null
             published
                 .entries(param.entry, about)
-                .filter { param.matches(it, subscription) }
+                .filter { param.matches(it, event) }
                 .filter { live == null || live.names(it.id, param) }
         }
     }
@@ -1673,7 +1710,7 @@ class EventRuntime(
                 val current = (if (handling.pin == null) content else handling.published).entry(value.resource)
                 val published =
                     current != null && param.entry.isInstance(current.entry) &&
-                        param.matches(current, (handling.event as? SubscribedEvent<*>)?.subscription)
+                        param.matches(current, handling.event)
                 if (published) bookBlocks(current.id, subject) else EvidenceReasons.ENTRY_NOT_PUBLISHED
             }
 

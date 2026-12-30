@@ -193,7 +193,7 @@ internal fun <T> RealmFixture.layer(
     val link =
         DataValue.createLink(
             endpoint = ConfigurationSets.contract.first.id,
-            target = LinkTarget(resource = id, opposite = ValuePath.root.field("section")),
+            target = LinkTarget(resource = id, opposite = ValuePath.root.field("section"), inlet = null),
         )
     return listOf(
         EditIntent.createCreateResource(id = id, record = record),

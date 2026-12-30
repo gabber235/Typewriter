@@ -59,8 +59,10 @@ val RelationSynchronizationTest by testSuite {
 
             realm.commit(connect(PAIR_FIRST, at(source, "first"), target, CounterpartChoice.ExistingWrapper(inverse))).shouldBeCommitted()
 
-            realm.resources.getValue(source).linkOrNull("first") shouldBe LinkTarget(resource = target, opposite = path("second"))
-            realm.resources.getValue(target).linkOrNull("second") shouldBe LinkTarget(resource = source, opposite = path("first"))
+            realm.resources.getValue(source).linkOrNull("first") shouldBe
+                LinkTarget(resource = target, opposite = path("second"), inlet = null)
+            realm.resources.getValue(target).linkOrNull("second") shouldBe
+                LinkTarget(resource = source, opposite = path("first"), inlet = null)
 
             realm
                 .commit(
@@ -77,9 +79,9 @@ val RelationSynchronizationTest by testSuite {
 
             val parent = realm.resources.getValue(target)
             val item = parent.itemIds("children").single()
-            parent.linkTargets("children") shouldBe listOf(LinkTarget(resource = source, opposite = path("parent")))
+            parent.linkTargets("children") shouldBe listOf(LinkTarget(resource = source, opposite = path("parent"), inlet = null))
             realm.resources.getValue(source).linkOrNull("parent") shouldBe
-                LinkTarget(resource = target, opposite = path("children").item(item))
+                LinkTarget(resource = target, opposite = path("children").item(item), inlet = null)
         }
     }
 
@@ -100,8 +102,9 @@ val RelationSynchronizationTest by testSuite {
 
             val parent = realm.resources.getValue(target)
             parent.itemIds("children") shouldBe listOf(item)
-            parent.linkTargets("children") shouldBe listOf(LinkTarget(resource = source, opposite = path("parent")))
-            realm.resources.getValue(source).linkOrNull("parent") shouldBe LinkTarget(resource = target, opposite = occurrence.path)
+            parent.linkTargets("children") shouldBe listOf(LinkTarget(resource = source, opposite = path("parent"), inlet = null))
+            realm.resources.getValue(source).linkOrNull("parent") shouldBe
+                LinkTarget(resource = target, opposite = occurrence.path, inlet = null)
         }
     }
 
@@ -113,7 +116,8 @@ val RelationSynchronizationTest by testSuite {
             realm.commit(connect(PARENT_FIRST, occurrence, source)).shouldBeCommitted()
 
             realm.resources.getValue(target).itemIds("children") shouldBe listOf(item)
-            realm.resources.getValue(source).linkOrNull("parent") shouldBe LinkTarget(resource = target, opposite = occurrence.path)
+            realm.resources.getValue(source).linkOrNull("parent") shouldBe
+                LinkTarget(resource = target, opposite = occurrence.path, inlet = null)
         }
     }
 
@@ -172,8 +176,10 @@ val RelationSynchronizationTest by testSuite {
                     EditIntent.createSetValue(at = at(source, "wrapper"), value = wrapper(link(NESTED_FIRST, target))),
                 ).shouldBeCommitted()
 
-            realm.resources.getValue(source).linkAt(nested) shouldBe LinkTarget(resource = target, opposite = path("nestedSecond"))
-            realm.resources.getValue(target).linkOrNull("nestedSecond") shouldBe LinkTarget(resource = source, opposite = nested)
+            realm.resources.getValue(source).linkAt(nested) shouldBe
+                LinkTarget(resource = target, opposite = path("nestedSecond"), inlet = null)
+            realm.resources.getValue(target).linkOrNull("nestedSecond") shouldBe
+                LinkTarget(resource = source, opposite = nested, inlet = null)
 
             realm.commit(EditIntent.createSetValue(at = at(source, "wrapper"), value = wrapper(DataValue.UNFILLED))).shouldBeCommitted()
 
@@ -258,8 +264,10 @@ val RelationSynchronizationTest by testSuite {
                 .commit(connect(MANY_FIRST, ValueLocation.of(source, sourceItem), target, CounterpartChoice.ExistingWrapper(inverse)))
                 .shouldBeCommitted()
 
-            realm.resources.getValue(source).linkTargets("manyFirst") shouldBe listOf(LinkTarget(resource = target, opposite = targetItem))
-            realm.resources.getValue(target).linkTargets("manySecond") shouldBe listOf(LinkTarget(resource = source, opposite = sourceItem))
+            realm.resources.getValue(source).linkTargets("manyFirst") shouldBe
+                listOf(LinkTarget(resource = target, opposite = targetItem, inlet = null))
+            realm.resources.getValue(target).linkTargets("manySecond") shouldBe
+                listOf(LinkTarget(resource = source, opposite = sourceItem, inlet = null))
         }
     }
 
@@ -322,8 +330,10 @@ val RelationSynchronizationTest by testSuite {
                 .getValue(target)
                 .linkAt(path("children").item(released).field("inner"))
                 .shouldBeNull()
-            realm.resources.getValue(target).linkAt(inverse) shouldBe LinkTarget(resource = source, opposite = path("nestedSecond"))
-            realm.resources.getValue(source).linkOrNull("nestedSecond") shouldBe LinkTarget(resource = target, opposite = inverse)
+            realm.resources.getValue(target).linkAt(inverse) shouldBe
+                LinkTarget(resource = source, opposite = path("nestedSecond"), inlet = null)
+            realm.resources.getValue(source).linkOrNull("nestedSecond") shouldBe
+                LinkTarget(resource = target, opposite = inverse, inlet = null)
         }
     }
 
@@ -494,12 +504,15 @@ val RelationSynchronizationTest by testSuite {
                 LinkOccurrence(
                     id = LinkOccurrenceId(endpoint = PAIR_FIRST, location = at(other, "first")),
                     source = source,
-                    target = LinkTarget(resource = target, opposite = null),
+                    target = LinkTarget(resource = target, opposite = null, inlet = null),
                 )
 
             realm
-                .expectRefused(EditIntent.ConnectRelationWrapper(ConnectIntent(source = misplaced, target = target, counterpart = null)))
-                .map { it.location to it.code } shouldBe listOf(at(other, "first") to "source_location_resource_mismatch")
+                .expectRefused(
+                    EditIntent.ConnectRelationWrapper(
+                        ConnectIntent(source = misplaced, target = target, counterpart = null, inlet = misplaced.target.inlet),
+                    ),
+                ).map { it.location to it.code } shouldBe listOf(at(other, "first") to "source_location_resource_mismatch")
         }
     }
 

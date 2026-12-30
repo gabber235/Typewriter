@@ -150,6 +150,7 @@ final _serviceIdentityType = skir.TypeUse.wrapNamed(
 );
 final _serviceIdentityCatalog = skir.EditorCatalog(
   chainInputs: skir.ChainInputs.defaultInstance,
+  reuse: skir.ReuseTypes.defaultInstance,
   resourceDisplays: const [],
   resourceOperations: const [],
   generation: skir.CatalogGeneration(value: "panel.service.identity"),

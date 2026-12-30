@@ -334,7 +334,7 @@ val LinkAuthorizationTest by testSuite {
                 },
                 listOf(oneToOneRelation("typed", firstEndpoint, secondEndpoint, available.namedTemplate())),
             )
-        val link = DataValue.createLink(endpoint = firstEndpoint, target = LinkTarget(resource = target, opposite = null))
+        val link = DataValue.createLink(endpoint = firstEndpoint, target = LinkTarget(resource = target, opposite = null, inlet = null))
         RealmFixture.of(catalog, mapOf(target to completeRecord(available))).use { realm ->
             realm
                 .expectRefused(EditIntent.createCreateResource(id = source, record = completeRecord(unavailable, "target" to link)))

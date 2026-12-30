@@ -16,7 +16,8 @@ abstract class OverrideTarget with _$OverrideTarget {
     required String field,
 
     /// The keys of the variable, each with the line that says who it is. One
-    /// without a line can be anyone.
+    /// without a line can be anyone. Which use of its book the variable is of
+    /// comes first, unless the override is in that book itself.
     required List<LinkInput> keys,
   }) = _OverrideTarget;
 }
@@ -28,7 +29,7 @@ extension OverrideTargets on AuthoringDocument {
     final record = resource(entry);
     final target = record?.authoredField("variable")?.authoredLink?.target;
     final variable = target == null ? null : resource(target.resource);
-    if (record == null || variable == null) return null;
+    if (record == null || target == null || variable == null) return null;
     final fields = variable
         .authoredField("holds")
         ?.authoredField("fields")
@@ -42,10 +43,10 @@ extension OverrideTargets on AuthoringDocument {
                     field.value.authoredField("name")?.authoredString ?? "",
             },
       field: record.authoredField("field")?.authoredString ?? "",
-      keys: filledInputs(
-        declaredInputs(variable.authoredField("keys")),
-        record.authoredField("keys"),
-      ),
+      keys: filledInputs([
+        ?useAsKey(target.resource, from: entry),
+        ...declaredInputs(variable.authoredField("keys")),
+      ], record.authoredField("keys")),
     );
   }
 }

@@ -11,8 +11,10 @@ import com.typewritermc.types.Resource
 import com.typewritermc.types.TypewriterKotlinOnly
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.VAR_TYPE_ID
+import com.typewritermc.types.use
 import kotlinx.serialization.Serializable
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.TypeUse
 
 /** A range of a formula's source text, in UTF-16 code units, end exclusive. */
 @Serializable
@@ -99,6 +101,10 @@ sealed interface Var<T, C> {
 
 /** The context of a Definition's formulas: it names nothing, so they are pure by construction. */
 interface DefinitionScope
+
+/** The type of a `Var<T, DefinitionScope>` whose T is [type]. */
+fun definitionVar(type: TypeUse): TypeUse =
+    VarDefinition.id.use(listOf(type, TypeUse.createFunction(context = emptyList(), parameters = emptyList(), result = type)))
 
 const val TEXT_SPAN_TYPE_ID = "a869bc7c438547b3a3e8969864bfbe64"
 const val FORMULA_REFERENCE_TYPE_ID = "71cb6e564abe4e89ba39d207bd227744"

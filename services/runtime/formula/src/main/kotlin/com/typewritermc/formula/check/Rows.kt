@@ -33,7 +33,7 @@ data class EveryRow(
     override val parts: List<CheckedExpression> get() = keys.values + listOfNotNull(value)
 }
 
-/** `party.all`, or null when [member] is anything else. */
+/** `party.all` or `Gate.all`, or null when [member] is anything else. */
 internal fun Checker.everyRow(
     member: Member,
     scope: Scope,
@@ -41,7 +41,9 @@ internal fun Checker.everyRow(
     if (member.name.text != ALL) return null
     val variable = asName(member.target, scope)?.takeIf { it.book != null || scope.find(it.text) == null } ?: return null
     val id = referenceAt[variable.span]?.takeIf { it.output == null }?.target ?: return null
-    val row = environment.reference(id)?.row ?: return null
+    val value = environment.reference(id) ?: return null
+    if (value.isBook) return everyUse(id, value, variable, member.span)
+    val row = value.row ?: return null
     answer(variable, NameMeaning.Resource(id), emptyList())
     trace.stored = true
     return EveryRow(id, StandardTypes.list.use(listOf(normalize(row))), member.span)
@@ -116,6 +118,7 @@ private fun CheckedExpression.staysSame(row: String): Boolean =
 private fun Checker.isExact(type: TypeUse): Boolean {
     val shape = schema(type)?.representation
     return environment.thingOf(type) != null ||
+        environment.bookOfUse(type) != null ||
         ancestors(type).any { it.definition == IdentityDefinition.id } ||
         (shape as? ResolvedRepresentation.ScalarWrapper)?.value?.kind.let { it is ScalarKind.IntegerWrapper || it in EXACT } ||
         closedCasesOf(type)?.all { schema(it)?.representation?.isUnit == true } == true

@@ -1,3 +1,4 @@
+import { InstancePath } from "editor/v1/compiled_content.skir";
 import { ChainValue } from "editor/v1/event.skir";
 import {
   DataValue,
@@ -88,6 +89,8 @@ struct StoredOutcome(84220011) {
   refused: string? = 3;
   /// What its links are given, by name. A value that is empty is left out.
   given: [ChainValue] = 4;
+  /// The use of a reusable book that the entry ran in, or empty for one in another book.
+  path: InstancePath = 5;
 }
 
 /// The empty batch is a heartbeat. The prefix covers only decisions in the requesting engine epoch.

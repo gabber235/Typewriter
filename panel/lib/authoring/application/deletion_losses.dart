@@ -13,11 +13,14 @@ abstract class DeletionLosses with _$DeletionLosses {
 
     /// Where a formula that stays reads something of what is deleted.
     required List<String> formulas,
+
+    /// The uses of a book that need a look because the book changed.
+    @Default([]) List<String> uses,
   }) = _DeletionLosses;
 
   const DeletionLosses._();
 
-  bool get isEmpty => links.isEmpty && formulas.isEmpty;
+  bool get isEmpty => links.isEmpty && formulas.isEmpty && uses.isEmpty;
 }
 
 extension DeletionPreview on AuthoringDocument {
@@ -46,6 +49,7 @@ extension DeletionPreview on AuthoringDocument {
     return DeletionLosses(
       links: drawn.map(labelOf).toSet().sorted(),
       formulas: formulas.toSet().sorted(),
+      uses: usesToLookAt(after),
     );
   }
 

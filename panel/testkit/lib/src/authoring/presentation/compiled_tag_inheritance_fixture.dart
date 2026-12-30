@@ -87,7 +87,11 @@ AuthoringDocument compiledTagInheritanceDocument({
             location: skir.ValueLocation(resource: source, path: path),
           ),
           source: source,
-          target: skir.LinkTarget(resource: target, opposite: null),
+          target: skir.LinkTarget(
+            resource: target,
+            opposite: null,
+            inlet: null,
+          ),
         ),
         target,
       );

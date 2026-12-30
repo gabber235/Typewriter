@@ -22,6 +22,8 @@ struct LinkProjection(84030001) {
   second: ResourceId = 2;
   first_location: ValuePath? = 3;
   second_location: ValuePath? = 4;
+  /// The inlet the link goes through. The end it leads to is then a use of the book that has it.
+  inlet: ResourceId? = 5;
 }
 
 enum TraversalDirection(84030002) {

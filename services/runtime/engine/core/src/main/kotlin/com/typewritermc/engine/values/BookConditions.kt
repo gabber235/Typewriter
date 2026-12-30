@@ -8,11 +8,13 @@ import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.Book
 import com.typewritermc.library.BookFields
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.type_catalog.ValueLocation
 import java.util.logging.Logger
@@ -23,7 +25,8 @@ internal data object ThisEngine : InputKey<EngineState, Engine> {
 }
 
 /**
- * Whether the condition of [book] holds for [protagonist] on this engine. It fails closed: a book the publication does
+ * Whether [book] applies to [protagonist] on this engine: its condition holds, and for the copy that a use makes also that
+ * of every book around it. It fails closed: a book the publication does
  * not hold, or a condition that fails to evaluate, applies to nobody, so a broken book hides its content rather than
  * showing it to everyone. It runs again only when the answer of the condition changes, so a condition that keeps failing
  * each second is logged once. A read with no answer yet ([NotLoaded]) is no answer: the query fails as a recorded read
@@ -34,7 +37,10 @@ data class BookApplies(
     val protagonist: Protagonist,
 ) : Query<EngineState, Boolean> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Boolean =
+    override fun compute(): Boolean = holds() && reads.read(BookAround(book))?.let { reads.read(BookApplies(it, protagonist)) } != false
+
+    context(reads: QueryReads<EngineState>)
+    private fun holds(): Boolean =
         when (val answer = reads.read(BookCondition(book, protagonist))) {
             is BookConditionAnswer.Holds -> {
                 answer.holds
@@ -49,6 +55,17 @@ data class BookApplies(
     private companion object {
         val log: Logger = Logger.getLogger(BookApplies::class.java.name)
     }
+}
+
+/** The book that the use which makes this copy of [book] stands in, or null when [book] is no copy. */
+private data class BookAround(
+    val book: ResourceIdentity<Book>,
+) : Query<EngineState, ResourceIdentity<Book>?> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): ResourceIdentity<Book>? =
+        reads.read(PublishedCopies)?.bookAround(book.path.segments)?.let { (outer, path) ->
+            ResourceIdentity(outer.toResourceId(), InstancePath(path))
+        }
 }
 
 private sealed interface BookConditionAnswer {
@@ -77,7 +94,7 @@ private data class BookCondition(
         val at = ValueLocation.of(book.resource.toSkir()).append(BookFields.condition.path)
         return try {
             val owner = "the book ${book.resource.value}"
-            BookConditionAnswer.Holds(valueAt(at, reads, owner, contextOf = askedOf(protagonist, owner)) as Boolean? ?: true)
+            BookConditionAnswer.Holds(valueAt(at, reads, owner, book.path, contextOf = askedOf(protagonist, owner)) as Boolean? ?: true)
         } catch (failure: FormulaReadException) {
             BookConditionAnswer.Failed(failure.message)
         }

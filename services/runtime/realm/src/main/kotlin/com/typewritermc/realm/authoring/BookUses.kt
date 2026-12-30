@@ -138,8 +138,9 @@ internal fun AuthoringView.usableBy(
 ): Set<ResourceId> =
     read { reads ->
         with(reads) {
+            if (endpoint != null && staysInBook(endpoint)) return@with among.filterTo(linkedSetOf()) { bookOf(it) == bookOf(user) }
             if (endpoint != null && !linkUsesTarget(endpoint)) return@with among
-            among.filterTo(linkedSetOf()) { missingImport(user, it) == null }
+            among.filterTo(linkedSetOf()) { missingImport(user, it) == null && !isHiddenFrom(user, it) }
         }
     }
 

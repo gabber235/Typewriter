@@ -80,7 +80,7 @@ class RelationValueSynchronizer(
                         } ?: CounterpartBinding.Missing
                     when (binding) {
                         is CounterpartBinding.Scalar -> {
-                            val target = LinkTarget(resource = source.source, opposite = source.id.location.path)
+                            val target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null)
                             clearPreviousOpposite(
                                 resources,
                                 LinkOccurrence(
@@ -100,7 +100,7 @@ class RelationValueSynchronizer(
                                 resources,
                                 binding.location,
                                 oppositeEndpoint,
-                                LinkTarget(resource = source.source, opposite = source.id.location.path),
+                                LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
                                 seed,
                                 problems,
                             )
@@ -135,7 +135,7 @@ class RelationValueSynchronizer(
                     clearPreviousOpposite(
                         resources,
                         existing,
-                        LinkTarget(resource = source.source, opposite = source.id.location.path),
+                        LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
                         problems,
                     )
                     if (problems.isNotEmpty()) return
@@ -143,7 +143,7 @@ class RelationValueSynchronizer(
                         resources,
                         existing.id.location,
                         existing.id.endpoint,
-                        LinkTarget(resource = source.source, opposite = source.id.location.path),
+                        LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
                         problems,
                     )
                     existing.id.location
@@ -205,7 +205,7 @@ class RelationValueSynchronizer(
                         resources,
                         location,
                         oppositeEndpoint,
-                        LinkTarget(resource = source.source, opposite = source.id.location.path),
+                        LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
                         problems,
                     )
                     location
@@ -216,7 +216,7 @@ class RelationValueSynchronizer(
                 }
             }
         if (problems.isNotEmpty()) return
-        val sourceTarget = LinkTarget(resource = intent.value.target, opposite = counterpartLocation?.path)
+        val sourceTarget = LinkTarget(resource = intent.value.target, opposite = counterpartLocation?.path, inlet = intent.value.inlet)
         clearPreviousOpposite(resources, source, sourceTarget, problems)
         if (problems.isNotEmpty()) return
         writeLink(
@@ -256,14 +256,19 @@ class RelationValueSynchronizer(
                         LinkOccurrence(
                             id = LinkOccurrenceId(endpoint = oppositeEndpoint, location = location),
                             source = occurrence.target.resource,
-                            target = LinkTarget(resource = occurrence.source, opposite = occurrence.id.location.path),
+                            target = LinkTarget(resource = occurrence.source, opposite = occurrence.id.location.path, inlet = null),
                         ),
                     )
                 }
             connect(
                 resources,
                 EditIntent.ConnectRelationWrapper(
-                    ConnectIntent(source = occurrence, target = occurrence.target.resource, counterpart = counterpart),
+                    ConnectIntent(
+                        source = occurrence,
+                        target = occurrence.target.resource,
+                        counterpart = counterpart,
+                        inlet = occurrence.target.inlet,
+                    ),
                 ),
                 seed.offset(offset),
                 problems,

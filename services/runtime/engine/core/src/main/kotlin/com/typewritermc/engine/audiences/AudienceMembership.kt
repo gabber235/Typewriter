@@ -22,6 +22,7 @@ import com.typewritermc.events.Candidate
 import com.typewritermc.events.Rule
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.chain.identity
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.UntrackedEnvironment
@@ -136,6 +137,7 @@ private data class Membership(
                     at,
                     reads,
                     owner,
+                    node.path,
                     contextOf =
                         askedOf(protagonist, owner) {
                             if (it.name == CONSIDERED) reads.read(ConsideredValue(node, it.type)) else null
@@ -168,18 +170,28 @@ internal fun outsideParents(
     return if (known.any { it == LiveAnswer.Absent(Because.Value) }) Because.Value else Because.Tracking
 }
 
-/** The audiences that name each entry as a child. A root is not in it. */
+/**
+ * The audiences that name each entry as a child. A root is not in it. One that hangs behind an outlet of a used book has the
+ * parents of that outlet, and holds nobody while nothing in the book leads there.
+ */
 internal data object AudienceParents : Query<EngineState, Map<ResourceIdentity<*>, List<ResourceIdentity<AudienceEntry>>>> {
-    @Suppress("UNCHECKED_CAST")
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Map<ResourceIdentity<*>, List<ResourceIdentity<AudienceEntry>>> =
-        reads
-            .read(EntriesOf(AudienceEntry::class, null))
-            .flatMap { parent ->
-                (parent.entry as AudienceEntry).children.map { child ->
-                    ResourceIdentity<AudienceChild>(child.target) to parent.id as ResourceIdentity<AudienceEntry>
-                }
-            }.groupBy({ it.first }, { it.second })
+    override fun compute(): Map<ResourceIdentity<*>, List<ResourceIdentity<AudienceEntry>>> {
+        val links =
+            reads
+                .read(AppliedContent)
+                .values
+                ?.linksOf(AudienceTree.contract.id)
+                .orEmpty()
+        val into = links.groupBy({ it.to.identity }, { it.holder.identity })
+        val audiences = reads.read(EntriesOf(AudienceEntry::class, null)).mapTo(hashSetOf()) { it.id }
+
+        // Every outlet passed leaves one more use, so this ends.
+        @Suppress("UNCHECKED_CAST")
+        fun above(entry: ResourceIdentity<*>): List<ResourceIdentity<AudienceEntry>> =
+            into[entry].orEmpty().flatMap { if (it in audiences) listOf(it as ResourceIdentity<AudienceEntry>) else above(it) }
+        return into.keys.associateWith(::above)
+    }
 }
 
 @Rule

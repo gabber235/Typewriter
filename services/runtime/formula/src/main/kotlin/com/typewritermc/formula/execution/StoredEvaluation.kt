@@ -6,6 +6,7 @@ import com.typewritermc.stored.GuardedTransaction
 import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.Mentions
 import com.typewritermc.stored.Place
+import com.typewritermc.stored.SavedRows
 import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredDefinition
@@ -30,14 +31,8 @@ fun StoredCodec.ledger(
     mentioning: (DataValue) -> Collection<StoredPlace> = { emptyList() },
 ): WriteEvaluation =
     WriteEvaluation(
-        load = { place -> stored.row(wire(place))?.let { decodeRow(execution, place, it) } },
+        saved = DecodedRows(this, execution, stored),
         run = run,
-        list = { within, holding ->
-            stored.rows(wire(within).copy(holding = holding)).entries.associate { (at, row) ->
-                val place = place(at)
-                place to decodeRow(execution, place, row)
-            }
-        },
         mentions = StoredMentions(this, execution, mentioning),
         apply = { operation -> checkNotNull(execution).apply(this, operation) },
         accept = accept,
@@ -65,6 +60,25 @@ fun StoredCodec.broken(
 
 /** The thing whose fields the row at [place] holds, as whatever points to it stores it. */
 fun StoredCodec.thingAt(place: Place): DataValue = encode(place.thing())
+
+private class DecodedRows(
+    private val codec: StoredCodec,
+    private val execution: ExecutionValues?,
+    private val stored: RowReader,
+) : SavedRows {
+    override fun at(place: Place): Any? = stored.row(codec.wire(place))?.let { codec.decodeRow(execution, place, it) }
+
+    override fun within(
+        within: Place,
+        holding: DataValue?,
+    ): Map<Place, Any?> =
+        stored.rows(codec.wire(within).copy(holding = holding)).entries.associate { (at, row) ->
+            val place = codec.place(at)
+            place to codec.decodeRow(execution, place, row)
+        }
+
+    override fun placeOf(place: Place): Place = execution?.savedAt(place) ?: place
+}
 
 private class StoredMentions(
     private val codec: StoredCodec,

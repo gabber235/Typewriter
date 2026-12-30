@@ -349,7 +349,7 @@ internal fun JsonObject.link(): DataValue {
     return DataValue.LinkWrapper(
         LinkValue(
             endpoint = EndpointId(value = getValue("endpoint").jsonPrimitive.content),
-            target = LinkTarget(resource = ResourceId(value = getValue("resource").jsonPrimitive.content), opposite = null),
+            target = LinkTarget(resource = ResourceId(value = getValue("resource").jsonPrimitive.content), opposite = null, inlet = null),
         ),
     )
 }

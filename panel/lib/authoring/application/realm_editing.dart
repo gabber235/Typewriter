@@ -72,7 +72,8 @@ final class RealmEditing implements Listenable {
     resource,
     workspace.createGroup(
       label: "Edit ${resource.value}",
-      key: resource,
+      // The same resource can be open with and without an apply button.
+      key: (resource, policy),
       policy: policy,
     ),
   );

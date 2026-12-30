@@ -4,10 +4,10 @@ import com.typewritermc.formula.FilledInputDefinition
 import com.typewritermc.formula.InputValueDefinition
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.template
-import skirout.editor.v1.catalog.ChainField
 import skirout.editor.v1.catalog.ChainInput
 import skirout.editor.v1.catalog.ChainInputs
 import skirout.editor.v1.catalog.PublishedType
+import skirout.editor.v1.catalog.TypeField
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
@@ -78,12 +78,12 @@ data class ChainDeclarations(
 internal fun ChainDeclarations.publishedInputs(types: List<PublishedType>): ChainInputs {
     val filled = StandardTypes.list.template(listOf(FilledInputDefinition.id.template()))
     return ChainInputs(
-        lists = inputs.map { ChainField(definition = it.definition, field = it.field) },
+        lists = inputs.map { TypeField(definition = it.definition, field = it.field) },
         fixed = needs.map { ChainInput(definition = it.definition, name = it.name, type = it.type) },
         // An override fills in the keys of its variable the same way, but such a resource is no link.
         links =
             types.filter { it.searchKey == null }.mapNotNull { type ->
-                type.effectiveFields.firstOrNull { it.type == filled }?.let { ChainField(definition = type.definition.id, field = it.key) }
+                type.effectiveFields.firstOrNull { it.type == filled }?.let { TypeField(definition = type.definition.id, field = it.key) }
             },
         value = InputValueDefinition.id,
     )

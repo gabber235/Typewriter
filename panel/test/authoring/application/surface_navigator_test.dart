@@ -217,6 +217,7 @@ final _deepDocument = _seeded
           second: _element,
           firstLocation: editorRootPath.field("elements"),
           secondLocation: null,
+          inlet: null,
         ),
         skir.LinkProjection(
           contract: _keyframes.id,
@@ -224,6 +225,7 @@ final _deepDocument = _seeded
           second: _keyframe,
           firstLocation: editorRootPath.field("keyframes"),
           secondLocation: null,
+          inlet: null,
         ),
       ],
     );

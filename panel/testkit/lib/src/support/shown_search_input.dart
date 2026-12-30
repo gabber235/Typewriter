@@ -192,6 +192,7 @@ final class SearchInputScenario {
                 target: skir.LinkTarget(
                   resource: skir.ResourceId(value: "resource:$name"),
                   opposite: null,
+                  inlet: null,
                 ),
               )
             : skir.DataValue.wrapStringValue(name),

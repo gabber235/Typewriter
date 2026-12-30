@@ -7,14 +7,15 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.events.StoredVariableDefinition
 import com.typewritermc.formula.Parameter
+import com.typewritermc.formula.chain.chainField
 import com.typewritermc.formula.chain.filledIn
-import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.check.shown
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.realm.authoring.LinkJudgements
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
+import com.typewritermc.realm.authoring.replacedInputs
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.unwrapNamed
 import skirout.editor.v1.checking.MissedOutput
@@ -110,9 +111,11 @@ private fun linkFindings(resource: ResourceId): List<ContentFinding> {
         val stored = link.firstLocation ?: return@flatMap emptyList()
         // A link is a record that holds where it leads beside what it fills in.
         val at = ValueLocation.of(resource, ValuePath(segments = stored.segments.dropLast(1)))
-        val filled = (tracked().authoredValue(at) as? Availability.Available)?.value?.filledIn().orEmpty()
-        val inputs = reads.read(InputsOf(link.second)).associateBy { it.key }
-        val target by lazy { nameOf(link.second) }
+        val given = (tracked().authoredValue(at) as? Availability.Available)?.value?.filledIn().orEmpty()
+        val inputs = reads.read(InputsOf(link.asking)).associateBy { it.key }
+        val current = tracked().replacedInputs(link)
+        val filled = given.map { it.copy(input = current(it.input)) }
+        val target by lazy { nameOf(link.asking) }
         val missing =
             inputs.values
                 .filter { input -> input.isNeeded && filled.none { it.input == input.key } }
@@ -124,7 +127,7 @@ private fun linkFindings(resource: ResourceId): List<ContentFinding> {
                     )
                 }
         missing +
-            missed[stored.ownField to link.second].orEmpty().missedAt(at) +
+            missed[link.chainField to link.asking].orEmpty().missedAt(at) +
             filled.mapNotNull { value ->
                 val item = at.copy(path = at.path.field(value.field).item(value.item))
                 val input = inputs[value.input] ?: return@mapNotNull unknown(target, item)

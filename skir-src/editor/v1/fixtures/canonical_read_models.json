@@ -5488,6 +5488,41 @@
               }
             }
           }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/type_catalog.skir:LinkTarget"
+                }
+              },
+              "revision": 1
+            },
+            "name": "inlet"
+          },
+          "type": {
+            "kind": "nullable",
+            "value": {
+              "value": {
+                "kind": "named",
+                "value": {
+                  "definition": {
+                    "type_id": {
+                      "kind": "qualified",
+                      "value": {
+                        "namespace": "skir",
+                        "name": "kernel/v1/resource_id.skir:ResourceId"
+                      }
+                    },
+                    "revision": 1
+                  }
+                }
+              }
+            }
+          }
         }
       ],
       "form": "concrete"

@@ -8,6 +8,7 @@ import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedExpression
 import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
@@ -65,7 +66,8 @@ open class NoAnswerYet(
  * A function value: a lambda, a local function, a function Definition's body or a provider function used as a value.
  * It holds no graph frame: its body runs in the environment of whoever calls it, so that caller records the body's
  * reads and reruns when they change. Plain data, so it compares by value for early cutoff. A local function names
- * itself as [self], so its body can call it without the value holding itself.
+ * itself as [self], so its body can call it without the value holding itself. Its names mean what is in the copies of
+ * [path], where it was written, also when another copy calls it.
  */
 data class FunctionValue(
     val tree: CheckedExpression,
@@ -73,6 +75,7 @@ data class FunctionValue(
     val captured: Map<String, Any?>,
     val at: ValueLocation,
     val self: String? = null,
+    val path: InstancePath = InstancePath(),
 )
 
 /** A reference to [target], as evaluation holds one: the Kotlin Ref, whose endpoint type is erased at runtime. */
@@ -123,6 +126,21 @@ interface EvaluationEnvironment : EvaluationValues {
         keys: Map<String, Any?>,
         value: Any?,
     ): List<Any?> = error("The rows of a variable are read where stored data is.")
+
+    /** The uses of reusable books this runs in, outermost first. */
+    val path: InstancePath get() = InstancePath()
+
+    /** This, running in the copies of [path] instead. */
+    fun at(path: InstancePath): EvaluationEnvironment = this
+
+    /** Every use of the reusable [book] that the content of [from] can name, in an order that is the same wherever this runs. */
+    fun everyUse(
+        book: ResourceId,
+        from: ResourceId,
+    ): List<Any?> = error("The uses of a book are read where published content is.")
+
+    /** The path of the copy of [resource] that is meant where this runs, which is empty for one in no reusable book. */
+    fun pathOf(resource: ResourceId): InstancePath = InstancePath()
 
     /** What this engine knows of the live value of [key]. */
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")

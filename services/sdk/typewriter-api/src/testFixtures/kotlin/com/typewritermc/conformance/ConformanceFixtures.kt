@@ -320,7 +320,10 @@ internal fun path(vararg fields: String) = ValuePath(segments = fields.map { Pat
 internal fun reference() =
     DataValue.named(
         LINK_USE,
-        DataValue.createLink(endpoint = ENDPOINT, target = LinkTarget(resource = ResourceId("reserved-target").toSkir(), opposite = null)),
+        DataValue.createLink(
+            endpoint = ENDPOINT,
+            target = LinkTarget(resource = ResourceId("reserved-target").toSkir(), opposite = null, inlet = null),
+        ),
     )
 
 internal fun fieldPresentationMaterial(

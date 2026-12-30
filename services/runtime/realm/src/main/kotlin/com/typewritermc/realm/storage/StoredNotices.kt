@@ -1,5 +1,7 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.types.toSkir
+import skirout.editor.v1.compiled_content.InstancePath
 import skirout.editor.v1.event.ChainValue
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.typed_value.PortableValue
@@ -22,7 +24,10 @@ internal class StoredNotices private constructor(
         waiting +=
             WireOutcome(
                 change = outcome.change,
-                entry = ResourceId(value = outcome.event.entry),
+                entry =
+                    outcome.event.entry.resource
+                        .toSkir(),
+                path = InstancePath(segments = outcome.event.entry.path.segments),
                 owner = DataValue.serializer.fromJsonCode(owner),
                 refused = outcome.refusal,
                 given =

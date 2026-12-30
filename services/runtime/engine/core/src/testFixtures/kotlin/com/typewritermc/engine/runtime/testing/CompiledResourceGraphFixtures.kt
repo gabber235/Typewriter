@@ -72,6 +72,7 @@ fun facts(
     edges = edges,
     types = emptyList(),
     relations = emptyList(),
+    imports = emptyList(),
 )
 
 /** A compiled text resource at [key] that was bound by the fixture provider, unless the arguments override it. */
@@ -95,7 +96,7 @@ fun edge(relation: RelationId) =
     CompiledEdge(
         source = PAGE,
         target = OTHER,
-        origin = CompiledEdgeOrigin.createRelation(relation = relation, firstLocation = null, secondLocation = null),
+        origin = CompiledEdgeOrigin.createRelation(relation = relation, firstLocation = null, secondLocation = null, inlet = null),
     )
 
 /** Binds the text type the way a generated provider binds its declared type. */

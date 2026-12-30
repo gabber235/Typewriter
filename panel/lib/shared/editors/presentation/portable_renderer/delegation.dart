@@ -139,7 +139,11 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
           break;
       }
     }
-    return selectTypeDefault(element, caller, fallbackLabel: owner?.field);
+    return selectTypeDefault(
+      element,
+      caller,
+      fallbackLabel: owner == null ? null : _fieldName(owner.field, caller),
+    );
   }
 
   EditorSelection selectInherited(
@@ -177,7 +181,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         inheritedScope: nested,
         local: request,
         localScope: caller,
-        fallbackLabel: owner.field,
+        fallbackLabel: _fieldName(owner.field, caller),
       ),
     );
   }

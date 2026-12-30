@@ -13,6 +13,7 @@ import com.typewritermc.live.ShownByKey
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.ToldValue
+import com.typewritermc.stored.usePath
 import com.typewritermc.types.toResourceId
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.kernel.v1.resource_id.ResourceId
@@ -51,7 +52,8 @@ fun duringOf(
     return values.rowsOf(override, id, players, overrides, formulas).associateWith { place ->
         val row = place.thing()
         val keys = values.variableKeys(id).associate { it.name to values.keyOf(row, it, environment) }
-        formulas.isDuring(override, keys + formulas.engine)
+        val use = environment.useOf(id, values.copyOf(id, place.usePath))
+        formulas.isDuring(override, use + keys + formulas.engine)
     }
 }
 

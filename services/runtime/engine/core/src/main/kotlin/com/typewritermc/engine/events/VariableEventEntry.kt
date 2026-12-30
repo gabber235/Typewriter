@@ -19,6 +19,7 @@ import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.TypewriterDynamicProvider
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Changes
@@ -83,7 +84,9 @@ data class VariableChanged<S : Any>(
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
     val given: Map<String, String> = emptyMap(),
-) : SubscribedEvent<S>
+    override val path: InstancePath = InstancePath(),
+) : SubscribedEvent<S>,
+    OfUse
 
 @Rule
 suspend fun VariableChanged<VariableEventEntry<*, *>>.start(entry: Candidate<VariableEventEntry<*, *>>) {

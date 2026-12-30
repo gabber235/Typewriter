@@ -47,7 +47,7 @@ fun FunctionParameterUse.readable(
         throw FailedEvaluation(FormulaFailure.ProviderThrew("The function given as $named cannot run: $because"))
     }
     val slots = (function.context + function.parameters).map { CheckedBinding.Named(it.name, it.type) }
-    return FunctionValue(checked.tree, slots, emptyMap(), at)
+    return FunctionValue(checked.tree, slots, emptyMap(), at, path = environment.path)
 }
 
 /** Whether [given], as a [type], is a thing that was dropped. */

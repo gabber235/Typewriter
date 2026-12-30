@@ -1,12 +1,18 @@
 package com.typewritermc.library
 
+import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.bind
 import com.typewritermc.authoring.orNull
 import com.typewritermc.elements.ElementFields
+import com.typewritermc.formula.BindParameter
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.TypewriterDynamicProvider
+import com.typewritermc.types.catalog.BindKey
 import com.typewritermc.types.toSkir
+
+@OptIn(GeneratedSdkApi::class)
+private val BookInUse = BindParameter(BindKey(BookDefinition.id, BOOK_IN_USE), BookDraftType)
 
 /**
  * What library content can see: a page's elements see each other by name, and a book's pages see the elements of
@@ -16,6 +22,8 @@ import com.typewritermc.types.toSkir
 @TypewriterDynamicProvider
 object LibraryDynamic : DynamicProvider {
     override fun Dynamics.register() {
+        takes(OutletFields.gives)
+        bind(BookInUse.beside(BOOK_IN_USE)) {}
         each(PageDraftType) { page ->
             scopeContents {
                 // A broken field on one element only drops that element.

@@ -50,6 +50,7 @@ import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
@@ -86,7 +87,7 @@ private data class Holds(
     context(reads: QueryReads<EngineState>)
     override fun compute(): Boolean {
         val at = ValueLocation.of(ResourceId(entry).toSkir()).append(FormulaEventEntryFields.formula.path)
-        return valueAt(at, reads, entry, contextOf = askedOf(protagonist, entry)) == true
+        return valueAt(at, reads, entry, InstancePath(), askedOf(protagonist, entry)) == true
     }
 }
 

@@ -72,6 +72,7 @@ void _moveToEvening(AuthoringEdit edit, List<skir.ResourceId> targets) {
         target: skir.LinkTarget(
           resource: compiledEntryDestinationId,
           opposite: null,
+          inlet: null,
         ),
       ),
       compiledEntryDestinationId,

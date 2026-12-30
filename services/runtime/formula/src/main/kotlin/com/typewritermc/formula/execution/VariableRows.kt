@@ -15,6 +15,8 @@ import com.typewritermc.formula.HeldField
 import com.typewritermc.formula.OneValue
 import com.typewritermc.formula.OneValueDefinition
 import com.typewritermc.formula.RecordValue
+import com.typewritermc.formula.books.useOf
+import com.typewritermc.formula.books.usedBookType
 import com.typewritermc.formula.chain.parameters
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.Evaluation
@@ -28,6 +30,7 @@ import com.typewritermc.formula.values.toFormulaValue
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.IdDefinition
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.OwningKey
 import com.typewritermc.identity.PlainKey
 import com.typewritermc.identity.Thing
@@ -36,9 +39,12 @@ import com.typewritermc.identity.ThingKey
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.KeyValue
 import com.typewritermc.stored.Keys
+import com.typewritermc.stored.OF_USE
 import com.typewritermc.stored.ONLY_KEY
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
+import com.typewritermc.stored.keysOfUse
+import com.typewritermc.stored.usePathOf
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.contentOwner
@@ -275,7 +281,11 @@ internal fun ValueReads.variablePlace(
     id: com.typewritermc.types.ResourceId,
     inputs: Map<String, Any?>,
     environment: SourceEvaluationEnvironment,
-): Place = rowOf(id, variableKeys(id).associate { key -> key.role to keyValue(key, inputs[key.name], environment) })
+): Place =
+    rowOf(
+        id,
+        variableKeys(id).associate { key -> key.role to keyValue(key, inputs[key.name], environment) } + useKey(id, environment.path),
+    )
 
 /** Where the rows of the variable [id] are that have [given] as their keys, which may leave some out. */
 internal fun ValueReads.variableRows(
@@ -283,7 +293,40 @@ internal fun ValueReads.variableRows(
     given: Map<String, Any?>,
     environment: SourceEvaluationEnvironment,
 ): Place =
-    rowOf(id, variableKeys(id).filter { it.name in given }.associate { key -> key.role to keyValue(key, given[key.name], environment) })
+    rowOf(
+        id,
+        variableKeys(id).filter { it.name in given }.associate { key -> key.role to keyValue(key, given[key.name], environment) } +
+            useKey(id, environment.path),
+    )
+
+/** Which use the variable [id] is of where [path] runs, as a key that its rows have beside its own. */
+private fun ValueReads.useKey(
+    id: com.typewritermc.types.ResourceId,
+    path: InstancePath,
+): Keys = keysOfCopy(InstancePath(copies?.pathOf(id.toSkir(), path.segments).orEmpty()))
+
+/** The key that the rows of the copy of a variable at [path] have beside its own. */
+internal fun ValueReads.keysOfCopy(path: InstancePath): Keys = keysOfUse(InstancePath(copies?.savedPath(path.segments) ?: path.segments))
+
+/** The path of the copy of the variable [id] whose rows say [saved], or that itself when there is none any more. */
+internal fun ValueReads.copyOf(
+    id: com.typewritermc.types.ResourceId,
+    saved: InstancePath,
+): InstancePath = copies?.copySavedAs(id.toSkir(), saved.segments)?.let(::InstancePath) ?: saved
+
+/** The key that says which use the variable [id] is of to whoever is outside its reusable book, or null when it is in none. */
+internal fun ValueReads.useKeyOf(id: com.typewritermc.types.ResourceId): VariableKey? =
+    useOf(id.toSkir())?.let { VariableKey(OF_USE, OF_USE, it.name, usedBookType(it.book)) }
+
+/** The path of the copy of its variable that this thing is of, which is empty for one in no reusable book. */
+internal val Thing<*>.usePath: InstancePath
+    get() = usePathOf((keys.firstOrNull { it.called == OF_USE } as? PlainKey)?.let { DataValue.serializer.fromJsonCode(it.value) })
+
+/** What every row of the variable [id] in the copy that is meant at [path] calls its keys. One with other keys is from before those changed. */
+internal fun ValueReads.rolesOf(
+    id: com.typewritermc.types.ResourceId,
+    path: InstancePath,
+): Set<String> = variableKeys(id).mapTo(linkedSetOf()) { it.role } + useKey(id, path).keys
 
 private fun ValueReads.rowOf(
     id: com.typewritermc.types.ResourceId,

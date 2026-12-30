@@ -197,6 +197,7 @@ final class ChainFixture {
             ],
           ),
           secondLocation: editorRootPath.field("page"),
+          inlet: null,
         ),
       for (final MapEntry(key: name, value: links) in entries.entries)
         for (final (index, link) in links.indexed)
@@ -206,6 +207,7 @@ final class ChainFixture {
             second: entry(link.to),
             firstLocation: linkOf(name, index).path,
             secondLocation: null,
+            inlet: null,
           ),
       // The realm tells of what a formula names in the same way.
       for (final MapEntry(key: name, value: links) in entries.entries)
@@ -228,6 +230,7 @@ final class ChainFixture {
                   )
                   .field("target"),
               secondLocation: null,
+              inlet: null,
             ),
     ],
     catalog: catalog,
@@ -245,7 +248,11 @@ final class ChainFixture {
         type,
         skir.DataValue.createLink(
           endpoint: skir.EndpointId(value: endpoint),
-          target: skir.LinkTarget(resource: target, opposite: null),
+          target: skir.LinkTarget(
+            resource: target,
+            opposite: null,
+            inlet: null,
+          ),
         ),
       );
 
@@ -428,7 +435,7 @@ final class ChainFixture {
             ).snapshot.toMutable()
             ..chainInputs = skir.ChainInputs(
               lists: [
-                skir.ChainField(
+                skir.TypeField(
                   definition: typeUse("Entry").definition,
                   field: "inputs",
                 ),
@@ -442,7 +449,7 @@ final class ChainFixture {
                   ),
               ],
               links: [
-                skir.ChainField(
+                skir.TypeField(
                   definition: chainLinkDefinition,
                   field: "values",
                 ),

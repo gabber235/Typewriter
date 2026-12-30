@@ -8,4 +8,5 @@ export "formula_fixture.dart";
 export "inspector_fixture.dart";
 export "override_fixture.dart";
 export "presentation/presentation.dart";
+export "reused_book_fixture.dart";
 export "session_waits.dart";

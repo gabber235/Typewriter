@@ -165,7 +165,11 @@ AuthoringDocument compiledEntryNodeDocument({
               id: skir.ItemId(value: id.value),
               value: skir.DataValue.createLink(
                 endpoint: bookEndpoint,
-                target: skir.LinkTarget(resource: id, opposite: bookPath),
+                target: skir.LinkTarget(
+                  resource: id,
+                  opposite: bookPath,
+                  inlet: null,
+                ),
               ),
             ),
         ]),
@@ -177,6 +181,7 @@ AuthoringDocument compiledEntryNodeDocument({
           target: skir.LinkTarget(
             resource: compiledEntryBookId,
             opposite: bookMembershipPath(compiledEntryPageId),
+            inlet: null,
           ),
         ),
         "elements": typedCollection(pageSelection, "elements", [
@@ -188,6 +193,7 @@ AuthoringDocument compiledEntryNodeDocument({
                 target: skir.LinkTarget(
                   resource: id,
                   opposite: elementPagePath,
+                  inlet: null,
                 ),
               ),
             ),
@@ -203,6 +209,7 @@ AuthoringDocument compiledEntryNodeDocument({
             target: skir.LinkTarget(
               resource: compiledEntryBookId,
               opposite: bookMembershipPath(compiledEntryDestinationId),
+              inlet: null,
             ),
           ),
           "elements": typedCollection(pageSelection, "elements", []),
@@ -218,6 +225,7 @@ AuthoringDocument compiledEntryNodeDocument({
             target: skir.LinkTarget(
               resource: compiledEntryPageId,
               opposite: membershipPath(id),
+              inlet: null,
             ),
           ),
           "placement": GraphPlacement(
@@ -244,6 +252,7 @@ AuthoringDocument compiledEntryNodeDocument({
           secondLocation: bookRelation.first.id == bookEndpoint
               ? bookPath
               : bookMembershipPath(id),
+          inlet: null,
         ),
       for (final id in nodes)
         skir.LinkProjection(
@@ -256,6 +265,7 @@ AuthoringDocument compiledEntryNodeDocument({
           secondLocation: relation.first.id == pageEndpoint
               ? elementPagePath
               : membershipPath(id),
+          inlet: null,
         ),
     ],
   );

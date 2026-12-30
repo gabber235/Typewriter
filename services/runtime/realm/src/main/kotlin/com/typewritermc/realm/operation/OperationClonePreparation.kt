@@ -192,7 +192,16 @@ internal class OperationClonePreparation(
                 LinkOccurrence(
                     id = LinkOccurrenceId(endpoint = old.id.endpoint, location = sourceLocation),
                     source = sourceLocation.resource,
-                    target = LinkTarget(resource = target, opposite = oppositeLocation?.path),
+                    target =
+                        LinkTarget(
+                            resource = target,
+                            opposite = oppositeLocation?.path,
+                            inlet =
+                                old.target.inlet?.let {
+                                    copies[it]
+                                        ?: it
+                                },
+                        ),
                 )
             val counterpart =
                 if (oppositeLocation != null) {
@@ -203,13 +212,13 @@ internal class OperationClonePreparation(
                         LinkOccurrence(
                             id = LinkOccurrenceId(endpoint = endpoint, location = oppositeLocation),
                             source = target,
-                            target = LinkTarget(resource = source.source, opposite = sourceLocation.path),
+                            target = LinkTarget(resource = source.source, opposite = sourceLocation.path, inlet = null),
                         ),
                     )
                 } else {
                     relations.counterpartFor(source, target, operation.choices)
                 }
-            operation.connect(ConnectIntent(source = source, target = target, counterpart = counterpart))
+            operation.connect(ConnectIntent(source = source, target = target, counterpart = counterpart, inlet = source.target.inlet))
             connected += old.id
         }
 
@@ -240,10 +249,11 @@ internal class OperationClonePreparation(
                         LinkOccurrence(
                             id = LinkOccurrenceId(endpoint = endpoint, location = at),
                             source = edge.first,
-                            target = LinkTarget(resource = target, opposite = null),
+                            target = LinkTarget(resource = target, opposite = null, inlet = null),
                         ),
                     target = target,
                     counterpart = null,
+                    inlet = null,
                 ),
             )
         }

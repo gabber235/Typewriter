@@ -28,6 +28,7 @@ import com.typewritermc.events.VariableOverride
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.chain.chained
 import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.execution.toldOf
@@ -418,7 +419,7 @@ val VariableEventsTest by testSuite {
                     val row = address("kills").let { kills -> StoredAddress(kills.declaration, kills.keys.mapValues { setOf(unknown) }) }
                     val view = store.view("first", emptyMap())
                     view.set(row, store.get(address("kills")))
-                    view.subscribe(row, StoredFollowing(setOf(row), listOf(hunt.named("hundred").value)))
+                    view.subscribe(row, StoredFollowing(setOf(row), listOf(hunt.named("hundred").chained)))
                     store.commit(StoredSubmission("other", 1), view.result()) shouldBe StoredCommit.Decided(Committed)
                     drain()
                     val said = store.refusals(10).map { "Invalid stored payload" in it.reason }

@@ -4,6 +4,7 @@ import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.elements.Entry
 import com.typewritermc.formula.Var
+import com.typewritermc.library.Shareable
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Many
 import com.typewritermc.types.One
@@ -29,7 +30,7 @@ const val VARIABLE_MOMENT: String = "Moment"
 
 /** An entry holding stored values that formulas read and changes write, one for each set of its [keys]. */
 interface StoredVariable :
-    Entry,
+    Shareable,
     Overridable {
     override val name: String
 }

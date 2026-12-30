@@ -55,7 +55,7 @@ object AudienceFormulas {
     /** Whether [protagonist] is in this audience. It reads that one membership, so it demands nobody else's. */
     context(call: FormulaCall)
     fun Ref<ContentReferences.Source, AudienceEntry>.contains(protagonist: Protagonist): Boolean =
-        call.exists(InAudienceKey(protagonist, ResourceIdentity(target)))
+        call.exists(InAudienceKey(protagonist, call.identityOf(this)))
 }
 
 /** Who is in an audience is put together from the membership of everyone. */

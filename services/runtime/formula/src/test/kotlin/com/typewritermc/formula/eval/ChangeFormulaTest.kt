@@ -70,7 +70,7 @@ val ChangeFormulaTest by testSuite {
         val operation = com.typewritermc.stored.Changes("entry", "[]", inputs)
         var program = checked("coins += 3")
         val ledger =
-            WriteEvaluation(load = { null }, apply = { field ->
+            WriteEvaluation(saved = { null }, apply = { field ->
                 field.inputs shouldBe inputs
                 program.applyChanges(this, variables, { world.evaluating }, emptyMap(), evaluationSite)
             })

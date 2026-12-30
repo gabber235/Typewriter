@@ -123,6 +123,7 @@ val CorePlacesTest by testSuite {
         deletePolicies(BookTags.contract.id) shouldBe listOf(RelationDeletePolicy.CLEAR, RelationDeletePolicy.CLEAR)
         deletePolicies(TagParents.contract.id) shouldBe listOf(RelationDeletePolicy.CLEAR, RelationDeletePolicy.CLEAR)
         deletePolicies(BookPages.contract.id) shouldBe listOf(RelationDeletePolicy.CASCADE, RelationDeletePolicy.CLEAR)
+        deletePolicies(PagePoints.contract.id) shouldBe listOf(RelationDeletePolicy.CLEAR, RelationDeletePolicy.CASCADE)
     }
 
     test("an element name must be present and on one line") {
