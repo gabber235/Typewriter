@@ -27,7 +27,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.withTimeoutOrNull
 import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.diagnostic.Diagnostic
@@ -51,7 +54,7 @@ internal class DeadlineAssessment(
  * through a definition or a reference, looks at values that are already stored, and can run for them at once, so the
  * creator is told how many there are.
  *
- * An event on a schedule can go at any time but while it runs, since what it is doing would be lost.
+ * An event on a schedule can always go. The release then waits for the moment that it is running.
  */
 internal class DeadlineReview(
     private val stored: StoredRepository,
@@ -59,6 +62,7 @@ internal class DeadlineReview(
 ) {
     /** The jobs that blocked the last review, by their subscription. */
     private val blocking = MutableStateFlow(emptyMap<String, Int>())
+    private val stopping = MutableStateFlow(false)
 
     /** Emits when the jobs that blocked the last review changed. It looks at them only while there are any. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -70,8 +74,32 @@ internal class DeadlineReview(
             }
         }
 
-    /** The jobs that have to be done before their event can go. The next moment of a schedule is none of them. */
-    private fun waiting() = stored.waiting(DeadlineSubscription.PREFIX) + stored.running(CalendarSubscription.PREFIX)
+    /** The jobs that have to be done before their event can go. A schedule has none. */
+    private fun waiting() = stored.waiting(DeadlineSubscription.PREFIX)
+
+    /** Starts no moment of an event outside [kept] while [release] runs, whether that goes through or not. */
+    suspend fun <T> holding(
+        kept: Set<String>,
+        release: suspend () -> T,
+    ): T = stored.holdSchedules(kept, release)
+
+    /**
+     * Waits until no event outside [kept] is running a moment, but no longer than [LIMIT], since one that always fails
+     * would never be done. It fails when the realm stops first, because nobody finishes a moment from then on.
+     */
+    suspend fun awaitMoments(kept: Set<String>) {
+        withTimeoutOrNull(LIMIT) {
+            combine(stored.schedulesRest(kept), stopping, ::Pair).first { (rest, stopping) ->
+                check(rest || !stopping) { "The realm stopped while an event that goes was still running" }
+                rest
+            }
+        }
+    }
+
+    /** Ends each wait for a moment, now and from now on. */
+    fun stopWaiting() {
+        stopping.value = true
+    }
 
     /**
      * Reviews [view], which was judged as [resources] and compiled to [compiled], against the [selected] publication. What
@@ -88,13 +116,7 @@ internal class DeadlineReview(
         blocking.value = left
         val released = if (left.isEmpty() && candidates.subscriptions.isEmpty()) emptyMap() else released(selected, compiled)
         val blockers =
-            left.map { (subscription, jobs) ->
-                if (subscription.startsWith(CalendarSubscription.PREFIX)) {
-                    candidates.stillRunning(CalendarSubscription.decode(subscription), released)
-                } else {
-                    candidates.stillWaiting(DeadlineSubscription.decode(subscription), jobs, released)
-                }
-            }
+            left.map { (subscription, jobs) -> candidates.stillWaiting(DeadlineSubscription.decode(subscription), jobs, released) }
         return DeadlineAssessment(blockers + candidates.moved(released), candidates.kept)
     }
 
@@ -143,15 +165,6 @@ internal class DeadlineReview(
 
         private fun entriesOf(type: TypeDefinitionId) =
             view.resources.filterValues { view.catalog.checked.isNominalSubtype(it.configuration.definition, type) }
-
-        fun stillRunning(
-            subscription: CalendarSubscription,
-            released: Map<ResourceId, DataValue.RecordWrapper>,
-        ): Diagnostic =
-            publicationDiagnostic(
-                STILL_RUNNING,
-                "`${nameOf(subscription.entry.resource.toSkir(), released)}` is running right now. It can go once that is done.",
-            )
 
         fun stillWaiting(
             subscription: DeadlineSubscription,
@@ -220,9 +233,11 @@ internal class DeadlineReview(
 
     private companion object {
         val LOOK = 1.seconds
+
+        /** Well within the time that the panel waits for the answer of a publish. */
+        val LIMIT = 5.seconds
         val DEADLINE_PATH = DeadlineSubscriberFields.deadline.path
         const val STILL_WAITING = "deadline_still_waiting"
-        const val STILL_RUNNING = "calendar_still_running"
         const val DEADLINE_MOVED = "deadline_moved"
 
         fun values(count: Int) = if (count == 1) "1 stored value" else "$count stored values"

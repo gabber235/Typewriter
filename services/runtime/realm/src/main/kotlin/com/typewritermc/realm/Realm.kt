@@ -326,6 +326,7 @@ internal class Realm(
     /** Closes started resources in reverse dependency order, suppressing failures into [primary] when given. */
     private suspend fun closeStartedResources(primary: Throwable? = null) =
         closeAll(primary) {
+            publication?.stopWaiting()
             storedWorkers.forEach { worker -> attempt { worker.cancelAndJoin() } }
             storedWorkers = emptyList()
             attempt { storedRuntime?.close() }
