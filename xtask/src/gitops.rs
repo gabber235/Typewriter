@@ -9,9 +9,6 @@ use anyhow::{Context as _, Result, bail};
 
 use crate::{CommandExt, Context};
 
-pub const DESCRIBE: &str = "for each backend/_clusters/<cluster>: kustomize build <cluster> | kubeconform; \
-                            then yamllint over the tracked backend YAML";
-
 /// Kubernetes schemas first, then the community catalog that covers Flux and other CRDs.
 const KUBECONFORM: &[&str] = &[
     "-strict",

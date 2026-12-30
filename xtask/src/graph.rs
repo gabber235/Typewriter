@@ -1,9 +1,9 @@
-//! The pull request gate as data. Each step is one program invocation (or one native function),
-//! so `--print` can show the plain command and anyone can run it by hand.
+//! Every check as data: what [`crate::ready`] runs before a merge and what the night runs in full.
+//! Each step is one program invocation or one native function.
 //!
 //! A `generate` step runs first whenever a selected step reads generated sources and one of the
 //! generators they need is stale; the light steps then run in parallel, and beside them the heavy
-//! steps one after another, each under the machine wide [`HeavyLock`]. Every step runs as a
+//! steps one after another, each under the machine wide [`HeavyTurn`]. Every step runs as a
 //! process in its own group, native steps as `xtask step <name>`, so an interrupt stops everything
 //! the step started. Every step writes its output to `.xtask/logs/<step>.log` and its `TestRun` to
 //! `.xtask/results/steps/<step>.json`. A step has no time budget of its own: a slow machine is no
@@ -14,9 +14,8 @@
 
 use std::fs::{self, File};
 use std::io::Write;
-use std::num::NonZeroU32;
 use std::os::fd::AsFd as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -24,16 +23,16 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context as _, Result, bail};
 use clap::ValueEnum;
 
-use crate::e2e::{Shard, Suite};
 use crate::junit;
-use crate::lock::{HeavyLock, study};
+use crate::lock::HeavyTurn;
 use crate::process::{self, Group};
 use crate::proof::{self, Inputs, Proof, Proofs};
 use crate::results::{self, Attempt, AttemptPolicy, Failure, Outcome, RunEnd, TestCase, TestRun};
+use crate::short_list::Part;
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::{
-    CommandExt as _, Context, components, database, display, docs, generate, gitops, panel, review,
-    services,
+    CommandExt as _, Context, components, database, display, docs, generate, gitops, panel, ready,
+    review, services,
 };
 
 /// How many trailing log lines a failure prints.
@@ -49,7 +48,7 @@ pub struct Reuse {
     pub rerun: bool,
 }
 
-/// A part of the gate that CI runs as one job.
+/// The checks of one kind of source.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Area {
     /// Kotlin services, including the imprint build, tests and ktlint.
@@ -94,68 +93,11 @@ impl Area {
         }
     }
 
-    /// The CI job that runs this area in a pull request, or `None` for an area only the nightly
-    /// run proves. Each job sets up its own shell and caches first, so the areas that take seconds
-    /// share one.
-    fn job(self) -> Option<&'static Job> {
-        match self {
-            Self::Services => Some(&Job {
-                name: "services",
-                // Flutter writes the Realm's creation fixtures.
-                caches: &[
-                    "gradle",
-                    "gradle-outputs",
-                    "flutter",
-                    "frame-vectors",
-                    "panel-builders",
-                ],
-                seeds: true,
-            }),
-            // The two Rust jobs each fill a compiler cache of their own; the end to end stacks read
-            // the components job's, which compiles what they build.
-            Self::Backend => Some(&Job {
-                name: "backend",
-                caches: &["frame-vectors", "sccache"],
-                seeds: true,
-            }),
-            // It builds the components the stacks start from anyway, so a seeding run also builds the
-            // stack binary here and keeps both.
-            Self::Components => Some(&Job {
-                name: "components",
-                caches: &["sccache"],
-                seeds: true,
-            }),
-            // Gradle writes the SDK fixtures the panel embeds; the services check builds the same
-            // SDK, so its build cache saves the panel jobs that Gradle build (as the panel suites).
-            Self::Panel => Some(&PANEL_JOB),
-            // A runner of its own, so the app's tests run beside the rest of the panel's steps.
-            Self::PanelApp => Some(&Job {
-                name: "panel-app",
-                caches: &[
-                    "gradle",
-                    "flutter",
-                    "frame-vectors",
-                    "gradle-outputs",
-                    "panel-builders",
-                ],
-                ..PANEL_JOB
-            }),
-            Self::Protocol | Self::Gitops | Self::Docs | Self::Quality | Self::Xtask => {
-                Some(&Job {
-                    name: "fast",
-                    caches: &[],
-                    seeds: false,
-                })
-            }
-            Self::RealmScale => None,
-        }
-    }
-
     /// The path prefixes whose changes this area checks, beyond [`EVERY_AREA`].
     fn paths(self) -> &'static [&'static str] {
         match self {
             Self::Services => &["services/"],
-            // Only the nightly run measures it (see [`Area::job`]).
+            // Only the night measures it.
             Self::RealmScale => &[],
             Self::Backend | Self::Components | Self::Gitops => &["backend/"],
             Self::Panel | Self::PanelApp => &["panel/"],
@@ -210,22 +152,6 @@ const EVERY_AREA: &[&str] = &[
     "services/protocol/",
 ];
 
-/// The job of the panel's analysis and its testkit's and widgetbook's tests.
-const PANEL_JOB: Job = Job {
-    name: "panel",
-    caches: &["gradle", "flutter", "gradle-outputs", "panel-builders"],
-    seeds: false,
-};
-
-/// One CI job of the check graph: a runner of its own for one or more areas.
-struct Job {
-    name: &'static str,
-    /// The tool caches its runner restores (`caches` in .github/actions/devenv).
-    caches: &'static [&'static str],
-    /// Whether it saves those caches in a seeding run (`seeds-caches` in .github/actions/devenv).
-    seeds: bool,
-}
-
 /// What the services steps read: the Skir types, the SDK and creation fixtures and the frame
 /// vectors the messaging tests assemble.
 const SERVICES_SOURCES: &[&str] = &[
@@ -245,6 +171,8 @@ const PANEL_SOURCES: &[&str] = &["panel/widgetbook"];
 /// What the panel app's tests read: the testkit's sources, which build on the panel's, the SDK
 /// fixtures and the Skir types, and the frame vectors its framing tests read.
 const PANEL_APP_SOURCES: &[&str] = &["panel/testkit", "frame-vectors"];
+/// What the panel's short list and edited tests read: those of all three packages.
+const PANEL_TEST_SOURCES: &[&str] = &["panel/widgetbook", "frame-vectors"];
 /// How many test files the Flutter suites run at once: one per core of a CI runner. With two, the
 /// app's tests alone took 13 minutes there.
 pub const PANEL_TEST_CONCURRENCY: &str = "--concurrency=4";
@@ -263,6 +191,18 @@ pub struct Step {
     /// The step that must pass before this one is worth its time: tests of code that does not
     /// compile fail one file at a time. It comes earlier in [`CHECKS`] and is as heavy.
     pub after: Option<&'static str>,
+    pub when: When,
+    /// Whether what it does depends on the change since the base commit and not on the files alone.
+    pub judges_change: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum When {
+    /// Before a merge, in place of a [`When::Night`] step that takes longer.
+    Merge,
+    /// At night and before a release: every test, in its full form.
+    Night,
+    Always,
 }
 
 pub enum Run {
@@ -272,9 +212,8 @@ pub enum Run {
         program: &'static str,
         args: &'static [&'static str],
     },
-    /// Harness code; `describe` is what `--print` shows. Output goes to the step's log.
+    /// Harness code, whose output goes to the step's log.
     Native {
-        describe: &'static str,
         run: fn(&Context, &File) -> Result<()>,
     },
     /// The named generators and those they build on, `xtask step generate <generator>...`.
@@ -296,11 +235,13 @@ const fn program(
         generates: &[],
         junit: None,
         after: None,
+        when: When::Always,
+        judges_change: false,
     }
 }
 
 impl Step {
-    /// Compiles or otherwise saturates the machine, so it waits for the heavy lock.
+    /// Compiles or otherwise saturates the machine, so it waits for the heavy turn.
     const fn heavy(mut self) -> Self {
         self.heavy = true;
         self
@@ -313,6 +254,12 @@ impl Step {
 
     const fn after(mut self, step: &'static str) -> Self {
         self.after = Some(step);
+        self
+    }
+
+    /// Every test of its area; [`When::Merge`] steps run the ones worth waiting for.
+    const fn at_night(mut self) -> Self {
+        self.when = When::Night;
         self
     }
 
@@ -333,11 +280,6 @@ impl Step {
                     .chain(self.area.also_reads())
                     .any(|prefix| path.starts_with(prefix)))
     }
-
-    /// Whether it judges the change since the base commit rather than the files alone.
-    pub fn compares_with_base(&self) -> bool {
-        self.area == Area::Quality
-    }
 }
 
 /// Whether `path` is Markdown that documents the code, which no area but the project rules reads.
@@ -356,25 +298,73 @@ fn generate_step(generators: Vec<&'static str>) -> Step {
         generates: &[],
         junit: None,
         after: None,
+        when: When::Always,
+        judges_change: false,
     }
 }
 
 /// The name of the step that generates sources, `xtask step generate <generator>...`.
 const GENERATE: &str = "generate";
 
+/// A step that runs only before a merge: heavy, and after `after`.
+const fn before_merge(
+    name: &'static str,
+    area: Area,
+    run: fn(&Context, &File) -> Result<()>,
+    generates: &'static [&'static str],
+    after: Option<&'static str>,
+) -> Step {
+    Step {
+        name,
+        area,
+        run: Run::Native { run },
+        heavy: true,
+        generates,
+        junit: None,
+        after,
+        when: When::Merge,
+        judges_change: after.is_some(),
+    }
+}
+
+pub const KOTLIN_COMPILE: &str = "kotlin:compile";
+const PANEL_ANALYZE: &str = "panel:analyze";
+
 pub const CHECKS: &[Step] = &[
+    before_merge(
+        KOTLIN_COMPILE,
+        Area::Services,
+        services::compile,
+        SERVICES_SOURCES,
+        None,
+    ),
+    before_merge(
+        "kotlin:edited",
+        Area::Services,
+        |ctx, log| ready::edited(ctx, Part::Kotlin, log),
+        SERVICES_SOURCES,
+        Some(KOTLIN_COMPILE),
+    ),
+    before_merge(
+        "kotlin:short-list",
+        Area::Services,
+        |ctx, log| ready::short_list(ctx, Part::Kotlin, log),
+        SERVICES_SOURCES,
+        Some(KOTLIN_COMPILE),
+    ),
     // The root `check` includes the imprint build.
     Step {
         name: "services",
         area: Area::Services,
         run: Run::Native {
-            describe: services::DESCRIBE,
             run: services::check,
         },
         heavy: true,
         generates: SERVICES_SOURCES,
         junit: Some("services"),
         after: None,
+        when: When::Night,
+        judges_change: false,
     },
     // `:realm:test` leaves the realm measurements out, so they run here alone.
     program(
@@ -386,7 +376,8 @@ pub const CHECKS: &[Step] = &[
     )
     .heavy()
     .reads(SERVICES_SOURCES)
-    .junit("services/runtime/realm"),
+    .junit("services/runtime/realm")
+    .at_night(),
     program(
         "backend:lint",
         Area::Backend,
@@ -437,25 +428,27 @@ pub const CHECKS: &[Step] = &[
         name: "backend:database",
         area: Area::Backend,
         run: Run::Native {
-            describe: database::DESCRIBE,
             run: database::step,
         },
         heavy: false,
         generates: &[],
         junit: None,
         after: None,
+        when: When::Always,
+        judges_change: false,
     },
     Step {
         name: "components",
         area: Area::Components,
         run: Run::Native {
-            describe: components::DESCRIBE,
             run: components::step,
         },
         heavy: true,
         generates: &["protocol"],
         junit: None,
         after: None,
+        when: When::Always,
+        judges_change: false,
     },
     program(
         "protocol",
@@ -468,17 +461,32 @@ pub const CHECKS: &[Step] = &[
     // `flutter analyze`, not `dart analyze`: the panel lints need the Flutter SDK. Analysis is heavy
     // too, so no two Flutter commands resolve the same package's dependencies at once.
     Step {
-        name: "panel:analyze",
+        name: PANEL_ANALYZE,
         area: Area::Panel,
         run: Run::Native {
-            describe: panel::DESCRIBE,
             run: panel::analyze,
         },
         heavy: true,
         generates: PANEL_SOURCES,
         junit: None,
         after: None,
+        when: When::Always,
+        judges_change: false,
     },
+    before_merge(
+        "panel:edited",
+        Area::Panel,
+        |ctx, log| ready::edited(ctx, Part::Panel, log),
+        PANEL_TEST_SOURCES,
+        Some(PANEL_ANALYZE),
+    ),
+    before_merge(
+        "panel:short-list",
+        Area::Panel,
+        |ctx, log| ready::short_list(ctx, Part::Panel, log),
+        PANEL_TEST_SOURCES,
+        Some(PANEL_ANALYZE),
+    ),
     program(
         "panel:app",
         Area::PanelApp,
@@ -488,7 +496,8 @@ pub const CHECKS: &[Step] = &[
     )
     .heavy()
     .reads(PANEL_APP_SOURCES)
-    .after("panel:analyze"),
+    .after(PANEL_ANALYZE)
+    .at_night(),
     program(
         "panel:testkit",
         Area::Panel,
@@ -498,7 +507,8 @@ pub const CHECKS: &[Step] = &[
     )
     .heavy()
     .reads(PANEL_SOURCES)
-    .after("panel:analyze"),
+    .after(PANEL_ANALYZE)
+    .at_night(),
     program(
         "panel:widgetbook",
         Area::Panel,
@@ -508,12 +518,12 @@ pub const CHECKS: &[Step] = &[
     )
     .heavy()
     .reads(PANEL_SOURCES)
-    .after("panel:analyze"),
+    .after(PANEL_ANALYZE)
+    .at_night(),
     Step {
         name: "gitops",
         area: Area::Gitops,
         run: Run::Native {
-            describe: gitops::DESCRIBE,
             run: gitops::gitops,
         },
         heavy: false,
@@ -521,34 +531,34 @@ pub const CHECKS: &[Step] = &[
         generates: &[],
         junit: None,
         after: None,
+        when: When::Always,
+        judges_change: false,
     },
     // One native step: the install must finish before validate and build, and steps run in
     // parallel.
     Step {
         name: "docs",
         area: Area::Docs,
-        run: Run::Native {
-            describe: docs::DESCRIBE,
-            run: docs::check,
-        },
+        run: Run::Native { run: docs::check },
         heavy: false,
         // The site reads only its own sources.
         generates: &[],
         junit: None,
         after: None,
+        when: When::Always,
+        judges_change: false,
     },
     Step {
         name: "quality",
         area: Area::Quality,
-        run: Run::Native {
-            describe: review::DESCRIBE,
-            run: review::gate,
-        },
+        run: Run::Native { run: review::gate },
         heavy: false,
         // The rules read tracked sources only; generated output is ignored.
         generates: &[],
         junit: None,
         after: None,
+        when: When::Always,
+        judges_change: true,
     },
     // Building the harness already needs its own generated types, so these never wait for
     // generate.
@@ -588,10 +598,20 @@ pub const CHECKS: &[Step] = &[
     .heavy(),
 ];
 
-/// The steps of `areas`, or every step when `areas` is empty.
+/// The steps of `areas` that hold for every test, or of every area when `areas` is empty.
 pub fn select(areas: &[Area]) -> Vec<&'static Step> {
+    at(When::Night, areas)
+}
+
+/// The steps of `areas` that run before a merge.
+pub fn before(areas: &[Area]) -> Vec<&'static Step> {
+    at(When::Merge, areas)
+}
+
+fn at(when: When, areas: &[Area]) -> Vec<&'static Step> {
     CHECKS
         .iter()
+        .filter(|step| step.when == When::Always || step.when == when)
         .filter(|step| areas.is_empty() || areas.contains(&step.area))
         .collect()
 }
@@ -599,7 +619,7 @@ pub fn select(areas: &[Area]) -> Vec<&'static Step> {
 /// The `steps` whose area a change to `paths` affects, by path prefix. Markdown outside the
 /// documentation site documents the code and affects no area, so a change of only such Markdown
 /// selects nothing.
-pub fn affected<'a>(steps: Vec<&'a Step>, paths: &[std::path::PathBuf]) -> Vec<&'a Step> {
+pub fn affected<'a>(steps: Vec<&'a Step>, paths: &[PathBuf]) -> Vec<&'a Step> {
     let paths: Vec<String> = paths
         .iter()
         .filter(|path| {
@@ -621,189 +641,6 @@ pub fn affected<'a>(steps: Vec<&'a Step>, paths: &[std::path::PathBuf]) -> Vec<&
         .collect()
 }
 
-/// An end to end suite CI runs, each of its shards on a runner of its own
-/// (`cargo xtask e2e <suite> --shard <k>/<n>`).
-pub struct E2eSuite {
-    suite: Suite,
-    /// The path prefixes beyond [`EVERY_AREA`] whose changes it proves; `None` runs it whenever a
-    /// change affects any area.
-    paths: Option<&'static [&'static str]>,
-    /// The caches its runner restores.
-    caches: &'static [&'static str],
-    /// The runners it splits over, each running one [`Shard`] of its cases.
-    shards: NonZeroU32,
-    /// The minutes each shard's CI step may run, below the job's limit so a hung suite still
-    /// saves its logs.
-    step_minutes: u32,
-}
-
-impl E2eSuite {
-    /// Its name on the command line, `cargo xtask e2e <name>`.
-    pub fn name(&self) -> &'static str {
-        self.suite.name()
-    }
-
-    /// The parts it splits into, each on a runner of its own.
-    fn parts(&self) -> impl Iterator<Item = Shard> {
-        Shard::split(self.shards)
-    }
-}
-
-/// The caches a panel runner restores: its stack generates every source, frame vectors included,
-/// takes the SDK fixtures and the Realm host from Gradle's outputs, builds its Rust through the
-/// compiler cache, and reuses the finished Cargo builds.
-const PANEL_CACHES: &[&str] = &[
-    "gradle",
-    "flutter",
-    "frame-vectors",
-    "gradle-outputs",
-    "sccache",
-    "cargo-builds",
-    "panel-builders",
-];
-
-/// The caches a playtest runner restores: it generates only the protocol's sources, so it needs no
-/// Flutter or frame vectors, and starts no stack, so it compiles no Rust but the harness. It
-/// downloads the game each run: a cache of that took 660 MB and saved no measurable time.
-const PLAYTEST_CACHES: &[&str] = &["gradle", "gradle-outputs"];
-
-/// The caches a game runner restores: a playtest runner's, the compiler cache its stack's Rust
-/// builds through, and the finished Cargo builds.
-const GAME_CACHES: &[&str] = &["gradle", "gradle-outputs", "sccache", "cargo-builds"];
-
-/// The end to end suites a ready pull request runs, in the order the plan lists them. The desktop
-/// panel suite proves the web suite's scenarios over another transport, so only the
-/// nightly run (full.yml) runs it.
-const SUITES: &[E2eSuite] = &[
-    E2eSuite {
-        suite: Suite::PanelWeb,
-        paths: None,
-        caches: PANEL_CACHES,
-        // Every runner builds and starts the stack, about 14 minutes, before its scenarios run, so
-        // a second runner splits only the scenarios' 9 minutes: by their measured times
-        // (`panel/integration_test/scenario_times.toml`) each runner gets about 4.5 of them. A
-        // third would save about a minute more, since the slowest scenario (CONN-1.E1) alone
-        // takes 2.
-        shards: NonZeroU32::new(2).unwrap(),
-        // Each shard's step takes 11 to 13 minutes with reused builds and up to 22 on a slow runner
-        // that builds the stack cold; the rest of this limit leaves room for a rerun of failures.
-        step_minutes: 30,
-    },
-    // The game suite runs Minecraft clients against Paper inside the stack's game spec.
-    E2eSuite {
-        suite: Suite::Game,
-        paths: None,
-        caches: GAME_CACHES,
-        shards: NonZeroU32::MIN,
-        // Its step takes 9 minutes with reused builds and 16 building the stack cold.
-        step_minutes: 30,
-    },
-    // The framework's own requirements run without the stack, so only the framework and the build
-    // that starts its game reach them.
-    E2eSuite {
-        suite: Suite::Playtest,
-        paths: Some(&[
-            "services/playtest/",
-            "services/build-logic/",
-            "services/gradle/",
-            "services/gradlew",
-            "services/build.gradle.kts",
-            "services/settings.gradle.kts",
-            "services/gradle.properties",
-            "services/libs.versions.toml",
-        ]),
-        caches: PLAYTEST_CACHES,
-        shards: NonZeroU32::MIN,
-        // Its step takes 2 to 5 minutes; it starts no stack.
-        step_minutes: 15,
-    },
-];
-
-/// The end to end suites a change to `paths` affects, in [`SUITES`] order: every suite without
-/// paths of its own once any area is affected, and every other one whose paths, or [`EVERY_AREA`],
-/// the change touches.
-pub fn affected_suites(paths: &[std::path::PathBuf]) -> Vec<&'static E2eSuite> {
-    let any_area = !affected(select(&[]), paths).is_empty();
-    SUITES
-        .iter()
-        .filter(|suite| match suite.paths {
-            None => any_area,
-            Some(own) => paths.iter().any(|path| {
-                EVERY_AREA
-                    .iter()
-                    .chain(own.iter())
-                    .any(|prefix| path.starts_with(prefix))
-            }),
-        })
-        .collect()
-}
-
-/// The parts CI runs `suite` in, for `cargo xtask e2e <suite> --as-ci`; `None` for a suite no pull
-/// request runs.
-pub fn ci_shards(suite: Suite) -> Option<Vec<Shard>> {
-    let planned = SUITES.iter().find(|planned| planned.suite == suite)?;
-    Some(planned.parts().collect())
-}
-
-/// Every end to end suite, in [`SUITES`] order.
-pub fn suites() -> Vec<&'static E2eSuite> {
-    SUITES.iter().collect()
-}
-
-/// `suites` as the CI matrix of the end to end jobs reads them: one job per shard of each suite,
-/// with the name its job and logs carry (the suite's own when it runs whole), its suite and
-/// shard, the caches it restores and the minutes its step may run. The shards of a suite share its caches, since they build the same.
-fn suites_json(suites: &[&E2eSuite]) -> serde_json::Value {
-    suites
-        .iter()
-        .flat_map(|suite| suite.parts().map(move |shard| (suite, shard)))
-        .map(|(suite, shard)| {
-            serde_json::json!({
-                "name": shard.name(suite.name()),
-                "suite": suite.name(),
-                "shard": shard.to_string(),
-                "caches": suite.caches.join(" "),
-                "timeout": suite.step_minutes,
-            })
-        })
-        .collect()
-}
-
-/// Prints `suites` as JSON (the CI matrix of the end to end jobs).
-pub fn list_suites(suites: &[&E2eSuite]) {
-    println!("{}", suites_json(suites));
-}
-
-/// `steps` as the CI matrix of the check jobs reads them: each job with its areas, in the order the
-/// steps list them, leaving out the areas only the nightly run proves, its caches, and `seeds` on a
-/// job that saves them in a seeding run ([`Job::seeds`]).
-fn jobs_json(steps: &[&Step]) -> serde_json::Value {
-    let mut jobs: Vec<(&Job, Vec<Area>)> = Vec::new();
-    for area in steps.iter().map(|step| step.area) {
-        let Some(job) = area.job() else { continue };
-        match jobs.iter_mut().find(|(it, _)| it.name == job.name) {
-            Some((_, areas)) if areas.contains(&area) => {}
-            Some((_, areas)) => areas.push(area),
-            None => jobs.push((job, vec![area])),
-        }
-    }
-    jobs.into_iter()
-        .map(|(job, areas)| {
-            let areas: Vec<_> = areas.into_iter().map(Area::name).collect();
-            let mut row = serde_json::json!({
-                "job": job.name,
-                "areas": areas,
-                "caches": job.caches.join(" "),
-            });
-            // Only where true, so a workflow reads its absence as false.
-            if job.seeds {
-                row["seeds"] = serde_json::json!(true);
-            }
-            row
-        })
-        .collect()
-}
-
 /// The generators whose output `steps` read, each once, in the order the steps name them.
 fn generators(steps: &[&Step]) -> Vec<&'static str> {
     let mut generators = Vec::new();
@@ -813,6 +650,14 @@ fn generators(steps: &[&Step]) -> Vec<&'static str> {
         }
     }
     generators
+}
+
+/// The generators whose output the tests of `part` are built from.
+pub fn sources_of(part: Part) -> Vec<&'static str> {
+    sources(match part {
+        Part::Kotlin => &[Area::Services],
+        Part::Panel => &[Area::Panel, Area::PanelApp],
+    })
 }
 
 pub fn sources(areas: &[Area]) -> Vec<&'static str> {
@@ -837,119 +682,19 @@ pub fn generate(ctx: &Context, areas: &[Area]) -> Result<()> {
     generate::generate(ctx, &sources)
 }
 
-/// The step generating what `steps` read, or `None` when they read no generated source.
-fn generate_for(steps: &[&Step]) -> Option<Step> {
-    let generators = generators(steps);
-    (!generators.is_empty()).then(|| generate_step(generators))
+/// A step that did not pass.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Failed {
+    pub step: &'static str,
+    /// The end of its log, or why it did not run.
+    pub why: String,
+    pub log: Option<PathBuf>,
 }
 
-/// Prints the CI jobs of `steps` as JSON (the CI matrix of the check jobs).
-pub fn list(steps: &[&Step]) {
-    println!("{}", jobs_json(steps));
-}
-
-/// Prints the command each step runs, one per line.
-pub fn print(ctx: &Context, steps: &[&Step]) {
-    let generate = generate_for(steps);
-    for step in generate.iter().chain(steps.iter().copied()) {
-        match &step.run {
-            Run::Program { cwd, program, args } => {
-                let command = display(&ctx.tool(cwd, program, args));
-                match *cwd {
-                    "." => println!("{}: {command}", step.name),
-                    cwd => println!("{}: cd {cwd} && {command}", step.name),
-                }
-            }
-            Run::Native { describe, .. } => println!("{}: {describe}", step.name),
-            Run::Generate(generators) => println!(
-                "{}: {}; only {} and the generators they build on",
-                step.name,
-                generate::DESCRIBE,
-                generators.join(", ")
-            ),
-        }
-    }
-}
-
-/// A narrower inner loop for uncommitted edits. The requested graph never changes.
-fn focus(steps: &[&Step], paths: &[std::path::PathBuf]) -> Option<String> {
-    if paths.is_empty() {
-        return None;
-    }
-    // The harness affects every area at submission. Its own tests are the
-    // smallest first check while iterating on a harness-only change.
-    let relevant = if paths.iter().any(|path| path.starts_with("xtask/src"))
-        && paths.iter().all(|path| {
-            path.starts_with("xtask/src")
-                || (!path.starts_with(DOCS_SITE) && path.extension().is_some_and(|ext| ext == "md"))
-        }) {
-        select(&[Area::Xtask])
-    } else {
-        affected(select(&[]), paths)
-    };
-    let mut names = Vec::new();
-    for step in relevant {
-        if step.area != Area::Quality && !names.contains(&step.area.name()) {
-            names.push(step.area.name());
-        }
-    }
-    if !steps
-        .iter()
-        .any(|s| s.heavy && !names.contains(&s.area.name()))
-        || names
-            .iter()
-            .any(|name| !steps.iter().any(|s| s.area.name() == *name))
-    {
-        return None;
-    }
-    names.push("quality");
-    Some(format!("cargo xtask check {}", names.join(" ")))
-}
-
-pub fn advice(ctx: &Context, steps: &[&Step]) {
-    if std::env::var_os("CI").is_some() || !steps.iter().any(|s| s.heavy) {
-        return;
-    }
-    if let Ok(paths) = review::changed_paths(ctx, Some("HEAD"))
-        && let Some(hint) = focus(steps, &paths)
-    {
-        eprintln!(
-            "For a first pass on uncommitted edits, try `{hint}`. This plan is unchanged. Verify the whole diff before submission."
-        );
-    }
-}
-
-/// Runs `steps`, printing one line per finished step and a short summary for each failure. An
-/// interrupt stops every running step and every step still waiting for the heavy lock.
-pub fn run(ctx: &Context, steps: &[&'static Step], reuse: Reuse) -> Result<()> {
+/// Runs `steps`, printing one line per finished step, and returns those that failed in the order of
+/// `steps`. An interrupt stops every running step and every step still waiting for its turn.
+pub fn run(ctx: &Context, steps: &[&'static Step], reuse: Reuse) -> Result<Vec<Failed>> {
     process::install_interrupt_handler();
-    advice(ctx, steps);
-    let started = Instant::now();
-    let counters = std::sync::Mutex::new(study::Check {
-        id: study::run_id().to_owned(),
-        elapsed_ms: 0,
-        heavy_ms: 0,
-        light_ms: 0,
-        passed: false,
-        steps: Vec::new(),
-    });
-    let outcome = run_graph(ctx, steps, &counters, reuse);
-    if let Ok(mut check) = counters.into_inner() {
-        check.elapsed_ms = crate::lock::millis(started.elapsed());
-        check.passed = outcome.is_ok();
-        if let Err(error) = check.record() {
-            eprintln!("Queue history unavailable: {error:#}");
-        }
-    }
-    outcome
-}
-
-fn run_graph(
-    ctx: &Context,
-    steps: &[&'static Step],
-    counters: &std::sync::Mutex<study::Check>,
-    reuse: Reuse,
-) -> Result<()> {
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs).with_context(|| format!("cannot create {}", logs.display()))?;
     let commit = ctx
@@ -958,29 +703,17 @@ fn run_graph(
         .trim()
         .to_owned();
     let proofs = Proofs::of(ctx);
-    let run = |step: &Step| {
-        let start = Instant::now();
-        let passed = run_step(ctx, step, &logs, &commit, proofs.as_ref(), reuse);
-        if let Ok(mut check) = counters.lock() {
-            let elapsed = crate::lock::millis(start.elapsed());
-            if step.heavy {
-                check.heavy_ms += elapsed;
-                check.steps.push(step.name.to_owned());
-            } else {
-                check.light_ms = check.light_ms.max(elapsed);
-            }
-        }
-        passed
-    };
+    let run = |step: &Step| run_step(ctx, step, &logs, &commit, proofs.as_ref(), reuse);
     let generators = generators(steps);
     if !generators.is_empty()
         && !generate::is_up_to_date(ctx, &generators)?
-        && !run(&generate_step(generators))
+        && let Err(failed) = run(&generate_step(generators))
     {
-        bail!("generate failed, so no step ran");
+        return Ok(vec![failed]);
     }
-    let failed = thread::scope(|scope| {
-        let (heavy, light): (Vec<&Step>, Vec<&Step>) = steps.iter().partition(|step| step.heavy);
+    let mut failed = thread::scope(|scope| {
+        let (heavy, light): (Vec<&'static Step>, Vec<&'static Step>) =
+            steps.iter().partition(|step| step.heavy);
         // The heavy steps never run together, so one thread runs them all and the run stands in
         // the machine's line once.
         let running = light
@@ -997,36 +730,42 @@ fn run_graph(
             .into_iter()
             .flat_map(|(names, failed)| {
                 failed.join().unwrap_or_else(|_| {
-                    eprintln!("{}: FAILED: the harness panicked", names.join(", "));
                     names
+                        .into_iter()
+                        .map(|step| Failed {
+                            step,
+                            why: "the harness panicked".to_owned(),
+                            log: None,
+                        })
+                        .collect()
                 })
             })
             .collect::<Vec<_>>()
     });
-    if !failed.is_empty() {
-        bail!(
-            "{} of {} steps failed: {}",
-            failed.len(),
-            steps.len(),
-            failed.join(", ")
-        );
-    }
-    Ok(())
+    failed.sort_by_key(|failed| steps.iter().position(|step| step.name == failed.step));
+    Ok(failed)
 }
 
 /// Runs `steps` one after another and names those that failed. A step whose `after` step failed is
 /// not run and counts as failed, since nothing is known about it.
-fn failures_in_order(steps: Vec<&Step>, run: &dyn Fn(&Step) -> bool) -> Vec<&'static str> {
-    let mut failed: Vec<&'static str> = Vec::new();
+fn failures_in_order(steps: Vec<&Step>, run: &dyn Fn(&Step) -> Result<(), Failed>) -> Vec<Failed> {
+    let mut failed: Vec<Failed> = Vec::new();
     for step in steps {
-        match step.after.filter(|earlier| failed.contains(earlier)) {
+        let earlier = step
+            .after
+            .filter(|earlier| failed.iter().any(|it| it.step == *earlier));
+        let outcome = match earlier {
             Some(earlier) => {
                 eprintln!("{:<26} NOT RUN: {earlier} failed", step.name);
-                failed.push(step.name);
+                Err(Failed {
+                    step: step.name,
+                    why: format!("it waits for {earlier}"),
+                    log: None,
+                })
             }
-            None if run(step) => {}
-            None => failed.push(step.name),
-        }
+            None => run(step),
+        };
+        failed.extend(outcome.err());
     }
     failed
 }
@@ -1039,6 +778,10 @@ fn known(
     proofs: Option<&Proofs>,
     reuse: Reuse,
 ) -> Result<Option<(Inputs, Option<Proof>)>> {
+    // Tests that failed here run again even when nothing changed since they last passed elsewhere.
+    let reuse = Reuse {
+        rerun: reuse.rerun || ready::has_open_failures(ctx, step.name)?,
+    };
     let Some(proofs) = proofs.filter(|_| !matches!(step.run, Run::Generate(_))) else {
         return Ok(None);
     };
@@ -1050,13 +793,23 @@ fn known(
     Ok(Some((inputs, proof)))
 }
 
-/// Says that `step` needs no run, because it passed with the same files.
-fn report_known(step: &Step, proof: &Proof) -> bool {
-    println!("{:<26} ok     already passed {}", step.name, proof.when());
-    true
+/// Whether the step `name` already passed on this machine with the files as they are now.
+pub fn has_passed(ctx: &Context, name: &str) -> Result<bool> {
+    let (Some(step), Some(proofs)) = (CHECKS.iter().find(|it| it.name == name), Proofs::of(ctx))
+    else {
+        return Ok(false);
+    };
+    let known = known(ctx, step, Some(&proofs), Reuse::default())?;
+    Ok(known.is_some_and(|(_, proof)| proof.is_some()))
 }
 
-/// Runs one step, records its `TestRun` and reports it; returns whether it passed.
+/// Says that `step` needs no run, because it passed with the same files.
+fn report_known(step: &Step, proof: &Proof) -> Result<(), Failed> {
+    println!("{:<26} ok     already passed {}", step.name, proof.when());
+    Ok(())
+}
+
+/// Runs one step, records its `TestRun` and reports it.
 fn run_step(
     ctx: &Context,
     step: &Step,
@@ -1064,16 +817,27 @@ fn run_step(
     commit: &str,
     proofs: Option<&Proofs>,
     reuse: Reuse,
-) -> bool {
+) -> Result<(), Failed> {
     let name = step.name.replace(':', "-");
     let log = logs.join(format!("{name}.log"));
     // Asked before joining the line, which can take longer than the step.
+    let asked = known(ctx, step, proofs, reuse);
+    if let Ok(Some((_, Some(proof)))) = &asked {
+        return report_known(step, proof);
+    }
+    // Held until this step is over, so another worktree with the same files waits for its result.
+    let _claim = match (&asked, proofs) {
+        (Ok(Some((inputs, _))), Some(proofs)) if !reuse.rerun => {
+            proofs.claim(step.name, &inputs.fingerprint()).ok()
+        }
+        _ => None,
+    };
     if let Ok(Some((_, Some(proof)))) = known(ctx, step, proofs, reuse) {
         return report_known(step, &proof);
     }
     let lock = step
         .heavy
-        .then(|| HeavyLock::acquire(step.name))
+        .then(|| HeavyTurn::acquire(step.name))
         .transpose();
     let queued = match &lock {
         Ok(Some(lock)) => lock.queued(),
@@ -1171,7 +935,7 @@ struct Finished<'a> {
     step: &'a Step,
     passed: bool,
     took: Duration,
-    log: Option<std::path::PathBuf>,
+    log: Option<PathBuf>,
 }
 
 /// Records what the step found about the files `before` it ran. Fails without recording when they
@@ -1210,7 +974,7 @@ fn record_proof(ctx: &Context, proofs: &Proofs, before: &Inputs, finished: Finis
 
 /// Copies a finished run's log to where the next run does not overwrite it, and forgets the oldest.
 /// None when it cannot, since the log only helps a reader.
-pub fn keep_log(log: &Path, started_at: SystemTime) -> Option<std::path::PathBuf> {
+pub fn keep_log(log: &Path, started_at: SystemTime) -> Option<PathBuf> {
     let name = log.file_stem()?.to_str()?;
     let folder = log.parent()?.join("earlier").join(name);
     fs::create_dir_all(&folder).ok()?;
@@ -1226,63 +990,6 @@ pub fn keep_log(log: &Path, started_at: SystemTime) -> Option<std::path::PathBuf
         let _ = fs::remove_file(old);
     }
     Some(kept)
-}
-
-/// Prints what is proven about the files as they are now, for every step the change since `base`
-/// affects. Fails unless all of them passed.
-pub fn status(ctx: &Context, base: Option<&str>) -> Result<()> {
-    let Some(proofs) = Proofs::of(ctx) else {
-        bail!("no results are kept in CI; its jobs are the results");
-    };
-    let paths = review::changed_paths(ctx, base)?;
-    let steps: Vec<&Step> = affected(select(&[]), &paths)
-        .into_iter()
-        .filter(|step| step.area.job().is_some() && step.area != Area::Quality)
-        .chain(select(&[Area::Quality]))
-        .collect();
-    let read: Vec<&str> = steps
-        .iter()
-        .flat_map(|step| step.generates)
-        .copied()
-        .collect();
-    let stale = generate::stale(ctx, &read)?;
-    let mut open: Vec<&str> = Vec::new();
-    for step in steps {
-        let state = if step.generates.iter().any(|name| stale.contains(name)) {
-            Err("not checked: its generated sources are stale".to_owned())
-        } else {
-            match proofs.find(step.name, &Inputs::against(ctx, step, base)?.fingerprint()) {
-                Some(proof) if proof.passed => Ok(proof.when()),
-                Some(proof) => Err(format!(
-                    "FAILED {}{}",
-                    proof.when(),
-                    proof
-                        .log
-                        .map_or_else(String::new, |log| format!(": {}", log.display()))
-                )),
-                None => Err("not checked with these files".to_owned()),
-            }
-        };
-        match state {
-            Ok(when) => println!("{:<26} passed {when}", step.name),
-            Err(why) => {
-                println!("{:<26} {why}", step.name);
-                if !open.contains(&step.area.name()) {
-                    open.push(step.area.name());
-                }
-            }
-        }
-    }
-    if !open.is_empty() {
-        // The project rules compare with the base their run finds by itself, so name another one.
-        let base = base.map_or_else(String::new, |base| format!("XTASK_BASE={base} "));
-        bail!(
-            "not proven yet; run `{base}cargo xtask check {}`",
-            open.join(" ")
-        );
-    }
-    println!("every check this change affects passed with these files");
-    Ok(())
 }
 
 /// Runs the step as a process in its own group and stops the whole group when the step exits or
@@ -1346,27 +1053,30 @@ fn report(
     queued: Duration,
     elapsed: Duration,
     log: &Path,
-) -> bool {
+) -> Result<(), Failed> {
     let seconds = elapsed.as_secs_f32();
+    // Its own time first, so a wait for another build never reads as a slow step.
+    let queued = if queued < Duration::from_secs(1) {
+        String::new()
+    } else {
+        format!(" after waiting {:.1} s", queued.as_secs_f32())
+    };
     match outcome {
         Ok(()) => {
-            // Its own time first, so a wait for another build never reads as a slow step.
-            let queued = if queued < Duration::from_secs(1) {
-                String::new()
-            } else {
-                format!(" after waiting {:.1} s", queued.as_secs_f32())
-            };
             println!("{:<26} ok     {seconds:>6.1} s{queued}", step.name);
-            true
+            Ok(())
         }
         Err(error) => {
-            let mut summary = format!("{:<26} FAILED after {seconds:.1} s: {error:#}\n", step.name);
+            println!("{:<26} FAILED {seconds:>6.1} s{queued}", step.name);
+            let mut why = format!("{error:#}");
             for line in process::log_tail(log, FAILURE_TAIL) {
-                summary.push_str(&format!("  {line}\n"));
+                why.push_str(&format!("\n  {line}"));
             }
-            summary.push_str(&format!("  full log: {}", log.display()));
-            eprintln!("{summary}");
-            false
+            Err(Failed {
+                step: step.name,
+                why,
+                log: Some(log.to_owned()),
+            })
         }
     }
 }
@@ -1379,150 +1089,9 @@ fn millis(time: SystemTime) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-    use std::path::PathBuf;
-
     use super::*;
     use crate::test_support::{TempRoot, area_names, failure_message, shell};
-
-    #[test]
-    fn the_framework_suite_runs_only_when_the_framework_or_what_every_area_reads_changed() {
-        let suites = |paths: &[&str]| {
-            affected_suites(&paths.iter().map(PathBuf::from).collect::<Vec<_>>())
-                .into_iter()
-                .map(E2eSuite::name)
-                .collect::<Vec<_>>()
-        };
-
-        assert_eq!(
-            suites(&["services/runtime/engine/core/src/main/kotlin/Engine.kt"]),
-            ["panel-web", "game"]
-        );
-        assert_eq!(
-            suites(&["services/playtest/plugin/src/main/java/Attempts.java"]),
-            ["panel-web", "game", "playtest"]
-        );
-        assert_eq!(
-            suites(&["services/build-logic/src/main/kotlin/game-test.gradle.kts"]),
-            ["panel-web", "game", "playtest"]
-        );
-        assert_eq!(
-            suites(&["xtask/src/main.rs"]),
-            ["panel-web", "game", "playtest"]
-        );
-        assert_eq!(suites(&["panel/lib/main.dart"]), ["panel-web", "game"]);
-        assert!(suites(&["docs/design/game-verification/README.md"]).is_empty());
-    }
-
-    /// The desktop panel suite proves the same scenarios as the web one over another transport, so
-    /// the nightly run proves it and no pull request waits for it.
-    #[test]
-    fn the_desktop_panel_suite_runs_nightly_and_never_in_a_pull_request() {
-        let everything = [
-            "xtask/src/main.rs",
-            "panel/lib/main.dart",
-            "services/playtest/plugin/src/main/java/Attempts.java",
-        ]
-        .map(PathBuf::from);
-        assert!(
-            affected_suites(&everything)
-                .iter()
-                .all(|suite| suite.name() != "panel")
-        );
-    }
-
-    /// Each shard runs on a runner of its own, so its job and its uploaded logs carry its name.
-    #[test]
-    fn the_ci_plan_lists_each_shard_of_each_suite_with_its_caches_and_step_limit() {
-        let job = |name: &str, suite: &str, shard: &str, caches: &str, timeout: u32| {
-            serde_json::json!({
-                "name": name,
-                "suite": suite,
-                "shard": shard,
-                "caches": caches,
-                "timeout": timeout,
-            })
-        };
-        let panel =
-            "gradle flutter frame-vectors gradle-outputs sccache cargo-builds panel-builders";
-        // The suites that start the stack build its Rust through the compiler cache and reuse
-        // its finished builds; the framework's own suite compiles none.
-        assert_eq!(
-            suites_json(&affected_suites(&[PathBuf::from("xtask/src/main.rs")])),
-            serde_json::json!([
-                job("panel-web-1-of-2", "panel-web", "1/2", panel, 30),
-                job("panel-web-2-of-2", "panel-web", "2/2", panel, 30),
-                job(
-                    "game",
-                    "game",
-                    "1/1",
-                    "gradle gradle-outputs sccache cargo-builds",
-                    30
-                ),
-                job("playtest", "playtest", "1/1", "gradle gradle-outputs", 15),
-            ])
-        );
-    }
-
-    /// CI passes each planned job's suite and shard to `cargo xtask e2e`.
-    #[test]
-    fn every_planned_shard_is_one_its_suite_runs() {
-        for job in suites_json(&suites()).as_array().unwrap() {
-            let (suite, shard) = (
-                job["suite"].as_str().unwrap(),
-                job["shard"].as_str().unwrap(),
-            );
-            let args = crate::test_support::e2e_args(&[suite, "--shard", shard]).unwrap();
-            assert!(args.shard().is_ok(), "{suite} {shard}");
-        }
-    }
-
-    /// Every CI job sets up its own shell and caches first, so the areas that take seconds share
-    /// one job and each area that compiles a stack of its own gets a job.
-    #[test]
-    fn the_ci_plan_runs_the_light_areas_in_one_fast_job_and_each_heavy_area_in_its_own() {
-        let everything = affected(select(&[]), &[PathBuf::from("xtask/src/graph.rs")]);
-        assert_eq!(
-            jobs_json(&everything),
-            serde_json::json!([
-                {
-                    "job": "services",
-                    "areas": ["services"],
-                    "caches": "gradle gradle-outputs flutter frame-vectors panel-builders",
-                    "seeds": true,
-                },
-                {
-                    "job": "backend",
-                    "areas": ["backend"],
-                    "caches": "frame-vectors sccache",
-                    "seeds": true,
-                },
-                {
-                    "job": "components",
-                    "areas": ["components"],
-                    "caches": "sccache",
-                    "seeds": true,
-                },
-                {
-                    "job": "fast",
-                    "areas": ["protocol", "gitops", "docs", "quality", "xtask"],
-                    "caches": "",
-                },
-                {
-                    "job": "panel",
-                    "areas": ["panel"],
-                    "caches": "gradle flutter gradle-outputs panel-builders",
-                },
-                // The app's tests take as long as the rest of the panel's steps together, so
-                // they run beside them.
-                {
-                    "job": "panel-app",
-                    "areas": ["panel-app"],
-                    "caches": "gradle flutter frame-vectors gradle-outputs panel-builders",
-                },
-            ])
-        );
-    }
+    use std::collections::BTreeSet;
 
     #[test]
     fn one_heavy_turn_analyzes_the_panel_and_its_nested_packages() {
@@ -1580,68 +1149,6 @@ mod tests {
         let root = TempRoot::new();
         generate(&root.ctx, &[Area::Quality, Area::Docs]).unwrap();
         assert!(!root.path(".xtask").exists());
-    }
-
-    /// Only the seeding jobs save caches, so a cache none of them fills is one every run misses.
-    #[test]
-    fn a_seeding_job_fills_every_cache_another_runner_restores() {
-        let jobs: Vec<_> = select(&[]).iter().filter_map(|it| it.area.job()).collect();
-        // The seeding components job keeps the finished builds of the stack it builds (ci.yml).
-        let seeded: Vec<_> = jobs
-            .iter()
-            .filter(|job| job.seeds)
-            .flat_map(|job| job.caches)
-            .chain(&["cargo-builds"])
-            .collect();
-        let restored = jobs.iter().flat_map(|job| job.caches);
-        for cache in restored.chain(SUITES.iter().flat_map(|suite| suite.caches)) {
-            assert!(seeded.contains(&cache), "no seeding job fills {cache}");
-        }
-    }
-
-    #[test]
-    fn a_change_lists_only_the_jobs_of_the_areas_it_affects() {
-        let panel = affected(select(&[]), &[PathBuf::from("panel/lib/a.dart")]);
-        assert_eq!(
-            jobs_json(&panel),
-            serde_json::json!([
-                {
-                    "job": "panel",
-                    "areas": ["panel"],
-                    "caches": "gradle flutter gradle-outputs panel-builders",
-                },
-                {
-                    "job": "panel-app",
-                    "areas": ["panel-app"],
-                    "caches": "gradle flutter frame-vectors gradle-outputs panel-builders",
-                },
-                {"job": "fast", "areas": ["quality"], "caches": ""},
-            ])
-        );
-    }
-
-    /// The realm's scale gates take minutes on their own; the nightly run measures them on every
-    /// realm, so no pull request lists them.
-    #[test]
-    fn a_realm_change_leaves_the_realm_scale_gates_to_the_nightly_run() {
-        let realm = affected(
-            select(&[]),
-            &[PathBuf::from("services/runtime/realm/src/main/kotlin/A.kt")],
-        );
-        assert!(jobs_json(&realm).as_array().unwrap().iter().all(|job| {
-            job["areas"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(|area| area != "realm-scale")
-        }));
-        assert_eq!(
-            select(&[Area::RealmScale])
-                .iter()
-                .map(|step| step.name)
-                .collect::<Vec<_>>(),
-            ["realm-scale"]
-        );
     }
 
     #[test]
@@ -1710,7 +1217,7 @@ mod tests {
     #[test]
     fn a_failing_step_fails_and_records_its_failure() {
         let root = TempRoot::new();
-        let passed = run_step(
+        let outcome = run_step(
             &root.ctx,
             &shell("test:fails", "exit 3"),
             &root.dir("logs"),
@@ -1719,7 +1226,7 @@ mod tests {
             Reuse::default(),
         );
         let run = results::read(&root.path(".xtask/results/steps/test-fails.json")).unwrap();
-        assert!(!passed);
+        assert!(outcome.is_err());
         assert_eq!(run.cases[0].id, "test:fails");
         assert!(failure_message(&run.cases[0].attempts[0].outcome).contains("exit status: 3"));
     }
@@ -1727,7 +1234,7 @@ mod tests {
     #[test]
     fn a_passing_step_records_its_pass() {
         let root = TempRoot::new();
-        let passed = run_step(
+        let outcome = run_step(
             &root.ctx,
             &shell("test:passes", "true"),
             &root.dir("logs"),
@@ -1736,7 +1243,7 @@ mod tests {
             Reuse::default(),
         );
         let run = results::read(&root.path(".xtask/results/steps/test-passes.json")).unwrap();
-        assert!(passed);
+        assert!(outcome.is_ok());
         assert_eq!(run.cases[0].attempts[0].outcome, Outcome::Passed);
     }
 
@@ -1764,44 +1271,7 @@ mod tests {
             proofs.as_ref(),
             reuse,
         )
-    }
-
-    #[test]
-    fn the_status_is_proven_once_every_affected_check_passed_against_that_base() {
-        let mut root = TempRoot::new();
-        root.git(&["init", "--quiet"]);
-        root.write(".gitignore", "/shared\n");
-        root.ctx.shared = Some(root.path("shared"));
-        root.commit("feat: start");
-        root.git(&["add", "."]);
-        root.commit("feat: more");
-        root.write("commit-scopes.json", "{}");
-        let open = |base| status(&root.ctx, Some(base)).map_err(|error| error.to_string());
-        assert_eq!(
-            open("HEAD").unwrap_err(),
-            "not proven yet; run `XTASK_BASE=HEAD cargo xtask check xtask quality`"
-        );
-
-        let proofs = Proofs::of(&root.ctx).unwrap();
-        for step in select(&[Area::Xtask, Area::Quality]) {
-            let inputs = Inputs::against(&root.ctx, step, Some("HEAD")).unwrap();
-            let proof = Proof {
-                step: step.name.to_owned(),
-                fingerprint: inputs.fingerprint(),
-                passed: true,
-                finished_at_secs: proof::now_secs(),
-                took_millis: 1,
-                ran_in: "work".to_owned(),
-                log: None,
-            };
-            proofs.save(&proof).unwrap();
-        }
-        assert_eq!(open("HEAD"), Ok(()));
-        assert_eq!(
-            open("HEAD~1").unwrap_err(),
-            "not proven yet; run `XTASK_BASE=HEAD~1 cargo xtask check quality`",
-            "the project rules judged another change"
-        );
+        .is_ok()
     }
 
     #[test]
@@ -1883,10 +1353,20 @@ mod tests {
             shell("other", "true"),
         ];
         let ran = std::cell::RefCell::new(Vec::new());
-        let failed = failures_in_order(steps.iter().collect(), &|step| {
+        let failed: Vec<_> = failures_in_order(steps.iter().collect(), &|step| {
             ran.borrow_mut().push(step.name);
-            step.name != "analyze"
-        });
+            if step.name == "analyze" {
+                return Err(Failed {
+                    step: step.name,
+                    why: String::new(),
+                    log: None,
+                });
+            }
+            Ok(())
+        })
+        .into_iter()
+        .map(|failed| failed.step)
+        .collect();
         assert_eq!(failed, ["analyze", "tests"]);
         assert_eq!(ran.into_inner(), ["analyze", "other"]);
     }
@@ -1903,29 +1383,5 @@ mod tests {
                 );
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod focus_tests {
-    use super::*;
-
-    #[test]
-    fn suggests_the_latest_edit_with_quality_without_changing_the_requested_steps() {
-        let all = select(&[]);
-        assert_eq!(
-            focus(&all, &["xtask/src/lock.rs".into(), "tools/queue.md".into()]).as_deref(),
-            Some("cargo xtask check xtask quality")
-        );
-        let hint = focus(&all, &[std::path::PathBuf::from("services/example.kt")]);
-        assert_eq!(hint.as_deref(), Some("cargo xtask check services quality"));
-        assert_eq!(focus(&all, &["skir-src/shared.skir".into()]), None);
-        assert_eq!(
-            focus(
-                &select(&[Area::Services, Area::Quality]),
-                &["services/foo.kt".into()]
-            ),
-            None
-        );
     }
 }
