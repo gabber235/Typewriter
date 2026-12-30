@@ -25,12 +25,16 @@ import com.typewritermc.formula.values.asked
 import com.typewritermc.formula.values.orThrowDependency
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineDefinition
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.UsedBook
 import com.typewritermc.stored.KeyValue
+import com.typewritermc.stored.OF_USE
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
+import com.typewritermc.stored.usePath
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
@@ -46,8 +50,14 @@ interface EngineOverrides {
     /** The engine that reads. */
     val engine: Engine
 
-    /** The overrides on [variable], from the lowest priority to the highest. */
+    /** The overrides on [variable], whichever of its copies they are about, from the lowest priority to the highest. */
     fun on(variable: ResourceId): List<ResourceIdentity<*>>
+
+    /** Those that can be about the [copy] of [variable]: of the same use, or outside the book and able to name that use. */
+    fun on(
+        variable: ResourceId,
+        copy: InstancePath,
+    ): List<ResourceIdentity<*>>
 
     /** Whether the book of [override] applies to [protagonist]. */
     fun appliesTo(
@@ -74,7 +84,7 @@ interface EngineOverrides {
 /** What the overrides [by] make of a value, from the lowest priority to the highest. It can be null. */
 class Overridden internal constructor(
     val value: Any?,
-    val by: List<com.typewritermc.types.ResourceId> = emptyList(),
+    val by: List<ResourceIdentity<*>> = emptyList(),
 )
 
 /** One value of a variable: the one in the row at [place], or that of its [field] when the variable holds a thing. */
@@ -101,7 +111,10 @@ internal class OverrideReader(
     private val formulas: OverrideFormulas,
 ) {
     private val declared = values.variableKeys(part.variable)
-    private val context by lazy { declared.associate { it.name to part.keyOf(it) } + formulas.engine }
+    private val copy = values.copyOf(part.variable, part.place.usePath)
+    private val context by lazy {
+        environment.useOf(part.variable, copy) + declared.associate { it.name to part.keyOf(it) } + formulas.engine
+    }
 
     /** The players among the keys, by the name of their key. */
     private val players: Map<String, Protagonist> =
@@ -115,15 +128,15 @@ internal class OverrideReader(
      * that does not read what is below it never asks for that, so it also counts while that has no answer.
      */
     fun read(saved: () -> Any?): Overridden? {
-        val inForce = overrides.on(part.variable.toSkir()).filter { isInForce(it) }.ifEmpty { return null }
+        val inForce = overrides.on(part.variable.toSkir(), copy).filter { isInForce(it) }.ifEmpty { return null }
         val made =
             inForce.fold(saved) { below, override ->
                 {
                     val at = VariableOverrideFields.result.path.of(override)
-                    formulas.evaluated(at, context, below).orThrowDependency(at)
+                    formulas.evaluated(override, at, context, below).orThrowDependency(at)
                 }
             }
-        return Overridden(made(), inForce.map { it.resource })
+        return Overridden(made(), inForce)
     }
 
     /** Whether [override] changes this part now. One whose formula has no answer changes nothing. */
@@ -136,20 +149,24 @@ internal class OverrideReader(
 
     /** Whether the keys are the ones [override] is about. Under an audience one is a player inside, whom its lines call `protagonist`. */
     private fun isAbout(override: ResourceIdentity<*>): Boolean {
-        val lines = linesOf(override)
-        if (!overrides.isUnderAudience(override)) return lines.all { (key, at) -> isKey(key, at, null) }
-        return players.values.distinct().any { player ->
-            overrides.holds(override, player) && lines.all { (key, at) -> isKey(key, at, player) }
-        }
+        val lines = values.linesOf(override, part.variable)
+        if (!overrides.isUnderAudience(override)) return lines.all { isKey(it, null) }
+        return players.values.distinct().any { player -> overrides.holds(override, player) && lines.all { isKey(it, player) } }
     }
 
-    private fun linesOf(override: ResourceIdentity<*>): List<Pair<VariableKey, ValueLocation>> = values.linesOf(override, declared)
-
     private fun isKey(
-        key: VariableKey,
-        at: ValueLocation,
+        line: KeyLine,
         inside: Protagonist?,
-    ): Boolean = formulas.key(key, at, inside) == part.place.keys[key.role]
+    ): Boolean = if (line.isUse) formulas.use(line, inside) == copy else formulas.key(line, inside) == part.place.keys[line.key.role]
+}
+
+/** Where the override [of] says who the [key] is. */
+internal class KeyLine(
+    val of: ResourceIdentity<*>,
+    val key: VariableKey,
+    val at: ValueLocation,
+) {
+    val isUse: Boolean get() = key.role == OF_USE
 }
 
 /** Runs the formulas of overrides in [environment]. */
@@ -164,43 +181,55 @@ internal class OverrideFormulas(
     /** What every formula of an override reads as the server. */
     val engine = EngineSlot.Local.slot to environment.binding(EngineDefinition.id.use()).toValueAny(overrides.engine, environment)
 
-    /** Who the line [at] a place says the [key] is, for the player [inside] an audience when it hangs under one. Null is nobody. */
+    /** Who [line] says its key is, for the player [inside] an audience when it hangs under one. Null is nobody. */
     fun key(
-        key: VariableKey,
-        at: ValueLocation,
+        line: KeyLine,
         inside: Protagonist?,
-    ): KeyValue? {
+    ): KeyValue? = said(line, inside)?.let { values.keyValue(line.key, it, environment) }
+
+    /** Which use [line] says the variable is of. Null is none. */
+    fun use(
+        line: KeyLine,
+        inside: Protagonist?,
+    ): InstancePath? = said(line, inside)?.let { (environment.native(line.key.type, it) as UsedBook<*>?)?.path }
+
+    private fun said(
+        line: KeyLine,
+        inside: Protagonist?,
+    ): Any? {
         val asked =
             inside?.let {
                 mapOf(
                     PROTAGONIST_SLOT to environment.binding(ProtagonistDefinition.id.use()).toValueAny(it, environment),
                 )
             }
-        return answer(at, asked.orEmpty() + engine)?.let { values.keyValue(key, it, environment) }
+        return answer(line.of, line.at, asked.orEmpty() + engine)
     }
 
     /** Whether the During of [override] holds for the keys in [context]. Without an answer it does not. */
     fun isDuring(
         override: ResourceIdentity<*>,
         context: Map<String, Any?>,
-    ): Boolean = answer(VariableOverrideFields.during.path.of(override), context) == true
+    ): Boolean = answer(override, VariableOverrideFields.during.path.of(override), context) == true
 
-    /** What is at [at], or null when that has no answer. One that needs a time or a run makes the reader need it too. */
-    fun answer(
+    /** What is [at] a place of [override], or null when that has no answer. One that needs a time or a run makes the reader need it too. */
+    private fun answer(
+        override: ResourceIdentity<*>,
         at: ValueLocation,
         given: Map<String, Any?>,
     ): Any? =
-        when (val outcome = evaluated(at, given)) {
+        when (val outcome = evaluated(override, at, given)) {
             is Evaluation.Value -> environment.resolve(outcome.value)
             is Evaluation.Failed if outcome.reason in ASKED_AGAIN -> throw FailedEvaluation(outcome.reason)
             else -> null
         }
 
     /**
-     * The value at [at] given only what its formula reads of [given] and of the value [below] it, so readers for whom the
-     * rest differs share one answer.
+     * The value [at] a place of [override], as the copy of its book has it, given only what its formula reads of [given] and
+     * of the value [below] it, so readers for whom the rest differs share one answer.
      */
     fun evaluated(
+        override: ResourceIdentity<*>,
         at: ValueLocation,
         given: Map<String, Any?>,
         below: (() -> Any?)? = null,
@@ -215,7 +244,7 @@ internal class OverrideFormulas(
                     .orEmpty()
             val kept = if (below != null && KEPT_VALUE in used) mapOf(KEPT_VALUE to below()) else emptyMap()
             val inputs = given.filterKeys { it in used } + kept
-            asked(time, run) { now, rolled -> Evaluate(at, inputs, now = now, run = rolled) }
+            asked(time, run) { now, rolled -> Evaluate(at, inputs, now = now, run = rolled, path = override.path) }
         }
 
     private companion object {
@@ -225,12 +254,15 @@ internal class OverrideFormulas(
 
 private fun ValuePath.of(override: ResourceIdentity<*>) = ValueLocation(resource = override.resource.toSkir(), path = this)
 
-/** The [declared] keys [override] has a line for, each with where that is. */
+/** The keys of its [variable] that [override] has a line for. Which use that is of is one of them. */
 private fun ValueReads.linesOf(
     override: ResourceIdentity<*>,
-    declared: List<VariableKey>,
-): List<Pair<VariableKey, ValueLocation>> =
-    overrideLines(override.resource.toSkir()).mapNotNull { line -> declared.firstOrNull { it.id == line.key }?.let { it to line.at } }
+    variable: com.typewritermc.types.ResourceId,
+): List<KeyLine> {
+    val lines = overrideLines(override.resource.toSkir()).ifEmpty { return emptyList() }
+    val keys = variableKeys(variable) + listOfNotNull(useKeyOf(variable))
+    return lines.mapNotNull { line -> keys.firstOrNull { it.id == line.key }?.let { KeyLine(override, it, line.at) } }
+}
 
 /**
  * The rows of [variable] its overrides on this engine can change now, given the [players] this engine has. A key an override
@@ -253,22 +285,25 @@ internal fun ValueReads.rowsOf(
     formulas: OverrideFormulas,
 ): List<Place> {
     val declared = variableKeys(variable)
+    val lines = linesOf(override, variable)
+    val copies = copiesOf(override, variable)
 
     fun rows(inside: Protagonist?): List<Place> {
-        val lines = linesOf(override, declared)
         // Left alone, the only player key is who is inside. Of several, a line says which one is.
         val open = if (inside != null && declared.count { it.isPlayer } == 1) listOf(inside) else players
         val choices =
             declared.map { key ->
-                val line = lines.firstOrNull { it.first == key }
+                val line = lines.firstOrNull { it.key == key }
                 when {
-                    line != null -> key.role to listOfNotNull(formulas.key(key, line.second, inside))
+                    line != null -> key.role to listOfNotNull(formulas.key(line, inside))
                     key.isPlayer -> key.role to open.map { Owner.One(it) }
                     else -> return emptyList()
                 }
             }
+        val used = lines.firstOrNull { it.isUse }
+        val chosen = if (used == null) copies else copies.filter { it == formulas.use(used, inside) }
         return choices
-            .fold(listOf(emptyMap<String, KeyValue>())) { made, (role, given) ->
+            .fold(chosen.map(::keysOfCopy)) { made, (role, given) ->
                 made.flatMap { keys ->
                     given.map { keys + (role to it) }
                 }
@@ -282,6 +317,16 @@ internal fun ValueReads.rowsOf(
 }
 
 internal val VariableKey.isPlayer: Boolean get() = type == ProtagonistDefinition.id.use()
+
+/** The path of each copy of [variable] that [override] can be about. What is in no reusable book is there once, with an empty one. */
+private fun ValueReads.copiesOf(
+    override: ResourceIdentity<*>,
+    variable: com.typewritermc.types.ResourceId,
+): List<InstancePath> {
+    val copies = copies ?: return listOf(InstancePath())
+    val (entry, about) = override.resource.toSkir() to variable.toSkir()
+    return copies.pathsOf(about).filter { copies.follows(entry, override.path.segments, about, it) }.map(::InstancePath)
+}
 
 /** One line of an override, which says who its [key] is with the formula or value [at] a place. The key goes by its id. */
 data class OverrideLine(

@@ -239,7 +239,7 @@ internal val linkedDual =
                 "target",
                 DataValue.named(
                     LINK_GEM,
-                    DataValue.createLink(endpoint = SOURCE_ENDPOINT, target = LinkTarget(resource = gem, opposite = null)),
+                    DataValue.createLink(endpoint = SOURCE_ENDPOINT, target = LinkTarget(resource = gem, opposite = null, inlet = null)),
                 ),
             ),
         gem to AuthoringRecord.of(TypeSelection.of(GEM_USE), emptyMap()),

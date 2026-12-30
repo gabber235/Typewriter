@@ -150,6 +150,7 @@ void main() {
                 second: created,
                 firstLocation: null,
                 secondLocation: null,
+                inlet: null,
               ),
           ],
         )..placeCreatedResource(

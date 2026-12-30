@@ -10,13 +10,17 @@ import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.refused
 import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.pages.SequenceEntry
+import com.typewritermc.engine.pages.UseBook
+import com.typewritermc.engine.pages.book
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.useBook
 import com.typewritermc.engine.pages.value
+import com.typewritermc.engine.pages.values
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.extensions.basic.entries.sequence.actions.ContinueForEachMemberEntry
@@ -37,6 +41,7 @@ import com.typewritermc.formula.Var
 import com.typewritermc.identity.IdDefinition
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.library.Book
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.realm.routeFixtureCatalog
@@ -57,8 +62,10 @@ import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
 import com.typewritermc.testkit.setup.SetupField
+import com.typewritermc.testkit.setup.SetupUse
 import com.typewritermc.testkit.setup.fields
 import com.typewritermc.testkit.setup.oneValue
+import com.typewritermc.testkit.setup.useOf
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.Type
 import com.typewritermc.types.namedUse
@@ -134,6 +141,21 @@ internal fun Steps.step(
         changes?.let { changes(Var.Computed(Formula(it))) }
         refused(otherwise)
     }
+
+/** A use of [book] with what it is [given]. It can stand on this page though its type is none of those the page names. */
+internal fun SetupList<Nothing>.use(
+    key: String,
+    book: SetupHandle<Book>,
+    given: SetupUse = useOf(),
+): SetupHandle<UseBook<Any>> {
+    @Suppress("UNCHECKED_CAST")
+    val elements = this as SetupList<UseBook<Any>>
+    return elements.useBook<Any>(key, TypeUse.UNKNOWN) {
+        name(key)
+        this.book = book
+        values(given)
+    }
+}
 
 /** An entry that goes on through [next] for each player of [who]. */
 internal fun Steps.forEach(

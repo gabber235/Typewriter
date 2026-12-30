@@ -171,7 +171,7 @@ internal class RelationReads(
         return LinkOccurrence(
             id = LinkOccurrenceId(endpoint = endpoint, location = ValueLocation.of(subject, inverse)),
             source = subject,
-            target = LinkTarget(resource = membership.source, opposite = membership.id.location.path),
+            target = LinkTarget(resource = membership.source, opposite = membership.id.location.path, inlet = null),
         )
     }
 
@@ -279,7 +279,7 @@ internal class RelationReads(
                     ?: LinkOccurrence(
                         id = LinkOccurrenceId(endpoint = endpoint, location = at),
                         source = this,
-                        target = LinkTarget(resource = linked, opposite = null),
+                        target = LinkTarget(resource = linked, opposite = null, inlet = null),
                     )
             occurrence.takeIf { accepts(it, linked) }
         }

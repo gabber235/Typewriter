@@ -32,7 +32,7 @@ val MisfitCauseTest by testSuite {
     val misplacedLink =
         DataValue.createLink(
             endpoint = EndpointId(value = "elsewhere"),
-            target = LinkTarget(resource = smith, opposite = null),
+            target = LinkTarget(resource = smith, opposite = null, inlet = null),
         )
 
     test("a misfit where a link is stored names that link's target") {

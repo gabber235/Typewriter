@@ -95,11 +95,22 @@ class SetupApplier(
         commit(setup, "setup") {
             // Keeps the siblings of one owner list in builder order.
             val lastItem = mutableMapOf<Pair<ResourceId, ValuePath>, ItemId>()
+            // A link can only be written once what it leads to is there, so a field with one to a later part waits.
+            val later = setup.parts.mapTo(hashSetOf()) { it.id.toSkir() }
+            val waiting = mutableListOf<Pair<ValueLocation, DataValue>>()
             for (part in setup.parts) {
                 val owner = ownerOf(part)
-                create(part.id, record(part))
+                val record = record(part)
+                val early = record.fields.filter { field -> field.value.leadsToAny(later) }
+                create(part.id, early.fold(record) { into, field -> into.with(field.name, DataValue.UNFILLED) })
+                early.mapTo(waiting) { ValueLocation.of(part.id, ValuePath.root.field(it.name)) to it.value }
+                later -= part.id.toSkir()
                 val slot = owner to part.list
                 lastItem[slot] = insert(boundCollectionPath(ValueLocation.of(owner, part.list)), lastItem[slot], ownerLink(part))
+            }
+            for ((at, value) in waiting) {
+                val result = checkedSet(at, value)
+                if (result is CheckedWriteResult.Rejected) throw EditRefused(result.problems)
             }
         }
 
@@ -181,20 +192,39 @@ private fun SetupEdit.ownerOf(part: SetupPart): ResourceId =
         }
     }
 
+/** Whether a link anywhere in this value leads to one of [resources]. */
+private fun DataValue.leadsToAny(resources: Set<skirout.kernel.v1.resource_id.ResourceId>): Boolean =
+    when (this) {
+        is DataValue.LinkWrapper -> value.target.resource in resources || value.target.inlet in resources
+        is DataValue.NamedWrapper -> value.payload.leadsToAny(resources)
+        is DataValue.RecordWrapper -> value.fields.any { it.value.leadsToAny(resources) }
+        is DataValue.ListValueWrapper -> value.items.any { it.value.leadsToAny(resources) }
+        is DataValue.SetValueWrapper -> value.items.any { it.value.leadsToAny(resources) }
+        is DataValue.MapValueWrapper -> value.rows.any { it.key.leadsToAny(resources) || it.value.leadsToAny(resources) }
+        else -> false
+    }
+
 /** The record an author's create would carry for [part], with its owner link left for the insert to fill. */
 private fun SetupEdit.record(part: SetupPart): AuthoringRecord {
-    val chosen = part.assigned.mapNotNull { (name, value) -> (value as? SetupChosen)?.let { name to it } }.toMap()
-    val held = chosen.filterValues { it is SetupHolds }
+    val held = part.assigned.mapNotNull { (name, value) -> (value as? SetupStored)?.let { name to it } }.toMap()
+    val inputs = part.assigned.mapNotNull { (name, value) -> (value as? SetupInputs)?.let { name to it } }.toMap()
     val staged =
-        chosen.entries.fold(declaring(part)) { into, (name, value) ->
-            into.with(name, encoder(part.id, declaring(part)).encode(value))
-        }
+        held.entries
+            .fold(declaring(part)) { into, (name, content) ->
+                into.with(name, content.stored(part.id, encoder(part.id, declaring(part))::encode))
+            }.let { declared ->
+                inputs.entries.fold(declared) { into, (name, value) -> into.with(name, encoder(part.id, declaring(part)).encode(value)) }
+            }
     // What such a part holds decides its last type argument, so only its content knows that one.
     val arguments =
         if (held.isEmpty()) part.arguments else part.arguments.dropLast(1) + TypeDefinitionId.derived(part.id.toSkir(), "T").use()
-    val plain = part.copy(assigned = part.assigned + held.mapValues { Fields() })
+    val plain =
+        part.copy(
+            assigned =
+                part.assigned + held.mapValues { (name, content) -> content.placeholder(checkNotNull(staged.field(name))) },
+        )
     val written = encoder(part.id, staged).record(part.definition.use(arguments), plain.construct()).copy(types = part.types)
-    val record = chosen.keys.fold(written) { into, name -> into.with(name, checkNotNull(staged.field(name))) }
+    val record = (held.keys + inputs.keys).fold(written) { into, name -> into.with(name, checkNotNull(staged.field(name))) }
     return part.ownerField?.let { record.with(it.serialized, DataValue.UNFILLED) } ?: record
 }
 

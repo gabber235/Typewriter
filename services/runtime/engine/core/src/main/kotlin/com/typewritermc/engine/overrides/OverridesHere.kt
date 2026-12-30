@@ -10,7 +10,9 @@ import com.typewritermc.formula.execution.EngineOverrides
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.values.ValueSource
+import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.Place
@@ -24,6 +26,11 @@ internal class OverridesHere(
     override val engine: Engine get() = reads.read(ThisEngine)
 
     override fun on(variable: ResourceId): List<ResourceIdentity<*>> = reads.read(OverridesOn(variable))
+
+    override fun on(
+        variable: ResourceId,
+        copy: InstancePath,
+    ): List<ResourceIdentity<*>> = reads.read(OverridesOnCopy(variable, copy))
 
     override fun appliesTo(
         override: ResourceIdentity<*>,
@@ -57,8 +64,12 @@ private data object OverridesByVariable : Query<EngineState, Map<ResourceId, Lis
     override fun compute(): Map<ResourceId, List<ResourceIdentity<*>>> =
         reads
             .read(EntriesOf(OverrideEntry::class, null))
-            .sortedWith(compareBy({ it.priority }, { it.id.resource.value }))
-            .groupBy({ (it.entry as OverrideEntry<*>).variable.target.toSkir() }, { it.id })
+            .sortedWith(
+                compareBy({ it.priority }, { it.id.resource.value }, {
+                    it.id.path.segments
+                        .joinToString("/")
+                }),
+            ).groupBy({ (it.entry as OverrideEntry<*>).variable.target.toSkir() }, { it.id })
 }
 
 /** The overrides on [variable]. Its answer cuts off, so another override changes nothing for its readers. */
@@ -67,6 +78,19 @@ private data class OverridesOn(
 ) : Query<EngineState, List<ResourceIdentity<*>>> {
     context(reads: QueryReads<EngineState>)
     override fun compute(): List<ResourceIdentity<*>> = reads.read(OverridesByVariable)[variable].orEmpty()
+}
+
+/** The overrides that can be about the [copy] of [variable], so one in another use changes nothing for its readers. */
+private data class OverridesOnCopy(
+    val variable: ResourceId,
+    val copy: InstancePath,
+) : Query<EngineState, List<ResourceIdentity<*>>> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): List<ResourceIdentity<*>> {
+        val overrides = reads.read(OverridesOn(variable)).ifEmpty { return emptyList() }
+        val copies = valuesOf(reads).copies ?: return overrides
+        return overrides.filter { copies.follows(it.resource.toSkir(), it.path.segments, variable, copy.segments) }
+    }
 }
 
 /** Whether [player] is inside an audience that [override] hangs under. */

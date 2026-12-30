@@ -145,7 +145,7 @@ private fun Checker.lowerStored(
 ): TypeUse {
     answer(name, NameMeaning.Resource(target), emptyList())
     val value = environment.reference(target) ?: return ERROR
-    if (value.fields != null) return applyArguments(node, normalize(value.type), arguments)
+    if (value.fields != null || value.isBook) return applyArguments(node, normalize(value.type), arguments)
     val naming = value.type
     if (naming != TYPE_VALUE) {
         report(name.span, "formula_not_a_type", "`${name.text}` is not a type")

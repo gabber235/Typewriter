@@ -13,6 +13,7 @@ import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.toFormulaValue
 import com.typewritermc.identity.Id
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Thing
 import com.typewritermc.identity.restsOn
 import com.typewritermc.stored.Owner
@@ -56,6 +57,8 @@ internal class StoredVariableRows(
         ) { now.exported(variable, keys, ReadAs.SAVED) }
     }
 
+    override fun at(path: InstancePath) = StoredVariableRows(values, tx, reads, environment.at(path), locals, now.at(path))
+
     override fun field(
         variable: ResourceId,
         thing: Any,
@@ -69,7 +72,7 @@ internal class StoredVariableRows(
             field.id,
             toFormula = { it.toFormulaValue(field.type, field.default, values.catalog) },
             toStored = { stored(field.type, it) },
-        ) { now.default(field) }
+        ) { now.default(field, held) }
     }
 
     override fun make(

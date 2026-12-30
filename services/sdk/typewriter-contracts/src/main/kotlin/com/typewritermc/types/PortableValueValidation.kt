@@ -203,4 +203,6 @@ fun LinkTarget.requireValid(): LinkTarget =
     apply {
         resource.requireValid()
         opposite?.requireValid()
+        inlet?.requireValid()
+        require(inlet == null || opposite == null) { "A link through an inlet has no opposite path." }
     }

@@ -15,7 +15,6 @@ import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.compiled_content.CompilationContext
-import skirout.editor.v1.compiled_content.CompiledResourceKey
 import kotlin.reflect.KClass
 
 /**
@@ -31,16 +30,22 @@ class CompiledContent(
     private val published: List<PublishedEntry<*>> =
         graph.elements.mapNotNull { (key, element) ->
             val entry = element as? Entry ?: return@mapNotNull null
-            val page = graph.resources[CompiledResourceKey(source = entry.page.target.toSkir(), context = CompilationContext.Root)] as? Page
+            val page = graph.resources[key.copy(source = entry.page.target.toSkir())] as? Page
 
             @Suppress("UNCHECKED_CAST")
-            val about = graph.typeArguments[key].orEmpty().firstOrNull { Event::class.java.isAssignableFrom(it.java) } as KClass<out Event>?
+            val about =
+                graph.typeArguments[key.source].orEmpty().firstOrNull {
+                    Event::class.java.isAssignableFrom(
+                        it.java,
+                    )
+                } as KClass<out Event>?
+            val path = InstancePath(key.context.instancePath.segments)
             PublishedEntry(
-                ResourceIdentity(key.source.toResourceId(), InstancePath(key.context.instancePath.segments)),
+                ResourceIdentity(key.source.toResourceId(), path),
                 entry,
-                if (entry is Prioritized) values.execution.priorityOf(key.source) else 0,
+                if (entry is Prioritized) values.execution.priorityOf(key.source, path) else 0,
                 about,
-                page?.book?.target?.let { ResourceIdentity<Book>(it, InstancePath(key.context.instancePath.segments)) },
+                page?.book?.target?.let { ResourceIdentity<Book>(it, path) },
             )
         }
     private val byId = published.associateBy { it.id }

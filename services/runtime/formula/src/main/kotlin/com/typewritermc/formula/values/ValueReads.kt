@@ -4,6 +4,7 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.discovery.LiteralNames
 import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.books.BookCopies
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
@@ -81,6 +82,9 @@ interface ValueReads {
 
     /** What naming [resource] reads, as its hooks export it, or null when it exports nothing and naming it gives a reference. */
     fun exportOf(resource: ResourceId): CompiledExport?
+
+    /** The copies of what is in reusable books, which only a publication has. */
+    val copies: BookCopies? get() = null
 
     /** Whether [resource] exports a value for each set of its keys, which overrides can change. */
     fun hasRows(resource: ResourceId): Boolean = exportOf(resource) is CompiledExport.StoredWrapper

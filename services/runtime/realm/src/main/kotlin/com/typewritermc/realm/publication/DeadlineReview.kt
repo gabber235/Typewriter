@@ -7,13 +7,21 @@ import com.typewritermc.engine.CompiledArtifact
 import com.typewritermc.events.CalendarSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberFields
+import com.typewritermc.formula.books.BookCopies
+import com.typewritermc.formula.books.isReusable
+import com.typewritermc.identity.InstancePath
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.authoring.OwnerOf
 import com.typewritermc.realm.checking.contentOfDeadline
 import com.typewritermc.realm.storage.CalendarSubscription
 import com.typewritermc.realm.storage.DeadlineSubscription
 import com.typewritermc.realm.storage.StoredRepository
+import com.typewritermc.types.Resource
 import com.typewritermc.types.catalog.mapTypeUses
 import com.typewritermc.types.field
+import com.typewritermc.types.toResourceId
+import com.typewritermc.types.toSkir
 import com.typewritermc.types.unwrapNamed
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -107,16 +115,31 @@ internal class DeadlineReview(
         private val view: AuthoringView,
         private val resources: Map<ResourceId, ResourceReadiness>,
     ) {
+        /** The copies that the uses in the saved content make, or null without any reusable book. A broken use makes none. */
+        private val copies: BookCopies? =
+            if (view.resources.values.none { it.isReusable }) {
+                null
+            } else {
+                val ready = view.resources.filterKeys { resources[it] is ResourceReadiness.Ready }
+                val owners = view.read { reads -> ready.keys.mapNotNull { id -> reads.read(OwnerOf(id))?.let { id to it } }.toMap() }
+                BookCopies(ready, owners, view.catalog.checked)
+            }
+
+        private fun copiesOf(entry: ResourceId): List<ResourceIdentity<*>> =
+            (copies?.pathsOf(entry) ?: setOf(emptyList())).map { ResourceIdentity<Resource>(entry.toResourceId(), InstancePath(it)) }
+
         /** The events of the saved content that wait for a variable, by their subscription. */
         val subscriptions: Map<String, DeadlineSubscription> =
             entriesOf(DeadlineSubscriberDefinition.id)
-                .mapNotNull { (entry, record) ->
-                    DataValue.RecordWrapper(record.payload).variable()?.let { DeadlineSubscription(entry, it) }
+                .flatMap { (entry, record) ->
+                    val variable = DataValue.RecordWrapper(record.payload).variable()
+                    if (variable == null) emptyList() else copiesOf(entry).map { DeadlineSubscription(it, variable) }
                 }.associateBy { it.encoded }
 
         /** What the saved content still waits for, by a variable or by a schedule. */
         val kept: Set<String> =
-            subscriptions.keys + entriesOf(CalendarSubscriberDefinition.id).keys.map { CalendarSubscription(it).encoded }
+            subscriptions.keys +
+                entriesOf(CalendarSubscriberDefinition.id).keys.flatMap(::copiesOf).map { CalendarSubscription(it).encoded }
 
         private fun entriesOf(type: TypeDefinitionId) =
             view.resources.filterValues { view.catalog.checked.isNominalSubtype(it.configuration.definition, type) }
@@ -127,7 +150,7 @@ internal class DeadlineReview(
         ): Diagnostic =
             publicationDiagnostic(
                 STILL_RUNNING,
-                "`${nameOf(subscription.entry, released)}` is running right now. It can go once that is done.",
+                "`${nameOf(subscription.entry.resource.toSkir(), released)}` is running right now. It can go once that is done.",
             )
 
         fun stillWaiting(
@@ -135,12 +158,12 @@ internal class DeadlineReview(
             jobs: Int,
             released: Map<ResourceId, DataValue.RecordWrapper>,
         ): Diagnostic {
-            val entry = nameOf(subscription.entry, released)
+            val entry = nameOf(subscription.entry.resource.toSkir(), released)
             val variable = nameOf(subscription.variable, released)
             val at =
                 when {
-                    subscription.entry in view.resources -> {
-                        ValueLocation(resource = subscription.entry, path = DeadlineSubscriberFields.variable.path)
+                    subscription.entry.resource.toSkir() in view.resources -> {
+                        ValueLocation(resource = subscription.entry.resource.toSkir(), path = DeadlineSubscriberFields.variable.path)
                     }
 
                     subscription.variable in view.resources -> {
@@ -159,28 +182,32 @@ internal class DeadlineReview(
 
         /** What is said about each event that is new or says another moment than it did in [released]. */
         fun moved(released: Map<ResourceId, DataValue.RecordWrapper>): List<Diagnostic> =
-            subscriptions.values.mapNotNull { subscription ->
-                if (resources[subscription.entry] !is ResourceReadiness.Ready || subscription.stays(released)) return@mapNotNull null
+            // Every use of a book has the same event, which is said once.
+            subscriptions.values.distinctBy { it.entry.resource }.mapNotNull { subscription ->
+                val entry = subscription.entry.resource.toSkir()
+                if (resources[entry] !is ResourceReadiness.Ready || subscription.stays(released)) return@mapNotNull null
                 val export = (resources[subscription.variable] as? ResourceReadiness.Ready)?.export as? CompiledExport.StoredWrapper
                 val path = export?.value?.holds ?: return@mapNotNull null
                 val variable = ValueLocation(resource = subscription.variable, path = path)
                 val rows = stored.count(StoredDeclaration.serializer.toJsonCode(StoredDeclaration.ContentWrapper(variable)))
                 if (rows == 0L) return@mapNotNull null
                 val message =
-                    "`${nameOf(subscription.entry, released)}` will look at ${values(rows.toInt())} of " +
+                    "`${nameOf(entry, released)}` will look at ${values(rows.toInt())} of " +
                         "`${nameOf(subscription.variable, released)}`, and runs at once where its deadline has already passed."
-                publicationDiagnostic(DEADLINE_MOVED, message, ValueLocation(resource = subscription.entry, path = DEADLINE_PATH))
+                publicationDiagnostic(DEADLINE_MOVED, message, ValueLocation(resource = entry, path = DEADLINE_PATH))
                     .copy(severity = DiagnosticSeverity.WARNING)
             }
 
         /** Whether this event says the same moment for every value as in [released], because all that says it is the same. */
-        private fun DeadlineSubscription.stays(released: Map<ResourceId, DataValue.RecordWrapper>): Boolean =
-            released[entry]?.variable() == variable &&
-                view.read { reads -> with(reads) { contentOfDeadline(entry, view.resources) } }.all { place ->
+        private fun DeadlineSubscription.stays(released: Map<ResourceId, DataValue.RecordWrapper>): Boolean {
+            val event = entry.resource.toSkir()
+            return released[event]?.variable() == variable &&
+                view.read { reads -> with(reads) { contentOfDeadline(event, view.resources) } }.all { place ->
                     val next = (resources[place.resource] as? ResourceReadiness.Ready)?.value?.value
                     // A release names every type in full.
                     next?.mapTypeUses(view.catalog.checked::expand)?.valueAt(place.path) == released[place.resource]?.valueAt(place.path)
                 }
+        }
 
         private fun nameOf(
             resource: ResourceId,

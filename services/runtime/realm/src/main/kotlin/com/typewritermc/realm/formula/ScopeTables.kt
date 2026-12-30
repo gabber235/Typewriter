@@ -13,6 +13,7 @@ import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.importerOf
+import com.typewritermc.realm.authoring.isReused
 import com.typewritermc.realm.authoring.tracked
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -190,34 +191,49 @@ internal fun levelsAt(at: ValueLocation): Sequence<Set<LevelKey>> {
     ).asSequence().map { withIncludes(it) }
 }
 
-/** What the books imported where [at] sits go by there, each name with the books it means. */
+/** What the books imported where [at] sits go by there, each name with the books it means. No reusable book is among them. */
 context(reads: RealmReads)
 internal fun bookNamesAt(at: ValueLocation): Map<String, Set<ResourceId>> =
     importerOf(at.resource)?.let { reads.read(ImportedBookNames(it)) }.orEmpty()
+
+/** What the reusable books imported where [at] sits go by there, each name with the books it means. */
+context(reads: RealmReads)
+internal fun reusableBookNamesAt(at: ValueLocation): Map<String, Set<ResourceId>> =
+    importerOf(at.resource)?.let { reads.read(ImportedBookNames(it, reusable = true)) }.orEmpty()
 
 /** Every name the books imported where [at] sits hold, each with what it means in any of them: the level after all of [levelsAt]. */
 context(reads: RealmReads)
 internal fun importedNamesAt(at: ValueLocation): Map<String, Set<ResourceId>> =
     importerOf(at.resource)?.let { reads.read(ImportedNames(it)) }.orEmpty()
 
-/** Every name in the contents of the book [resource], with what it means there. */
+/**
+ * Every name in the contents of the book [resource], with what it means there, for the books that import it. A reusable book
+ * gives none: what it shows is read of one of its uses.
+ */
 internal data class NamesInBook(
     override val resource: ResourceId,
 ) : ResourceKey(),
     RealmQuery<Map<String, Set<ResourceId>>> {
     context(reads: RealmReads)
     override fun compute(): Map<String, Set<ResourceId>> =
-        contentsOf(resource).flatMap { reads.read(NamesOnLevels.row(it)).orEmpty().values }.together()
+        if (isReused(resource)) {
+            emptyMap()
+        } else {
+            contentsOf(resource).flatMap { reads.read(NamesOnLevels.row(it)).orEmpty().values }.together()
+        }
 }
 
-/** Every name in the books [resource] imports. One answer for every formula there, so a lookup does not visit each book. */
+/** Every name in the books [resource] imports, and those of the reusable ones among them. One answer for every formula there, so a lookup does not visit each book. */
 private data class ImportedNames(
     override val resource: ResourceId,
 ) : ResourceKey(),
     RealmQuery<Map<String, Set<ResourceId>>> {
     context(reads: RealmReads)
     override fun compute(): Map<String, Set<ResourceId>> =
-        reads.read(ImportedBooks(resource)).map { reads.read(NamesInBook(it)) }.together()
+        (
+            reads.read(ImportedBooks(resource)).map { reads.read(NamesInBook(it)) } +
+                reads.read(ImportedBookNames(resource, reusable = true))
+        ).together()
 }
 
 private fun List<Map<String, Set<ResourceId>>>.together(): Map<String, Set<ResourceId>> {

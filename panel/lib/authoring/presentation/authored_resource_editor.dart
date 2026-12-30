@@ -74,6 +74,9 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         : ref.watch(resourceIssuesProvider(scope));
     final issues =
         projected?.value ?? ResourceIssues.evaluate(document: observation);
+    final viewedUses = scope == null
+        ? const <skir.ResourceId, skir.ResourceId>{}
+        : ref.watch(viewedUsesProvider(scope));
     final workScope = ref.watch(localWorkScopeProvider);
     final engines = scope == null
         ? null
@@ -228,6 +231,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               prepareInputFixes: scope == null ? null : prepareInputFixes,
               offerTypes: scope == null ? null : offerTypes,
               issues: issues,
+              viewedUses: viewedUses,
             )
           : null,
       [
@@ -250,6 +254,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     host?.update(
       source: observation,
       issues: issues,
+      viewedUses: viewedUses,
       capabilities: capabilities,
       available: enabled,
       readOnly: readOnly || edit == null,

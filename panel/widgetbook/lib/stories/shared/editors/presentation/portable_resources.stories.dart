@@ -277,6 +277,7 @@ _PageFixture _pageFixture() {
   ];
   final snapshot = skir.EditorCatalog(
     chainInputs: skir.ChainInputs.defaultInstance,
+    reuse: skir.ReuseTypes.defaultInstance,
     resourceDisplays: [
       for (final type in [entryType, cueType]) nameResourceDisplay(type),
     ],
@@ -385,6 +386,7 @@ _PageFixture _pageFixture() {
       second: firstEntry,
       firstLocation: _itemPath("elements", "introduction"),
       secondLocation: null,
+      inlet: null,
     ),
     skir.LinkProjection(
       contract: pageRelation,
@@ -392,6 +394,7 @@ _PageFixture _pageFixture() {
       second: secondEntry,
       firstLocation: _itemPath("elements", "reward"),
       secondLocation: null,
+      inlet: null,
     ),
     skir.LinkProjection(
       contract: graphRelation,
@@ -399,6 +402,7 @@ _PageFixture _pageFixture() {
       second: secondEntry,
       firstLocation: _fieldPath("next"),
       secondLocation: _fieldPath("previous"),
+      inlet: null,
     ),
     skir.LinkProjection(
       contract: ownershipRelation,
@@ -406,6 +410,7 @@ _PageFixture _pageFixture() {
       second: cue,
       firstLocation: _itemPath("cues", "dialogue"),
       secondLocation: _fieldPath("owner"),
+      inlet: null,
     ),
   ];
   final draft = AuthoringEdit.fromState(

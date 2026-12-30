@@ -203,20 +203,7 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
                     ),
                 overflow: TextOverflow.ellipsis,
               )
-            : _ResourceReferenceAppearance(
-                resource: link.target.resource,
-                scope: selectedRow?.scope ?? scope,
-                role: skir.PresentationRole.referencePreview,
-                render: (node, targetScope, _) =>
-                    PortablePresentationNodeRenderer(
-                      node: node,
-                      scope: targetScope,
-                    ),
-                fallback: (appearance, problem) => switch (appearance) {
-                  final known? when problem == null => Text(known.label),
-                  _ => _MissingLinkTarget(problem: problem),
-                },
-              );
+            : _LinkTargetName(link.target, selectedRow?.scope ?? scope);
         final identityAndChoose = InputDecorator(
           decoration: style.decoration.copyWith(enabled: enabled),
           child: DefaultTextStyle.merge(
@@ -427,19 +414,7 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
                 ),
             overflow: TextOverflow.ellipsis,
           )
-        : _ResourceReferenceAppearance(
-            resource: link.target.resource,
-            scope: selectedRow?.scope ?? scope,
-            role: skir.PresentationRole.referencePreview,
-            render: (node, targetScope, _) => PortablePresentationNodeRenderer(
-              node: node,
-              scope: targetScope,
-            ),
-            fallback: (appearance, problem) => switch (appearance) {
-              final known? when problem == null => Text(known.label),
-              _ => _MissingLinkTarget(problem: problem),
-            },
-          );
+        : _LinkTargetName(link.target, selectedRow?.scope ?? scope);
     final content = InputDecorator(
       decoration: style.decoration.copyWith(enabled: enabled),
       child: DefaultTextStyle.merge(
@@ -559,6 +534,39 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What a link leads to, with the inlet it goes in through.
+final class _LinkTargetName extends StatelessWidget {
+  const _LinkTargetName(this.target, this.scope);
+
+  final skir.LinkTarget target;
+  final PortablePresentationScope scope;
+
+  @override
+  Widget build(BuildContext context) => switch (target.inlet) {
+    null => _name(target.resource),
+    final inlet => Row(
+      spacing: context.spacing.space1,
+      children: [
+        Flexible(child: _name(target.resource)),
+        const Icon(Icons.login, size: 16),
+        Flexible(child: _name(inlet)),
+      ],
+    ),
+  };
+
+  Widget _name(skir.ResourceId resource) => _ResourceReferenceAppearance(
+    resource: resource,
+    scope: scope,
+    role: skir.PresentationRole.referencePreview,
+    render: (node, targetScope, _) =>
+        PortablePresentationNodeRenderer(node: node, scope: targetScope),
+    fallback: (appearance, problem) => switch (appearance) {
+      final known? when problem == null => Text(known.label),
+      _ => _MissingLinkTarget(problem: problem),
+    },
+  );
 }
 
 /// Stands in for a link whose target cannot be shown, such as a resource that

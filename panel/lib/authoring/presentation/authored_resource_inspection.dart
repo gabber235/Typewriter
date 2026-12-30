@@ -50,12 +50,24 @@ final class _AuthoredResourceInspectionState
     extends State<AuthoredResourceInspection> {
   late RealmEditingBinding _binding;
 
+  /// The book whose uses can need a look because of what is edited here.
+  skir.ResourceId? _used;
+
   @override
   void initState() {
     super.initState();
+    _attach();
+  }
+
+  /// A change to a book with uses waits until its author has seen which of them
+  /// need a look.
+  void _attach() {
+    _used = widget.workspace.document.usedBookShapedBy(widget.resource);
     _binding = widget.workspace.attach(
       widget.resource,
-      policy: widget.commitPolicy,
+      policy: _used == null
+          ? widget.commitPolicy
+          : EditorCommitPolicy.applyResource,
     )..addListener(_updated);
   }
 
@@ -72,10 +84,7 @@ final class _AuthoredResourceInspectionState
       _binding
         ..removeListener(_updated)
         ..detach();
-      _binding = widget.workspace.attach(
-        widget.resource,
-        policy: widget.commitPolicy,
-      )..addListener(_updated);
+      _attach();
     }
   }
 
@@ -178,16 +187,24 @@ final class _AuthoredResourceInspectionState
             creationOnly: true,
           ),
         if (widget.role == skir.PresentationRole.workspace)
+          ViewAsChoice(document: _binding.document, page: widget.resource),
+        if (widget.role == skir.PresentationRole.workspace)
           Expanded(child: editor)
         else
           editor,
         if (widget.role == skir.PresentationRole.inspector &&
-            widget.part == null)
+            widget.part == null) ...[
           IncomingLinksTable(
             binding: _binding,
             commands: widget.commands,
             openResource: widget.openResource,
           ),
+          UsesTable(
+            binding: _binding,
+            commands: widget.commands,
+            openResource: widget.openResource,
+          ),
+        ],
         if (widget.role == skir.PresentationRole.inspector &&
             widget.part == null &&
             configuration != null)
@@ -196,6 +213,12 @@ final class _AuthoredResourceInspectionState
             binding: _binding,
             commands: widget.commands,
             openResource: widget.openResource,
+          ),
+        if (_used case final used?)
+          UsesToLookAt(
+            before: widget.workspace.workspace.confirmed,
+            after: _binding.document,
+            book: used,
           ),
         if (_binding.status case final message?) Text(message),
         ApplyControls(control: _binding.control),

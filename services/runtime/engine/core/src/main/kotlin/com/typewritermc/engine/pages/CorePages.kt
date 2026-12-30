@@ -7,6 +7,7 @@ import com.typewritermc.authoring.TimelineEntryPlacement
 import com.typewritermc.elements.Entry
 import com.typewritermc.library.Book
 import com.typewritermc.library.BookPages
+import com.typewritermc.library.ConnectablePage
 import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
 import com.typewritermc.types.Ref
@@ -60,7 +61,7 @@ data class SequencePage(
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
     override val elements: List<Ref<PageElements.Page, SequenceEntry>> = emptyList(),
-) : Page,
+) : ConnectablePage,
     GraphLayout
 
 @TypewriterType(id = "01a0b185a1d5743ca86b82d4d61e1041")
@@ -89,5 +90,5 @@ data class ManifestPage(
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
     override val elements: List<Ref<PageElements.Page, ManifestEntry>> = emptyList(),
-) : Page,
+) : ConnectablePage,
     GraphLayout

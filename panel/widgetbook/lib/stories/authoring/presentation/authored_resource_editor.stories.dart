@@ -116,6 +116,7 @@ messageFixture({bool unfilled = false}) {
   final checked = CheckedEditorCatalog(
     skir.EditorCatalog(
       chainInputs: skir.ChainInputs.defaultInstance,
+      reuse: skir.ReuseTypes.defaultInstance,
       resourceDisplays: const [],
       resourceOperations: const [],
       generation: generation,

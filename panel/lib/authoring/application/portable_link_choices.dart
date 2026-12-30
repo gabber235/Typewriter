@@ -207,14 +207,25 @@ extension ReferencePlanning on PortableAuthoringView {
           skir.LinkTarget(
             resource: skir.ResourceId.defaultInstance,
             opposite: null,
+            inlet: null,
           ),
     );
+    // A page does not name the use of a book among what it holds. Where one can
+    // stand follows from the inlets and outlets of its book.
+    final standing = relation.ownsResources && isUse(source.resource, catalog);
+    bool accepted(skir.ResourceMatch target) =>
+        standing ||
+        catalog.fits(sourceRecord.configuration, target) == ResourceFit.yes;
     final targets = <PortableLinkTargetChoice>[];
     for (final id in among ?? resources.keys) {
       final record = resource(id);
       if (record == null) continue;
+      if (relation.linksResources) {
+        targets.addAll(_pointChoices(id, reference.target, catalog));
+      }
       if (catalog.fits(record.configuration, reference.target) !=
-          ResourceFit.yes) {
+              ResourceFit.yes &&
+          !(relation.ownsResources && isUse(id, catalog))) {
         continue;
       }
       final oppositeBindings = catalog
@@ -224,9 +235,7 @@ extension ReferencePlanning on PortableAuthoringView {
       final compatibleBindings = oppositeBindings
           .where(
             (candidate) => switch (candidate.target) {
-              final target? when candidate.isAvailable =>
-                catalog.fits(sourceRecord.configuration, target) ==
-                    ResourceFit.yes,
+              final target? when candidate.isAvailable => accepted(target),
               _ => false,
             },
           )
@@ -247,14 +256,10 @@ extension ReferencePlanning on PortableAuthoringView {
           .where((location) => location.endpoint == opposite.id)
           .toList();
       final compatibleLocations = locations.where(
-        (location) =>
-            catalog.fits(sourceRecord.configuration, location.target) ==
-            ResourceFit.yes,
+        (location) => accepted(location.target),
       );
       final compatibleCollections = collections.where(
-        (location) =>
-            catalog.fits(sourceRecord.configuration, location.target) ==
-            ResourceFit.yes,
+        (location) => accepted(location.target),
       );
       for (final location in compatibleLocations) {
         final previous = switch (record.readAt(location.path)) {
@@ -273,6 +278,7 @@ extension ReferencePlanning on PortableAuthoringView {
                 skir.LinkTarget(
                   resource: source.resource,
                   opposite: source.path,
+                  inlet: null,
                 ),
           ),
         );
@@ -335,6 +341,33 @@ extension ReferencePlanning on PortableAuthoringView {
         targets: List.unmodifiable(targets),
       ),
     ]);
+  }
+
+  /// The inlets of the use [id] that lead to something [target] accepts, or the
+  /// outlet [id] itself, since what is behind one differs per use.
+  Iterable<PortableLinkTargetChoice> _pointChoices(
+    skir.ResourceId id,
+    skir.ResourceMatch target,
+    CheckedEditorCatalog catalog,
+  ) sync* {
+    PortableLinkTargetChoice choice({skir.ResourceId? inlet}) =>
+        PortableLinkTargetChoice(
+          resource: id,
+          inlet: inlet,
+          automaticCounterpart: true,
+          existing: const [],
+          creatable: const [],
+        );
+    if (isOutlet(id, catalog)) yield choice();
+    if (!isUse(id, catalog)) return;
+    for (final inlet in inletsOf(id, catalog)) {
+      final end = behindInlet(inlet, catalog);
+      final record = end == null ? null : resource(end);
+      if (record != null &&
+          catalog.fits(record.configuration, target) == ResourceFit.yes) {
+        yield choice(inlet: inlet);
+      }
+    }
   }
 
   /// Resolves an automatic or explicitly selected inverse to stable locations.
@@ -429,6 +462,7 @@ extension ReferencePlanning on PortableAuthoringView {
           target: skir.LinkTarget(
             resource: plan.source.source,
             opposite: plan.source.id.location.path,
+            inlet: null,
           ),
         ),
       );
@@ -509,6 +543,7 @@ extension ReferencePlanning on PortableAuthoringView {
               target: skir.LinkTarget(
                 resource: plan.source.source,
                 opposite: plan.source.id.location.path,
+                inlet: null,
               ),
             ),
           );
@@ -539,6 +574,7 @@ extension ReferencePlanning on PortableAuthoringView {
         source: plan.source,
         target: target.resource,
         counterpart: resolved,
+        inlet: target.inlet,
       ),
       materializations: materializations,
     );
@@ -674,6 +710,7 @@ extension ResolvedReferenceEditing on PortableAuthoringEdit {
       connection.source,
       connection.target,
       counterpart: connection.counterpart,
+      inlet: connection.inlet,
     );
   }
 }

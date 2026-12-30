@@ -32,12 +32,13 @@ import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * What an edit wrote that the realm finishes: the [resources] it changed, whose names bind, what it [stated] its creator
- * left alone in a formula of them, which no text shows once two elements swapped names, and the links it has [drawn].
+ * left alone in a formula of them, which no text shows once two elements swapped names, and the links it has [drawn] and [removed].
  */
 internal data class EditedContent(
     val resources: Set<ResourceId>,
     val stated: Map<ValueLocation, StoredFormula> = emptyMap(),
     val drawn: Collection<LinkProjection> = emptyList(),
+    val removed: Collection<LinkProjection> = emptyList(),
 )
 
 /**
@@ -53,7 +54,7 @@ internal fun interface CommitRepairs {
     ): List<EditIntent>
 }
 
-/** The binder over this store's graph, and what fills in the links an edit has drawn. */
+/** The binder over this store's graph, what fills in the links an edit has drawn, and what those say of inlets and outlets. */
 internal fun AuthoringViewStore.commitRepairs(): CommitRepairs =
     CommitRepairs {
         saved,
@@ -61,7 +62,9 @@ internal fun AuthoringViewStore.commitRepairs(): CommitRepairs =
         changed,
         work,
         ->
-        repairIntents(saved, candidate, changed, work) + fillingIntents(candidate, changed.drawn, work)
+        repairIntents(saved, candidate, changed, work) +
+            fillingIntents(candidate, changed.drawn, work) +
+            pointIntents(saved, candidate, changed.drawn, changed.removed, work)
     }
 
 /** A name as a formula looks it up: on its own, or behind the name of a [book]. */

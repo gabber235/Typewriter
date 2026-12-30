@@ -7,9 +7,11 @@ import com.typewritermc.formula.execution.ReadRow
 import com.typewritermc.formula.execution.variableRows
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.Place
 import com.typewritermc.stored.ServerOn
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
@@ -36,24 +38,30 @@ import kotlin.time.toKotlinInstant
 
 /** How the event [entry] waits for what [variable] says. An event that moves to another variable waits as another one. */
 internal data class DeadlineSubscription(
-    val entry: ResourceId,
+    val entry: ResourceIdentity<*>,
     val variable: ResourceId,
 ) {
-    val encoded: String get() = PREFIX + JsonArray(listOf(JsonPrimitive(entry.value), JsonPrimitive(variable.value)))
+    val encoded: String get() = PREFIX + JsonArray(listOf(entry.json(), JsonPrimitive(variable.value)))
 
     companion object {
         const val PREFIX = "deadline-event:"
 
         fun decode(encoded: String): DeadlineSubscription {
-            val (entry, variable) = Json.parseToJsonElement(encoded.removePrefix(PREFIX)).jsonArray.map { it.jsonPrimitive.content }
-            return DeadlineSubscription(ResourceId(value = entry), ResourceId(value = variable))
+            val (entry, variable) = Json.parseToJsonElement(encoded.removePrefix(PREFIX)).jsonArray
+            return DeadlineSubscription(entry.copy(), ResourceId(value = variable.jsonPrimitive.content))
         }
     }
 }
 
 /** The events that wait for a moment [variable] says, as they do in this publication. */
 internal fun ExecutionValues.waitingFor(variable: ResourceId): List<DeadlineSubscription> =
-    waiting[variable].orEmpty().map { DeadlineSubscription(it, variable) }
+    waiting[variable].orEmpty().flatMap(::copiesOf).map { DeadlineSubscription(it, variable) }
+
+/** Those that wait for a moment the row at [place] says, which are of the same use as that row. */
+internal fun ExecutionValues.waitingFor(place: Place): List<DeadlineSubscription> {
+    val variable = (place.declaration as Declaration.Content).resource.toSkir()
+    return waiting[variable].orEmpty().flatMap { copiesFor(it, variable, copyOf(place)) }.map { DeadlineSubscription(it, variable) }
+}
 
 /** The moment this event waits for while its variable reads as [row], which is none without one. */
 internal fun DeadlineSubscription.moment(
@@ -161,7 +169,7 @@ internal class DeadlineEvents(
         val held = repository.deadlines(rows.keys).associate { (it.address to it.subscription) to it.at }
         val candidates =
             rows.flatMap { (address, row) ->
-                published.waitingFor(variable).map { Check(it, address, row) }
+                published.waitingFor(codec.place(address.wire())).map { Check(it, address, row) }
             }
         val refused = repository.refused(candidates.map { it.key })
         return candidates
@@ -210,7 +218,7 @@ internal class DeadlineEvents(
                 subscription to StoredAddress.decode(address)
             }
         val subscription = DeadlineSubscription.decode(encoded)
-        if (subscription !in published.waitingFor(subscription.variable)) return
+        if (subscription !in published.waitingFor(codec.place(address.wire()))) return
         val rows = published.seenBy(view, clock.evaluationTime())
         val row = view.answered { rows.reads(address, view.get(address)) } ?: return
         val moments = view.answered { mapOf(encoded to subscription.moment(published, row)) } ?: return
@@ -241,7 +249,7 @@ internal class DeadlineEvents(
                 val given = execution.passed(codec.place(address.wire()), passed.row)
                 // Nothing runs a moment twice, so unlike a change that a closed book ignores, this is said.
                 check(given.protagonist == null || StoredFieldReads(execution, view).bookApplies(entry, given.reads)) {
-                    "The book of ${published.nameOf(entry)} did not apply when its deadline passed"
+                    "The book of ${published.nameOf(entry.resource.toSkir())} did not apply when its deadline passed"
                 }
                 given to (execution.field(entry, DeadlineSubscriberFields.changes.path, given.reads) as? Changes ?: Changes.NONE)
             } ?: return

@@ -666,6 +666,7 @@ val SdkRuntimeConformanceTest by testSuite {
                                 skirout.editor.v1.type_catalog.LinkTarget(
                                     resource = ResourceId("resource:1").toSkir(),
                                     opposite = null,
+                                    inlet = null,
                                 ),
                         ),
                     ),

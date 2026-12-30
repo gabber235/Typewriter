@@ -17,8 +17,10 @@ import com.typewritermc.engine.stored.covers
 import com.typewritermc.engine.stored.found
 import com.typewritermc.engine.stored.reaches
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.books.BookCopies
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
+import com.typewritermc.formula.chain.identity
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaOutput
@@ -35,6 +37,7 @@ import com.typewritermc.formula.values.valuePrefix
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
@@ -82,6 +85,15 @@ data class EngineState(
     val held: Set<Session> get() = claims.keys
 
     override val records: Map<ResourceId, AuthoringRecord> get() = content.values?.records.orEmpty()
+
+    /** Everything that runs, each copy of it that a use of a reusable book makes under its own path. */
+    internal val identities: Set<ResourceIdentity<*>>
+        get() =
+            content.values
+                ?.copies
+                ?.keys
+                ?.mapTo(linkedSetOf()) { it.identity }
+                .orEmpty()
 
     override fun values(reads: QueryReads<ValueSource>): ValueReads = EngineValueReads(reads)
 }
@@ -186,6 +198,11 @@ internal data class PublishedExport(
     override fun read(environment: EngineState): CompiledExport? = environment.content.values?.exports[resource]
 }
 
+/** The copies that uses of reusable books make in the applied publication, worked out anew for each one. */
+internal data object PublishedCopies : InputKey<EngineState, BookCopies?> {
+    override fun read(environment: EngineState): BookCopies? = environment.content.values?.copies
+}
+
 /** What chains carry through the applied publication, worked out anew for each one. */
 internal data object ChainsPublished : InputKey<EngineState, PublishedOutputs?> {
     override fun read(environment: EngineState): PublishedOutputs? = environment.content.values?.outputs
@@ -251,6 +268,8 @@ private class EngineValueReads(
     override val typeExtensions: Set<ExtensionName> get() = published.formulas.typeExtensions
 
     override val literals: LiteralNames get() = published.formulas.literals
+
+    override val copies: BookCopies? get() = reads.read(PublishedCopies)
 
     override fun owner(resource: ResourceId): ResourceId? = reads.read(PublishedOwner(resource))
 

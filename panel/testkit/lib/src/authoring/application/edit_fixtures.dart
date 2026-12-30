@@ -280,6 +280,7 @@ final class RelationEditFixture {
                       target: skir.LinkTarget(
                         resource: originalTarget,
                         opposite: includeOppositeLocation ? oppositePath : null,
+                        inlet: null,
                       ),
                     ),
                   )
@@ -312,6 +313,7 @@ final class RelationEditFixture {
                               target: skir.LinkTarget(
                                 resource: source,
                                 opposite: title.path,
+                                inlet: null,
                               ),
                             ),
                           )
@@ -328,6 +330,7 @@ final class RelationEditFixture {
           second: originalTarget,
           firstLocation: title.path,
           secondLocation: includeOppositeLocation ? oppositePath : null,
+          inlet: null,
         ),
       ],
       findings: saved.findings,
@@ -374,12 +377,17 @@ final class RelationEditFixture {
         target: skir.LinkTarget(
           resource: originalTarget,
           opposite: includeOppositeLocation ? oppositePath : null,
+          inlet: null,
         ),
       ),
       counterpart: skir.LinkOccurrence(
         id: skir.LinkOccurrenceId(endpoint: opposite, location: newOpposite),
         source: newTarget,
-        target: skir.LinkTarget(resource: source, opposite: title.path),
+        target: skir.LinkTarget(
+          resource: source,
+          opposite: title.path,
+          inlet: null,
+        ),
       ),
       alternateCounterpart: skir.LinkOccurrence(
         id: skir.LinkOccurrenceId(
@@ -387,7 +395,11 @@ final class RelationEditFixture {
           location: alternateOpposite,
         ),
         source: newTarget,
-        target: skir.LinkTarget(resource: source, opposite: title.path),
+        target: skir.LinkTarget(
+          resource: source,
+          opposite: title.path,
+          inlet: null,
+        ),
       ),
       newTarget: newTarget,
       originalOpposite: originalOpposite,

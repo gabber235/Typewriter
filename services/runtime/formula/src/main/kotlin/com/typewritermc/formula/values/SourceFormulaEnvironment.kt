@@ -7,6 +7,11 @@ import com.typewritermc.discovery.LiteralName
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.VarValueDefinition
+import com.typewritermc.formula.books.IsReused
+import com.typewritermc.formula.books.bookUsedBy
+import com.typewritermc.formula.books.isReusable
+import com.typewritermc.formula.books.shownOf
+import com.typewritermc.formula.books.usedBookType
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.check.CatalogType
@@ -43,6 +48,7 @@ import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+import com.typewritermc.formula.books.bookOfUse as usedBookOf
 import com.typewritermc.types.ResourceId as AuthorResourceId
 
 /**
@@ -54,7 +60,7 @@ class SourceFormulaEnvironment(
     private val at: ValueLocation?,
     private val reads: QueryReads<ValueSource>,
     private val values: ValueReads = valuesOf(reads),
-    private val place: FormulaPlace = FormulaPlace.Field(at?.path?.ownField),
+    private val place: FormulaPlace = FormulaPlace.of(at?.path),
 ) : FormulaEnvironment {
     private val checked = values.catalog
 
@@ -86,6 +92,7 @@ class SourceFormulaEnvironment(
     override fun reference(target: AuthorResourceId): ReferencedValue? {
         if (at == null) return null
         val type = reads.read(NamedAs(target.toSkir())) ?: return null
+        if (bookOfUse(type) == target) return ReferencedValue(type, isBook = true)
         if (!values.hasRows(target.toSkir())) return ReferencedValue(type)
         val fields = (reads.read(HoldsOf(target.toSkir())) as? VariableHolds.Things)?.fields?.associate { it.name to it.type }
         val given = values.isGiven(target.toSkir())
@@ -98,6 +105,22 @@ class SourceFormulaEnvironment(
         values.export(target.toSkir())?.let { reads.read(FormulasIn(it)).isNotEmpty() } == true
 
     override fun thingOf(type: TypeUse): AuthorResourceId? = variableOfThing(type)?.toResourceId()
+
+    override fun bookOfUse(type: TypeUse): AuthorResourceId? = usedBookOf(type)?.toResourceId()
+
+    override fun reusedIn(target: AuthorResourceId): AuthorResourceId? =
+        reads
+            .read(OwnerChain(target.toSkir()))
+            .lastOrNull { reads.read(IsReused(it)) }
+            ?.toResourceId()
+
+    override val standsIn: AuthorResourceId? get() = at?.resource?.toResourceId()
+
+    override fun isInside(book: AuthorResourceId): Boolean =
+        at != null && (at.resource == book.toSkir() || book.toSkir() in reads.read(OwnerChain(at.resource)))
+
+    override fun shownOf(book: AuthorResourceId): Map<String, List<AuthorResourceId>> =
+        values.shownOf(book.toSkir()).mapValues { (_, entries) -> entries.map { it.toResourceId() } }
 
     override fun catalogTypeNamed(name: String): List<CatalogType> = values.typeNames[name].orEmpty()
 
@@ -133,7 +156,7 @@ fun valuesOf(reads: QueryReads<ValueSource>): ValueReads = reads.environment.val
 
 /**
  * What naming [resource] gives: the type of its exported field, each Var in it reading as its value, the thing of a variable
- * with fields, or a Ref to its type. Null when it is gone.
+ * with fields, a use of its book for what is one and for a reusable book itself, or a Ref to its type. Null when it is gone.
  */
 data class NamedAs(
     override val resource: ResourceId,
@@ -150,6 +173,8 @@ data class NamedAs(
                 null -> null
             }
         }
+        val used = resource.takeIf { values.isReusable(it) } ?: values.bookUsedBy(resource)
+        used?.let { return usedBookType(it) }
         val export = values.export(resource) ?: return CONTENT_REFERENCE.use(listOf(checked.use))
         return checked.fieldType(export.path.segments)?.let(::readType)
     }

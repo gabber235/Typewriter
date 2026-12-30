@@ -180,7 +180,9 @@ private fun StoredFormula.writtenAt(
 /** The name a formula at this location sees for [target]: the nearest level that holds it, with what that level includes. Null when it is out of scope. */
 context(reads: RealmReads)
 internal fun ValueLocation.nameOf(target: ResourceId): String? =
-    levelsAt(this).firstNotNullOfOrNull { nameOn(it, target) } ?: nameOn(importedBooksWith(target).flatMap { contentsOf(it) }, target)
+    levelsAt(this).firstNotNullOfOrNull { nameOn(it, target) }
+        ?: nameOn(importedBooksWith(target).flatMap { contentsOf(it) }, target)
+        ?: reusableBookNamesAt(this).filterValues { target in it }.keys.minOrNull()
 
 context(reads: RealmReads)
 private fun nameOn(

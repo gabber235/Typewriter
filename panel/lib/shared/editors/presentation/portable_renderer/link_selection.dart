@@ -165,8 +165,17 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
         target.resource,
         context: scope.invocation,
       );
-      final label =
-          row?.label ?? resource?.appearance.label ?? target.resource.value;
+      final inlet = switch (target.inlet) {
+        final inlet? => projectionHost?.projectResource(
+          inlet,
+          context: scope.invocation,
+        ),
+        null => null,
+      };
+      final label = [
+        row?.label ?? resource?.appearance.label ?? target.resource.value,
+        ?inlet?.appearance.label,
+      ].join(", ");
       final typeLabel = resource == null
           ? "Resource"
           : scope.catalog?.typeSelectionName(resource.configuration) ??
@@ -174,13 +183,16 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
       if (target.automaticCounterpart) {
         choices.add(
           _AuthoredLinkChoice(
-            id: "$planId:${target.resource.value}:automatic",
+            id: "$planId:${target.resource.value}:${target.inlet?.value ?? ""}:automatic",
             plan: plan,
             target: target,
             kind: _AuthoredLinkChoiceKind.automatic,
             label: label,
             typeLabel: typeLabel,
-            subtitle: "Use the declared counterpart",
+            subtitle: switch (inlet) {
+              final inlet? => "Goes in through ${inlet.appearance.label}",
+              null => "Use the declared counterpart",
+            },
             row: row,
           ),
         );

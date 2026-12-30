@@ -60,6 +60,7 @@ val RuntimeCompilationEncodingTest by testSuite {
                         TypeDefinition.partial(id = id, representation = RepresentationTemplate.createScalar(kind = ScalarKind.BOOLEAN)),
                     ),
                 relations = emptyList(),
+                imports = emptyList(),
             )
 
         shouldThrow<IllegalArgumentException> { facts.canonicalized() }.message shouldBe
@@ -127,6 +128,7 @@ val RuntimeCompilationEncodingTest by testSuite {
                 edges = emptyList(),
                 types = listOf(definition),
                 relations = emptyList(),
+                imports = emptyList(),
             )
         val shard = facts.encodeShard()
 

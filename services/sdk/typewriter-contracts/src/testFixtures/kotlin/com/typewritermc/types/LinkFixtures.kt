@@ -11,10 +11,11 @@ import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
-/** A link to the resource [target] whose opposite end sits at its field [opposite], or nowhere when null. */
+/** A link to the resource [target], through its [inlet] if any, whose opposite end sits at its field [opposite], or nowhere when null. */
 fun linkTo(
     target: String,
     opposite: String?,
+    inlet: String? = null,
 ): DataValue =
     DataValue.LinkWrapper(
         LinkValue(
@@ -23,6 +24,7 @@ fun linkTo(
                 LinkTarget(
                     resource = ResourceId(value = target),
                     opposite = opposite?.let { ValuePath(segments = listOf(PathSegment.createField(name = it))) },
+                    inlet = inlet?.let { ResourceId(value = it) },
                 ),
         ),
     )

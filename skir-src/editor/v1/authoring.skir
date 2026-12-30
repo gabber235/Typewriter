@@ -159,6 +159,8 @@ struct ConnectIntent(84020020) {
   source: LinkOccurrence = 0;
   target: ResourceId = 1;
   counterpart: CounterpartChoice? = 2;
+  /// The inlet the link goes through, when target is a use of the book that has it.
+  inlet: ResourceId? = 3;
 }
 
 struct RetagIntent(84020021) {

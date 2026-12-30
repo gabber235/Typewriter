@@ -13,6 +13,7 @@ import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.Row
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.types.StandardTypes
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.DeclarationOwner
@@ -21,20 +22,33 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
-/** The sets for an applied style, starting at [subject] and following its owners. */
+/**
+ * The sets for an applied style, starting at [subject] and following its owners. What is in a reusable book then has those of
+ * each use on its [path], innermost first, and of what that use is in.
+ */
 data class ConfigurationSources(
     val section: ResourceId,
     val style: TypeUse,
     val subject: ResourceId,
+    val path: InstancePath = InstancePath(),
 ) : Query<ValueSource, List<ResourceId>> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): List<ResourceId> {
         val index = reads.read(ConfigurationIndex(section))
         val sources = linkedSetOf<ResourceId>()
-        sources.addAll(index[Match(style, subject)].orEmpty())
-        for (resource in reads.read(OwnerChain(subject))) sources.addAll(index[Match(style, resource)].orEmpty())
-        sources.addAll(index[Match(style, null)].orEmpty())
+        for (resource in around() + null) sources.addAll(index[Match(style, resource)].orEmpty())
         return sources.toList()
+    }
+
+    /** The [subject] and all it is in, nearest first. What several of the books on the way are in comes after all of them. */
+    context(reads: QueryReads<ValueSource>)
+    private fun around(): List<ResourceId> {
+        val uses = path.segments.asReversed().map { ResourceId(value = it) }
+        return (listOf(subject) + uses)
+            .flatMap { listOf(it) + reads.read(OwnerChain(it)) }
+            .asReversed()
+            .distinct()
+            .asReversed()
     }
 }
 

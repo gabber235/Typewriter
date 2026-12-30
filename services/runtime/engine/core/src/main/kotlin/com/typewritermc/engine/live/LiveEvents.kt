@@ -1,6 +1,7 @@
 package com.typewritermc.engine.live
 
 import com.typewritermc.authoring.BoundPath
+import com.typewritermc.authoring.TypedPath
 import com.typewritermc.authoring.bind
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.AppliesTo
@@ -191,7 +192,7 @@ private data class WatchedOf(
     private fun LivePlan.formulas(subject: Identity): List<BoundPath<*>> {
         val candidate = plan.params.filterIsInstance<Param.Candidate>().single { it.watches != null }
         return entriesFor(candidate.entry, subject)
-            .map { checkNotNull(candidate.watches).bind(it.resource) }
+            .map { checkNotNull(candidate.watches).bind(it) }
             .filter { it.watchedFor(subject) }
     }
 
@@ -226,7 +227,7 @@ internal class LiveSubject private constructor(
         id: ResourceIdentity<*>,
         param: Param.Candidate,
     ): Boolean {
-        param.watches?.let { return it.bind(id.resource) in key.keys.values }
+        param.watches?.let { return it.bind(id) in key.keys.values }
         val name = shape.entryKey(param) ?: return true
         return key.identities[name] == id
     }
@@ -239,6 +240,9 @@ internal class LiveSubject private constructor(
         ): LiveSubject = LiveSubject(shape, (shape as LiveShape<Live>).key(value))
     }
 }
+
+/** This field in the copy [entry] is of its resource. */
+private fun TypedPath<*, *>.bind(entry: ResourceIdentity<*>): BoundPath<*> = bind(entry.resource, entry.path.segments)
 
 /** The key a candidate of an entry type stands for, so a handler runs for the entry the value names and no other. */
 internal fun LiveShape<*>.entryKey(candidate: Param.Candidate): String? =

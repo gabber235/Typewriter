@@ -103,6 +103,7 @@ object BookInspectorPresentation : Authoring {
                 remainingFields {
                     exclude(library)
                     exclude(pages)
+                    exclude(points)
                 }
             }
         }

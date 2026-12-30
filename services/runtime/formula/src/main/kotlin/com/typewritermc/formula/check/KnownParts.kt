@@ -1,5 +1,6 @@
 package com.typewritermc.formula.check
 
+import com.typewritermc.stored.OF_USE
 import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.TypeUse
@@ -70,7 +71,7 @@ internal fun Checker.partOf(read: CheckedExpression): ReadPart? =
         }
 
         is ResourceRead -> {
-            val keys = read.keys.mapValues { (_, key) -> partOf(key) }
+            val keys = (read.keys + listOfNotNull(read.use).associateBy { OF_USE }).mapValues { (_, key) -> partOf(key) }
             val known = keys.filterValues { it != null }.mapValues { (_, key) -> checkNotNull(key) }
             if (known.size < keys.size || canChange(read.id)) null else ReadPart(ReadPart.Root.Kept(read.id, known, read.asked))
         }

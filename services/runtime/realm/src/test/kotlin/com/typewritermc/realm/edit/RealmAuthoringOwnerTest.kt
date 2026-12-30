@@ -372,7 +372,8 @@ val RealmAuthoringOwnerTest by testSuite {
             repeat(2) {
                 realm.commit(pairLink).shouldBeCommitted()
                 realm.restart()
-                realm.resources.getValue(target).linkOrNull("second") shouldBe LinkTarget(resource = source, opposite = path("first"))
+                realm.resources.getValue(target).linkOrNull("second") shouldBe
+                    LinkTarget(resource = source, opposite = path("first"), inlet = null)
 
                 realm.commit(unpairLink).shouldBeCommitted()
                 realm.restart()

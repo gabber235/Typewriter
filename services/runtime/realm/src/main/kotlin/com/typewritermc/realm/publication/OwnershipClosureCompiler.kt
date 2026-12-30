@@ -13,7 +13,9 @@ import com.typewritermc.engine.Root
 import com.typewritermc.engine.canonicalized
 import com.typewritermc.engine.semanticDigest
 import com.typewritermc.engine.storedTypes
+import com.typewritermc.library.BookDefinition
 import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.authoring.ImportedBooks
 import com.typewritermc.realm.authoring.judgedLinksAt
 import com.typewritermc.realm.authoring.linksAtEnd
 import com.typewritermc.services.libs.utils.sha256Hex
@@ -65,7 +67,7 @@ internal class OwnershipClosureCompiler(
 ) {
     context(snapshot: AuthoringView)
     fun compile(root: ResourceId): ResourceGraphCompileResult {
-        val (owned, ownersOf, links) = snapshot.judgedClosure(root, ownershipRelations)
+        val (owned, ownersOf, links, imports) = snapshot.judgedClosure(root, ownershipRelations)
         val diagnostics = mutableListOf<Diagnostic>()
         // A resource is published in one shard only, so one with more than one owner blocks every closure it is in.
         owned.filter { it != root && ownersOf[it].orEmpty().size > 1 }.forEach { child ->
@@ -82,6 +84,7 @@ internal class OwnershipClosureCompiler(
                             relation = projection.contract,
                             firstLocation = projection.firstLocation,
                             secondLocation = projection.secondLocation,
+                            inlet = projection.inlet,
                         ),
                 )
             }
@@ -133,6 +136,7 @@ internal class OwnershipClosureCompiler(
                     projectedEdges.sortedWith(compareBy({ it.source.source.value }, { it.target.source.value })).forEach { edge ->
                         append("|edge:").append(CompiledEdge.serializer.toJsonCode(edge))
                     }
+                    imports.forEach { append("|import:").append(it.value) }
                 },
             )
         if (diagnostics.isNotEmpty()) return ResourceGraphCompileResult.Blocked(fingerprint, diagnostics.distinctBy { it.id })
@@ -158,6 +162,7 @@ internal class OwnershipClosureCompiler(
                                 ownsResources = relation.ownsResources,
                             )
                         },
+                imports = imports,
             )
         val canonical = facts.canonicalized()
         return ResourceGraphCompileResult.Success(
@@ -167,11 +172,12 @@ internal class OwnershipClosureCompiler(
     }
 }
 
-/** A shard's closure as the graph judges its links: what it owns, each owned resource's owners, and the links at it. */
+/** A shard's closure as the graph judges its links: what it owns, each owned resource's owners, the links at it, and what it imports. */
 private data class JudgedClosure(
     val owned: Set<ResourceId>,
     val ownersOf: Map<ResourceId, List<ResourceId>>,
     val links: List<LinkProjection>,
+    val imports: List<ResourceId>,
 )
 
 /**
@@ -201,6 +207,13 @@ private fun AuthoringView.judgedClosure(
                     ownership.flatMap { linksAtEnd(child, it, TraversalDirection.REVERSE) }.map { it.first }.distinct()
                 },
                 owned.flatMap { judgedLinksAt(it) }.distinct().sortedByKeyOnce(::projectionKey),
+                if (resources[root]?.configuration?.definition ==
+                    BookDefinition.id
+                ) {
+                    reads.read(ImportedBooks(root)).sortedBy { it.value }
+                } else {
+                    emptyList()
+                },
             )
         }
     }

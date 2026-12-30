@@ -2,6 +2,7 @@ package com.typewritermc.engine.pages
 
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.bind
 import com.typewritermc.authoring.orNull
 import com.typewritermc.authoring.root
 import com.typewritermc.events.KEPT_VALUE
@@ -16,13 +17,18 @@ import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.Holds
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.TypewriterDynamicProvider
+import com.typewritermc.formula.books.usedBookType
 import com.typewritermc.formula.execution.fieldsType
 import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.heldFields
 import com.typewritermc.formula.isThing
 import com.typewritermc.formula.valueType
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.BookFields
 import com.typewritermc.library.PageElements
+import com.typewritermc.library.PageFields
+import com.typewritermc.library.nameOfUse
+import com.typewritermc.library.reusable
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.KeyValue
 import com.typewritermc.stored.ONLY_KEY
@@ -30,8 +36,10 @@ import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.Settable
+import com.typewritermc.stored.keysOfUse
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterType
+import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ScalarKind
@@ -108,8 +116,18 @@ object VariableDynamic : DynamicProvider {
         val holds = variable.holds.orNull() ?: return
         val resource = variable.location.resource
         val value = holds.valueType()
-        val given = keys + (KEPT_VALUE to (value ?: thingType(resource)))
+        val kept = keys + (KEPT_VALUE to (value ?: thingType(resource)))
+        val given = kept + listOfNotNull(use(variable)?.takeIf { (name, _) -> kept.none { it.first == name } })
         record(if (hasPrevious) given + (PREVIOUS_VALUE to (value ?: fieldsType(resource))) else given)
+    }
+
+    /** Which use of its book the variable is of, by the name and type an event has it, or null when that is no reusable book. */
+    private fun BindBuilder.use(variable: VariableDraft<*, *>): Pair<String, TypeUse>? {
+        val page = variable.page.orNull()?.target ?: return null
+        val book = read(PageFields.book.bind(page)).orNull()?.target ?: return null
+        if (binding(BookFields.reuse.bind(book)).orNull()?.reusable() == null) return null
+        val title = read(BookFields.title.bind(book)).orNull()?.takeIf { it.isNotBlank() } ?: return null
+        return nameOfUse(title) to usedBookType(book.toSkir())
     }
 
     /** Names that cannot be told apart are a finding where they are written, and make no record. */
@@ -138,7 +156,8 @@ fun <K, T : Any> variableValue(
     variable: ResourceIdentity<Variable<K, T>>,
     key: K,
 ): Settable<T> {
-    val keys = if (key == Unit) emptyMap() else mapOf(ONLY_KEY to variableKey(key))
+    val own = if (key == Unit) emptyMap() else mapOf(ONLY_KEY to variableKey(key))
+    val keys = own + keysOfUse(variable.path)
     val place = Place(Declaration.Content(variable.resource, VariableFields.holds.path), keys, ValuePath.root)
     return Settable(place) { keys }
 }

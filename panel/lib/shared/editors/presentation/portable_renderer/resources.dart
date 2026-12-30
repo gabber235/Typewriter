@@ -142,6 +142,11 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         ? null
         : _presentationInsets(appearance!.cardPadding);
     final members = view.members;
+    // Moving one here would move it on the page that is its home.
+    final visiting = {
+      for (final member in members)
+        if (member.visiting) member.resource.value,
+    };
     final interactions = PortableResourcesInteractionScope.maybeOf(context);
     return Graph(
       canvasBuilder: interactions?.canvasBuilder == null
@@ -189,11 +194,12 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                 childScope,
                 host.moveGraphNodes([
                   for (final change in changes)
-                    PortableGraphPositionChange(
-                      skir.ResourceId(value: change.id.id),
-                      change.x,
-                      change.y,
-                    ),
+                    if (!visiting.contains(change.id.id))
+                      PortableGraphPositionChange(
+                        skir.ResourceId(value: change.id.id),
+                        change.x,
+                        change.y,
+                      ),
                 ], context: childScope.invocation),
               );
             }
@@ -204,11 +210,12 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                 childScope,
                 host.resizeGraphNodes([
                   for (final change in changes)
-                    PortableGraphSizeChange(
-                      skir.ResourceId(value: change.id.id),
-                      change.width,
-                      change.height,
-                    ),
+                    if (!visiting.contains(change.id.id))
+                      PortableGraphSizeChange(
+                        skir.ResourceId(value: change.id.id),
+                        change.width,
+                        change.height,
+                      ),
                 ], context: childScope.invocation),
               );
             }

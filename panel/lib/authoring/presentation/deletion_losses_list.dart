@@ -1,6 +1,6 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// What a delete takes along, for its author to read before they confirm it.
+/// What a change takes along, for its author to read before they confirm it.
 class DeletionLossesList extends StatelessWidget {
   const DeletionLossesList({required this.losses, super.key});
 
@@ -19,6 +19,8 @@ class DeletionLossesList extends StatelessWidget {
           title: "Formulas here use its values and will not work",
           places: losses.formulas,
         ),
+      if (losses.uses.isNotEmpty)
+        _Losses(title: "These uses need a look", places: losses.uses),
     ],
   );
 }

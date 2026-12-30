@@ -3,12 +3,15 @@ package com.typewritermc.realm.storage
 import com.typewritermc.authoring.root
 import com.typewritermc.events.RuleUse
 import com.typewritermc.formula.execution.Mention
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.realm.SURREALDB_EMBEDDED_VERSION
 import com.typewritermc.services.libs.telemetry.ErrorSlug
 import com.typewritermc.services.libs.telemetry.mainSpanBlocking
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
+import com.typewritermc.types.Resource
+import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -366,7 +369,7 @@ val StoredRepositoryTest by testSuite {
             val row = StoredAddress("stats")
             val made = store.view("publication", emptyMap())
             made.set(row, JsonPrimitive(1))
-            made.subscribe(row, StoredFollowing(setOf(row), listOf("event")))
+            made.subscribe(row, StoredFollowing(setOf(row), listOf(ResourceIdentity<Resource>(ResourceId("event")))))
             store.commit(StoredSubmission("engine", 1), made.result()) shouldBe StoredCommit.Decided(Committed)
 
             fun schedule(change: StoredInvalidation) =

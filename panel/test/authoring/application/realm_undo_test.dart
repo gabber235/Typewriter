@@ -101,6 +101,7 @@ void main() {
                           target: skir.LinkTarget(
                             resource: target,
                             opposite: null,
+                            inlet: null,
                           ),
                         ),
                       ),
@@ -131,6 +132,7 @@ void main() {
             ],
           ),
           secondLocation: null,
+          inlet: null,
         ),
       ],
     ).document;

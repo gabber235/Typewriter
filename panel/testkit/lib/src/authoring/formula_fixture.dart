@@ -149,6 +149,7 @@ skir.DataValue formulaReferences(
                   target: skir.LinkTarget(
                     resource: skir.ResourceId(value: target),
                     opposite: null,
+                    inlet: null,
                   ),
                 ),
           "output": output == null ? skir.DataValue.null_ : textValue(output),

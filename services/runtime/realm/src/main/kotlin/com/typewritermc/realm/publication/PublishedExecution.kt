@@ -97,7 +97,8 @@ internal class PublishedExecution(
             val bindings = if (types.isEmpty()) lease.nativeBindings else lease.nativeBindings.over(catalog)
             val resources = facts.flatMap { it.resources }.distinct()
             val edges = facts.flatMap { it.edges }.distinct()
-            val content = ExecutionRecords(resources, types, edges, lease.relations)
+            val content =
+                ExecutionRecords(resources, types, edges, lease.relations, catalog, facts.associate { it.root.source to it.imports })
             ExecutionValues(
                 content.records,
                 content.exports,
@@ -109,6 +110,7 @@ internal class PublishedExecution(
                 owners = content.rootOwners,
                 outputs = PublishedOutputs.of(resources, edges, lease.extensions.chains, catalog),
                 literals = lease.extensions.literals,
+                copies = content.copies,
             ).also {
                 loaded =
                     Loaded(publication, lease.nativeBindings, it)

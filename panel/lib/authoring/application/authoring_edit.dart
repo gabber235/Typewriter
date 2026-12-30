@@ -711,7 +711,8 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.LinkOccurrence source,
     skir.ResourceId target, {
     skir.CounterpartChoice? counterpart,
-  }) => _connect(source, target, counterpart: counterpart);
+    skir.ResourceId? inlet,
+  }) => _connect(source, target, counterpart: counterpart, inlet: inlet);
 
   @override
   void disconnect(skir.LinkOccurrence occurrence) =>

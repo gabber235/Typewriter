@@ -387,7 +387,11 @@ private fun Checker.memberOffers(
     if (target.type == ERROR || (throughNull && unwritten)) return emptyList()
     val receiver = target.type.nonNull()
     val fields = fieldsOf(receiver).map { (name, type) -> Offer(name, CompletionKind.Value, type) }
-    val known = fields.mapTo(hashSetOf()) { it.label }
+    val shown =
+        environment.bookOfUse(receiver)?.let(environment::shownOf).orEmpty().mapNotNull { (name, entries) ->
+            entries.singleOrNull()?.let { resourceOffer(name, it) }
+        }
+    val known = (fields + shown).mapTo(hashSetOf()) { it.label }
     val given =
         (target as? ResourceRead)
             ?.let { entry -> outputs.filter { it.name.producer == entry.id && it.isReadable && it.called !in known } }
@@ -404,7 +408,7 @@ private fun Checker.memberOffers(
     val rows = everyRowOffer(target)?.takeIf { ALL !in known }
     val asked = if (keeps(target)) ReadAs.entries.map { askedOffer(it, target.type) } else emptyList()
     val functions = (names.functionNames() - known).mapNotNull { name -> takingOffer(name, receiver) }
-    return (fields + given + listOfNotNull(engine) + kept + functions).map { it.copy(throughNull = throughNull) } + asked +
+    return (fields + shown + given + listOfNotNull(engine) + kept + functions).map { it.copy(throughNull = throughNull) } + asked +
         listOfNotNull(rows)
 }
 
@@ -427,7 +431,7 @@ private fun Checker.keptOffer(
 
 /** Every stored row of [target] when that is a variable. */
 private fun Checker.everyRowOffer(target: CheckedExpression): Offer? {
-    val row = (target as? ResourceRead)?.let { environment.reference(it.id)?.row } ?: return null
+    val row = (target as? ResourceRead)?.takeIf { it.use == null }?.let { environment.reference(it.id)?.row } ?: return null
     return Offer(ALL, CompletionKind.Value, StandardTypes.list.use(listOf(normalize(row))))
 }
 
@@ -484,7 +488,7 @@ fun heldTypes(): List<HeldType> =
         val target = environment.inScope(name).singleOrNull() ?: return@mapNotNull null
         val value = environment.reference(target) ?: return@mapNotNull null
         when {
-            value.fields != null -> HeldType(name, target, value.type)
+            value.fields != null || value.isBook -> HeldType(name, target, value.type)
             value.type == TYPE_VALUE && environment.typeValue(target) != null -> HeldType(name, target, thing = null)
             else -> null
         }

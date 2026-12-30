@@ -2,6 +2,7 @@ package com.typewritermc.operations
 
 import com.typewritermc.authoring.PlacementAnchor
 import com.typewritermc.types.ResourceId
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 
 /**
  * Catalog and graph facts that operation availability and candidates read, against the invocation's working graph.
@@ -85,6 +86,18 @@ interface AuthoringGraphEdits {
         ids: List<ResourceId>,
         target: ResourceId,
     )
+
+    /**
+     * Moves [ids] into a new reusable book called [title], and puts the first use of it, an entry of the type [use] called
+     * [name], in their place. It keeps what was saved, and what went to or from them goes through it. The creator is told
+     * what became of everything on the edge before the preview is staged. Returns the use.
+     */
+    suspend fun turnIntoBook(
+        ids: List<ResourceId>,
+        title: String,
+        use: TypeDefinitionId,
+        name: String,
+    ): ResourceId
 }
 
 /** Room for one more link of a resource to a resource of its own type. */
@@ -145,6 +158,13 @@ suspend fun List<ResourceId>.moveTo(
     destination: ResourceId,
     anchor: PlacementAnchor? = null,
 ) = edits.move(this, destination, anchor)
+
+context(edits: AuthoringGraphEdits)
+suspend fun List<ResourceId>.turnIntoBook(
+    title: String,
+    use: TypeDefinitionId,
+    name: String,
+): ResourceId = edits.turnIntoBook(this, title, use, name)
 
 context(edits: AuthoringGraphEdits)
 suspend fun List<ResourceId>.linkWith(target: ResourceId) = edits.link(this, target)

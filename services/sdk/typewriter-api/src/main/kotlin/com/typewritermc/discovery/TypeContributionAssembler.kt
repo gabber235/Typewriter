@@ -336,6 +336,7 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
             realmRoot = RealmRootDefinition.id,
             chainInputs = collectedDynamics.chains.publishedInputs(published),
             gameValue = GameValueDefinition.id,
+            reuse = publishedReuse(),
         )
     return CatalogAssembly(
         editorCatalog,

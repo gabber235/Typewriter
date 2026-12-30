@@ -36,6 +36,7 @@ fun shard(
             edges = emptyList(),
             types = emptyList(),
             relations = emptyList(),
+            imports = emptyList(),
         ),
 )
 

@@ -88,7 +88,12 @@ internal class OperationRelationPreparation(
             val subject = membership.target.resource
             operation.disconnect(membership.id)
             operation.connect(
-                ConnectIntent(source = source, target = subject, counterpart = counterpartFor(source, subject, operation.choices)),
+                ConnectIntent(
+                    source = source,
+                    target = subject,
+                    counterpart = counterpartFor(source, subject, operation.choices),
+                    inlet = source.target.inlet,
+                ),
             )
         }
         return moved
@@ -207,7 +212,7 @@ internal class OperationRelationPreparation(
                     answers.require(counterpartChoice(source, target, valid.filterNotNull()))
                 }
             slot(choice)?.let(reserved::add)
-            ConnectIntent(source = source, target = target, counterpart = choice)
+            ConnectIntent(source = source, target = target, counterpart = choice, inlet = source.target.inlet)
         }
     }
 
@@ -242,7 +247,7 @@ internal class OperationRelationPreparation(
                         LinkOccurrence(
                             id = LinkOccurrenceId(endpoint = opposite, location = at),
                             source = target,
-                            target = LinkTarget(resource = source.source, opposite = source.id.location.path),
+                            target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
                         ),
                     )
                 }

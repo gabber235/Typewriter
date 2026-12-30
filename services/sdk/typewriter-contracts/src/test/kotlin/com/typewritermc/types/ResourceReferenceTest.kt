@@ -22,6 +22,22 @@ val ResourceReferenceTest by testSuite {
             Ref<RelationshipEndpoint<Resource, Resource>, Resource>(ResourceId("baker"))
     }
 
+    test("a ref through an inlet is another one than a ref to the use itself or through another inlet") {
+        val use = Ref<RelationshipEndpoint<Resource, Resource>, Resource>(ResourceId("gate_7"))
+        val opening = use.copy(inlet = ResourceId("open_it"))
+
+        opening shouldBe use.copy(inlet = ResourceId("open_it"))
+        setOf(use, opening, use.copy(inlet = ResourceId("close_it"))) shouldHaveSize 3
+    }
+
+    test("a ref stores the inlet it goes through and reads it back") {
+        val through = LinkHolder(Ref(ResourceId("gate_7"), inlet = ResourceId("open_it")))
+        val written = Json.encodeToString(LinkHolder.serializer(), through)
+
+        written shouldBe """{"link":{"target":"gate_7","inlet":"open_it"}}"""
+        Json.decodeFromString(LinkHolder.serializer(), written) shouldBe through
+    }
+
     test("a copy keeps the stored opposite path") {
         val stored = Ref<RelationshipEndpoint<Resource, Resource>, Resource>(ResourceId("smith"), ValuePath.root.field("giver"))
         stored.copy().opposite shouldBe ValuePath.root.field("giver")
@@ -33,7 +49,7 @@ val ResourceReferenceTest by testSuite {
         val everyField = Json { encodeDefaults = true }
 
         Json.encodeToString(LinkHolder.serializer(), bare) shouldBe """{"link":{"target":"smith"}}"""
-        everyField.encodeToString(LinkHolder.serializer(), bare) shouldBe """{"link":{"target":"smith","opposite":null}}"""
+        everyField.encodeToString(LinkHolder.serializer(), bare) shouldBe """{"link":{"target":"smith","opposite":null,"inlet":null}}"""
         Json.encodeToString(LinkHolder.serializer(), placed) shouldBe
             """{"link":{"target":"smith","opposite":{"segments":[{"kind":"field","value":{"name":"giver"}}]}}}"""
         Json.decodeFromString(LinkHolder.serializer(), """{"link":{"target":"smith"}}""").link.opposite shouldBe null

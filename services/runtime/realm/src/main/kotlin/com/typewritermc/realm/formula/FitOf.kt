@@ -88,16 +88,22 @@ internal data class LinkProblemsOf(
 }
 
 /** What a creator reads about a broken link with problem [code]. */
-private fun linkProblemMessage(code: String): String =
-    when (code) {
-        "unknown_endpoint" -> "This link is at an endpoint no relation declares."
-        "ambiguous_endpoint" -> "This link is at an endpoint more than one relation declares."
-        "target_resource_missing" -> "This link points at a resource that does not exist."
-        "source_resource_type_mismatch" -> "The resource holding this link is not of a type its relation allows here."
-        "target_resource_type_mismatch" -> "This link points at a resource of a type its relation does not allow."
-        "opposite_occurrence_mismatch" -> "The other end of this link does not point back at it."
-        else -> "This link is broken ($code)."
-    }
+private fun linkProblemMessage(code: String): String = LINK_PROBLEMS[code] ?: "This link is broken ($code)."
+
+private val LINK_PROBLEMS =
+    mapOf(
+        "unknown_endpoint" to "This link is at an endpoint no relation declares.",
+        "ambiguous_endpoint" to "This link is at an endpoint more than one relation declares.",
+        "target_resource_missing" to "This link points at a resource that does not exist.",
+        "source_resource_type_mismatch" to "The resource holding this link is not of a type its relation allows here.",
+        "target_resource_type_mismatch" to "This link points at a resource of a type its relation does not allow.",
+        "opposite_occurrence_mismatch" to "The other end of this link does not point back at it.",
+        "inlet_missing" to "This link goes into an inlet that is no longer there.",
+        "inlet_without_use" to "This link goes into an inlet, which only a use of its book has.",
+        "inlet_of_another_book" to "This link goes into an inlet of another book than the one used here.",
+        "inlet_leads_nowhere" to "This link goes into an inlet that leads to nothing.",
+        "inlet_circle" to "This link goes into inlets that lead to each other, without end.",
+    )
 
 /** The finding a creator sees at the misfit; a use of an unavailable type says why that type is unavailable. */
 private fun Misfit.toFinding(related: List<ValueLocation>): ContentFinding {

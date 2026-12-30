@@ -2,7 +2,7 @@
 
 How one book uses another. A book **imports** another one to name what is in it. A book that is built to be repeated, such as a gate, is a **reusable book**, and each place that needs one has a **use** of it: one entry with its own values. Accepted 2026-12-28. It replaces book variables, instances, `EmbedBook` and the relays of the older design, which are not to be built.
 
-Built and in V1: the condition of one book, see [Conditions](#conditions), and [imports](#imports), except what [Part 1 in pieces](#part-1-in-pieces) lists as not built. Everything else here is designed and not built. The [order of work](#order-of-work) has four parts.
+Built: [conditions](#conditions), [imports](#imports) and reusable books with their uses, except what [Not built](#not-built) and [Part 1 in pieces](#part-1-in-pieces) list.
 
 The need behind it: a small part that is repeated a lot, like a function. Twelve gates, a few entries each, often spread over several pages, with their own place, blocks and state. Both "only details differ" and "this one has something extra" have to be easy.
 
@@ -100,6 +100,7 @@ A Variable to watch or change cannot be filled in on a use. The Variable Event o
 | Hold it open for a while | An Override on `Gate.open`, For `gate = north_gate`. Left empty it is for every gate |
 | React to any gate | A Variable Event on `Gate.open`, which gives `gate` |
 
+- **An Override in the book** counts for its own use, also when it hangs under an audience through an inlet. One outside can change what the book shows, and its During and Value read `gate` as well, as [For](overrides.md#for) does.
 - **The type belongs to the book**, never to one use. Tried: when each use worked out a type of its own, a list of two gates had no type.
 - **`Gate.all`** holds the gates of this book and of the books it imports. A gate inside a castle is not among them.
 - **What it saves** belongs to the use, by ids and never by names, so renaming or moving a use loses nothing. Deleting the use ends its data.
@@ -175,6 +176,8 @@ CompiledResourceKey(source = open_gate, context = ["front_castle", "front_gate"]
 
 The path holds the ids of the uses, shown here by name.
 
+- **The copies are made when a publication is loaded**, by `BookCopies`, which the engine and the realm share. A shard stays one per book and holds each entry once, so one more use adds only the use.
+- **A name is looked up from the path.** What a copy reads is the copy of it at the longest part of that path where its book has one. So a gate finds its own `open`, and a gate in a castle finds the `corner` of that castle.
 - **Copies are thin.** The stored entry is the same for all copies, so it is stored and decoded once. A copy adds its path, what the use fills in, and where its links lead.
 - **Links come from the published edges**, never from the stored `Ref`, which cannot name a copy. A link into an inlet is published as an edge to the entry behind it, with the path of the use added. A link into an outlet leads back out, to the use.
 - **What is saved gets the path as a hidden key**, under the id of the book. `Gate.open` stays one declaration, and deleting a use clears its rows.
@@ -183,7 +186,7 @@ The path holds the ids of the uses, shown here by name.
 
 ## Conditions
 
-The event core builds conditions over one book (decided 2026-11-22, built in the live content slice): `Book.condition`, `BookContext` (`protagonist`, `engine`), and applies-to over the element's one book, in `Candidate` and `fire`. A book is a compilation unit, so it publishes as its own shard and an engine reads a published entry's book condition from the publication. A book's condition is the engine graph query `BookApplies(book, protagonist)`, read through the same value read as entry values, and kept for every held protagonist (`HeldBookConditions`). A book with no condition applies to everyone. It fails closed: a condition that fails to evaluate, or a book missing from the publication, applies to nobody. A read with no answer yet is no failure; it fails the query until the input arrives and reruns it. A session subject is asked about its protagonist; an engine subject, or none, gets every entry. Paths through uses, below, are not built and come with Use Book.
+The event core builds conditions over one book (decided 2026-11-22, built in the live content slice): `Book.condition`, `BookContext` (`protagonist`, `engine`), and applies-to over the element's one book, in `Candidate` and `fire`. A book is a compilation unit, so it publishes as its own shard and an engine reads a published entry's book condition from the publication. A book's condition is the engine graph query `BookApplies(book, protagonist)`, read through the same value read as entry values, and kept for every held protagonist (`HeldBookConditions`). A book with no condition applies to everyone. It fails closed: a condition that fails to evaluate, or a book missing from the publication, applies to nobody. A read with no answer yet is no failure; it fails the query until the input arrives and reruns it. A session subject is asked about its protagonist; an engine subject, or none, gets every entry.
 
 An element applies to a protagonist when every book on its instance path applies: an action of Fetch used by City as `iron_quest` needs the conditions of both City and Fetch. Each copy knows its books, set at publish.
 
@@ -239,25 +242,16 @@ fun stopForBook(row: Running<*>, whole: Boolean) {
 - `whole`: the book the interaction started in no longer applies, so the whole interaction ends with its identity. Otherwise only the step from the used book ends, and its links do not fire.
 - When several players share the interaction, the one the book stops applying to leaves it, and the others go on ([interactions.md](interactions.md#several-players-in-one-interaction)). How that is built is part of the new design.
 
-## Not proven
+## Not built
 
-Tried on the code of node 11 in throwaway experiments, which are removed again:
-
-- A use takes its fields from another book with the right types, and `north_gate.width` reads, adds up and counts. A typing error and a hidden name are both errors.
-- A link into an inlet asks for the inputs of the action behind it, also through a second inlet. Renaming an input or changing its type inside reaches the link outside. What only the caller knows is unknown inside.
-- After an inlet led to another action, links with ids of the inlet kept their values, and links with ids of the action had an error. The ids were matched by hand.
-- Two copies ran at once. Each kept its own inputs through the outlet and followed its own links, and one pick inside the book ran both links behind the outlet. The copies and their edges were made by hand.
-
-What the last one needed, and is not there yet: following links from published edges (`Triggerable.kt`), stored entries that every copy shares (`ExecutionRecords.kt` keeps only the root ones), and formulas of a copy that are checked by their entry (`PublishedOutputs.kt`).
-
-Not tried:
-
-- **Own state per use.** The declaration of a Variable drops the path today, so all copies would share one `open`. This is the largest piece of engine work.
-- **Inlets and outlets on manifest and extension pages**, and drawing points on a page type that an extension wrote.
-- **Publishing** real copies, and hot publish while they run.
-- **The editor:** showing an entry on another page, the table, and turning a selection into a book.
-- **Size and speed** with many uses. The older estimate for 200 entries in 50 copies is about 20 MB as full copies and about 2 MB thin.
-- **Cost of conditions.** Conditions times online protagonists.
+- **[Stopping](#stopping)** waits for the new design of interactions.
+- **`PublishScope`**, so that a schedule, an interval or a server can be a `Var` that each use fills in.
+- **Rows of a deleted use** are no longer read, but they are not removed from storage yet.
+- **Checks of configuration sets before publishing** do not follow the books on the path of a use. The engine does, so a set on the book around a use works there, but what it lacks is not reported beforehand.
+- **A page type of an extension** with inlets or outlets is not tried.
+- **Publishing again while uses run** is not tried, and neither is a refused link into an outlet with nothing behind it.
+- **The size with many uses** is not measured. The older estimate for 200 entries in 50 copies is about 20 MB as full copies and about 2 MB thin.
+- **The cost of conditions** is not measured: conditions times online protagonists.
 
 ## Open
 
@@ -268,12 +262,12 @@ Not tried:
 
 Each part is usable by itself.
 
-| Part | Node | What a creator can do after it |
-| --- | --- | --- |
-| 1. Imports | 13 | Import and exclude books and tags. Without an import nothing connects |
-| 2. Use Book | 31a | Place twelve gates by hand, each with its own values, state, inlets and outlets |
-| 3. Quick to make | 31p | Turn a selection into a book, edit uses in a table, View as, see a use from other pages |
-| 4. All gates at once | 31c | `Gate.all`, and one Override or Variable Event for every gate |
+| Part | Node | What a creator can do after it | Status |
+| --- | --- | --- | --- |
+| 1. Imports | 13 | Import and exclude books and tags. Without an import nothing connects | built |
+| 2. Use Book | 31a | Place twelve gates by hand, each with its own values, state, inlets and outlets | built, except `PublishScope` |
+| 3. Quick to make | 31p | Turn a selection into a book, edit uses in a table, View as, see a use from other pages | built |
+| 4. All gates at once | 31c | `Gate.all`, and one Override or Variable Event for every gate | built |
 
 [Stopping](#stopping) is node 31b and waits for the new design of interactions.
 

@@ -256,6 +256,7 @@ private fun Checker.resource(
     answer(name, NameMeaning.Resource(target), emptyList())
     // A target that gives no type has its own finding, as a missing type does.
     val value = environment.reference(target) ?: return Named.Nothing
+    if (needsUse(target, name) || isWholeBook(value, name)) return Named.Nothing
     if (value.madeBy != null) {
         madeUnnamed(name)
         return Named.Nothing

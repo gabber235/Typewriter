@@ -124,7 +124,8 @@ val ExpectedAuthoringValuesTestSuite by testSuite {
     test("relation expectations compare the judged links at the selected end as sets") {
         val relation = RelationId(value = "ownership")
         val child = ResourceId(value = "child")
-        val edge = LinkProjection(contract = relation, first = resource, second = child, firstLocation = null, secondLocation = null)
+        val edge =
+            LinkProjection(contract = relation, first = resource, second = child, firstLocation = null, secondLocation = null, inlet = null)
         val values =
             CapturedAuthoringFacts(mapOf(resource to original)) { _, _, direction ->
                 if (direction == TraversalDirection.FORWARD) setOf(edge) else emptySet()

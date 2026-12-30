@@ -91,7 +91,7 @@ internal fun ownershipPageRecord(targets: List<ResourceId>) =
                                         CHILD_LINK_USE,
                                         DataValue.createLink(
                                             endpoint = PAGE_ENDPOINT,
-                                            target = LinkTarget(resource = target, opposite = null),
+                                            target = LinkTarget(resource = target, opposite = null, inlet = null),
                                         ),
                                     ),
                             )
