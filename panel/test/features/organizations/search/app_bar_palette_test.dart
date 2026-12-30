@@ -153,6 +153,25 @@ void main() {
       return panel;
     }
 
+    testWidgets("a book that gets another name while the search is open is "
+        "still the one it looks in", (tester) async {
+      final panel = await open(tester, from: story.bookId);
+      expect(panel.queryBar.filters, ["Book: Story"]);
+
+      (await panel.world.openRealmEditing()).edit(
+        label: "Rename",
+        apply: (edit) => edit.set(
+          authoredFieldLocation(story.bookId, ["title"]),
+          skir.DataValue.wrapStringValue("Old notes"),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await panel.settle();
+
+      expect(panel.queryBar.filters, ["Book: Old notes"]);
+      expect(panel.shows("Village"), isTrue);
+    });
+
     testWidgets("a page starts the search in its book, and what is elsewhere "
         "is one step away", (tester) async {
       final panel = await open(tester, from: intro.pageId);
