@@ -85,10 +85,15 @@ jobs:
           in-shell cargo xtask night judge --facts .xtask/night/facts --history .xtask/night/history
           in-shell cargo xtask night list --history .xtask/night/history
           in-shell cargo xtask night message --history .xtask/night/history > "$RUNNER_TEMP/message.json"
-      - env:
+      # Also when judging failed or ran out of time: the next night starts from these facts.
+      - if: ${{ !cancelled() }}
+        env:
           DATE: ${{ needs.start.outputs.date }}
         run: |
           .github/ci/history.sh keep .xtask/night/history "chore: keep the facts of the night of $DATE"
+      - env:
+          DATE: ${{ needs.start.outputs.date }}
+        run: |
           .github/ci/history.sh list "$BRANCH" "chore: write the short list after the night of $DATE"
       # Silence means a good night, so a night that could not be judged says so.
       - if: failure()

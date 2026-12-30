@@ -18,8 +18,6 @@ permissions:
   contents: read
   # What a job made from the same files, for the next one (.github/layers/layers.sh).
   packages: write
-  # Remembers that a late night was told (.github/ci/night-late.sh).
-  statuses: write
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -30,6 +28,10 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # Remembers that a late night was told (.github/ci/night-late.sh).
+      statuses: write
     outputs:
       parts: ${{ steps.plan.outputs.parts }}
       edits-list: ${{ steps.plan.outputs.edits-list }}
@@ -110,9 +112,11 @@ jobs:
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
+      # Without the token, which the code of the change has no use for.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
+          persist-credentials: false
       # The gate refuses a change to these two, and what runs is the base's list either way.
       - id: base
         if: github.event_name == 'pull_request'
@@ -168,7 +172,11 @@ jobs:
 
   # Skipped when a newer run replaced this one, whose own gate then speaks for the change. It must not
   # be `always()`: that one ran in the replaced run too and called its cancelled jobs a failure.
+  #
+  # A draft's has another name. It checked nothing, and marking the pull request ready changes no commit,
+  # so its green `gate` would still stand there while the parts run.
   gate:
+    name: ${{ github.event.pull_request.draft && 'draft, nothing checked' || 'gate' }}
     needs: [plan, title, ready]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
