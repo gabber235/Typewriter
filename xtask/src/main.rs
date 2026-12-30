@@ -43,6 +43,7 @@ mod stack;
 #[cfg(test)]
 mod test_support;
 mod unit_tests;
+mod why;
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -70,6 +71,17 @@ enum Cli {
     /// Runs a command xtask has no command for, to answer one question:
     /// `cargo xtask try "Does the realm start without a database?" -- ./gradlew :realm:run`.
     Try(question::TryArgs),
+    /// Says whether a test runs before a merge, by which rule and what it costs.
+    Why {
+        /// A Kotlin test class or panel test file, or a part of its name; ` > <test>` asks about one test.
+        test: String,
+    },
+    /// Helps the maintainer choose the tests that prove what must never break.
+    #[command(subcommand)]
+    Core(why::CoreCommand),
+    /// Runs every test in full, says what broke and whose change did it, and writes the short list.
+    #[command(subcommand)]
+    Night(night::NightCommand),
     /// Runs the component test suite, or one fixture of it.
     Components(components::ComponentTestArgs),
     /// Builds and pushes components and the database image, then restarts workloads.
@@ -119,6 +131,9 @@ fn main() -> ExitCode {
         Cli::Try(args) => {
             return question::run(&context, &args).map_or_else(failed, ExitCode::from);
         }
+        Cli::Why { test } => why::run(&context, &test),
+        Cli::Core(command) => why::core(&context, &command),
+        Cli::Night(command) => night::command(&context, command),
         Cli::Components(args) => lock::HeavyTurn::acquire("components")
             .and_then(|_lock| components::run(&context, &args, None)),
         Cli::Deploy { cluster } => deploy::deploy(&context, cluster),

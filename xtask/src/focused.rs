@@ -20,11 +20,15 @@ use crate::{Context, display, generate, gradle, unit_tests};
 pub struct TestArgs {
     /// The test files, relative to the repository root. A Rust source file stands for the tests in
     /// it, a panel folder for the tests below it.
-    #[arg(required = true)]
+    #[arg(required_unless_present = "night")]
     files: Vec<String>,
     /// Only the tests whose name contains this text.
     #[arg(long)]
     name: Option<String>,
+    /// Repeats what a night found broken, `<date>/<n>` as its message names it, on the files as they are
+    /// here.
+    #[arg(long, value_name = "DATE/N", conflicts_with_all = ["files", "name"])]
+    night: Option<String>,
 }
 
 /// The test tool and where it runs; files that share one run together.
@@ -77,6 +81,9 @@ enum Selection {
 }
 
 pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
+    if let Some(night) = &args.night {
+        return crate::night::repeat::run(ctx, night);
+    }
     process::install_interrupt_handler();
     let mut runs: BTreeMap<Runner, Vec<Selection>> = BTreeMap::new();
     for file in &args.files {
