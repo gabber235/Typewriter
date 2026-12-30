@@ -16,6 +16,8 @@ const OWN_SCOPE: &[&str] = &[
     "--scope",
     "--quiet",
     "--collect",
+    // Otherwise it fills in the variables of the command itself, before any shell sees them.
+    "--expand-environment=no",
     "--",
 ];
 
