@@ -56,6 +56,8 @@ const FEW_TURNS: usize = 3;
 /// The room above the largest turn, in percent, with enough turns and with few.
 const MARGIN: u64 = 15;
 const WIDE_MARGIN: u64 = 50;
+/// The most room above the largest turn: a large run varies less for its size than a small one.
+const MOST_MARGIN_MB: u64 = 2 * 1024;
 /// The least a run is taken for: reading once a second can miss a short peak.
 const LEAST_MB: u64 = 512;
 
@@ -85,7 +87,7 @@ pub(super) fn need(history: &Path, name: &str) -> Option<Need> {
     cores.sort_unstable();
     let millis = || whole.iter().map(|it| it.held_millis);
     Some(Need {
-        memory_mb: (memory_mb * (100 + margin) / 100).max(LEAST_MB),
+        memory_mb: (memory_mb + (memory_mb * margin / 100).min(MOST_MARGIN_MB)).max(LEAST_MB),
         cores: cores.get(cores.len() / 2).copied().unwrap_or(1).max(1),
         millis: millis().min().zip(millis().max()),
     })
@@ -509,6 +511,8 @@ mod tests {
             (1500, 4),
             "one turn is enough to know it"
         );
+
+        assert_eq!(need(&history, "other").unwrap().memory_mb, 9000 + 2048);
 
         // One slow night on every core does not reserve them all from then on.
         add(turn("it", true, 90, 1000, 16));

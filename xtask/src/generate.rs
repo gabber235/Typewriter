@@ -321,10 +321,10 @@ pub const ALL: [&str; 8] = [
 ];
 
 /// Brings the named generators and their dependencies up to date, printing to the terminal.
-/// Takes the heavy turn before the first generator that has to run, so a run with nothing stale
-/// never queues behind another build.
+/// Takes a heavy turn for each generator that has to run, so a run with nothing stale never queues
+/// behind another build.
 pub fn generate(ctx: &Context, names: &[&str]) -> Result<()> {
-    bring_up_to_date(ctx, None, &selection(names)?, Lock::BeforeFirstRun)
+    bring_up_to_date(ctx, None, &selection(names)?, Lock::ForEachRun)
 }
 
 /// What the panel app and its end to end drives compile against: the Skir and build_runner
@@ -397,8 +397,8 @@ fn selection(names: &[&str]) -> Result<Vec<&'static Generator>> {
 enum Lock {
     /// The caller does: the graph's heavy step.
     Held,
-    /// Taken before the first generator that has to run.
-    BeforeFirstRun,
+    /// Taken for each generator that has to run, since one takes hundreds of times what another does.
+    ForEachRun,
 }
 
 /// How often a generator runs for one request while its inputs keep changing under it.
@@ -418,7 +418,6 @@ fn bring_up_to_date(
     lock: Lock,
 ) -> Result<()> {
     let mut current = Vec::new();
-    let mut held = None;
     for generator in generators {
         // Held until the generator is stamped, so a thread that finds it stale meanwhile waits
         // and then finds it current.
@@ -427,10 +426,11 @@ fn bring_up_to_date(
             current.push(Current { generator, outputs });
             continue;
         }
-        if matches!(lock, Lock::BeforeFirstRun) && held.is_none() {
-            let turn = held.insert(HeavyTurn::acquire("generate")?);
-            // Holds until every generator is done, so a run that stops early counts as failed.
-            turn.record_outcome(false);
+        let mut held = None;
+        if matches!(lock, Lock::ForEachRun) {
+            let own = held.insert(HeavyTurn::acquire(&format!("generate {}", generator.name))?);
+            // Until it is done, so a run that stops early counts as failed.
+            own.record_outcome(false);
             // Another worktree may have generated the same while this one waited.
             if let Some(outputs) = existing(ctx, log, generator, &current)? {
                 current.push(Current { generator, outputs });
@@ -458,6 +458,9 @@ fn bring_up_to_date(
             ),
         )?;
         let outputs = record(ctx, generator, &digest)?;
+        if let Some(turn) = &mut held {
+            turn.record_outcome(true);
+        }
         // A machine without room for the copy still has its own sources.
         if let Some(shared) = generator.shared(ctx)
             && let Err(error) = shared.keep(ctx, &digest.hex(), &outputs)
@@ -468,9 +471,6 @@ fn bring_up_to_date(
             )?;
         }
         current.push(Current { generator, outputs });
-    }
-    if let Some(turn) = &mut held {
-        turn.record_outcome(true);
     }
     Ok(())
 }
