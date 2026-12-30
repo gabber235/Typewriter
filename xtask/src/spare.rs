@@ -656,12 +656,11 @@ mod tests {
         }
         root.write(
             "harness/test-rules.toml",
-            &fs::read_to_string(Context::new().root.join("harness/test-rules.toml"))
+            fs::read_to_string(Context::new().root.join("harness/test-rules.toml"))
                 .unwrap()
                 .split("[[core]]")
                 .next()
-                .unwrap()
-                .to_owned(),
+                .unwrap(),
         );
         root.write("harness/quarantine.toml", "");
         root.git(&["add", "."]);

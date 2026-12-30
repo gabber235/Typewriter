@@ -47,7 +47,7 @@ fn run_at(ctx: &Context, path: &Path, args: &TryArgs) -> Result<u8> {
     // The marker turns a nested xtask, for example inside `sh -c`, into an error instead of a wait for
     // this turn.
     let mut group = Group::spawn(
-        ctx.launch(&args.command[0])
+        ctx.apart(&args.command[0])
             .args(&args.command[1..])
             .env(lock::HELD_BY_PARENT, "1"),
     )?;
@@ -187,6 +187,19 @@ mod tests {
         assert!(
             message.contains("no answer to \"Does it still work?\""),
             "{message}"
+        );
+    }
+
+    /// A script can start Gradle, whose daemon would end with the session of whoever asked.
+    #[test]
+    fn any_command_runs_apart_from_the_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut ctx = Context::new();
+        ctx.launcher = &["env", "APART=yes"];
+        let command = asking(&["sh", "-c", "test \"$APART\" = yes"]);
+        assert_eq!(
+            run_at(&ctx, &dir.path().join("heavy.lock"), &command).unwrap(),
+            0
         );
     }
 

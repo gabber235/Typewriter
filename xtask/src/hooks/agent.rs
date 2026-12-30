@@ -2,6 +2,9 @@
 //! and has frozen this machine; a test run outside it proves nothing `ready` can use; and the files that
 //! decide which tests run before a merge are the maintainer's and the night's.
 //!
+//! One change is neither refused nor let through: Claude Code editing the maintainer's rules asks the
+//! maintainer, who sees the exact change. Where nobody would see it, it is refused.
+//!
 //! A command is refused only for the program it runs, never for a word in it, so a search for `flutter
 //! test` or a commit message about it passes.
 
@@ -18,20 +21,58 @@ pub fn check() -> Result<()> {
     let mut event = String::new();
     std::io::stdin().read_to_string(&mut event)?;
     let event: Value = serde_json::from_str(&event).context("the hook's event is no JSON")?;
-    if let Some(reason) = refusal(&event) {
-        println!(
-            "{}",
-            json!({ "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": reason,
-            } })
-        );
-    }
+    let (decision, reason) = match answer(&event) {
+        Some(Answer::Ask(reason)) => ("ask", reason),
+        Some(Answer::Refuse(reason)) => ("deny", reason),
+        None => return Ok(()),
+    };
+    println!(
+        "{}",
+        json!({ "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": reason,
+        } })
+    );
     Ok(())
 }
 
-/// Why the tool call of `event` is refused, if it is.
+#[derive(Debug, PartialEq, Eq)]
+enum Answer {
+    /// The user decides, and reads this.
+    Ask(String),
+    /// The agent reads this.
+    Refuse(String),
+}
+
+/// What stands between the tool call of `event` and running. Nothing for most.
+fn answer(event: &Value) -> Option<Answer> {
+    if shows_the_rules_change(event) {
+        return Some(Answer::Ask(format!(
+            "{RULES} decides which tests must pass before every merge: the promises that may never break, \
+             and how much time the tests get. Approving makes exactly the change shown here."
+        )));
+    }
+    refusal(event).map(Answer::Refuse)
+}
+
+/// The permission modes of Claude Code in which a question reaches the user. In the others, and in one this
+/// harness does not know, something else could answer it.
+const ASKING_MODES: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
+
+/// Whether `event` changes the maintainer's rules in a way that shows the user the change and waits for a
+/// yes. Only Claude Code has tools of these names. Codex must be refused: it runs a call whose hook asks.
+fn shows_the_rules_change(event: &Value) -> bool {
+    let is_one_of =
+        |key: &str, known: &[&str]| event[key].as_str().is_some_and(|it| known.contains(&it));
+    is_one_of("tool_name", &["Edit", "Write"])
+        && is_one_of("permission_mode", &ASKING_MODES)
+        && event["tool_input"]["file_path"]
+            .as_str()
+            .is_some_and(|file| guarded(file) == Some(RULES))
+}
+
+/// Why the tool call of `event` is refused, unless the user is asked about it.
 fn refusal(event: &Value) -> Option<String> {
     let input = &event["tool_input"];
     let text = |key: &str| input[key].as_str();
@@ -47,15 +88,22 @@ fn refusal(event: &Value) -> Option<String> {
 
 const STOP: &str = "If none of these can do it, stop and tell the user what is missing.";
 
-fn edit(file: &str) -> Option<String> {
+/// Which of the files that decide what runs `file` is.
+fn guarded(file: &str) -> Option<&'static str> {
     let file = file.trim().trim_matches(['"', '\'']);
-    let written = [RULES, SHORT_LIST, QUARANTINE]
+    [RULES, SHORT_LIST, QUARANTINE]
         .into_iter()
-        .find(|it| file == *it || file.ends_with(&format!("/{it}")))?;
+        .find(|it| file == *it || file.ends_with(&format!("/{it}")))
+}
+
+fn edit(file: &str) -> Option<String> {
+    let written = guarded(file)?;
     Some(if written == RULES {
         format!(
-            "Only the maintainer changes {RULES}: it says what must never break. Stop and ask the user. \
-             `cargo xtask core propose` lists tests to choose from."
+            "Only the maintainer changes {RULES}, and must see the exact change to approve it. In Claude \
+             Code, use a normal edit (the Edit or Write tool), which asks the user, unless its permission mode \
+             asks nobody. Otherwise stop and tell the user which change you want. `cargo xtask core propose` \
+             lists tests to choose from."
         )
     } else {
         format!(
@@ -127,7 +175,7 @@ fn of_simple(words: &[Word]) -> Option<String> {
             while rest.first().is_some_and(|it| it.starts_with('-')) {
                 rest = &rest[1..];
             }
-            rest = rest.get(1..).unwrap_or_default();
+            rest = rest.get(1..)?;
         } else {
             break;
         }
@@ -343,6 +391,15 @@ fn simple_commands(line: &str) -> Vec<Vec<Word>> {
 mod tests {
     use super::*;
 
+    /// An event of Claude Code changing `file`.
+    fn edits(tool: &str, file: &str, mode: Option<&str>) -> Value {
+        let mut event = json!({ "tool_name": tool, "tool_input": { "file_path": file } });
+        if let Some(mode) = mode {
+            event["permission_mode"] = mode.into();
+        }
+        event
+    }
+
     fn bash(command: &str) -> Option<String> {
         refusal(&json!({ "tool_name": "Bash", "tool_input": { "command": command } }))
     }
@@ -405,20 +462,68 @@ mod tests {
         ] {
             assert!(bash(command).is_some(), "{command}");
         }
-        let edit = |file: &str| {
-            refusal(&json!({ "tool_name": "Edit", "tool_input": { "file_path": file } }))
-        };
-        assert!(
-            edit("/repo/harness/test-rules.toml")
-                .unwrap()
-                .contains("ask the user")
-        );
-        assert!(
-            edit("/repo/harness/short-list.toml")
-                .unwrap()
-                .contains("cargo xtask why")
-        );
-        assert_eq!(edit("/repo/harness/infrastructure.toml"), None);
+        for list in [SHORT_LIST, QUARANTINE] {
+            let event = edits("Edit", &format!("/repo/{list}"), Some("default"));
+            let Some(Answer::Refuse(reason)) = answer(&event) else {
+                panic!("{list} is not refused");
+            };
+            assert!(reason.contains("cargo xtask why"), "{reason}");
+        }
+        let other = edits("Edit", "/repo/harness/infrastructure.toml", Some("default"));
+        assert_eq!(answer(&other), None);
+    }
+
+    #[test]
+    fn an_edit_of_the_rules_asks_the_user_where_the_user_sees_it() {
+        for tool in ["Edit", "Write"] {
+            for mode in ["default", "acceptEdits", "plan", "auto"] {
+                let event = edits(tool, "/repo/harness/test-rules.toml", Some(mode));
+                let Some(Answer::Ask(reason)) = answer(&event) else {
+                    panic!("{tool} in {mode} does not ask");
+                };
+                assert!(reason.contains("must pass before every merge"), "{reason}");
+                assert!(
+                    reason.contains("Approving makes exactly the change"),
+                    "{reason}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_of_the_rules_nobody_would_see_is_refused() {
+        let rules = "/repo/harness/test-rules.toml";
+        let patch =
+            |file: &str| format!("*** Begin Patch\n*** Update File: {file}\n@@\n*** End Patch");
+        let mut events: Vec<Value> = [
+            None,
+            Some("bypassPermissions"),
+            Some("dontAsk"),
+            Some("new"),
+        ]
+        .into_iter()
+        .flat_map(|mode| ["Edit", "Write"].map(|tool| edits(tool, rules, mode)))
+        .collect();
+        for (tool, command) in [
+            ("Bash", format!("sed -i 's/240/900/' {rules}")),
+            ("Bash", format!("cat <<'EOF' > {rules}\n[limits]\nEOF")),
+            ("apply_patch", patch("harness/test-rules.toml")),
+        ] {
+            events.push(json!({
+                "tool_name": tool, "permission_mode": "default", "tool_input": { "command": command },
+            }));
+        }
+        for event in events {
+            let Some(Answer::Refuse(reason)) = answer(&event) else {
+                panic!("{event} is not refused");
+            };
+            assert!(reason.contains("use a normal edit"), "{reason}");
+            assert!(reason.contains("tell the user"), "{reason}");
+        }
+    }
+
+    #[test]
+    fn a_patch_of_the_other_files_is_refused() {
         let patch = "*** Begin Patch\n*** Update File: harness/quarantine.toml\n@@\n*** End Patch";
         assert!(
             refusal(&json!({ "tool_name": "apply_patch", "tool_input": { "command": patch } }))

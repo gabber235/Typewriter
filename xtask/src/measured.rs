@@ -50,7 +50,7 @@ pub fn kotlin(ctx: &Context, since: SystemTime) -> Result<Vec<Ran>> {
                 },
                 millis: case.millis,
                 failure: case.failure.map(|thrown| Broken {
-                    own_check: is_own_check(&thrown.kind),
+                    own_check: thrown.kind.as_deref().is_some_and(is_own_check),
                     message: thrown.message,
                 }),
             });
@@ -186,6 +186,11 @@ pub fn suite(name: &str, run: &TestRun) -> Result<Vec<Ran>> {
     Ok(ran)
 }
 
+/// What `text` says before `mark`, or all of it.
+fn until<'a>(text: &'a str, mark: &str) -> &'a str {
+    text.split_once(mark).map_or(text, |(before, _)| before)
+}
+
 /// The tests that failed in the log of a `cargo test` step, with what each printed.
 pub fn cargo_failures(step: &str, log: &str) -> Vec<Ran> {
     log.lines()
@@ -194,11 +199,7 @@ pub fn cargo_failures(step: &str, log: &str) -> Vec<Ran> {
             let message = log
                 .split_once(&format!("---- {test} stdout ----\n"))
                 .map_or("", |(_, printed)| printed);
-            let message = message
-                .split("\n---- ")
-                .next()
-                .and_then(|printed| printed.split("\nfailures:\n").next())
-                .unwrap_or_default();
+            let message = until(until(message, "\n---- "), "\nfailures:\n");
             Ran {
                 test: TestId {
                     unit: step.to_owned(),
@@ -231,7 +232,10 @@ mod tests {
     use super::*;
     use crate::test_support::TempRoot;
 
-    fn told(ran: &[Ran]) -> Vec<(String, u64, Option<(&str, bool)>)> {
+    /// The name, the time and what failed it, with whether that was a check of its own.
+    type Told<'a> = (String, u64, Option<(&'a str, bool)>);
+
+    fn told(ran: &[Ran]) -> Vec<Told<'_>> {
         ran.iter()
             .map(|it| {
                 (

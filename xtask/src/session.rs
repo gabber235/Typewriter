@@ -16,16 +16,20 @@ const OWN_SCOPE: &[&str] = &[
     "--scope",
     "--quiet",
     "--collect",
+    // Otherwise it fills in the variables of the command itself, before any shell sees them.
+    "--expand-environment=no",
     "--",
 ];
 
 /// The start of a command line for a build whose daemons must outlive this session: empty where no session
 /// can take them down, as in CI or on a machine without systemd.
 pub fn launcher() -> &'static [&'static str] {
-    let cgroup = std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default();
+    // Only Linux has the file, and only there a session ends this way.
+    let session = std::fs::read_to_string("/proc/self/cgroup")
+        .is_ok_and(|cgroup| ends_with_a_session(&cgroup));
     let manager = std::env::var_os("XDG_RUNTIME_DIR")
         .is_some_and(|runtime| Path::new(&runtime).join("systemd/private").exists());
-    if std::env::var_os("CI").is_none() && manager && ends_with_a_session(&cgroup) {
+    if std::env::var_os("CI").is_none() && manager && session {
         OWN_SCOPE
     } else {
         &[]

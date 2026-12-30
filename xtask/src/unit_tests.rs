@@ -80,8 +80,14 @@ pub fn run(ctx: &Context, request: &Request, log: &File, launch: Launch) -> Resu
             trouble.get_or_insert_with(|| format!("{} {status}", display(command)));
         }
         if let Some((package, file)) = report {
-            let text = fs::read_to_string(file).unwrap_or_default();
-            ran.extend(measured::flutter(&ctx.root, package, &text)?);
+            match fs::read_to_string(&*file) {
+                Ok(text) => ran.extend(measured::flutter(&ctx.root, package, &text)?),
+                // It stopped before its first test, which the units that did not run say.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(error).with_context(|| format!("cannot read {}", file.display()));
+                }
+            }
         }
     }
     if request.part == Part::Kotlin {

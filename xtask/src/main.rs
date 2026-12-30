@@ -230,13 +230,22 @@ impl Context {
         let gradle = Path::new(program)
             .file_name()
             .is_some_and(|name| name == "gradlew");
+        if gradle {
+            self.apart(program)
+        } else {
+            Command::new(program)
+        }
+    }
+
+    /// `program` apart from this session, for a command that may start Gradle somewhere inside.
+    pub fn apart(&self, program: &str) -> Command {
         match self.launcher {
-            [first, rest @ ..] if gradle => {
+            [first, rest @ ..] => {
                 let mut command = Command::new(first);
                 command.args(rest).arg(program);
                 command
             }
-            _ => Command::new(program),
+            [] => Command::new(program),
         }
     }
 }

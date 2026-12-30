@@ -98,16 +98,20 @@ impl HeavyTurn {
             let runs: Vec<_> = started.iter().map(|(_, started)| *started).collect();
             let machine = machine_of(path);
             let may_start = admission::next(&line, &runs, &machine) == Some(own);
-            let old_build = may_start && !try_share(&file, path)?;
-            if may_start && !old_build {
+            // Asked also without room to start: a build from before is no idle machine.
+            let shares = try_share(&file, path)?;
+            if may_start && shares {
                 let holder = Holder::current(holder);
                 let running = Running::register(&running_of(path), holder, need)?;
                 drop(place);
                 decides.unlock()?;
                 break running;
             }
+            if shares {
+                file.unlock()?;
+            }
             decides.unlock()?;
-            let idle = own == 0 && runs.is_empty() && !old_build;
+            let idle = own == 0 && runs.is_empty() && shares;
             starved = idle.then(|| starved.unwrap_or_else(Instant::now));
             if starved.is_some_and(|since| since.elapsed() >= STARVED) {
                 bail!("{}", short_of_memory(holder, need, &machine));
@@ -244,8 +248,8 @@ fn run_id() -> &'static str {
     static ID: LazyLock<String> = LazyLock::new(|| {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
-        format!("{}-{}", std::process::id(), now.as_nanos())
+            .map_or(0, |since| since.as_nanos());
+        format!("{}-{now}", std::process::id())
     });
     &ID
 }
@@ -696,6 +700,25 @@ mod tests {
         );
         drop(old);
         assert!(waits.wait().unwrap().success());
+    }
+
+    #[test]
+    fn a_run_without_room_still_names_the_build_from_before_that_it_waits_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("heavy.lock");
+        // More than any machine has.
+        measured(&path, "huge", 1_000_000);
+        let old = open_lock(&path).unwrap();
+        assert!(try_lock(&old, &path).unwrap());
+        // Returns once the run says what it waits for, which it says nothing of on an idle machine.
+        let mut waits = run_of(&path, "huge", 1);
+        waits.kill().unwrap();
+        waits.wait().unwrap();
+        drop(old);
+        assert!(
+            try_lock(&open_lock(&path).unwrap(), &path).unwrap(),
+            "it keeps no share"
+        );
     }
 
     #[test]

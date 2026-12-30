@@ -107,34 +107,18 @@ pub fn run(ctx: &Context, args: &ReadyArgs) -> Result<()> {
             );
         }
     }
-    let paths = changed_paths(ctx)?;
-    let shares = match args.part {
-        Some(part) => vec![part],
-        // The journeys build and start a whole stack, so only GitHub runs them before a merge.
-        None => Share::affected(&paths)
-            .into_iter()
-            .filter(|share| share.travels().is_empty())
-            .collect(),
-    };
-    if let [share @ (Share::JourneysBrowser | Share::JourneysGame)] = shares[..] {
-        return journeys(ctx, share, &paths);
+    if let Some(share @ (Share::JourneysBrowser | Share::JourneysGame)) = args.part {
+        return journeys(ctx, share, &changed_paths(ctx)?);
     }
-    let areas: Vec<Area> = shares
-        .iter()
-        .flat_map(|share| share.areas())
-        .copied()
-        .collect();
-    if areas.is_empty() {
+    let (steps, failed) = graph::run_until_current(
+        ctx,
+        &|| steps_of(ctx, args.part),
+        Reuse { rerun: args.rerun },
+    )?;
+    if steps.is_empty() {
         println!("READY. The change touches nothing a check reads.");
         return Ok(());
     }
-    let steps = worth_running(
-        ctx,
-        graph::affected(graph::before(&areas), &paths),
-        args.part.is_some(),
-        graph::before(&areas),
-    )?;
-    let failed = graph::run(ctx, &steps, Reuse { rerun: args.rerun })?;
     if failed.is_empty() && !args.on_github {
         // Only a favour: the change is ready whether or not the rest runs too.
         if let Err(error) = spare::leave(ctx) {
@@ -142,6 +126,34 @@ pub fn run(ctx: &Context, args: &ReadyArgs) -> Result<()> {
         }
     }
     verdict(&steps, &failed, started.elapsed().as_secs())
+}
+
+/// The steps the change needs as it is now, or those of `part`.
+fn steps_of(ctx: &Context, part: Option<Share>) -> Result<Vec<&'static Step>> {
+    let paths = changed_paths(ctx)?;
+    let shares = match part {
+        Some(part) => vec![part],
+        // The journeys build and start a whole stack, so only GitHub runs them before a merge.
+        None => Share::affected(&paths)
+            .into_iter()
+            .filter(|share| share.travels().is_empty())
+            .collect(),
+    };
+    let areas: Vec<Area> = shares
+        .iter()
+        .flat_map(|share| share.areas())
+        .copied()
+        .collect();
+    // No area at all would name every one.
+    if areas.is_empty() {
+        return Ok(Vec::new());
+    }
+    worth_running(
+        ctx,
+        graph::affected(graph::before(&areas), &paths),
+        part.is_some(),
+        graph::before(&areas),
+    )
 }
 
 /// The steps of a named part, or else the affected ones, without those that would wait for a turn only

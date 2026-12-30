@@ -190,14 +190,6 @@ impl Shard {
         count: NonZeroU32::MIN,
     };
 
-    /// Every part of a split into `count`, in order.
-    #[cfg(test)]
-    pub fn split(count: NonZeroU32) -> impl Iterator<Item = Self> {
-        (1..=count.get())
-            .filter_map(NonZeroU32::new)
-            .map(move |index| Self { index, count })
-    }
-
     pub fn is_whole(self) -> bool {
         self.count == NonZeroU32::MIN
     }
