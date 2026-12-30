@@ -570,7 +570,7 @@ impl Generator {
         }
         let mut recipe = Digest::new();
         recipe.update(include_bytes!("generate.rs"));
-        let folder = ctx.shared.as_ref()?;
+        let folder = ctx.sources.as_ref()?;
         Some(SharedSources::at(folder, self.name, &recipe.hex()))
     }
 

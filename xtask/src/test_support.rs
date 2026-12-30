@@ -44,6 +44,7 @@ impl TempRoot {
         let ctx = Context {
             root: dir.path().to_owned(),
             shared: None,
+            sources: None,
         };
         Self { dir, ctx }
     }
