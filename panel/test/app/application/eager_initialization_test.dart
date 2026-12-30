@@ -68,6 +68,33 @@ void main() {
     expect(panel.shows("Startup ready"), isTrue);
   });
 
+  testWidgets("a browser that hands over the keyboard while the loading screen "
+      "leaves reaches the panel", (tester) async {
+    final start = tester.binding.clock.now();
+    final panel = await tester.pumpPanel(
+      [signedIn(ada), slowStartup(const Duration(milliseconds: 500))],
+      at: _note,
+      settle: false,
+    );
+    await tester.pumpTo(start, 510);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(panel.field("Note").isFocused, isFalse);
+
+    // The loading screen is an app of its own, and both stand there now.
+    tester.platformDispatcher.notifyViewFocusChanged(
+      ViewFocusEvent(
+        viewId: tester.view.viewId,
+        state: ViewFocusState.focused,
+        direction: ViewFocusDirection.forward,
+      ),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+
+    expect(panel.field("Note").isFocused, isTrue);
+  });
+
   testWidgets("the first wait shows the canvas of the chosen theme", (
     tester,
   ) async {
