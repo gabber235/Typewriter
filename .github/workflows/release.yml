@@ -1,0 +1,92 @@
+# A release, started by hand and never by a push. It makes or refreshes the release pull request, which
+# holds the next version and changelog of every component that changed, each with a tag of its own
+# (release-please-config.json). With `prove` it runs every test in its full form on the newest commit.
+#
+# Publishing needs that proof on exactly the commit it releases. Typewriter does not publish yet
+# (.github/ci/publish.sh).
+#
+# TODO: once features/v1 merges into develop, drop BRANCH and use the default branch.
+name: Release
+
+on:
+  # GitHub starts a workflow by hand only when the default branch has a file of its name
+  # (.github/on-develop/release.yml), which calls this one.
+  workflow_dispatch:
+    inputs:
+      prove:
+        description: Run every test in its full form on the newest commit
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      prove:
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  BRANCH: features/v1
+
+jobs:
+  release-pull-request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      # What this run proves and would publish, whatever merges meanwhile.
+      - id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$BRANCH" --jq .sha)" | tee -a "$GITHUB_OUTPUT"
+      # Checks start on a pull request the app opened, never on one of the workflow token.
+      - name: Create a release token for this repository
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        id: release-app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ steps.release-app.outputs.token || github.token }}
+          target-branch: ${{ env.BRANCH }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          # A tag and a GitHub release are publishing, which waits behind the proof.
+          skip-github-release: true
+
+  proof:
+    needs: release-pull-request
+    if: inputs.prove
+    uses: ./.github/workflows/every-test.yml
+    with:
+      commit: ${{ needs.release-pull-request.outputs.commit }}
+    secrets: inherit
+
+  publish:
+    needs: [release-pull-request, proof]
+    if: ${{ !cancelled() && needs.release-pull-request.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-pull-request.outputs.commit }}
+      - env:
+          PROOF: ${{ needs.proof.result }}
+          COMMIT: ${{ needs.release-pull-request.outputs.commit }}
+        run: .github/ci/publish.sh
