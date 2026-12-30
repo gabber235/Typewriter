@@ -23,8 +23,8 @@ void main() {
       await panel.expectHidden("Connection lost");
       // Takes the place of the page when the link stays away for long.
       await panel.expectHidden("Typewriter can't be reached");
-      expect(await panel.fieldValue("Title"), "Before the drop");
-      await panel.type("Title", "After the drop");
+      expect(await panel.fieldValue("Name"), "Before the drop");
+      await panel.submit("Name", "After the drop");
       await panel.capture("edited-after-drop");
       // A session opened after the drop, so its own reconnect cannot hide or
       // fake the save.
@@ -56,8 +56,8 @@ void main() {
         "Realm connection lost",
         within: stack.hostPatience,
       );
-      expect(await panel.fieldValue("Title"), "Before the outage");
-      await panel.type("Title", "After the outage");
+      expect(await panel.fieldValue("Name"), "Before the outage");
+      await panel.submit("Name", "After the outage");
       await panel.capture("edited-after-outage");
       await (await remoteSession("ada"))
           .expectSaved(book, ["title"], "After the outage");

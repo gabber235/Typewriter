@@ -88,6 +88,9 @@ class EagerInitialization extends HookConsumerWidget {
 
 /// Lies below the startup and the app. While one makes way for the other both
 /// are partly there, and the window behind them would shine through.
+///
+/// Both are whole apps, each with a text direction inside. The order in which the
+/// keyboard goes through them needs one around both.
 class _StartupGround extends HookConsumerWidget {
   const _StartupGround({required this.child});
 
@@ -101,7 +104,10 @@ class _StartupGround extends HookConsumerWidget {
       ThemeMode.system => MediaQuery.platformBrightnessOf(context),
     };
     final theme = useMemoized(() => buildTheme(brightness), [brightness]);
-    return ColoredBox(color: theme.scaffoldBackgroundColor, child: child);
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(color: theme.scaffoldBackgroundColor, child: child),
+    );
   }
 }
 

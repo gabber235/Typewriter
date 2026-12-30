@@ -17,7 +17,12 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skirout/harness/v
     as results;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart"
-    show FieldDriver, Holding, SemanticsReading, visibleTextFields;
+    show
+        FieldDriver,
+        Holding,
+        RecordClipboard,
+        SemanticsReading,
+        visibleTextFields;
 
 import "scrolling.dart";
 import "stack.dart" as stack;
@@ -126,6 +131,9 @@ final class Panel {
     await platform;
     _requireRecordedViewport(tester);
     final panel = Panel._(tester, onCapture);
+    // Chrome lets a page copy only when a user clicked, and a scenario's clicks
+    // happen inside the panel. So what it copies stays here.
+    tester.recordClipboard();
     addTearDown(() => panel._container?.dispose());
     await panel._start();
     return panel;
@@ -244,7 +252,7 @@ final class Panel {
     final user = _user ?? (throw StateError("nobody is signed in"));
     final ends = _providerSessionEnds;
     await _tap(await _control(user));
-    await _tap(await _control("Sign out"));
+    await hold("Sign out");
     _user = null;
     await expectVisible("Sign in");
     expect(
@@ -272,7 +280,8 @@ final class Panel {
   /// activates the result that reads [choose].
   Future<void> search(String query, {String? choose}) =>
       _step("search for \"$query\"", () async {
-        await _tap(await _control("Search"));
+        // An inspector may offer a search of its own.
+        await _activate("Search");
         await _removeFilters();
         await _typeInChooser(query);
         if (choose == null) return;
@@ -423,13 +432,15 @@ final class Panel {
     () async => tester.holdAt(_centerOf(await _control(label))),
   );
 
+  /// Closes what lies over the page, the way Escape does.
+  Future<void> dismiss() => _step("press Escape", () async {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(_frame);
+  });
+
   /// Creates a resource of [kind] in the open surface the way its "New" action
   /// does and names it [name] in the field [field].
-  Future<void> create(
-    String kind,
-    String name, {
-    String field = "Title",
-  }) async {
+  Future<void> create(String kind, String name, {String field = "Name"}) async {
     await press("New ${kind.toLowerCase()}");
     await submit(field, name);
     final named = _field(field);
@@ -449,10 +460,10 @@ final class Panel {
     await submit("Name", page);
   }
 
-  /// Publishes the realm from its inbox once [ownPage] is listed there, so the
-  /// inbox has loaded before it is read.
+  /// Publishes the realm from its changes once [ownPage] is listed there, so
+  /// they have loaded before they are read.
   Future<void> publishRealm({required String ownPage}) async {
-    await press("Realm inbox");
+    await press("See what changed");
     await expectVisible(ownPage);
     await press("Publish");
     await expectVisible("Everything is published");
@@ -724,34 +735,51 @@ final class Panel {
   /// Waits for the control the user activates as [label] and returns it: a
   /// button, link or tile reading [label], or one whose first line does, or
   /// one that reads [label] and then its state, such as
-  /// `Realm inbox. 2 issues`.
+  /// `Uploads. 2 failed`. A control that reads its state alone, such as
+  /// `2 changes`, is known by its tooltip.
   Future<SemanticsNode> _control(String label) => _reach(
     "a control reads \"$label\"",
-    () => _tappable(
-      (spoken) =>
-          spoken == label ||
-          spoken.split("\n").first == label ||
-          spoken.startsWith("$label. "),
+    () => _controls(
+      (node) =>
+          node.named == label ||
+          node.named.split("\n").first == label ||
+          node.named.startsWith("$label. ") ||
+          node.getSemanticsData().tooltip == label,
     ),
   );
 
-  /// Waits for the search result row reading [label] and returns it.
-  Future<SemanticsNode> _row(String label) => _reach(
-    "a search result reads \"$label\"",
-    () => _tappable(
-      (spoken) => spoken.split("\n").any((line) => line.trim() == label),
-    ),
-  );
+  /// Waits for the result reading [label] in the chooser on screen and returns
+  /// it. The page around the chooser stays in reach and can read [label] too,
+  /// so only what lies in the column of the search field counts.
+  Future<SemanticsNode> _row(String label) async {
+    final field = await _chooserField();
+    bool inColumn(SemanticsNode node) {
+      final (row, typed) = (node.screenRect, field.screenRect);
+      return row.left <= typed.left && row.right >= typed.center.dx;
+    }
+
+    return _reach(
+      "a search result reads \"$label\"",
+      () => _tappable(
+        (spoken) => spoken.split("\n").any((line) => line.trim() == label),
+      ).where(inColumn),
+    );
+  }
 
   /// The enabled controls whose name [reads] accepts, on screen or not.
-  Iterable<SemanticsNode> _tappable(bool Function(String spoken) reads) => find
-      .semantics
+  Iterable<SemanticsNode> _tappable(bool Function(String spoken) reads) =>
+      _controls((node) => reads(node.named));
+
+  /// The enabled controls [accepts] takes, on screen or not.
+  Iterable<SemanticsNode> _controls(
+    bool Function(SemanticsNode node) accepts,
+  ) => find.semantics
       .byPredicate(
         (node) =>
             node.isTappable &&
             node.isEnabled &&
             !node.isInvisible &&
-            reads(node.named),
+            accepts(node),
       )
       .evaluate();
 
@@ -852,6 +880,26 @@ final class PanelRow {
         });
         await _panel._tap(action!);
       });
+
+  /// Waits until the row says [label] as well, such as what happened to a
+  /// resource the changes list.
+  Future<void> expectSays(String label) async {
+    await _panel._step("expect \"$label\" for $name", () async {
+      await _panel.expectVisible(name);
+      await _panel.until(
+        "the row \"$name\" says \"$label\"",
+        () => find.semantics
+            .byPredicate((node) {
+              final said = node.spoken.split("\n").map((it) => it.trim());
+              return !node.isInvisible &&
+                  said.contains(name) &&
+                  said.contains(label);
+            })
+            .evaluate()
+            .isNotEmpty,
+      );
+    });
+  }
 
   /// The control reading [label] closest to a node showing [name]: the one
   /// reached through the fewest ancestors, so a row's own action wins over
