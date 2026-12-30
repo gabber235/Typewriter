@@ -237,6 +237,37 @@ void main() {
     );
     expect(tester.widget<EditableText>(query).focusNode.hasFocus, isTrue);
   });
+
+  for (final width in [390.0, 320.0]) {
+    testWidgets("on a phone $width wide with text twice as large the realm can "
+        "still be switched while a person types", (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        realm(tags: [tag("Red Dragon")]),
+        unsavedWork,
+        window(Size(width, 844)),
+      ]);
+      await panel.enterMode(const InsertMode());
+      await panel.settle();
+      expect(find.byType(ModeDisplayChip), findsOne);
+
+      final selector = find.byType(RealmSelector);
+      final mark = tester.getRect(
+        find.descendant(of: selector, matching: find.byType(AnimatedContainer)),
+      );
+      // The places cut off what does not fit in them.
+      final places = tester.getRect(find.byType(AppBarPlaces));
+      final bar = tester.getRect(find.byType(AppBarPalette));
+      expect(places.intersect(mark), mark, reason: "its mark is in view");
+      expect(bar.intersect(mark), mark);
+
+      await tester.tapAt(mark.center);
+      await panel.settle();
+      expect(find.byType(ChoiceMenu), findsOne);
+    });
+  }
 }
 
 final _workspace = find.byType(InspectorScaffold);

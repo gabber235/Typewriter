@@ -98,9 +98,9 @@ import com.typewritermc.types.Color
 import com.typewritermc.types.Icon
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
+import skirout.editor.v1.type_catalog.ScalarKind
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import skirout.editor.v1.type_catalog.ScalarKind
 
 private val moment = ScalarKind.TIMESTAMP.use
 

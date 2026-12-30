@@ -190,10 +190,12 @@ class _GraphView extends HookConsumerWidget {
       if (SelectableScope.primaryFocusedId() case final id?) {
         return baseLayout.placementsById[GraphIdentifier(id.id)]?.bounds;
       }
-      // What cannot be selected may still take the keyboard.
+      // What cannot be selected may still take the keyboard. Something beside
+      // the graph can lie at the same place as a card that is out of sight.
+      final focus = FocusManager.instance.primaryFocus;
+      if (focus == null || !focus.ancestors.contains(graphFocus)) return null;
       final graph = boxOf(graphKey);
-      final focused = FocusManager.instance.primaryFocus?.context
-          ?.findRenderObject();
+      final focused = focus.context?.findRenderObject();
       if (graph == null || focused is! RenderBox) return null;
       final at = graph.globalToLocal(focused.localToGlobal(Offset.zero));
       return baseLayout.placementsById.values
@@ -342,6 +344,8 @@ class _GraphView extends HookConsumerWidget {
     }
 
     void releaseLine({required bool cancelled}) {
+      // The graph may have gone together with the handle.
+      if (!context.mounted) return;
       final drawn = draft.value;
       draft.value = null;
       line.value = null;

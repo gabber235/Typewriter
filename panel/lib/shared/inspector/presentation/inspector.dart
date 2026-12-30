@@ -12,11 +12,7 @@ const _arrives = Duration(milliseconds: 280);
 const _leaves = Duration(milliseconds: 200);
 
 Duration _paneMotion(BuildContext context, {required bool shown}) =>
-    MediaQuery.disableAnimationsOf(context)
-    ? Duration.zero
-    : shown
-    ? _arrives
-    : _leaves;
+    context.motion(shown ? _arrives : _leaves);
 
 const double kInspectorResizeSmallStep = 10;
 const double kInspectorResizeLargeStep = 50;

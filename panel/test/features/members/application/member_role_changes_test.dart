@@ -14,6 +14,27 @@ typedef _Request = skir.UpdateOrganizationMemberRolesRequest;
 typedef _Response = skir.UpdateOrganizationMemberRolesResponse;
 
 void main() {
+  final onlyWriter = member("Ken", roles: [_writer]);
+  final writerAndEditor = member("Radia", roles: [_writer, _editor]);
+  for (final (name, members, role, can) in [
+    ("the only role of a member stays", [onlyWriter], _writer, false),
+    ("one of two roles can go", [writerAndEditor], _writer, true),
+    (
+      "a role stays while it is the only one of any of them",
+      [writerAndEditor, onlyWriter],
+      _writer,
+      false,
+    ),
+    (
+      "a role that only the others hold can go",
+      [writerAndEditor, onlyWriter],
+      _editor,
+      true,
+    ),
+  ]) {
+    test(name, () => expect(members.canLose(role), can));
+  }
+
   /// A panel whose server answers each role change when the test says so.
   Future<
     ({

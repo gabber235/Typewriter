@@ -89,7 +89,7 @@ class _Arrival extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     tween: Tween(begin: 0, end: 1),
-    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : 320.ms,
+    duration: context.motion(320.ms),
     curve: Curves.easeOutCubic,
     builder: (context, shown, child) => Opacity(
       opacity: shown,

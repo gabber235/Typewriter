@@ -261,9 +261,7 @@ class _Note extends StatelessWidget {
       screen: MediaQuery.sizeOf(context).width,
     ),
     child: AnimatedSwitcher(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 140),
+      duration: context.motion(const Duration(milliseconds: 140)),
       layoutBuilder: (current, before) => Stack(
         alignment: AlignmentDirectional.topStart,
         children: [...before, ?current],

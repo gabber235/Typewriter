@@ -606,7 +606,17 @@ void main() {
     await tester.tap(find.text("See what changes"));
     await tester.pumpAndSettle();
     // The old value stands struck through above the new one.
-    expect(find.text("Title"), findsOneWidget);
+    final comparison = find.byType(AlertDialog);
+    expect(
+      find.descendant(of: comparison, matching: find.text("Title")),
+      findsOneWidget,
+    );
+    for (final value in ["Original", "Local"]) {
+      expect(
+        find.descendant(of: comparison, matching: find.textContaining(value)),
+        findsOneWidget,
+      );
+    }
     await tester.tap(find.text("Close"));
     await tester.pumpAndSettle();
     await tester.tap(find.text("Discard"));

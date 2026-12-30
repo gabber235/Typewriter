@@ -155,17 +155,23 @@ final class RealmEditingBinding extends ChangeNotifier {
   void _takeOver(AuthoringEdit edit, skir.AuthoringRecord? before) {
     if (alsoIn.isEmpty) return;
     final now = edit.resource(resource);
-    if (before == null || now == null) return;
-    for (final field in now.fields) {
-      if (before.authoredField(field.name) == field.value) continue;
+    final catalog = edit.catalog;
+    if (before == null || now == null || catalog == null) return;
+    for (final field in catalog.fieldsInEffect(now)) {
+      final stored = now.authoredField(field.name);
+      if (before.authoredField(field.name) == stored) continue;
+      final path = editorRootPath.field(field.name);
+      final type = catalog.valueTypeAt(now.configuration, path);
       for (final other in alsoIn) {
-        if (edit.resource(other)?.authoredField(field.name) == null) continue;
+        final record = edit.resource(other);
+        if (record == null ||
+            type == null ||
+            catalog.valueTypeAt(record.configuration, path) != type) {
+          continue;
+        }
         edit.set(
-          skir.ValueLocation(
-            resource: other,
-            path: editorRootPath.field(field.name),
-          ),
-          field.value,
+          skir.ValueLocation(resource: other, path: path),
+          stored ?? field.value,
         );
       }
     }

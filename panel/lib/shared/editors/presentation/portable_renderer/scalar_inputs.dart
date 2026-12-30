@@ -381,22 +381,13 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                 .replaceAll(".", symbols?.DECIMAL_SEP ?? "."),
         reads: parse,
       ),
-      leadingBuilder: (leading, mutate) {
-        skir.DataValue? start;
-        return _NumberScrub(
-          enabled: editable && current != skir.DataValue.unfilled,
-          onStart: () => start = null,
-          onMoved: (steps) => mutate((fresh) {
-            final from = start ??= fresh
-                .read(input.control.binding)
-                ?.authoredPayload;
-            return from == null
-                ? null
-                : stepsIn(fresh).move(from, steps) ?? from;
-          }),
-          child: leading,
-        );
-      },
+      leadingBuilder: (leading, mutate) => _NumberScrub(
+        enabled: editable && current != skir.DataValue.unfilled,
+        value: current,
+        onMoved: (from, steps) =>
+            mutate((fresh) => stepsIn(fresh).move(from, steps) ?? from),
+        child: leading,
+      ),
       trailingBuilder: input.options.steppers == skir.NumericSteppers.inline
           ? (context, mutate) => Row(
               mainAxisSize: MainAxisSize.min,

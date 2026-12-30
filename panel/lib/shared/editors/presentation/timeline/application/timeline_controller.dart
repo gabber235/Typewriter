@@ -632,26 +632,42 @@ class TimelineController extends ChangeNotifier {
     bool together = false,
     int? rulerStep,
   }) {
+    final wanted = deltaPixels / _pixelsPerFrame.target;
+    final snapping = rulerStep == null ? null : _snapping;
+    _edit(
+      together: together,
+      deltaOf: (own) =>
+          snapping?.deltaFor(
+            own,
+            wanted,
+            pixelsPerFrame: _pixelsPerFrame.target,
+            rulerStep: rulerStep!,
+          ) ??
+          wanted.round(),
+      guidesOf: () => snapping?.guidesFor(_previews, rulerStep: rulerStep!),
+    );
+  }
+
+  /// Moves the edit to [frames] from where it started, at every zoom, and
+  /// [together] with the neighbour as [updateInteraction] does.
+  void moveInteraction(int frames, {bool together = false}) =>
+      _edit(together: together, deltaOf: (_) => frames);
+
+  void _edit({
+    required bool together,
+    required int Function(List<TimelinePreview> own) deltaOf,
+    Set<TimelineGuide>? Function()? guidesOf,
+  }) {
     if (_previews.isEmpty) return;
     final own = [
       for (final preview in _previews)
         if (!_together || preview.id != _neighbour?.id) preview,
     ];
     _together = together && _neighbour != null;
-    final wanted = deltaPixels / _pixelsPerFrame.target;
-    final snapping = rulerStep == null ? null : _snapping;
-    final delta =
-        snapping?.deltaFor(
-          own,
-          wanted,
-          pixelsPerFrame: _pixelsPerFrame.target,
-          rulerStep: rulerStep!,
-        ) ??
-        wanted.round();
     _previews = List.unmodifiable(
-      _alike([...own, if (_together) _neighbour!], delta),
+      _alike([...own, if (_together) _neighbour!], deltaOf(own)),
     );
-    _guides = snapping?.guidesFor(_previews, rulerStep: rulerStep!) ?? const {};
+    _guides = guidesOf?.call() ?? const {};
     notifyListeners();
   }
 
@@ -724,6 +740,8 @@ class TimelineController extends ChangeNotifier {
 
   @override
   void dispose() {
+    // A drag that ends after this has nothing left to drop.
+    _previews = const [];
     _ticker.dispose();
     pointedEdge.dispose();
     super.dispose();

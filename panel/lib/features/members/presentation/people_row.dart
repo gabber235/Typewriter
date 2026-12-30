@@ -13,9 +13,7 @@ class PeopleRow extends HookWidget {
   Widget build(BuildContext context) {
     final focus = useFocusNode();
     final corners = context.shapes.mediumBorderRadius;
-    final change = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 160);
+    final change = context.motion(const Duration(milliseconds: 160));
     return Padding(
       // Keeps two selected rows apart.
       padding: const EdgeInsets.symmetric(vertical: 1),

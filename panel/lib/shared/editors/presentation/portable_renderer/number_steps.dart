@@ -122,7 +122,7 @@ class _NumberFormat extends FieldFormat<skir.DataValue> {
 class _NumberScrub extends HookWidget {
   const _NumberScrub({
     required this.enabled,
-    required this.onStart,
+    required this.value,
     required this.onMoved,
     required this.child,
   });
@@ -132,16 +132,20 @@ class _NumberScrub extends HookWidget {
   static const _stride = 6.0;
 
   final bool enabled;
-  final VoidCallback onStart;
 
-  /// Called with the steps away from where the drag started.
-  final ValueChanged<int> onMoved;
+  /// The number as it is now. Every step changes it and builds this again, so
+  /// a drag keeps the one it started with.
+  final skir.DataValue value;
+
+  /// Called with the number the drag started with and the steps away from it.
+  final void Function(skir.DataValue from, int steps) onMoved;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final away = useRef(0.0);
     final told = useRef(0);
+    final from = useRef(value);
     if (!enabled) return child;
     return Tooltip(
       message: "Drag sideways to change",
@@ -154,14 +158,14 @@ class _NumberScrub extends HookWidget {
           onHorizontalDragStart: (_) {
             away.value = 0;
             told.value = 0;
-            onStart();
+            from.value = value;
           },
           onHorizontalDragUpdate: (details) {
             away.value += details.delta.dx;
             final steps = (away.value / _stride).truncate();
             if (steps == told.value) return;
             told.value = steps;
-            onMoved(steps);
+            onMoved(from.value, steps);
           },
           child: child,
         ),

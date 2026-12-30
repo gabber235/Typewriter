@@ -85,9 +85,9 @@ class RealmChangesView extends HookWidget {
           ),
       ],
       // The same card gets smaller once there is less to say.
-      child: MediaQuery.disableAnimationsOf(context) || context.isMobile
+      child: context.isMobile
           ? card
-          : AnimatedSize(
+          : ChangingSize(
               duration: const Duration(milliseconds: 380),
               curve: Curves.easeInOutCubicEmphasized,
               alignment: Alignment.topRight,

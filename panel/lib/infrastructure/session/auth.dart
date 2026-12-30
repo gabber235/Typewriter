@@ -176,13 +176,16 @@ class Auth extends _$Auth {
   /// With [again] the identity provider asks who it is, also when it still
   /// knows, because what it knows was refused. A browser comes back to
   /// [returnTo], or to where it is now.
-  Future<void> signIn({bool again = false, Uri? returnTo}) async {
+  ///
+  /// Returns false when the person closed the window of the identity provider
+  /// and nobody is signed in. A browser leaves this page instead of answering.
+  Future<bool> signIn({bool again = false, Uri? returnTo}) async {
     debugPrint("Signing in");
     final manager = await future;
     if (manager == null) {
       throw Exception("Auth manager not initialized");
     }
-    await manager.loginAuthorizationCodeFlow(
+    final user = await manager.loginAuthorizationCodeFlow(
       promptOverride: again ? const ["login"] : null,
       originalUri: kIsWeb ? returnTo ?? Uri.base : null,
       options: kIsWeb
@@ -194,9 +197,9 @@ class Auth extends _$Auth {
             )
           : null,
     );
-    if (!kIsWeb) {
-      ref.invalidateSelf();
-    }
+    if (kIsWeb) return true;
+    ref.invalidateSelf();
+    return user != null;
   }
 
   /// Forgets a session that is no longer accepted and starts a new sign in.

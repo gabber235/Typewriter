@@ -26,6 +26,11 @@ void main() {
         r'"Say \"hi\" for \$5 \\ now"',
         _text,
       ),
+      (
+        skir.DataValue.wrapStringValue("One\nTwo\r\n\tThree"),
+        r'"One\nTwo\r\n\tThree"',
+        _text,
+      ),
     ]) {
       expect(formulaGiving(value), source);
       expect(valueGivenBy(source, type), value, reason: source);
@@ -43,6 +48,8 @@ void main() {
       ('"open', _text),
       ("-true", _boolean),
       ("", _integer),
+      ("5 // base damage", _integer),
+      ("/* base damage */ 5", _integer),
     ]) {
       expect(valueGivenBy(source, type), isNull, reason: source);
     }

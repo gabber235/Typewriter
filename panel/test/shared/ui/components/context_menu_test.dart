@@ -296,4 +296,48 @@ void main() {
     await tester.holdKey(LogicalKeyboardKey.delete);
     expect(chosen, ["Delete"]);
   });
+
+  testWidgets("a key that stays down after its hold presses nothing on the "
+      "control that has the focus again", (tester) async {
+    var presses = 0;
+    final trigger = FocusNode();
+    addTearDown(trigger.dispose);
+    await tester.showComponent(
+      ContextMenuRegion(
+        items: [
+          MenuItem(
+            label: "Delete",
+            hold: const ButtonHold.heavy("The book is gone."),
+            onPressed: () => chosen.add("Delete"),
+          ),
+        ],
+        child: FocusableActionDetector(
+          focusNode: trigger,
+          autofocus: true,
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) => presses++,
+            ),
+          },
+          child: const SizedBox(width: 200, height: 80, child: Text("Book")),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.contextMenu);
+    await press(tester, LogicalKeyboardKey.end);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    for (var repeat = 0; repeat < 60; repeat++) {
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+    }
+    expect(chosen, ["Delete"]);
+    expect(trigger.hasFocus, isTrue);
+    expect(presses, 0);
+
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(presses, 1, reason: "a new press works again");
+  });
 }

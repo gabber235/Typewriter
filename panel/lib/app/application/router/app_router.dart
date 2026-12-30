@@ -388,9 +388,12 @@ class LoggerNavigatorObserver extends NavigatorObserver {
 
 /// Provides a compact diagnostic representation for navigator logging.
 extension RouteExtensions on Route {
+  /// The name and parameters of the route. The code of an invite lets people
+  /// in, so it stays out of what somebody may share for help.
   String get display {
     final route = data;
     if (route == null) return "null";
+    if (route.name == InviteRoute.name) return route.name;
     final params = route.params.rawMap.entries
         .map((e) => "${e.key}: ${e.value}")
         .join(", ");

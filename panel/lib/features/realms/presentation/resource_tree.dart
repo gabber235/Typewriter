@@ -489,7 +489,9 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
         .skip(_lines.indexOf(item) + 1)
         .firstWhereOrNull((line) => !line.members.any(gone.contains));
     final notices = Teller.of(context);
-    final history = ref.read(realmUndoProvider(_scope));
+    // The tree may be gone when a person takes it back.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final scope = _scope;
     await deletion.executeOn(ref);
     if (!mounted) return;
     final document = ref.read(workingAuthoringDocumentProvider(_scope)).value;
@@ -502,14 +504,26 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
     if (gone.any((member) => member.id == widget.routed)) {
       unawaited(ref.read(realmSurfaceNavigationProvider).open(_scope, _owner));
     }
+    Future<void> bringBack() async {
+      try {
+        final refused = await container
+            .read(realmUndoProvider(scope))
+            .takeBackDeletion({for (final member in gone) member.id});
+        if (refused != null) notices.problem(refused);
+      } on Object catch (error) {
+        debugPrint("Undoing a deletion failed: ${error.runtimeType}");
+        notices.problem(
+          "The Realm did not answer, so it is not sure that this came back. "
+          "Check your connection and look at the pages again.",
+        );
+      }
+    }
+
     notices.done(
       targets.length == 1
           ? "Deleted ${targets.single.name}"
           : "Deleted ${targets.length} things",
-      undo: () => unawaited(() async {
-        final refused = await history.take(HistoryStep.undo);
-        if (refused != null) notices.problem(refused);
-      }()),
+      undo: () => unawaited(bringBack()),
     );
   }
 

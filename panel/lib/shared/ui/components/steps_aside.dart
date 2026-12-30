@@ -49,9 +49,7 @@ class StepsAside extends StatelessWidget {
       ignoring: aside,
       child: AnimatedOpacity(
         opacity: aside ? shade : 1,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
+        duration: context.motion(const Duration(milliseconds: 180)),
         curve: Curves.easeOut,
         child: child,
       ),

@@ -55,6 +55,10 @@ abstract class WorkEntryState with _$WorkEntryState {
     @Default(false) bool canDiscard,
     @Default(false) bool canRetry,
     @Default(false) bool canReview,
+
+    /// Whether leaving the account or the organization loses it, which a person
+    /// is asked about first. Without [hasWork] that is all it does, for a draft
+    /// that a page tells about by itself.
     @Default(false) bool blocksNavigation,
     @Default(false) bool saving,
     @Default(false) bool needsAttention,

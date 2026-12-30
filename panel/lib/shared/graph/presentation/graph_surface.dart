@@ -349,7 +349,7 @@ class RenderGraphSurface extends RenderBox
   set style(GraphSurfaceStyle value) {
     if (_style == value) return;
     _style = value;
-    _words.clear();
+    _dropWords();
     markNeedsPaint();
   }
 
@@ -459,11 +459,16 @@ class RenderGraphSurface extends RenderBox
   void paint(PaintingContext context, Offset offset) =>
       _paintScene(context, offset);
 
-  @override
-  void dispose() {
+  void _dropWords() {
     for (final painter in _words.values) {
       painter.dispose();
     }
+    _words.clear();
+  }
+
+  @override
+  void dispose() {
+    _dropWords();
     _children.layer = null;
     _groundLayer.layer = null;
     super.dispose();

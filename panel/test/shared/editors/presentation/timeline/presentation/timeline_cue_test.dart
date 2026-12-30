@@ -138,6 +138,109 @@ void main() {
     expect(timeline.commits.single.single.start, greaterThan(17));
   });
 
+  testWidgets("a held cue that scrolls out of sight still lands", (
+    tester,
+  ) async {
+    final timeline = CueTimeline([
+      ..._cues,
+      for (var row = 0; row < 40; row++)
+        CueSpec.segment("Row $row", track: "Track $row", from: 0, to: 40),
+    ]);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(timeline),
+    );
+    final plane = tester.getRect(find.byType(TimelinePlane));
+    final gesture = await tester.startGesture(panel.item(_scene).rect.center);
+    await gesture.moveBy(const Offset(kTouchSlop + 2, 0));
+    await tester.pump();
+    final width = panel.item(_scene).rect.width / 11;
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: plane.center,
+        scrollDelta: const Offset(0, 5000),
+      ),
+    );
+    await tester.pump();
+    await gesture.moveBy(Offset(3 * width, 0));
+    await tester.pump();
+    await gesture.up();
+    await panel.settle();
+
+    expect(timeline.commits, [
+      [(id: _scene, start: 13, end: 23)],
+    ]);
+    expect(panel.shows("MOVE"), isFalse);
+  });
+
+  testWidgets("a held cue that somebody deletes ends the drag", (tester) async {
+    final cues = ValueNotifier(_cues);
+    addTearDown(cues.dispose);
+    final timelines = <CueTimeline>[];
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        ValueListenableBuilder(
+          valueListenable: cues,
+          builder: (context, cues, _) {
+            timelines.add(CueTimeline(cues));
+            return timelines.last;
+          },
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(panel.item(_scene).rect.center);
+    await gesture.moveBy(const Offset(kTouchSlop + 2, 0));
+    await tester.pump();
+    expect(panel.shows("MOVE"), isTrue);
+
+    cues.value = [
+      for (final cue in _cues)
+        if (cue.label != _scene) cue,
+    ];
+    await panel.settle();
+    expect(panel.shows("MOVE"), isFalse);
+
+    cues.value = _cues;
+    await gesture.moveBy(const Offset(40, 0));
+    await gesture.up();
+    await panel.settle();
+    expect([for (final timeline in timelines) ...timeline.commits], isEmpty);
+  });
+
+  testWidgets("a timeline that closes during a drag leaves no mode behind", (
+    tester,
+  ) async {
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        Column(
+          children: [
+            const ModeDisplayWidget(),
+            Expanded(
+              child: ValueListenableBuilder(
+                valueListenable: shown,
+                builder: (context, shown, _) =>
+                    shown ? CueTimeline(_cues) : const SizedBox.shrink(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(panel.item(_scene).rect.center);
+    await gesture.moveBy(const Offset(kTouchSlop + 2, 0));
+    await tester.pump();
+    expect(panel.shows("MOVE"), isTrue);
+
+    shown.value = false;
+    await panel.settle();
+    expect(panel.shows("MOVE"), isFalse);
+    await gesture.up();
+  });
+
   testWidgets("the ruler marks a cue once the pointer rests on it", (
     tester,
   ) async {

@@ -359,28 +359,27 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
                   padding: EdgeInsets.symmetric(
                     horizontal: context.spacing.space2,
                   ),
-                  child: CustomAppBarLayout(
-                    spacing: context.spacing.space2,
-                    navigation: switch (widget.leading) {
-                      final leading? => Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: context.spacing.space1,
-                        children: [
-                          leading,
-                          Flexible(child: widget.navigation),
-                        ],
+                  child: Row(
+                    spacing: context.spacing.space1,
+                    children: [
+                      // Beside the rest, so it takes no room from the places.
+                      ?widget.leading,
+                      Expanded(
+                        child: CustomAppBarLayout(
+                          spacing: context.spacing.space2,
+                          navigation: widget.navigation,
+                          primary: AppBarItem.adaptive(
+                            key: const ValueKey("search"),
+                            collapseOrder: 0,
+                            child: KeyedSubtree(
+                              key: _trigger,
+                              child: PrimarySearchButton(onPressed: _search),
+                            ),
+                          ),
+                          actions: widget.actions,
+                        ),
                       ),
-                      null => widget.navigation,
-                    },
-                    primary: AppBarItem.adaptive(
-                      key: const ValueKey("search"),
-                      collapseOrder: 0,
-                      child: KeyedSubtree(
-                        key: _trigger,
-                        child: PrimarySearchButton(onPressed: _search),
-                      ),
-                    ),
-                    actions: widget.actions,
+                    ],
                   ),
                 ),
               ),

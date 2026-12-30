@@ -1,5 +1,6 @@
 package com.typewritermc.searches
 
+import com.typewritermc.authoring.AuthoringOnly
 import com.typewritermc.authoring.RealmSection
 import com.typewritermc.types.Acyclic
 import com.typewritermc.types.Color
@@ -25,7 +26,8 @@ import com.typewritermc.types.TypewriterType
 )
 data class SavedSearches(
     val searches: List<Ref<SearchesSaved.Section, SavedSearch>> = emptyList(),
-) : RealmSection
+) : RealmSection,
+    AuthoringOnly
 
 /**
  * A [filter] with a name, for resources of any kind. Whoever uses it names the search and never copies its filter, so a
@@ -46,7 +48,7 @@ data class SavedSearch(
     val filter: Filter = Filter.All(),
     /** The search this one looks inside of: it finds only what that search finds too. */
     val narrows: Ref<SearchNesting.Inner, SavedSearch>? = null,
-) : Resource
+) : AuthoringOnly
 
 /**
  * Which resources match, as a creator stores it. It holds real links, so a tag it names knows about the search. A part

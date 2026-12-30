@@ -49,6 +49,7 @@ export "lottie_parts.dart";
 export "menu_at.dart";
 export "menu_parts.dart";
 export "moves_by_hand.dart";
+export "moves_in_order.dart";
 export "navigation_row.dart";
 export "notices.dart";
 export "page_action.dart";

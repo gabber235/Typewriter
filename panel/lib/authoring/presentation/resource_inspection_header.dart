@@ -21,22 +21,24 @@ class ResourceInspectionHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
     if (document == null) return const SizedBox.shrink();
-    final records = [
-      for (final resource in resources) ?document.resource(resource),
-    ];
-    if (records.isEmpty) return const SizedBox.shrink();
-    return records.length == 1
-        ? _OneTitle(
-            scope: scope,
-            resource: resources.single,
-            record: records.single,
-            document: document,
-          )
-        : _SeveralTitle(
-            records: records,
-            catalog: document.catalog,
-            problems: _ProblemCount(scope: scope, resources: resources),
-          );
+    // One that somebody deleted leaves the selection only after this frame.
+    final found = {
+      for (final resource in resources) resource: ?document.resource(resource),
+    };
+    return switch (found.entries.toList()) {
+      [] => const SizedBox.shrink(),
+      [final only] => _OneTitle(
+        scope: scope,
+        resource: only.key,
+        record: only.value,
+        document: document,
+      ),
+      _ => _SeveralTitle(
+        records: found.values.toList(),
+        catalog: document.catalog,
+        problems: _ProblemCount(scope: scope, resources: found.keys.toList()),
+      ),
+    };
   }
 }
 

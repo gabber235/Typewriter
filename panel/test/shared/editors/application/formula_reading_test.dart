@@ -138,6 +138,9 @@ void main() {
         ("[a, b ", "[a, b] "),
         ('"abc', '"abc"'),
         ("a ? b", "a ? b : "),
+        ("max(1, 2 // note", "max(1, 2) // note"),
+        ("max(1, 2 /* a */ // b ", "max(1, 2) /* a */ // b "),
+        ("a ? b // note", "a ? b :  // note"),
         ("if a > 1 { b } else { c }", "if (a > 1) { b } else { c }"),
       ]) {
         final only = advice(source).single;

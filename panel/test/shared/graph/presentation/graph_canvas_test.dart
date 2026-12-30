@@ -365,6 +365,75 @@ void main() {
       expect(linking.did, ["create after a at 7, 5"]);
     });
 
+    testWidgets("can still be drawn after zooming far out", (tester) async {
+      final linking = _Linking(targets: {"b"});
+      final panel = await pumpCanvas(tester, [
+        graphNode("a"),
+        graphNode("b", x: 6),
+      ], linking: linking);
+      final mouse = await _take(tester, panel);
+      await mouse.moveBy(const Offset(40, 0));
+      await tester.pump();
+
+      for (var turn = 0; turn < 6; turn++) {
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: panel.graph.center,
+            scrollDelta: const Offset(0, 160),
+          ),
+        );
+        await panel.settle();
+      }
+      await mouse.moveTo(panel.graph.rectOf("b").center);
+      await tester.pump();
+      await mouse.up();
+      await panel.settle();
+
+      expect(linking.did, ["connect a to b"]);
+    });
+
+    testWidgets("end when the card they start at is deleted", (tester) async {
+      final linking = _Linking(targets: {"b"});
+      final elements = ValueNotifier([graphNode("a"), graphNode("b", x: 6)]);
+      addTearDown(elements.dispose);
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          SizedBox(
+            width: 800,
+            height: 600,
+            child: ValueListenableBuilder(
+              valueListenable: elements,
+              builder: (context, elements, _) => Graph(
+                data: GraphData(
+                  cellSize: 50,
+                  elements: elements,
+                  edges: const [],
+                ),
+                linking: linking,
+                selectableFor: (id) => GraphSelectableIdentifier(id: id.id),
+              ),
+            ),
+          ),
+        ),
+      );
+      await panel.settle();
+      GraphLinkDraft? draft() =>
+          tester.widget<GraphLinkTools>(find.byType(GraphLinkTools)).draft;
+      final mouse = await _take(tester, panel);
+      await mouse.moveBy(const Offset(40, 0));
+      await tester.pump();
+      expect(draft(), isNotNull);
+
+      elements.value = [graphNode("b", x: 6)];
+      await panel.settle();
+      expect(draft(), isNull);
+
+      await mouse.up();
+      await panel.settle();
+      expect(linking.did, isEmpty);
+    });
+
     testWidgets("are cut with the tool that shows on them", (tester) async {
       final linking = _Linking(targets: {"b"});
       final panel = await pumpCanvas(
@@ -453,6 +522,18 @@ Future<void> _draw(
   PanelDriver panel, {
   required Offset to,
 }) async {
+  final from = panel.graph.rectOf("a").center;
+  final mouse = await _take(tester, panel);
+  for (var step = 1; step <= 8; step++) {
+    await mouse.moveTo(Offset.lerp(from, to, step / 8)!);
+    await tester.pump();
+  }
+  await mouse.up();
+  await panel.settle();
+}
+
+/// Presses the mouse on the outlet of the card "a".
+Future<TestGesture> _take(WidgetTester tester, PanelDriver panel) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
   await mouse.addPointer(location: Offset.zero);
   await mouse.moveTo(panel.graph.rectOf("a").center);
@@ -466,12 +547,7 @@ Future<void> _draw(
   );
   await mouse.moveTo(from);
   await mouse.down(from);
-  for (var step = 1; step <= 8; step++) {
-    await mouse.moveTo(Offset.lerp(from, to, step / 8)!);
-    await tester.pump();
-  }
-  await mouse.up();
-  await panel.settle();
+  return mouse;
 }
 
 final class _Linking implements GraphLinking {

@@ -12,6 +12,7 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.requireValid
+import com.typewritermc.authoring.root
 import com.typewritermc.elements.Area
 import com.typewritermc.elements.area
 import com.typewritermc.engine.pages.StaticPage
@@ -64,6 +65,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.AuthoringObservationId
+import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.consequence.Consequence
 import skirout.editor.v1.consequence.Recovery
 import skirout.editor.v1.resource_operations.AuthoringActionResult
@@ -71,6 +73,9 @@ import skirout.editor.v1.resource_operations.OperationSelectionEffect
 import skirout.editor.v1.resource_operations.ResolveDropCandidatesResult
 import skirout.editor.v1.resource_operations.ResolveResourceOperationsResult
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 private class LaidOut(
@@ -349,6 +354,18 @@ val ResourceOperationRoutesTest by testSuite {
 
             told(page.inner.resource) shouldBe literal("What lies on it stays on the page.").toNode()
             told(page.inner.resource, page.onInner.resource) shouldBe null
+        }
+    }
+
+    test("a card without a size does not take the operations of an area away") {
+        withSetup(laidOut, catalog = routeFixtureCatalog) { page ->
+            val offered = operationsOf(page.area.resource)
+            val width = ValueLocation.of(page.onArea.resource, ValuePath.root.field("placement").field("width"))
+            commit(EditIntent.createSetValue(at = width, value = DataValue.IntegerWrapper("0"))).shouldBeCommitted()
+
+            operationsOf(page.area.resource) shouldBe offered
+            val saved = operations.commit(operations.prepare(operations.operation(Delete), page.area.resource))
+            (page.area.resource in saved) shouldBe false
         }
     }
 

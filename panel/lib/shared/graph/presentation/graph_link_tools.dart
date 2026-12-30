@@ -58,7 +58,10 @@ class GraphLinkTools extends StatelessWidget {
   );
 
   Widget _build(BuildContext context, Rect view) {
-    if (viewport.scale < smallest) return const SizedBox.expand();
+    // A line that is drawn ends with the handle it began on.
+    if (viewport.scale < smallest && draft == null) {
+      return const SizedBox.expand();
+    }
     Offset shown(Offset scene) =>
         MatrixUtils.transformPoint(viewport.transformation.value, scene);
     final placed = switch (draft?.outlet.element ?? element) {
@@ -339,7 +342,8 @@ class _Around extends SingleChildLayoutDelegate {
   bool shouldRelayout(_Around before) => before.center != center;
 }
 
-/// A small round grip that a person drags a line from.
+/// A small round grip that a person drags a line from. When it goes away
+/// halfway, such as when somebody deletes the element, the line is cancelled.
 class _Handle extends HookWidget {
   const _Handle({
     required this.dot,
@@ -363,6 +367,23 @@ class _Handle extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final near = useState(false);
+    final draws = useRef(false);
+    void release({required bool cancelled}) {
+      draws.value = false;
+      onRelease(cancelled: cancelled);
+    }
+
+    final latestRelease = useRef(onRelease)..value = onRelease;
+    useEffect(
+      () => () {
+        if (!draws.value) return;
+        // Nothing can be told to build again while this goes away.
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => latestRelease.value(cancelled: true),
+        );
+      },
+      const [],
+    );
     final still = MediaQuery.disableAnimationsOf(context);
     final colors = context.colors;
     return Tooltip(
@@ -382,10 +403,13 @@ class _Handle extends HookWidget {
             behavior: HitTestBehavior.opaque,
             dragStartBehavior: DragStartBehavior.down,
             onTap: onTap,
-            onPanStart: (start) => onDraft(start.globalPosition),
+            onPanStart: (start) {
+              draws.value = true;
+              onDraft(start.globalPosition);
+            },
             onPanUpdate: (move) => onDraft(move.globalPosition),
-            onPanEnd: (_) => onRelease(cancelled: false),
-            onPanCancel: () => onRelease(cancelled: true),
+            onPanEnd: (_) => release(cancelled: false),
+            onPanCancel: () => release(cancelled: true),
             child: Stack(
               clipBehavior: Clip.none,
               children: [

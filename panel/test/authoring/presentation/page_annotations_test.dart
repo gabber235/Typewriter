@@ -208,7 +208,7 @@ void main() {
     await tester.tap(item(cards.last));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await panel.settle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
     await panel.settle();
 
     final created = elementsOf(panel).difference(before).single;

@@ -182,6 +182,61 @@ void main() {
       expect(requested, skir.recordId("organization_join_code:k3y"));
       expect(world.container.read(userJoinRequestsProvider).value, [created]);
     });
+
+    for (final (name, backend, known) in [
+      (
+        "still load",
+        silentUserBackend,
+        (AsyncValue<Object?> requests) => requests.isLoading,
+      ),
+      (
+        "did not load",
+        userBackend(),
+        (AsyncValue<Object?> requests) => requests.hasError,
+      ),
+    ]) {
+      test("asking with a code works while the own requests $name", () async {
+        final created = userJoinRequest("acme", expiresAt: _now.add(_day));
+        final world = testWorld([signedIn(ada), backend]);
+        world.nats.registerHandler(
+          submit,
+          (_) => skir.SubmitUserJoinRequestResponse.serializer.toBytes(
+            skir.SubmitUserJoinRequestResponse.createRequestMade(
+              request: created,
+              event: skir.UserJoinRequestsChanged(
+                sequence: 2,
+                changes: [skir.UserJoinRequestsChange.wrapAdd(created)],
+              ),
+            ),
+          ),
+        );
+        await world.initialized();
+        if (backend != silentUserBackend) {
+          world.nats.registerHandler(
+            skir.WatchUserJoinRequestsRequest()
+                .operation(userId: ada.id)
+                .subject,
+            (_) => skir.WatchUserJoinRequestsResponse.serializer.toBytes(
+              skir.WatchUserJoinRequestsResponse.createInternalError(),
+            ),
+          );
+          world.container.invalidate(userJoinRequestsProvider);
+        }
+        world.watch(userJoinRequestsProvider);
+        await world.container.eventually(
+          userJoinRequestsProvider,
+          known,
+          description: "own requests that $name",
+        );
+
+        expect(
+          await world.container
+              .read(userJoinRequestsProvider.notifier)
+              .requestToJoin("k3y"),
+          JoinAnswer.asked(created),
+        );
+      });
+    }
   });
 
   test("cancelling hides the request at once and brings it back when the "

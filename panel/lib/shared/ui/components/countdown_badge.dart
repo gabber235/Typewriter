@@ -69,9 +69,7 @@ class CountdownBadge extends HookWidget {
       )!,
       _ => Surface.foregroundOf(context),
     };
-    final change = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : _change;
+    final change = context.motion(_change);
 
     return Semantics(
       label: phase == _Phase.endless || phase == _Phase.over

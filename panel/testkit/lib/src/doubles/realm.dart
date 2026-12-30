@@ -806,6 +806,7 @@ final class FakeRealm {
       },
       replay: SubmissionReplay.identicalRequest,
       send: () async {
+        if (away) return _unanswered;
         final response = await _answer(() => _undo(request));
         return response is skir.UndoAuthoringCommitResponse_committedWrapper
             ? SubmissionResult.confirmed(response)
@@ -815,6 +816,11 @@ final class FakeRealm {
               );
       },
     ),
+  );
+
+  /// What a request comes to while the Realm is [away].
+  static const _unanswered = SubmissionResult<Never>.undelivered(
+    message: "Nothing answered; the service may be away",
   );
 
   Future<skir.CommitPreparedEditResponse> _receive(
@@ -887,9 +893,7 @@ final class FakeRealm {
         }
         if (away) {
           missedSaves++;
-          return const SubmissionResult.undelivered(
-            message: "Nothing answered; the service may be away",
-          );
+          return _unanswered;
         }
         final response = await _receive(commit);
         return switch (response) {

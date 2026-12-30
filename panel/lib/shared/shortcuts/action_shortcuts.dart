@@ -402,12 +402,8 @@ final class _KeyHolds {
     final now = shortcuts.firstWhereOrNull(
       (shortcut) => shortcut.command == action.command,
     );
-    final before = clock.hold;
     final hold = now?.heldFor;
-    if (hold != null &&
-        hold.about == before?.about &&
-        hold.outcome == before?.outcome &&
-        hold.weight == before?.weight) {
+    if (hold != null && hold.question == clock.hold?.question) {
       _action = now;
       return;
     }

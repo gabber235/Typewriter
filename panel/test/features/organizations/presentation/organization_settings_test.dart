@@ -24,6 +24,7 @@ void main() {
     WidgetTester tester, {
     skir.Organization? organization,
     List<skir.OrganizationMember>? members,
+    List<skir.Organization> others = const [],
     Set<String> taken = const {},
     Duration answersAfter = Duration.zero,
     OwnPictures? pictures,
@@ -35,12 +36,12 @@ void main() {
       joinCodes: [joinCode("one")],
     );
     service = FakeUserService(
-      organizations: [open],
+      organizations: [open, ...others],
       nameTaken: taken.contains,
       membership: membership,
     );
     return tester.pumpPanel([
-      signedIn(ada, organization: open),
+      signedIn(ada, organization: open, others: others),
       membershipOf(membership),
       userService(service, services: FakeServicesService()),
       latency(answersAfter),
@@ -186,7 +187,9 @@ void main() {
       );
       await panel.settle();
       expect(panel.world.container.read(noticesProvider), isEmpty);
-      expect(panel.world.container.read(localWorkProvider).entries, isEmpty);
+      final work = panel.world.container.read(localWorkProvider);
+      expect(work.entries.values.where((entry) => entry.needsCare), isEmpty);
+      expect(work.submissionsNeedingCare, isEmpty);
       expect(tester.widget<Button>(button("Apply")).onPressed, isNotNull);
     });
 
@@ -213,6 +216,64 @@ void main() {
         () => expect(find.text(_noAnswer), findsOneWidget),
       );
       expect(panel.world.container.read(noticesProvider), hasLength(1));
+    });
+
+    testWidgets("another organization opens after a question while something "
+        "is not applied", (tester) async {
+      const question = "Leave this work session?";
+      final globex = organization("Globex");
+      final panel = await open(tester, others: [globex]);
+      Future<void> leave() async {
+        unawaited(
+          panel.router.navigate(OrganizationRoute(organizationId: "globex")),
+        );
+        await panel.settle();
+      }
+
+      await rename(panel, "initech");
+      await leave();
+      await panel.dialog.choose("Stay", message: question);
+      expect(panel.path, "/organization/acme/settings");
+      expect(panel.shows("Only you see this so far"), isTrue);
+      expect(find.text("initech"), findsWidgets);
+
+      await panel.tapOn(button("Discard"));
+      await leave();
+      expect(panel.dialog.showing(question), isFalse);
+      expect(panel.path, startsWith("/organization/globex"));
+    });
+
+    testWidgets("signing out asks while something is not applied", (
+      tester,
+    ) async {
+      const question = "Leave this work session?";
+      final panel = await open(tester);
+      await rename(panel, "initech");
+
+      await panel.tapOn(find.byType(UserMenu));
+      await tester.hold(find.text("Sign out"), weight: .light);
+      await panel.eventually(
+        () => expect(panel.dialog.showing(question), isTrue),
+      );
+      await panel.dialog.choose("Leave", message: question);
+
+      await panel.eventually(() => expect(panel.world.session.user, isNull));
+    });
+
+    testWidgets("a draft of somebody who is no longer the founder holds nobody "
+        "back", (tester) async {
+      final panel = await open(tester);
+      await rename(panel, "initech");
+      final work = panel.watch(localWorkProvider);
+      await panel.eventually(
+        () => expect(work.read().blocksNavigation, isTrue),
+      );
+
+      service.become(service.organizations.single.foundedBy(_grace.userId));
+
+      await panel.eventually(
+        () => expect(work.read().blocksNavigation, isFalse),
+      );
     });
 
     testWidgets("discarding brings the name back", (tester) async {

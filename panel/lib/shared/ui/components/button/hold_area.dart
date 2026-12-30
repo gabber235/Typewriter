@@ -44,7 +44,7 @@ class HoldArea extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final lingers = useState(false);
+    final lingers = useLingers(near: near);
     final gripped = useState(false);
     final slipped = useState(false);
     final forget = useRef<Timer?>(null);
@@ -53,14 +53,6 @@ class HoldArea extends HookWidget {
           () => forget.value?.cancel(),
       const [],
     );
-    useEffect(() {
-      if (!near) {
-        lingers.value = false;
-        return null;
-      }
-      final linger = Timer(PointingPortal.delay, () => lingers.value = true);
-      return linger.cancel;
-    }, [near]);
 
     void teach() {
       slipped.value = true;
@@ -91,6 +83,10 @@ class HoldArea extends HookWidget {
       if (!available) letGo();
       return null;
     }, [available]);
+    useEffect(() {
+      if (clock.gripped) letGo();
+      return null;
+    }, [label, hold.question]);
     keys?._press = !available
         ? null
         : () {

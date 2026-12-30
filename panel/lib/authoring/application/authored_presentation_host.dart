@@ -279,15 +279,8 @@ final class AuthoredPresentationHost extends ChangeNotifier
 
   /// What a presentation reads of [record], and what a write compares with to
   /// see whether that changed meanwhile.
-  skir.DataValue _recordValue(skir.AuthoringRecord record) {
-    final payload = skir.DataValue.createRecord(fields: record.fields);
-    return switch (authored.catalog.completeUse(record.configuration)) {
-      final value? => authored.catalog.withDefaults(
-        skir.DataValue.createNamed(actualType: value, payload: payload),
-      ),
-      null => payload,
-    };
-  }
+  skir.DataValue _recordValue(skir.AuthoringRecord record) =>
+      authored.catalog.valueInEffect(record);
 
   @override
   Future<PortablePresentationWriteResult> write(

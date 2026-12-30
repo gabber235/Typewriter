@@ -5,7 +5,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// What is held is pulled to what is near, and [HeldCommands.withoutSnapping]
 /// lets it go free. With [both], or while [HeldCommands.bothEdges] is held, the
 /// segment that the edge touches goes along. Both can change halfway a drag.
-/// The timeline scrolls along while the pointer is at its side.
+/// The timeline scrolls along while the pointer is at its side. When this goes
+/// away halfway a drag, such as when somebody deletes the element, the drag is
+/// cancelled.
 class TimelineDrag extends HookConsumerWidget {
   const TimelineDrag({
     required this.data,
@@ -89,19 +91,37 @@ class TimelineDrag extends HookConsumerWidget {
       });
     });
     useEffect(() => scrolling.dispose, const []);
+    useEffect(
+      () => () {
+        final drag = held.value;
+        held.value = null;
+        if (drag == null) return;
+        // Nothing can be told to build again while this goes away.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          controller.cancelInteraction();
+          drag.leaveMode();
+        });
+      },
+      const [],
+    );
 
     void end(VoidCallback finish) {
-      if (held.value == null) return;
+      final drag = held.value;
+      if (drag == null) return;
       held.value = null;
       scrolling.stop();
       finish();
-      ref.read(currentInteractionModeProvider.notifier).normal();
+      drag.leaveMode();
     }
 
     void begin(DragStartDetails details) {
       final edit = start();
       if (edit == null) return;
-      held.value = _Held(controller.horizontalOffset, details.globalPosition);
+      held.value = _Held(
+        controller.horizontalOffset,
+        details.globalPosition,
+        panel: Overlay.of(context, rootOverlay: true).context,
+      );
       unawaited(scrolling.start());
       controller.startInteractionSession(
         previews: [edit.own],
@@ -165,7 +185,10 @@ final _fingers = PointerDeviceKind.values.toSet()
 
 /// One drag, from where it started.
 class _Held {
-  _Held(this.scrolledFrom, this.at) : _from = at;
+  _Held(this.scrolledFrom, this.at, {required this.panel}) : _from = at;
+
+  /// What has the mode, and can outlive the timeline.
+  final BuildContext panel;
 
   final double scrolledFrom;
   final Offset _from;
@@ -181,6 +204,14 @@ class _Held {
   void to(Offset position) {
     at = position;
     if ((at.dy - _from.dy).abs() > 16) lifted = true;
+  }
+
+  void leaveMode() {
+    if (!panel.mounted) return;
+    ProviderScope.containerOf(
+      panel,
+      listen: false,
+    ).read(currentInteractionModeProvider.notifier).normal();
   }
 
   /// The pixels per second that the timeline scrolls by itself.

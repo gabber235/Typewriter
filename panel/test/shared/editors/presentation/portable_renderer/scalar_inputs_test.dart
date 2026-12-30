@@ -59,6 +59,44 @@ void main() {
     );
   }
 
+  testWidgets("dragging a number counts from where the drag began", (
+    tester,
+  ) async {
+    final written = <skir.DataValue>[];
+    await tester.showBoundElement(
+      skir.PresentationElement.wrapNumericInput(
+        (skir.NumericControl.mutable()
+              ..control = presentationControl(_rootReference))
+            .toFrozen(),
+      ),
+      skir.DataValue.wrapInteger("10"),
+      binding: _rootBinding,
+      onWrite: written.add,
+      rebindWrites: true,
+    );
+    final drag = await tester.startGesture(
+      tester.getCenter(find.tooltip("Drag sideways to change")),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(kTouchSlop + 2, 0));
+    await tester.pump();
+    written.clear();
+    for (final by in [7.0, 7.0, 7.0, -7.0, -7.0, -7.0]) {
+      await drag.moveBy(Offset(by, 0));
+      await tester.pump();
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      [
+        for (final value in written)
+          (value as skir.DataValue_integerWrapper).value,
+      ],
+      ["11", "12", "13", "12", "11", "10"],
+    );
+  });
+
   testWidgets("record controls preserve the named record identity", (
     tester,
   ) async {

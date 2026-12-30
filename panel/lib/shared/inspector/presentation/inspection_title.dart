@@ -78,9 +78,7 @@ class InspectionPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 200),
+    duration: context.motion(const Duration(milliseconds: 200)),
     width: 40,
     height: 40,
     alignment: Alignment.center,

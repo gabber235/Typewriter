@@ -26,7 +26,7 @@ extension _LocalWorkSnapshot on ScopedWorkSession {
       entries: {
         for (final owned in _drivers.values)
           for (final entry in owned.driver.snapshot.entries)
-            if (entry.hasWork)
+            if (entry.hasWork || entry.blocksNavigation)
               entry.id: entry.copyWith(
                 destination: owned.destination == null
                     ? LocalWorkDestinationState.unavailable

@@ -378,7 +378,7 @@ class Timeline extends HookConsumerWidget {
               );
 
               final ignoreCentering = useState<List<SelectableIdentifier>>([]);
-              final totalDelta = useState(0.0);
+              final movedFrames = useRef(0);
 
               useEffect(() {
                 void onFocusChange() {
@@ -422,9 +422,8 @@ class Timeline extends HookConsumerWidget {
                   TraversalDirection.right => 1,
                   _ => 0,
                 };
-                totalDelta.value +=
-                    by * controller.pixelsPerFrame * framesJump();
-                controller.updateInteraction(totalDelta.value, together: both);
+                movedFrames.value += by * framesJump();
+                controller.moveInteraction(movedFrames.value, together: both);
                 final focused = SelectableScope.primaryFocusedId();
                 if (focused == null) return;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -455,7 +454,7 @@ class Timeline extends HookConsumerWidget {
                   planeGlobalKey: planeGlobalKey,
                   resolveMovePreview: data.movePreview,
                   resolveResize: (edge) => data.resizeOf(edge, layout),
-                  totalDelta: totalDelta,
+                  movedFrames: movedFrames,
                 ),
                 child: Row(
                   children: [

@@ -55,6 +55,10 @@ final class FakeSession {
   /// when a test does not expect that.
   Future<void> Function()? onSignIn;
 
+  /// Whether somebody closes the window of the identity provider instead of
+  /// signing in there, which is no failure.
+  bool closesSignIn = false;
+
   /// How many more times the identity provider fails to start, the way an
   /// unreachable provider does.
   int identityProviderFailures = 0;
@@ -116,8 +120,11 @@ final class _FakeAuth extends Auth {
   Future<OidcUserManager?> build() => _session._manager();
 
   @override
-  Future<void> signIn({bool again = false, Uri? returnTo}) async {
-    if (_session.onSignIn case final onSignIn?) return onSignIn();
+  Future<bool> signIn({bool again = false, Uri? returnTo}) async {
+    if (_session.onSignIn case final onSignIn?) {
+      await onSignIn();
+      return !_session.closesSignIn;
+    }
     throw StateError(
       "Signing in runs through the identity provider; start the world "
       "with signedIn(user) instead",

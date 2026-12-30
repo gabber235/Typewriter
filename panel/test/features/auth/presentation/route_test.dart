@@ -36,6 +36,28 @@ void main() {
     await panel.settle();
   });
 
+  testWidgets("closing the window of the provider goes back to the story", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel(
+      const [],
+      at: const PanelLocation.route(AuthRoute()),
+    );
+    TypewriterAct? doing() =>
+        tester.widget<StoryStage>(find.byType(StoryStage)).doing;
+    final window = Completer<void>();
+    panel.world.session
+      ..closesSignIn = true
+      ..onSignIn = () => window.future;
+    await tester.tap(find.text("Sign in"));
+    await panel.eventually(() => expect(doing(), TypewriterAct.loading));
+
+    window.complete();
+    await panel.eventually(() => expect(doing(), isNull));
+    await panel.settle();
+    expect(find.text("Could not sign in. Please try again."), findsNothing);
+  });
+
   testWidgets("the main action key signs in", (tester) async {
     final panel = await tester.pumpPanel(
       const [],

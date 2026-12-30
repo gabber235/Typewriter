@@ -19,7 +19,8 @@ List<FieldPlace> findableFields(
       field.template.key,
   ];
   final title = catalog.nameFieldOf(record.configuration);
-  final fields = record.fields
+  final fields = catalog
+      .fieldsInEffect(record)
       .where((field) => editorRootPath.field(field.name) != title)
       .sortedBy<num>((field) {
         final at = order.indexOf(field.name);

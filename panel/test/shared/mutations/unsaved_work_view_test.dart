@@ -288,4 +288,35 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await panel.settle();
   });
+
+  testWidgets("a draft that comes up while a person holds is not cleared with "
+      "the one they read about", (tester) async {
+    final work = testWorkSession();
+    textDraft(work, "lobby", label: "Name of the lobby", draft: "Hall");
+    await work.submit<void>(
+      "Host configuration",
+      const SubmissionResult.rejected(message: failure),
+      id: "failed",
+    );
+    final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
+    await panel.tapOn(find.byType(StatusButton));
+    final clear = find.text("Clear all");
+    int drafts() =>
+        work.state.entries.values.where((entry) => entry.hasWork).length;
+
+    final finger = await tester.startGesture(tester.getCenter(clear));
+    await tester.watchFor(HoldWeight.heavy.time ~/ 2);
+    expect(find.text("One draft is gone for good."), findsOneWidget);
+    textDraft(work, "tower", label: "Name of the tower", draft: "Keep");
+    await tester.watchFor(HoldWeight.heavy.time * 2);
+    expect(drafts(), 2);
+    expect(work.submissions, hasLength(1));
+    await finger.up();
+    await panel.settle();
+
+    await tester.hold(clear);
+    expect(drafts(), 0, reason: "a new hold is about both");
+    await tester.pump(const Duration(seconds: 3));
+    await panel.settle();
+  });
 }

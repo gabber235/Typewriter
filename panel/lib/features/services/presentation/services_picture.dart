@@ -118,9 +118,7 @@ class _Lit extends StatelessWidget {
   final Widget child;
 
   static Duration duration(BuildContext context) =>
-      MediaQuery.disableAnimationsOf(context)
-      ? Duration.zero
-      : const Duration(milliseconds: 320);
+      context.motion(const Duration(milliseconds: 320));
 
   @override
   Widget build(BuildContext context) => AnimatedOpacity(

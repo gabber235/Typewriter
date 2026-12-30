@@ -32,6 +32,10 @@ final class ButtonHold {
   final VoidCallback? onStart;
   final HoldWeight weight;
 
+  /// What a person says yes to by holding. When it changes, they have to read
+  /// it again.
+  Object get question => (about, outcome, weight);
+
   /// What a person has to do for the action called [label], or has to keep doing
   /// once they [slipped] and let go too soon.
   String ask(String label, {bool slipped = false}) => [
@@ -184,8 +188,7 @@ final class HoldClock {
   /// Whether the button is being held and has not acted yet.
   bool get gripped => _gripped;
 
-  /// Whether keys hold the button, also after it acted. Their repeats must not
-  /// begin the next hold.
+  /// Whether keys hold the button, also after it acted.
   bool get heldByKeys => _keys != null;
 
   void grip() {
@@ -223,6 +226,7 @@ final class HoldClock {
     if (status != AnimationStatus.completed || !_gripped) return;
     _gripped = false;
     progress.value = 0;
+    _keys?.spend();
     onHeld();
   }
 

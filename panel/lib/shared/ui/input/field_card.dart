@@ -19,15 +19,7 @@ class FieldCard extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final hovered = useState(false);
-    final lingers = useState(false);
-    useEffect(() {
-      if (!hovered.value) {
-        lingers.value = false;
-        return null;
-      }
-      final linger = Timer(PointingPortal.delay, () => lingers.value = true);
-      return linger.cancel;
-    }, [hovered.value]);
+    final lingers = useLingers(near: hovered.value);
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,

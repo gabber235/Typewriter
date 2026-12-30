@@ -115,9 +115,7 @@ class _Heading extends StatelessWidget {
       subtext: servicesSummary,
       padding: EdgeInsets.fromLTRB(side, side, side, context.spacing.space6),
       trailing: AnimatedSwitcher(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 260),
+        duration: context.motion(const Duration(milliseconds: 260)),
         child: switch ((services, topology)) {
           (final services?, final topology?) => _Troubled(
             finder: finder,

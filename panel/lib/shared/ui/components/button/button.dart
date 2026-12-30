@@ -201,7 +201,6 @@ class Button extends HookWidget {
     final covered = useState(false);
     final watch = useRef<Timer?>(null);
     final rise = useRef<Timer?>(null);
-    final lingers = useState(false);
     final gripped = useState(false);
     final taught = useState(false);
     final forget = useRef<Timer?>(null);
@@ -266,14 +265,7 @@ class Button extends HookWidget {
 
     final hold = this.hold;
     final near = available && (hovered.value || focused.value);
-    useEffect(() {
-      if (hold == null || !near) {
-        lingers.value = false;
-        return null;
-      }
-      final linger = Timer(PointingPortal.delay, () => lingers.value = true);
-      return linger.cancel;
-    }, [near, hold == null]);
+    final lingers = useLingers(near: near && hold != null);
 
     void pressAt(Offset place) {
       rise.value?.cancel();
@@ -361,6 +353,10 @@ class Button extends HookWidget {
       if (!available) letGo();
       return null;
     }, [available]);
+    useEffect(() {
+      if (clock.gripped) letGo();
+      return null;
+    }, [label, hold?.question]);
 
     void holdAt(Offset place) {
       if (!idle) return;

@@ -103,10 +103,13 @@ class FormulaTextController extends TextEditingController {
     final start = min(range.start, text.length);
     final end = min(range.end, text.length);
     if (end > start) return TextRange(start: start, end: end);
-    final before = text.substring(0, start).trimRight().length;
-    return before == 0
-        ? TextRange(start: 0, end: min(1, text.length))
-        : TextRange(start: before - 1, end: before);
+    final before = text.substring(0, start).trimRight();
+    return before.isEmpty
+        ? TextRange(start: 0, end: text.characters.take(1).string.length)
+        : TextRange(
+            start: before.length - before.characters.last.length,
+            end: before.length,
+          );
   }
 }
 

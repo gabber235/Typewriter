@@ -56,26 +56,35 @@ class AppBarPlaces extends StatelessWidget {
   final List<Widget> places;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    // With too little room the closest place stays in view.
-    reverse: true,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (index, place) in places.indexed) ...[
-          if (index > 0)
-            ExcludeSemantics(
-              child: Text(
-                "/",
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: context.colors.contentSecondary.withValues(alpha: 0.4),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      // With too little room the closest place stays in view.
+      reverse: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (index, place) in places.indexed) ...[
+            if (index > 0)
+              ExcludeSemantics(
+                child: Text(
+                  "/",
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: context.colors.contentSecondary.withValues(
+                      alpha: 0.4,
+                    ),
+                  ),
                 ),
               ),
+            // As wide as what is in view at most, so it shortens its name
+            // instead of losing the side with its icon.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+              child: place,
             ),
-          place,
+          ],
         ],
-      ],
+      ),
     ),
   );
 }

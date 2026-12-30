@@ -103,14 +103,14 @@ class UserJoinRequests extends _$UserJoinRequests {
   static const mostPending = 5;
 
   /// Uses the invite with [code], see [joinCodeIn]. It throws a [JoinRefusal]
-  /// when the invite does nothing for this person.
+  /// when the invite does nothing for this person. It works without the pending
+  /// requests, which then load again to show the new one.
   Future<JoinAnswer> requestToJoin(String code, {ToldFailures? told}) async {
     final userId = await ref.read(userIdProvider.future);
     if (userId == null) {
       throw ApiException.notAuthenticated();
     }
 
-    state.ensureReady();
     final codeId = skir.recordId("organization_join_code:$code");
 
     final request = skir.SubmitUserJoinRequestRequest(code: codeId);

@@ -69,8 +69,7 @@ final class FormulaAdvice {
           ),
         );
     final source = reading.source;
-    // Before the spaces and the line ends that follow the last word.
-    final end = source.substring(0, problem.start).trimRight().length;
+    final end = _afterLastWord(reading, problem.start);
     final message = problem.message;
     if (_missingCloser.firstMatch(message) case final match?) {
       final closer = match[1]!;
@@ -137,6 +136,16 @@ final class FormulaAdvice {
                 "${what.split(", found ").last}"
           : "${_capital(what)} is missing here",
     );
+  }
+
+  /// Where the last word before [at] ends, before the spaces, the line ends and
+  /// the comments that follow it.
+  static int _afterLastWord(FormulaReading reading, int at) {
+    final end = reading.source.substring(0, at).trimRight().length;
+    final comment = reading.syntax.comments.firstWhereOrNull(
+      (comment) => comment.start < end && end <= comment.end,
+    );
+    return comment == null ? end : _afterLastWord(reading, comment.start);
   }
 
   /// Puts brackets around what stands between an `if` and its `{`.

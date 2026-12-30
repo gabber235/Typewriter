@@ -203,9 +203,8 @@ class ServiceStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final well = health.tone == StatusTone.active;
     final color = health.tone.color(context);
-    Duration time(int milliseconds) => MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : Duration(milliseconds: milliseconds);
+    Duration time(int milliseconds) =>
+        context.motion(Duration(milliseconds: milliseconds));
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
@@ -287,9 +286,7 @@ class ServiceSurface extends StatelessWidget {
         ? color
         : Color.alphaBlend(alarm, color);
     return AnimatedContainer(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 220),
+      duration: context.motion(const Duration(milliseconds: 220)),
       decoration: BoxDecoration(
         // Without a reason of its own it shows the card below it.
         color: lifted || selected || alarm != null

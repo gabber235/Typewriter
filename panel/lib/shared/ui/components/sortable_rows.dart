@@ -105,27 +105,10 @@ class _SortableRowsState<T extends Object> extends State<SortableRows<T>> {
             child: _MakesWay(
               by: _shift(index),
               animated: over != null,
-              child: RegisteredActionShortcuts(
-                shortcuts: [
-                  if (move != null && widget.rows.length > 1) ...[
-                    ActionShortcut(
-                      command: FieldCommands.moveEarlier,
-                      priority: 0,
-                      onInvoke: (_) {
-                        if (index > 0) move(index, index - 1);
-                      },
-                    ),
-                    ActionShortcut(
-                      command: FieldCommands.moveLater,
-                      priority: 0,
-                      onInvoke: (_) {
-                        if (index < widget.rows.length - 1) {
-                          move(index, index + 1);
-                        }
-                      },
-                    ),
-                  ],
-                ],
+              child: MovesInOrder(
+                index: index,
+                count: widget.rows.length,
+                onMove: move,
                 child: row.child,
               ),
             ),

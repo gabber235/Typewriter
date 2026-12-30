@@ -112,6 +112,8 @@ void main() {
                         height: 2,
                         focusNode: focus["Inside"],
                       ),
+                      // It lies out of sight, right where the others are.
+                      graphElement("Beside", x: 10, width: 30, height: 30),
                     ],
                     edges: const [],
                   ),

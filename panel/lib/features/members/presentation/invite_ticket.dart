@@ -52,9 +52,7 @@ class InviteTicket extends StatelessWidget {
     final colors = asksFirst || roles.isEmpty
         ? [plain]
         : _telling([for (final role in roles) role.displayColor]);
-    final change = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : _change;
+    final change = context.motion(_change);
     final ground = Surface.colorOf(context);
     return ExcludeSemantics(
       child: TweenAnimationBuilder<Decoration>(

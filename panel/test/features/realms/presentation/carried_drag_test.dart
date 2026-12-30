@@ -26,6 +26,9 @@ void main() {
     return panel;
   }
 
+  // The page is shown smaller to fit, so a place on it is rarely a whole pixel.
+  Matcher about(Rect place) => rectMoreOrLessEquals(place, epsilon: 0.01);
+
   Future<void> pass(WidgetTester tester, int milliseconds) async {
     for (var passed = 0; passed < milliseconds; passed += 20) {
       await tester.pump(const Duration(milliseconds: 20));
@@ -76,7 +79,7 @@ void main() {
       await drag.moveTo(at);
       await pass(tester, 400);
       final now = tester.getRect(find.byType(LiftedCard));
-      expect(now.size, before.size);
+      expect(now, about(now.topLeft & before.size));
       expect(
         find.descendant(
           of: find.byType(LiftedCard),
@@ -88,20 +91,20 @@ void main() {
     }
 
     final canvas = tester.getCenter(find.byType(Graph));
-    expect(await looksTheSame(canvas), (canvas - _grip) & before.size);
+    expect(await looksTheSame(canvas), about((canvas - _grip) & before.size));
     final name = tester.getCenter(inTree("The keeper's request"));
     final beside = await looksTheSame(name);
     final tree = tester.getRect(find.byType(ResourceTree));
     expect(beside.left, greaterThan(tree.right));
-    expect(beside.top, name.dy - _grip.dy);
+    expect(beside.top, moreOrLessEquals(name.dy - _grip.dy, epsilon: 0.01));
     final pins = tester.getCenter(find.byType(PlaceTray));
     final under = await looksTheSame(pins);
     expect(
       under.top,
       greaterThan(tester.getRect(find.byType(PlaceSpots)).bottom),
     );
-    expect(under.left, pins.dx - _grip.dx);
-    expect(await looksTheSame(canvas), (canvas - _grip) & before.size);
+    expect(under.left, moreOrLessEquals(pins.dx - _grip.dx, epsilon: 0.01));
+    expect(await looksTheSame(canvas), about((canvas - _grip) & before.size));
     await drag.cancel();
     await panel.settle();
   });
@@ -119,7 +122,10 @@ void main() {
     await tester.pump();
     await tester.pump();
     var before = card();
-    expect(before.topLeft, name.center - _grip);
+    expect(
+      before.topLeft,
+      offsetMoreOrLessEquals(name.center - _grip, epsilon: 0.01),
+    );
     for (var passed = 0; passed < 400; passed += 10) {
       await tester.pump(const Duration(milliseconds: 10));
       final now = card();
@@ -306,13 +312,14 @@ void main() {
     await pass(tester, 1200);
     expect(place(panel), arrival.value);
     final was = standsAt(panel, welcome);
-    await drag.moveTo(before.topLeft + _grip + const Offset(0, 200));
+    // Above it the canvas is empty. Below it lies a note, which takes drops.
+    await drag.moveTo(before.topLeft + _grip - const Offset(0, 200));
     await pass(tester, 100);
     expect(find.byType(LiftedCard), findsNothing);
     await drag.up();
     await panel.settle();
     final now = standsAt(panel, welcome);
-    expect((now.x - was.x, now.y - was.y), (0, 4));
+    expect((now.x - was.x, now.y - was.y), (0, -4));
   });
 
   testWidgets(

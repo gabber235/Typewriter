@@ -471,7 +471,7 @@ class Slider extends HookWidget {
                 ? (details) => move(details.localPosition)
                 : null,
             onHorizontalDragEnd: available && horizontal ? (_) => end() : null,
-            onHorizontalDragCancel: end,
+            onHorizontalDragCancel: available && horizontal ? end : null,
             onVerticalDragStart: available && !horizontal
                 ? (details) => start(details.localPosition)
                 : null,
@@ -479,7 +479,7 @@ class Slider extends HookWidget {
                 ? (details) => move(details.localPosition)
                 : null,
             onVerticalDragEnd: available && !horizontal ? (_) => end() : null,
-            onVerticalDragCancel: end,
+            onVerticalDragCancel: available && !horizontal ? end : null,
             child: Opacity(opacity: available ? 1 : 0.38, child: drawing),
           ),
         ),

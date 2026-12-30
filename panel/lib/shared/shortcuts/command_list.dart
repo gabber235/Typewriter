@@ -825,7 +825,7 @@ abstract final class BoardCommands {
     description:
         "Keep the selected items together on a tinted area that moves them "
         "along.",
-    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA)]),
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyW)]),
   );
   static const tidyUp = ItemCommand(
     id: "tidy_up",

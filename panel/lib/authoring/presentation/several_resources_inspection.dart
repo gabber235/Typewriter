@@ -58,11 +58,20 @@ class _SeveralResourcesInspectionState
         resource: first,
         path: editorRootPath.field(field),
       );
-      final fields = _sharedFields(document, records);
+      final inEffect = [
+        for (final record in records)
+          {
+            for (final field in document.catalog.fieldsInEffect(record))
+              field.name: field.value,
+          },
+      ];
+      final fields = _sharedFields(document.catalog, records, inEffect);
       final shared = fields.map((field) => field.name).toSet();
       final withheld = {
-        for (final field in records.first.fields)
-          if (!shared.contains(field.name)) at(field.name),
+        for (final field in document.catalog.fields(
+          records.first.configuration,
+        ))
+          if (!shared.contains(field.template.key)) at(field.template.key),
       };
       if (shared.isEmpty) {
         return Text(
@@ -146,48 +155,41 @@ class _SeveralResourcesInspectionState
     );
   }
 
+  /// The fields every one of [records] has, with what is [inEffect] there.
   List<_SharedField> _sharedFields(
-    AuthoringDocument document,
+    CheckedEditorCatalog catalog,
     List<skir.AuthoringRecord> records,
+    List<Map<String, skir.DataValue>> inEffect,
   ) {
-    final catalog = document.catalog;
-    final titles = {
-      for (final record in records) ?catalog.nameFieldOf(record.configuration),
+    final own = {
+      for (final record in records) ...[
+        ?catalog.nameFieldOf(record.configuration),
+        ?catalog.placementField(record.configuration),
+      ],
     };
     return [
-      for (final field in records.first.fields)
-        if (!titles.contains(editorRootPath.field(field.name)))
-          if (_isShared(catalog, records, field.name))
-            _SharedField(
-              field.name,
-              _typeOf(catalog, records.first, field.name),
-              [for (final record in records) record.authoredField(field.name)!],
-            ),
+      for (final name in inEffect.first.keys)
+        if (!own.contains(editorRootPath.field(name)))
+          if (_sharedType(catalog, records, name) case final type?)
+            if ([for (final fields in inEffect) ?fields[name]] case final values
+                when values.length == records.length)
+              _SharedField(name, type, values),
     ];
   }
 
-  skir.TypeUse? _typeOf(
-    CheckedEditorCatalog catalog,
-    skir.AuthoringRecord record,
-    String field,
-  ) => catalog.valueTypeAt(record.configuration, editorRootPath.field(field));
-
-  bool _isShared(
+  /// The type [field] has in all [records], or null when it differs or leads to
+  /// another resource.
+  skir.TypeUse? _sharedType(
     CheckedEditorCatalog catalog,
     List<skir.AuthoringRecord> records,
     String field,
   ) {
     final path = editorRootPath.field(field);
-    final types = <skir.TypeUse?>{};
-    for (final record in records) {
-      if (record.authoredField(field) == null ||
-          catalog.placementField(record.configuration) == path) {
-        return false;
-      }
-      types.add(_typeOf(catalog, record, field));
-    }
-    final type = types.singleOrNull;
-    return type != null && !catalog.leadsElsewhere(type);
+    final type = {
+      for (final record in records)
+        catalog.valueTypeAt(record.configuration, path),
+    }.singleOrNull;
+    return type == null || catalog.leadsElsewhere(type) ? null : type;
   }
 }
 
@@ -197,7 +199,7 @@ class _SharedField {
   const _SharedField(this.name, this.type, this.values);
 
   final String name;
-  final skir.TypeUse? type;
+  final skir.TypeUse type;
   final List<skir.DataValue> values;
 
   bool get differs => values.skip(1).any((it) => !it.saysTheSameAs(values[0]));

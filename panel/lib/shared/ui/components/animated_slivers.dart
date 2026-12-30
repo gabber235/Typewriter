@@ -30,9 +30,7 @@ class SliverAnimatedGap extends StatelessWidget {
   Widget build(BuildContext context) => SliverToBoxAdapter(
     child: AnimatedContainer(
       height: extent,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 300),
+      duration: context.motion(const Duration(milliseconds: 300)),
     ),
   );
 }

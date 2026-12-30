@@ -316,6 +316,63 @@ End""");
     expect(panel.working.resource(at("Act", "Quay").pageId), original);
   });
 
+  group("undo on the notice of a deletion", () {
+    Future<PanelDriver> deleteQuay(WidgetTester tester) async {
+      final panel = await open(tester, real: true);
+      await tester.tap(line("Quay"));
+      await panel.settle();
+      await tester.holdKey(LogicalKeyboardKey.delete, weight: HoldWeight.light);
+      await panel.eventually(() => expect(shows("Quay"), isFalse));
+      expect(find.text("Deleted Quay"), findsOneWidget);
+      return panel;
+    }
+
+    testWidgets("brings the page back and keeps what was done after it", (
+      tester,
+    ) async {
+      final panel = await deleteQuay(tester);
+      final realm = panel.world.requireRealm;
+      final end = story.last.pageId;
+      panel.container
+          .read(realmEditingProvider(realm.scope))
+          .renameResource(end, "Epilogue")
+          .requireAccepted();
+      await tester.pump();
+
+      await panel.undoOnNotice("Deleted Quay");
+
+      await panel.eventually(() => expect(shows("Quay"), isTrue));
+      expect(shows("Epilogue"), isTrue);
+      expect(shows("End"), isFalse);
+      expect(realm.undone, hasLength(1));
+      await panel.settle();
+    });
+
+    testWidgets("tells that the Realm did not answer", (tester) async {
+      final panel = await deleteQuay(tester);
+      await panel.eventually(
+        () => expect(
+          panel.world.requireRealm.document.resource(story[1].pageId),
+          isNull,
+        ),
+      );
+      panel.world.requireRealm.goAway();
+
+      await panel.undoOnNotice("Deleted Quay");
+
+      await panel.eventually(
+        () => expect(
+          panel.container
+              .read(noticesProvider)
+              .where((notice) => notice.problem),
+          hasLength(1),
+        ),
+      );
+      expect(shows("Quay"), isFalse);
+      await panel.settle();
+    });
+  });
+
   testWidgets("the menu of a line shows the keys that do the same", (
     tester,
   ) async {

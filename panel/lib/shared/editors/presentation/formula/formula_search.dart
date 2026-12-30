@@ -43,13 +43,16 @@ final class FormulaSearch extends ChangeNotifier {
 
   void _look() {
     if (!_open) return;
-    final word = words.text.toLowerCase();
+    final word = words.text;
     final found = word.isEmpty
         ? const <TextRange>[]
         : [
-            for (final match in word.allMatches(
-              session.text.text.toLowerCase(),
-            ))
+            // A copy in lower case can be longer, and its places are others.
+            for (final match in RegExp(
+              RegExp.escape(word),
+              caseSensitive: false,
+              unicode: true,
+            ).allMatches(session.text.text))
               TextRange(start: match.start, end: match.end),
           ];
     if (listEquals(found, _found)) return;

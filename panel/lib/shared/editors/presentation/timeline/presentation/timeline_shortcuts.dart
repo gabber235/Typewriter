@@ -18,7 +18,7 @@ List<ActionShortcut> buildTimelineShortcuts({
   required MoveTimelinePreview? Function(TimelineIdentifier id)
   resolveMovePreview,
   required TimelineResize? Function(TimelineEdge edge) resolveResize,
-  required ValueNotifier<double> totalDelta,
+  required ObjectRef<int> movedFrames,
 }) {
   final TimelineSizing(:layout, :viewport) = sizing;
   // Edits start from normal mode only, so starting one never drops another
@@ -32,7 +32,7 @@ List<ActionShortcut> buildTimelineShortcuts({
         placement: placement,
         viewport: viewport,
         resolveResize: resolveResize,
-        totalDelta: totalDelta,
+        movedFrames: movedFrames,
       );
 
   return [
@@ -46,7 +46,7 @@ List<ActionShortcut> buildTimelineShortcuts({
           placement: placement,
           viewport: viewport,
           resolveMovePreview: resolveMovePreview,
-          totalDelta: totalDelta,
+          movedFrames: movedFrames,
         ),
         priority: 10,
       ),
@@ -150,7 +150,7 @@ Object? _invokeTimelineMoveModeActivate({
   required TimelineViewport viewport,
   required MoveTimelinePreview? Function(TimelineIdentifier id)
   resolveMovePreview,
-  required ValueNotifier<double> totalDelta,
+  required ObjectRef<int> movedFrames,
 }) {
   final identifier = _focusedTimelineId();
   final preview = identifier == null ? null : resolveMovePreview(identifier);
@@ -160,7 +160,7 @@ Object? _invokeTimelineMoveModeActivate({
       .read(currentInteractionModeProvider.notifier)
       .setMode(const TimelineMoveMode());
   controller.startInteractionSession(previews: [preview]);
-  totalDelta.value = 0;
+  movedFrames.value = 0;
 
   final element = placement.placementById[identifier];
   if (element != null) {
@@ -176,7 +176,7 @@ void _startResizeMode({
   required TimelinePlacementResult placement,
   required TimelineViewport viewport,
   required TimelineResize? Function(TimelineEdge edge) resolveResize,
-  required ValueNotifier<double> totalDelta,
+  required ObjectRef<int> movedFrames,
 }) {
   final identifier = _focusedTimelineId();
   if (identifier == null) return;
@@ -195,7 +195,7 @@ void _startResizeMode({
     previews: [resize.own],
     neighbour: resize.neighbour,
   );
-  totalDelta.value = 0;
+  movedFrames.value = 0;
 
   final element = placement.placementById[identifier];
   if (element != null) {

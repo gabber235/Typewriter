@@ -466,6 +466,16 @@ void main() {
     expect(actions.bottom, lessThanOrEqualTo(card.bottom));
   });
 
+  test("a field with its default can be looked for", () {
+    final tag = _named("Tag: Harbour");
+    List<skir.ValuePath> places(AuthoringDocument document) => [
+      for (final place in findableFields(document, tag)) place.path,
+    ];
+
+    expect(places(ExampleRealm.document), contains(_color(tag).path));
+    expect(places(_defaultColorOf([tag])), places(ExampleRealm.document));
+  });
+
   group("several at once", () {
     final tags = [
       for (final (name, resource) in ExampleRealm.named)
@@ -478,8 +488,7 @@ void main() {
     Set<String> colors(PanelDriver panel) => {
       for (final tag in tags)
         document(panel)
-            .resource(tag)!
-            .authoredField("color")!
+            .valueAt(_color(tag))!
             .colorOf(document(panel).typeAt(_color(tag)))!
             .formatHex(includeAlpha: false),
     };
@@ -504,6 +513,85 @@ void main() {
 
       await panel.pressPrimary(LogicalKeyboardKey.keyZ);
       await panel.eventually(() => expect(colors(panel), before));
+    });
+
+    for (final (which, omitting) in [
+      ("the first", tags.first),
+      ("another", tags.last),
+    ]) {
+      testWidgets("a color that $which leaves at its default differs from the "
+          "others", (tester) async {
+        final panel = await _inspect(
+          tester,
+          ExampleRealm.content.named.firstWhere((it) => it.$2 == tags.first).$1,
+          all: tags,
+          on: _defaultColorOf([omitting]),
+        );
+        expect(find.text("Color"), findsOneWidget);
+        final other = tags.firstWhere((tag) => tag != omitting);
+        final kept = document(panel).valueAt(_color(other))!;
+
+        await tester.tap(find.textContaining("different values"));
+        final wanted = kept
+            .colorOf(document(panel).typeAt(_color(other)))!
+            .formatHex(includeAlpha: false);
+        await panel.eventually(() => expect(find.text(wanted), findsOneWidget));
+        await tester.tap(find.text(wanted));
+
+        await panel.eventually(() => expect(colors(panel), {wanted}));
+      });
+    }
+
+    testWidgets("a change reaches the others that had the default", (
+      tester,
+    ) async {
+      final panel = await _inspect(
+        tester,
+        "Tag: Harbour",
+        all: tags,
+        on: _defaultColorOf(tags),
+      );
+      expect(find.text("Color"), findsOneWidget);
+      expect(find.textContaining("different values"), findsNothing);
+      final color = ExampleRealm.document.valueAt(_color(tags.first))!;
+
+      final together = panel.container
+          .read(realmEditingProvider(_scope))
+          .attachTogether(tags);
+      addTearDown(together.detach);
+      together
+          .edit(
+            label: "Change color",
+            apply: (edit) => edit.set(_color(tags.first), color),
+          )
+          .requireAccepted();
+      await panel.settle();
+
+      expect(colors(panel), hasLength(1));
+      for (final tag in tags) {
+        expect(document(panel).valueAt(_color(tag)), color);
+      }
+    });
+
+    testWidgets("somebody else may delete one of them", (tester) async {
+      final notes = [
+        for (final (name, resource) in ExampleRealm.named)
+          if (name.startsWith("Simple Message Action: ")) resource,
+      ].take(2).toList();
+      final panel = await _inspect(
+        tester,
+        ExampleRealm.named.firstWhere((it) => it.$2 == notes.first).$1,
+        all: notes,
+      );
+
+      panel.world.requireRealm.remoteChange((edit) => edit.delete(notes.last));
+
+      await panel.eventually(
+        () => expect(document(panel).resource(notes.last), isNull),
+      );
+      await panel.settle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ResourceInspectionHeader), findsOneWidget);
     });
 
     testWidgets("a message that differs is offered by what it says", (
@@ -557,6 +645,75 @@ void main() {
       expect(find.text("Parents"), findsNothing);
     });
   });
+}
+
+/// The example realm in which the color of a tag has a default, which
+/// [following] follow because they store none.
+AuthoringDocument _defaultColorOf(Iterable<skir.ResourceId> following) {
+  final document = ExampleRealm.document;
+  final tag = document.resource(following.first)!.configuration.definition;
+  final color = document
+      .resource(following.first)!
+      .authoredField("color")!
+      .withAuthoredPayload(skir.DataValue.wrapInteger("4279383126"));
+  final snapshot = document.catalog.snapshot;
+  return document.copyWith(
+    catalog: CheckedEditorCatalog(
+      (snapshot.toMutable()
+            ..types = [
+              for (final type in snapshot.types)
+                if (type.definition.id == tag)
+                  _withDefaultColor(type, color)
+                else
+                  type,
+            ])
+          .toFrozen(),
+    ),
+    entries: {
+      ...document.entries,
+      for (final id in following)
+        id: skir.AuthoringResource(
+          id: id,
+          content:
+              (document.resource(id)!.toMutable()
+                    ..fields = document
+                        .resource(id)!
+                        .fields
+                        .where((it) => it.name != "color"))
+                  .toFrozen(),
+        ),
+    },
+  );
+}
+
+skir.PublishedType _withDefaultColor(
+  skir.PublishedType tag,
+  skir.DataValue color,
+) {
+  final record =
+      (tag.definition.representation
+              as skir.RepresentationTemplate_recordWrapper)
+          .value;
+  return (tag.toMutable()
+        ..definition =
+            (tag.definition.toMutable()
+                  ..representation = skir.RepresentationTemplate.createRecord(
+                    form: record.form,
+                    fields: [
+                      for (final field in record.fields)
+                        if (field.owner.name == "color")
+                          (field.toMutable()
+                                ..fallback = skir.FieldDefault(
+                                  owner: field.owner,
+                                  value: color,
+                                ))
+                              .toFrozen()
+                        else
+                          field,
+                    ],
+                  ))
+                .toFrozen())
+      .toFrozen();
 }
 
 /// What the renderer says when a definition leaves it no way to draw a part.

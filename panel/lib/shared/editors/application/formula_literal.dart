@@ -19,18 +19,26 @@ String? formulaGiving(skir.DataValue? value) => switch (value) {
   _ => null,
 };
 
-String _escaped(String text) =>
-    text.replaceAllMapped(RegExp(r'[\\"$]'), (sign) => "\\${sign[0]}");
+String _escaped(String text) => text.replaceAllMapped(
+  RegExp(r'[\\"$\n\r\t]'),
+  (sign) => switch (sign[0]) {
+    "\n" => r"\n",
+    "\r" => r"\r",
+    "\t" => r"\t",
+    final sign => "\\$sign",
+  },
+);
 
-/// The value of [type] that [source] is, or null when it has to be worked out
-/// or gives another type.
+/// The value of [type] that [source] is, or null when it has to be worked out,
+/// gives another type or has a comment, which no value can keep.
 skir.DataValue? valueGivenBy(String source, skir.TypeUse type) {
   final held = switch (type) {
     skir.TypeUse_nullableWrapper(:final value) => value.value,
     _ => type,
   };
   if (held is! skir.TypeUse_scalarWrapper) return null;
-  final tokens = FormulaReading.of(source).tokens;
+  final FormulaReading(:tokens, :syntax) = FormulaReading.of(source);
+  if (syntax.comments.isNotEmpty) return null;
   final negative = tokens.firstOrNull?.kind == FormulaTokenKind.minus;
   final token = switch (tokens) {
     [final only] when !negative => only,

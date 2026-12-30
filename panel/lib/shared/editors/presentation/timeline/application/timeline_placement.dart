@@ -35,6 +35,7 @@ class TimelinePlacementEngine {
         ),
     ];
     final maxFrame = _maxEndFrame(layout);
+    final held = _heldIn(layout);
     final contentWidth =
         (maxFrame + style.trailingFrames + 1) * viewport.pixelsPerFrame;
 
@@ -43,12 +44,11 @@ class TimelinePlacementEngine {
 
     for (final (index, pose) in poses.indexed) {
       final trackGeometry = tracks[index];
-      if (!trackGeometry.isVisible(viewport)) {
-        continue;
-      }
+      final isVisible = trackGeometry.isVisible(viewport);
       for (final placement in [
-        ...?motion?.leaving(pose.layout),
-        ...pose.layout.placements,
+        if (isVisible) ...?motion?.leaving(pose.layout),
+        for (final placement in pose.layout.placements)
+          if (isVisible || held.contains(placement.element.id)) placement,
       ]) {
         _collectVisibleElements(
           placement: placement,
@@ -58,6 +58,7 @@ class TimelinePlacementEngine {
           visibleBounds: visibleBounds,
           trackGeometry: trackGeometry,
           motion: motion,
+          held: held,
         );
       }
     }
@@ -74,6 +75,20 @@ class TimelinePlacementEngine {
       contentWidth: contentWidth,
       contentHeight: stack.height,
     );
+  }
+
+  /// What a person holds, with everything it lies in. It is there wherever the
+  /// view goes, since the drag ends with the widget it began on.
+  Set<TimelineIdentifier> _heldIn(TimelineLayoutResult layout) {
+    final held = <TimelineIdentifier>{};
+    for (final placement in layout.placementsById.values) {
+      if (placement.previewState != TimelinePreviewState.active) continue;
+      TimelineTrackBlockPlacement? within = placement;
+      while (within != null && held.add(within.element.id)) {
+        within = layout.placementsById[within.element.parentId];
+      }
+    }
+    return held;
   }
 
   /// Tells every one of [elements] what is before and after it in its lane. One
@@ -133,6 +148,7 @@ class TimelinePlacementEngine {
     required Rect visibleBounds,
     required TimelineTrackGeometry trackGeometry,
     required TimelineMotion? motion,
+    required Set<TimelineIdentifier> held,
     int depth = 0,
     int laneOffset = 0,
     int frameOffset = 0,
@@ -145,7 +161,8 @@ class TimelinePlacementEngine {
 
     final resting = TimelinePose.atRest(placement);
     final pose = motion?.poseOf(placement) ?? resting;
-    if (!_isFrameVisible(pose, frameAt, viewport)) {
+    final isHeld = held.contains(placement.element.id);
+    if (!isHeld && !_isFrameVisible(pose, frameAt, viewport)) {
       return;
     }
 
@@ -162,7 +179,7 @@ class TimelinePlacementEngine {
       style: style,
     );
 
-    if (rect.overlaps(visibleBounds)) {
+    if (isHeld || rect.overlaps(visibleBounds)) {
       visibleElements.add(
         TimelinePlacedElement(
           trackId: placement.trackId,
@@ -198,6 +215,7 @@ class TimelinePlacementEngine {
         visibleBounds: visibleBounds,
         trackGeometry: trackGeometry,
         motion: motion,
+        held: held,
         depth: depth + 1,
         laneOffset: laneIndex + 1,
         frameOffset: frameOffset + placement.element.startFrame,

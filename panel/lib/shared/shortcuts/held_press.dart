@@ -24,5 +24,30 @@ final class HeldPress {
     return false;
   }
 
+  /// Makes the repeats of these keys press nothing until each of them came up,
+  /// wherever the focus goes and also after [dispose]. For a press that acted.
+  void spend() => _SpentKeys({..._keys});
+
   void dispose() => HardwareKeyboard.instance.removeHandler(_follow);
+}
+
+/// Keys that are still down after what they pressed is over.
+final class _SpentKeys {
+  _SpentKeys(this._keys) {
+    // Before the focus, which may be on something else by now.
+    FocusManager.instance.addEarlyKeyEventHandler(_swallow);
+  }
+
+  final Set<PhysicalKeyboardKey> _keys;
+
+  KeyEventResult _swallow(KeyEvent event) {
+    if (!_keys.contains(event.physicalKey)) return KeyEventResult.ignored;
+    if (event is KeyRepeatEvent) return KeyEventResult.handled;
+    // A new press means the release went to another window.
+    _keys.remove(event.physicalKey);
+    if (_keys.isEmpty) {
+      FocusManager.instance.removeEarlyKeyEventHandler(_swallow);
+    }
+    return KeyEventResult.ignored;
+  }
 }

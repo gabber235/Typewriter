@@ -430,6 +430,22 @@ final class CheckedEditorCatalog {
   skir.DataValue withDefaults(skir.DataValue value) =>
       _withDefaults(value, null, 0);
 
+  /// The fields [record] has with what is in effect there: what it stores, and
+  /// the default of what it leaves out, see [withDefaults].
+  List<skir.FieldValue> fieldsInEffect(skir.AuthoringRecord record) =>
+      valueInEffect(record).authoredRecord!.fields.toList(growable: false);
+
+  /// [record] as one value with [fieldsInEffect].
+  skir.DataValue valueInEffect(skir.AuthoringRecord record) {
+    final payload = skir.DataValue.createRecord(fields: record.fields);
+    return switch (completeUse(record.configuration)) {
+      final use? => withDefaults(
+        skir.DataValue.createNamed(actualType: use, payload: payload),
+      ),
+      null => payload,
+    };
+  }
+
   /// Values keep their identity while others around them change, so each is
   /// completed once.
   final Expando<skir.DataValue> _completed = Expando();

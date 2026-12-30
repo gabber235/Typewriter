@@ -34,9 +34,10 @@ class _ServerScene extends HookWidget {
       () => still || printing.value >= _ServerConsole.tokenPrinted,
     );
     final console = !folder && printed;
-    final pointed = _useAfter(_finds, at: console, still: still);
+    final found = useOverdue(waiting: console, patience: _finds);
+    final pointed = console && (still || found);
     final connected = step == ConnectServerStep.connected;
-    final partied = _useAfter(_celebrates, at: connected);
+    final partied = useOverdue(waiting: connected, patience: _celebrates);
     final points = pointed
         ? TypewriterAct.pointingDown
         : printed
@@ -102,21 +103,6 @@ class _ServerScene extends HookWidget {
       ),
     );
   }
-}
-
-/// Whether [time] has passed for as long as [at] holds. With [still] it has at
-/// once.
-bool _useAfter(Duration time, {required bool at, bool still = false}) {
-  final passed = useMemoized(() => ValueNotifier(false), [at]);
-  useEffect(() {
-    final timer = at ? Timer(time, () => passed.value = true) : null;
-    return () {
-      timer?.cancel();
-      passed.dispose();
-    };
-  }, [passed]);
-  final over = useValueListenable(passed);
-  return at && (still || over);
 }
 
 /// A part of the scene that comes in once [told] has reached [from].

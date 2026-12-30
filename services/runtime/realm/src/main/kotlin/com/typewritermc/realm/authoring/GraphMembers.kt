@@ -67,8 +67,8 @@ private fun RelationReads.placementOf(id: ResourceId): GraphPlacement? {
         GraphPlacement(
             x = draft.x.orNull() ?: return null,
             y = draft.y.orNull() ?: return null,
-            width = draft.width.orNull() ?: return null,
-            height = draft.height.orNull() ?: return null,
+            width = draft.width.orNull()?.takeIf { it > 0 } ?: return null,
+            height = draft.height.orNull()?.takeIf { it > 0 } ?: return null,
         )
     }
 }

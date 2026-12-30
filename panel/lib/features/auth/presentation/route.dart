@@ -40,11 +40,14 @@ class AuthPage extends HookConsumerWidget {
       doing.value = TypewriterAct.loading;
       // The page can be gone once somebody is signed in.
       final signedOutHere = ref.read(signedOutHereProvider.notifier);
-      var ended = TypewriterAct.failed;
+      TypewriterAct? ended = TypewriterAct.failed;
       try {
-        await ref.read(authProvider.notifier).signIn();
-        signedOutHere.signedIn();
-        ended = TypewriterAct.succeeded;
+        if (await ref.read(authProvider.notifier).signIn()) {
+          signedOutHere.signedIn();
+          ended = TypewriterAct.succeeded;
+        } else {
+          ended = null;
+        }
       } on Object catch (error) {
         debugPrint("Signing in failed: ${error.runtimeType}");
         throw const ToldFailure("Could not sign in. Please try again.");

@@ -324,7 +324,12 @@ class _SortableGridState<T extends Object> extends State<SortableGrid<T>>
           raised: _raised,
           arrives: _arrived.contains(widget.keys[index]),
           mounted: _cards,
-          child: _moving(index, widget.builder(context, index)),
+          child: MovesInOrder(
+            index: index,
+            count: widget.keys.length,
+            onMove: widget.onMove,
+            child: widget.builder(context, index),
+          ),
         ),
       );
       final page = CustomPaint(
@@ -342,31 +347,6 @@ class _SortableGridState<T extends Object> extends State<SortableGrid<T>>
       );
     },
   );
-
-  Widget _moving(int index, Widget card) {
-    final move = widget.onMove;
-    return RegisteredActionShortcuts(
-      shortcuts: [
-        if (move != null && widget.keys.length > 1) ...[
-          ActionShortcut(
-            command: FieldCommands.moveEarlier,
-            priority: 0,
-            onInvoke: (_) {
-              if (index > 0) move(index, index - 1);
-            },
-          ),
-          ActionShortcut(
-            command: FieldCommands.moveLater,
-            priority: 0,
-            onInvoke: (_) {
-              if (index < widget.keys.length - 1) move(index, index + 1);
-            },
-          ),
-        ],
-      ],
-      child: card,
-    );
-  }
 }
 
 /// Tells the place around a card that a person let go of it, with its top left

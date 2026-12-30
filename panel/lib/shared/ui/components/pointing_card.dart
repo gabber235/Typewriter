@@ -426,3 +426,19 @@ final class _CardPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CardPainter old) => true;
 }
+
+/// Whether something was [near] long enough to show its card. Set it to false
+/// to put the card away before that ends.
+ValueNotifier<bool> useLingers({required bool near}) {
+  final lingers = useState(false);
+  useEffect(() {
+    if (!near) {
+      lingers.value = false;
+      return null;
+    }
+    // The delay changes with the cards on screen, so it is read only once.
+    final linger = Timer(PointingPortal.delay, () => lingers.value = true);
+    return linger.cancel;
+  }, [near]);
+  return lingers;
+}
