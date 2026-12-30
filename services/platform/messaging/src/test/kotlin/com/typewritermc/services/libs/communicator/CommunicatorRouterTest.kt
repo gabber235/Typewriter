@@ -672,6 +672,21 @@ val CommunicatorRouterTest by testSuite {
         }
     }
 
+    test("stop ends at once when its owner was cancelled before a route began to listen") {
+        runTest {
+            val owner = Job()
+            val fixture = routerFixture(twoEventRoutes(), CoroutineScope(coroutineContext + owner))
+            fixture.use { fixture ->
+                fixture.router.start() shouldBe RouterResult.Success
+                owner.cancel()
+
+                fixture.router.stop() shouldBe RouterResult.Success
+
+                testScheduler.currentTime shouldBe 0
+            }
+        }
+    }
+
     test("stop waits only for accepted work when a subscription fails while closing") {
         runTest {
             var handled = false
