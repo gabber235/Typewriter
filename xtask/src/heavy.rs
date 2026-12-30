@@ -3,29 +3,30 @@
 
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
-use std::process::{Command, ExitStatus};
+use std::process::ExitStatus;
 
 use anyhow::{Result, bail};
 
+use crate::Context;
 use crate::lock::{self, HeavyLock};
 use crate::process::{self, Group};
 
 /// Runs `command` under the heavy lock with inherited stdio and returns its exit code, so
 /// `heavy` exits with the command's code.
-pub fn run(command: &[String]) -> Result<u8> {
+pub fn run(ctx: &Context, command: &[String]) -> Result<u8> {
     if is_xtask(command) {
         bail!("xtask commands take the heavy lock for each heavy step; run them directly");
     }
     process::install_interrupt_handler();
-    run_at(Path::new(lock::HEAVY_LOCK), command)
+    run_at(ctx, Path::new(lock::HEAVY_LOCK), command)
 }
 
 /// Runs `command` under the lock at `path`.
-fn run_at(path: &Path, command: &[String]) -> Result<u8> {
+fn run_at(ctx: &Context, path: &Path, command: &[String]) -> Result<u8> {
     // Never named after the command: its arguments can hold secrets, and the name stays in the
     // lock's history.
     let mut lock = HeavyLock::acquire_at(path, "heavy")?;
-    let code = run_holding(command)?;
+    let code = run_holding(ctx, command)?;
     lock.record_outcome(code == 0);
     Ok(code)
 }
@@ -33,9 +34,9 @@ fn run_at(path: &Path, command: &[String]) -> Result<u8> {
 /// Runs `command` while this process holds the heavy lock. A Group, so an interrupt stops the
 /// child instead of leaving it running; the marker turns a nested xtask (for example inside
 /// `sh -c`) into an error instead of a wait on this lock.
-fn run_holding(command: &[String]) -> Result<u8> {
+fn run_holding(ctx: &Context, command: &[String]) -> Result<u8> {
     let mut group = Group::spawn(
-        Command::new(&command[0])
+        ctx.launch(&command[0])
             .args(&command[1..])
             .env(lock::HELD_BY_PARENT, "1"),
     )?;
@@ -131,7 +132,11 @@ mod tests {
     fn heavy_exits_with_the_command_code() {
         for (script, code) in [("true", 0), ("exit 3", 3), ("kill -TERM $$", 128 + 15)] {
             let command = ["sh", "-c", script].map(String::from);
-            assert_eq!(run_holding(&command).unwrap(), code, "{script}");
+            assert_eq!(
+                run_holding(&Context::new(), &command).unwrap(),
+                code,
+                "{script}"
+            );
         }
     }
 
@@ -156,7 +161,7 @@ mod tests {
                 "--token",
                 "DUMMY-OWN",
             ];
-            move || run_at(&path, &command.map(String::from)).unwrap()
+            move || run_at(&Context::new(), &path, &command.map(String::from)).unwrap()
         });
         let line = path.with_extension("queue");
         while !std::fs::read_dir(&line).is_ok_and(|mut line| line.next().is_some()) {
@@ -196,6 +201,6 @@ mod tests {
             test.display().to_string(),
         ];
 
-        assert_eq!(run_holding(&nested).unwrap(), 0);
+        assert_eq!(run_holding(&Context::new(), &nested).unwrap(), 0);
     }
 }

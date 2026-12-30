@@ -1253,6 +1253,7 @@ mod tests {
             root: PathBuf::from("/repo"),
             shared: None,
             sources: None,
+            launcher: &[],
         };
         let seconds = r#"{"[CONN-1.E1] resumes":112}"#.to_owned();
         let defines = |shard: &str, seed: Option<u32>| {

@@ -30,6 +30,7 @@ mod results;
 mod review;
 mod secrets;
 mod services;
+mod session;
 mod shared_sources;
 mod skirout;
 mod stack;
@@ -187,7 +188,9 @@ fn main() -> ExitCode {
         Cli::Docs(command) => docs::run(&context, command),
         Cli::Hook(command) => hooks::run(&context, command),
         // The command's own exit code passes through.
-        Cli::Heavy { command } => return heavy::run(&command).map_or_else(failed, ExitCode::from),
+        Cli::Heavy { command } => {
+            return heavy::run(&context, &command).map_or_else(failed, ExitCode::from);
+        }
         Cli::Step { name, generators } => graph::run_native(&context, &name, &generators),
     };
     result.map_or_else(failed, |()| ExitCode::SUCCESS)
@@ -207,6 +210,8 @@ pub struct Context {
     /// The folder that keeps generated sources by the digest of their inputs: the machine's shared
     /// one, or the one `XTASK_SOURCES` names, which CI hands from job to job.
     pub sources: Option<PathBuf>,
+    /// What precedes a build that can start a daemon ([`session::launcher`]).
+    pub launcher: &'static [&'static str],
 }
 
 fn shared_folder() -> Option<PathBuf> {
@@ -235,17 +240,33 @@ impl Context {
             root,
             shared,
             sources,
+            launcher: session::launcher(),
         }
     }
 
     /// `program` with `args`, run from `cwd` relative to the repository root.
     pub fn tool(&self, cwd: &str, program: &str, args: &[&str]) -> Command {
-        let mut command = Command::new(program);
+        let mut command = self.launch(program);
         command.args(args).current_dir(self.root.join(cwd));
         // `cargo xtask` is itself a `cargo run`; its package variables must not leak into the
         // Cargo invocations the harness starts.
         command.env_remove("CARGO_MANIFEST_DIR");
         command
+    }
+
+    /// `program`, apart from this session when it is Gradle, whose daemon every worktree shares.
+    pub fn launch(&self, program: &str) -> Command {
+        let gradle = Path::new(program)
+            .file_name()
+            .is_some_and(|name| name == "gradlew");
+        match self.launcher {
+            [first, rest @ ..] if gradle => {
+                let mut command = Command::new(first);
+                command.args(rest).arg(program);
+                command
+            }
+            _ => Command::new(program),
+        }
     }
 }
 
@@ -344,5 +365,25 @@ impl Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::TempRoot;
+
+    #[test]
+    fn only_gradle_leaves_the_session() {
+        let mut root = TempRoot::new();
+        root.ctx.launcher = &["apart", "--"];
+        let shown = |program| display(&root.ctx.tool(".", program, &["check"]));
+        assert_eq!(shown("./gradlew"), "apart -- ./gradlew check");
+        assert_eq!(shown("cargo"), "cargo check");
+        root.ctx.launcher = &[];
+        assert_eq!(
+            display(&root.ctx.tool(".", "./gradlew", &["check"])),
+            "./gradlew check"
+        );
     }
 }
