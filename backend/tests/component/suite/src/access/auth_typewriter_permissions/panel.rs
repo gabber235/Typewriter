@@ -112,6 +112,47 @@ async fn panel_login_records_who_signed_in_but_not_their_profile(
 }
 
 #[component_test(AuthTypewriterPermissions)]
+#[case::an_email_another_account_has(
+    serde_json::json!({ "sub": "user_grace", "email": "private-email@example.test" }),
+    &["auth.entity.id=user_grace", "another account has this email"]
+)]
+#[case::a_claim_of_the_wrong_type(
+    serde_json::json!({ "sub": "user_grace", "groups": "private-group" }),
+    &["Data error at line 1"]
+)]
+async fn a_refused_panel_login_records_why_but_not_the_profile(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+    claims: serde_json::Value,
+    reasons: &'static [&'static str],
+) -> TestResult {
+    context
+        .database()?
+        .query_json("CREATE user:user_ada SET email = 'private-email@example.test'")
+        .await?;
+
+    let reply: GetEntityPermissionResponse = context
+        .request(PANEL_POLICY, &sign_in_with_claims(claims, None))
+        .await?;
+    assert!(
+        matches!(reply, GetEntityPermissionResponse::InternalError(_)),
+        "{reply:?}"
+    );
+
+    context
+        .wait_for_span("handle-message", std::time::Duration::from_secs(2))
+        .await?;
+    let telemetry = context.recorded_telemetry()?;
+    assert!(!telemetry.contains("private-"), "{telemetry}");
+    for reason in reasons {
+        assert!(
+            telemetry.contains(reason),
+            "`{reason}` is not in {telemetry}"
+        );
+    }
+    Ok(())
+}
+
+#[component_test(AuthTypewriterPermissions)]
 async fn panel_login_grants_personal_subjects_only(
     context: &mut TestContext<AuthTypewriterPermissions>,
 ) -> TestResult {

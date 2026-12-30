@@ -15,6 +15,7 @@
 //!
 //! Traces keep what finds a person or service: id, display name, organization and Discord id. Spans
 //! skip all arguments, because claims also carry an email, avatar, groups and a Discord profile.
+//! Error messages end in traces too, so they never quote a claim or what the database refused.
 
 wit_bindgen::generate!({
     with: {
@@ -25,8 +26,10 @@ wit_bindgen::generate!({
     generate_all,
 });
 
-use otel_wasi::{ResultWithSlug, main_attribute};
+use otel_wasi::main_attribute;
+use serde::de::DeserializeOwned;
 use wasmcloud_utils::{
+    json_failure,
     skir::base::access::v1::permission::{
         EntityPermissionGrant, EntityPermissionQualifier, GetEntityPermissionRequest,
         GetEntityPermissionResponse, Permissions,
@@ -85,15 +88,23 @@ fn permission_response(
     Ok(GetEntityPermissionResponse::Granted(Box::new(grant)))
 }
 
+fn read_claims<T: DeserializeOwned>(
+    json: &[u8],
+    slug: &'static str,
+) -> Result<T, otel_wasi::Error> {
+    serde_json::from_slice(json).map_err(|error| otel_wasi::Error::new(slug, json_failure(&error)))
+}
+
 #[tracing::instrument(skip_all)]
 /// Resolve policy for a panel identity after the callout has authenticated its JWT.
 async fn handle_panel_subject(
     request: GetEntityPermissionRequest,
 ) -> Result<(Permissions, Vec<String>), otel_wasi::Error> {
     main_attribute!("auth.request.route" = "panel");
-    let claims: jose::jwt::Claims<common::AuthentikClaims> =
-        serde_json::from_slice(&request.jwt_claims)
-            .error_with_slug("permissions-panel-claims-decode-failed")?;
+    let claims: jose::jwt::Claims<common::AuthentikClaims> = read_claims(
+        &request.jwt_claims,
+        "permissions-panel-claims-decode-failed",
+    )?;
 
     if let Some(ref issuer) = claims.issuer {
         main_attribute!("auth.jwt.issuer" = issuer.clone());
@@ -118,9 +129,10 @@ async fn handle_services_subject(
     request: GetEntityPermissionRequest,
 ) -> Result<(Permissions, Vec<String>), otel_wasi::Error> {
     main_attribute!("auth.request.route" = "services");
-    let claims: jose::jwt::Claims<services::ServiceClaims> =
-        serde_json::from_slice(&request.jwt_claims)
-            .error_with_slug("permissions-service-claims-decode-failed")?;
+    let claims: jose::jwt::Claims<services::ServiceClaims> = read_claims(
+        &request.jwt_claims,
+        "permissions-service-claims-decode-failed",
+    )?;
 
     if let Some(ref issuer) = claims.issuer {
         main_attribute!("auth.jwt.issuer" = issuer.clone());

@@ -10,7 +10,8 @@
 
 use otel_wasi::{ResultWithSlug, main_attribute, wasi_error};
 use wasmcloud_utils::database::{
-    RecordId as DatabaseRecordId, TransactionOutcome, read_query, transaction_query,
+    QueryResultError, RecordId as DatabaseRecordId, TransactionOutcome, read_query,
+    transaction_query,
 };
 use wasmcloud_utils::skir::base::{
     access::v1::permission::{EntityPermissionQualifier, Permissions},
@@ -60,6 +61,12 @@ pub async fn handle_panel_user(
         avatar_url,
     } = additional.user_profile();
 
+    main_attribute!(
+        "auth.entity.id" = user_id.clone(),
+        "auth.entity.type" = "user",
+        "auth.entity.name" = name.clone(),
+    );
+
     let user_qualifier = match qualifier {
         EntityPermissionQualifier::User(user) => user,
         _ => {
@@ -75,11 +82,6 @@ pub async fn handle_panel_user(
         .parse::<ConnectionSession>()?;
     let actor = user_id.parse::<SubjectToken>()?;
 
-    main_attribute!(
-        "auth.entity.id" = user_id.clone(),
-        "auth.entity.type" = "user",
-        "auth.entity.name" = name.clone(),
-    );
     if let Some(ref org_id) = organization_id {
         main_attribute!("auth.entity.organization_id" = org_id);
     }
@@ -182,7 +184,7 @@ async fn upsert_user(
     .await
     .error_with_slug("user-db-upsert-failed")?
     .decode()
-    .error_with_slug("user-db-upsert-failed")?;
+    .map_err(|error| wasi_error!("user-db-upsert-failed", "{}", upsert_failure(&error)))?;
     if let TransactionOutcome::Rejected(error) = outcome {
         return Err(otel_wasi::Error::new(
             "user-db-upsert-failed",
@@ -190,6 +192,15 @@ async fn upsert_user(
         ));
     }
     Ok(())
+}
+
+/// Why a profile could not be stored, without the value the database quotes in its own message.
+fn upsert_failure(error: &QueryResultError) -> &'static str {
+    if error.to_string().contains("user_email_unique") {
+        "another account has this email"
+    } else {
+        "the database refused the profile"
+    }
 }
 
 /// Verify the qualifier's organization against the user's authoritative membership edge.
