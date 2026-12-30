@@ -29,7 +29,7 @@
   local results separately from time to green CI, including reruns.
 - Wrap a heavy command xtask has no command for in `cargo xtask heavy -- <command>`. All worktrees share its
   lock, so wait in the background when it is taken and never stop the holder.
-- Never write a script around these commands to queue, retry, filter or judge checks. Report what they lack.
+- Never write a script around these commands to queue, retry, filter or judge checks.
 - Checks generate the sources they need. For work outside a check, run `cargo xtask generate <area>...`
   for the areas you need, such as `cargo xtask generate backend`. Omit the areas to generate everything.
 - Do not commit while a check runs in the same worktree. The commit hook rebuilds xtask, and the steps
@@ -37,26 +37,10 @@
 
 ## Harness problems
 
-- When a check warns that harness fixes are missing, run `git merge origin/tooling` once no check runs in
-  the worktree. On a branch older than the fixes it also brings trunk commits, which the warning counts.
-- When a step fails on the harness itself instead of the change, look for `known harness problem` in its
-  output and follow the issue. Without one, run `cargo xtask report "<what goes wrong>" --step <step>
-  --line "<text it always prints>"`, with `--blocking` when work stops. The issue is public.
-- Make a harness fix on a branch from `origin/tooling` with a pull request to `tooling`. Then merge `tooling`
-  into `features/v1` with a merge commit, never a squash, so Git knows which branches have the fix. Never keep
-  it on a feature branch only.
-
-## Cloud sandboxes (Boat)
-
-- Prefer checks on the current host. If its heavy lock is busy and the wait is likely longer than a
-  warm Linux run, use [Boat](tools/boat.md) before joining the queue. Never duplicate a run.
-- Look for the personal `typewriter-v1` sandbox with `boat list --all`. Export its ID as `BOAT_ID`
-  and use `boat resume "$BOAT_ID"` if stopped. Check `boat limits` before creating another.
-  Only stop a sandbox you started, once idle, unless asked to leave it running.
-- Run `cargo xtask check <area>... --on-boat`. Review the diff and new files before uploading. Its results
-  count in `cargo xtask status` like local ones.
-  Keep secrets and jobs unsuitable for the Linux sandbox on the current host. All worktree rules apply.
-- Boat docs are at https://docs.boat.dev/llms.txt.
+- When xtask lacks something you need, or a step fails on the harness itself instead of the change, stop and
+  tell the user in the thread what is missing. Do not work around it.
+- Make a harness fix in a pull request of its own to `features/v1`, never on a feature branch only. A branch
+  that needs the fix merges `features/v1`.
 
 ## Tests
 

@@ -2,7 +2,6 @@
 //! task graph, the build lock and the deploy steps are Rust instead of task wiring. devenv only
 //! provides the tools these commands call.
 
-mod boat;
 mod branch;
 mod cargo_build;
 #[cfg(test)]
@@ -27,7 +26,6 @@ mod lock;
 mod panel;
 mod process;
 mod proof;
-mod report;
 mod results;
 mod review;
 mod secrets;
@@ -37,7 +35,6 @@ mod skirout;
 mod stack;
 #[cfg(test)]
 mod test_support;
-mod tooling;
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -77,16 +74,6 @@ enum Cli {
         /// Runs every step, also one that already passed on this machine with the same files.
         #[arg(long)]
         rerun: bool,
-        /// Checks on the Boat sandbox `BOAT_ID` names instead of on this machine (tools/boat.md). The
-        /// results count here like local ones.
-        #[arg(long, requires = "areas", conflicts_with_all = ["list", "print", "rerun"])]
-        on_boat: bool,
-        /// With `--on-boat`, sends new files too. Review them first.
-        #[arg(long, requires = "on_boat")]
-        include_untracked: bool,
-        /// Prints each result as a line `tools/boat-check` brings back to the machine that asked.
-        #[arg(long, hide = true)]
-        emit_proofs: bool,
     },
     /// Runs only the tests in the given files, with the sources they read brought up to date and under
     /// the heavy build lock: `cargo xtask test panel/test/a_test.dart services/sdk/x/src/test/kotlin/ATest.kt`.
@@ -99,9 +86,6 @@ enum Cli {
         #[arg(long)]
         base: Option<String>,
     },
-    /// Reports a problem of the harness itself as a public GitHub issue. Nothing about this machine is
-    /// sent but its operating system.
-    Report(report::ReportArgs),
     /// Runs the component test suite, or one fixture of it; `check components` runs it all.
     Components(components::ComponentTestArgs),
     /// Builds and pushes components and the database image, then restarts workloads.
@@ -158,9 +142,6 @@ fn main() -> ExitCode {
             print,
             base,
             rerun,
-            on_boat,
-            include_untracked,
-            emit_proofs,
         } => {
             let steps = graph::select(&areas);
             if suites {
@@ -185,19 +166,12 @@ fn main() -> ExitCode {
                 graph::advice(&context, &steps);
                 graph::print(&context, &steps);
                 Ok(())
-            } else if on_boat {
-                boat::check(&context, &areas, &steps, include_untracked)
             } else {
-                let reuse = graph::Reuse {
-                    rerun,
-                    emit: emit_proofs,
-                };
-                graph::run(&context, &steps, reuse)
+                graph::run(&context, &steps, graph::Reuse { rerun })
             }
         }
         Cli::Test(args) => focused::run(&context, &args),
         Cli::Status { base } => graph::status(&context, base.as_deref()),
-        Cli::Report(args) => report::run(&context, &args),
         Cli::Components(args) => lock::HeavyLock::acquire("components")
             .and_then(|_lock| components::run(&context, &args, None)),
         Cli::Deploy { cluster } => deploy::deploy(&context, cluster),
