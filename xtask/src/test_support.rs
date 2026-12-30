@@ -45,6 +45,7 @@ impl TempRoot {
             root: dir.path().to_owned(),
             shared: None,
             sources: None,
+            base: None,
             launcher: &[],
         };
         Self { dir, ctx }

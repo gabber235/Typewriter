@@ -171,6 +171,9 @@ pub struct Context {
     /// The folder that keeps generated sources by the digest of their inputs: the machine's shared
     /// one, or the one `XTASK_SOURCES` names, which CI hands from job to job.
     pub sources: Option<PathBuf>,
+    /// What a change is compared with when no command names it: `XTASK_BASE`, which CI sets because its
+    /// checkout has no branch to find it from.
+    pub base: Option<String>,
     /// What precedes a build that can start a daemon ([`session::launcher`]).
     pub launcher: &'static [&'static str],
 }
@@ -201,6 +204,9 @@ impl Context {
             root,
             shared,
             sources,
+            base: std::env::var("XTASK_BASE")
+                .ok()
+                .filter(|base| !base.is_empty()),
             launcher: session::launcher(),
         }
     }
@@ -211,6 +217,7 @@ impl Context {
             root,
             shared: self.shared.clone(),
             sources: self.sources.clone(),
+            base: self.base.clone(),
             launcher: self.launcher,
         }
     }
