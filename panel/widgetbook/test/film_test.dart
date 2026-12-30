@@ -14,11 +14,16 @@ void main() {
   _FilmTestBinding();
   setUpAll(loadStoryFonts);
 
-  /// Lets the film go on until it is [there], as the screen would.
-  Future<void> until(WidgetTester tester, bool Function() there) async {
+  /// Lets the film go on until it is [there], as a screen would that shows one
+  /// of every [frames] frames.
+  Future<void> until(
+    WidgetTester tester,
+    bool Function() there, {
+    int frames = 1,
+  }) async {
     for (var turn = 0; turn < 4000 && !there(); turn++) {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-      await tester.pump(const Duration(microseconds: 16667));
+      await tester.pump(const Duration(microseconds: 16667) * frames);
     }
     expect(there(), isTrue, reason: "the film never got there");
   }
@@ -38,9 +43,11 @@ void main() {
     expect(reel.frame, frame);
   }
 
+  /// Plays to [frame], or a few further. The reel makes every frame on the way,
+  /// but paints only what the screen shows, and painting costs the most.
   Future<void> playTo(WidgetTester tester, FilmReel reel, int frame) async {
     reel.play();
-    await until(tester, () => reel.frame >= frame);
+    await until(tester, () => reel.frame >= frame, frames: 4);
     reel.pause();
     await until(tester, () => !reel.runs);
   }

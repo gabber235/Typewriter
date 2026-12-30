@@ -4,7 +4,7 @@ import "package:typewriter_testkit/architecture.dart";
 
 /// The widget classes that were on screen, collected over many stories.
 final class ShownWidgets {
-  final _types = <String, Set<Type>>{};
+  final _types = <Type>{};
 
   /// Adds every widget [tester] shows now.
   ///
@@ -29,21 +29,21 @@ final class ShownWidgets {
     element.debugVisitOnstageChildren((child) {
       if (_record(child)) visible = true;
     });
-    if (visible) {
-      final type = element.widget.runtimeType;
-      (_types[_nameOf(type)] ??= {}).add(type);
-    }
+    if (visible) _types.add(element.widget.runtimeType);
     return visible;
   }
 
   /// The [declared] widgets that were never on screen. Classes that share a
   /// name are only told apart by number, so all of them count as missing until
   /// each was shown.
-  List<PanelWidget> missingFrom(Iterable<PanelWidget> declared) => [
-    for (final MapEntry(key: name, value: widgets)
-        in declared.groupListsBy((widget) => widget.name).entries)
-      if ((_types[name]?.length ?? 0) < widgets.length) ...widgets,
-  ];
+  List<PanelWidget> missingFrom(Iterable<PanelWidget> declared) {
+    final shown = _types.groupListsBy(_nameOf);
+    return [
+      for (final MapEntry(key: name, value: widgets)
+          in declared.groupListsBy((widget) => widget.name).entries)
+        if ((shown[name]?.length ?? 0) < widgets.length) ...widgets,
+    ];
+  }
 
   static String _nameOf(Type type) => type.toString().split("<").first;
 }
