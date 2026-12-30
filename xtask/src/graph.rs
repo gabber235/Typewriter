@@ -32,8 +32,8 @@ use crate::proof::{self, Inputs, Proof, Proofs};
 use crate::results::{self, Attempt, AttemptPolicy, Failure, Outcome, RunEnd, TestCase, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::{
-    CommandExt as _, Context, components, database, display, docs, generate, gitops, panel, report,
-    review, services, tooling,
+    CommandExt as _, Context, components, database, display, docs, generate, gitops, panel, review,
+    services,
 };
 
 /// How many trailing log lines a failure prints.
@@ -834,7 +834,6 @@ pub fn generate(ctx: &Context, areas: &[Area]) -> Result<()> {
         );
         return Ok(());
     }
-    tooling::warn(ctx);
     generate::generate(ctx, &sources)
 }
 
@@ -924,7 +923,6 @@ pub fn advice(ctx: &Context, steps: &[&Step]) {
 /// interrupt stops every running step and every step still waiting for the heavy lock.
 pub fn run(ctx: &Context, steps: &[&'static Step], reuse: Reuse) -> Result<()> {
     process::install_interrupt_handler();
-    tooling::warn(ctx);
     advice(ctx, steps);
     let started = Instant::now();
     let counters = std::sync::Mutex::new(study::Check {
@@ -1165,11 +1163,7 @@ fn run_step(
         )
     });
     let outcome = outcome.and(written).and(tests);
-    let passed = report(step, outcome, queued, elapsed, &log);
-    if !passed {
-        report::known_problems(ctx, &log);
-    }
-    passed
+    report(step, outcome, queued, elapsed, &log)
 }
 
 /// A step that ran to its end.

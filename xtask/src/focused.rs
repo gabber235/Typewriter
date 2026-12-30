@@ -14,7 +14,7 @@ use clap::Args;
 use crate::graph::{self, Area};
 use crate::lock::HeavyLock;
 use crate::process::{self, Group};
-use crate::{Context, display, generate, report, tooling};
+use crate::{Context, display, generate};
 
 #[derive(Args)]
 pub struct TestArgs {
@@ -74,7 +74,6 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
         let (runner, selection) = select(ctx, file)?;
         runs.entry(runner).or_default().push(selection);
     }
-    tooling::warn(ctx);
     let areas: Vec<Area> = runs.keys().map(Runner::area).collect();
     generate::generate(ctx, &graph::sources(&areas))?;
 
@@ -123,7 +122,6 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
                 eprintln!("  {line}");
             }
             eprintln!("  full log: {}", kept.display());
-            report::known_problems(ctx, &kept);
         }
     }
     ensure!(failed == 0, "{failed} of {total} test runs failed");

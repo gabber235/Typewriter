@@ -26,7 +26,6 @@ mod lock;
 mod panel;
 mod process;
 mod proof;
-mod report;
 mod results;
 mod review;
 mod secrets;
@@ -36,7 +35,6 @@ mod skirout;
 mod stack;
 #[cfg(test)]
 mod test_support;
-mod tooling;
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -88,9 +86,6 @@ enum Cli {
         #[arg(long)]
         base: Option<String>,
     },
-    /// Reports a problem of the harness itself as a public GitHub issue. Nothing about this machine is
-    /// sent but its operating system.
-    Report(report::ReportArgs),
     /// Runs the component test suite, or one fixture of it; `check components` runs it all.
     Components(components::ComponentTestArgs),
     /// Builds and pushes components and the database image, then restarts workloads.
@@ -177,7 +172,6 @@ fn main() -> ExitCode {
         }
         Cli::Test(args) => focused::run(&context, &args),
         Cli::Status { base } => graph::status(&context, base.as_deref()),
-        Cli::Report(args) => report::run(&context, &args),
         Cli::Components(args) => lock::HeavyLock::acquire("components")
             .and_then(|_lock| components::run(&context, &args, None)),
         Cli::Deploy { cluster } => deploy::deploy(&context, cluster),
