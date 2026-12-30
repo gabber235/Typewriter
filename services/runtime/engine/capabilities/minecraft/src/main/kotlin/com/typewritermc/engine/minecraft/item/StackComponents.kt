@@ -4,6 +4,7 @@ import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.minecraft.key.Enchantment
 import com.typewritermc.engine.minecraft.key.NamespacedKey
 import com.typewritermc.expression.literal
+import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 import kotlin.time.Duration
 
@@ -11,6 +12,7 @@ import kotlin.time.Duration
 
 /** How many of the item fit in one slot. */
 @TypewriterType(id = MAX_STACK_SIZE_TYPE_ID)
+@TypewriterDisplay(description = "How many of the item fit in one slot.", icon = "mdi:layers-triple-outline")
 data class MaxStackSize(
     val amount: Int,
 ) : ItemComponent {
@@ -25,6 +27,7 @@ data class MaxStackSize(
 
 /** How much damage the item takes before it breaks. */
 @TypewriterType(id = MAX_DAMAGE_TYPE_ID)
+@TypewriterDisplay(description = "How much damage the item takes before it breaks.", icon = "mdi:heart-half-full")
 data class MaxDamage(
     val amount: Int,
 ) : ItemComponent {
@@ -39,6 +42,7 @@ data class MaxDamage(
 
 /** How much damage the item has taken so far. */
 @TypewriterType(id = DAMAGE_TAKEN_TYPE_ID)
+@TypewriterDisplay(description = "How much damage the item has taken so far.", icon = "mdi:heart-broken-outline")
 data class DamageTaken(
     val amount: Int,
 ) : ItemComponent {
@@ -53,6 +57,7 @@ data class DamageTaken(
 
 /** The item never takes damage. */
 @TypewriterType(id = UNBREAKABLE_TYPE_ID)
+@TypewriterDisplay(description = "The item never takes damage.", icon = "mdi:shield-star-outline")
 data object Unbreakable : ItemComponent {
     override fun address() = Address
 
@@ -61,6 +66,7 @@ data object Unbreakable : ItemComponent {
 
 /** How many extra levels the next anvil repair costs. */
 @TypewriterType(id = REPAIR_COST_TYPE_ID)
+@TypewriterDisplay(description = "How many extra levels the next anvil repair costs.", icon = "mdi:anvil")
 data class RepairCost(
     val levels: Int,
 ) : ItemComponent {
@@ -75,6 +81,7 @@ data class RepairCost(
 
 /** How well the item takes enchantments at an enchanting table. */
 @TypewriterType(id = ENCHANTABLE_TYPE_ID)
+@TypewriterDisplay(description = "How well the item takes enchantments at an enchanting table.", icon = "mdi:auto-fix")
 data class Enchantable(
     val value: Int,
 ) : ItemComponent {
@@ -89,6 +96,7 @@ data class Enchantable(
 
 /** The enchantments at work on the item, each with its level. */
 @TypewriterType(id = ENCHANTMENTS_TYPE_ID)
+@TypewriterDisplay(description = "The enchantments at work on the item, each with its level.", icon = "mdi:creation")
 data class Enchantments(
     val levels: Map<Enchantment, Int>,
 ) : ItemComponent {
@@ -103,6 +111,10 @@ data class Enchantments(
 
 /** The enchantments a book holds for an anvil. They do nothing on the item itself. */
 @TypewriterType(id = STORED_ENCHANTMENTS_TYPE_ID)
+@TypewriterDisplay(
+    description = "The enchantments a book holds for an anvil. They do nothing on the item itself.",
+    icon = "mdi:book-open-variant",
+)
 data class StoredEnchantments(
     val levels: Map<Enchantment, Int>,
 ) : ItemComponent {
@@ -117,6 +129,10 @@ data class StoredEnchantments(
 
 /** What eating the item gives. Whether it can be eaten at all is another component. */
 @TypewriterType(id = FOOD_TYPE_ID)
+@TypewriterDisplay(
+    description = "What eating the item gives. Whether it can be eaten at all is another component.",
+    icon = "mdi:food-drumstick-outline",
+)
 data class Food(
     val nutrition: Int,
     val saturation: Float,
@@ -134,6 +150,7 @@ data class Food(
 
 /** How long the item rests after use. Items with the same [group] rest together; without one it is the item's type. */
 @TypewriterType(id = USE_COOLDOWN_TYPE_ID)
+@TypewriterDisplay(description = "How long the item rests after use.", icon = "mdi:timer-sand")
 data class UseCooldown(
     val time: Duration,
     val group: NamespacedKey?,
@@ -161,6 +178,10 @@ object UseCooldownAuthoring : Authoring {
 
 /** What a weapon costs to hit with, and for how long a hit keeps the other player from blocking. */
 @TypewriterType(id = WEAPON_TYPE_ID)
+@TypewriterDisplay(
+    description = "What a weapon costs to hit with, and for how long a hit keeps the other player from blocking.",
+    icon = "mdi:sword",
+)
 data class Weapon(
     val itemDamagePerAttack: Int,
     val disableBlockingFor: Duration,
@@ -178,6 +199,7 @@ data class Weapon(
 
 /** How far an attack must be charged before it counts, from 0 to 1. */
 @TypewriterType(id = MINIMUM_ATTACK_CHARGE_TYPE_ID)
+@TypewriterDisplay(description = "How far an attack must be charged before it counts, from 0 to 1.", icon = "mdi:gauge")
 data class MinimumAttackCharge(
     val charge: Float,
 ) : ItemComponent {
@@ -197,6 +219,7 @@ data class MinimumAttackCharge(
 
 /** Wearing the item lets a player glide. */
 @TypewriterType(id = GLIDER_TYPE_ID)
+@TypewriterDisplay(description = "Wearing the item lets a player glide.", icon = "mdi:paragliding")
 data object Glider : ItemComponent {
     override fun address() = Address
 
@@ -205,6 +228,7 @@ data object Glider : ItemComponent {
 
 /** Shot as a projectile, the item cannot be picked up again in survival. */
 @TypewriterType(id = INTANGIBLE_PROJECTILE_TYPE_ID)
+@TypewriterDisplay(description = "Shot as a projectile, the item cannot be picked up again in survival.", icon = "mdi:ghost-outline")
 data object IntangibleProjectile : ItemComponent {
     override fun address() = Address
 

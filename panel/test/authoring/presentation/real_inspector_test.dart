@@ -214,6 +214,89 @@ void main() {
     expect(top("2.5"), top("3.5"));
   });
 
+  testWidgets("a book shows how it runs beside the other way, and goes back", (
+    tester,
+  ) async {
+    const name = "Book: Toll gate";
+    final panel = await _inspect(
+      tester,
+      name,
+      traits: [window(const Size(1400, 1800))],
+    );
+    skir.DataValue reuse() => panel.container
+        .read(realmEditingProvider(_scope))
+        .document
+        .resource(_named(name))!
+        .authoredField("reuse")!;
+
+    const reusable =
+        "The book runs only where other books use it, once for each use.";
+    const once =
+        "The book itself runs, and books that import it see everything in it.";
+    expect(find.text("Runs once"), findsOneWidget);
+    expect(find.text("Reusable"), findsOneWidget);
+    expect(find.text(reusable), findsOneWidget);
+    expect(find.text("Filled"), findsOneWidget);
+
+    await panel.tapOn(find.text("Runs once"));
+    await panel.eventually(() => expect(find.text(once), findsOneWidget));
+    expect(find.text(reusable), findsNothing);
+    expect(find.text("Filled"), findsNothing);
+    expect(reuse().enumCaseName, "Once");
+
+    await panel.tapOn(find.text("Reusable"));
+    await panel.eventually(() => expect(find.text("Filled"), findsOneWidget));
+    expect(find.text(once), findsNothing);
+  });
+
+  testWidgets("a kind without fields is found in a long choice and chosen", (
+    tester,
+  ) async {
+    final panel = await _inspect(
+      tester,
+      "Give Item Action: give_oil",
+      adding: const [
+        ExampleResource(
+          "Give Item Action",
+          "give_oil",
+          fields: {
+            "item": ExampleKind("Minecraft item", {
+              "type": "minecraft:potion",
+              "amount": 1,
+              "components": ExampleKind("On top of its type", {
+                "overrides": [
+                  ExampleKind("Repair cost", {"levels": 3}),
+                ],
+                "removed": <Object?>[],
+              }),
+            }),
+          },
+        ),
+      ],
+    );
+    final chosen = find.widgetWithText(Button, "Repair cost");
+    if (chosen.evaluate().isEmpty) {
+      await panel.tapOn(find.textContaining("Repair cost").first);
+      await panel.eventually(() => expect(chosen, findsOneWidget));
+    }
+
+    await panel.tapOn(chosen);
+    await panel.eventually(
+      () => expect(find.text("Search value types"), findsWidgets),
+    );
+    tester.testTextInput.enterText("never takes damage");
+    await panel.eventually(
+      () => expect(find.text("Unbreakable"), findsOneWidget),
+    );
+    await panel.press(LogicalKeyboardKey.enter);
+
+    await panel.eventually(
+      () => expect(find.widgetWithText(Button, "Unbreakable"), findsOneWidget),
+    );
+    expect(find.text("The item never takes damage."), findsOneWidget);
+    expect(find.text("Levels"), findsNothing);
+  });
+
   testWidgets("the parts of an item say what they are and hold", (
     tester,
   ) async {
@@ -228,10 +311,11 @@ void main() {
             "item": ExampleKind("Minecraft item", {
               "type": "minecraft:potion",
               "amount": 3,
-              "components": ExampleKind("Inherited", {
+              "components": ExampleKind("On top of its type", {
                 "overrides": [
                   ExampleKind("Custom name", {"text": "<gold>Lantern oil"}),
                   ExampleKind("Dyed color", {"color": 0xffd9822b}),
+                  ExampleKind("Unbreakable"),
                 ],
                 "removed": <Object?>[],
               }),
@@ -243,6 +327,8 @@ void main() {
 
     expect(find.text("Custom name: Lantern oil"), findsOneWidget);
     expect(find.text("Dyed color: #D9822B"), findsOneWidget);
+    expect(find.text("Unbreakable"), findsOneWidget);
+    expect(find.text("On top of its type"), findsOneWidget);
   });
 
   testWidgets("what the Realm leaves out of a value shows as its default", (

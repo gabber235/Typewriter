@@ -50,6 +50,17 @@ extension _PortableStructuredInputRendering
             childScope.catalog?.typeUseName(candidate.concreteType) ??
                 "Concrete type",
         };
+    skir.TypeDisplay? displayOf(skir.ConcreteTypePresentation candidate) =>
+        switch (candidate.concreteType) {
+          skir.TypeUse_namedWrapper(:final value) =>
+            childScope.catalog?.typeDisplay(value.definition),
+          _ => null,
+        };
+    String? aboutOf(skir.ConcreteTypePresentation candidate) =>
+        switch (displayOf(candidate)?.description.trim()) {
+          null || "" => null,
+          final about => about,
+        };
     Future<void> chooseType(skir.TypeUse type) => childScope.executeAction(
       skir.EditorAction.wrapLocal(
         skir.LocalEditorAction.createChooseForm(
@@ -124,9 +135,34 @@ extension _PortableStructuredInputRendering
         childScope.enabled &&
         !childScope.readOnly &&
         childScope.canExecuteAction;
+    final sideBySide = [
+      for (final (index, candidate) in choices.indexed)
+        Choice(
+          value: index,
+          label: choiceLabel(candidate),
+          note: aboutOf(candidate),
+        ),
+    ];
+    final spacing = _collectionSpacing(context, control.appearance);
+    final below = [
+      if (selected != null)
+        if (aboutOf(selected) case final about?)
+          Text(
+            about,
+            style: context.theme.textTheme.bodySmall?.copyWith(
+              color: context.colors.contentSecondary,
+            ),
+          ),
+      ?arguments,
+      if (nested != null)
+        _configuredCollectionBody(
+          selected!.presentation!,
+          nested,
+          control.appearance,
+        ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: _collectionSpacing(context, control.appearance),
       children: [
         _controlFrame(
           control.control,
@@ -146,6 +182,53 @@ extension _PortableStructuredInputRendering
                 childScope,
                 control.inputAppearance,
               );
+              Widget search() => Button(
+                key: ValueKey("${node.nodeId}.type"),
+                label: selected == null
+                    ? _entryPlaceholder(control.inputContent, childScope) ??
+                          _operationText(
+                            childScope,
+                            control.content?.chooseLabel,
+                            "Choose a type",
+                          )
+                    : choiceLabel(selected),
+                tooltip: look.tooltip,
+                icon: _operationGlyph(
+                  control.content?.chooseIcon,
+                  childScope,
+                  selected == null
+                      ? const Icon(Icons.category_outlined)
+                      : ResourceIcon(
+                          icon: displayOf(selected)?.icon,
+                          standIn: const Icon(Icons.category_outlined),
+                        ),
+                ),
+                trailing: const Icon(Icons.arrow_drop_down),
+                size: _operationSize(control.content) ?? look.size,
+                states: look.states,
+                onPressed: enabled
+                    ? () async {
+                        if (choices.length == 1) {
+                          return choose(choices.single);
+                        }
+                        final chosen = await showTypeSearch(
+                          context,
+                          searchHint: _operationText(
+                            childScope,
+                            control.searchHint,
+                            "Search value types",
+                          ),
+                          candidates: choices,
+                          id: (candidate) =>
+                              choices.indexOf(candidate).toString(),
+                          label: choiceLabel,
+                          display: displayOf,
+                        );
+                        if (chosen == null || !context.mounted) return;
+                        await choose(chosen);
+                      }
+                    : null,
+              );
               return _entryComposition(
                 leading: _entryLeading(
                   context,
@@ -156,90 +239,47 @@ extension _PortableStructuredInputRendering
                   null,
                 ),
                 trailing: _entrySuffix(control.inputContent, childScope),
-                child: choices.length >= 2 && choices.length <= 3
-                    ? _controlSurface(
-                        style,
-                        ChoiceBar<int>(
-                          key: ValueKey("${node.nodeId}.type"),
-                          selected: selectedIndex < 0 ? null : selectedIndex,
-                          enabled: enabled,
-                          padding: style.padding,
-                          fill: style.look.shape.fill,
-                          choices: [
-                            for (final (index, candidate) in choices.indexed)
-                              Choice(
-                                value: index,
-                                label: choiceLabel(candidate),
+                child: choices.length < 2 || choices.length > 3
+                    ? search()
+                    : LayoutBuilder(
+                        builder: (context, constraints) =>
+                            ChoiceBar.widthFor(context, sideBySide) >
+                                constraints.maxWidth
+                            ? search()
+                            : _controlSurface(
+                                style,
+                                ChoiceBar<int>(
+                                  key: ValueKey("${node.nodeId}.type"),
+                                  selected: selectedIndex < 0
+                                      ? null
+                                      : selectedIndex,
+                                  enabled: enabled,
+                                  padding: style.padding,
+                                  fill: style.look.shape.fill,
+                                  choices: sideBySide,
+                                  onSelected: (index) => choose(choices[index]),
+                                ),
                               ),
-                          ],
-                          onSelected: (index) => choose(choices[index]),
-                        ),
-                      )
-                    : Button(
-                        key: ValueKey("${node.nodeId}.type"),
-                        label: selected == null
-                            ? _entryPlaceholder(
-                                    control.inputContent,
-                                    childScope,
-                                  ) ??
-                                  _operationText(
-                                    childScope,
-                                    control.content?.chooseLabel,
-                                    "Choose a type",
-                                  )
-                            : choiceLabel(selected),
-                        tooltip: look.tooltip,
-                        icon: _operationGlyph(
-                          control.content?.chooseIcon,
-                          childScope,
-                          const Icon(Icons.category_outlined),
-                        ),
-                        trailing: const Icon(Icons.arrow_drop_down),
-                        size: _operationSize(control.content) ?? look.size,
-                        states: look.states,
-                        onPressed: enabled
-                            ? () async {
-                                if (choices.length == 1) {
-                                  return choose(choices.single);
-                                }
-                                final chosen = await showTypeSearch(
-                                  context,
-                                  searchHint: _operationText(
-                                    childScope,
-                                    control.searchHint,
-                                    "Search value types",
-                                  ),
-                                  candidates: choices,
-                                  id: (candidate) =>
-                                      choices.indexOf(candidate).toString(),
-                                  label: choiceLabel,
-                                  display: (candidate) =>
-                                      switch (candidate.concreteType) {
-                                        skir.TypeUse_namedWrapper(
-                                          :final value,
-                                        ) =>
-                                          childScope.catalog?.typeDisplay(
-                                            value.definition,
-                                          ),
-                                        _ => null,
-                                      },
-                                );
-                                if (chosen == null || !context.mounted) return;
-                                await choose(chosen);
-                              }
-                            : null,
                       ),
               );
             },
           ),
         ),
-        ?arguments,
-        if (nested != null)
-          _configuredCollectionBody(
-            selected!.presentation!,
-            nested,
-            control.appearance,
+        // Another kind has other fields, so what is below makes room calmly.
+        ChangingSize(
+          duration: const Duration(milliseconds: 220),
+          alignment: AlignmentDirectional.topStart,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final part in below)
+                Padding(
+                  padding: EdgeInsets.only(top: spacing),
+                  child: part,
+                ),
+            ],
           ),
+        ),
       ],
     );
   }
@@ -261,13 +301,8 @@ extension _PortableStructuredInputRendering
     _ => null,
   };
 
-  /// The kinds a value at [reference] can be. A field of one kind alone has
-  /// only that one, also in the presentation of its open type, which shows it
-  /// too. Otherwise every record type the catalog knows for the type declared
-  /// at [reference], by name, each shown by its own default presentation, so a
-  /// type another extension adds is a choice too. As when creating a value, a
-  /// type without fields is not offered. One with type arguments of its own has
-  /// those of [actual], or none while they are still to be chosen.
+  /// The kinds a value at [reference] can be, by name. Each shows by its own
+  /// default presentation, but one without fields is all said by its name.
   List<skir.ConcreteTypePresentation> _knownConcreteTypes(
     skir.BindingRef reference,
     PortablePresentationScope childScope,
@@ -278,53 +313,36 @@ extension _PortableStructuredInputRendering
     if (catalog == null || declared is! skir.TypeUse_namedWrapper) {
       return const [];
     }
-    final uses = catalog.hasKinds(declared.value.definition)
-        ? [
-            for (final selection in catalog.concreteRecordSelections(
-              selectionOfUse(declared.value),
-            ))
-              if (catalog.completeUse(selection) case final complete?) ...[
-                if (catalog.isReadableAs(
-                  skir.TypeUse.wrapNamed(complete),
-                  declared,
-                ))
-                  skir.TypeUse.wrapNamed(complete),
-              ] else if (catalog.selected(selection)?.definition.id
-                  case final kind?)
-                if (actual != null && kind == actual.definition)
-                  skir.TypeUse.wrapNamed(actual)
-                else
-                  skir.TypeUse.createNamed(
-                    definition: kind,
-                    arguments: const [],
-                  ),
-          ]
-        : [declared];
+    String nameOf(skir.NamedTypeUse use) =>
+        catalog.typeUseName(skir.TypeUse.wrapNamed(use));
+    final kinds = catalog
+        .kindsOf(declared.value, holding: actual)
+        .sortedBy(nameOf);
     return [
-      for (final use in uses.sortedBy(catalog.typeUseName))
+      for (final use in kinds)
         skir.ConcreteTypePresentation(
-          concreteType: use,
+          concreteType: skir.TypeUse.wrapNamed(use),
           label: skir.ExpressionNode.wrapLiteral(
             skir.DataValue.wrapStringValue(
-              catalog.typeDefinitionName(
-                (use as skir.TypeUse_namedWrapper).value.definition,
-              ),
+              catalog.typeDefinitionName(use.definition),
             ),
           ),
-          presentation: skir.PresentationNode(
-            nodeId: "${node.nodeId}.value",
-            properties: skir.PresentationProperties.defaultInstance,
-            element: skir.PresentationElement.createDefaultPresentation(
-              control: _generatedControl(
-                skir.BindingRef(
-                  bindingId: configuredValueBindingId,
-                  path: editorRootPath,
+          presentation: catalog.isUnit(use.definition)
+              ? null
+              : skir.PresentationNode(
+                  nodeId: "${node.nodeId}.value",
+                  properties: skir.PresentationProperties.defaultInstance,
+                  element: skir.PresentationElement.createDefaultPresentation(
+                    control: _generatedControl(
+                      skir.BindingRef(
+                        bindingId: configuredValueBindingId,
+                        path: editorRootPath,
+                      ),
+                    ),
+                    presentationId: null,
+                  ),
+                  header: null,
                 ),
-              ),
-              presentationId: null,
-            ),
-            header: null,
-          ),
         ),
     ];
   }

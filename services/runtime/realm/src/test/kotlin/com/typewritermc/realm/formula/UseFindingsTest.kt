@@ -3,6 +3,8 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.complete
+import com.typewritermc.authoring.field
+import com.typewritermc.authoring.of
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.LinkDefinition
 import com.typewritermc.engine.events.name
@@ -20,6 +22,8 @@ import com.typewritermc.library.BookImport
 import com.typewritermc.library.FilledPerUse
 import com.typewritermc.library.Imports
 import com.typewritermc.library.Reusable
+import com.typewritermc.library.Reuse
+import com.typewritermc.library.ReuseOnceDefinition
 import com.typewritermc.library.book
 import com.typewritermc.library.connects
 import com.typewritermc.library.imports
@@ -29,12 +33,16 @@ import com.typewritermc.library.name
 import com.typewritermc.library.outlet
 import com.typewritermc.library.required
 import com.typewritermc.library.reuse
+import com.typewritermc.library.title
 import com.typewritermc.realm.testing.delete
 import com.typewritermc.realm.testing.errorCodesOn
+import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.listType
+import com.typewritermc.realm.testing.record
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
+import com.typewritermc.realm.testing.undoReceipt
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
 import com.typewritermc.testkit.setup.connected
@@ -46,15 +54,18 @@ import com.typewritermc.types.ResourceId
 import com.typewritermc.types.Type
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.named
+import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RecordPayload
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.ValueLocation
 
 /** What a creator reads about a use of a book that cannot be used like this, and about reaching into a reusable book. */
 val UseFindingsTest by testSuite {
@@ -176,6 +187,74 @@ val UseFindingsTest by testSuite {
             commit(delete(named.getValue("inlet").toSkir())).shouldBeCommitted()
 
             errorCodesOn(named.getValue("gate").toSkir()) shouldContain "use_out_of_place"
+        }
+    }
+
+    test("a book in use that goes back to running once says so at its use, and one undo brings everything back") {
+        val links = listType(LinkDefinition.id.use())
+        val content =
+            setup("back-to-once") {
+                library {
+                    val (inside, gate) =
+                        books.book("gate") {
+                            title("Gate")
+                            val width =
+                                pages.staticPage("state") {
+                                    elements.definition<Int>("width", intUse) {
+                                        name("width")
+                                        value(Var.Value(3))
+                                    }
+                                }
+                            reuse(Reusable(filled = listOf(FilledPerUse(Ref(width.id))), shown = setOf(Ref(width.id))))
+                            pages.sequencePage("inside") {
+                                val sequence = handle
+                                val opened =
+                                    this@book.points.outlet("opened") {
+                                        name("opened")
+                                        page = sequence
+                                        placement = GraphPlacement()
+                                        connects(Type(links))
+                                    }
+                                val open = elements.step("open", next = listOf(Link(Ref(opened.id))))
+                                val inlet =
+                                    this@book.points.inlet("open_it") {
+                                        name("open_it")
+                                        page = sequence
+                                        placement = GraphPlacement()
+                                        leadsTo = open
+                                    }
+                                listOf(width.id, opened.id, open.id, inlet.id).map { it.toSkir() }
+                            } to handle
+                        }
+                    books.book("city") {
+                        imports(Imports(books = listOf(BookImport(Ref(gate.id)))))
+                        pages.sequencePage("story") {
+                            val given = useOf(filled(inside.first().toResourceId(), intUse, Var.Value(5)))
+                            Triple(gate.id.toSkir(), elements.use("north", gate, given).id.toSkir(), inside)
+                        }
+                    }
+                }
+            }
+        withSetup(content, catalog = chainCatalog) { (gate, use, inside) ->
+            settle()
+            errorsOn(use).shouldBeEmpty()
+            val before = resources
+            val foundInside = inside.flatMap(::errorsOn)
+
+            val once = encoder.encode(ReuseOnceDefinition.id.use(), Reuse.Once)
+            commit(EditIntent.createSetValue(at = ValueLocation.of(gate).field("reuse"), value = once)).shouldBeCommitted()
+            settle()
+
+            errorsOn(use).map { it.message } shouldContain
+                "This uses the book \"Gate\", which runs by itself. Make that book reusable to use it here."
+            inside.flatMap(::errorsOn) shouldBe foundInside
+            inside.forEach { record(it) shouldBe before.getValue(it) }
+
+            undo(history().first().id).undoReceipt()
+            settle()
+
+            resources shouldBe before
+            errorsOn(use).shouldBeEmpty()
         }
     }
 

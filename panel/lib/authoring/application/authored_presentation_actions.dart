@@ -345,6 +345,18 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
       skir.TypeUse_namedWrapper(:final value) => value,
       _ => null,
     };
+    if (target != null &&
+        named != null &&
+        !authored.catalog.isRecord(named.definition)) {
+      // Only the fields of a record have to be prepared.
+      return _stage(
+        "Choose form",
+        (operation) =>
+            operation.set(target, authored.defaultValue(choice.type)),
+        target: target,
+        from: _observation(context),
+      );
+    }
     if (target == null || prepare == null || named == null) {
       return _reject("The selected form cannot be prepared", target: target);
     }

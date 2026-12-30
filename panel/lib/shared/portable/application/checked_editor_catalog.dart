@@ -781,26 +781,64 @@ final class CheckedEditorCatalog {
         enumCases(definition.id) == null;
   }
 
-  /// The concrete record types that count as [expected], with the arguments
-  /// [expected] already chose. What it leaves open stays open.
-  List<skir.TypeSelection> concreteRecordSelections(
-    skir.TypeSelection expected,
-  ) {
+  /// The kinds a value of [expected] can be, with the arguments [expected]
+  /// already chose. What it leaves open stays open. A kind without fields is
+  /// one too.
+  List<skir.TypeSelection> kindSelections(skir.TypeSelection expected) {
     final root = selected(expected)?.definition.id;
     if (root == null) return const [];
-    final selections = <skir.TypeSelection>[];
-    for (final published in snapshot.types) {
-      final representation = published.definition.representation;
-      if (published.status != skir.DeclarationStatus.ready ||
-          representation is! skir.RepresentationTemplate_recordWrapper ||
-          !representation.isInstantiable ||
-          !isNominalSubtype(published.definition.id, root)) {
-        continue;
-      }
-      selections.add(_choosingLike(published, expected));
-    }
-    return selections;
+    return [
+      for (final published in snapshot.types)
+        if (published.status == skir.DeclarationStatus.ready &&
+            published.definition.representation.isInstantiable &&
+            isNominalSubtype(published.definition.id, root))
+          _choosingLike(published, expected),
+    ];
   }
+
+  /// The kinds a creator chooses from for a value declared as [declared]. A type
+  /// without kinds is its own only one, also in the presentation of its open
+  /// type. Otherwise it is every type the catalog knows for it, so one another
+  /// extension adds is a choice too. A kind with type arguments of its own has
+  /// those of the value it is [holding], or none while they are still to be
+  /// chosen.
+  List<skir.NamedTypeUse> kindsOf(
+    skir.NamedTypeUse declared, {
+    skir.NamedTypeUse? holding,
+  }) {
+    if (!hasKinds(declared.definition)) return [declared];
+    final expected = skir.TypeUse.wrapNamed(declared);
+    return [
+      for (final kind in kindSelections(selectionOfUse(declared)))
+        if (completeUse(kind) case final complete?) ...[
+          if (isReadableAs(skir.TypeUse.wrapNamed(complete), expected))
+            complete,
+        ] else if (holding != null && kind.definition == holding.definition)
+          holding
+        else
+          skir.NamedTypeUse(definition: kind.definition, arguments: const []),
+    ];
+  }
+
+  /// Those of [kindSelections] that are records, as every resource is.
+  List<skir.TypeSelection> concreteRecordSelections(
+    skir.TypeSelection expected,
+  ) => [
+    for (final kind in kindSelections(expected))
+      if (isRecord(kind.definition)) kind,
+  ];
+
+  /// Whether [id] has one value only, such as a Kotlin object.
+  bool isUnit(skir.TypeDefinitionId id) =>
+      switch (published(id)?.definition.representation) {
+        skir.RepresentationTemplate_scalarWrapper(:final value) =>
+          value.kind == skir.ScalarKind.unit,
+        _ => false,
+      };
+
+  bool isRecord(skir.TypeDefinitionId id) =>
+      published(id)?.definition.representation
+          is skir.RepresentationTemplate_recordWrapper;
 
   /// [published] with the arguments that make it an [expected], where its
   /// declaration passes one of its own parameters on.

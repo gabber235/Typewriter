@@ -24,6 +24,18 @@ val SourcesTest by testSuite {
         ids.filterNot { it.matches(Regex("[0-9a-f]{12}7[0-9a-f]{3}8[0-9a-f]{15}")) } shouldBe emptyList()
     }
 
+    test("a creator reads what a component and each case mean where they choose one") {
+        val written =
+            sources(
+                "records",
+                "variants Shown minecraft:shown a::Shown \"How it shows.\"",
+                "  case Hidden hidden \"Not at all.\" icon=mdi:eye-off",
+                "component glow Glow \"It lights up.\" icon=mdi:lamp",
+            )
+        written shouldContain "@TypewriterDisplay(description = \"Not at all.\", icon = \"mdi:eye-off\")\n    data object Hidden"
+        written shouldContain "@TypewriterDisplay(description = \"It lights up.\", icon = \"mdi:lamp\")\ndata object Glow"
+    }
+
     test("a field only some releases have is left out of the others and reported there") {
         val shapes = arrayOf("component tool Tool \"A tool.\"", "  speed maxSpeed float[>0..] = `1f` >=1.21.6")
         sources("records", *shapes).let {

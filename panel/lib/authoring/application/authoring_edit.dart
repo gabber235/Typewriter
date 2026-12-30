@@ -265,13 +265,13 @@ final class AuthoringEdit implements PortableAuthoringEdit {
         _sameExpectedValue(current.value, value)) {
       return PortablePathValue(record);
     }
-    final currentContainsLink = switch (current) {
-      PortablePathValue(value: final currentValue) => _containsLink(
-        currentValue,
-      ),
+    final replacesLink = switch (current) {
+      PortablePathValue(value: final replaced) =>
+        replaced.authoredPayload is skir.DataValue_linkWrapper ||
+            _containsLink(replaced) && _isLinkedBackTo(location),
       PortablePathUnavailable() => false,
     };
-    if (_containsLink(value) || currentContainsLink) {
+    if (_containsLink(value) || replacesLink) {
       return const PortablePathUnavailable(
         "Link values must be changed through relation operations",
       );
@@ -303,6 +303,22 @@ final class AuthoringEdit implements PortableAuthoringEdit {
       return updated;
     }
     return rollback(updated);
+  }
+
+  /// Whether what a link at or below [location] leads to holds that link too, so
+  /// that a write here alone would leave the other end behind.
+  bool _isLinkedBackTo(skir.ValueLocation location) {
+    bool holds(skir.ResourceId end, skir.ValuePath? path) =>
+        end == location.resource &&
+        path != null &&
+        path.isAtOrBelow(location.path);
+    return _links.any(
+      (link) =>
+          link.firstLocation != null &&
+          link.secondLocation != null &&
+          (holds(link.first, link.firstLocation) ||
+              holds(link.second, link.secondLocation)),
+    );
   }
 
   /// Forgets the links at or below [location] that a write took away from

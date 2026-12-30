@@ -154,6 +154,47 @@ void main() {
     );
   });
 
+  for (final (name, definitions) in [
+    ("shipped", ExampleRealm.shipped),
+    ("conformance", ExampleRealm.conformance),
+  ]) {
+    test("a choice between $name kinds leaves none out", () {
+      final catalog = definitions.catalog;
+      bool isAbstract(skir.PublishedType type) =>
+          !type.definition.representation.isInstantiable;
+      final missing = {
+        for (final type in catalog.snapshot.types)
+          if (catalog.hasKinds(type.definition.id) &&
+              type.definition.parameters.isEmpty)
+            catalog.typeDefinitionName(type.definition.id):
+                {
+                      for (final kind in catalog.snapshot.types)
+                        if (kind.status == skir.DeclarationStatus.ready &&
+                            !isAbstract(kind) &&
+                            kind.ancestorTemplates.any(
+                              (it) => it.definition == type.definition.id,
+                            ))
+                          kind.definition.id,
+                    }
+                    .difference({
+                      for (final offered in catalog.kindsOf(
+                        skir.NamedTypeUse(
+                          definition: type.definition.id,
+                          arguments: const [],
+                        ),
+                      ))
+                        offered.definition,
+                    })
+                    .map(catalog.typeDefinitionName)
+                    .toSet(),
+      };
+
+      expect(missing, isNotEmpty);
+      missing.removeWhere((_, kinds) => kinds.isEmpty);
+      expect(missing, isEmpty);
+    });
+  }
+
   test("the kinds of a value keep the type arguments its field chose", () {
     final shipped = ExampleRealm.shipped.catalog;
     final values = {
