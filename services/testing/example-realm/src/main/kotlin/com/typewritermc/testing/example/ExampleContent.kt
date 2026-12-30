@@ -81,8 +81,8 @@ import skirout.editor.v1.type_catalog.IntegerWidth
 internal val wholeNumber = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use
 
 /**
- * A harbour town a creator is building: its tags, a main story with a wallet and a first quest, two smaller books, and a
- * workshop with one of everything else a creator can make.
+ * A harbour town a creator is building: its tags, a main story with a wallet and a first quest, two smaller books, a
+ * workshop with one of everything else a creator can make, and a book that is used twice.
  */
 val exampleContent: Setup<*> =
     setup("example") {
@@ -256,6 +256,7 @@ val exampleContent: Setup<*> =
                 this.tags = setOf(world)
             }
             books.workshop()
+            books.tollGates()
         }
         configurations {
             sets.configurationSet<MessageStyle>("chat", MessageStyleDefinition.id.use()) {

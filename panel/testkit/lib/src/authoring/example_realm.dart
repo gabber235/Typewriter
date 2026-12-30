@@ -194,6 +194,19 @@ final class ExampleDefinitions {
               ? skir.OperationAvailability.hidden
               : skir.OperationAvailability.enabled,
         ),
+        // It writes a book, its points and a use of it, which only the Realm
+        // can. It stands where the Realm offers it and says so.
+        "TurnIntoReusableBook" => RealmOperation.published(
+          definition,
+          effect: (_) {},
+          availability: (document, targets) =>
+              _offered(definition, document, targets) ==
+                  skir.OperationAvailability.hidden
+              ? skir.OperationAvailability.hidden
+              : skir.OperationAvailability.wrapDisabled(
+                  "This needs a real server",
+                ),
+        ),
         final unknown => throw StateError(
           "The realm double cannot carry out $unknown yet",
         ),
@@ -212,18 +225,26 @@ final class ExampleDefinitions {
     definition,
     effect: effect,
     destinations: destinations,
-    availability: (document, targets) {
-      final each = [
-        for (final target in targets)
-          answers.availability(definition.id, document, target),
-      ];
-      if (each.contains(skir.OperationAvailability.hidden)) {
-        return skir.OperationAvailability.hidden;
-      }
-      return each.firstWhereOrNull(
-            (it) => it != skir.OperationAvailability.enabled,
-          ) ??
-          skir.OperationAvailability.enabled;
-    },
+    availability: (document, targets) =>
+        _offered(definition, document, targets),
   );
+
+  /// Whether the Realm offered [definition] on each of [targets].
+  skir.OperationAvailability _offered(
+    skir.ResourceOperationDefinition definition,
+    AuthoringDocument document,
+    List<skir.ResourceId> targets,
+  ) {
+    final each = [
+      for (final target in targets)
+        answers.availability(definition.id, document, target),
+    ];
+    if (each.contains(skir.OperationAvailability.hidden)) {
+      return skir.OperationAvailability.hidden;
+    }
+    return each.firstWhereOrNull(
+          (it) => it != skir.OperationAvailability.enabled,
+        ) ??
+        skir.OperationAvailability.enabled;
+  }
 }
