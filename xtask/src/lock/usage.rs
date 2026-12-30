@@ -13,6 +13,7 @@ use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
 use super::admission::{Machine, Need};
+use super::room::Daemon;
 use super::running::Running;
 
 /// How often memory is read; a shorter peak can be missed.
@@ -269,7 +270,9 @@ impl Own {
         };
         let daemons = processes
             .iter()
-            .filter(|(id, it)| it.java && works_in(**id, &self.worktree))
+            .filter(|(id, it)| {
+                it.java && builds_in(**id).is_some_and(|folder| folder.starts_with(&self.worktree))
+            })
             .map(|(id, _)| *id);
         let mut pages = 0;
         let mut seen = HashSet::new();
@@ -285,7 +288,7 @@ impl Own {
                 .filter_map(own_pages)
                 .sum::<u64>();
         }
-        self.holds_mb = pages * constant(libc::_SC_PAGESIZE) / (1024 * 1024);
+        self.holds_mb = megabytes(pages);
         self.peak_mb = self.peak_mb.max(self.holds_mb);
     }
 
@@ -305,11 +308,44 @@ fn constant(name: libc::c_int) -> u64 {
         .max(1)
 }
 
-/// Whether process `id` is a Gradle daemon that builds in `worktree`.
-fn works_in(id: u32, worktree: &Path) -> bool {
-    std::fs::read_link(format!("/proc/{id}/cwd")).is_ok_and(|it| it.starts_with(worktree))
-        && std::fs::read(format!("/proc/{id}/cmdline"))
-            .is_ok_and(|it| String::from_utf8_lossy(&it).contains("GradleDaemon"))
+fn megabytes(pages: u64) -> u64 {
+    pages * constant(libc::_SC_PAGESIZE) / (1024 * 1024)
+}
+
+/// The folder of the last build of process `id`, when that is a Gradle daemon.
+fn builds_in(id: u32) -> Option<PathBuf> {
+    let command = std::fs::read(format!("/proc/{id}/cmdline")).ok()?;
+    if !String::from_utf8_lossy(&command).contains("GradleDaemon") {
+        return None;
+    }
+    std::fs::read_link(format!("/proc/{id}/cwd")).ok()
+}
+
+/// Every Gradle daemon of this user. None where `/proc` is missing.
+pub(super) fn daemons() -> Vec<Daemon> {
+    let processes = processes().unwrap_or_default();
+    processes
+        .iter()
+        .filter(|(_, it)| it.java)
+        .filter_map(|(id, _)| {
+            let folder = builds_in(*id)?;
+            let tree = below(*id, &processes);
+            Some(Daemon {
+                id: *id,
+                folder,
+                holds_mb: megabytes(tree.iter().filter_map(|id| own_pages(*id)).sum()),
+                processes: tree,
+            })
+        })
+        .collect()
+}
+
+/// Asks process `id` to end.
+pub(super) fn end(id: u32) {
+    if let Ok(id) = libc::pid_t::try_from(id) {
+        // SAFETY: kill only sends a signal.
+        unsafe { libc::kill(id, libc::SIGTERM) };
+    }
 }
 
 /// The memory pages only process `id` has. Those of files it reads count as available to the machine.
