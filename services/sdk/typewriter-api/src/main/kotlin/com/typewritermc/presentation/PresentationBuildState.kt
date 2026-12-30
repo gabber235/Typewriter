@@ -19,6 +19,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.binding.BindingRef
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.catalog.ResourceAppearance
+import skirout.editor.v1.catalog.XRaySight
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.presentation.AxisChild
 import skirout.editor.v1.presentation.AxisChildrenElement
@@ -335,6 +336,20 @@ internal class PresentationBuildState(
             ),
         )
         return com.typewritermc.expression.inputExpression(binding)
+    }
+
+    /** What the X-ray knows of the presented resource at one moment, a canonical read model the editor supplies. */
+    fun xraySight(): com.typewritermc.expression.Expr<XRaySight, com.typewritermc.expression.Handled> {
+        declareRoot(
+            PresentedXRaySight.binding,
+            LexicalBinding(
+                com.typewritermc.expression.CanonicalReadModels.xraySight.use
+                    .toTemplate()
+                    .template,
+                mayBeMissing = false,
+            ),
+        )
+        return com.typewritermc.expression.inputExpression(PresentedXRaySight.binding)
     }
 
     fun collection(source: CollectionSource<*, *>) {

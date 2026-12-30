@@ -212,6 +212,8 @@ enum PresentationRole(84060015) {
   item_editor = 8;
   /// What a resource tells about itself, for any place that shows it. Its presentations only give parts.
   about = 9;
+  /// What a resource means in the X-ray of a player. Its presentations only give parts.
+  xray = 10;
 }
 
 enum PresentationTarget(84060016) {
@@ -426,6 +428,19 @@ struct ResourceAppearance(84060039) {
   icon: Icon = 2;
   /// What its type is called, such as the event that an entry about events is for.
   kind: string = 3;
+}
+
+/// What the X-ray of a player knows about one resource at one moment, for the words a type chooses
+/// with it. The panel binds it as a read model; it is never stored.
+struct XRaySight(84060040) {
+  /// What the player is called.
+  player: string = 0;
+  /// What came to the resource, such as the name of an event. Empty for what is so now.
+  event: string = 1;
+  /// Whether it went wrong.
+  failed: bool = 2;
+  /// What the game tells that it came to for the player. Empty where it tells nothing.
+  outcome: string = 3;
 }
 
 method FetchEditorCatalog(CatalogFetchRequest): CatalogFetchResult = 940601;

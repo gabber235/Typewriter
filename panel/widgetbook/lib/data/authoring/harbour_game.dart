@@ -318,6 +318,7 @@ final class HarbourGame extends Notifier<PlayerXRay> {
           id: "${_moments++}",
           entry: entry,
           at: at ?? clock.now(),
+          event: event,
           told: told,
         ),
       ],

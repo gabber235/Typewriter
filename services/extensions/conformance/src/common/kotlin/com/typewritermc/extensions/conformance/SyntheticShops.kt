@@ -9,19 +9,28 @@ import com.typewritermc.elements.cardSummary
 import com.typewritermc.elements.cardWords
 import com.typewritermc.elements.content
 import com.typewritermc.elements.outline
+import com.typewritermc.expression.conditional
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.shortcuts.plus
 import com.typewritermc.expression.toText
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.PresentationShape
 import com.typewritermc.presentation.Spacing
+import com.typewritermc.presentation.XRay
 import com.typewritermc.presentation.about
 import com.typewritermc.presentation.aboutValue
 import com.typewritermc.presentation.edge
+import com.typewritermc.presentation.failed
+import com.typewritermc.presentation.happened
+import com.typewritermc.presentation.history
 import com.typewritermc.presentation.invoke
 import com.typewritermc.presentation.noSummary
+import com.typewritermc.presentation.nothing
+import com.typewritermc.presentation.now
+import com.typewritermc.presentation.player
 import com.typewritermc.presentation.presentationPart
 import com.typewritermc.presentation.summary
+import com.typewritermc.presentation.xray
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
@@ -55,6 +64,22 @@ object ShopCard : Authoring {
             content { cardWords(end = { Shops.sign() }) }
             Shops.sign { cardDetail(literal("Open")) }
         }
+}
+
+/** What a shop is to a player in the X-ray. A bakery says only one part of it in another way. */
+object ShopXRay : Authoring {
+    val xray =
+        ShopEntryDefinition.xray {
+            now(player + " is shopping")
+            happened(conditional(failed, literal("No sale"), literal("Sold something")))
+        }
+
+    val bakery = BakeryEntryDefinition.xray { happened(expressions.price.toText() + " coins for bread") }
+
+    val stall = StallEntryDefinition.xray { XRay.happened.nothing() }
+
+    /** Coming and going are one visit, so only the last of the two is remembered. */
+    val fish = FishStallEntryDefinition.xray { history(literal("visit")) }
 }
 
 /** A shop that leaves its summary out, so its card only has a name. */

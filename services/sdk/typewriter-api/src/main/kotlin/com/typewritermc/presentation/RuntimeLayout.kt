@@ -1,5 +1,6 @@
 package com.typewritermc.presentation
 
+import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.root
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
@@ -141,6 +142,9 @@ internal class RuntimeLayout(
     }
 
     override fun resourceAppearance() = state.resourceAppearance()
+
+    @GeneratedSdkApi
+    override fun xraySight() = state.xraySight()
 
     override fun divider(configure: DividerAppearanceScope.() -> Unit) {
         val draft =

@@ -54,3 +54,4 @@ export "resource_action_dispatcher.dart";
 export "resource_appearance.dart";
 export "trusted_local_editor_catalog.dart";
 export "type_selection.dart";
+export "xray_meaning.dart";

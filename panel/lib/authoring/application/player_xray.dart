@@ -38,6 +38,9 @@ abstract class XRayMoment with _$XRayMoment {
     required skir.ResourceId entry,
     required DateTime at,
 
+    /// What came to the entry.
+    @Default("") String event,
+
     /// When it was over, for what took a while.
     DateTime? until,
 
@@ -58,8 +61,8 @@ abstract class XRayMoment with _$XRayMoment {
   DateTime get last => until ?? at;
 }
 
-/// What began a path: an event that came to an entry. An audience that somebody
-/// enters and one that they leave are two.
+/// What began a path: an event that came to an entry. A type can keep several
+/// events in one history, which then has its own name.
 @freezed
 abstract class XRayTrigger with _$XRayTrigger {
   const factory XRayTrigger({
@@ -243,12 +246,17 @@ class XRayMemories extends _$XRayMemories {
         (_, told) => _hear(told?.paths ?? const []),
       );
     return const XRayMemory().heard(
-      ref.read(playerXRayProvider(scope, player))?.paths ?? const [],
+      _kept(ref.read(playerXRayProvider(scope, player))?.paths ?? const []),
     );
   }
 
+  Iterable<XRayPath> _kept(List<XRayPath> told) {
+    final said = ref.read(xRaySaidProvider(scope));
+    return said == null ? told : told.map(said.kept);
+  }
+
   void _hear(List<XRayPath> told) {
-    final next = (_next ?? state).heard(told);
+    final next = (_next ?? state).heard(_kept(told));
     if (next == state) return;
     if (!_onlyRepeats(next)) return _show(next);
     _next = next;

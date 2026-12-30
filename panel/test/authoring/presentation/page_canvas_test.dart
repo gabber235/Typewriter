@@ -23,6 +23,7 @@ void main() {
     AuthoringDocument? content,
     PlayerXRay? xray,
     ValueNotifier<PlayerXRay>? told,
+    String page = "Arrival at the quay",
     bool phone = false,
   }) async {
     final seen = told ?? (xray == null ? null : ValueNotifier(xray));
@@ -39,7 +40,7 @@ void main() {
         ],
       ],
       at: PanelLocation.route(
-        const RealmRouteTree().surface(_scope, document.open(_page)),
+        const RealmRouteTree().surface(_scope, document.open(_named(page))),
       ),
     );
     await panel.eventually(() => find.byType(Graph).evaluate().isNotEmpty);
@@ -526,6 +527,32 @@ void main() {
     expect(glowOf("welcome"), const GraphGlow(fresh: 1));
     expect(glowOf("storm_warning"), const GraphGlow(steady: 1));
   });
+
+  testWidgets(
+    "a card tells what it is to the player in the words of its type",
+    (tester) async {
+      tester.reduceMotion();
+      XRayState audience(String name, {required bool holds}) =>
+          XRayState(entry: _named(name), holds: holds);
+      final panel = await openPage(
+        tester,
+        page: "Who is where",
+        xray: PlayerXRay(
+          states: [
+            audience("in_the_harbour", holds: true),
+            audience("regulars", holds: false),
+          ],
+        ),
+      );
+      expect(find.text("Inside"), findsOneWidget);
+
+      final mouse = await mouseOn(panel, "regulars");
+      addTearDown(mouse.removePointer);
+      await tester.pump(const Duration(seconds: 1));
+      await panel.settle();
+      expect(find.text("Outside"), findsOneWidget);
+    },
+  );
 
   testWidgets("pointing at a card tells what happened there, and the card "
       "keeps its own tip to itself", (tester) async {

@@ -269,12 +269,14 @@ PageXRay? pageXRay(Ref ref, AuthoringScope scope, skir.ResourceId page) {
       "this player";
   bool owns(skir.ResourceId entry) => relations.ownerOf(entry) == page;
   final replay = ref.watch(xRayReplayingProvider(scope));
-  if (replay != null) return replay.on(page, player: name, owns: owns);
-  return PageXRay.of(
-    told,
-    ref.watch(xRayMemoriesProvider(scope, player.player)),
-    player: name,
-    page: page,
-    owns: owns,
-  );
+  final shown =
+      replay?.on(page, player: name, owns: owns) ??
+      PageXRay.of(
+        told,
+        ref.watch(xRayMemoriesProvider(scope, player.player)),
+        player: name,
+        page: page,
+        owns: owns,
+      );
+  return ref.watch(xRaySaidProvider(scope))?.on(shown) ?? shown;
 }

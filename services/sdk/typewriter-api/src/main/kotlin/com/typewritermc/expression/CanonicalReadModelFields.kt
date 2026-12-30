@@ -5,6 +5,7 @@ import com.typewritermc.types.Icon
 import skirout.editor.v1.catalog.PublishedType
 import skirout.editor.v1.catalog.ResourceAppearance
 import skirout.editor.v1.catalog.TypeDisplay
+import skirout.editor.v1.catalog.XRaySight
 
 // Typed field reads on read model expressions, keyed by their Skir field names. A read model value is projected from
 // a complete Skir value, so reading a field of a present value keeps the receiver's missing policy.
@@ -38,6 +39,21 @@ val <M : MissingPolicy> Expr<out ResourceAppearance, M>.icon: Expr<Icon, M> get(
 /** What a resource is called by its type, such as the event that an entry about events is for. */
 @get:JvmName("resourceAppearanceKind")
 val <M : MissingPolicy> Expr<out ResourceAppearance, M>.kind: Expr<String, M> get() = readField("kind")
+
+/** What the player of an X-ray is called. */
+@get:JvmName("xraySightPlayer")
+val <M : MissingPolicy> Expr<out XRaySight, M>.player: Expr<String, M> get() = readField("player")
+
+/** What came to a resource in an X-ray, or empty for what is so now. */
+@get:JvmName("xraySightEvent")
+val <M : MissingPolicy> Expr<out XRaySight, M>.event: Expr<String, M> get() = readField("event")
+
+@get:JvmName("xraySightFailed")
+val <M : MissingPolicy> Expr<out XRaySight, M>.failed: Expr<Boolean, M> get() = readField("failed")
+
+/** What the game tells that it came to for the player, or empty. */
+@get:JvmName("xraySightOutcome")
+val <M : MissingPolicy> Expr<out XRaySight, M>.outcome: Expr<String, M> get() = readField("outcome")
 
 @Suppress("UNCHECKED_CAST")
 private fun <V, M : MissingPolicy> Expr<*, M>.readField(key: String): Expr<V, M> = field<V>(key) as Expr<V, M>

@@ -1,5 +1,6 @@
 package com.typewritermc.presentation
 
+import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.MissingPolicy
@@ -15,6 +16,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.catalog.PresentationDescriptor
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.catalog.ResourceAppearance
+import skirout.editor.v1.catalog.XRaySight
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.presentation.ConnectionAxis
 import skirout.editor.v1.presentation.ConnectionExpressionScope
@@ -358,6 +360,10 @@ interface Layout :
      * resource presentation scopes expose it as `appearance`.
      */
     fun resourceAppearance(): Expr<ResourceAppearance, Handled>
+
+    /** What the X-ray knows of the presented resource. Only [xray] reads it, as no other place has one. */
+    @GeneratedSdkApi
+    fun xraySight(): Expr<XRaySight, Handled>
 
     fun divider(configure: DividerAppearanceScope.() -> Unit = {})
 

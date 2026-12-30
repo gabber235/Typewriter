@@ -30,15 +30,22 @@ import com.typewritermc.presentation.TransformStyle
 import com.typewritermc.presentation.about
 import com.typewritermc.presentation.asPresentationColor
 import com.typewritermc.presentation.behindWhite
+import com.typewritermc.presentation.event
+import com.typewritermc.presentation.happened
+import com.typewritermc.presentation.history
 import com.typewritermc.presentation.icon
 import com.typewritermc.presentation.invoke
 import com.typewritermc.presentation.literalColor
+import com.typewritermc.presentation.now
 import com.typewritermc.presentation.number
+import com.typewritermc.presentation.otherwise
+import com.typewritermc.presentation.outcome
 import com.typewritermc.presentation.presentationPart
 import com.typewritermc.presentation.presentationShape
 import com.typewritermc.presentation.summary
 import com.typewritermc.presentation.textParagraph
 import com.typewritermc.presentation.withAlpha
+import com.typewritermc.presentation.xray
 import com.typewritermc.types.Color
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.presentation.CrossAxisAlignment
@@ -190,6 +197,17 @@ object ElementCard : Authoring {
 /** The end of the chain: what tells nothing about itself still has a kind. */
 object AboutElements : Authoring {
     val about = ElementDefinition.about { summary(appearance.kind) }
+}
+
+/** What the game tells is enough for most entries, and every event has a history of its own. */
+object ElementXRay : Authoring {
+    val xray =
+        ElementDefinition.xray {
+            now(outcome)
+            otherwise(outcome)
+            happened(outcome)
+            history(event)
+        }
 }
 
 object AboutCues : Authoring {

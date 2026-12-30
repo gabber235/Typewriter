@@ -78,6 +78,18 @@ extension ResourceAppearanceCatalog on CheckedEditorCatalog {
         .firstOrNull;
   }
 
+  /// The value of [record], for an expression that reads its fields.
+  PortableExpressionBinding subjectBindingOf(skir.AuthoringRecord record) =>
+      PortableExpressionBinding(
+        value: _subjectValue(this, record),
+        schema: switch (completeUse(record.configuration)) {
+          final value? => CompletePortablePresentationBinding(
+            skir.TypeUse.wrapNamed(value),
+          ),
+          null => PartialPortablePresentationBinding(record.configuration),
+        },
+      );
+
   /// Name, accent and icon of [record] from its most specific display.
   ///
   /// Display formulas read only their subject, so the record alone names the
@@ -89,17 +101,7 @@ extension ResourceAppearanceCatalog on CheckedEditorCatalog {
         defaultTypeDisplay(typeSelectionName(record.configuration));
     final formulas = displayFormulasFor(record.configuration);
     final queries = PortableExpressionQueries(catalog: this);
-    final bindings = {
-      configuredValueBindingId: PortableExpressionBinding(
-        value: _subjectValue(this, record),
-        schema: switch (completeUse(record.configuration)) {
-          final value? => CompletePortablePresentationBinding(
-            skir.TypeUse.wrapNamed(value),
-          ),
-          null => PartialPortablePresentationBinding(record.configuration),
-        },
-      ),
-    };
+    final bindings = {configuredValueBindingId: subjectBindingOf(record)};
     skir.DataValue? evaluate(skir.ExpressionNode? formula) {
       if (formula == null) return null;
       return switch (PortableExpressionEvaluator.located(
