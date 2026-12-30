@@ -75,7 +75,9 @@ extension XRayStateWords on XRayState {
 extension XRayVisitWords on XRayVisit {
   String said(DateTime now) {
     if (into case final into?) {
-      final when = into.sinceStart;
+      // Without its beginning nobody knows how long the run took to get here,
+      // only where this is on the ruler.
+      final when = path.path.cut ? "At ${into.onClock}" : into.sinceStart;
       return moment.failed ? "Went wrong ${when.toLowerCase()}" : when;
     }
     final ago = now.difference(moment.last).ago;

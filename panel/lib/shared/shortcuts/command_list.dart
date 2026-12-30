@@ -119,6 +119,7 @@ const commandGroups = [
       CommandSection([
         ReplayCommands.step,
         ReplayCommands.play,
+        ReplayCommands.again,
       ], title: "Replaying what happened"),
     ],
   ),
@@ -321,6 +322,15 @@ abstract final class ReplayCommands {
     label: "Play or pause",
     description: "Let a replay go on by itself, or hold it where it is.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.space)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+  static const again = ItemCommand(
+    place: CommandPlace.replay,
+    id: "replay_again",
+    label: "Go to the newest run",
+    description: "Look at what happened again while a replay was open.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.keyR)]),
     repeats: false,
     reach: CommandReach.page,
   );

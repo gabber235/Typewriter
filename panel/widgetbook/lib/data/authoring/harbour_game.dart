@@ -358,25 +358,6 @@ Trait get harbourPlays => _Plays((ref) => ref.watch(harbourGame));
 /// The game tells the X-ray what [told] says.
 Trait playerSeen(PlayerXRay Function(Ref ref) told) => _Plays(told);
 
-/// A replay shows in [form].
-Trait replaysAs(ReplayForm form) => _Replays(form);
-
-final class _Replays extends Trait {
-  const _Replays(this.form);
-
-  final ReplayForm form;
-
-  @override
-  Slot get slot => const Slot("replay");
-
-  @override
-  String get description => "replaysAs(${form.name})";
-
-  @override
-  void applyTo(WorldBuilder world) =>
-      world.overrides.add(replayFormProvider.overrideWithValue(form));
-}
-
 final class _Plays extends Trait {
   const _Plays(this.told);
 
@@ -463,6 +444,38 @@ PlayerXRay lookedBackAt() {
   );
 }
 
+/// What the X-ray of a player [saw], until the first of it happens again.
+final class HappensAgain extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  bool turn({required bool on}) => state = on;
+
+  /// [saw], or with a newer run of the first of it.
+  PlayerXRay seenIn(PlayerXRay saw) {
+    if (!state) return saw;
+    final first = saw.paths.first;
+    final since = clock.now().difference(first.moments.last.last);
+    return saw.copyWith(
+      paths: [
+        first.copyWith(
+          run: "${first.run} again",
+          moments: [
+            for (final moment in first.moments)
+              moment.copyWith(
+                at: moment.at.add(since),
+                until: moment.until?.add(since),
+              ),
+          ],
+        ),
+        ...saw.paths.skip(1),
+      ],
+    );
+  }
+}
+
+final happensAgain = NotifierProvider<HappensAgain, bool>(HappensAgain.new);
+
 final class _Did {
   const _Did(
     this.entry,
@@ -480,7 +493,7 @@ final class _Did {
 }
 
 /// One run of [count] events that goes round over two pages, as long as the
-/// game keeps of a player.
+/// game keeps of a player. It no longer has the beginning.
 PlayerXRay longRun(int count) {
   final round = [_joins, _welcome, _weather, _storm, _ask, _reward, _thanks];
   final began = clock.now().subtract(Duration(seconds: count * 3));
@@ -489,6 +502,7 @@ PlayerXRay longRun(int count) {
       XRayPath(
         trigger: XRayTrigger(entry: _joins, event: "join"),
         run: "long",
+        cut: true,
         moments: [
           for (var index = 0; index < count; index++)
             XRayMoment(

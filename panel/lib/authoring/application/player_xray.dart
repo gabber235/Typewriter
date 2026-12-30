@@ -79,6 +79,9 @@ abstract class XRayPath with _$XRayPath {
 
     /// In the order they happened.
     required List<XRayMoment> moments,
+
+    /// Whether the game no longer has what came before the first of them.
+    @Default(false) bool cut,
   }) = _XRayPath;
 }
 
@@ -163,6 +166,7 @@ abstract class XRayMemory with _$XRayMemory {
         for (final moment in path.moments)
           if (moment.last.isAfter(until)) moment,
       ],
+      cut: path.cut || path.moments.any((it) => !it.last.isAfter(until)),
     ),
     null => path,
   };
@@ -178,6 +182,7 @@ abstract class XRayMemory with _$XRayMemory {
       return before.copyWith(
         path: now.copyWith(
           moments: moments.values.sortedBy((moment) => moment.at),
+          cut: before.path.cut && now.cut,
         ),
       );
     }

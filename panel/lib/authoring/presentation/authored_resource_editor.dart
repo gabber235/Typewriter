@@ -177,15 +177,15 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         .read(authoredResourceCommandsProvider(scope!))
         .readCollection(request);
     final page = observation.relations.ownerOf(resource);
-    final xray = scope == null || page == null
+    final gave = scope == null || page == null
         ? null
-        : ref.watch(pageXRayProvider(scope, page));
+        : ref.watch(xRayValuesProvider(scope, page, resource));
     final formulas = scope == null
         ? const AuthoredFormulas()
         : ref
               .watch(authoredResourceCommandsProvider(scope))
               .formulas
-              .withValues((entry) => xray?.valuesOf(entry));
+              .withValues((entry) => entry == resource ? gave : null);
     Future<skir.OfferTypesResponse> offerTypes(
       skir.OfferTypesRequest request,
     ) => ref.read(authoredResourceCommandsProvider(scope!)).offerTypes(request);

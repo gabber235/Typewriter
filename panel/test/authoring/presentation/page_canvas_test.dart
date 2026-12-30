@@ -22,16 +22,20 @@ void main() {
     WidgetTester tester, {
     AuthoringDocument? content,
     PlayerXRay? xray,
+    ValueNotifier<PlayerXRay>? told,
+    bool phone = false,
   }) async {
+    final seen = told ?? (xray == null ? null : ValueNotifier(xray));
     final document = content ?? ExampleRealm.document;
     final panel = await tester.pumpPanel(
       [
         signedIn(ada, organization: acme),
         exampleRealm(content: document),
-        if (xray != null) ...[
+        if (phone) window(const Size(390, 844)),
+        if (seen != null) ...[
           playersOnline(const ["Steve"]),
           remembersPlayer("Steve"),
-          _Tells(xray),
+          _Tells(seen),
         ],
       ],
       at: PanelLocation.route(
@@ -680,11 +684,16 @@ void main() {
       );
     }
 
-    Future<PanelDriver> replayed(WidgetTester tester) async {
+    Future<PanelDriver> replayed(
+      WidgetTester tester, {
+      ValueNotifier<PlayerXRay>? told,
+      bool phone = false,
+    }) async {
       tester.reduceMotion();
       final panel = await openPage(
         tester,
-        xray: PlayerXRay(paths: [acrossPages()]),
+        phone: phone,
+        told: told ?? ValueNotifier(PlayerXRay(paths: [acrossPages()])),
       );
       await panel.tapOn(
         find.bySemanticsLabel("Replay what began at Steps ashore"),
@@ -724,6 +733,110 @@ void main() {
       expect(panel.shows("Welcome ashore"), isTrue);
       await panel.press(LogicalKeyboardKey.arrowLeft);
       expect(panel.shows("1 of 3"), isTrue);
+    });
+
+    for (final phone in [false, true]) {
+      testWidgets(
+        phone ? "has one row on a phone" : "has a row for each page",
+        (tester) async {
+          Set<double> rows() => {
+            for (final event in tester.widgetList<TimelinePlaneChild>(
+              find.descendant(
+                of: find.byType(XRayReplayBar),
+                matching: find.byType(TimelinePlaneChild),
+              ),
+            ))
+              event.rect.top,
+          };
+          await replayed(tester, phone: phone);
+          expect(rows(), hasLength(phone ? 1 : 2));
+        },
+      );
+    }
+
+    testWidgets("starts to play when it opens", (tester) async {
+      final panel = await openPage(
+        tester,
+        xray: PlayerXRay(paths: [acrossPages()]),
+      );
+      await tester.tap(
+        find.bySemanticsLabel("Replay what began at Steps ashore"),
+      );
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(panel.shows("1 of 3"), isFalse);
+      await panel.press(LogicalKeyboardKey.escape);
+    });
+
+    testWidgets("builds no card again as it goes from event to event", (
+      tester,
+    ) async {
+      final panel = await replayed(tester);
+      List<Widget> cards() =>
+          tester.widgetList(find.byType(AuthoredGraphItem)).toList();
+      final before = cards();
+      expect(before, isNotEmpty);
+
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      expect(panel.shows("Welcome ashore"), isTrue);
+      final after = cards();
+      expect(after, hasLength(before.length));
+      for (final (index, card) in after.indexed) {
+        expect(card, same(before[index]));
+      }
+    });
+
+    testWidgets("says so when what came before is no longer there", (
+      tester,
+    ) async {
+      final panel = await replayed(
+        tester,
+        told: ValueNotifier(
+          PlayerXRay(paths: [acrossPages().copyWith(cut: true)]),
+        ),
+      );
+      const gone = "The beginning is gone";
+      expect(find.textContaining(gone), findsOne);
+
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      expect(find.textContaining(gone), findsNothing);
+    });
+
+    testWidgets("puts New element away until it ends", (tester) async {
+      final panel = await replayed(tester);
+      expect(find.text("New element").hitTestable(), findsNothing);
+
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(find.text("New element").hitTestable(), findsOne);
+    });
+
+    testWidgets("keeps its run when the same thing happens again, and goes to "
+        "the new one when a person asks", (tester) async {
+      final told = ValueNotifier(PlayerXRay(paths: [acrossPages()]));
+      final panel = await replayed(tester, told: told);
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      expect(panel.shows("Happened again"), isFalse);
+
+      const later = Duration(minutes: 1);
+      told.value = PlayerXRay(
+        paths: [
+          joined().copyWith(
+            run: "later",
+            moments: [
+              for (final moment in joined().moments)
+                moment.copyWith(at: moment.at.add(later)),
+            ],
+          ),
+        ],
+      );
+      await panel.settle();
+      expect(panel.shows("2 of 3"), isTrue);
+      expect(panel.shows("Happened again"), isTrue);
+
+      await panel.tapOn(find.text("Happened again"));
+      expect(panel.shows("1 of 2"), isTrue);
+      expect(panel.shows("Happened again"), isFalse);
     });
 
     testWidgets("ends with Escape and shows all of the run again", (
@@ -805,7 +918,7 @@ void main() {
 final class _Tells extends Trait {
   const _Tells(this.xray);
 
-  final PlayerXRay xray;
+  final ValueNotifier<PlayerXRay> xray;
 
   @override
   Slot get slot => const Slot("x ray");
@@ -815,6 +928,10 @@ final class _Tells extends Trait {
 
   @override
   void applyTo(WorldBuilder world) => world.overrides.add(
-    playerXRayProvider.overrideWith((ref, arguments) => xray),
+    playerXRayProvider.overrideWith((ref, arguments) {
+      xray.addListener(ref.invalidateSelf);
+      ref.onDispose(() => xray.removeListener(ref.invalidateSelf));
+      return xray.value;
+    }),
   );
 }

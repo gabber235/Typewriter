@@ -12,6 +12,11 @@ class PageSwitch extends StatefulWidget {
   final Object page;
   final Widget child;
 
+  /// Whether [context] is on a page that leaves. The same page may be there
+  /// twice then, when somebody went away and right back.
+  static bool leaves(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Leaves>()?.leaves ?? false;
+
   @override
   State<PageSwitch> createState() => _PageSwitchState();
 }
@@ -87,12 +92,24 @@ class _PageSwitchState extends State<PageSwitch> with TickerProviderStateMixin {
               maxWidth: page.size?.width,
               minHeight: page.size?.height,
               maxHeight: page.size?.height,
-              child: Focus(focusNode: page.focus, child: page.child),
+              child: _Leaves(
+                leaves: page != _pages.last,
+                child: Focus(focusNode: page.focus, child: page.child),
+              ),
             ),
           ),
         ),
     ],
   );
+}
+
+class _Leaves extends InheritedWidget {
+  const _Leaves({required this.leaves, required super.child});
+
+  final bool leaves;
+
+  @override
+  bool updateShouldNotify(_Leaves oldWidget) => leaves != oldWidget.leaves;
 }
 
 class _Page {

@@ -32,6 +32,9 @@ abstract class XRayReplay with _$XRayReplay {
 
     /// The last step that happened at the moment.
     @Default(0) int reached,
+
+    /// Whether the same thing happened again since.
+    @Default(false) bool again,
   }) = _XRayReplay;
 
   const XRayReplay._();
@@ -223,23 +226,6 @@ class _ReplayLight implements GraphTrailMoves {
   int get hashCode => identityHashCode(position);
 }
 
-/// The two forms of the bar of a replay that a person can compare.
-enum ReplayForm {
-  /// The run in rows, one for each page, with a light that goes over it.
-  timeline("A light goes over the run"),
-
-  /// One row that goes by below a light that stands still.
-  film("The run goes by below a light");
-
-  const ReplayForm(this.label);
-
-  final String label;
-}
-
-/// The form that shows, until one of the two is chosen for good.
-@riverpod
-ReplayForm replayForm(Ref ref) => ReplayForm.timeline;
-
 /// The run that a person looks back at in a realm, or null without one.
 ///
 /// It opens the page of the event it is at. It ends when the run is cleared,
@@ -288,7 +274,13 @@ class XRayReplaying extends _$XRayReplaying {
     if (path == null) return;
     close();
     _memory = ref.listen(memory, (_, now) {
-      if (!now.paths.containsKey(trigger)) close();
+      switch (now.paths[trigger]?.path.run) {
+        case null:
+          close();
+        case final run when run != path.path.run && !state!.again:
+          state = state!.copyWith(again: true);
+        case _:
+      }
     });
     final replay = XRayReplay.of(path, pageOf: relations.ownerOf, still: still);
     _position = replay.position..addListener(_moved);
@@ -296,6 +288,11 @@ class XRayReplaying extends _$XRayReplaying {
     _showPage();
     // The bar comes in first.
     if (!still) replay.position.play(wait: 0.9);
+  }
+
+  /// Looks back at the newest run of what is in view now.
+  void openNewest({required bool still}) {
+    if (state case final state?) open(state.path.trigger, still: still);
   }
 
   void close() {

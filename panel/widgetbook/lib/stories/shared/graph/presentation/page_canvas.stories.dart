@@ -194,17 +194,13 @@ Widget xRayOnCanvasUseCase(BuildContext context) => Story(
   ),
 );
 
-/// Looking back at a run, in two forms to choose from. Replay stands beside
-/// Clear below the first card of a run. What began as the player joined goes on
-/// to a second page, and what began with the bell ends in something that went
-/// wrong.
+/// Looking back at a run. Replay stands beside Clear below the first card of a
+/// run. What began as the player joined goes on to a second page, and what began
+/// with the bell ends in something that went wrong. The bar has a row for each
+/// page, and on a phone one row that goes by. The buttons below the page let
+/// the same thing happen again meanwhile.
 @widgetbook.UseCase(name: "Replay a run", type: XRayReplayBar, path: _path)
 Widget replayUseCase(BuildContext context) {
-  final form = context.knobs.object.segmented(
-    label: "Form",
-    options: ReplayForm.values,
-    labelBuilder: (form) => form.label,
-  );
   final long = context.knobs.boolean(label: "A run of 200 events");
   return Story(
     [
@@ -212,11 +208,19 @@ Widget replayUseCase(BuildContext context) {
       exampleRealm(content: harbourPage),
       playersOnline(const ["Steve"]),
       remembersPlayer("Steve"),
-      playerSeen(
-        (_) => _lookedBack[long] ??= long ? longRun(200) : lookedBackAt(),
-      ),
-      replaysAs(form),
+      playerSeen((ref) {
+        ref.watch(happensAgain);
+        return ref
+            .read(happensAgain.notifier)
+            .seenIn(_lookedBack[long] ??= long ? longRun(200) : lookedBackAt());
+      }),
     ],
+    states: WorldStates(
+      names: const ["Happened once", "Happened again"],
+      current: (ref) => ref.watch(happensAgain) ? 1 : 0,
+      go: (world, state) =>
+          world.container.read(happensAgain.notifier).turn(on: state == 1),
+    ),
     presses: context.knobs.startsOpen([
       Press.on("Replay what began at Steps ashore"),
     ]),

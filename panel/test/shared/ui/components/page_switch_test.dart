@@ -62,6 +62,26 @@ void main() {
     expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
   });
 
+  testWidgets("a page that leaves knows it, also while the same page comes "
+      "back", (tester) async {
+    await open(tester);
+    List<bool> leaves(String page) => [
+      for (final text in tester.elementList(find.text(page)))
+        PageSwitch.leaves(text),
+    ];
+    expect(leaves("Library"), [false]);
+
+    for (final page in ["Village", "Library"]) {
+      opened.value = page;
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    expect(leaves("Library"), [true, false]);
+    expect(leaves("Village"), [true]);
+
+    await tester.pumpAndSettle();
+    expect(leaves("Library"), [false]);
+  });
+
   testWidgets("the keyboard goes along with the page", (tester) async {
     await open(tester);
     FocusNode at(String page) =>

@@ -49,10 +49,12 @@ class XRayReplayDock extends HookConsumerWidget {
                   key: ObjectKey(shown.position),
                   scope: scope,
                   replay: shown,
-                  form: ref.watch(replayFormProvider),
                   onClose: ref
                       .read(xRayReplayingProvider(scope).notifier)
                       .close,
+                  onAgain: () => ref
+                      .read(xRayReplayingProvider(scope).notifier)
+                      .openNewest(still: still),
                 ),
               ),
             ),
@@ -70,15 +72,17 @@ class XRayReplayBar extends HookConsumerWidget {
   const XRayReplayBar({
     required this.scope,
     required this.replay,
-    required this.form,
     required this.onClose,
+    required this.onAgain,
     super.key,
   });
 
   final AuthoringScope scope;
   final XRayReplay replay;
-  final ReplayForm form;
   final VoidCallback onClose;
+
+  /// Goes to the run that came after this one.
+  final VoidCallback onAgain;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -108,6 +112,12 @@ class XRayReplayBar extends HookConsumerWidget {
             priority: 29,
             onInvoke: (_) => turn(),
           ),
+          if (replay.again)
+            ActionShortcut(
+              command: ReplayCommands.again,
+              priority: 27,
+              onInvoke: (_) => onAgain(),
+            ),
           ActionShortcut(
             command: NavigationCommands.dismiss,
             label: "Close the replay",
@@ -124,8 +134,9 @@ class XRayReplayBar extends HookConsumerWidget {
               replay: replay,
               onTurn: turn,
               onClose: onClose,
+              onAgain: replay.again ? onAgain : null,
             ),
-            _Strip(scope: scope, replay: replay, form: form, focus: focus),
+            _Strip(scope: scope, replay: replay, focus: focus),
           ],
         ),
       ),
@@ -148,12 +159,16 @@ class _Controls extends HookConsumerWidget {
     required this.replay,
     required this.onTurn,
     required this.onClose,
+    required this.onAgain,
   });
 
   final AuthoringScope scope;
   final XRayReplay replay;
   final VoidCallback onTurn;
   final VoidCallback onClose;
+
+  /// Goes to a newer run, while there is one.
+  final VoidCallback? onAgain;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -236,8 +251,11 @@ class _Controls extends HookConsumerWidget {
                   ],
                 ),
                 Text(
-                  "${_nameOf(ref, scope, now.page)}, "
-                  "${now.moment.failed ? "went wrong " : ""}$later",
+                  // Alone, so there is room for all of it on a phone.
+                  at == 0 && replay.path.path.cut
+                      ? "The beginning is gone"
+                      : "${_nameOf(ref, scope, now.page)}, "
+                            "${now.moment.failed ? "went wrong " : ""}$later",
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: quiet,
@@ -246,6 +264,7 @@ class _Controls extends HookConsumerWidget {
             ),
           ),
           SizedBox(width: context.spacing.space2),
+          _Again(onPressed: onAgain),
           Text("${at + 1} of ${replay.steps.length}", style: quiet),
           SizedBox(width: context.spacing.space1),
           button(
@@ -260,19 +279,63 @@ class _Controls extends HookConsumerWidget {
   }
 }
 
-/// The parts of a timeline, with the events of the run on them.
-class _Strip extends HookConsumerWidget {
+/// Offers the run that came after the one in view, once there is one.
+class _Again extends StatelessWidget {
+  const _Again({required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    // Beside the moment there is only room for a sign.
+    final words = context.isMobile ? null : "Happened again";
+    final offer = onPressed == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: EdgeInsets.only(right: context.spacing.space2),
+            child: words == null
+                ? Button.icon(
+                    label: "Happened again",
+                    tooltip: "Happened again. Look at the new one",
+                    icon: const Icon(Icons.update_rounded),
+                    command: ReplayCommands.again,
+                    onPressed: onPressed,
+                  )
+                : Button(
+                    label: words,
+                    tooltip: "Look at the new one",
+                    icon: const Icon(Icons.update_rounded),
+                    command: ReplayCommands.again,
+                    onPressed: onPressed,
+                  ),
+          );
+    // Without motion it is there at once, which this cannot do.
+    if (MediaQuery.disableAnimationsOf(context)) return offer;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.centerRight,
+      child: offer,
+    );
+  }
+}
+
+/// The parts of a timeline, with the events of the run on them. It has a row for
+/// each page where there is room for their names, and one row that goes by below
+/// a light that stands still where there is not.
+class _Strip extends StatelessWidget {
   const _Strip({
     required this.scope,
     required this.replay,
-    required this.form,
     required this.focus,
   });
 
   final AuthoringScope scope;
   final XRayReplay replay;
-  final ReplayForm form;
   final FocusNode focus;
+
+  /// Below this width the run is one row.
+  static const _roomForRows = 560.0;
 
   /// How wide an event is at least, for its icon, and at most.
   static const _narrow = 28.0;
@@ -306,11 +369,11 @@ class _Strip extends HookConsumerWidget {
   static TimelineIdentifier _rowOf(skir.ResourceId? page) =>
       TimelineIdentifier("row ${page?.value}");
 
-  TimelineLayoutResult _layOut() {
+  TimelineLayoutResult _layOut({required bool film}) {
     final steps = replay.steps;
     final rows = <TimelineIdentifier, (skir.ResourceId?, List<int>)>{};
     for (final (index, step) in steps.indexed) {
-      final page = form == ReplayForm.film ? null : step.page;
+      final page = film ? null : step.page;
       (rows[_rowOf(page)] ??= (page, [])).$2.add(index);
     }
     return const TimelineLayoutEngine().build(
@@ -347,20 +410,30 @@ class _Strip extends HookConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) => HookBuilder(
+      builder: (context) =>
+          _strip(context, film: room.maxWidth < _roomForRows, room: room),
+    ),
+  );
+
+  Widget _strip(
+    BuildContext context, {
+    required bool film,
+    required BoxConstraints room,
+  }) {
     final position = replay.position;
     final style = useMemoized(() => _styleOf(context), [Theme.of(context)]);
-    final layout = useMemoized(_layOut, [position, form]);
+    final layout = useMemoized(() => _layOut(film: film), [position, film]);
     final focused = useListenableSelector(focus, () => focus.hasPrimaryFocus);
     final byKeys =
         focused &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     final count = replay.steps.length;
-    final film = form == ReplayForm.film;
     final first = replay.reached == 0;
     final last = replay.reached == count - 1;
     // Only what looks another way is built again, so a long run stays smooth.
-    final built = useMemoized(() => <int, _Event>{}, [position, form]);
+    final built = useMemoized(() => <int, _Event>{}, [position, film]);
     _Event eventOf(TimelinePlacedElement placed, double at) {
       final (event, last) = placed.frames;
       final now = _Event(
@@ -379,9 +452,7 @@ class _Strip extends HookConsumerWidget {
     }
 
     String said(int event) => "${event + 1} of $count";
-    final headers = film
-        ? 0.0
-        : context.responsive<double>(mobile: 92, desktop: 168);
+    final headers = film ? 0.0 : 168.0;
     final all = const TimelinePlacementEngine().build(
       layout: layout,
       viewport: const TimelineViewport(
@@ -396,148 +467,142 @@ class _Strip extends HookConsumerWidget {
     );
     final rows = all.tracks.map((row) => row.height).toList();
     final height = min(all.contentHeight, rows.take(_rows).sum);
-    return LayoutBuilder(
-      builder: (context, room) {
-        final width = max(1.0, room.maxWidth - headers);
-        final per = film
-            ? min(_wide, width / 2.6)
-            : clampDouble(width / count, _narrow, _wide);
-        // Where the view is while the light goes from the first to the last.
-        final beyond = max(0.0, count * per - width);
-        double leftAt(double at) => film
-            ? (at + 0.5) * per - width / 2
-            : count < 2
-            ? 0
-            : beyond * at / (count - 1);
-        // By how many events the light goes on for one pixel of the hand. The
-        // light stays under the hand, and a film goes along with it.
-        final reach = film
-            ? -1 / per
-            : 1 / max(1, per - (count < 2 ? 0 : beyond / (count - 1)));
-        return _Hand(
-          position: position,
-          reach: reach,
-          wheel: 1 / (film ? per : max(per - beyond / max(1, count - 1), 24)),
-          onTap: (at) {
-            focus.requestFocus();
-            final x = at.dx - headers + leftAt(position.value);
-            if (at.dx >= headers) position.goTo((x / per).floor());
-          },
-          child: Focus(
-            focusNode: focus,
-            child: Semantics(
-              slider: true,
-              label: "Moment of the replay",
-              value: said(replay.reached),
-              increasedValue: last ? null : said(replay.reached + 1),
-              decreasedValue: first ? null : said(replay.reached - 1),
-              onIncrease: last ? null : () => position.stepBy(1),
-              onDecrease: first ? null : () => position.stepBy(-1),
-              child: SizedBox(
-                height: style.rulerHeight + height,
-                child: ListenableBuilder(
-                  listenable: position,
-                  builder: (context, _) {
-                    final at = position.value;
-                    final viewport = TimelineViewport(
-                      headerWidth: headers,
-                      planeWidth: width,
-                      planeHeight: height,
-                      horizontalOffset: leftAt(at),
-                      verticalOffset: _topAt(at, all, height),
-                      pixelsPerFrame: per,
-                      overscanFrames: 2,
-                      overscanExtent: 40,
-                    );
-                    final placement = const TimelinePlacementEngine().build(
-                      layout: layout,
-                      viewport: viewport,
-                      style: style,
-                    );
-                    return Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Positioned(
-                          left: headers,
-                          top: 0,
-                          right: 0,
-                          height: style.rulerHeight,
-                          child: TimelineRuler(
-                            viewport: viewport,
-                            style: style,
-                            labelOf: _timeOf,
-                          ),
-                        ),
-                        Positioned(
-                          left: headers,
-                          top: style.rulerHeight,
-                          right: 0,
-                          bottom: 0,
-                          child: ClipRect(
-                            child: TimelinePlane(
-                              placement: placement,
-                              viewport: viewport,
-                              style: style,
-                              children: [
-                                for (final placed in placement.visibleElements)
-                                  TimelinePlaneChild(
-                                    key: ValueKey(placed.element.id),
-                                    rect: placed.rect,
-                                    child: eventOf(placed, at),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (headers > 0)
-                          Positioned(
-                            left: 0,
-                            top: style.rulerHeight,
-                            width: headers,
-                            bottom: 0,
-                            child: _Headers(
-                              placement: placement,
-                              viewport: viewport,
-                              style: style,
-                              now: _rowOf(replay.now.page),
-                            ),
-                          ),
-                        Positioned(
-                          left: headers,
-                          top: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: IgnorePointer(
-                            child: CustomPaint(
-                              painter: _MomentPainter(
-                                x: (at + 0.5) * per - leftAt(at),
-                                top: style.rulerHeight,
-                                light: context.colors.brand,
-                                ring: byKeys ? context.colors.focusRing : null,
-                                names: [
-                                  for (final placed
-                                      in placement.visibleElements)
-                                    placed.rect.shift(
-                                      Offset(
-                                        -viewport.horizontalOffset,
-                                        style.rulerHeight -
-                                            viewport.verticalOffset,
-                                      ),
-                                    ),
-                                ],
+    final width = max(1.0, room.maxWidth - headers);
+    final per = film
+        ? min(_wide, width / 2.6)
+        : clampDouble(width / count, _narrow, _wide);
+    // Where the view is while the light goes from the first to the last.
+    final beyond = max(0.0, count * per - width);
+    double leftAt(double at) => film
+        ? (at + 0.5) * per - width / 2
+        : count < 2
+        ? 0
+        : beyond * at / (count - 1);
+    // By how many events the light goes on for one pixel of the hand. The
+    // light stays under the hand, and a film goes along with it.
+    final reach = film
+        ? -1 / per
+        : 1 / max(1, per - (count < 2 ? 0 : beyond / (count - 1)));
+    return _Hand(
+      position: position,
+      reach: reach,
+      wheel: 1 / (film ? per : max(per - beyond / max(1, count - 1), 24)),
+      onTap: (at) {
+        focus.requestFocus();
+        final x = at.dx - headers + leftAt(position.value);
+        if (at.dx >= headers) position.goTo((x / per).floor());
+      },
+      child: Focus(
+        focusNode: focus,
+        child: Semantics(
+          slider: true,
+          label: "Moment of the replay",
+          value: said(replay.reached),
+          increasedValue: last ? null : said(replay.reached + 1),
+          decreasedValue: first ? null : said(replay.reached - 1),
+          onIncrease: last ? null : () => position.stepBy(1),
+          onDecrease: first ? null : () => position.stepBy(-1),
+          child: SizedBox(
+            height: style.rulerHeight + height,
+            child: ListenableBuilder(
+              listenable: position,
+              builder: (context, _) {
+                final at = position.value;
+                final viewport = TimelineViewport(
+                  headerWidth: headers,
+                  planeWidth: width,
+                  planeHeight: height,
+                  horizontalOffset: leftAt(at),
+                  verticalOffset: _topAt(at, all, height),
+                  pixelsPerFrame: per,
+                  overscanFrames: 2,
+                  overscanExtent: 40,
+                );
+                final placement = const TimelinePlacementEngine().build(
+                  layout: layout,
+                  viewport: viewport,
+                  style: style,
+                );
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Positioned(
+                      left: headers,
+                      top: 0,
+                      right: 0,
+                      height: style.rulerHeight,
+                      child: TimelineRuler(
+                        viewport: viewport,
+                        style: style,
+                        labelOf: _timeOf,
+                      ),
+                    ),
+                    Positioned(
+                      left: headers,
+                      top: style.rulerHeight,
+                      right: 0,
+                      bottom: 0,
+                      child: ClipRect(
+                        child: TimelinePlane(
+                          placement: placement,
+                          viewport: viewport,
+                          style: style,
+                          children: [
+                            for (final placed in placement.visibleElements)
+                              TimelinePlaneChild(
+                                key: ValueKey(placed.element.id),
+                                rect: placed.rect,
+                                child: eventOf(placed, at),
                               ),
-                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (headers > 0)
+                      Positioned(
+                        left: 0,
+                        top: style.rulerHeight,
+                        width: headers,
+                        bottom: 0,
+                        child: _Headers(
+                          placement: placement,
+                          viewport: viewport,
+                          style: style,
+                          now: _rowOf(replay.now.page),
+                        ),
+                      ),
+                    Positioned(
+                      left: headers,
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _MomentPainter(
+                            x: (at + 0.5) * per - leftAt(at),
+                            top: style.rulerHeight,
+                            light: context.colors.brand,
+                            ring: byKeys ? context.colors.focusRing : null,
+                            names: [
+                              for (final placed in placement.visibleElements)
+                                placed.rect.shift(
+                                  Offset(
+                                    -viewport.horizontalOffset,
+                                    style.rulerHeight - viewport.verticalOffset,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                      ],
-                    );
-                  },
-                ),
-              ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 

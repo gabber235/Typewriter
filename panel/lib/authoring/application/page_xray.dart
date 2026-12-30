@@ -157,20 +157,6 @@ abstract class PageXRay with _$PageXRay {
     return {...?moment?.gave, ...?state?.gave};
   }
 
-  /// Says what the parts of the formulas in [entry] gave, for a formula that is
-  /// open.
-  ///
-  /// It answers with the same watcher as long as nothing changed, so a formula
-  /// asks again only for something new.
-  FormulaWatcher? valuesOf(skir.ResourceId entry) {
-    final gave = gaveOf(entry);
-    if (gave == null) return null;
-    return _watchers[entry] ??= (source, part) async =>
-        gave[part.textInside(source)];
-  }
-
-  late final Map<skir.ResourceId, FormulaWatcher> _watchers = {};
-
   /// How this looks on the graph of the page, which has these [lines].
   GraphTrail trail(Iterable<PortableResourceEdge> lines) {
     final between = <(skir.ResourceId, skir.ResourceId), List<String>>{};
@@ -225,6 +211,32 @@ abstract class PageXRay with _$PageXRay {
       ],
     );
   }
+}
+
+/// Says what the parts of the formulas in [entry] gave the last time, for a
+/// formula that is open, or null when it did nothing for the player.
+///
+/// It is the same watcher as long as nothing changed, so a formula asks again
+/// only for something new.
+@riverpod
+FormulaWatcher? xRayValues(
+  Ref ref,
+  AuthoringScope scope,
+  skir.ResourceId page,
+  skir.ResourceId entry,
+) {
+  final gave = ref.watch(
+    pageXRayProvider(scope, page).select((page) => _Gave(page?.gaveOf(entry))),
+  );
+  final values = gave.values;
+  if (values == null) return null;
+  return (source, part) async => values[part.textInside(source)];
+}
+
+/// Equal to another one with the same [values].
+@freezed
+abstract class _Gave with _$Gave {
+  const factory _Gave(Map<String, String>? values) = __Gave;
 }
 
 /// Forgets every path that came by [page]. What is so now stays.
