@@ -1,13 +1,13 @@
 //! What a turn in a heavy turn cost: how long it queued, how long it ran and how much memory
 //! it took. Every turn adds one line of JSON to a history that outlives the worktree.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
@@ -37,50 +37,57 @@ pub(super) struct Turn {
     pub cargo_compiles: Option<usize>,
     #[serde(flatten)]
     pub memory: Option<Memory>,
-    /// What the turn took of the machine, daemons outside its process group included. None when it ran
-    /// beside another, since nobody can tell their shares apart.
+    /// What the turn itself took of the machine, whatever ran beside it.
     #[serde(default)]
-    pub took: Option<Took>,
+    pub used: Option<Used>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Took {
+pub(super) struct Used {
     pub memory_mb: u64,
+    /// How many cores it kept busy on average.
     pub cores: u64,
 }
 
 /// How many measured turns say what the next one needs.
 const TURNS: usize = 10;
-/// With fewer, a run still gets the machine for itself.
-const LEAST_TURNS: usize = 3;
-/// The room above the largest turn, in percent.
+/// With fewer, the next one may well take more than any of them.
+const FEW_TURNS: usize = 3;
+/// The room above the largest turn, in percent, with enough turns and with few.
 const MARGIN: u64 = 15;
+const WIDE_MARGIN: u64 = 50;
+/// The least a run is taken for: reading once a second can miss a short peak.
+const LEAST_MB: u64 = 512;
 
-/// What a run called `name` needs, by its last measured turns in `history`.
+/// What a run called `name` needs, by its last measured turns in `history`. None when there are none.
 pub(super) fn need(history: &Path, name: &str) -> Option<Need> {
     let file = std::fs::File::open(history).ok()?;
-    let mut turns: Vec<(Took, u64)> = BufReader::new(file)
+    let mut turns: Vec<Turn> = BufReader::new(file)
         .lines()
         .map_while(Result::ok)
         // Written by an xtask that measured something else.
         .filter_map(|line| serde_json::from_str::<Turn>(&line).ok())
-        .filter(|turn| turn.name == name)
-        // One that failed may have stopped early.
-        .filter(|turn| turn.passed != Some(false))
-        .filter_map(|turn| Some((turn.took?, turn.held_millis)))
+        .filter(|turn| turn.name == name && turn.used.is_some())
         .collect();
     let last = turns.split_off(turns.len().saturating_sub(TURNS));
-    if last.len() < LEAST_TURNS {
-        return None;
-    }
-    let memory_mb = last.iter().map(|(took, _)| took.memory_mb).max()?;
+    let memory_mb = last
+        .iter()
+        .filter_map(|it| Some(it.used?.memory_mb))
+        .max()?;
+    let margin = if last.len() < FEW_TURNS {
+        WIDE_MARGIN
+    } else {
+        MARGIN
+    };
+    // One that failed may have stopped early, so it only says what it had taken by then.
+    let whole: Vec<&Turn> = last.iter().filter(|it| it.passed != Some(false)).collect();
+    let mut cores: Vec<u64> = whole.iter().filter_map(|it| Some(it.used?.cores)).collect();
+    cores.sort_unstable();
+    let millis = || whole.iter().map(|it| it.held_millis);
     Some(Need {
-        memory_mb: memory_mb * (100 + MARGIN) / 100,
-        cores: last.iter().map(|(took, _)| took.cores).max()?.max(1),
-        millis: Some((
-            last.iter().map(|(_, millis)| *millis).min()?,
-            last.iter().map(|(_, millis)| *millis).max()?,
-        )),
+        memory_mb: (memory_mb * (100 + margin) / 100).max(LEAST_MB),
+        cores: cores.get(cores.len() / 2).copied().unwrap_or(1).max(1),
+        millis: millis().min().zip(millis().max()),
     })
 }
 
@@ -195,42 +202,26 @@ pub(super) fn cores() -> u64 {
     thread::available_parallelism().map_or(4, |cores| cores.get() as u64)
 }
 
-/// The time every core was busy and the time that passed on all of them, in ticks since the start.
-fn ticks() -> Option<(u64, u64)> {
-    let stat = std::fs::read_to_string("/proc/stat").ok()?;
-    let ticks: Vec<u64> = stat
-        .lines()
-        .next()?
-        .split_whitespace()
-        .skip(1)
-        // The guests' time is part of the user's already.
-        .take(8)
-        .filter_map(|ticks| ticks.parse().ok())
-        .collect();
-    let idle = ticks.get(3)? + ticks.get(4)?;
-    let all: u64 = ticks.iter().sum();
-    Some((all - idle, all))
-}
-
 /// Samples a turn on a thread of its own until it is stopped, and tells the others what the run holds.
 pub(super) struct Sampler {
     stop: Sender<()>,
-    thread: JoinHandle<(Memory, Option<Took>)>,
+    thread: JoinHandle<(Memory, Option<Used>)>,
 }
 
 impl Sampler {
-    pub(super) fn start(running: Running) -> Self {
+    /// Measures this process and what it runs in `worktree`.
+    pub(super) fn start(running: Running, worktree: PathBuf) -> Self {
         let (stop, stopped) = mpsc::channel();
         let thread = thread::spawn(move || {
             let mut memory = Memory::default();
-            let mut alone = true;
-            let began = (Machine::now(), ticks());
+            let mut own = Own::new(std::process::id(), worktree);
+            let began = Instant::now();
             loop {
                 memory.sample();
-                running.holds(resident_mb(std::process::id()).unwrap_or(0));
-                alone &= running.is_alone();
+                own.sample();
+                running.holds(own.holds_mb);
                 if stopped.recv_timeout(SAMPLE) != Err(RecvTimeoutError::Timeout) {
-                    return (memory, alone.then(|| took(&memory, began)).flatten());
+                    return (memory, own.used(began.elapsed()));
                 }
             }
         });
@@ -238,23 +229,93 @@ impl Sampler {
     }
 
     /// What it sampled, or none when its thread failed.
-    pub(super) fn stop(self) -> Option<(Memory, Option<Took>)> {
+    pub(super) fn stop(self) -> Option<(Memory, Option<Used>)> {
         drop(self.stop);
         self.thread.join().ok()
     }
 }
 
-fn took(memory: &Memory, (machine, before): (Option<Machine>, Option<(u64, u64)>)) -> Option<Took> {
-    let ((busy, all), (busy_before, all_before)) = (ticks()?, before?);
-    let machine = machine?;
-    let used = machine
-        .available_mb
-        .saturating_sub(memory.lowest_available_mb?);
-    let ticks = (all - all_before).max(1);
-    Some(Took {
-        memory_mb: used.max(memory.peak_resident_mb?),
-        cores: ((busy - busy_before) * machine.cores).div_ceil(ticks),
-    })
+/// What one run takes: its own processes and the Gradle daemon that builds in its worktree. The daemon left
+/// the process tree of whoever started it and serves every worktree, but it works in the folder of the build
+/// it runs, and never on two builds at once.
+struct Own {
+    root: u32,
+    worktree: PathBuf,
+    /// The processor time of each tree when it was last read, by its root. A process that ends hands its
+    /// time to its parent, so only the sum over a tree never goes back.
+    ticks: HashMap<u32, u64>,
+    worked: u64,
+    holds_mb: u64,
+    peak_mb: u64,
+}
+
+impl Own {
+    fn new(root: u32, worktree: PathBuf) -> Self {
+        Self {
+            root,
+            worktree,
+            ticks: HashMap::new(),
+            worked: 0,
+            holds_mb: 0,
+            peak_mb: 0,
+        }
+    }
+
+    fn sample(&mut self) {
+        let Some(processes) = processes() else {
+            return;
+        };
+        let daemons = processes
+            .iter()
+            .filter(|(id, it)| it.java && works_in(**id, &self.worktree))
+            .map(|(id, _)| *id);
+        let mut pages = 0;
+        let mut seen = HashSet::new();
+        for root in std::iter::once(self.root).chain(daemons) {
+            let tree = below(root, &processes);
+            let ticks = tree.iter().map(|id| processes[id].ticks).sum();
+            // What a daemon did before this run is not its work.
+            let before = self.ticks.insert(root, ticks).unwrap_or(ticks);
+            self.worked += u64::saturating_sub(ticks, before);
+            pages += tree
+                .into_iter()
+                .filter(|id| seen.insert(*id))
+                .filter_map(own_pages)
+                .sum::<u64>();
+        }
+        self.holds_mb = pages * constant(libc::_SC_PAGESIZE) / (1024 * 1024);
+        self.peak_mb = self.peak_mb.max(self.holds_mb);
+    }
+
+    fn used(&self, time: Duration) -> Option<Used> {
+        let seconds = self.worked as f64 / constant(libc::_SC_CLK_TCK) as f64;
+        (self.peak_mb > 0).then(|| Used {
+            memory_mb: self.peak_mb,
+            cores: (seconds / time.as_secs_f64().max(1.0)).round() as u64,
+        })
+    }
+}
+
+fn constant(name: libc::c_int) -> u64 {
+    // SAFETY: sysconf only reads a constant of the system.
+    u64::try_from(unsafe { libc::sysconf(name) })
+        .unwrap_or(1)
+        .max(1)
+}
+
+/// Whether process `id` is a Gradle daemon that builds in `worktree`.
+fn works_in(id: u32, worktree: &Path) -> bool {
+    std::fs::read_link(format!("/proc/{id}/cwd")).is_ok_and(|it| it.starts_with(worktree))
+        && std::fs::read(format!("/proc/{id}/cmdline"))
+            .is_ok_and(|it| String::from_utf8_lossy(&it).contains("GradleDaemon"))
+}
+
+/// The memory pages only process `id` has. Those of files it reads count as available to the machine.
+fn own_pages(id: u32) -> Option<u64> {
+    let text = std::fs::read_to_string(format!("/proc/{id}/statm")).ok()?;
+    let mut pages = text.split_whitespace().skip(1).map(str::parse::<u64>);
+    let (resident, shared) = (pages.next()?.ok()?, pages.next()?.ok()?);
+    Some(resident.saturating_sub(shared))
 }
 
 /// Percentage of the last ten seconds when all non-idle tasks stalled.
@@ -271,46 +332,70 @@ fn memory_mb(text: &str, key: &str) -> Option<u64> {
     Some(rest.trim().strip_suffix(" kB")?.parse::<u64>().ok()? / 1024)
 }
 
-/// What `root` and every process below it have resident.
-fn resident_mb(root: u32) -> Option<u64> {
-    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
-    let mut pages: HashMap<u32, u64> = HashMap::new();
-    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
-        let Some(process) = entry.file_name().to_str().and_then(|it| it.parse().ok()) else {
-            continue;
-        };
-        // It ended since the folder was read.
-        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
-            continue;
-        };
-        let Some((parent, resident)) = parent_and_pages(&stat) else {
-            continue;
-        };
-        children.entry(parent).or_default().push(process);
-        pages.insert(process, resident);
-    }
-    let mut below = vec![root];
-    let mut total = 0;
-    while let Some(process) = below.pop() {
-        if let Some(resident) = pages.get(&process) {
-            total += resident;
-        }
-        if let Some(children) = children.remove(&process) {
-            below.extend(children);
-        }
-    }
-    // SAFETY: sysconf only reads a constant of the system.
-    let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
-    Some(total * page / (1024 * 1024))
+struct Process {
+    parent: u32,
+    java: bool,
+    resident_pages: u64,
+    /// The processor time of it and of its children that ended.
+    ticks: u64,
 }
 
-/// The parent and the resident pages in a `/proc/<pid>/stat`, whose second field is a command name
-/// that may hold spaces and parentheses.
-fn parent_and_pages(stat: &str) -> Option<(u32, u64)> {
-    let mut after_name = stat.rsplit_once(')')?.1.split_whitespace();
-    let parent = after_name.nth(1)?.parse().ok()?;
-    let pages = after_name.nth(19)?.parse().ok()?;
-    Some((parent, pages))
+/// Every process of the machine. None where `/proc` is missing.
+fn processes() -> Option<HashMap<u32, Process>> {
+    let entries = std::fs::read_dir("/proc").ok()?.flatten();
+    Some(
+        entries
+            .filter_map(|entry| {
+                let id = entry.file_name().to_str()?.parse().ok()?;
+                // It can end after the folder was read.
+                let stat = std::fs::read_to_string(entry.path().join("stat")).ok()?;
+                Some((id, Process::parse(&stat)?))
+            })
+            .collect(),
+    )
+}
+
+impl Process {
+    /// From a `/proc/<pid>/stat`, whose second field is a command name that may hold spaces and
+    /// parentheses.
+    fn parse(stat: &str) -> Option<Self> {
+        let (name, rest) = stat.rsplit_once(')')?;
+        let fields: Vec<&str> = rest.split_whitespace().collect();
+        let number = |at: usize| fields.get(at)?.parse::<u64>().ok();
+        Some(Self {
+            parent: u32::try_from(number(1)?).ok()?,
+            java: name.ends_with("(java"),
+            resident_pages: number(21)?,
+            ticks: number(11)? + number(12)? + number(13)? + number(14)?,
+        })
+    }
+}
+
+/// `root` and every process below it.
+fn below(root: u32, processes: &HashMap<u32, Process>) -> Vec<u32> {
+    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+    for (id, process) in processes {
+        children.entry(process.parent).or_default().push(*id);
+    }
+    let mut tree: Vec<u32> = processes
+        .contains_key(&root)
+        .then_some(root)
+        .into_iter()
+        .collect();
+    let mut at = 0;
+    while let Some(id) = tree.get(at) {
+        tree.extend(children.remove(id).unwrap_or_default());
+        at += 1;
+    }
+    tree
+}
+
+/// What `root` and every process below it have resident.
+fn resident_mb(root: u32) -> Option<u64> {
+    let processes = processes()?;
+    let tree = below(root, &processes);
+    let pages: u64 = tree.iter().map(|id| processes[id].resident_pages).sum();
+    Some(pages * constant(libc::_SC_PAGESIZE) / (1024 * 1024))
 }
 
 #[cfg(test)]
@@ -350,6 +435,92 @@ mod tests {
         drop(root.stdin.take());
         root.wait().unwrap();
         assert!((57..200).contains(&below), "{below} MB");
+    }
+
+    /// Something else keeps this machine busy meanwhile: every other test, and this one.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_run_is_charged_for_its_own_work_and_not_for_what_runs_beside_it() {
+        let spin = |seconds: &str| {
+            std::process::Command::new("timeout")
+                .args([seconds, "sh", "-c", "while :; do :; done"])
+                .spawn()
+                .unwrap()
+        };
+        let mut beside: Vec<_> = (0..3).map(|_| spin("4")).collect();
+        let (mut idle, mut works) = (
+            std::process::Command::new("sleep")
+                .arg("4")
+                .spawn()
+                .unwrap(),
+            spin("4"),
+        );
+        let mut runs = [idle.id(), works.id()].map(|id| Own::new(id, PathBuf::from("/nowhere")));
+        let began = Instant::now();
+        for _ in 0..4 {
+            runs.iter_mut().for_each(Own::sample);
+            thread::sleep(Duration::from_millis(700));
+        }
+        runs.iter_mut().for_each(Own::sample);
+        let worked = runs
+            .each_ref()
+            .map(|it| it.worked as f64 / constant(libc::_SC_CLK_TCK) as f64);
+        let time = began.elapsed().as_secs_f64();
+        for child in beside.iter_mut().chain([&mut idle, &mut works]) {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
+        assert!(worked[0] < 0.1, "the idle one did {worked:?} s");
+        assert!(
+            worked[1] > 0.1 && worked[1] < time * 1.3,
+            "{worked:?} s in {time} s"
+        );
+    }
+
+    fn turn(name: &str, passed: bool, seconds: u64, memory_mb: u64, cores: u64) -> Turn {
+        Turn {
+            name: name.to_owned(),
+            run_id: None,
+            worktree: PathBuf::new(),
+            queued_at_secs: 0,
+            queued_millis: 0,
+            held_millis: seconds * 1000,
+            passed: Some(passed),
+            parts: BTreeMap::new(),
+            gradle: None,
+            cargo_compiles: None,
+            memory: None,
+            used: Some(Used { memory_mb, cores }),
+        }
+    }
+
+    #[test]
+    fn a_run_needs_the_most_memory_it_took_and_the_cores_it_usually_keeps_busy() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = dir.path().join("heavy.jsonl");
+        let add = |turn: Turn| turn.append(&history).unwrap();
+        add(turn("other", true, 1, 9000, 9));
+        assert_eq!(need(&history, "it"), None);
+
+        add(turn("it", true, 60, 1000, 4));
+        let once = need(&history, "it").unwrap();
+        assert_eq!(
+            (once.memory_mb, once.cores),
+            (1500, 4),
+            "one turn is enough to know it"
+        );
+
+        // One slow night on every core does not reserve them all from then on.
+        add(turn("it", true, 90, 1000, 16));
+        add(turn("it", true, 70, 1000, 3));
+        add(turn("it", false, 5, 2000, 1));
+        let often = need(&history, "it").unwrap();
+        assert_eq!((often.memory_mb, often.cores), (2300, 4));
+        assert_eq!(
+            often.millis,
+            Some((60_000, 90_000)),
+            "one that failed stopped early"
+        );
     }
 }
 

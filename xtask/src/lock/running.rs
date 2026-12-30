@@ -24,7 +24,6 @@ pub(super) struct Entry {
 pub(super) struct Running(Arc<Own>);
 
 struct Own {
-    folder: PathBuf,
     path: PathBuf,
     _file: File,
 }
@@ -48,21 +47,13 @@ impl Running {
         try_lock(&file, &path)?;
         serde_json::to_writer(&file, &Entry { holder, need })?;
         file.flush()?;
-        Ok(Self(Arc::new(Own {
-            folder: folder.to_owned(),
-            path,
-            _file: file,
-        })))
+        Ok(Self(Arc::new(Own { path, _file: file })))
     }
 
     /// Tells the others how much memory this run holds now.
     pub(super) fn holds(&self, mb: u64) {
         // Without it they count what it may take, which only makes them wait longer.
         let _ = fs::write(self.0.path.with_extension(HOLDS), mb.to_string());
-    }
-
-    pub(super) fn is_alone(&self) -> bool {
-        all(&self.0.folder).is_ok_and(|all| all.len() <= 1)
     }
 }
 

@@ -10,6 +10,7 @@ use anyhow::{Result, bail};
 use clap::Args;
 
 use crate::Context;
+use crate::digest::Digest;
 use crate::lock::{self, HeavyTurn};
 use crate::process::{self, Group};
 
@@ -40,8 +41,7 @@ pub fn run(ctx: &Context, args: &TryArgs) -> Result<u8> {
 }
 
 fn run_at(ctx: &Context, path: &Path, args: &TryArgs) -> Result<u8> {
-    // Never named after the command: its arguments can hold secrets, and the name stays in the history.
-    let mut turn = HeavyTurn::acquire_at(path, "try")?;
+    let mut turn = HeavyTurn::acquire_at(path, &name_of(&args.command))?;
     let started = Instant::now();
     let limit = Duration::from_secs(args.minutes * 60);
     // The marker turns a nested xtask, for example inside `sh -c`, into an error instead of a wait for
@@ -73,6 +73,17 @@ fn run_at(ctx: &Context, path: &Path, args: &TryArgs) -> Result<u8> {
     };
     eprintln!("{} {answer} (exit {code}, {seconds} s)", args.question);
     Ok(code)
+}
+
+/// The same name for the same command, so what one took says nothing about another. It never shows the
+/// command: its arguments can hold secrets, and the name stays in the history.
+fn name_of(command: &[String]) -> String {
+    let mut digest = Digest::new();
+    for word in command {
+        digest.update(word.as_bytes());
+        digest.update(&[0]);
+    }
+    format!("try {}", &digest.hex()[..8])
 }
 
 /// The command's own code, or 128 plus the signal that ended it, as a shell reports it.

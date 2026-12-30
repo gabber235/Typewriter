@@ -1,7 +1,8 @@
 //! The line of runs waiting for a lock: a folder with one ticket file per waiting run.
 //!
-//! A ticket says when a run came and what it needs ([`super::admission`] decides who starts). Each run holds a flock on its ticket, so the kernel lets go of it
-//! however the run ends and the next waiter removes the ticket. A waiting run also touches its
+//! A ticket says when a run came, where from and what it needs ([`super::admission`] decides who starts).
+//! Each run holds a flock on its ticket, so the kernel lets go of it however the run ends and the next
+//! waiter removes the ticket. A waiting run also touches its
 //! ticket at every look, so one that is suspended is passed over instead of holding up the line.
 
 use std::fs::{self, File, OpenOptions};
@@ -11,12 +12,21 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context as _, Result};
+use serde::{Deserialize, Serialize};
 
 use super::admission::Need;
 use super::try_lock;
 
 /// How long a ticket counts without a touch; far longer than a waiter takes between two looks.
 const SUSPENDED: Duration = Duration::from_secs(30);
+
+/// What a run in the line says about itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Waiting {
+    pub need: Need,
+    pub worktree: PathBuf,
+    pub process: u32,
+}
 
 /// A place in the line, given up on drop.
 pub(super) struct Place {
@@ -50,8 +60,8 @@ impl Ticket {
 }
 
 impl Place {
-    /// A place behind everyone in `folder` for a run that needs `need`.
-    pub(super) fn join(folder: &Path, need: Need) -> Result<Self> {
+    /// A place behind everyone in `folder` for `waiting`.
+    pub(super) fn join(folder: &Path, waiting: &Waiting) -> Result<Self> {
         static COUNT: AtomicU64 = AtomicU64::new(0);
         fs::create_dir_all(folder)
             .with_context(|| format!("cannot create {}", folder.display()))?;
@@ -69,7 +79,7 @@ impl Place {
             .write(true)
             .open(&unnamed)
             .with_context(|| format!("cannot create {}", unnamed.display()))?;
-        serde_json::to_writer(&file, &need)?;
+        serde_json::to_writer(&file, waiting)?;
         file.flush()?;
         try_lock(&file, &unnamed)?;
         let path = folder.join(ticket.name());
@@ -81,9 +91,9 @@ impl Place {
         })
     }
 
-    /// What every live run in the line needs, first come first, and where this one stands. A ticket of an
-    /// xtask from before needs said anything says none. Removes the tickets of runs that ended.
-    pub(super) fn line(&self) -> Result<(Vec<Option<Need>>, usize)> {
+    /// Every live run in the line, first come first, and where this one stands. A ticket of an xtask from
+    /// before tickets said this says none. Removes the tickets of runs that ended.
+    pub(super) fn line(&self) -> Result<(Vec<Option<Waiting>>, usize)> {
         self.file.set_modified(SystemTime::now())?;
         let mut line = Vec::new();
         let mut own = 0;
@@ -96,8 +106,8 @@ impl Place {
             } else if !waits(&path)? {
                 continue;
             }
-            let need = fs::read(&path).ok();
-            line.push(need.and_then(|text| serde_json::from_slice(&text).ok()));
+            let said = fs::read(&path).ok();
+            line.push(said.and_then(|text| serde_json::from_slice(&text).ok()));
         }
         Ok((line, own))
     }
@@ -149,11 +159,17 @@ pub(super) fn anybody_waits(folder: &Path) -> Result<bool> {
 mod tests {
     use super::*;
 
-    const NEED: Need = Need {
-        memory_mb: 1,
-        cores: 1,
-        millis: None,
-    };
+    fn waiting() -> Waiting {
+        Waiting {
+            need: Need {
+                memory_mb: 1,
+                cores: 1,
+                millis: None,
+            },
+            worktree: PathBuf::from("/w"),
+            process: 7,
+        }
+    }
 
     fn stands(place: &Place) -> usize {
         place.line().unwrap().1
@@ -163,10 +179,10 @@ mod tests {
     fn places_are_served_in_the_order_they_were_taken() {
         let dir = tempfile::tempdir().unwrap();
         let places: Vec<Place> = (0..12)
-            .map(|_| Place::join(dir.path(), NEED).unwrap())
+            .map(|_| Place::join(dir.path(), &waiting()).unwrap())
             .collect();
         assert_eq!(stands(&places[11]), 11);
-        assert_eq!(places[0].line().unwrap().0, [Some(NEED); 12]);
+        assert_eq!(places[0].line().unwrap().0, vec![Some(waiting()); 12]);
         for place in places {
             assert_eq!(stands(&place), 0);
         }
@@ -177,7 +193,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // The kernel drops a killed run's flock and leaves its file.
         fs::write(dir.path().join("1-1-0"), "").unwrap();
-        let place = Place::join(dir.path(), NEED).unwrap();
+        let place = Place::join(dir.path(), &waiting()).unwrap();
         assert_eq!(stands(&place), 0);
         assert!(!dir.path().join("1-1-0").exists());
     }
@@ -188,15 +204,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let old = File::create(dir.path().join("1-1-0")).unwrap();
         old.lock().unwrap();
-        let place = Place::join(dir.path(), NEED).unwrap();
-        assert_eq!(place.line().unwrap(), (vec![None, Some(NEED)], 1));
+        let place = Place::join(dir.path(), &waiting()).unwrap();
+        assert_eq!(place.line().unwrap(), (vec![None, Some(waiting())], 1));
     }
 
     #[test]
     fn a_suspended_run_is_passed_and_keeps_its_place_for_when_it_wakes() {
         let dir = tempfile::tempdir().unwrap();
-        let suspended = Place::join(dir.path(), NEED).unwrap();
-        let next = Place::join(dir.path(), NEED).unwrap();
+        let suspended = Place::join(dir.path(), &waiting()).unwrap();
+        let next = Place::join(dir.path(), &waiting()).unwrap();
         assert_eq!(stands(&next), 1);
 
         suspended

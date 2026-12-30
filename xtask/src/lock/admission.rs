@@ -9,11 +9,15 @@ use serde::{Deserialize, Serialize};
 /// The memory no run may count on, for the desktop, the editors and the agents.
 pub const KEPT_FREE_MB: u64 = 6 * 1024;
 
-/// The part of the machine's memory a run gets that nobody measured yet, in percent. With it a desktop
-/// still fits beside [`KEPT_FREE_MB`].
-const WHOLE_PERCENT: u64 = 55;
+/// The most a run nobody measured yet is taken for. Most take far less. One that takes more eats into
+/// [`KEPT_FREE_MB`] and holds back whoever comes next, since every start looks at what is really left.
+const ASSUMED_MB: u64 = 8 * 1024;
 
-/// What a run takes, from its earlier turns.
+/// A run that keeps no more than this part of the cores busy hardly slows another down.
+const LIGHT: u64 = 4;
+
+/// What a run takes, from its earlier turns. Memory is a promise, since a machine without any stops. Cores
+/// are what it usually keeps busy: with too few of them, work only takes longer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Need {
     pub memory_mb: u64,
@@ -23,11 +27,11 @@ pub struct Need {
 }
 
 impl Need {
-    /// The whole machine: what a run needs until enough turns measured it.
-    pub fn whole(machine: &Machine) -> Self {
+    /// What a run is taken for until it was measured once.
+    pub fn assumed(machine: &Machine) -> Self {
         Self {
-            memory_mb: machine.total_mb * WHOLE_PERCENT / 100,
-            cores: machine.cores,
+            memory_mb: ASSUMED_MB.min(machine.total_mb / 4),
+            cores: machine.cores / LIGHT,
             millis: None,
         }
     }
@@ -81,23 +85,30 @@ pub fn next(line: &[Option<Need>], running: &[Started], machine: &Machine) -> Op
     })
 }
 
-/// An unmeasured run starts on an idle machine that has as much again as is kept free: nobody can say
-/// what it needs, and it is measured from then on.
+/// On a machine that runs nothing else, a run also starts with less room than it may take: waiting would
+/// not give it more.
 fn fits(need: Need, running: &[Started], machine: &Machine) -> bool {
-    if running.is_empty() && need.millis.is_none() {
-        return machine.available_mb >= 2 * KEPT_FREE_MB;
-    }
     let spoken_for: u64 = running.iter().map(Started::grows_mb).sum();
     let busy: u64 = running.iter().map(|it| it.need.cores).sum();
-    machine.available_mb >= KEPT_FREE_MB + spoken_for + need.memory_mb
-        && busy + need.cores <= machine.cores
+    let room = machine.available_mb >= KEPT_FREE_MB + spoken_for + need.memory_mb;
+    let alone = running.is_empty();
+    (room || alone && machine.available_mb >= 2 * KEPT_FREE_MB)
+        && (alone || cores_for(need.cores, busy, machine))
+}
+
+/// Whether a run that keeps `wants` cores busy may join `busy` ones. Work waits on disks and on itself, so
+/// half again as many as there are still get along, and a light one may always join until there are twice
+/// as many.
+fn cores_for(wants: u64, busy: u64, machine: &Machine) -> bool {
+    let all = busy + wants;
+    2 * all <= 3 * machine.cores || wants * LIGHT <= machine.cores && all <= 2 * machine.cores
 }
 
 /// Whether `front` fits beside `other` when nothing else runs any more.
 fn fits_together(front: Need, other: Need, running: &[Started], machine: &Machine) -> bool {
     let freed: u64 = running.iter().map(|it| it.holds_mb).sum();
     machine.available_mb + freed >= KEPT_FREE_MB + front.memory_mb + other.memory_mb
-        && front.cores + other.cores <= machine.cores
+        && cores_for(front.cores, other.cores, machine)
 }
 
 /// The soonest `front` can start, in milliseconds from now, as the runs before it end. 0 when nobody can
@@ -157,23 +168,47 @@ mod tests {
         let growing = started(need(9, 4, None), 1, 0);
         assert_eq!(next(&line, &[growing], &machine(18)), Some(0));
         assert_eq!(next(&line, &[growing], &machine(17)), None);
-        // Memory alone is not enough.
-        let busy = started(need(1, 13, None), 1, 0);
-        assert_eq!(next(&line, &[busy], &machine(24)), None);
     }
 
     #[test]
-    fn an_unmeasured_run_gets_the_machine_for_itself() {
-        let whole = Need::whole(&machine(24));
-        assert_eq!(next(&[Some(whole)], &[], &machine(12)), Some(0));
-        assert_eq!(next(&[Some(whole)], &[], &machine(11)), None);
+    fn cores_hold_back_only_a_heavy_run_beside_heavy_ones() {
+        let busy = [started(need(1, 16, None), 1, 0)];
+        let joins = |cores, running: &[Started]| {
+            next(&[Some(need(1, cores, None))], running, &machine(24)) == Some(0)
+        };
+        assert!(joins(4, &busy), "a light one joins a machine that is full");
+        assert!(joins(8, &busy));
+        assert!(!joins(9, &busy));
+        assert!(!joins(4, &[busy[0], started(need(1, 13, None), 1, 0)]));
+        assert!(joins(99, &[]), "alone, it may take them all");
+    }
+
+    #[test]
+    fn a_run_nobody_measured_shares_the_machine_and_a_third_waits_for_memory() {
+        let unknown = Need::assumed(&machine(24));
+        assert_eq!(next(&[Some(unknown)], &[], &machine(12)), Some(0));
+        assert_eq!(next(&[Some(unknown)], &[], &machine(11)), None);
+        let heavy = started(need(9, 9, Some((3, 9))), 2, 0);
+        assert_eq!(next(&[Some(unknown)], &[heavy], &machine(24)), Some(0));
+        let small = started(unknown, 0, 0);
+        assert_eq!(next(&[Some(unknown)], &[small], &machine(28)), Some(0));
+        assert_eq!(next(&[Some(unknown)], &[small, small], &machine(28)), None);
+        // One that took more than anybody thought leaves less for the next.
+        let grown = started(unknown, 14, 1);
+        assert_eq!(next(&[Some(unknown)], &[grown], &machine(13)), None);
+    }
+
+    #[test]
+    fn a_run_larger_than_the_machine_still_starts_alone() {
+        let huge = need(30, 16, Some((1, 2)));
+        assert_eq!(next(&[Some(huge)], &[], &machine(28)), Some(0));
         let small = started(need(1, 1, Some((1, 1))), 1, 0);
-        assert_eq!(next(&[Some(whole)], &[small], &machine(24)), None);
+        assert_eq!(next(&[Some(huge)], &[small], &machine(27)), None);
     }
 
     #[test]
     fn a_small_run_passes_only_when_the_first_loses_nothing() {
-        let first = need(16, 16, None);
+        let first = need(17, 16, None);
         let runs = started(need(8, 8, Some((10, 20))), 8, 4);
         // The first can start in 6 minutes at the soonest.
         let passes = |longest| {
@@ -231,7 +266,7 @@ mod tests {
             let waiting: Vec<Option<Need>> = line.iter().copied().map(Some).collect();
             let Some(at) = next(&waiting, &running, &machine) else { return Ok(()) };
             let chosen = line[at];
-            if running.is_empty() && chosen.millis.is_none() {
+            if running.is_empty() && at == 0 {
                 return Ok(());
             }
             let grown: u64 = running.iter().map(Started::grows_mb).sum();

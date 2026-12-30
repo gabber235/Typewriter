@@ -17,9 +17,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use self::admission::{Machine, Need};
-use self::queue::Place;
-use self::running::Running;
+use self::admission::{Machine, Need, Started};
+use self::queue::{Place, Waiting};
+use self::running::{Entry, Running};
 use self::usage::GradleTasks;
 use self::usage::{Sampler, Turn};
 use crate::process;
@@ -34,11 +34,12 @@ pub const HELD_BY_PARENT: &str = "TYPEWRITER_HEAVY_LOCK_HELD";
 /// How long a run waits on a machine that runs nothing else and still has too little memory for it.
 const STARVED: Duration = Duration::from_secs(15 * 60);
 
-/// Held around compiles and tests (Gradle, Cargo, Flutter), so the machine never runs more at once than its
-/// memory and cores can hold, whichever worktree starts it. What a run needs follows from its earlier
-/// turns ([`usage::need`]), and who starts from [`admission::next`]: first come, first served. A run with
-/// several heavy steps takes a turn for each, from the back of the line. Over on drop, which adds the turn
-/// to the history.
+/// Held around compiles and tests (Gradle, Cargo, Flutter). Runs of different worktrees go side by side as
+/// long as the machine's memory holds them, and its cores do not slow them all down. What a run needs
+/// follows from its earlier turns ([`usage::need`]), and who starts from [`admission::next`]: first come,
+/// first served. Two commands in one worktree never run together, since they write the same outputs. A run
+/// with several heavy steps takes a turn for each, from the back of the line. Over on drop, which adds the
+/// turn to the history.
 ///
 /// An xtask from before this takes the lock file for itself. Turns share that lock, so none ever runs
 /// beside such a build.
@@ -88,16 +89,15 @@ impl HeavyTurn {
         let decides = open_lock(&path.with_extension("admission"))?;
         let mut announced: Option<Instant> = None;
         let mut starved: Option<Instant> = None;
-        let place = Place::join(&line_of(path), need)?;
+        let place = Place::join(&line_of(path), &waiting(need))?;
         let running = loop {
             // Asked first, so a run that was interrupted never starts its next step.
             still_wanted()?;
             decides.lock()?;
             let (line, own) = place.line()?;
             let started = running::all(&running_of(path))?;
-            let runs: Vec<_> = started.iter().map(|(_, started)| *started).collect();
             let machine = machine_of(path);
-            let may_start = admission::next(&line, &runs, &machine) == Some(own);
+            let may_start = who_starts(&line, &started, &machine) == Some(own);
             // Asked also without room to start: a build from before is no idle machine.
             let shares = try_share(&file, path)?;
             if may_start && shares {
@@ -111,7 +111,7 @@ impl HeavyTurn {
                 file.unlock()?;
             }
             decides.unlock()?;
-            let idle = own == 0 && runs.is_empty() && shares;
+            let idle = own == 0 && started.is_empty() && shares;
             starved = idle.then(|| starved.unwrap_or_else(Instant::now));
             if starved.is_some_and(|since| since.elapsed() >= STARVED) {
                 bail!("{}", short_of_memory(holder, need, &machine));
@@ -149,11 +149,9 @@ impl HeavyTurn {
         let file = open_lock(path)?;
         let decides = open_lock(&path.with_extension("admission"))?;
         decides.lock()?;
-        let runs: Vec<_> = running::all(&running_of(path))?
-            .into_iter()
-            .map(|(_, started)| started)
-            .collect();
-        let fits = admission::next(&[Some(need)], &runs, &machine_of(path)) == Some(0);
+        let started = running::all(&running_of(path))?;
+        let line = [Some(waiting(need))];
+        let fits = who_starts(&line, &started, &machine_of(path)) == Some(0);
         if !fits || queue::anybody_waits(&line_of(path))? || !try_share(&file, path)? {
             return Ok(None);
         }
@@ -166,7 +164,7 @@ impl HeavyTurn {
         Self {
             _file: file,
             _running: running.clone(),
-            sampler: Some(Sampler::start(running)),
+            sampler: Some(Sampler::start(running, current.worktree.clone())),
             since: Instant::now(),
             turn: Turn {
                 name: current.name,
@@ -180,7 +178,7 @@ impl HeavyTurn {
                 gradle: None,
                 cargo_compiles: None,
                 memory: None,
-                took: None,
+                used: None,
             },
             history: history(path),
         }
@@ -216,9 +214,9 @@ impl HeavyTurn {
 impl Drop for HeavyTurn {
     fn drop(&mut self) {
         self.turn.held_millis = millis(self.since.elapsed());
-        if let Some((memory, took)) = self.sampler.take().and_then(Sampler::stop) {
+        if let Some((memory, used)) = self.sampler.take().and_then(Sampler::stop) {
             self.turn.memory = Some(memory);
-            self.turn.took = took;
+            self.turn.used = used;
         }
         // The history never decides whether a build passed.
         if let Some(history) = &self.history
@@ -229,12 +227,42 @@ impl Drop for HeavyTurn {
     }
 }
 
+/// This process in the line.
+fn waiting(need: Need) -> Waiting {
+    Waiting {
+        need,
+        worktree: crate::Context::new().root,
+        process: std::process::id(),
+    }
+}
+
+/// The place in `line` of the run that may start now, if any. A run whose worktree is at work already holds
+/// up nobody else.
+fn who_starts(
+    line: &[Option<Waiting>],
+    started: &[(Entry, Started)],
+    machine: &Machine,
+) -> Option<usize> {
+    let elsewhere = |it: &Waiting| {
+        started.iter().all(|(entry, _)| {
+            entry.holder.worktree != it.worktree || entry.holder.pid == it.process
+        })
+    };
+    let free: Vec<usize> = (0..line.len())
+        .filter(|at| line[*at].as_ref().is_none_or(elsewhere))
+        .collect();
+    let needs: Vec<_> = free
+        .iter()
+        .map(|at| line[*at].as_ref().map(|it| it.need))
+        .collect();
+    let runs: Vec<_> = started.iter().map(|(_, started)| *started).collect();
+    admission::next(&needs, &runs, machine).map(|at| free[at])
+}
+
 fn short_of_memory(holder: &str, need: Need, machine: &Machine) -> String {
     let gb = |mb: u64| mb as f64 / 1024.0;
-    let wants = match need.millis {
-        Some(_) => gb(need.memory_mb),
-        None => gb(admission::KEPT_FREE_MB),
-    };
+    // Alone it may start with this, whatever it needs.
+    let wants = gb(need.memory_mb.min(admission::KEPT_FREE_MB));
     format!(
         "{holder}: needs {wants:.1} GB beside the {:.0} GB that stay free, and only {:.1} GB is available \
          while nothing else runs here. Close something, or tell the user",
@@ -281,7 +309,7 @@ fn machine_of(path: &Path) -> Machine {
 fn need_of(path: &Path, holder: &str) -> Need {
     history(path)
         .and_then(|history| usage::need(&history, holder))
-        .unwrap_or_else(|| Need::whole(&machine_of(path)))
+        .unwrap_or_else(|| Need::assumed(&machine_of(path)))
 }
 
 /// Where the turns of the lock at `path` are kept: for the machine's lock in the user's state
@@ -592,10 +620,14 @@ mod tests {
         );
     }
 
+    /// More cores than any machine has, so a run called this only runs alone.
+    const ALONE: u64 = 1_000_000;
+
     #[test]
-    fn a_second_heavy_build_waits_until_the_first_releases() {
+    fn a_second_build_that_needs_the_whole_machine_waits_until_the_first_releases() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("heavy.lock");
+        measured(&path, "second", ALONE);
         let first = HeavyTurn::acquire_at(&path, "first").unwrap();
         let (sender, received) = mpsc::channel();
         let waiter = thread::spawn({
@@ -615,6 +647,7 @@ mod tests {
     fn each_turn_adds_what_it_cost_to_the_history() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("heavy.lock");
+        measured(&path, "panel:app", ALONE);
         let mut first = HeavyTurn::acquire_at(&path, "e2e game").unwrap();
         first.record_part("build", Duration::from_secs(2));
         first.record_part("scenarios", Duration::from_secs(3));
@@ -634,6 +667,7 @@ mod tests {
         let history = std::fs::read_to_string(path.with_extension("jsonl")).unwrap();
         let turns: Vec<Turn> = history
             .lines()
+            .skip(3)
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
 
@@ -660,7 +694,7 @@ mod tests {
     fn measured(path: &Path, name: &str, cores: u64) {
         let mut turn = serde_json::json!({
             "name": name, "worktree": "/w", "queued_at_secs": 1, "queued_millis": 0, "held_millis": 60_000,
-            "passed": true, "parts": {}, "took": { "memory_mb": 10, "cores": cores },
+            "passed": true, "parts": {}, "used": { "memory_mb": 10, "cores": cores },
         });
         turn["run_id"] = serde_json::Value::Null;
         let mut history = OpenOptions::new()
@@ -671,6 +705,49 @@ mod tests {
         for _ in 0..3 {
             writeln!(history, "{turn}").unwrap();
         }
+    }
+
+    #[test]
+    fn a_second_command_in_one_worktree_waits_and_lets_other_worktrees_pass() {
+        let machine = Machine {
+            total_mb: 32_000,
+            available_mb: 28_000,
+            cores: 16,
+        };
+        let need = Need {
+            memory_mb: 1_000,
+            cores: 1,
+            millis: None,
+        };
+        let from = |worktree: &str, process| Waiting {
+            need,
+            worktree: PathBuf::from(worktree),
+            process,
+        };
+        let holder = Holder {
+            name: "ready".to_owned(),
+            worktree: PathBuf::from("/a"),
+            pid: 1,
+            started_at_secs: 0,
+        };
+        let run = Started {
+            need,
+            holds_mb: 0,
+            since_millis: 0,
+        };
+        let started = [(Entry { holder, need }, run)];
+        let second = Some(from("/a", 2));
+        assert_eq!(
+            who_starts(std::slice::from_ref(&second), &started, &machine),
+            None
+        );
+        let line = [second, Some(from("/b", 3))];
+        assert_eq!(who_starts(&line, &started, &machine), Some(1));
+        // The steps of one command know each other.
+        assert_eq!(
+            who_starts(&[Some(from("/a", 1))], &started, &machine),
+            Some(0)
+        );
     }
 
     #[test]
@@ -706,8 +783,7 @@ mod tests {
     fn a_run_without_room_still_names_the_build_from_before_that_it_waits_for() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("heavy.lock");
-        // More than any machine has.
-        measured(&path, "huge", 1_000_000);
+        measured(&path, "huge", ALONE);
         let old = open_lock(&path).unwrap();
         assert!(try_lock(&old, &path).unwrap());
         // Returns once the run says what it waits for, which it says nothing of on an idle machine.
@@ -715,16 +791,20 @@ mod tests {
         waits.kill().unwrap();
         waits.wait().unwrap();
         drop(old);
-        assert!(
-            try_lock(&open_lock(&path).unwrap(), &path).unwrap(),
-            "it keeps no share"
-        );
+        // Another test that starts a process holds a copy of every open file until the program runs.
+        let lock = open_lock(&path).unwrap();
+        let free = (0..200).any(|_| {
+            thread::sleep(Duration::from_millis(10));
+            try_lock(&lock, &path).unwrap()
+        });
+        assert!(free, "it keeps no share");
     }
 
     #[test]
     fn work_for_spare_time_never_stands_in_line_and_learns_that_someone_does() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("heavy.lock");
+        measured(&path, "spare", ALONE);
         let first = HeavyTurn::acquire_at(&path, "first").unwrap();
         assert!(
             HeavyTurn::in_spare_time_at(&path, "spare")
