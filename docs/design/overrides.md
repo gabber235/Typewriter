@@ -168,7 +168,8 @@ coins += 10 * coin_factor              // does not: this is the saved factor
 - **The three names are taken.** Right behind a variable they always mean this, before a Definition or a field of that name. A variable cannot have a field with one of these names. When its type has one, that is `stamina.current.current`.
 - **A null override of a nullable value** reads as null through `overridden`, like no override. The [event](#events) does see it, since it looks at the override and not at the value.
 - **While something is loading**, the variable waits. It does not show the saved value first.
-- **A change that asks for `.current`** takes it along from the server that ran the entry, so the realm decides with what the player saw.
+- **A change that asks for `.current`** takes it along from the server that ran the entry, so the realm decides with what the player saw. The server tries the change to see what it asks for, and the realm rolls the same. When something was saved meanwhile and the change then asks for another value, it is refused. So its chain waits for the realm, as with any change that can be refused.
+- **A rule on a variable reads what is saved only.** The realm checks it at every save and does not know what an override makes of a value, so `.current`, `.overridden` and things of the game are errors there. A condition on an event that the realm runs cannot read things of the game either.
 
 ## Events
 
@@ -185,7 +186,7 @@ With the last two there is a field **Override**. Empty means any: it begins with
 
 A save that reads the same as before, such as clearing a value that equals its default, runs only with A save changes it. Making or ending a thing always counts as reading differently.
 
-Only overrides of the variable of the event can be chosen. An event that runs when an override begins or ends is not part of a circle of saves, because a save never makes an override begin by itself.
+Only overrides of the variable of the event can be chosen. An event that runs when an override begins or ends waits for an override, so the check against circles of saves does not follow it. A save can still get there: when During reads the variable that the event writes, the two can keep starting each other. The editor does not warn about that yet.
 
 The rest is the [Variable Event](stored-data.md#reacting-to-a-variable) as it is: it gives the keys, `value` and `previous`, its links run for the player, and without a player once on [one server](stored-data.md#which-server).
 
@@ -245,7 +246,7 @@ What a creator can count on, for the ones that are built:
 | `walkSpeed` | How fast a player walks before sprinting and potions, 0.1 normally |
 | `gameMode` | `Survival`, `Creative`, `Adventure` or `Spectator`. What something else gives meanwhile waits until the override ends |
 | `locked` | Whether a player is kept where they are. They can look around, and fall when nothing is under them |
-| `hotbar(slot)` | The item in a slot, 1 to 9. For has to say which slot. The player cannot move, drop or put away an item an override shows |
+| `hotbar(slot)` | The item in a slot, 1 to 9. For has to say which slot. The player cannot move, drop or put away an item an override shows, and it is never taken as payment |
 
 In Kotlin what a player is shown is one [`Live`](live-data.md) value, `Shown`. The engine works out which overrides are in force and what they make of it, for every thing of the game with the same code, so an extension only applies the outcome:
 
@@ -307,7 +308,7 @@ Not answered here, and left to the new design of interactions (16):
 
 Each part works by itself and can be shown to a creator. All eight are built, in one PR.
 
-1. **An override on a variable**, by itself or under an audience. The entry with its four fields, the one place in the engine that reads a variable, the list that shows only fitting variables of this book, and the check against circles. Variables of [other books](#other-books) follow with the imports of node 13. Until then an override can only change a variable of its own book, or a thing of the game.
+1. **An override on a variable**, by itself or under an audience. The entry with its first four fields, the one place in the engine that reads a variable, the list that shows only fitting variables of this book and the ones it [imports](#other-books), and the check against circles.
 2. **Three values:** `saved`, `current` and `overridden`, the note in `Changes`, and taking the current value along with a change.
 3. **The priority as a configuration**, for events too.
 4. **Events:** Runs When on the Variable Event, and a Deadline Event that sees overrides. Servers tell the realm what an overridden variable reads as.
@@ -341,6 +342,7 @@ It took one place: `SourceEvaluationEnvironment.exported` reads a variable for e
 - `For` with an NPC, since there are no NPCs yet.
 - More than one server. Servers with the same books work out the overrides from the same information, so they agree. A During that reads something that differs per server breaks that, and the editor has to warn.
 - Giving back an item or a game mode after a crash of a real server.
+- That an event for an override and a save cannot keep starting each other through a During. Finding it needs a list of which formulas read a variable, which does not exist.
 - How fast many overrides are, and overrides that change all the time. The editor does not warn about those yet.
 - **Imports (13).** Overrides need these from them, whatever shape they get:
   - Variables with their fields, Definitions, audiences, overrides and entries that can be a key, such as an NPC, can be used by a book that imports theirs.

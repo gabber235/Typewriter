@@ -306,7 +306,7 @@ Resolution:
 3. Allow versus deny is won by the highest priority. A tie means deny wins at runtime. A warning in the realm for such a tie is designed and not built.
 4. A foreign deny is never undone.
 
-Priority: a `Candidate<E>` verdict carries that entry's inherited priority. A handler with a stored value from a step uses the step entry's priority. Pure extension handlers get a low default.
+Priority: a `Candidate<E>` verdict carries the priority that entry gets from its [configuration](configurations.md). A handler with a stored value from a step uses the step entry's priority. Pure extension handlers get a low default.
 
 ### Follow ups and cancel
 
