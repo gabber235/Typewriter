@@ -85,12 +85,16 @@ void main() {
     "a part no content has is made to show it, and the next part shows "
     "its example again",
     (tester) async {
-      final published = PublishedCatalog.of(ExampleRealm.shipped);
+      // Its content holds only the types of the conformance extension.
+      final published = PublishedCatalog.of(ExampleRealm.conformance);
       await tester.openExplorer(
         story: (_) => Story(
           [
             signedIn(ada, organization: acme),
-            exampleRealm(content: published.document),
+            exampleRealm(
+              content: published.document,
+              definitions: ExampleRealm.conformance,
+            ),
           ],
           at: PanelLocation.route(
             const RealmRouteTree().surface(
@@ -108,7 +112,10 @@ void main() {
       final example = tester.chosen;
       final before = tester.working.entries.keys.toSet();
       final missing = published.parts.whereType<PublishedTypePart>().firstWhere(
-        (it) => it.example is MadePart && it.source.name == "basic",
+        (it) => switch (it.example) {
+          MadePart(:final type) => type.definition == it.type!.definition.id,
+          _ => false,
+        },
       );
 
       await tester.choose(missing);

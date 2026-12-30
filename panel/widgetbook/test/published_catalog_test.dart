@@ -91,36 +91,54 @@ void main() {
     });
   }
 
-  test("offers to make a type that no content has", () {
-    final published = PublishedCatalog.of(ExampleRealm.shipped);
-    final document = published.document;
-    final catalog = document.catalog;
-    final made = [
-      for (final part in published.parts.whereType<PublishedTypePart>())
-        if (part.example case MadePart(:final type)) (part, type),
-    ];
+  test(
+    "offers to make a type that no content has, where something holds it",
+    () {
+      // Its content holds only the types of the conformance extension.
+      final published = PublishedCatalog.of(ExampleRealm.conformance);
+      final document = published.document;
+      final catalog = document.catalog;
+      final made = [
+        for (final part in published.parts.whereType<PublishedTypePart>())
+          if (part.example case MadePart(:final type)) (part, type),
+      ];
 
-    expect(made, isNotEmpty);
-    for (final (part, type) in made) {
-      final wanted = part.type!.definition.id;
-      expect(catalog.creatableTypes, contains(type.definition));
-      expect(
-        catalog.isNominalSubtype(type.definition, wanted),
-        isTrue,
-        reason: "making it shows ${part.name}",
-      );
-      expect(
-        document.entries.values.where(
-          (it) => catalog.isNominalSubtype(
-            it.content.configuration.definition,
-            wanted,
+      expect(made, isNotEmpty);
+      for (final (part, type) in made) {
+        final wanted = part.type!.definition.id;
+        expect(catalog.creatableTypes, contains(type.definition));
+        expect(document.placeForNew(type), isNotNull, reason: part.name);
+        expect(
+          catalog.isNominalSubtype(type.definition, wanted),
+          isTrue,
+          reason: "making it shows ${part.name}",
+        );
+        expect(
+          document.entries.values.where(
+            (it) => catalog.isNominalSubtype(
+              it.content.configuration.definition,
+              wanted,
+            ),
           ),
-        ),
-        isEmpty,
-        reason: "${part.name} is already in the content",
+          isEmpty,
+          reason: "${part.name} is already in the content",
+        );
+      }
+
+      final action = published.parts.whereType<PublishedTypePart>().firstWhere(
+        (it) => it.name == "Simple Message Action",
       );
-    }
-  });
+      expect(
+        action.example,
+        isA<UnseenPart>().having(
+          (it) => it.reason,
+          "reason",
+          contains("nothing in the example content can hold it"),
+        ),
+        reason: "this content has no page for an action",
+      );
+    },
+  );
 
   test("knows a page and its layout from the engine core, not from the engine "
       "it arrives in", () {

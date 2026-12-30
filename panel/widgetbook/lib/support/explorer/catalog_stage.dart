@@ -211,39 +211,9 @@ final class CatalogStage {
     skir.ResourceId? example,
   ) {
     final document = _document!;
-    if (example != null) {
-      final owner = document.relations.ownerOf(example);
-      return owner == null ? null : _fieldFor(type, owner);
-    }
-    for (final id in document.entries.keys) {
-      final filter = document.ownerFilter(id);
-      if (filter == null) continue;
-      final place = document.creationContext(type, {
-        filter.definition.id: filter.value.text,
-      });
-      if (place is! CreationScoped) continue;
-      if (_fieldFor(type, id) case final field?) return field;
-    }
-    return null;
-  }
-
-  /// The field of [owner] that holds a [type].
-  skir.ValueLocation? _fieldFor(
-    skir.TypeSelection type,
-    skir.ResourceId owner,
-  ) {
-    final document = _document!;
-    final catalog = document.catalog;
-    final kinds = catalog.nominalDefinitions(type);
-    for (final field in catalog.owningFields(
-      document.resource(owner)!.configuration,
-    )) {
-      final member = field.memberType;
-      if (member == null || kinds.contains(member)) {
-        return skir.ValueLocation(resource: owner, path: field.path);
-      }
-    }
-    return null;
+    if (example == null) return document.placeForNew(type);
+    final owner = document.relations.ownerOf(example);
+    return owner == null ? null : document.fieldForNew(type, owner);
   }
 
   /// Goes to the place of the panel that draws [part].

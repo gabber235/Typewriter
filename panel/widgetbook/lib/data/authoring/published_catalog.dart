@@ -285,8 +285,8 @@ final class ShownPart extends PartExample {
   final skir.ValueLocation location;
 }
 
-/// No example content has it, but a person can make a [type] to see it, as with
-/// a type somebody just declared.
+/// No example content has it, but a person can make a [type] in it to see it, as
+/// with a type somebody just declared.
 final class MadePart extends PartExample {
   const MadePart(this.type);
 
@@ -309,6 +309,37 @@ typedef _Place = ({
   /// within a value.
   int depth,
 });
+
+/// Where something new can go.
+extension PlacesForNew on AuthoringDocument {
+  /// The first field that can hold a new [type], or null when nothing can.
+  skir.ValueLocation? placeForNew(skir.TypeSelection type) {
+    // Owners of one type all have the same fields.
+    final asked = <skir.TypeSelection>{};
+    for (final MapEntry(key: id, value: entry) in entries.entries) {
+      if (!asked.add(entry.content.configuration)) continue;
+      if (fieldForNew(type, id) case final field?) return field;
+    }
+    return null;
+  }
+
+  /// The field of [owner] that can hold a new [type].
+  skir.ValueLocation? fieldForNew(
+    skir.TypeSelection type,
+    skir.ResourceId owner,
+  ) {
+    final kinds = catalog.nominalDefinitions(type);
+    final configuration = resource(owner)!.configuration;
+    for (final field in catalog.owningFields(configuration)) {
+      final member = field.memberType;
+      if ((member == null || kinds.contains(member)) &&
+          catalog.canOwn(configuration, field.ownership, type)) {
+        return skir.ValueLocation(resource: owner, path: field.path);
+      }
+    }
+    return null;
+  }
+}
 
 /// Where the example content holds what.
 final class _Places {
@@ -471,12 +502,19 @@ final class _Places {
   }
 
   /// What a person can make that no example content has, with every choice of
-  /// its type arguments.
-  late final List<skir.TypeSelection> _onlyMade = [
+  /// its type arguments and the field it goes in.
+  late final List<(skir.TypeSelection, skir.ValueLocation?)> _absent = [
     for (final id in catalog.creatableTypes)
       if (_byDefinition[id]?.type.definition != id)
         for (final choice in catalog.creationChoices(id))
-          if (catalog.isFullyChosen(choice.configuration)) choice.configuration,
+          if (catalog.isFullyChosen(choice.configuration))
+            (choice.configuration, document.placeForNew(choice.configuration)),
+  ];
+
+  /// What of it the example content can hold.
+  late final List<skir.TypeSelection> _onlyMade = [
+    for (final (type, place) in _absent)
+      if (place != null) type,
   ];
 
   /// What a person can make to see the type [id].
@@ -517,6 +555,10 @@ final class _Places {
     if (type.status case skir.DeclarationStatus_unavailableWrapper()) {
       return "The Realm reported a problem with this type, so nothing can use "
           "it.";
+    }
+    if (_absent.any((it) => catalog.nominalDefinitions(it.$1).contains(id))) {
+      return "A person can make one, but nothing in the example content can "
+          "hold it.";
     }
     final representation = type.definition.representation;
     if (representation is skir.RepresentationTemplate_linkWrapper) {
