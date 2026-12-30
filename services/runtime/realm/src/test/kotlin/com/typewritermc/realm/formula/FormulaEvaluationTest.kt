@@ -68,6 +68,7 @@ import com.typewritermc.testing.routes.FixtureBox
 import com.typewritermc.testing.routes.FixtureCoinPrize
 import com.typewritermc.testing.routes.FixtureLoot
 import com.typewritermc.testing.routes.FixtureSignal
+import com.typewritermc.testkit.cases
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.functionUse
@@ -377,17 +378,18 @@ val FormulaEvaluationTest by testSuite {
         }
     }
 
-    test("a chain of 2000 Definitions evaluates to the right value, cold and warm") {
+    test("a long chain of Definitions evaluates to the right value, cold and warm") {
+        val length = cases(300, 2_000)
         val page =
             setup("evaluate-chain") {
                 formulaPage {
                     definition("d0", intUse, 0)
-                    (1 until 2000).forEach { formula("d$it", intUse, "d${it - 1} + 1") }
+                    (1 until length).forEach { formula("d$it", intUse, "d${it - 1} + 1") }
                 }
             }
         withSetup(page, catalog = routeFixtureCatalog) { demo ->
-            formulas.value(demo.named("d1999")) shouldBe 1999
-            formulas.value(demo.named("d1999")) shouldBe 1999
+            formulas.value(demo.named("d${length - 1}")) shouldBe length - 1
+            formulas.value(demo.named("d${length - 1}")) shouldBe length - 1
         }
     }
 
