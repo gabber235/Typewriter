@@ -71,7 +71,9 @@ fun Project.testInGroups() {
     check(cases == "short" || cases == "full") { "typewriter.cases is `short` or `full`, not `$cases`" }
     val seed = providers.gradleProperty("typewriter.seed").orNull
     val list = providers.gradleProperty("typewriter.tests").map { layout.projectDirectory.file(it) }
-    val record = providers.gradleProperty("typewriter.record").orNull
+    // No record names the build logic's own lines, and its tests of the recorder cannot run under it.
+    val isRecorded = !projectDir.startsWith(servicesDirectory.resolve("build-logic"))
+    val record = providers.gradleProperty("typewriter.record").orNull?.takeIf { isRecorded }
     // The tasks named on the command line are those of the outermost build, which an included build does not see.
     val outermost = generateSequence(gradle) { it.parent }.last()
     val focused = outermost.startParameter.taskNames.any { it == "--tests" || it.startsWith("--tests=") }
@@ -80,6 +82,8 @@ fun Project.testInGroups() {
     test.configure {
         systemProperty("typewriter.cases", cases)
         seed?.let { systemProperty("typewriter.seed", it) }
+        // A long search takes minutes on a busy machine, and a test gets one by itself.
+        if (cases == "full") systemProperty("kotlinx.coroutines.test.default_timeout", "15m")
     }
     val groups =
         (1..GROUPS).map { number ->

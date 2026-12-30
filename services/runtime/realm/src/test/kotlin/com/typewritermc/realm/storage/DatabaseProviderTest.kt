@@ -14,24 +14,22 @@ import io.kotest.matchers.shouldBe
 import java.net.URI
 
 val DatabaseProviderTest by testSuite {
-    testSuite("database version") {
-        test("exact configured versions are accepted") {
-            requireSupportedDatabaseVersion(SURREALDB_SERVER_VERSION, SURREALDB_SERVER_VERSION)
-            requireSupportedDatabaseVersion("surrealdb-$SURREALDB_EMBEDDED_VERSION", SURREALDB_EMBEDDED_VERSION)
-            requireSupportedDatabaseVersion(
-                "$SURREALDB_SERVER_VERSION+20260721.40522d1",
-                SURREALDB_SERVER_VERSION,
-            )
-        }
+    test("exact configured versions are accepted") {
+        requireSupportedDatabaseVersion(SURREALDB_SERVER_VERSION, SURREALDB_SERVER_VERSION)
+        requireSupportedDatabaseVersion("surrealdb-$SURREALDB_EMBEDDED_VERSION", SURREALDB_EMBEDDED_VERSION)
+        requireSupportedDatabaseVersion(
+            "$SURREALDB_SERVER_VERSION+20260721.40522d1",
+            SURREALDB_SERVER_VERSION,
+        )
+    }
 
-        test("different database version is rejected") {
-            val error =
-                shouldThrow<UnsupportedDatabaseVersionException> {
-                    requireSupportedDatabaseVersion("3.1.5", "3.2.3")
-                }
+    test("different database version is rejected") {
+        val error =
+            shouldThrow<UnsupportedDatabaseVersionException> {
+                requireSupportedDatabaseVersion("3.1.5", "3.2.3")
+            }
 
-            error.message shouldBe "Realm requires SurrealDB 3.2.3 but connected to 3.1.5"
-        }
+        error.message shouldBe "Realm requires SurrealDB 3.2.3 but connected to 3.1.5"
     }
 
     test("unavailable embedded engine is rejected") {
