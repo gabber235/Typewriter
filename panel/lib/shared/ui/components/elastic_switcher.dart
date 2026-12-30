@@ -44,7 +44,13 @@ class ElasticSwitcher extends StatelessWidget {
   }
 }
 
-/// An [AnimatedSize] that also comes to rest in an app bar.
+/// From a parent that lays its child out several times in one frame, such as an
+/// app bar, which measures an item before it gives it room.
+abstract class RepeatedConstraints extends BoxConstraints {
+  const RepeatedConstraints({super.minWidth, super.maxWidth, super.maxHeight});
+}
+
+/// An [AnimatedSize] that also comes to rest under [RepeatedConstraints].
 class _SwitchingSize extends StatefulWidget {
   const _SwitchingSize({
     required this.duration,
@@ -117,12 +123,11 @@ class _RenderSwitchingSize extends RenderAnimatedSize {
   @override
   void performLayout() {
     final child = this.child;
-    if (child == null || constraints is! AppBarItemConstraints) {
+    if (child == null || constraints is! RepeatedConstraints) {
       return super.performLayout();
     }
-    // An app bar lays its items out twice, once to measure them and once with
-    // the room they get. Those are two sizes in every frame, and following
-    // both would start the animation over in each of them.
+    // Those are several sizes in every frame, and following them all would
+    // start the animation over in each of them.
     child.layout(constraints, parentUsesSize: true);
     size = constraints.constrain(child.size);
     alignChild();

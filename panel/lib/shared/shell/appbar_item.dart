@@ -99,7 +99,7 @@ class AppBarItemVisibility extends InheritedWidget {
 }
 
 /// Carries final allocation without treating measurement as a new decision.
-class AppBarItemConstraints extends BoxConstraints {
+class AppBarItemConstraints extends RepeatedConstraints {
   const AppBarItemConstraints.measuring({super.maxHeight}) : allocation = null;
 
   const AppBarItemConstraints.allocated({
