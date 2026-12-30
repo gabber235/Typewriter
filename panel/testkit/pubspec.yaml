@@ -9,6 +9,7 @@ environment:
 
 dependencies:
   analyzer: ^14.0.0
+  archive: ^4.8.0
   flutter:
     sdk: flutter
   typewriter_panel:
