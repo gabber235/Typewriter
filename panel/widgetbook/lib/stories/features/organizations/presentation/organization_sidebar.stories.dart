@@ -9,7 +9,11 @@ import "package:widgetbook_workspace/support/story.dart";
 /// The organization sidebar beside the showcase Realm: the Realm's sections,
 /// the organization's pages with the join requests badge, and the links at
 /// the bottom; a compact window moves it into a drawer.
-@widgetbook.UseCase(name: "Default", type: OrganizationSidebarContent)
+@widgetbook.UseCase(
+  name: "Sidebar",
+  type: OrganizationSidebarContent,
+  path: "Around every page/Sidebar",
+)
 Widget organizationSidebarContentUseCase(BuildContext context) {
   final generator = Generator(context.knobs.seed());
   final requests = context.knobs.object.dropdown(

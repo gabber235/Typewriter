@@ -17,21 +17,15 @@ abstract interface class WorkSessionUnloadProtection {
 
 /// Keeps browser reload and close protection aligned with local work state.
 class WorkSessionUnloadBoundary extends ConsumerWidget {
-  const WorkSessionUnloadBoundary({
-    required this.child,
-    this.protection,
-    super.key,
-  });
+  const WorkSessionUnloadBoundary({required this.child, super.key});
 
   final Widget child;
-  final WorkSessionUnloadProtection? protection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => WorkSessionUnloadBinding(
     protected: ref.watch(
       localWorkProvider.select((state) => state.blocksNavigation),
     ),
-    protection: protection,
     child: child,
   );
 }

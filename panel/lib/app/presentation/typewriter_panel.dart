@@ -19,16 +19,33 @@ class TypewriterPanel extends HookConsumerWidget {
   /// The [MaterialApp] builder of the panel; test stages that render one
   /// component instead of the router reuse it.
   static Widget shell(BuildContext context, Widget? child) {
-    return Surface(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      foreground: context.colors.contentPrimary,
-      secondaryForeground: context.colors.contentSecondary,
-      child: AppOverlay(
-        child: Scaffold(
-          body: AppRequiredWidgets(
-            child: Responsive(
-              child: RequiredNatsConnection(
-                child: child ?? const SizedBox.shrink(),
+    return Actions(
+      actions: moveFocusActions,
+      child: PanelRoot(
+        child: FollowsFocus(
+          child: Surface(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            foreground: context.colors.contentPrimary,
+            secondaryForeground: context.colors.contentSecondary,
+            child: PanelEffects(
+              child: AppOverlay(
+                child: Scaffold(
+                  body: AppRequiredWidgets(
+                    child: Responsive(
+                      child: NoticeBoard(
+                        child: OffersSupportDetails(
+                          child: RequiredNatsConnection(
+                            child: FileDragsRegion(
+                              child: FirstLight(
+                                child: child ?? const SizedBox.shrink(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

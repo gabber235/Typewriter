@@ -8,10 +8,9 @@ part "editor_document.freezed.dart";
 ///
 /// `atomic` and `orderedList` preserve the local value and report a conflict
 /// when both sides changed. `record` reconciles fields independently.
-/// `set` combines membership changes while removing duplicates. The policy is
-/// part of the document contract because reconciliation must use the same
-/// semantics as the editor that produced the draft.
-enum EditorMergePolicy { atomic, record, set, orderedList }
+/// The policy is part of the document contract because reconciliation must use
+/// the same semantics as the editor that produced the draft.
+enum EditorMergePolicy { atomic, record, orderedList }
 
 /// The complete canonical snapshot used to interpret an editor draft.
 ///

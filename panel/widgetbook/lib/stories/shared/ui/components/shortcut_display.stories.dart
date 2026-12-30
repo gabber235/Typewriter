@@ -4,8 +4,17 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Single", type: ShortcutDisplay)
-Widget singleShortcutDisplayUseCase(BuildContext context) {
+@widgetbook.UseCase(
+  name: "Shortcut keys",
+  type: ShortcutDisplay,
+  path: "Around every page/Keyboard",
+)
+Widget shortcutDisplayUseCase(BuildContext context) {
+  final rotating = context.knobs.boolean(label: "Rotates through several");
+  final interval = context.knobs.duration(
+    label: "Rotation interval",
+    initialValue: const Duration(seconds: 4),
+  );
   final variant = context.knobs.object.segmented(
     label: "Style",
     options: const [KeyStyle.solid(), KeyStyle.outline()],
@@ -16,12 +25,12 @@ Widget singleShortcutDisplayUseCase(BuildContext context) {
     },
   );
   final useCustomColors = context.knobs.boolean(
-    label: "Custom Colors",
+    label: "Custom colors",
     initialValue: false,
   );
   final foregroundColor = useCustomColors
       ? context.knobs.color(
-          label: "Foreground Color",
+          label: "Foreground color",
           initialValue: Colors.white,
         )
       : null;
@@ -29,14 +38,14 @@ Widget singleShortcutDisplayUseCase(BuildContext context) {
     SolidKeyStyle() => KeyStyle.solid(
       backgroundColor: useCustomColors
           ? context.knobs.color(
-              label: "Background Color",
+              label: "Background color",
               initialValue: Colors.blue,
             )
           : null,
       foregroundColor: foregroundColor,
       shadowColor: useCustomColors
           ? context.knobs.color(
-              label: "Shadow Color",
+              label: "Shadow color",
               initialValue: Colors.blueGrey,
             )
           : null,
@@ -45,7 +54,7 @@ Widget singleShortcutDisplayUseCase(BuildContext context) {
       foregroundColor: foregroundColor,
       borderColor: useCustomColors
           ? context.knobs.color(
-              label: "Border Color",
+              label: "Border color",
               initialValue: Colors.blue,
             )
           : null,
@@ -54,16 +63,27 @@ Widget singleShortcutDisplayUseCase(BuildContext context) {
   return Story(
     const [],
     at: PanelLocation.component(
-      ShortcutDisplay(
-        style: style,
-        shortcut: SingleActivator(
-          LogicalKeyboardKey.keyD,
-          meta: true,
-          control: true,
-          shift: true,
-          alt: true,
-        ),
-      ),
+      rotating
+          ? RotatingShortcuts(
+              style: style,
+              interval: interval,
+              shortcuts: const [
+                SingleActivator(LogicalKeyboardKey.keyD),
+                SingleActivator(LogicalKeyboardKey.delete, meta: true),
+                SingleActivator(LogicalKeyboardKey.backspace, control: true),
+                CharacterActivator(r"\", alt: true),
+              ],
+            )
+          : ShortcutDisplay(
+              style: style,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyD,
+                meta: true,
+                control: true,
+                shift: true,
+                alt: true,
+              ),
+            ),
     ),
   );
 }
@@ -76,48 +96,23 @@ Command _commandKnob(BuildContext context) => context.knobs.object.dropdown(
 );
 
 /// The keys of a command one after the other, as buttons and menus show them.
-@widgetbook.UseCase(name: "Default", type: CommandKeysDisplay)
+@widgetbook.UseCase(
+  name: "Keys of a command, one by one",
+  type: CommandKeysDisplay,
+  path: "Around every page/Keyboard",
+)
 Widget commandKeysDisplayUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(CommandKeysDisplay(_commandKnob(context))),
 );
 
 /// All keys of a command side by side, as the overview shows them.
-@widgetbook.UseCase(name: "Default", type: CommandKeysList)
+@widgetbook.UseCase(
+  name: "Keys of a command, side by side",
+  type: CommandKeysList,
+  path: "Around every page/Keyboard",
+)
 Widget commandKeysListUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(CommandKeysList(_commandKnob(context))),
 );
-
-@widgetbook.UseCase(name: "Rotating", type: ShortcutDisplay)
-Widget rotatingShortcutsUseCase(BuildContext context) {
-  final interval = context.knobs.duration(
-    label: "Interval",
-    initialValue: const Duration(seconds: 4),
-  );
-  final style = context.knobs.object.segmented(
-    label: "Style",
-    options: const [KeyStyle.solid(), KeyStyle.outline()],
-    initialOption: const KeyStyle.solid(),
-    labelBuilder: (style) => switch (style) {
-      SolidKeyStyle() => "Solid",
-      OutlineKeyStyle() => "Outline",
-    },
-  );
-
-  return Story(
-    const [],
-    at: PanelLocation.component(
-      RotatingShortcuts(
-        style: style,
-        shortcuts: [
-          SingleActivator(LogicalKeyboardKey.keyD),
-          SingleActivator(LogicalKeyboardKey.delete, meta: true),
-          SingleActivator(LogicalKeyboardKey.backspace, control: true),
-          CharacterActivator(r"\", alt: true),
-        ],
-        interval: interval,
-      ),
-    ),
-  );
-}

@@ -19,7 +19,6 @@ final class OperationInputDraft extends ChangeNotifier {
 
   skir.DataValue get value => _value;
   int get revision => _revision;
-  bool get disposed => _disposed;
 
   skir.DataValue? read(skir.ValuePath path) => switch (_value.readAt(path)) {
     PortablePathValue(:final value) => value,

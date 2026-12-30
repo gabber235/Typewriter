@@ -10,9 +10,6 @@ final class _ResolvedStrokePath {
 
   final Path path;
   final _ResolvedConnectorStyle style;
-
-  Color get color => style.color;
-  double get width => style.width;
 }
 
 final class _ResolvedConnectorStyle {

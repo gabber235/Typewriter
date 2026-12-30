@@ -1,6 +1,7 @@
 package com.typewritermc.library
 
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.expression.literal
 import com.typewritermc.expression.shortcuts.trim
 import com.typewritermc.presentation.PresentationReference
 
@@ -20,17 +21,23 @@ object ImportsSdkProvider : Authoring, PresentationReference {
     val importsView =
         ImportsDefinition.presentation(shared = this) {
             val tagOptions = libraryTagCollectionSource()
-            books { label("Books") }
+            books {
+                label("Books")
+                description(literal("What these books hold can be used here"))
+            }
             tags {
-                label("Tags")
+                label("Books with a tag")
+                description(literal("Every book that has one of these tags, or a tag below it"))
                 collectionInput { items { linkInput(source = tagOptions) } }
             }
             excludedBooks {
-                label("Excluded books")
+                label("Books left out")
+                description(literal("Never used here, also when a tag brings them in"))
                 collectionInput { items { linkInput() } }
             }
             excludedTags {
-                label("Excluded tags")
+                label("Tags left out")
+                description(literal("Never uses a book that has one of these tags"))
                 collectionInput { items { linkInput(source = tagOptions) } }
             }
         }

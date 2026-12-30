@@ -83,7 +83,10 @@ extension CreationChoices on CheckedEditorCatalog {
   /// abstract or miss its type argument.
   List<CreationChoice> concreteCreationChoices(skir.TypeSelection expected) => [
     for (final concrete in concreteRecordSelections(expected))
-      ...creationChoices(concrete.definition),
+      if (concrete.arguments.isNotEmpty && isFullyChosen(concrete))
+        creationChoice(concrete)
+      else
+        ...creationChoices(concrete.definition),
   ];
 
   /// How [configuration] is named and shown while it is created.
@@ -169,6 +172,12 @@ extension CreationChoices on CheckedEditorCatalog {
 /// realm root.
 /// Creatable types by catalog identity. A checked catalog is immutable.
 final _creatableTypes = Expando<Set<skir.TypeDefinitionId>>();
+
+/// The fields through which an owner owns, by its type and their endpoint.
+final _owningFields =
+    Expando<
+      Map<(skir.TypeSelection, skir.EndpointId), List<AppliedEndpointBinding>>
+    >();
 
 extension RealmStructureCatalog on CheckedEditorCatalog {
   /// Ownership relations with exactly one owner endpoint, in catalog order.
@@ -259,6 +268,43 @@ extension RealmStructureCatalog on CheckedEditorCatalog {
           (type) => !isCreatedByRealm(beginSelection(type)),
         ),
       );
+
+  /// Whether a resource of [owner] can own one of [member] through
+  /// [ownership], as the fields of both declare. What a choice of arguments
+  /// could still make fit counts too.
+  bool canOwn(
+    skir.TypeSelection owner,
+    OwnershipRelation ownership,
+    skir.TypeSelection member,
+  ) {
+    final fields = (_owningFields[this] ??= {}).putIfAbsent(
+      (owner, ownership.owner.id),
+      () => endpointBindings(owner)
+          .where((binding) => binding.template.endpoint == ownership.owner.id)
+          .toList(growable: false),
+    );
+    final accepted =
+        fields.isEmpty ||
+        fields.any(
+          (field) => switch (field.target) {
+            final target? when field.isAvailable =>
+              fits(member, target) != ResourceFit.no,
+            _ => false,
+          },
+        );
+    // A member can ask for a narrower owner than the owner asks of its members.
+    return accepted &&
+        endpointBindings(member)
+            .where(
+              (binding) => binding.template.endpoint == ownership.member.id,
+            )
+            .every(
+              (binding) => switch (binding.target) {
+                final asked? => fits(owner, asked) != ResourceFit.no,
+                null => true,
+              },
+            );
+  }
 
   /// The link fields through which resources of [selection] own others, in
   /// field order. A field qualifies when its links are the owner endpoint of

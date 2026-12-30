@@ -42,109 +42,6 @@ sealed class ReferenceChoice with _$ReferenceChoice {
   ) = NewEmbeddedCounterpart;
 }
 
-/// Stages membership changes against the observed target sequence. Retained
-/// occurrences keep their IDs and order; this does not reorder them to match
-/// [proposed]. New targets must have an unambiguous automatic counterpart.
-/// A caller must stage this inside its edit preparation boundary so a later
-/// failure does not publish a partially assembled operation group.
-void replacePortableLinkCollection({
-  required PortableAuthoringEdit draft,
-  required CheckedEditorCatalog catalog,
-  required skir.ResourceId resource,
-  required String field,
-  required List<skir.ResourceId> expected,
-  required List<skir.ResourceId> proposed,
-}) {
-  final containing = skir.ValuePath(
-    segments: [skir.PathSegment.createField(name: field)],
-  );
-  final record = draft.resource(resource);
-  final items = record?.authoredField(field)?.authoredItems?.toList();
-  if (record == null || items == null) {
-    throw StateError("The $field link collection is unavailable");
-  }
-  final current = [
-    for (final item in items)
-      if (item.value.authoredLink case final link?) link.target.resource,
-  ];
-  if (!_sameResources(current, expected)) {
-    throw StateError("The $field link collection changed");
-  }
-  final remaining = List<skir.ResourceId>.of(proposed);
-  for (final item in items) {
-    final link = item.value.authoredLink;
-    if (link == null) continue;
-    final retained = remaining.indexOf(link.target.resource);
-    if (retained >= 0) {
-      remaining.removeAt(retained);
-      continue;
-    }
-    draft.disconnect(
-      skir.LinkOccurrence(
-        id: skir.LinkOccurrenceId(
-          endpoint: link.endpoint,
-          location: skir.ValueLocation(
-            resource: resource,
-            path: skir.ValuePath(
-              segments: [
-                ...containing.segments,
-                skir.PathSegment.createItem(id: item.id),
-              ],
-            ),
-          ),
-        ),
-        source: resource,
-        target: link.target,
-      ),
-    );
-  }
-  var index = 0;
-  for (final target in remaining) {
-    late skir.ItemId item;
-    late skir.ValueLocation source;
-    do {
-      item = skir.ItemId(value: "panel:link:${draft.operationCount}:$index");
-      index++;
-      source = skir.ValueLocation(
-        resource: resource,
-        path: skir.ValuePath(
-          segments: [
-            ...containing.segments,
-            skir.PathSegment.createItem(id: item),
-          ],
-        ),
-      );
-    } while (record.readAt(source.path) is PortablePathValue<skir.DataValue>);
-    final plans = draft.linkPlans(catalog: catalog, source: source);
-    final choices = switch (plans) {
-      PortableLinkPlanReady(:final plans) => [
-        for (final plan in plans)
-          for (final choice in plan.targets)
-            if (choice.resource == target && choice.automaticCounterpart) plan,
-      ],
-      PortableLinkPlanUnavailable() => const <PortableLinkPlan>[],
-    };
-    if (choices.length != 1) {
-      throw StateError("The $field link target requires an explicit choice");
-    }
-    final plan = choices.single;
-    final choice = plan.targets.singleWhere(
-      (choice) => choice.resource == target,
-    );
-    draft.applyResolvedReference(
-      draft.resolveReference(catalog: catalog, plan: plan, target: choice),
-    );
-  }
-}
-
-bool _sameResources(List<skir.ResourceId> first, List<skir.ResourceId> second) {
-  if (first.length != second.length) return false;
-  for (var index = 0; index < first.length; index++) {
-    if (first[index] != second[index]) return false;
-  }
-  return true;
-}
-
 /// Plans links from this view and the catalog relation contract. Plans are
 /// observations of the current draft, so callers must resolve them again within
 /// edit preparation after any asynchronous counterpart creation.
@@ -212,20 +109,27 @@ extension ReferencePlanning on PortableAuthoringView {
     );
     // A page does not name the use of a book among what it holds. Where one can
     // stand follows from the inlets and outlets of its book.
-    final standing = relation.ownsResources && isUse(source.resource, catalog);
+    bool isMember(skir.EndpointDefinition end) =>
+        catalog.ownershipRelations.any((it) => it.member.id == end.id);
+    final standing =
+        isMember(sourceEndpoint) && isUse(source.resource, catalog);
     bool accepted(skir.ResourceMatch target) =>
         standing ||
         catalog.fits(sourceRecord.configuration, target) == ResourceFit.yes;
+    final throughPoints =
+        relation.linksResources && leadsToEntries(opposite, catalog);
     final targets = <PortableLinkTargetChoice>[];
     for (final id in among ?? resources.keys) {
       final record = resource(id);
       if (record == null) continue;
-      if (relation.linksResources) {
-        targets.addAll(_pointChoices(id, reference.target, catalog));
+      if (throughPoints) {
+        targets.addAll(
+          _pointChoices(id, source.resource, reference.target, catalog),
+        );
       }
       if (catalog.fits(record.configuration, reference.target) !=
               ResourceFit.yes &&
-          !(relation.ownsResources && isUse(id, catalog))) {
+          !(isMember(opposite) && isUse(id, catalog))) {
         continue;
       }
       final oppositeBindings = catalog
@@ -344,9 +248,11 @@ extension ReferencePlanning on PortableAuthoringView {
   }
 
   /// The inlets of the use [id] that lead to something [target] accepts, or the
-  /// outlet [id] itself, since what is behind one differs per use.
+  /// outlet [id] itself in the book of [from], since what is behind one differs
+  /// per use.
   Iterable<PortableLinkTargetChoice> _pointChoices(
     skir.ResourceId id,
+    skir.ResourceId from,
     skir.ResourceMatch target,
     CheckedEditorCatalog catalog,
   ) sync* {
@@ -358,7 +264,9 @@ extension ReferencePlanning on PortableAuthoringView {
           existing: const [],
           creatable: const [],
         );
-    if (isOutlet(id, catalog)) yield choice();
+    if (isOutlet(id, catalog) && bookOf(id, catalog) == bookOf(from, catalog)) {
+      yield choice();
+    }
     if (!isUse(id, catalog)) return;
     for (final inlet in inletsOf(id, catalog)) {
       final end = behindInlet(inlet, catalog);

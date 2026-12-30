@@ -28,7 +28,7 @@ extension PanelNavigation on PanelDriver {
   /// ask whether to discard work; answer through [PanelDriver.dialog].
   Future<void> back() => _platform(const MethodCall("popRoute"));
 
-  /// Opens [address], such as `/organization/acme/members`, the way the
+  /// Opens [address], such as `/organization/acme/people`, the way the
   /// browser address bar or a link does, and lets the panel react.
   ///
   /// Does not wait for the navigation to finish, since the panel may first

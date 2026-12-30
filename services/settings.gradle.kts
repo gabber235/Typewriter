@@ -84,6 +84,7 @@ includeProject("conformance-extension", "extensions/conformance")
 
 includeProject("typewriter-test-kit", "testing/typewriter-test-kit")
 includeProject("realm-route-fixtures", "testing/realm-route-fixtures")
+includeProject("example-realm", "testing/example-realm")
 includeProject("game-bridge", "testing/game-bridge")
 // Only `cargo xtask e2e oldest-paper` asks for it, so `check` never builds it.
 if (providers.gradleProperty("typewriter.oldestPaper").orNull == "true") includeProject("oldest-paper", "testing/oldest-paper")

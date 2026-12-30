@@ -1,175 +1,90 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Provides the shared route app bar for desktop and mobile layouts.
-///
-/// Route shells compose navigation and controls once. Measured widths shorten
-/// ordered groups while each control retains its popup and focus identity.
-class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const CustomAppBar({
-    required this.navigation,
-    required this.primary,
-    required this.actions,
-    this.backgroundColor,
-    this.height = 48.0,
-    super.key,
-  });
-
-  /// Color used for the bar and its surface. The app bar theme is the fallback.
-  final Color? backgroundColor;
-
-  /// Bar height in logical pixels.
-  final double height;
-
-  /// Route owned workspace navigation.
-  final Widget navigation;
-
-  /// One persistent primary control.
-  final AppBarItem primary;
-
-  /// Keyed controls using ordered fitting groups.
-  final List<AppBarItem> actions;
-
-  @override
-  Size get preferredSize => Size.fromHeight(height);
-
-  @override
-  Widget build(BuildContext context) {
-    final color =
-        backgroundColor ??
-        Theme.of(context).appBarTheme.backgroundColor ??
-        Theme.of(context).colorScheme.surface;
-
-    return Pane(
-      id: "appbar",
-      margin: EdgeInsets.only(top: 2, left: 2, right: 2),
-      borderRadius: context.shapes.mediumBorderRadius,
-      child: SafeArea(
-        bottom: false,
-        child: SizedBox(
-          height: height,
-          child: Material(
-            color: color,
-            borderRadius: context.shapes.mediumBorderRadius,
-            child: Surface(
-              color: color,
-              foreground: backgroundColor == null
-                  ? context.colors.contentPrimary
-                  : color.on(context),
-              secondaryForeground: backgroundColor == null
-                  ? context.colors.contentSecondary
-                  : null,
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.space2,
-                ),
-                child: CustomAppBarLayout(
-                  spacing: context.spacing.space2,
-                  navigation: navigation,
-                  primary: primary,
-                  actions: actions,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Opens the route supplied navigation surface with its provider scope intact.
+/// Opens the sidebar in a sheet, where the window is too narrow for one. The
+/// sheet leaves once a person went somewhere.
 class SidebarMenuButton extends StatelessWidget {
-  const SidebarMenuButton({
-    required this.sidebar,
-    this.tooltip = "Open navigation",
-    this.icon = const Icon(Icons.menu),
-    super.key,
-  });
+  const SidebarMenuButton({required this.sidebar, super.key});
 
   final Widget sidebar;
-  final String tooltip;
-  final Widget icon;
 
   @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      icon: icon,
-      onPressed: () {
-        showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (ctx) => UncontrolledProviderScope(
-            container: ProviderScope.containerOf(context),
-            child: _MobileSidebarMenu(child: sidebar),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => Button.icon(
+    label: "Open navigation",
+    icon: const Icon(Icons.menu_rounded),
+    onPressed: () => showPanelSheet<void>(
+      context: context,
+      builder: (context) => _SidebarSheet(child: sidebar),
+    ),
+  );
 }
 
-class _MobileSidebarMenu extends StatelessWidget {
-  const _MobileSidebarMenu({required this.child});
+class _SidebarSheet extends HookConsumerWidget {
+  const _SidebarSheet({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return Surface(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      foreground: context.colors.contentPrimary,
-      secondaryForeground: context.colors.contentSecondary,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const ModalHeader(),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.space4,
-                  ),
-                  child: child,
-                ),
-              ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final router = ref.watch(navigationRouterProvider);
+    useEffect(() {
+      final path = router.currentPath;
+      var left = false;
+      void moved() {
+        if (left || path == router.currentPath || !context.mounted) return;
+        left = true;
+        Navigator.of(context).pop();
+      }
+
+      router.addListener(moved);
+      return () => router.removeListener(moved);
+    }, [router]);
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.8,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: context.spacing.space3),
+        child: child,
       ),
     );
   }
 }
 
-/// Composes workspace selectors with shared spacing and horizontal scrolling.
-///
-/// Route selection and selector popup ownership remain with each child.
-class AppBarBreadcrumbs extends StatelessWidget {
-  const AppBarBreadcrumbs({required this.children, super.key});
-  final List<Widget> children;
+/// Where a person is, from the widest place to the closest. Each of [places]
+/// switches to another one like it.
+class AppBarPlaces extends StatelessWidget {
+  const AppBarPlaces({required this.places, super.key});
+
+  final List<Widget> places;
+
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: context.spacing.space2,
-      children: [
-        for (var index = 0; index < children.length; index++) ...[
-          if (index > 0)
-            Icones(
-              MaterialSymbols.chevron_right,
-              size: 16,
-              color: context.colors.contentSecondary,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      // With too little room the closest place stays in view.
+      reverse: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (index, place) in places.indexed) ...[
+            if (index > 0)
+              ExcludeSemantics(
+                child: Text(
+                  "/",
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: context.colors.contentSecondary.withValues(
+                      alpha: 0.4,
+                    ),
+                  ),
+                ),
+              ),
+            // As wide as what is in view at most, so it shortens its name
+            // instead of losing the side with its icon.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+              child: place,
             ),
-          children[index],
+          ],
         ],
-      ],
+      ),
     ),
   );
 }

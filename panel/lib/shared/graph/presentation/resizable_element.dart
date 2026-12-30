@@ -14,7 +14,6 @@ class ResizableElement extends HookConsumerWidget {
     required this.onResizeEnd,
     required this.child,
     required this.cellSize,
-    this.handleSize = 25,
     this.onResizeCancel,
     super.key,
   });
@@ -26,7 +25,10 @@ class ResizableElement extends HookConsumerWidget {
   final VoidCallback? onResizeCancel;
   final Widget child;
   final double cellSize;
-  final double handleSize;
+
+  /// How large the corner is that resizes. All of it lies on the element, as
+  /// new lines are drawn from outside of it.
+  static const handleSize = 24.0;
 
   /// What assistive technology reads for the corner resize handle.
   static const resizeHandleLabel = "Resize";

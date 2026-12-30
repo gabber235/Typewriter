@@ -5,9 +5,9 @@ import "package:widgetbook_workspace/data/design_system/domain_color_showcase.da
 import "package:widgetbook_workspace/support/story.dart";
 
 @widgetbook.UseCase(
-  name: "Default",
+  name: "Colors for Books, Tags and Pages",
   type: DomainColorShowcase,
-  path: "app/design_system",
+  path: "Building blocks/Colors and icons",
 )
 Widget domainColorShowcaseUseCase(BuildContext context) {
   return const Story([], at: PanelLocation.component(DomainColorShowcase()));

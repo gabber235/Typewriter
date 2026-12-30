@@ -11,15 +11,16 @@ void main() {
         Center(
           child: RevealedActions(
             actions: [
-              IconButton(
-                tooltip: "Clear",
+              Button.icon(
+                label: "Clear",
                 onPressed: () => pressed.add("Clear"),
                 icon: const Icon(Icons.close),
               ),
             ],
-            child: FilledButton(
+            child: Button(
               onPressed: () => pressed.add("Fill"),
-              child: const Text("Fill"),
+              label: "Fill",
+              strength: ButtonStrength.solid,
             ),
           ),
         ),
@@ -50,13 +51,13 @@ void main() {
       "their space", (tester) async {
     await show(tester);
     final pointer = await mouse(tester);
-    final place = tester.getRect(find.text("Fill"));
+    final place = tester.getRect(find.widgetWithText(Button, "Fill"));
     expect(shown(tester), 0);
 
     await pointer.moveTo(tester.getCenter(find.text("Fill")));
     await tester.pumpAndSettle();
     expect(shown(tester), 1);
-    expect(tester.getRect(find.text("Fill")), place);
+    expect(tester.getRect(find.widgetWithText(Button, "Fill")), place);
 
     await pointer.moveTo(Offset.zero);
     await tester.pumpAndSettle();

@@ -38,6 +38,17 @@ final class GraphGridRect {
   int get bottom => y + height;
   Offset get center => Offset(x + width / 2, y + height / 2);
 
+  /// Whether [point] is over it. Of two that touch, only one holds a point.
+  bool holds(Offset point) =>
+      point.dx >= x && point.dx < right && point.dy >= y && point.dy < bottom;
+
+  /// Whether all of [other] is over it.
+  bool contains(GraphGridRect other) =>
+      other.x >= x &&
+      other.y >= y &&
+      other.right <= right &&
+      other.bottom <= bottom;
+
   GraphGridRect translate(int dx, int dy) =>
       GraphGridRect._(x: x + dx, y: y + dy, width: width, height: height);
 
@@ -91,36 +102,4 @@ extension GraphGridRectCollection on Iterable<GraphGridRect> {
       height: bottom - top,
     );
   }
-}
-
-/// Returns the graph centering point in grid coordinates.
-///
-/// Each rectangle contributes a base mass of one plus its pixel area scaled by
-/// 0.001. [cellSize] therefore changes the relative influence of large nodes.
-/// Empty input has no center and returns null.
-Offset? graphCenterOfMass(
-  Iterable<GraphGridRect> rects, {
-  required double cellSize,
-}) {
-  if (!cellSize.isFinite || cellSize <= 0) {
-    throw ArgumentError.value(
-      cellSize,
-      "cellSize",
-      "Must be finite and positive",
-    );
-  }
-  final values = rects.toList(growable: false);
-  if (values.isEmpty) return null;
-
-  var totalMass = 0.0;
-  var weightedX = 0.0;
-  var weightedY = 0.0;
-  for (final rect in values) {
-    final pixelArea = rect.width * cellSize * rect.height * cellSize;
-    final mass = 1.0 + pixelArea * 0.001;
-    totalMass += mass;
-    weightedX += rect.center.dx * mass;
-    weightedY += rect.center.dy * mass;
-  }
-  return Offset(weightedX / totalMass, weightedY / totalMass);
 }

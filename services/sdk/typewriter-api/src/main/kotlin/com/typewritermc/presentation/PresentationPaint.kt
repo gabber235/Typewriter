@@ -84,16 +84,20 @@ fun stateNumber(
 /**
  * An animated change of [length] that progresses along [curve], such as
  * `transition(DisplayDelay(750), PresentationCurve.ElasticOutWrapper(0.9))` for a spring whose overshoot period is 0.9.
+ * It starts [after] a while, so a state that is only passed through shows nothing.
  */
 fun transition(
     length: DisplayDelay,
     curve: PresentationCurve = PresentationCurve.LINEAR,
-): PresentationTransition = PresentationTransition(milliseconds = length.milliseconds, curve = curve).requireValid()
+    after: DisplayDelay = DisplayDelay(0),
+): PresentationTransition =
+    PresentationTransition(milliseconds = length.milliseconds, curve = curve, delayMilliseconds = after.milliseconds).requireValid()
 
 /** Rejects negative durations, elastic periods that are not finite and positive, and unknown curves. */
 internal fun PresentationTransition.requireValid(): PresentationTransition =
     apply {
         require(milliseconds >= 0) { "Presentation transitions cannot have a negative duration." }
+        require(delayMilliseconds >= 0) { "Presentation transitions cannot start before their state." }
         when (val curve = curve) {
             PresentationCurve.LINEAR, PresentationCurve.EASE_IN_OUT, PresentationCurve.EASE_OUT, PresentationCurve.EMPHASIZED -> {
                 Unit

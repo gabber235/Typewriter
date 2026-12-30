@@ -559,7 +559,7 @@ extension _PortableContentRendering on PortablePresentationNodeRenderer {
             : now.toLocal();
         final description = display.describeRelativeTo(now: displayNow);
         useRefreshAt(description.nextRefreshAt, now: clock.now);
-        final tooltipKey = useMemoized(GlobalKey<TooltipState>.new);
+        final tooltipKey = useMemoized(GlobalKey<RawTooltipState>.new);
         final label = content.style == skir.RelativeTimeStyle.compact
             ? description.compact
             : description.natural;
@@ -568,12 +568,12 @@ extension _PortableContentRendering on PortablePresentationNodeRenderer {
           Localizations.localeOf(context).toLanguageTag(),
         ).format(display);
         return Tooltip(
-          key: tooltipKey,
+          state: tooltipKey,
           message: exact,
           child: Focus(
             onFocusChange: (focused) {
               if (!focused) {
-                Tooltip.dismissAllToolTips();
+                RawTooltip.dismissAllToolTips();
                 return;
               }
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -618,72 +618,39 @@ extension _PortableContentRendering on PortablePresentationNodeRenderer {
       return Duration(milliseconds: milliseconds);
     }
 
+    bool has(Object? Function(skir.InputAppearance) asks) =>
+        _hasControlAppearance(childScope, options?.appearance, asks);
     final border = style.decoration.border;
-    final theme = Theme.of(context);
-    final native = theme.tooltipTheme;
-    final nativeDecoration = native.decoration is BoxDecoration
-        ? native.decoration! as BoxDecoration
-        : BoxDecoration(
-            color: context.colors.surfaceRaised,
-            borderRadius: context.shapes.mediumBorderRadius,
-          );
-    final hasPaint =
-        _hasControlAppearance(childScope, options?.appearance, (a) => a.fill) ||
-        _hasControlAppearance(
-          childScope,
-          options?.appearance,
-          (a) => a.border,
-        ) ||
-        _hasControlAppearance(childScope, options?.appearance, (a) => a.radius);
-    final decoration = !hasPaint
-        ? null
-        : nativeDecoration.copyWith(
-            color: style.decoration.fillColor,
-            border:
-                _hasControlAppearance(
-                  childScope,
-                  options?.appearance,
-                  (a) => a.border,
-                )
-                ? Border.fromBorderSide(border?.borderSide ?? BorderSide.none)
-                : null,
-            borderRadius:
-                _hasControlAppearance(
-                      childScope,
-                      options?.appearance,
-                      (a) => a.radius,
-                    ) &&
-                    border is OutlineInputBorder
-                ? border.borderRadius
-                : null,
-          );
-    final nativeText =
-        native.textStyle ??
-        theme.textTheme.bodyMedium!.copyWith(
-          color: context.colors.contentPrimary,
-        );
     final text = _nativeAppearanceTextStyle(
       childScope,
       options?.appearance,
       style,
     );
-    final tooltipKey = GlobalKey<TooltipState>();
+    final tooltipKey = GlobalKey<RawTooltipState>();
     return Tooltip(
-      key: tooltipKey,
+      state: tooltipKey,
       message: (message as _ResolvedValue<String>).value,
-      textStyle: text == null ? null : nativeText.merge(text),
-      padding:
-          style.padding ??
-          (style.dense == true ? const EdgeInsets.all(6) : null),
-      decoration: decoration,
-      waitDuration: duration(options?.waitMilliseconds),
-      showDuration: duration(options?.showMilliseconds),
-      preferBelow: options?.preferBelow,
+      look: TooltipLook(
+        card: PointingCardLook(
+          fill: has((a) => a.fill) ? style.decoration.fillColor : null,
+          side: has((a) => a.border) ? border?.borderSide : null,
+          radius: has((a) => a.radius) && border is OutlineInputBorder
+              ? border.borderRadius
+              : null,
+        ),
+        text: text,
+        padding:
+            style.padding ??
+            (style.dense == true ? const EdgeInsets.all(6) : null),
+        waits: duration(options?.waitMilliseconds),
+        stays: duration(options?.showMilliseconds),
+        below: options?.preferBelow,
+      ),
       child: Focus(
         skipTraversal: _hasFocusableContent(tooltip.child),
         onFocusChange: (focused) {
           if (!focused) {
-            Tooltip.dismissAllToolTips();
+            RawTooltip.dismissAllToolTips();
             return;
           }
           WidgetsBinding.instance.addPostFrameCallback(
@@ -797,7 +764,71 @@ extension _PortableParagraphRendering on TextSpan {
         locale: locale,
       ),
     };
-    return paragraph.selectable ? SelectionArea(child: widget) : widget;
+    final whole = _WholeLines(most: paragraph.maxLines, child: widget);
+    return paragraph.selectable ? SelectionArea(child: whole) : whole;
+  }
+}
+
+/// Ends a text in a short space after the last line that fits completely,
+/// instead of cutting through the next one. Large text sizes come here first.
+class _WholeLines extends SingleChildRenderObjectWidget {
+  const _WholeLines({required this.most, required super.child});
+
+  /// The most lines the text may have in a large space.
+  final int? most;
+
+  @override
+  _RenderWholeLines createRenderObject(BuildContext context) =>
+      _RenderWholeLines(most);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderWholeLines renderObject,
+  ) => renderObject.allow(most);
+}
+
+class _RenderWholeLines extends RenderProxyBox {
+  _RenderWholeLines(this._most);
+
+  int? _most;
+
+  void allow(int? most) {
+    if (most == _most) return;
+    _most = most;
+    markNeedsLayout();
+  }
+
+  /// The text in [from], which may stand in a selection or a fitter.
+  static RenderParagraph? _textIn(RenderObject? from) {
+    if (from == null || from is RenderParagraph) {
+      return from as RenderParagraph?;
+    }
+    RenderParagraph? found;
+    from.visitChildren((child) => found ??= _textIn(child));
+    return found;
+  }
+
+  void _layOutWith(RenderParagraph? text, int? lines) {
+    if (text != null && text.maxLines != lines) {
+      invokeLayoutCallback<BoxConstraints>((_) => text.maxLines = lines);
+    }
+    child!.layout(constraints, parentUsesSize: true);
+    size = child!.size;
+  }
+
+  @override
+  void performLayout() {
+    if (child == null) return super.performLayout();
+    _layOutWith(_textIn(child), _most);
+    final text = _textIn(child);
+    if (text == null || !text.softWrap) return;
+    final room = text.constraints.maxHeight + 0.5;
+    if (!room.isFinite || text.textSize.height <= room) return;
+    _layOutWith(text, 1);
+    final line = text.textSize.height;
+    if (line <= 0) return;
+    _layOutWith(text, max(1, room ~/ line));
   }
 }
 
@@ -959,8 +990,8 @@ MarkdownStyleSheet _markdownStyleSheet(
   final spacing = context.spacing;
   final shapes = context.shapes;
   final body = textTheme.bodyMedium!;
-  final code = textTheme.labelMedium!.copyWith(
-    fontWeight: body.fontWeight,
+  final code = textTheme.labelMedium!.technical.copyWith(
+    fontVariations: body.fontVariations,
     backgroundColor: colors.surfaceContainerHighest,
   );
   return MarkdownStyleSheet(
@@ -981,7 +1012,7 @@ MarkdownStyleSheet _markdownStyleSheet(
     h6: textTheme.bodyLarge,
     h6Padding: EdgeInsets.zero,
     em: body.copyWith(fontStyle: FontStyle.italic),
-    strong: textTheme.titleSmall,
+    strong: body.copyWith(fontVariations: const [.weight(600)]),
     del: body.copyWith(decoration: TextDecoration.lineThrough),
     blockquote: body,
     img: body,
@@ -1008,7 +1039,6 @@ MarkdownStyleSheet _markdownStyleSheet(
     blockquoteDecoration: BoxDecoration(
       color: colors.surfaceContainerHighest,
       borderRadius: shapes.smallBorderRadius,
-      border: Border(left: BorderSide(color: colors.primary, width: 3)),
     ),
     codeblockPadding: EdgeInsets.all(spacing.space2),
     codeblockDecoration: BoxDecoration(

@@ -32,9 +32,11 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import skirout.editor.v1.action.EditorAction
 import skirout.editor.v1.catalog.PresentationRole
+import skirout.editor.v1.consequence.Recovery
 import skirout.editor.v1.expression.ExpressionInput
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.presentation.ButtonElement
+import skirout.editor.v1.presentation.HeaderItem
 import skirout.editor.v1.presentation.PresentationElement
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.RecordForm
@@ -178,5 +180,82 @@ val ButtonActionsTest by testSuite {
                 }
             }
         }.message shouldContain "Secondary action"
+    }
+
+    test("everything that can be pressed tells the consequence its action carries") {
+        val binding = PresentationBuildBinding(catalog.ready(GREETING.use()).presentationTemplate(), PresentationRole.INSPECTOR)
+        val consequence = forGood("Every player starts over.") afterReading "Read this"
+        val nodes =
+            DefaultPresentationRuntime()
+                .build(binding) { scope ->
+                    val title: PresentedField<String, TextControl> = scope.field("title", TextControl::class)
+                    val wipe = emit(AskedAction(title.input.boundPath())) withConsequence consequence
+                    val header: HeaderScope.() -> Unit = {
+                        button(HeaderItemId("wipe")) {
+                            icon(literal("lucide:x"))
+                            label(literal("Wipe"))
+                            action(wipe)
+                        }
+                        toggle(HeaderItemId("switch")) {
+                            label(literal("Wipe"))
+                            checked(literal(true))
+                            action(wipe)
+                        }
+                    }
+                    scope.node("all", header = header) {
+                        button(literal("Wipe"), wipe) { secondary("wipe", literal("lucide:x"), literal("Wipe"), wipe) }
+                        iconButton(literal("lucide:x"), literal("Wipe"), wipe)
+                        menu { item("wipe", literal("Wipe"), wipe) }
+                    }
+                }.layout
+                .allNodes()
+        val told =
+            nodes.flatMap { node ->
+                node.header?.items.orEmpty().map { item ->
+                    when (item) {
+                        is HeaderItem.ButtonWrapper -> item.value.consequence
+                        is HeaderItem.BooleanToggleWrapper -> item.value.consequence
+                        else -> null
+                    }
+                } +
+                    when (val element = node.element) {
+                        is PresentationElement.ButtonWrapper -> {
+                            listOf(element.value.consequence) + element.value.secondary.map { it.consequence }
+                        }
+
+                        is PresentationElement.IconButtonWrapper -> {
+                            listOf(element.value.consequence)
+                        }
+
+                        is PresentationElement.MenuWrapper -> {
+                            element.value.items.map { it.consequence }
+                        }
+
+                        else -> {
+                            emptyList()
+                        }
+                    }
+            }
+
+        told shouldBe
+            List(6) {
+                skirout.editor.v1.consequence.Consequence(
+                    outcome = literal("Every player starts over.").toNode(),
+                    recovery = Recovery.NEVER,
+                    readFirst = literal("Read this").toNode(),
+                )
+            }
+    }
+
+    test("an action that needs no thought tells nothing, and one with a blank outcome is refused") {
+        fun PresentationBuildScope.fill(consequence: Consequence?) {
+            val title: PresentedField<String, TextControl> = field("title", TextControl::class)
+            val action = emit(AskedAction(title.input.boundPath()))
+            button(literal("Fill"), if (consequence == null) action else action withConsequence consequence)
+        }
+
+        button { fill(null) }.consequence shouldBe null
+        button { fill(undoable()) }.consequence?.outcome shouldBe null
+        shouldThrow<IllegalArgumentException> { button { fill(forGood(" ")) } }.message shouldContain "cannot be blank"
     }
 }

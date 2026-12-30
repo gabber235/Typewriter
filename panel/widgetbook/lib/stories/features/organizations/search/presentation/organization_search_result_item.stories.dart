@@ -7,7 +7,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// A primary search row for an organization, or for the command that
 /// creates one.
-@widgetbook.UseCase(name: "Default", type: OrganizationSearchResultItem)
+@widgetbook.UseCase(
+  name: "Result for an organization",
+  type: OrganizationSearchResultItem,
+  path: "Search/Results",
+)
 Widget organizationSearchResultItemUseCase(BuildContext context) {
   final organizations = storyOrganizations(Generator(context.knobs.seed()), 3);
   final result = context.knobs.object.dropdown(
@@ -27,7 +31,7 @@ Widget organizationSearchResultItemUseCase(BuildContext context) {
     const [],
     at: PanelLocation.component(
       SizedBox(
-        width: 560,
+        width: 860,
         child: switch (result) {
           "Create" => CreateOrganizationSearchResultItem(
             focused: focused,

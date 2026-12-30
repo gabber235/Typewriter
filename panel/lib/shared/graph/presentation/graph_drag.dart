@@ -32,7 +32,6 @@ class GraphDragSource<T extends GraphDragData> {
   Offset? _startPosition;
 
   GraphDragPayload<T> get payload => _active ?? _prepared!;
-  ValueListenable<GraphDragSession?>? get state => _scope?.controller.dragState;
 
   /// Refreshes the next offer without changing an active avatar snapshot.
   void prepare(T value) {
@@ -44,25 +43,43 @@ class GraphDragSource<T extends GraphDragData> {
     }
   }
 
+  /// Where the hand holds it, and how far from the corner of what shows there.
+  /// [asItself] tells that this is the element, at the size it has on screen,
+  /// and not something smaller that stands for it.
   Offset anchor(
     GraphDragPayload<T> offered,
     Draggable<Object> draggable,
     BuildContext context,
-    Offset position,
-  ) {
+    Offset position, {
+    bool asItself = true,
+  }) {
     // Each callback captures offered, the same immutable Draggable.data.
     if (!_closed && identical(draggable.data, offered)) {
       _startPosition = position;
     }
-    return childDragAnchorStrategy(draggable, context, position);
+    if (!asItself) return offered.anchor = beside;
+    final box = context.findRenderObject()! as RenderBox;
+    final at = box.globalToLocal(position);
+    offered.grip = Offset(
+      box.size.width == 0 ? 0.5 : at.dx / box.size.width,
+      box.size.height == 0 ? 0.5 : at.dy / box.size.height,
+    );
+    return offered.anchor = at * scaleOf(box);
   }
 
-  void begin(GraphDragPayload<T> offered) {
+  /// What only stands for an element goes beside the pointer.
+  static const beside = Offset(-14, -12);
+
+  /// How large [box] is on screen, as on a canvas that is zoomed.
+  static double scaleOf(RenderBox box) =>
+      box.getTransformTo(null).getMaxScaleOnAxis();
+
+  void begin(GraphDragPayload<T> offered, {required int finger}) {
     final position = _startPosition;
     if (_closed ||
         !identical(_prepared, offered) ||
         position == null ||
-        !offered.start()) {
+        !offered.start(finger: finger)) {
       return;
     }
     _active = offered;
@@ -79,29 +96,6 @@ class GraphDragSource<T extends GraphDragData> {
     }
   }
 
-  void update(GraphDragPayload<T> offered, DragUpdateDetails details) {
-    if (_closed || !identical(_active, offered)) return;
-    offered.pointer = details.globalPosition;
-    final scope = _scope;
-    if (scope == null) return;
-    scope.controller.updateDrag(
-      offered,
-      details.globalPosition,
-      inside: scope.containsGlobalPosition(details.globalPosition),
-    );
-  }
-
-  bool isInsideGraph(GraphDragPayload<T> offered) =>
-      identical(_scope?.controller.value?.payload, offered) &&
-      (_scope?.controller.value?.inside ?? false) &&
-      offered.isDragging;
-
-  bool showFeedback(GraphDragPayload<T> offered) =>
-      offered.isDragging &&
-      !_closed &&
-      (_scope == null ||
-          (_scope.controller.ownsDrag(offered) && !isInsideGraph(offered)));
-
   /// Retires this avatar without clearing another source session.
   void end(GraphDragPayload<T> offered) {
     offered.retire();
@@ -111,17 +105,12 @@ class GraphDragSource<T extends GraphDragData> {
     if (!_closed) _rebuild();
   }
 
+  /// The source goes away. What a person drags from it stays in their hand.
   void close() {
     if (_closed) return;
     _closed = true;
     final active = _active;
-    _prepared?.retire();
-    active?.retire();
-    // The payload notification and graph projection cleanup run safely after
-    // source element disposal. Flutter still owns a surviving avatar.
-    if (active != null) {
-      scheduleMicrotask(() => _scope?.controller.endDrag(active));
-    }
+    if (!identical(_prepared, active)) _prepared?.retire();
   }
 }
 

@@ -428,7 +428,7 @@ void main() {
       group: first.group,
       apply: (edit) => edit.set(at, skir.DataValue.wrapStringValue("Final")),
     );
-    final saving = editing.save(first.group);
+    final saving = editing.workspace.save(first.group);
     await Future<void>.delayed(Duration.zero);
     final request = realm.saves.single.edit;
     expect(realm.document.facts.conflicts(request.expectations), isEmpty);
@@ -811,7 +811,7 @@ void main() {
         "50",
         policy: EditorCommitPolicy.applyResource,
       ) as EditStaged;
-      final saving = workspace.save(moved.group);
+      final saving = workspace.workspace.save(moved.group);
       await Future<void>.delayed(Duration.zero);
       expect(realm.saves, hasLength(1));
       realm.saves.single.confirm();
@@ -862,7 +862,7 @@ void main() {
         workspace.state.groups[second.group]!.phase,
         isA<EditGroupAwaitingDependency>(),
       );
-      await workspace.save(second.group);
+      await workspace.workspace.save(second.group);
       expect(realm.saves, isEmpty);
       form.discard();
       expect(
@@ -978,7 +978,7 @@ void main() {
       await eventually(() => expect(form.dirty, isFalse));
 
       expect(read(realm.document), expected);
-      expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
+      expect(world.tellsOfUnsavedWork, isFalse);
     });
 
     test("an autosave of $saved whose reply was lost after it landed is saved "
@@ -994,7 +994,7 @@ void main() {
 
       expect(read(realm.document), expected);
       expect(read(form.document), expected);
-      expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
+      expect(world.tellsOfUnsavedWork, isFalse);
     });
   }
 
@@ -1055,7 +1055,7 @@ void main() {
       editing.document.valueAt(_name),
       skir.DataValue.wrapStringValue("First"),
     );
-    expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
+    expect(world.tellsOfUnsavedWork, isFalse);
   });
 
   test("a resent save answered while another save applies is saved, and so "
@@ -1096,7 +1096,7 @@ void main() {
       realm.document.valueAt(_position),
       skir.DataValue.wrapStringValue("1"),
     );
-    expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
+    expect(world.tellsOfUnsavedWork, isFalse);
   });
 
   test("a resend answered under a new catalog is saved while the saved "
@@ -1121,7 +1121,7 @@ void main() {
     realm.saves.last.confirm(saved: saved, observed: false);
 
     await eventually(() => expect(name.hasSubmittedWork, isFalse));
-    expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
+    expect(world.tellsOfUnsavedWork, isFalse);
 
     realm
       ..refreshFailure = null
@@ -1158,7 +1158,7 @@ void main() {
       await eventually(
         () => expect(name.phase, isA<EditGroupUncertain<AuthoringDocument>>()),
       );
-      expect(world.saveActivity, MutationActivityPhase.needsAttention);
+      expect(world.tellsOfUnsavedWork, isTrue);
 
       await name.save();
       await Future<void>.delayed(const Duration(milliseconds: 600));
@@ -1180,7 +1180,7 @@ void main() {
         realm.document.valueAt(_position),
         skir.DataValue.wrapStringValue("Local position"),
       );
-      expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
+      expect(world.tellsOfUnsavedWork, isFalse);
     },
   );
 
@@ -1373,7 +1373,7 @@ void main() {
           result,
           changedName ? isA<EditStageRejected>() : isA<EditStaged>(),
         );
-        if (result is EditStaged) workspace.discard(result.group);
+        if (result is EditStaged) workspace.workspace.discard(result.group);
       }
     },
   );
@@ -1464,9 +1464,9 @@ void main() {
         "Second",
         policy: EditorCommitPolicy.applyResource,
       ) as EditStaged;
-      final saving = workspace.save(first.group);
+      final saving = workspace.workspace.save(first.group);
       await Future<void>.delayed(Duration.zero);
-      unawaited(workspace.save(second.group));
+      unawaited(workspace.workspace.save(second.group));
       expect(realm.saves, hasLength(1));
       realm.saves.last.confirm();
       await Future<void>.delayed(Duration.zero);

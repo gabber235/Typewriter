@@ -65,7 +65,7 @@ A performer raises a hand in Minecraft. A session scoped stored request names th
 ## Who can act where
 
 1. Keep the existing distinction between user, Minecraft principal, session and engine. A target preference can follow the user across devices. A control relationship belongs to a particular player session and authorized surface. Neither implies an account link.
-2. An open tool registers a fresh view id under the tab session. The user explicitly follows or accepts a tool. Either end can invite. With no link use a short lived, single use invitation scoped to the realm and approved by the other end. A creator may observe multiple authorized players. Every acting control shows its player, track and tool. A performer can revoke or leave in game.
+2. An open tool registers a fresh view id under the tab session. The user explicitly follows or accepts a tool. Following what a player selects starts at once: the player is neither asked nor told, since it only reads. For control either end can invite. With no link use a short lived, single use invitation scoped to the realm and approved by the other end. A creator may observe multiple authorized players. Every acting control shows its player, track and tool. A performer can revoke or leave in game.
 3. Bind the caller at the gateway and check realm, membership, capability, allowed operation, subject and resource scope. Paper checks its player permission. The panel engine verifies the tab. A view id selects a recipient, never proves authority. Recheck on reconnect, changes of scope and execution. Keep the verified actor distinct from the initiating player and the target. An arbitrary tab cannot forge a join, a cue or an edit on behalf of another user.
 4. Closing a pane retires its registration. An old focus event cannot navigate a replacement pane. Closing a tab removes its previews and releases controls it owns. A game tool started independently can continue. Another client may join by authorization and reconstruct state. No side effect is replayed on reconnect.
 5. Where two activities require the same controls, use [Hold clashes](interactions.md#clashes). Refuse with a reason or explicitly replace the conflicting activity as a whole. A sidebar can coexist with a camera. Stop and release name the exact activation, including when a tool is reopened. Local escape and restoring controls must work even when the realm is unreachable.
@@ -97,6 +97,29 @@ Each page names the recording engine run. Queued work names the publication at e
 A tab reads through the panel engine (`ReadEvidence`), which verifies the user and the tab. The engine that has the evidence serves only the service that owns the realm (`ReadEngineEvidence`), checks that the panel engine holds the tab and asks its own `InspectionAccess` parts on every read. Without such a part nobody may read, and none exists yet: who gets access is not decided. The panel has no X-ray window either. So the engine records and answers, and nobody can look at it yet (node 19). A pane can name an engine and lane in `WatchView` before its first read. The panel engine uses the verified tab to resolve the current grant and watches `EvidenceAdvanced` through the live graph. The pane receives only a watch id and the latest record number, or an empty answer when it has no current value. The inspection key stays inside the engines. A pane renewal keeps the view open. Only an authorized read extends the inspection. A missed update clears the pane’s cursors until a fresh view supplies them.
 
 A permitted read starts or renews an inspection for 30 seconds. The panel groups pending reads and watches under a private grant for the tab and lane. It checks access again when a page returns. A refusal retires the grant and asks each recording engine to close its inspection by id. A delayed response cannot restore that grant, even if the viewer regains access. A fresh grant gets a new inspection id so a delayed close cannot end it. If the engine is unreachable the lease expires on its own. Recording ends and the window is discarded when the last inspection closes or expires.
+
+### What the panel shows
+
+The panel shows two lights. Their source decides which one, so no entry declares a kind.
+
+| Light | Means | Source |
+| --- | --- | --- |
+| Lit, without movement | True for the player now | A live value of the entry and the player: `InAudience`, `Running`, `ScenePlaying` |
+| Outline with its age, after one flash | Happened at a moment | Evidence records |
+| Light along a line, once | The step at one end caused the step at the other | `causes` of a record |
+
+A record without an end never counts as true now, because a finish can be missing from the window.
+
+A trigger is an entry with the event that came to it, so entering and leaving one audience are two triggers. The panel keeps the last path per player and trigger for as long as the tab is open, because the engine discards its window. A path stays until its trigger runs again for that player or a person clears it. Clearing leaves what is true now, and what the same run does afterwards still shows.
+
+The panel works on example data. It still needs:
+
+- An `InspectionAccess` part that lets somebody read evidence.
+- One watch for the live values of the entries on a page for one player, with `since`, the expected end of a wait such as `DelayDue.at`, and the value of the condition that keeps an audience out. `AudienceMember.since` stands beside `InAudience`, and no reason is kept for a false criterion.
+- The end of a step, joined to the occurrence that started it. `Running` has a `Step` and evidence has an `OccurrenceId`, and nothing links the two.
+- The entry and event at the root of a chain on each record. Without it a path whose first records were evicted has no trigger.
+- What an entry came to in words, such as the message that was read, and what its formulas gave. Evidence holds neither on purpose, so this needs a separate watch with its own permission.
+- The time on the engine beside each page. Ages compare `at` with the clock of the browser.
 
 ## Where the implementation belongs
 

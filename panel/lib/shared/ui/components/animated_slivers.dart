@@ -30,9 +30,7 @@ class SliverAnimatedGap extends StatelessWidget {
   Widget build(BuildContext context) => SliverToBoxAdapter(
     child: AnimatedContainer(
       height: extent,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 300),
+      duration: context.motion(const Duration(milliseconds: 300)),
     ),
   );
 }
@@ -65,21 +63,14 @@ class AnimatedSliverList<T> extends HookWidget {
       );
       return reduced
           ? child
-          : ElasticTransition(
-              animation: animation,
-              child: StaggerEntrance(child: child),
-            );
+          : RowTransition(animation: animation, child: child);
     }
 
     final collection = useSliverAnimatedList(
       items: items,
       identity: identity,
-      insertDuration: reduced
-          ? Duration.zero
-          : const Duration(milliseconds: 300),
-      removeDuration: reduced
-          ? Duration.zero
-          : const Duration(milliseconds: 180),
+      insertDuration: reduced ? Duration.zero : RowTransition.arrival,
+      removeDuration: reduced ? Duration.zero : RowTransition.departure,
       removedItemBuilder: (context, item, animation) =>
           row(context, item, animation, departing: true),
     );

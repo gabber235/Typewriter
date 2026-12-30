@@ -71,13 +71,39 @@ final class RealmUndo {
   /// latest change is the one the user made last. Returns why nothing was
   /// done, or null once it is done. Throws a [SubmissionException] when the
   /// Realm did not answer.
-  Future<String?> take(HistoryStep step) {
-    final taken = _last.then((_) => _withEditing(step));
+  Future<String?> take(HistoryStep step) =>
+      _next((editing, history) => _take(step, editing, history));
+
+  /// Brings back [resources], which this user deleted in one step, and leaves
+  /// what they changed since. It waits its turn and answers like [take].
+  Future<String?> takeBackDeletion(Set<skir.ResourceId> resources) =>
+      _next((editing, history) async {
+        final work = _ref.read(localWorkControllerProvider);
+        if (editing.state.confirmed == null) await editing.refreshConfirmed();
+        final saved = await editing.saveAutomatic();
+        final author = history.author();
+        final commit = await _find(
+          history,
+          (commits, {required complete}) =>
+              commits.deletionOf(resources, by: author, complete: complete),
+        );
+        if (commit == null) return saved ? _forgotten : _notSaved;
+        return history.reverse(
+          commit.id,
+          step: HistoryStep.undo,
+          resources: commit.resources,
+          editing: editing,
+          work: work,
+        );
+      });
+
+  Future<String?> _next(_HistoryRequest request) {
+    final taken = _last.then((_) => _withEditing(request));
     _last = taken.then((_) {}, onError: (Object _) {});
     return taken;
   }
 
-  Future<String?> _withEditing(HistoryStep step) async {
+  Future<String?> _withEditing(_HistoryRequest request) async {
     if (!_ref.mounted) return null;
     // A save can outlive the editor that started it. History also needs
     // its provider while the request reads pages and prepares the reversal.
@@ -85,7 +111,7 @@ final class RealmUndo {
     final history = _ref.listen(realmHistoryProvider(_scope), (_, _) {});
     final lease = _ref.listen(realmEditingProvider(_scope), (_, _) {});
     try {
-      return await _take(step, lease.read(), history.read());
+      return await request(lease.read(), history.read());
     } finally {
       lease.close();
       history.close();
@@ -101,26 +127,35 @@ final class RealmUndo {
     final work = _ref.read(localWorkControllerProvider);
     if (editing.state.confirmed == null) await editing.refreshConfirmed();
     if (!await editing.saveAutomatic()) {
-      return "Your latest change is not saved yet. Save or discard it first";
+      return _notSaved;
     }
     if (editing.state.confirmed?.window == null) return _notLoaded;
-    final commit = await _find(step, history);
+    final author = history.author();
+    final commit = await _find(
+      history,
+      (commits, {required complete}) =>
+          commits.stepOf(author, step, complete: complete),
+    );
     if (commit == null) return "There is nothing to ${step.name}";
     return history.reverse(
       commit.id,
       step: step,
-      resources: {for (final change in commit.changes) change.at.resource},
+      resources: commit.resources,
       editing: editing,
       work: work,
     );
   }
 
+  /// The commit [search] finds in the history, read as far back as it asks.
   Future<skir.AuthoringCommit?> _find(
-    HistoryStep step,
     RealmHistory history,
+    HistoryStepResult Function(
+      List<skir.AuthoringCommit> commits, {
+      required bool complete,
+    })
+    search,
   ) async {
     const page = 50;
-    final author = history.author();
     final commits = <skir.AuthoringCommit>[];
     while (true) {
       final response = await history.read(
@@ -134,7 +169,7 @@ final class RealmUndo {
       }
       commits.addAll(response.value);
       final complete = response.value.length < page;
-      switch (commits.stepOf(author, step, complete: complete)) {
+      switch (search(commits, complete: complete)) {
         case HistoryStepFound(:final commit):
           return commit;
         case HistoryStepNeedsOlder() when !complete:
@@ -146,7 +181,29 @@ final class RealmUndo {
   }
 }
 
+typedef _HistoryRequest = Future<String?> Function(
+  RealmEditing editing,
+  RealmHistory history,
+);
+
 const _notLoaded = "The Realm is not loaded yet";
+const _notSaved =
+    "Your latest change is not saved yet. Save or discard it first";
+const _forgotten = "The Realm no longer remembers this change";
+
+extension on skir.AuthoringCommit {
+  Set<skir.ResourceId> get resources => {
+    for (final change in changes) change.at.resource,
+  };
+
+  Set<skir.ResourceId> get deleted => {
+    for (final change in changes)
+      if (change.change case skir.SavedChangeKind_resourceWrapper(
+        value: skir.SavedResourceChange(before: _?, after: null),
+      ))
+        change.at.resource,
+  };
+}
 
 extension CommitReversal on RealmHistory {
   /// Reverses [commit], which changed [resources], and shows in [editing] what
@@ -212,6 +269,23 @@ final class HistoryStepNone extends HistoryStepResult {
 }
 
 extension AuthoringHistorySteps on List<skir.AuthoringCommit> {
+  /// The latest commit [by] this author that deleted all [resources], in these
+  /// commits, newest first and [complete] when the Realm remembers no older
+  /// ones.
+  HistoryStepResult deletionOf(
+    Set<skir.ResourceId> resources, {
+    required skir.PrincipalId by,
+    required bool complete,
+  }) {
+    for (final commit in this) {
+      if (commit.actor.principal == by &&
+          commit.deleted.containsAll(resources)) {
+        return HistoryStepFound(commit);
+      }
+    }
+    return complete ? const HistoryStepNone() : const HistoryStepNeedsOlder();
+  }
+
   /// The commit of [author] that [step] reverses, in these commits, newest
   /// first and [complete] when the Realm remembers no older ones.
   ///
@@ -282,8 +356,7 @@ extension UndoAuthoringCommitResponseMessaging
   String get rejectionMessage => switch (this) {
     skir.UndoAuthoringCommitResponse_undoConflictErrorWrapper() =>
       "Something this change touched was changed since",
-    skir.UndoAuthoringCommitResponse.historyUnavailableError =>
-      "The Realm no longer remembers this change",
+    skir.UndoAuthoringCommitResponse.historyUnavailableError => _forgotten,
     skir.UndoAuthoringCommitResponse_rejectedErrorWrapper(:final value) =>
       value.rejectionMessage,
     skir.UndoAuthoringCommitResponse.forbiddenError =>

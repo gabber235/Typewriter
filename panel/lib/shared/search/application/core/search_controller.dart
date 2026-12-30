@@ -70,8 +70,7 @@ class SearchController<T> extends ChangeNotifier
   List<QuerySelectorDefinition> get selectors => _sourceController.selectors;
   String get query => _sourceController.query;
   SearchQueryContext get queryContext => _sourceController.queryContext;
-  List<QueryParseIssue> get validationIssues =>
-      _sourceController.validationIssues;
+  List<String> get validationIssues => _sourceController.validationIssues;
   SearchSelectionMode get selectionMode => _session.interaction.selectionMode;
   SearchCommandExecutionState get commandState => _commandController.state;
   bool get activationRunning => _activationRunning;
@@ -84,9 +83,9 @@ class SearchController<T> extends ChangeNotifier
   ) => _sourceController.completeSelector(request);
 
   List<SearchResult> _selectedResults = const [];
-  List<SearchResult> get selectedResults => _selectedResults;
 
-  final Set<String> _selectedIds = {};
+  var _picked = const PickedItems<String>();
+  List<String> get _selectedIds => _picked.items;
   List<String> get selectedIds => List.unmodifiable(_selectedIds);
   int get selectedCount => _selectedIds.length;
 
@@ -102,12 +101,36 @@ class SearchController<T> extends ChangeNotifier
           ),
         )
         .where((resolved) => resolved.state is! SearchCommandHidden)
-        .sorted(
-          (left, right) => right.command.presentation.priority.compareTo(
-            left.command.presentation.priority,
-          ),
-        );
+        .toList();
   }
+
+  /// The command that activating [result] runs, null when activating it does
+  /// something else.
+  ResolvedSearchCommand? primaryCommandFor(SearchResult result) {
+    final id = _session.interaction.activation.commandFor(result);
+    if (id == null) return null;
+    return commandsFor(result)
+        .firstWhereOrNull((resolved) => resolved.command.id == id);
+  }
+
+  /// What activating [result] does, for the button or key that does it.
+  String verbFor(SearchResult result) =>
+      primaryCommandFor(result)?.command.presentation.label ?? "Choose";
+
+  /// The commands of [result] besides the one that activating it runs.
+  List<ResolvedSearchCommand> secondaryCommandsFor(SearchResult result) {
+    final primary = _session.interaction.activation.commandFor(result);
+    return [
+      for (final resolved in commandsFor(result))
+        if (resolved.command.id != primary) resolved,
+    ];
+  }
+
+  /// Completes once the last command and all its effects are done.
+  Future<void> get outcomeApplied => _commandController.outcomeApplied;
+
+  /// Whether the last command is done and its effects still run.
+  bool get isApplyingOutcome => _commandController.isApplyingOutcome;
 
   SearchActivationState activationState(SearchResult result) {
     return _session.interaction.activation.evaluate(
@@ -205,29 +228,29 @@ class SearchController<T> extends ChangeNotifier
     );
   }
 
-  void toggleSelected(String id, {bool? isMultiSelect}) {
-    final selected = isSelected(id);
-    final multiSelect =
-        selectionMode == SearchSelectionMode.multiple &&
-        (isMultiSelect ?? HeldCommands.selectMore.isHeld);
-    switch ((selected, multiSelect)) {
-      case (true, true):
-        _selectedIds.remove(id);
-      case (true, false):
-        if (_selectedIds.length > 1) {
-          _selectedIds
-            ..clear()
-            ..add(id);
-        } else {
-          _selectedIds.clear();
-        }
-      case (false, true):
-        _selectedIds.add(id);
-      case (false, false):
-        _selectedIds
-          ..clear()
-          ..add(id);
-    }
+  /// Does what a click on result [id] means with the keys that are held now,
+  /// the same as in every list of the panel.
+  void pressResult(String id) {
+    final one = HeldCommands.selectOne.isHeld;
+    final range = HeldCommands.selectRange.isHeld;
+    _pick(switch (selectionMode) {
+      SearchSelectionMode.multiple when range => _picked.reach(id, [
+        for (final result in visibleResults) result.id,
+      ], keep: one),
+      SearchSelectionMode.multiple when one => _picked.toggle(id),
+      _ => _picked.only(id),
+    });
+  }
+
+  /// Selects result [id], or takes it out of the selection.
+  void toggleSelected(String id) => _pick(
+    selectionMode == SearchSelectionMode.multiple || isSelected(id)
+        ? _picked.toggle(id)
+        : _picked.only(id),
+  );
+
+  void _pick(PickedItems<String> picked) {
+    _picked = picked;
     _syncSelectedResults();
     notifyListeners();
   }
@@ -302,6 +325,42 @@ class SearchController<T> extends ChangeNotifier
     notifyListeners();
   }
 
+  /// The shown results that are not in a closed section, top down.
+  List<SearchResult> get visibleResults => [..._visibleResultsOf(shownNodes)];
+
+  Iterable<SearchResult> _visibleResultsOf(List<SearchNode> nodes) sync* {
+    for (final node in nodes) {
+      switch (node) {
+        case SearchResultNode(:final result):
+          yield result;
+        case SearchSectionNode(:final id, :final children):
+          if (!isCollapsed(id)) yield* _visibleResultsOf(children);
+        case SearchGapNode():
+      }
+    }
+  }
+
+  /// The result that submitting the query activates.
+  SearchResult? get submitTarget {
+    if (_currentPreview case final preview?) return preview;
+    final visible = visibleResults;
+    return visible.firstWhereOrNull((result) => isSelected(result.id)) ??
+        visible.firstOrNull;
+  }
+
+  /// Highlights the result [step] places from [from], or without one the first
+  /// or the last.
+  void walk(int step, {required SearchResult? from}) {
+    final visible = visibleResults;
+    if (visible.isEmpty) return;
+    final at = visible.indexWhere((result) => result.id == from?.id);
+    preview(
+      at < 0
+          ? (step > 0 ? visible.first : visible.last)
+          : visible[(at + step).clamp(0, visible.length - 1)],
+    );
+  }
+
   void refresh() => _sourceController.triggerQuery();
 
   /// Tells the source that the results and gaps with [visible] IDs are on
@@ -342,12 +401,7 @@ class SearchController<T> extends ChangeNotifier
     ),
   );
 
-  Future<SearchPreviewRequestResult> requestPreview(
-    SearchPreviewRequest request,
-  ) => _sourceController.source.preview(request);
-
   String? _queryPending;
-  var _userPendingQueryAppliedAfterCommand = false;
 
   void updateQuery(String query) {
     if (commandState is SearchCommandRunning) {
@@ -359,7 +413,6 @@ class SearchController<T> extends ChangeNotifier
   }
 
   void close() => unawaited(Future.sync(() => _onCloseRequested?.call()));
-  bool get canClose => _onCloseRequested != null;
 
   void _onSourceChange() {
     _projectSourceSnapshot();
@@ -408,29 +461,28 @@ class SearchController<T> extends ChangeNotifier
 
   void _syncSelectedResults() {
     _selectedResults = List.unmodifiable(
-      snapshot.nodes.findResults(_selectedIds),
+      snapshot.nodes.findResults(_selectedIds.toSet()),
     );
   }
 
   void _cleanupState() {
     final oldPreviewId = _currentPreview?.id;
     _currentPreview = null;
-    final remainingSelectedIds = _selectedIds.toSet();
+    final gone = _selectedIds.toSet();
 
     for (final node in snapshot.nodes.walk()) {
       if (node case SearchResultNode(:final result)) {
-        remainingSelectedIds.remove(result.id);
+        gone.remove(result.id);
         if (result.id == oldPreviewId) _currentPreview = result;
       }
     }
-    _selectedIds.removeAll(remainingSelectedIds);
+    _picked = _picked.without(gone);
   }
 
   void _onCommandChange() {
     if (_queryPending != null && commandState is! SearchCommandRunning) {
       final pendingQuery = _queryPending!;
       _queryPending = null;
-      _userPendingQueryAppliedAfterCommand = true;
       updateQuery(pendingQuery);
     }
     notifyListeners();
@@ -438,17 +490,9 @@ class SearchController<T> extends ChangeNotifier
 
   Future<void> _onCommandEffect(SearchSurfaceEffect effect) async {
     switch (effect) {
-      case SearchSurfaceUpdateQuery(:final updateQuery):
-        if (_queryPending != null || _userPendingQueryAppliedAfterCommand) {
-          _userPendingQueryAppliedAfterCommand = false;
-          return;
-        }
-        _sourceController.updateQuery(updateQuery);
       case SearchSurfaceRefresh():
-        _userPendingQueryAppliedAfterCommand = false;
         _sourceController.triggerQuery();
       case SearchSurfaceClose():
-        _userPendingQueryAppliedAfterCommand = false;
         await _onCloseRequested?.call();
     }
   }

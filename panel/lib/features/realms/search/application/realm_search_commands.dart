@@ -11,10 +11,7 @@ SearchCommand openRealmCommand({
   required ValueListenable<AsyncValue<Map<skir.RecordId, bool>>> availability,
 }) => SearchCommand.single<skir.RealmInstance>(
   id: openRealmCommandId,
-  presentation: const SearchCommandPresentation(
-    label: "Open Realm",
-    icon: MaterialSymbols.open_in_new_rounded,
-  ),
+  presentation: openAction.presentation,
   matcher: const SearchResultMatcher(realmSearchResultType),
   dependencies: [availability],
   evaluate: (realm, target) => switch (availability.value) {

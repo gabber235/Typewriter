@@ -159,7 +159,7 @@ private fun AuthoringLease.measured(
             val (searched, time) =
                 measureTimedValue {
                     val view = if (case.edited.isEmpty() && case.removed.isEmpty()) root else editing(case)
-                    view to view.searchResources(case.search)
+                    view to case.searchIn(view)
                 }
             val (view, found) = searched
             answers += NoteAnswer(found.hits.map { it.resource.value }, found.total, view.preparedSince(root))

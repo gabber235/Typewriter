@@ -18,6 +18,31 @@ class PopupFocusHold extends StatefulWidget {
   final bool active;
   final Widget child;
 
+  /// Whether the keyboard is in a popup that opened from inside [node]. The
+  /// popup shows that itself, so what it stands on needs no ring.
+  static bool heldBelow(FocusNode node) {
+    final hold = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorStateOfType<_PopupFocusHoldState>();
+    return hold != null && hold._inside.ancestors.contains(node);
+  }
+
+  /// The route [context] is in, then the route holding that route's
+  /// navigator, and so on out to the root navigator.
+  static List<ModalRoute<dynamic>> routesHolding(BuildContext context) {
+    final routes = <ModalRoute<dynamic>>[];
+    for (
+      var route = ModalRoute.of(context);
+      route != null;
+      route = switch (route.navigator?.context) {
+        final host? => ModalRoute.of(host),
+        null => null,
+      }
+    ) {
+      routes.add(route);
+    }
+    return routes;
+  }
+
   @override
   State<PopupFocusHold> createState() => _PopupFocusHoldState();
 }
@@ -80,10 +105,10 @@ class _PopupFocusHoldState extends State<PopupFocusHold> {
   /// navigator holding the popup, is current while the route there holding
   /// the popup is not itself the route [focused] is in.
   bool _isAbove(FocusNode focused) {
-    final popupRoutes = _routesHolding(context);
+    final popupRoutes = PopupFocusHold.routesHolding(context);
     final focusedContext = focused.context;
     if (focusedContext == null || popupRoutes.isEmpty) return true;
-    for (final route in _routesHolding(focusedContext)) {
+    for (final route in PopupFocusHold.routesHolding(focusedContext)) {
       final popupRoute = popupRoutes.firstWhereOrNull(
         (candidate) => identical(candidate.navigator, route.navigator),
       );
@@ -91,23 +116,6 @@ class _PopupFocusHoldState extends State<PopupFocusHold> {
       return !identical(route, popupRoute) && route.isCurrent;
     }
     return true;
-  }
-
-  /// The route [context] is in, then the route holding that route's
-  /// navigator, and so on out to the root navigator.
-  static List<ModalRoute<dynamic>> _routesHolding(BuildContext context) {
-    final routes = <ModalRoute<dynamic>>[];
-    for (
-      var route = ModalRoute.of(context);
-      route != null;
-      route = switch (route.navigator?.context) {
-        final host? => ModalRoute.of(host),
-        null => null,
-      }
-    ) {
-      routes.add(route);
-    }
-    return routes;
   }
 
   @override

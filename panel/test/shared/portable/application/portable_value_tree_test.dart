@@ -86,63 +86,6 @@ void main() {
     );
   });
 
-  test("retains duplicate map rows and reports the later key", () {
-    final first = skir.ItemId(value: "first");
-    final second = skir.ItemId(value: "second");
-    final duplicateKey = skir.DataValue.wrapStringValue("same");
-    final value = skir.DataValue.createMapValue(
-      rows: [
-        skir.MapRow(
-          id: first,
-          key: duplicateKey,
-          value: skir.DataValue.wrapInteger("1"),
-        ),
-        skir.MapRow(
-          id: second,
-          key: duplicateKey,
-          value: skir.DataValue.wrapInteger("2"),
-        ),
-      ],
-    );
-
-    final result = value.duplicateCollectionRows();
-
-    expect(result, isA<PortablePathValue<List<skir.ValuePath>>>());
-    final duplicates =
-        (result as PortablePathValue<List<skir.ValuePath>>).value;
-    expect(duplicates, hasLength(1));
-    expect(duplicates.single.segments, [
-      skir.PathSegment.createItem(id: second),
-      skir.PathSegment.mapKey,
-    ]);
-    final map = value as skir.DataValue_mapValueWrapper;
-    expect(map.value.rows, hasLength(2));
-  });
-
-  test("retains duplicate set items and reports the later item", () {
-    final first = skir.ItemId(value: "first");
-    final second = skir.ItemId(value: "second");
-    final duplicate = skir.DataValue.wrapStringValue("same");
-    final value = skir.DataValue.createSetValue(
-      items: [
-        skir.ListItem(id: first, value: duplicate),
-        skir.ListItem(id: second, value: duplicate),
-      ],
-    );
-
-    final result = value.duplicateCollectionRows();
-
-    expect(result, isA<PortablePathValue<List<skir.ValuePath>>>());
-    final duplicates =
-        (result as PortablePathValue<List<skir.ValuePath>>).value;
-    expect(duplicates, hasLength(1));
-    expect(duplicates.single.segments, [
-      skir.PathSegment.createItem(id: second),
-    ]);
-    final set = value as skir.DataValue_setValueWrapper;
-    expect(set.value.items, hasLength(2));
-  });
-
   test("inserts a field in catalog key order and preserves its sibling", () {
     final record = skir.AuthoringRecord(
       types: const [],
@@ -213,28 +156,6 @@ void main() {
     expect(result, isA<PortablePathUnavailable<skir.DataValue>>());
     expect(
       (result as PortablePathUnavailable<skir.DataValue>).message,
-      contains("depth limit"),
-    );
-  });
-
-  test("deep collection diagnostics return a bounded failure", () {
-    final actualType = skir.NamedTypeUse(
-      definition: typeDefinition("Nested", namespace: "typewriter"),
-      arguments: const [],
-    );
-    var value = skir.DataValue.createSetValue(items: const []);
-    for (var depth = 0; depth < 600; depth++) {
-      value = skir.DataValue.createNamed(
-        actualType: actualType,
-        payload: value,
-      );
-    }
-
-    final result = value.duplicateCollectionRows();
-
-    expect(result, isA<PortablePathUnavailable<List<skir.ValuePath>>>());
-    expect(
-      (result as PortablePathUnavailable<List<skir.ValuePath>>).message,
       contains("depth limit"),
     );
   });

@@ -2,6 +2,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
+part "user_join_requests.freezed.dart";
 part "user_join_requests.g.dart";
 
 /// Local expiry of the requesting user's pending organization invitation.
@@ -17,6 +18,55 @@ extension UserJoinRequestExpiry on skir.UserJoinRequest {
 
   /// Whether this request should be hidden from active pending UI.
   bool get isExpired => remainingDuration == Duration.zero;
+
+  /// How long the organization can still answer, in words.
+  String get timeToAnswer => switch (remainingDuration) {
+    final left when left.inDays > 1 =>
+      "They have ${left.inDays} days to answer",
+    final left when left.inDays == 1 => "They have 1 day to answer",
+    final left when left.inHours > 1 =>
+      "They have ${left.inHours} hours to answer",
+    _ => "They have about an hour to answer",
+  };
+}
+
+/// What an invite does for the person who uses it.
+@freezed
+sealed class JoinAnswer with _$JoinAnswer {
+  /// Somebody in the organization still has to say yes.
+  const factory JoinAnswer.asked(skir.UserJoinRequest request) = JoinAsked;
+
+  /// The invite lets everybody in at once.
+  const factory JoinAnswer.letIn(skir.AutoAcceptedMember member) = JoinLetIn;
+}
+
+/// Why an invite does nothing for the person who uses it.
+enum JoinRefusal implements ToldFailure {
+  /// It ran out, was used up or taken back, or never was one.
+  gone("This invite no longer works. Ask for a new one."),
+  alreadyMember("You are already in this organization."),
+  alreadyAsked("You already asked to join. They still have to answer."),
+  waitsForTooMany(
+    "You already wait for ${UserJoinRequests.mostPending} answers. "
+    "Take one back to ask somewhere else.",
+  ),
+  noRole("This invite gives a role that no longer exists. Ask for a new one.");
+
+  const JoinRefusal(this.message);
+
+  @override
+  final String message;
+}
+
+/// The code in what a person pasted from an invite, or null when there is none.
+///
+/// People paste a whole link, a link that lost its beginning, or only the code.
+String? joinCodeIn(String pasted) {
+  final text = pasted.trim();
+  if (text.isEmpty || text.contains(RegExp(r"\s"))) return null;
+  final path = text.split(RegExp("[?#]")).first;
+  if (!path.contains("/")) return path.nullIfEmpty;
+  return RegExp(r"(?:^|/)join/([^/]+)/?$").firstMatch(path)?.group(1);
 }
 
 /// Owns the authenticated user's pending join request projection.
@@ -49,20 +99,18 @@ class UserJoinRequests extends _$UserJoinRequests {
         ),
   );
 
-  /// Submits a request using either an invite code or an invite URL.
-  ///
-  /// The caller supplies user input, while this owner extracts the code, submits
-  /// the mutation, and applies the success event.
-  /// Server rejection remains an [ApiException], including already joined,
-  /// duplicate pending, expired code, and pending limit outcomes.
-  Future<void> requestToJoin(String urlOrCode) async {
+  /// The most answers a person can wait for at once.
+  static const mostPending = 5;
+
+  /// Uses the invite with [code], see [joinCodeIn]. It throws a [JoinRefusal]
+  /// when the invite does nothing for this person. It works without the pending
+  /// requests, which then load again to show the new one.
+  Future<JoinAnswer> requestToJoin(String code, {ToldFailures? told}) async {
     final userId = await ref.read(userIdProvider.future);
     if (userId == null) {
       throw ApiException.notAuthenticated();
     }
 
-    state.ensureReady();
-    final code = _extractCode(urlOrCode);
     final codeId = skir.recordId("organization_join_code:$code");
 
     final request = skir.SubmitUserJoinRequestRequest(code: codeId);
@@ -70,16 +118,14 @@ class UserJoinRequests extends _$UserJoinRequests {
     final response = await ref.mutateSkir(
       request.operation(userId: userId),
       label: "Request membership",
+      told: told,
     );
 
     switch (response) {
       case skir.SubmitUserJoinRequestResponse_unknown():
         throw ApiException.unknownResponseMessage();
       case skir.SubmitUserJoinRequestResponse_codeNotFoundErrorWrapper():
-        throw const ApiException(
-          code: 404,
-          message: "Join code not found or expired",
-        );
+        throw JoinRefusal.gone;
       case skir.SubmitUserJoinRequestResponse_internalErrorWrapper():
         throw ApiException.internalServerError();
       case skir.SubmitUserJoinRequestResponse_invalidRecordIdErrorWrapper(
@@ -87,23 +133,18 @@ class UserJoinRequests extends _$UserJoinRequests {
       ):
         throw ApiException.invalidRecordId(value);
       case skir.SubmitUserJoinRequestResponse_alreadyMemberErrorWrapper():
-        throw ApiException.conflict(
-          "You are already a member of this organization",
-        );
+        throw JoinRefusal.alreadyMember;
       case skir.SubmitUserJoinRequestResponse_noAssignableRolesErrorWrapper():
-        throw ApiException.badRequest(
-          "No assignable roles available for this organization",
-        );
+        throw JoinRefusal.noRole;
       case skir.SubmitUserJoinRequestResponse_maxPendingRequestsErrorWrapper():
-        throw ApiException.badRequest("Maximum pending join requests reached");
+        throw JoinRefusal.waitsForTooMany;
       case skir.SubmitUserJoinRequestResponse_pendingRequestExistsErrorWrapper():
-        throw ApiException.conflict(
-          "You already have a pending join request for this organization",
-        );
+        throw JoinRefusal.alreadyAsked;
       case skir.SubmitUserJoinRequestResponse_requestMadeWrapper(:final value):
         _applyEvent(value.event);
-      case skir.SubmitUserJoinRequestResponse_autoAcceptedWrapper():
-        debugPrint("User was auto-accepted as a member");
+        return JoinAnswer.asked(value.request);
+      case skir.SubmitUserJoinRequestResponse_autoAcceptedWrapper(:final value):
+        return JoinAnswer.letIn(value.member);
     }
   }
 
@@ -111,7 +152,10 @@ class UserJoinRequests extends _$UserJoinRequests {
   ///
   /// The prior projection is restored when the mutation fails, then the stream is
   /// invalidated to reconcile any concurrent server decision.
-  Future<void> cancelRequest(skir.RecordId requestId) async {
+  Future<void> cancelRequest(
+    skir.RecordId requestId, {
+    ToldFailures? told,
+  }) async {
     final userId = await ref.read(userIdProvider.future);
     if (userId == null) {
       throw ApiException.notAuthenticated();
@@ -130,6 +174,7 @@ class UserJoinRequests extends _$UserJoinRequests {
       final response = await ref.mutateSkir(
         request.operation(userId: userId),
         label: "Cancel membership request",
+        told: told,
       );
 
       switch (response) {
@@ -166,15 +211,6 @@ class UserJoinRequests extends _$UserJoinRequests {
       case SequencedEventResult.gap:
         ref.invalidateSelf();
     }
-  }
-
-  /// Extracts the final path segment from a URL, or preserves a raw code.
-  String _extractCode(String urlOrCode) {
-    final uri = Uri.tryParse(urlOrCode);
-    if (uri != null && uri.hasScheme && uri.pathSegments.isNotEmpty) {
-      return uri.pathSegments.last;
-    }
-    return urlOrCode;
   }
 
   /// Removes expired rows from the local projection without contacting the server.

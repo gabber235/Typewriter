@@ -3,6 +3,8 @@
 /// conform to.
 library;
 
+import "dart:io";
+
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";

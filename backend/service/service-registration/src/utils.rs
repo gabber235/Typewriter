@@ -1,5 +1,15 @@
 //! Small service registration helpers shared by the registrar handlers.
 
+use serde::Deserialize;
+use wasmcloud_utils::database::RecordId;
+
+/// What a bound service is told about its organization.
+#[derive(Debug, Deserialize)]
+pub struct BoundOrganization {
+    pub id: RecordId,
+    pub name: String,
+}
+
 /// Generates a ten character uppercase alphanumeric token for the temporary bind lease.
 ///
 /// The token is derived from a fresh UUID and is formatted to match the registration schema. It

@@ -28,7 +28,15 @@ final class _Uncertain {
     final asked = <String>[];
     final realm = panel.world.requireRealm
       ..answerDisplayFormula = ((_) async =>
-          skir.DisplayFormulaResponse.createDisplay(text: shown, names: []))
+          skir.DisplayFormulaResponse.createDisplay(
+            text: switch (panel.working.read(_source)) {
+              PortablePathValue(:final value)
+                  when value.authoredString != "start.bounty" =>
+                value.authoredString!,
+              _ => shown,
+            },
+            names: [],
+          ))
       ..answerExplainFormula = ((request) async =>
           _explained(request.source, wrong: shown))
       ..answerPrepareInputFixes = (request) async {
@@ -74,7 +82,7 @@ final class _Uncertain {
   /// The texts fixes were asked for.
   final List<String> asked;
 
-  FieldDriver get field => panel.field("amount formula");
+  FieldDriver get field => panel.field("Amount formula");
   Finder get fix => find.text("Ask for bounty");
   String? get stored => switch (workspace.document.read(_source)) {
     PortablePathValue(:final value) => value.authoredString,
@@ -206,7 +214,7 @@ void main() {
     await formula.panel.explanation.answered();
     expect(formula.fix, findsNothing);
 
-    await formula.panel.tabTo("Retry");
+    await formula.panel.tabTo("Try again");
     await formula.panel.press(LogicalKeyboardKey.enter);
     await formula.panel.settle();
 

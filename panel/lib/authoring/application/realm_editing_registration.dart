@@ -148,22 +148,6 @@ AsyncValue<AuthoringDocument> selectedWorkingAuthoringDocument(Ref ref) {
       : ref.watch(workingAuthoringDocumentProvider(scope));
 }
 
-extension RealmEditingRef on Ref {
-  RealmEditing readRealmEditing() {
-    final scope = read(selectedAuthoringScopeProvider);
-    if (scope == null) throw StateError("No Realm selected");
-    return read(realmEditingProvider(scope));
-  }
-}
-
-extension RealmEditingWidgetRef on WidgetRef {
-  RealmEditing readRealmEditing() {
-    final scope = read(selectedAuthoringScopeProvider);
-    if (scope == null) throw StateError("No Realm selected");
-    return read(realmEditingProvider(scope));
-  }
-}
-
 final class RealmWorkDestination extends WorkDestination {
   RealmWorkDestination(this.router, this.route, this.scope) {
     router.addListener(notifyListeners);

@@ -8,7 +8,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// parameters add realm discovery and authoring operations respectively.
 /// Commands produce host effects so this application boundary owns navigation
 /// and selection while search sources remain independent of the router.
-PrimarySearchRequest buildPrimarySearchRequest(Ref ref) {
+///
+/// With an [aim] the search opens on what can be created for it.
+PaletteRequest<void> buildPrimarySearchRequest(Ref ref, {CreationAim? aim}) {
   final organizationId = ref.read(organizationIdProvider);
   final realmId = ref.read(realmIdProvider);
   final searchables = [
@@ -17,8 +19,8 @@ PrimarySearchRequest buildPrimarySearchRequest(Ref ref) {
     "organizations",
   ];
 
-  return PrimarySearchRequest(
-    searchHint: "Search ${searchables.join(", ")}",
+  return PaletteRequest(
+    hint: "Search ${searchables.join(", ")}",
     rowRenderers: {
       organizationSearchResultType.rowRendererId: (context) =>
           OrganizationSearchResultItem.organization(
@@ -50,16 +52,18 @@ PrimarySearchRequest buildPrimarySearchRequest(Ref ref) {
           buildAuthoringResourceSearchResultItem,
       authoringCreationSearchResultType.rowRendererId:
           buildAuthoringCreationSearchResultItem,
+      saveSearchResultType.rowRendererId: buildSaveSearchResultItem,
     },
-    previewRenderers: const {},
-    contributionBuilder: _builder,
+    openableSections: true,
+    contributionBuilder: (ref) => _contribution(ref, aim),
   );
 }
 
-SearchContribution<void> _builder(Ref ref, BuildContext context) {
+SearchContribution<void> _contribution(Ref ref, CreationAim? aim) {
   final organizationId = ref.read(organizationIdProvider);
   final realmId = ref.read(realmIdProvider);
   final sources = <SearchSource>[];
+  var initialQuery = "";
   final commands = <SearchCommand>[
     openOrganizationCommand(),
     createOrganizationCommand(),
@@ -68,7 +72,7 @@ SearchContribution<void> _builder(Ref ref, BuildContext context) {
 
   if (organizationId != null) {
     final realms = ref.valued(realmsProvider);
-    sources.add(realmsSearchSource(realms));
+    sources.add(realmsSearchSource(realms).offering(openAction));
     commands.add(
       openRealmCommand(
         organizationId: organizationId,
@@ -81,22 +85,30 @@ SearchContribution<void> _builder(Ref ref, BuildContext context) {
         organizationId: organizationId,
         realmId: realmId,
       );
+      final place = ref.read(routedResourceProvider(scope));
+      final document = ref.read(selectedWorkingAuthoringDocumentProvider).value;
+      if (document != null && aim != null) {
+        initialQuery = "${aim.query(document)} ";
+      } else if (place != null && document != null) {
+        initialQuery = document.placeFilter(place)?.text ?? "";
+      }
       sources.addAll([
-        AuthoringCreationSearchSource(ref),
+        SaveSearchSource(ref).offering(saveAction),
+        AuthoringCreationSearchSource(ref, aim: aim).offering(createAction),
         RealmAuthoringSearchSource(
               ref: ref,
               organizationId: organizationId,
               realmId: realmId,
-              hostContext: HostContext(
-                activeResource: ref.read(routedResourceProvider(scope)),
-              ),
+              hostContext: HostContext(activeResource: place),
             )
             .debounced(100.ms)
-            .inSection(id: "resources", title: (_) => "Resources"),
+            .inSection(id: "resources", title: (_) => "Resources")
+            .offering(openAction),
       ]);
       commands.addAll([
         ...openAuthoringCommands(organizationId, realmId),
-        createAuthoringResourceCommand(ref: ref, scope: scope),
+        createAuthoringResourceCommand(ref: ref, scope: scope, aim: aim),
+        saveSearchCommand(ref: ref, scope: scope),
       ]);
     }
   }
@@ -113,7 +125,7 @@ SearchContribution<void> _builder(Ref ref, BuildContext context) {
         selectionMode: SearchSelectionMode.single,
         commands: commands,
       ),
-      initialQuery: "",
+      initialQuery: initialQuery,
     ),
     hostEffectExecutors: _buildHostEffectExecutors(ref),
   );
@@ -126,6 +138,7 @@ SearchCommandId? _primaryCommandId(SearchResult result) =>
       realmSearchResultType => openRealmCommandId,
       authoringResourceSearchResultType => openAuthoringResourceCommandId,
       authoringCreationSearchResultType => createAuthoringResourceCommandId,
+      saveSearchResultType => saveSearchCommandId,
       _ => null,
     };
 

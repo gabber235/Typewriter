@@ -19,6 +19,65 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
       true: _controlString(options?.trueLabel, scope) ?? "On",
       false: _controlString(options?.falseLabel, scope) ?? "Off",
     };
+    if (selected != null &&
+        options == null &&
+        input.appearance == null &&
+        scope.associationFor(input.control).prefix == null) {
+      if (scope.associationFor(input.control) case ResolvedFieldAssociation(
+        :final label?,
+        :final semanticLabel,
+      )) {
+        return Builder(
+          builder: (context) =>
+              label.trim() == _PortableHeaderTitle.maybeOf(context)?.trim()
+              ? _toggleWithWords(input, scope, labels, selected)
+              : _toggleOnLabel(
+                  input.control,
+                  scope,
+                  label: label,
+                  semanticLabel: semanticLabel ?? label,
+                  value: selected,
+                ),
+        );
+      }
+    }
+    return _toggleWithWords(input, scope, labels, selected);
+  }
+
+  /// A plain yes or no is one line: what it is about, and the switch.
+  Widget _toggleOnLabel(
+    skir.BoundControl control,
+    PortablePresentationScope scope, {
+    required String label,
+    required String semanticLabel,
+    required bool value,
+  }) => LabelEnd(
+    label: label,
+    end: Switch(
+      value: value,
+      semanticLabel: semanticLabel,
+      onChanged: scope.enabled && !scope.readOnly
+          ? (value) => scope.writePayload(
+              control.binding,
+              skir.DataValue.wrapBoolean(value),
+            )
+          : null,
+    ),
+    child: _controlFrame(
+      control,
+      scope,
+      const SizedBox.shrink(),
+      labelsInput: true,
+    ),
+  );
+
+  Widget _toggleWithWords(
+    skir.ToggleControl input,
+    PortablePresentationScope scope,
+    Map<bool, String> labels,
+    bool? selected,
+  ) {
+    final options = input.options;
     return _controlFrame(
       input.control,
       input.appearance == null
@@ -32,26 +91,32 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
           Color? resolve(skir.PresentationColor? color) =>
               color == null ? null : colors.resolve(color, scope);
           final enabled = scope.enabled && !scope.readOnly;
-          final position = options?.position == skir.TogglePosition.leading
-              ? ListTileControlAffinity.leading
-              : ListTileControlAffinity.trailing;
+          final labelLeads = options?.position != skir.TogglePosition.leading;
           final title = Text(
             labels[selected] ?? "Choose a value",
             style: style.valueStyle,
             textAlign: style.alignment,
           );
-          void change(bool? value) {
-            if (value != null) {
-              scope.writePayload(
-                input.control.binding,
-                skir.DataValue.wrapBoolean(value),
-              );
-            }
-          }
+          void change(bool value) => scope.writePayload(
+            input.control.binding,
+            skir.DataValue.wrapBoolean(value),
+          );
 
           final interactivePrefix = _interactiveAdornment(
             scope.associationFor(input.control).prefix?.node,
           );
+          final prefix = interactivePrefix
+              ? null
+              : _controlPrefix(input.control, scope);
+          final label = prefix == null
+              ? title
+              : Row(
+                  spacing: context.spacing.space2,
+                  children: [
+                    prefix,
+                    Expanded(child: title),
+                  ],
+                );
           return _controlSurface(
             style,
             _entryComposition(
@@ -61,58 +126,37 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
               child:
                   selected == null &&
                       options?.presentation != skir.TogglePresentation.checkbox
-                  ? AdaptiveChoiceControl<bool>(
-                      choices: labels,
+                  ? ChoiceControl<bool>(
+                      choices: [
+                        for (final MapEntry(key: value, value: label)
+                            in labels.entries)
+                          Choice(value: value, label: label),
+                      ],
                       selected: null,
                       enabled: enabled,
                       initialization: SelectionInitializationPolicy.explicit,
                       onSelected: change,
                     )
                   : options?.presentation == skir.TogglePresentation.checkbox
-                  ? CheckboxListTile(
+                  ? Checkbox(
                       statesController: states,
-                      selected: selected ?? false,
-                      value: selected,
-                      tristate: selected == null,
-                      title: title,
-                      dense: style.dense,
-                      contentPadding: style.padding,
-                      controlAffinity: position,
-                      secondary: interactivePrefix
-                          ? null
-                          : _controlPrefix(input.control, scope),
-                      fillColor: options?.trackColor == null
-                          ? null
-                          : WidgetStateProperty.resolveWith(
-                              (states) =>
-                                  colors.resolve(options!.trackColor!, scope),
-                            ),
-                      checkColor: resolve(options?.checkColor),
+                      value: selected ?? false,
+                      mixed: selected == null,
+                      label: label,
+                      labelLeads: labelLeads,
+                      padding: style.padding,
+                      color: resolve(options?.trackColor),
+                      tickColor: resolve(options?.checkColor),
                       onChanged: enabled ? change : null,
                     )
-                  : SwitchListTile(
+                  : Switch(
                       statesController: states,
-                      selected: selected!,
-                      value: selected,
-                      title: title,
-                      dense: style.dense,
-                      contentPadding: style.padding,
-                      controlAffinity: position,
-                      secondary: interactivePrefix
-                          ? null
-                          : _controlPrefix(input.control, scope),
-                      thumbColor: options?.thumbColor == null
-                          ? null
-                          : WidgetStateProperty.resolveWith(
-                              (states) =>
-                                  colors.resolve(options!.thumbColor!, scope),
-                            ),
-                      trackColor: options?.trackColor == null
-                          ? null
-                          : WidgetStateProperty.resolveWith(
-                              (states) =>
-                                  colors.resolve(options!.trackColor!, scope),
-                            ),
+                      value: selected!,
+                      label: label,
+                      labelLeads: labelLeads,
+                      padding: style.padding,
+                      trackColor: resolve(options?.trackColor),
+                      knobColor: resolve(options?.thumbColor),
                       onChanged: enabled ? change : null,
                     ),
             ),
@@ -188,27 +232,29 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
                 };
           }
 
-          Widget label(String id, String fallback) {
+          Choice<String> offer(
+            ({String id, String label, skir.DataValue value}) choice,
+          ) {
             final override = overrides
-                ?.where((option) => option.optionId == id)
+                ?.where((option) => option.optionId == choice.id)
                 .firstOrNull;
-            final child = override?.content == null
-                ? Text(
-                    fallback,
-                    style: style.valueStyle,
-                    textAlign: style.alignment,
-                  )
-                : PortablePresentationNodeRenderer(
-                    node: override!.content!,
-                    scope: scope,
-                  );
-            final reason = _controlString(override?.disabledReason, scope);
-            return reason == null || available(id)
-                ? child
-                : Tooltip(message: reason, child: child);
+            return Choice(
+              value: choice.id,
+              label: choice.label,
+              enabled: available(choice.id),
+              note: _controlString(override?.disabledReason, scope),
+              content: override?.content == null
+                  ? null
+                  : PortablePresentationNodeRenderer(
+                      node: override!.content!,
+                      scope: scope,
+                    ),
+            );
           }
 
-          void choose(String? id) {
+          final offers = [for (final choice in choices) offer(choice)];
+
+          void choose(String id) {
             final choice = choices
                 .where((choice) => choice.id == id)
                 .firstOrNull;
@@ -240,47 +286,42 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
                   choices.length <= 3;
           if (segmented) {
             return choiceSurface(
-              SlidingChoiceControl<String>(
+              ChoiceBar<String>(
                 selected: selected,
                 enabled: enabled,
-                disabled: {
-                  for (final choice in choices)
-                    if (!available(choice.id)) choice.id,
-                },
-                padding:
-                    style.padding ??
-                    EdgeInsets.symmetric(
-                      horizontal: context.spacing.space2,
-                      vertical: style.dense == false
-                          ? context.spacing.space2
-                          : context.spacing.space1,
-                    ),
-                backgroundColor: style.decoration.fillColor,
-                children: {
-                  for (final choice in choices)
-                    choice.id: label(choice.id, choice.label),
-                },
+                semanticLabel: _inputSemanticLabel(context, control, scope),
+                padding: style.padding,
+                fill: style.look.shape.fill,
+                radius: style.look.shape.radius,
+                choices: offers,
                 onSelected: choose,
               ),
             );
           }
           if (presentation == skir.ChoicePresentation.radio) {
             return choiceSurface(
-              RadioGroup<String>(
-                groupValue: selected,
-                onChanged: enabled ? choose : (_) {},
-                child: Column(
-                  children: [
-                    for (final choice in choices)
-                      RadioListTile<String>(
-                        value: choice.id,
-                        title: label(choice.id, choice.label),
-                        enabled: enabled && available(choice.id),
-                        dense: style.dense,
-                        contentPadding: style.padding,
-                      ),
-                  ],
-                ),
+              RadioList<String>(
+                selected: selected,
+                enabled: enabled,
+                padding: style.padding,
+                onSelected: choose,
+                options: [
+                  for (final offer in offers)
+                    RadioOption(
+                      value: offer.value,
+                      label:
+                          offer.content ??
+                          Text(
+                            offer.label,
+                            style: style.valueStyle,
+                            textAlign: style.alignment,
+                          ),
+                      detail: offer.note == null || offer.enabled
+                          ? null
+                          : Text(offer.note!),
+                      enabled: offer.enabled,
+                    ),
+                ],
               ),
             );
           }
@@ -301,76 +342,47 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
             },
           );
           final externalSuffix = _interactiveAdornment(content?.suffix);
-          // DropdownMenu replaces its component themes when overrides are
-          // supplied. Apply authored properties over the panel defaults.
-          final dropdownTheme = DropdownMenuTheme.of(context);
-          final inputTheme =
-              dropdownTheme.inputDecorationTheme ??
-              Theme.of(context).inputDecorationTheme;
           final dropdown = Dropdown<String>(
             key: ValueKey("${node.nodeId}.input"),
+            choices: offers,
             selected: selected,
             enabled: enabled,
             initialization: SelectionInitializationPolicy.explicit,
-            enableFilter: options?.filtering ?? true,
-            menuHeight: menuHeight ?? popupConstraints?.maxHeight,
-            hintText: _entryPlaceholder(content, scope),
-            textStyle: style.valueStyle,
-            textAlign: style.alignment,
-            leadingIcon: externalLeading ? null : leading,
-            trailingIcon: externalSuffix ? null : suffix,
-            inputDecorationTheme: InputDecorationTheme(
-              data: inputTheme.copyWith(
-                fillColor: style.decoration.fillColor,
-                filled: style.decoration.filled,
-                border: style.decoration.border,
-                enabledBorder: style.decoration.enabledBorder,
-                focusedBorder: style.decoration.focusedBorder,
-                disabledBorder: style.decoration.disabledBorder,
-                errorBorder: style.decoration.errorBorder,
-                focusedErrorBorder: style.decoration.focusedErrorBorder,
-                contentPadding: style.padding,
-                isDense: style.dense,
-                hintStyle: style.decoration.hintStyle,
-              ),
+            searchable: options?.filtering,
+            statesController: states,
+            semanticLabel: _inputSemanticLabel(context, control, scope),
+            semanticHint: scope.associationFor(control).description,
+            look: style.look.copyWith(
+              hint: _entryPlaceholder(content, scope),
+              leading: externalLeading ? null : leading,
+              trailing: [if (!externalSuffix) ?suffix],
             ),
-            menuStyle: (dropdownTheme.menuStyle ?? const MenuStyle()).copyWith(
-              backgroundColor: popup?.fill == null
+            list: DropdownListLook(
+              color: popup?.fill == null
                   ? null
-                  : WidgetStatePropertyAll(colors.resolve(popup!.fill!, scope)),
-              shape: shape == null ? null : WidgetStatePropertyAll(shape),
+                  : colors.resolve(popup!.fill!, scope),
+              shape: shape,
               padding: popup?.padding == null
                   ? null
-                  : WidgetStatePropertyAll(_presentationInsets(popup!.padding)),
-              minimumSize: popupConstraints == null
-                  ? null
-                  : WidgetStatePropertyAll(Size(popupConstraints.minWidth, 0)),
-              maximumSize: popupConstraints == null
-                  ? null
-                  : WidgetStatePropertyAll(
-                      Size(
-                        popupConstraints.maxWidth,
-                        popupConstraints.maxHeight,
-                      ),
-                    ),
+                  : _presentationInsets(popup!.padding),
+              width: switch (popupConstraints) {
+                final constraints? when constraints.maxWidth.isFinite =>
+                  constraints.maxWidth,
+                final constraints? when constraints.minWidth > 0 =>
+                  constraints.minWidth,
+                _ => null,
+              },
+              height:
+                  menuHeight ??
+                  switch (popupConstraints?.maxHeight) {
+                    final height? when height.isFinite => height,
+                    _ => null,
+                  },
             ),
-            dropdownMenuEntries: [
-              for (final choice in choices)
-                DropdownMenuEntry(
-                  value: choice.id,
-                  label: choice.label,
-                  labelWidget: label(choice.id, choice.label),
-                  enabled: available(choice.id),
-                ),
-            ],
             onSelected: choose,
-            onCustomValue: !allowCustom
+            onTyped: !allowCustom
                 ? null
                 : (query) {
-                    if (options?.queryBinding == null ||
-                        options?.customValue == null) {
-                      return;
-                    }
                     final result = scope
                         .declare(
                           options!.queryBinding!,

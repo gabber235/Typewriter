@@ -1,30 +1,20 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Clips a rectangle while optionally extending both vertical edges.
-///
-/// The extension is useful when a translated or overflowing child must remain
-/// visible without changing the clip's height.
-class VerticalClipper extends CustomClipper<Path> {
-  const VerticalClipper({this.additionalWidth = 0});
+/// Clips the top and bottom of a child, but not its sides, where a focus ring
+/// may stick out.
+class VerticalClipper extends CustomClipper<Rect> {
+  const VerticalClipper({this.below = 0});
 
-  /// Extra width added symmetrically beyond the left and right edges.
-  final double additionalWidth;
+  /// How far the child may reach below itself, for rows on their way into a
+  /// list that already has its new, lower height.
+  final double below;
 
-  @override
-  Path getClip(Size size) {
-    return Path()
-      ..moveTo(-additionalWidth, 0)
-      ..lineTo(size.width + additionalWidth, 0)
-      ..lineTo(size.width + additionalWidth, size.height)
-      ..lineTo(-additionalWidth, size.height)
-      ..close();
-  }
+  static const _beside = 500.0;
 
   @override
-  bool shouldReclip(covariant CustomClipper<Path> oldClipper) {
-    if (oldClipper is VerticalClipper) {
-      return oldClipper.additionalWidth != additionalWidth;
-    }
-    return true;
-  }
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-_beside, 0, size.width + _beside, size.height + below);
+
+  @override
+  bool shouldReclip(VerticalClipper oldClipper) => oldClipper.below != below;
 }

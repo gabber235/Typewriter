@@ -37,13 +37,3 @@ abstract class EditorSnapshot {
 abstract interface class EditorContractSnapshot implements EditorSnapshot {
   bool contractCompatibleWith(EditorSnapshot candidate);
 }
-
-/// Reports that an exact resource contract cannot currently be loaded.
-final class EditorContractUnavailableException implements Exception {
-  const EditorContractUnavailableException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}

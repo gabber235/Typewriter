@@ -47,8 +47,8 @@ void main() {
 
     await tester.tapAt(tester.getCenter(find.text("castle")));
     await panel.settle();
-    await panel.fieldAt(0).focus();
-    await panel.press(LogicalKeyboardKey.tab);
+    expect(written.value, _nothingChosen);
+    expect(panel.shows("Does not exist on Survival."), isTrue);
     await panel.press(LogicalKeyboardKey.enter);
     expect(written.value, _nothingChosen);
     expect(panel.shows("Does not exist on Survival."), isTrue);

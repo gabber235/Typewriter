@@ -26,19 +26,20 @@ Color? _paragraphToneColor(
   _ => null,
 };
 
+/// The color of a status label and its icon, drawn without a fill.
 Color _statusColor(BuildContext context, skir.StatusTone tone) =>
     switch (tone.kind) {
-      skir.StatusTone_kind.successConst => context.colors.success,
+      skir.StatusTone_kind.successConst => context.colors.contentSuccess,
       skir.StatusTone_kind.activeConst ||
-      skir.StatusTone_kind.onlineConst => context.colors.online,
+      skir.StatusTone_kind.onlineConst => context.colors.contentSuccess,
       skir.StatusTone_kind.warningConst ||
-      skir.StatusTone_kind.pausedConst => context.colors.warning,
-      skir.StatusTone_kind.dangerConst => context.colors.danger,
+      skir.StatusTone_kind.pausedConst => context.colors.contentWarning,
+      skir.StatusTone_kind.dangerConst => context.colors.contentDanger,
       skir.StatusTone_kind.inactiveConst ||
       skir.StatusTone_kind.offlineConst => context.colors.offline,
       skir.StatusTone_kind.informationConst ||
       skir.StatusTone_kind.pendingConst ||
-      skir.StatusTone_kind.inProgressConst => context.colors.info,
+      skir.StatusTone_kind.inProgressConst => context.colors.contentInfo,
       _ => context.colors.contentSecondary,
     };
 

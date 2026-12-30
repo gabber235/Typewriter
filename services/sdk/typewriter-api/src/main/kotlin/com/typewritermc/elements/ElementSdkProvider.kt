@@ -22,10 +22,13 @@ import skirout.editor.v1.catalog.PresentationRole
 object ElementSdkProvider : Authoring {
     val elementRules =
         ElementDefinition.rules {
-            name {
-                nonEmpty()
-                singleLine()
-            }
+            name { singleLine() }
+        }
+
+    /** Formulas name an entry, so it has a name. */
+    val entryRules =
+        EntryDefinition.rules {
+            name { nonEmpty() }
         }
 }
 
@@ -38,7 +41,7 @@ object ElementInspectorPresentation : Authoring {
     val elementView =
         ElementDefinition.presentation {
             name {
-                label("name")
+                label("Name")
                 textInput { onComplete { value.trim() } }
             }
             remainingFields()

@@ -142,7 +142,13 @@ class _PaneCoordinator extends ChangeNotifier {
   }
 
   List<_PaneSnapshot> _snapshotEligiblePanes() => _registrations
-      .where((pane) => pane.enabled && pane.routeCurrent)
+      .where(
+        (pane) =>
+            pane.enabled &&
+            pane.routeCurrent &&
+            // Not on something that leaves, such as the page before this one.
+            pane.scope.canRequestFocus,
+      )
       .map((pane) {
         final bounds = pane.readGlobalBounds();
         return bounds == null ? null : _PaneSnapshot(pane, bounds);
@@ -236,6 +242,64 @@ class _PaneCoordinatorScope extends InheritedWidget {
       coordinator != oldWidget.coordinator;
 }
 
+/// The page on the sheet of the panel, beside which the inspector opens.
+///
+/// It lies equally far from every edge, so the ring around it is whole.
+class PagePane extends StatelessWidget {
+  const PagePane({
+    required this.id,
+    required this.child,
+    this.fills = false,
+    super.key,
+  });
+
+  final String id;
+  final Widget child;
+
+  /// Whether the page runs on to the edge of the sheet, as a canvas does. What
+  /// has to stay clear of that edge keeps the [PageRoom].
+  final bool fills;
+
+  /// The room that a page keeps free along the edge of the sheet.
+  static EdgeInsets roomOf(BuildContext context) =>
+      EdgeInsets.all(context.spacing.space2 + Pane.ringSize);
+
+  @override
+  Widget build(BuildContext context) => Pane(
+    id: id,
+    primary: true,
+    borderRadius: context.shapes.largeBorderRadius,
+    margin: EdgeInsets.all(context.spacing.space2),
+    fills: fills,
+    // A page lies inside of the ring, so it turns the corner along with it.
+    child: ClipRRect(
+      clipBehavior: fills ? Clip.none : Clip.antiAlias,
+      borderRadius: BorderRadius.all(
+        context.shapes.largeRadius - const Radius.circular(Pane.ringSize),
+      ),
+      child: PageRoom(
+        room: fills ? roomOf(context) : EdgeInsets.zero,
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// How far what floats on a page, such as its main action, has to come in from
+/// the edges of a page that runs on to the edge of the sheet.
+class PageRoom extends InheritedWidget {
+  const PageRoom({required this.room, required super.child, super.key});
+
+  final EdgeInsets room;
+
+  static EdgeInsets of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageRoom>()?.room ??
+      EdgeInsets.zero;
+
+  @override
+  bool updateShouldNotify(PageRoom oldWidget) => room != oldWidget.room;
+}
+
 /// Gives a region its own focus scope and participates in shell navigation.
 ///
 /// Place this widget below [GlobalPaneNavigator]. Set [primary] on the pane
@@ -253,9 +317,14 @@ class Pane extends StatefulWidget {
     this.highlightOnFocus = true,
     this.trapFocus = true,
     this.margin = const EdgeInsets.all(8),
+    this.fills = false,
     this.borderRadius = const BorderRadius.all(Radius.circular(12)),
     super.key,
   });
+
+  /// How thick the ring is that shows where the keyboard is.
+  static const ringSize = 2.0;
+
   final String id;
   final Widget child;
   final bool primary;
@@ -263,6 +332,10 @@ class Pane extends StatefulWidget {
   final bool highlightOnFocus;
   final bool trapFocus;
   final EdgeInsetsGeometry? margin;
+
+  /// Whether the content goes on to the edge without a [margin], with the ring
+  /// along that edge.
+  final bool fills;
   final BorderRadiusGeometry? borderRadius;
 
   @override
@@ -280,6 +353,13 @@ class _PaneState extends State<Pane> {
     super.initState();
     _scope = _PaneScopeNode(debugLabel: "Pane-${widget.id}");
     _registration = _PaneRegistration(scope: _scope);
+    FocusManager.instance.addListener(_focusMoved);
+  }
+
+  // Moving into a popup stays inside the pane, so its own focus never changes.
+  void _focusMoved() {
+    final type = FocusHighlighting.primaryAndChild(_scope);
+    if (mounted && type != _focusType) setState(() => _focusType = type);
   }
 
   @override
@@ -323,6 +403,7 @@ class _PaneState extends State<Pane> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_focusMoved);
     _coordinator?.unregister(_registration);
     _scope.dispose();
     super.dispose();
@@ -337,18 +418,29 @@ class _PaneState extends State<Pane> {
       skipTraversal: false,
       onFocusChange: (focused) {
         if (focused) _coordinator?.markActive(_registration);
-        final type = FocusHighlighting.primaryAndChild(_scope);
-        if (mounted && type != _focusType) setState(() => _focusType = type);
       },
       child: widget.child,
     );
-    if (widget.highlightOnFocus) {
-      result = FocusHighlight(
-        type: _focusType,
-        borderRadius: widget.borderRadius,
-        size: widget.enabled ? 2 : 0,
-        child: result,
+    Widget ring(Widget child) => FocusHighlight(
+      type: _focusType,
+      borderRadius: widget.borderRadius,
+      size: widget.enabled ? Pane.ringSize : 0,
+      child: child,
+    );
+    if (widget.fills) {
+      return Stack(
+        fit: StackFit.passthrough,
+        children: [
+          _PaneGeometryMarker(registration: _registration, child: result),
+          if (widget.highlightOnFocus)
+            Positioned.fill(
+              child: IgnorePointer(child: ring(const SizedBox.expand())),
+            ),
+        ],
       );
+    }
+    if (widget.highlightOnFocus) {
+      result = ring(result);
     } else if (widget.borderRadius != null) {
       result = DecoratedBox(
         decoration: BoxDecoration(borderRadius: widget.borderRadius),
@@ -466,6 +558,7 @@ class _GlobalPaneNavigatorState extends State<GlobalPaneNavigator> {
         ActionShortcut.direction(
           command: NavigationCommands.switchPane,
           priority: -10,
+          show: false,
           onDirection: (_, direction) =>
               _coordinator.queueNavigation(switch (direction) {
                 TraversalDirection.up => AxisDirection.up,

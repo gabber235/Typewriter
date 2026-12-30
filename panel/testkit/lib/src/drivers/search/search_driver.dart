@@ -40,7 +40,12 @@ extension ShowSearch on WidgetTester {
               KeyValueSelectorDefinition(id: "tag", key: "#"),
             ],
           ),
-          child: results ?? SearchTreeResults(rowRenderers: searchRows()),
+          child:
+              results ??
+              SearchTreeResults(
+                rowRenderers: searchRows(),
+                loading: const Text(searchLoadingSemanticLabel),
+              ),
         ),
       ),
     ),

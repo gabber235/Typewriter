@@ -78,14 +78,6 @@ extension ValueMutationSettlement on TypedMutationResult {
       MutationUnavailable(
         :final diagnostics,
       ) => EditSettlement.rejected(diagnostics: diagnostics),
-      MutationPermissionDenied(:final message) => EditSettlement.rejected(
-        diagnostics: [
-          EditorDiagnostic(
-            code: EditorDiagnosticCode.invalidValue,
-            message: message,
-          ),
-        ],
-      ),
       MutationUncertain() => throw StateError(
         "Delivery uncertainty belongs to the submission",
       ),

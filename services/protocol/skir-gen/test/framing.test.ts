@@ -23,8 +23,8 @@ const resolveSource = (routes: string, components: readonly string[] = ["user-or
   resolveRoutes(parseManifest(manifestSource(routes, components), "routes.yaml"), EMPTY_INPUT);
 
 /** Resolves routes between service roles against the repository Skir sources. */
-const resolveWithSkir = async (routes: string) =>
-  resolveRoutes(parseManifest(manifestSource(routes), "routes.yaml"), await loadSkirInput());
+const resolveWithSkir = async (routes: string, components?: readonly string[]) =>
+  resolveRoutes(parseManifest(manifestSource(routes, components), "routes.yaml"), await loadSkirInput());
 
 describe("payload ceilings", () => {
   test("a route that raises a ceiling carries its own limit and every other route the manifest's", async () => {
@@ -54,9 +54,27 @@ describe("payload ceilings", () => {
     expect(large!.limits.replyMaxBytes).toBe(resolved.limits.replyMaxBytes);
   });
 
-  test("a backend component cannot receive framed requests", () => {
+  test("a larger request to a backend component stays one message", async () => {
+    const [route] = (
+      await resolveWithSkir(`  - name: large_message
+    scope: user
+    callers: [{ role: authenticated_user }]
+    server: { component: user-organization }
+    flow:
+      kind: unary
+      method: "organization/v1/user.skir:SubmitUserJoinRequest"
+      operation: large.message
+      request: user.{user}.large
+      request_max_bytes: 1000000
+`, ["user-organization"])
+    ).routes;
+    expect(route!.limits.requestMaxBytes).toBe(1_000_000);
+    expect(route!.limits.chunkBytes).toBe(1_000_000);
+  });
+
+  test("a request to a backend component must fit one message of the broker", () => {
     expect(() => resolveSource(componentRoute("request_max_bytes: 1048576"))).toThrow(
-      "route sample_route at routes[0].flow.request_max_bytes: a backend component cannot receive framed requests",
+      "route sample_route at routes[0].flow.request_max_bytes: a backend component receives a request as one message, which holds at most 1032192 bytes",
     );
   });
 

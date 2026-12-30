@@ -10,15 +10,7 @@ void main() {
       final source = FakeSearchSource();
       final visible = ValueNotifier(false);
       final controller = SearchController(
-        session: searchSession(
-          source,
-          scope: PredicateSearchScope(
-            dependencies: [visible],
-            evaluate: (result, query) => visible.value
-                ? const SearchResultVisibility.visible()
-                : const SearchResultVisibility.hidden(),
-          ),
-        ),
+        session: searchSession(source, scope: _VisibleWhile(visible)),
         baseSelectors: const [],
       );
       addTearDown(controller.dispose);
@@ -163,7 +155,7 @@ void main() {
           .cast<SearchSectionNode>();
       controller
         ..updateQuery("story")
-        ..toggleSelected("a", isMultiSelect: true)
+        ..toggleSelected("a")
         ..preview(books.children.firstResult)
         ..openSection(pages.id);
 
@@ -178,6 +170,84 @@ void main() {
       expect(source.searches, hasLength(1), reason: "only the typed query");
     });
 
+    test("submits the highlighted result, then the selected one, then the "
+        "first that is not in a closed section", () {
+      final source = FakeSearchSource();
+      final controller = SearchController(
+        session: searchSession(source),
+        baseSelectors: const [],
+      );
+      addTearDown(controller.dispose);
+      source.emitSnapshot(
+        readySnapshot(
+          nodes: [
+            sectionNode("Closed", [resultNode("hidden")]),
+            sectionNode("Open", [resultNode("a"), resultNode("b")]),
+          ],
+        ),
+      );
+      controller.toggleSection(
+        controller.shownNodes.whereType<SearchSectionNode>().first.id,
+      );
+      expect(controller.submitTarget?.id, "a");
+
+      controller.toggleSelected("b");
+      expect(controller.submitTarget?.id, "b");
+
+      controller.preview(controller.visibleResults.first);
+      expect(controller.submitTarget?.id, "a");
+    });
+
+    test("walks its highlight over the results without leaving the list", () {
+      final source = FakeSearchSource();
+      final controller = SearchController(
+        session: searchSession(source),
+        baseSelectors: const [],
+      );
+      addTearDown(controller.dispose);
+      source.emitSnapshot(
+        readySnapshot(nodes: [resultNode("a"), resultNode("b")]),
+      );
+
+      final walked = [
+        for (final step in [1, 1, -1, -1])
+          (controller..walk(step, from: controller.submitTarget))
+              .submitTarget
+              ?.id,
+      ];
+
+      expect(walked, ["b", "b", "a", "a"]);
+    });
+
+    test("tells the command that activates a result from its other "
+        "commands", () {
+      final source = FakeSearchSource();
+      final controller = SearchController(
+        session: searchSession(
+          source,
+          commands: [
+            searchCommand(label: "Open"),
+            searchCommand(id: "test.copy", label: "Copy"),
+          ],
+        ),
+        baseSelectors: const [],
+      );
+      addTearDown(controller.dispose);
+      source.emitSnapshot(readySnapshot(nodes: [resultNode("a")]));
+      final result = controller.submitTarget!;
+
+      expect(
+        controller.primaryCommandFor(result)?.command.presentation.label,
+        "Open",
+      );
+      expect(
+        controller
+            .secondaryCommandsFor(result)
+            .map((resolved) => resolved.command.presentation.label),
+        ["Copy"],
+      );
+    });
+
     test("selection cleanup follows projected snapshots", () {
       final source = FakeSearchSource();
       final controller = SearchController(
@@ -189,12 +259,30 @@ void main() {
         readySnapshot(nodes: [resultNode("a"), resultNode("b")]),
       );
       controller
-        ..toggleSelected("a", isMultiSelect: true)
-        ..toggleSelected("b", isMultiSelect: true);
+        ..toggleSelected("a")
+        ..toggleSelected("b");
 
       source.emitSnapshot(readySnapshot(nodes: [resultNode("b")]));
 
       expect(controller.selectedIds, ["b"]);
     });
   });
+}
+
+/// Shows every result only while [visible] is true.
+final class _VisibleWhile implements SearchScope {
+  const _VisibleWhile(this.visible);
+
+  final ValueNotifier<bool> visible;
+
+  @override
+  Iterable<Listenable> get dependencies => [visible];
+
+  @override
+  SearchResultVisibility evaluate(
+    SearchResult result,
+    SearchQueryContext query,
+  ) => visible.value
+      ? const SearchResultVisibility.visible()
+      : const SearchResultVisibility.hidden();
 }

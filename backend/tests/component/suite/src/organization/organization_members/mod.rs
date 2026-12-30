@@ -69,6 +69,8 @@ async fn generate_join_code_persists_and_publishes(
     };
     assert!(!generated.code.single_use);
     assert!(generated.code.expires_at.is_none());
+    assert_eq!(generated.code.created_by, Some(ada().id()));
+    assert_eq!(generated.code.uses, 0);
     assert_jm!(
         context
             .database()?
@@ -252,7 +254,7 @@ async fn join_code_watch_lists_only_this_organizations_codes(
     let globex = Organization::new("globex");
     Seed::new()
         .organization(&globex, grace())
-        .join_code(&acme, JoinCode::new("acme_code"))
+        .join_code(&acme, JoinCode::new("acme_code").made_by(ada()))
         .join_code(&globex, JoinCode::new("globex_code"))
         .apply(context)
         .await?;
@@ -271,9 +273,9 @@ async fn join_code_watch_lists_only_this_organizations_codes(
         snapshot
             .values
             .iter()
-            .map(|code| code.code.key.to_string())
+            .map(|code| (code.code.key.to_string(), code.created_by.clone()))
             .collect::<Vec<_>>(),
-        ["acme_code"]
+        [("acme_code".to_owned(), Some(ada().id()))]
     );
     Ok(())
 }

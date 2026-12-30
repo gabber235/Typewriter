@@ -43,25 +43,10 @@ List<ActionShortcut> selectionClearingShortcuts(Ref ref) => [
   if (ref.watch(selectionShortcutsEnabledProvider)) _unselectSelection,
 ];
 
-/// Clears the selection, or narrows a multi selection to the focused item.
 final _unselectSelection = ActionShortcut(
   command: NavigationCommands.dismiss,
   label: "Unselect Selection",
   priority: -11,
   show: false,
-  onInvoke: (ref) {
-    final focused = SelectableScope.primaryFocusedId();
-    if (focused == null) {
-      ref.read(selectionProvider.notifier).clear();
-      return;
-    }
-
-    final selection = ref.read(selectionProvider);
-    if (selection.isEmpty) return;
-    if (selection.length == 1) {
-      ref.read(selectionProvider.notifier).clear();
-      return;
-    }
-    ref.read(selectionProvider.notifier).select(focused, isMultiSelect: false);
-  },
+  onInvoke: (ref) => ref.read(selectionProvider.notifier).clear(),
 );

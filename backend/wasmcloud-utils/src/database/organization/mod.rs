@@ -23,6 +23,9 @@ pub struct OrganizationRecord {
     pub id: RecordId,
     pub name: String,
     pub logo_url: Option<String>,
+    pub founder: RecordId,
+    pub created_at: Datetime,
+    pub revision: i64,
 }
 
 /// Stored user fields embedded in organization projections.
@@ -51,6 +54,9 @@ pub struct JoinCodeRecord {
     pub expires_at: Option<Datetime>,
     pub single_use: bool,
     pub auto_accept_roles: Vec<RecordId>,
+    /// None once the account of whoever made the code is gone.
+    pub created_by: Option<RecordId>,
+    pub uses: i32,
 }
 
 /// Uses an empty logo URL when the stored organization has no logo.
@@ -60,6 +66,9 @@ impl From<OrganizationRecord> for Organization {
             organization_id: value.id.into(),
             name: value.name,
             logo_url: value.logo_url.unwrap_or_default(),
+            founder_id: value.founder.into(),
+            created_at: value.created_at.into(),
+            revision: value.revision,
             _unrecognized: None,
         }
     }
@@ -90,6 +99,8 @@ impl From<JoinCodeRecord> for JoinCode {
                 role_ids: value.auto_accept_roles.into_skir_record_ids(),
                 _unrecognized: None,
             },
+            created_by: value.created_by.map(Into::into),
+            uses: value.uses,
             _unrecognized: None,
         }
     }

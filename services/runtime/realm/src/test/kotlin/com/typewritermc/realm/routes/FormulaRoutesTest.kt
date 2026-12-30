@@ -115,6 +115,7 @@ val FormulaRoutesTest by testSuite {
                         detail = "Int",
                         insert = "base_reward",
                         replace = FormulaTextSpan(start = 4, end = 9),
+                        about = null,
                     ),
                 )
         }

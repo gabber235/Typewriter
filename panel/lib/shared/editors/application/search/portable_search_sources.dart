@@ -58,14 +58,6 @@ final class _PortableCustomSearchSource implements SearchSource {
   }
 
   @override
-  Future<SearchPreviewRequestResult> preview(SearchPreviewRequest request) =>
-      Future.value(
-        const SearchPreviewRequestResult.error(
-          message: "Custom values have no separate preview",
-        ),
-      );
-
-  @override
   void dispose() => unawaited(_snapshots.close());
 }
 
@@ -91,14 +83,6 @@ abstract base class _PortableLeafSearchSource implements SearchSource {
 
   @override
   void initialize(SearchQueryContext context) => search(context);
-
-  @override
-  Future<SearchPreviewRequestResult> preview(SearchPreviewRequest request) =>
-      Future.value(
-        const SearchPreviewRequestResult.error(
-          message: "Portable search results have no separate preview",
-        ),
-      );
 
   void emit(SearchSourceSnapshot snapshot) {
     if (!disposed) _snapshots.add(snapshot);
@@ -293,10 +277,6 @@ final class _PortableUnavailableSearchSource implements SearchSource {
   @override
   void search(SearchQueryContext context) =>
       _snapshots.add(_searchError("unavailable", message));
-
-  @override
-  Future<SearchPreviewRequestResult> preview(SearchPreviewRequest request) =>
-      Future.value(SearchPreviewRequestResult.error(message: message));
 
   @override
   void dispose() => unawaited(_snapshots.close());

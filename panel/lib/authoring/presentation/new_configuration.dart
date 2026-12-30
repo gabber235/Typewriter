@@ -13,41 +13,40 @@ final class _NewConfigurationButton extends StatelessWidget {
   final Map<skir.InspectorSectionId, String> styles;
   final _CreateConfiguration? onCreate;
 
-  Future<void> _choose(
+  void _create(
     BuildContext context,
+    skir.InspectorSectionId style,
     _CreateConfiguration create,
-  ) async {
-    final style = await showDialog<skir.InspectorSectionId>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text("New configuration"),
-        children: [
-          for (final MapEntry(key: id, value: label) in styles.entries)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, id),
-              child: Text(label),
-            ),
-        ],
-      ),
-    );
-    if (style == null || !context.mounted) return;
-    await showDialog<void>(
+  ) => unawaited(
+    showAdvancedDialog<void>(
       context: context,
       builder: (_) => _NewConfigurationDialog(
         title: styles[style]!,
         create: (request) => create(style, request),
       ),
-    );
-  }
+    ),
+  );
 
   @override
-  Widget build(BuildContext context) => TextButton.icon(
-    onPressed: switch (onCreate) {
-      final create? => () => _choose(context, create),
-      null => null,
-    },
-    icon: const Icon(Icons.add),
-    label: const Text("New configuration"),
+  Widget build(BuildContext context) => ContextMenuRegion(
+    enableGestures: false,
+    items: [
+      for (final MapEntry(key: id, value: label) in styles.entries)
+        MenuItem(
+          label: label,
+          onPressed: switch (onCreate) {
+            final create? => () => _create(context, id, create),
+            null => null,
+          },
+        ),
+    ],
+    builder: (context, menu, _) => Button(
+      label: "New shared configuration",
+      icon: const Icon(Icons.add),
+      strength: ButtonStrength.plain,
+      size: ButtonSize.small,
+      onPressed: onCreate == null ? null : ContextMenuRegion.onPress(menu),
+    ),
   );
 }
 
@@ -85,7 +84,7 @@ final class _NewConfigurationDialog extends HookWidget {
     return PopScope(
       canPop: !sending.value,
       child: AlertDialog(
-        title: Text("New $title configuration"),
+        title: Text("New shared ${title.toLowerCase()}"),
         content: SizedBox(
           width: 420,
           child: SingleChildScrollView(
@@ -94,47 +93,60 @@ final class _NewConfigurationDialog extends HookWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: context.spacing.space3,
               children: [
-                EditorTextField(
-                  controller: name,
-                  autofocus: EditorTextFieldAutoFocus.textField,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 6,
+                  children: [
+                    const ExcludeSemantics(child: SectionTitle(title: "Name")),
+                    EditorTextField(
+                      controller: name,
+                      autofocus: true,
+                      enabled: !sending.value,
+                      semanticLabel: "Name",
+                      onSubmitted: (_) => submit(),
+                    ),
+                  ],
+                ),
+                RadioList<bool>(
+                  selected: scope,
                   enabled: !sending.value,
-                  decoration: const InputDecoration(labelText: "Name"),
-                  onSubmitted: (_) => submit(),
+                  onSelected: (value) => realm.value = value,
+                  options: const [
+                    RadioOption(
+                      value: true,
+                      label: Text("Everywhere in this realm"),
+                    ),
+                    RadioOption(
+                      value: false,
+                      label: Text("Only in places I choose"),
+                      detail: Text(
+                        "It does nothing until you add places in its inspector",
+                      ),
+                    ),
+                  ],
                 ),
-                RadioGroup<bool>(
-                  groupValue: scope,
-                  onChanged: (value) {
-                    if (!sending.value) realm.value = value;
-                  },
-                  child: const Column(
-                    children: [
-                      RadioListTile<bool>(
-                        value: true,
-                        title: Text("Entire realm"),
-                      ),
-                      RadioListTile<bool>(
-                        value: false,
-                        title: Text("Selected places"),
-                        subtitle: Text(
-                          "Applies nowhere until you add places in its inspector",
-                        ),
-                      ),
-                    ],
+                if (error.value case final message?)
+                  Text(
+                    message,
+                    style: context.theme.textTheme.bodySmall?.copyWith(
+                      color: context.colors.contentDanger,
+                    ),
                   ),
-                ),
-                if (error.value case final message?) Text(message),
               ],
             ),
           ),
         ),
         actions: [
-          TextButton(
+          Button(
+            label: "Cancel",
+            strength: ButtonStrength.plain,
             onPressed: sending.value ? null : () => Navigator.pop(context),
-            child: const Text("Cancel"),
           ),
-          FilledButton(
+          Button(
+            label: "Create",
+            strength: ButtonStrength.solid,
             onPressed: complete && !sending.value ? submit : null,
-            child: const Text("Create configuration"),
           ),
         ],
       ),

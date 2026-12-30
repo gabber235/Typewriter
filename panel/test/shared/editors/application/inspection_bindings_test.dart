@@ -77,7 +77,7 @@ void main() {
     );
     expect(refreshed.workspace.closed, isFalse);
 
-    refreshed.discardDraft();
+    refreshed.discard();
     bindings.dispose();
     expect(refreshed.workspace.closed, isTrue);
   });
@@ -165,7 +165,7 @@ void main() {
     bindings.dispose();
     expect(replacement.workspace.closed, isTrue);
     expect(dirty.workspace.closed, isFalse);
-    dirty.discardDraft();
+    dirty.discard();
     expect(dirty.hasWork, isFalse);
   });
   test("commit replaces the retained destination", () {

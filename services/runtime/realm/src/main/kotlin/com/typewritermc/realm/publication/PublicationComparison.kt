@@ -72,8 +72,8 @@ sealed interface PublicationComparison {
         }
 
         /**
-         * Failed roots remain pending. Successful roots and definite removals can still be compared. A removal carries
-         * the record [published] names for its root in [selected].
+         * Failed roots remain pending. Successful roots and definite removals can still be compared. An update and a
+         * removal carry the record [published] names for their root in [selected].
          */
         fun confirmedChanges(
             selected: PublishedContent?,
@@ -111,10 +111,10 @@ sealed interface PublicationComparison {
             return buildList {
                 (old.keys + candidateRoots).sortedWith(ordering).forEach { root ->
                     when {
-                        root !in candidateRoots -> add(PublicationChange.RootRemovedWrapper(root.removed(published)))
+                        root !in candidateRoots -> add(PublicationChange.RootRemovedWrapper(root.released(published)))
                         root !in next -> Unit
                         root !in old -> add(PublicationChange.RootAddedWrapper(root))
-                        old[root] != next[root] -> add(PublicationChange.RootUpdatedWrapper(root))
+                        old[root] != next[root] -> add(PublicationChange.RootUpdatedWrapper(root.released(published)))
                     }
                 }
                 if (selected != null &&
@@ -130,4 +130,5 @@ sealed interface PublicationComparison {
     }
 }
 
-private fun CompilationRoot.removed(published: (CompilationRoot) -> AuthoringRecord) = PublishedRoot(root = this, record = published(this))
+/** This root as the selected publication released it. */
+private fun CompilationRoot.released(published: (CompilationRoot) -> AuthoringRecord) = PublishedRoot(root = this, record = published(this))

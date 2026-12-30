@@ -12,14 +12,14 @@ sealed interface Placement
 @TypewriterType(id = TIMELINE_CUE_PLACEMENT_TYPE_ID)
 sealed interface TimelineCuePlacement : Placement
 
-/** Positions a rectangular resource in graph grid units. */
+/** Positions a rectangular resource in graph grid units. By default it is wide enough for its title. */
 @Serializable
 @SerialName("graph")
 @TypewriterType(id = GRAPH_PLACEMENT_TYPE_ID)
 data class GraphPlacement(
     val x: Int = 0,
     val y: Int = 0,
-    val width: Int = 1,
+    val width: Int = 4,
     val height: Int = 1,
 ) : Placement {
     init {

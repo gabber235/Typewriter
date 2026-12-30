@@ -157,8 +157,6 @@ private fun Layout.tagInheritanceCard(
     container(
         ContainerStyle(
             background = accent.withAlpha(46.0 / 255.0),
-            foreground = accent,
-            border = PresentationBorder.All(width = 1.0, color = accent),
             radius = PresentationRadius.Small,
         ),
     ) {

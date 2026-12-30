@@ -19,12 +19,6 @@ extension AuthoringStateView on AuthoringSessionState {
       resource.id: resource,
   };
 
-  List<skir.LinkProjection> get links =>
-      snapshot?.links.toList(growable: false) ?? const [];
-
-  List<skir.FindingSet> get findings =>
-      snapshot?.findings.toList(growable: false) ?? const [];
-
   AuthoringDocument? get confirmedDocument {
     final source = snapshot;
     final checked = catalog;

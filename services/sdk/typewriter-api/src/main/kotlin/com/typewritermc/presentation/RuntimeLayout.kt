@@ -237,6 +237,7 @@ internal class RuntimeLayout(
                                 runSpacing = runSpacing.pixels,
                                 mainAxisAlignment = MainAxisAlignment.START,
                                 crossAxisAlignment = CrossAxisAlignment.START,
+                                folds = false,
                             ),
                     ),
                 ),
@@ -326,6 +327,7 @@ internal class RuntimeLayout(
                     foregroundColor = style.foreground?.wire(state),
                     transition = style.transition?.requireValid(),
                     shadows = style.shadows.map { it.wire(state) },
+                    shape = style.shape,
                 ),
             )
     }

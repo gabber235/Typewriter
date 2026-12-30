@@ -18,12 +18,17 @@ const grace = PanelUser(
 /// The organization most tests work in.
 final acme = organization("Acme");
 
-/// An organization named [name], identified by its snake cased name.
-skir.Organization organization(String name) => skir.Organization(
-  organizationId: skir.recordId("organization:${name.snakeCase()}"),
-  name: name,
-  logoUrl: "",
-);
+/// An organization named [name], identified by its snake cased name, which
+/// [founder] made.
+skir.Organization organization(String name, {PanelUser founder = ada}) =>
+    skir.Organization(
+      organizationId: skir.recordId("organization:${name.snakeCase()}"),
+      name: name,
+      logoUrl: "",
+      founderId: skir.recordId("user:${founder.id}"),
+      createdAt: DateTime.utc(2026, 3, 14),
+      revision: 1,
+    );
 
 /// [user] is signed in and belongs to [organization] and [others]; the panel
 /// opens in [organization].

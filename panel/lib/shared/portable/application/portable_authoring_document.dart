@@ -45,8 +45,6 @@ abstract interface class PortableAuthoringView {
 /// publish and persist the resulting operations and expectations.
 abstract interface class PortableAuthoringEdit
     implements PortableAuthoringView {
-  int get operationCount;
-
   /// Reads a value while recording the semantic fact this edit depends on.
   /// Display only reads should use [read] so they do not widen save conflicts.
   PortablePathResult<skir.DataValue> expect(skir.ValueLocation location);
@@ -56,9 +54,6 @@ abstract interface class PortableAuthoringEdit
     skir.ValueLocation location,
     skir.DataValue value,
   );
-
-  /// Remove an explicit field without writing the current fallback into the record.
-  PortablePathResult<skir.AuthoringRecord> unset(skir.ValueLocation location);
 
   PortablePathResult<skir.AuthoringRecord> insert(
     skir.ValueLocation location,
@@ -94,13 +89,6 @@ abstract interface class PortableAuthoringEdit
     skir.ValueLocation location,
     skir.ValuePreparationRequest request,
     skir.PreparedValue prepared,
-  );
-
-  /// Publishes a callback's branch and expression read witnesses only if the
-  /// callback accepts. A false result abandons both mutations and witnesses.
-  bool stageExpressionEdit(
-    Iterable<skir.ValueLocation> reads,
-    bool Function(PortableAuthoringEdit edit) edit,
   );
 
   void delete(skir.ResourceId id);

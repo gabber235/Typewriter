@@ -1,16 +1,226 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Every command of the panel, in the order the overview shows them.
+/// Every command of the panel, where a person looks for it in the overview: by
+/// what they are doing, with a section for keys that only work there.
 ///
 /// A command that is missing here has no keys. The command list test also
 /// fails on commands nobody uses, so remove one here with its last use.
 const commandGroups = [
-  GeneralCommands.group,
-  ItemCommands.group,
-  BoardCommands.group,
-  NavigationCommands.group,
-  FieldCommands.group,
-  HeldCommands.group,
+  CommandGroup(
+    title: "Getting around",
+    subtitle: "Move between buttons, fields and different parts of the screen.",
+    icon: Icons.open_with_rounded,
+    sections: [
+      CommandSection([
+        ItemCommands.activate,
+        NavigationCommands.next,
+        NavigationCommands.previous,
+        NavigationCommands.moveFocus,
+        NavigationCommands.switchPane,
+        NavigationCommands.dismiss,
+        NavigationCommands.leaveMode,
+        NavigationCommands.pageDown,
+        NavigationCommands.pageUp,
+        GeneralCommands.showShortcuts,
+      ]),
+      CommandSection([
+        PlaceCommands.back,
+        PlaceCommands.forward,
+        PlaceCommands.up,
+        PlaceCommands.recent,
+      ], title: "Between books and pages"),
+      CommandSection([
+        ...PlaceCommands.numbers,
+        ...PlaceCommands.pins,
+        PlaceCommands.board,
+      ], title: "Pinned places"),
+      CommandSection([
+        NavigationCommands.openOrganization,
+      ], title: "Your organizations"),
+      CommandSection([
+        NavigationCommands.goLeft,
+        NavigationCommands.goDown,
+        NavigationCommands.goUp,
+        NavigationCommands.goRight,
+      ], title: "Direction keys"),
+    ],
+  ),
+  CommandGroup(
+    title: "Search",
+    subtitle:
+        "Find something in the panel or choose from a list of suggestions.",
+    icon: Icons.search_rounded,
+    sections: [
+      CommandSection([GeneralCommands.search]),
+      CommandSection([
+        SearchCommands.highlightResult,
+        SearchCommands.useResult,
+      ], title: "Results and suggestions"),
+      CommandSection([
+        SearchCommands.openResult,
+        SearchCommands.showActions,
+        SearchCommands.selectResult,
+        SearchCommands.showNewOrder,
+      ], title: "Search results"),
+      CommandSection([
+        SearchCommands.completeFilter,
+        SearchCommands.removeFilter,
+      ], title: "Filters"),
+    ],
+  ),
+  CommandGroup(
+    title: "Items and lists",
+    subtitle: "Work with one item or select several to change them together.",
+    icon: Icons.checklist_rounded,
+    sections: [
+      CommandSection([
+        ItemCommands.mainAction,
+        ItemCommands.openMenu,
+        ItemCommands.create,
+        ItemCommands.copy,
+        ItemCommands.duplicate,
+        ItemCommands.delete,
+        ItemCommands.unlink,
+      ]),
+      CommandSection([
+        HeldCommands.selectRange,
+        HeldCommands.selectOne,
+        ItemCommands.extendSelection,
+        ItemCommands.addToSelection,
+        ItemCommands.selectAll,
+      ], title: "Selecting items"),
+      CommandSection([
+        FieldCommands.moveEarlier,
+        FieldCommands.moveLater,
+      ], title: "Working in a list"),
+      CommandSection([
+        OutlineCommands.filter,
+        OutlineCommands.rename,
+        OutlineCommands.moveTo,
+        OutlineCommands.closeAll,
+      ], title: "The pages of a book"),
+    ],
+  ),
+  CommandGroup(
+    title: "Your realm",
+    subtitle: "Review your work or connect the editor to a player in the game.",
+    icon: Icons.public_rounded,
+    sections: [
+      CommandSection([
+        GeneralCommands.undo,
+        GeneralCommands.redo,
+        GeneralCommands.realmChanges,
+      ], title: "Changes"),
+      CommandSection([
+        GeneralCommands.choosePlayer,
+        GeneralCommands.followPlayer,
+        GeneralCommands.clearXRay,
+      ], title: "Players"),
+    ],
+  ),
+  CommandGroup(
+    title: "Graphs and timelines",
+    subtitle:
+        "Arrange items on a graph or change when things happen on a timeline.",
+    icon: Icons.view_timeline_outlined,
+    sections: [
+      CommandSection([
+        BoardCommands.zoomIn,
+        BoardCommands.zoomOut,
+        BoardCommands.showAll,
+        BoardCommands.showSelection,
+        BoardCommands.followLine,
+        BoardCommands.followLineBack,
+        HeldCommands.moveView,
+      ], title: "Changing the view"),
+      CommandSection([
+        BoardCommands.move,
+        BoardCommands.moveItems,
+        BoardCommands.tidyUp,
+        BoardCommands.surround,
+        HeldCommands.addWithBox,
+      ], title: "Moving items"),
+      CommandSection([
+        BoardCommands.resize,
+        BoardCommands.resizeFromStart,
+        BoardCommands.resizeItems,
+        BoardCommands.resizeBoth,
+        HeldCommands.bothEdges,
+      ], title: "Resizing items"),
+      CommandSection([
+        HeldCommands.withoutSnapping,
+        BoardCommands.slideTimeline,
+        HeldCommands.zoomWithWheel,
+      ], title: "Exploring a timeline"),
+      CommandSection([
+        BoardCommands.tallerTracks,
+        BoardCommands.lowerTracks,
+        BoardCommands.normalTracks,
+        BoardCommands.tallerTrack,
+        BoardCommands.lowerTrack,
+        BoardCommands.normalTrack,
+        HeldCommands.sizeWithWheel,
+      ], title: "Sizing tracks"),
+    ],
+  ),
+  CommandGroup(
+    title: "Fields and formulas",
+    subtitle: "Use these while entering a value, choosing an option or writing a formula.",
+    icon: Icons.edit_outlined,
+    sections: [
+      CommandSection([
+        FieldCommands.changeValue,
+        FieldCommands.stepNumber,
+        FieldCommands.walkChoices,
+        FieldCommands.eraseBefore,
+        FieldCommands.discardEdit,
+      ], title: "Entering values"),
+      CommandSection([
+        HeldCommands.biggerSteps,
+        FieldCommands.bigStepUp,
+        FieldCommands.bigStepDown,
+        FieldCommands.first,
+        FieldCommands.last,
+      ], title: "Larger steps and limits"),
+      CommandSection([
+        FieldCommands.suggestFormula,
+        FieldCommands.explainFormula,
+        FieldCommands.fixFormula,
+        FieldCommands.switchFormula,
+        FieldCommands.openFormula,
+        FieldCommands.findInFormula,
+        FieldCommands.commentFormula,
+        FieldCommands.widenSelection,
+      ], title: "Writing a formula"),
+    ],
+  ),
+  CommandGroup(
+    title: "Colors and dates",
+    subtitle: "Use these when a field lets you pick a color or date.",
+    icon: Icons.palette_outlined,
+    sections: [
+      CommandSection([FieldCommands.togglePicker]),
+      CommandSection([
+        FieldCommands.favoriteColor,
+        FieldCommands.chooseColorFormat,
+        FieldCommands.changeFinely,
+      ], title: "Choosing a color"),
+    ],
+  ),
+  CommandGroup(
+    title: "Side panels",
+    subtitle:
+        "Adjust the width of the sidebar or inspector while working in it.",
+    icon: Icons.view_sidebar_outlined,
+    sections: [
+      CommandSection([
+        SidePanelCommands.findField,
+        SidePanelCommands.moveEdgeLeft,
+        SidePanelCommands.moveEdgeRight,
+        SidePanelCommands.normalSize,
+      ]),
+    ],
+  ),
 ];
 
 /// The commands of all [commandGroups].
@@ -22,25 +232,26 @@ final allCommands = List<Command>.unmodifiable(
 abstract final class GeneralCommands {
   static const search = GlobalCommand(
     id: "search",
-    label: "Search",
-    description: "Find and open anything.",
+    label: "Open search",
+    description: "Start typing to find something in the panel.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyK, primary: true)]),
+    reach: CommandReach.everywhere,
   );
   static const showShortcuts = ModeCommand(
     mode: CommandMode.normal,
     id: "show_shortcuts",
-    label: "Keyboard shortcuts",
-    description: "Open this overview of all keyboard shortcuts.",
+    label: "Show keyboard shortcuts",
+    description: "Open this overview to look up or change a shortcut.",
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.question, optionalShift: true),
     ]),
     repeats: false,
   );
-  static const realmInbox = ModeCommand(
+  static const realmChanges = ModeCommand(
     mode: CommandMode.normal,
-    id: "realm_inbox",
-    label: "Realm inbox",
-    description: "See the problems of your realm and publish saved changes.",
+    id: "realm_changes",
+    label: "Review changes",
+    description: "See what changed and fix any problems before you publish.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyP, shift: true)]),
     repeats: false,
   );
@@ -56,7 +267,7 @@ abstract final class GeneralCommands {
     mode: CommandMode.normal,
     id: "realm_redo",
     label: "Redo",
-    description: "Apply the change you just took back.",
+    description: "Restore the last change you undid in this realm.",
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.keyZ, primary: true, shift: true),
     ]),
@@ -65,37 +276,37 @@ abstract final class GeneralCommands {
   static const choosePlayer = ModeCommand(
     mode: CommandMode.normal,
     id: "choose_player",
-    label: "Choose player",
-    description: "Choose the player your actions are for.",
+    label: "Choose a player",
+    description: "Pick an online player to use for actions in the game.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyT, shift: true)]),
     repeats: false,
   );
   static const followPlayer = ModeCommand(
     mode: CommandMode.normal,
     id: "follow_player",
-    label: "Follow player",
-    description: "Start or stop following the chosen player.",
+    label: "Switch X-ray on or off",
+    description: "Open what the chosen player selects in the game in this tab.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyF, shift: true)]),
     repeats: false,
+    reach: CommandReach.page,
   );
-
-  static const group = CommandGroup("Anywhere", [
-    search,
-    showShortcuts,
-    realmInbox,
-    undo,
-    redo,
-    choosePlayer,
-    followPlayer,
-  ]);
+  static const clearXRay = ModeCommand(
+    mode: CommandMode.normal,
+    id: "clear_x_ray",
+    label: "Clear what happened",
+    description: "Take the outlines of the X-ray off this page and wait for something new.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyX, shift: true)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
 }
 
 /// Commands for the item the user is on.
 abstract final class ItemCommands {
   static const activate = ItemCommand(
     id: "activate",
-    label: "Activate",
-    description: "Press the button, select the item or start typing.",
+    label: "Press or select",
+    description: "Press a button, select an item or start typing in a field.",
     keys: FixedKeys([
       KeyChord(LogicalKeyboardKey.enter),
       KeyChord(LogicalKeyboardKey.space),
@@ -104,67 +315,72 @@ abstract final class ItemCommands {
   );
   static const mainAction = ItemCommand(
     id: "main_action",
-    label: "Main action",
-    description:
-        "Do the most likely thing here: open the item, accept the request, "
-        "confirm the question or publish.",
+    label: "Use main action",
+    description: "Open an item, accept a request or confirm a dialog.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.enter, primary: true)]),
     repeats: false,
   );
   static const create = ItemCommand(
     id: "create",
-    label: "New",
-    description: "Create a new item in the list you are in.",
+    label: "Create item",
+    description: "Add something new to the page or list you have open.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyN)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+  static const duplicate = ItemCommand(
+    id: "duplicate",
+    label: "Duplicate",
+    description: "Make a copy of the item or your selection in the same place.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyD, shift: true)]),
     repeats: false,
   );
   static const delete = ItemCommand(
     id: "delete",
-    label: "Delete",
+    label: "Delete or remove",
     description:
-        "Delete, remove or decline the item. "
-        "Hold Shift to skip the question.",
-    keys: EditableKeys(
-      [
-        KeyChord(LogicalKeyboardKey.delete),
-        KeyChord(LogicalKeyboardKey.backspace),
-        KeyChord(LogicalKeyboardKey.keyD),
-        KeyChord(LogicalKeyboardKey.keyX),
-      ],
-      alsoWith: {HeldKey.shift},
-    ),
+        "Remove an item or decline a request, holding the key if asked.",
+    keys: EditableKeys([
+      KeyChord(LogicalKeyboardKey.delete),
+      KeyChord(LogicalKeyboardKey.backspace),
+      KeyChord(LogicalKeyboardKey.keyD),
+      KeyChord(LogicalKeyboardKey.keyX),
+    ]),
   );
   static const unlink = ItemCommand(
     id: "unlink",
     label: "Unlink",
-    description: "Disconnect the item from its host without deleting it.",
+    description: "Disconnect the selected items without deleting them.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.backspace, primary: true)]),
   );
   static const copy = ItemCommand(
     id: "copy",
     label: "Copy",
-    description: "Copy the value or the code.",
+    description: "Copy a field value or invite link to the clipboard.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyC, primary: true)]),
-  );
-  static const showDetails = ItemCommand(
-    id: "show_details",
-    label: "Show details",
-    description: "Open or close the extra details of the item.",
-    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyE)]),
   );
   static const openMenu = ItemCommand(
     id: "open_menu",
-    label: "Open menu",
-    description: "Open the menu of the item.",
+    label: "Open item menu",
+    description: "See the actions available for this item or your selection.",
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.contextMenu),
       KeyChord(LogicalKeyboardKey.f10, shift: true),
     ]),
   );
+  static const extendSelection = ModeCommand(
+    mode: CommandMode.normal,
+    id: "extend_selection",
+    label: "Select more or fewer",
+    description:
+        "Move and take every item on the way along. Go back to let go of them.",
+    keys: DirectionKeys(shift: true),
+    reach: CommandReach.item,
+  );
   static const addToSelection = ItemCommand(
     id: "add_to_selection",
-    label: "Add to selection",
-    description: "Select this item too and keep the others selected.",
+    label: "Add or remove one",
+    description: "Add this item to your selection, or take it out again.",
     place: CommandPlace.board,
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.enter, shift: true),
@@ -174,23 +390,272 @@ abstract final class ItemCommands {
   static const selectAll = ItemCommand(
     id: "select_all",
     label: "Select all",
-    description: "Select everything in the list.",
+    description:
+        "Select this group. Press it once more for every group in the list.",
     place: CommandPlace.list,
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA, primary: true)]),
   );
+}
 
-  static const group = CommandGroup("The item you are on", [
-    activate,
-    mainAction,
-    create,
-    delete,
-    unlink,
-    copy,
-    showDetails,
-    openMenu,
-    addToSelection,
-    selectAll,
-  ]);
+/// Commands that go from one book or page to another.
+abstract final class PlaceCommands {
+  static const back = ItemCommand(
+    id: "place_back",
+    label: "Back to where you were",
+    description: "Open the book or page you had open before this one.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.bracketLeft)]),
+    reach: CommandReach.page,
+  );
+  static const forward = ItemCommand(
+    id: "place_forward",
+    label: "Forward again",
+    description: "Return to the book or page you went back from.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.bracketRight)]),
+    reach: CommandReach.page,
+  );
+  static const up = ItemCommand(
+    id: "place_up",
+    label: "Go up",
+    description: "Go from a page to its book and from a book to the library.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyU)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+  static const recent = ItemCommand(
+    id: "place_recent",
+    label: "Open something recent",
+    description: "Choose from the books and pages you opened last.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyE)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+
+  static const board = ItemCommand(
+    id: "place_board",
+    label: "Show pinned places",
+    description: "See what each pinned place looks like, and go to one.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyB)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+
+  /// Goes to a pinned place at once, one command for each.
+  static const numbers = [
+    ItemCommand(
+      id: "place_1",
+      label: "Go to pinned place 1",
+      description: "Open your first place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit1)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_2",
+      label: "Go to pinned place 2",
+      description: "Open your second place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit2)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_3",
+      label: "Go to pinned place 3",
+      description: "Open your third place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit3)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_4",
+      label: "Go to pinned place 4",
+      description: "Open your fourth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit4)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_5",
+      label: "Go to pinned place 5",
+      description: "Open your fifth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit5)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_6",
+      label: "Go to pinned place 6",
+      description: "Open your sixth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit6)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_7",
+      label: "Go to pinned place 7",
+      description: "Open your seventh place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit7)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_8",
+      label: "Go to pinned place 8",
+      description: "Open your eighth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit8)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_9",
+      label: "Go to pinned place 9",
+      description: "Open your ninth place. Press it again to go back.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit9)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+  ];
+
+  /// Pins where a person is at exactly that number, one command for each.
+  static const pins = [
+    ItemCommand(
+      id: "place_pin_1",
+      label: "Pin as 1",
+      description:
+          "Pin what you have open or selected at 1. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit1, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_2",
+      label: "Pin as 2",
+      description:
+          "Pin what you have open or selected at 2. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit2, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_3",
+      label: "Pin as 3",
+      description:
+          "Pin what you have open or selected at 3. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit3, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_4",
+      label: "Pin as 4",
+      description:
+          "Pin what you have open or selected at 4. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit4, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_5",
+      label: "Pin as 5",
+      description:
+          "Pin what you have open or selected at 5. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit5, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_6",
+      label: "Pin as 6",
+      description:
+          "Pin what you have open or selected at 6. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit6, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_7",
+      label: "Pin as 7",
+      description:
+          "Pin what you have open or selected at 7. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit7, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_8",
+      label: "Pin as 8",
+      description:
+          "Pin what you have open or selected at 8. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit8, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+    ItemCommand(
+      id: "place_pin_9",
+      label: "Pin as 9",
+      description:
+          "Pin what you have open or selected at 9. Again takes it away.",
+      place: CommandPlace.realm,
+      keys: EditableKeys([KeyChord(LogicalKeyboardKey.digit9, shift: true)]),
+      repeats: false,
+      reach: CommandReach.page,
+    ),
+  ];
+}
+
+/// Commands for the tree of a book in the sidebar.
+abstract final class OutlineCommands {
+  static const filter = ItemCommand(
+    id: "outline_filter",
+    label: "Find a page",
+    description: "Type a part of a name to see only the pages that have it.",
+    place: CommandPlace.outline,
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyF)]),
+    repeats: false,
+  );
+  static const rename = ItemCommand(
+    id: "outline_rename",
+    label: "Rename",
+    description: "Give the page or chapter another name where it stands.",
+    place: CommandPlace.outline,
+    keys: EditableKeys([
+      KeyChord(LogicalKeyboardKey.f2),
+      KeyChord(LogicalKeyboardKey.keyR),
+    ]),
+    repeats: false,
+  );
+  static const moveTo = ItemCommand(
+    id: "outline_move_to",
+    label: "Move to a chapter",
+    description: "Choose the chapter that takes in what you selected.",
+    place: CommandPlace.outline,
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyM)]),
+    repeats: false,
+  );
+  static const closeAll = ItemCommand(
+    id: "outline_close_all",
+    label: "Close all chapters",
+    description: "Leave only the chapters around the page you have open.",
+    place: CommandPlace.outline,
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyC)]),
+    repeats: false,
+  );
 }
 
 /// Commands for pages and timelines.
@@ -198,87 +663,179 @@ abstract final class BoardCommands {
   static const move = EnterModeCommand(
     mode: CommandMode.move,
     id: "move_mode",
-    label: "Move mode",
-    description: "Start moving the selected items with the direction keys.",
+    label: "Start moving",
+    description:
+        "Use the direction keys to move items until you finish editing.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyM, shift: true)]),
   );
   static const moveItems = ModeCommand(
     mode: CommandMode.move,
     id: "move_items",
-    label: "Move",
-    description: "Move the selected items one step.",
+    label: "Move one step",
+    description: "Move one grid space or go left or right by one frame.",
     keys: DirectionKeys(optionalShift: true),
   );
   static const resize = EnterModeCommand(
     mode: CommandMode.resize,
     id: "resize_mode",
-    label: "Resize mode",
+    label: "Start resizing",
     description:
-        "Start making the selected items bigger or smaller with the "
-        "direction keys.",
+        "Change an item’s size or adjust where a timeline segment ends.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyR, shift: true)]),
   );
   static const resizeFromStart = EnterModeCommand(
     mode: CommandMode.resize,
     place: CommandPlace.timeline,
     id: "resize_from_start",
-    label: "Resize from the start",
-    description: "Start changing where the selected items begin.",
+    label: "Adjust start time",
+    description:
+        "Use left and right to change where a timeline segment begins.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyS, shift: true)]),
   );
   static const resizeItems = ModeCommand(
     mode: CommandMode.resize,
     id: "resize_items",
-    label: "Resize",
-    description: "Make the selected items one step bigger or smaller.",
+    label: "Resize one step",
+    description:
+        "Change the size by one grid space or the timing by one frame.",
     keys: DirectionKeys(optionalShift: true),
+  );
+  static const resizeBoth = ModeCommand(
+    mode: CommandMode.resize,
+    id: "resize_both",
+    label: "Resize both that touch",
+    description:
+        "Move the edge of a timeline segment together with the segment it "
+        "touches.",
+    keys: DirectionKeys(alt: true, optionalShift: true, axis: Axis.horizontal),
   );
   static const slideTimeline = ItemCommand(
     place: CommandPlace.timeline,
     id: "slide_timeline",
-    label: "Slide the timeline",
-    description: "Look at another part of the timeline.",
+    label: "Scroll the timeline",
+    description:
+        "Look across tracks or move through time without moving any items.",
     keys: DirectionKeys(alt: true, optionalShift: true),
+    reach: CommandReach.page,
+  );
+  static const tallerTracks = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "taller_tracks",
+    label: "Taller tracks",
+    description: "Give all tracks of a timeline more room.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA)]),
+    reach: CommandReach.page,
+  );
+  static const lowerTracks = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "lower_tracks",
+    label: "Lower tracks",
+    description: "Fit more tracks of a timeline on screen.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA, shift: true)]),
+    reach: CommandReach.page,
+  );
+  static const normalTracks = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "normal_tracks",
+    label: "Normal height for all tracks",
+    description: "Undo every change to the height of the tracks.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyO, shift: true)]),
+    reach: CommandReach.page,
+  );
+  static const tallerTrack = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "taller_track",
+    label: "Taller track",
+    description: "Give the track you are on more room.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI)]),
+    reach: CommandReach.page,
+  );
+  static const lowerTrack = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "lower_track",
+    label: "Lower track",
+    description: "Give the track you are on less room.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI, shift: true)]),
+    reach: CommandReach.page,
+  );
+  static const normalTrack = ItemCommand(
+    place: CommandPlace.timeline,
+    id: "normal_track",
+    label: "Normal height",
+    description: "Make the track you are on as high as the others.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyO)]),
+    reach: CommandReach.page,
   );
   static const zoomIn = ItemCommand(
     id: "zoom_in",
     label: "Zoom in",
-    description: "Look closer.",
+    description: "Make items larger so you can see more detail.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.equal), KeyChord(LogicalKeyboardKey.add)],
       alsoWith: {HeldKey.shift, HeldKey.primary},
     ),
+    reach: CommandReach.page,
   );
   static const zoomOut = ItemCommand(
     id: "zoom_out",
     label: "Zoom out",
-    description: "See more at once.",
+    description: "Fit more of the graph or timeline on screen.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.minus)],
       alsoWith: {HeldKey.shift, HeldKey.primary},
     ),
+    reach: CommandReach.page,
   );
-  static const zoomReset = ItemCommand(
-    id: "zoom_reset",
-    label: "Reset zoom",
-    description: "Go back to the normal size and center the view.",
+  static const showAll = ItemCommand(
+    id: "show_all",
+    label: "Show all",
+    description: "Fit all of the graph or timeline on screen.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.digit0)],
       alsoWith: {HeldKey.primary},
     ),
+    reach: CommandReach.page,
   );
-
-  static const group = CommandGroup("Pages and timelines", [
-    move,
-    moveItems,
-    resize,
-    resizeFromStart,
-    resizeItems,
-    slideTimeline,
-    zoomIn,
-    zoomOut,
-    zoomReset,
-  ]);
+  static const showSelection = ItemCommand(
+    id: "show_selection",
+    label: "Show the selection",
+    description: "Go to the selected items and make them fit on screen.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyS)]),
+    reach: CommandReach.page,
+  );
+  static const followLine = ItemCommand(
+    id: "follow_line",
+    label: "Follow the line",
+    description:
+        "Go to what the line of an item leads to. Come back and press it again "
+        "for its next line.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyG)]),
+    reach: CommandReach.page,
+  );
+  static const followLineBack = ItemCommand(
+    id: "follow_line_back",
+    label: "Go back along the line",
+    description: "Return to where you came from, or go to what leads here.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyG, shift: true)]),
+    reach: CommandReach.page,
+  );
+  static const surround = ItemCommand(
+    id: "surround",
+    label: "Put an area around",
+    description:
+        "Keep the selected items together on a tinted area that moves them "
+        "along.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyW)]),
+  );
+  static const tidyUp = ItemCommand(
+    id: "tidy_up",
+    label: "Tidy up",
+    description:
+        "Put the selected items, or all of the graph, in the order of their "
+        "lines.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyT)]),
+    reach: CommandReach.page,
+  );
 }
 
 /// Commands that move the focus.
@@ -287,7 +844,7 @@ abstract final class NavigationCommands {
     direction: TraversalDirection.left,
     id: "go_left",
     label: "Left",
-    description: "The key for left, wherever a direction is asked.",
+    description: "Choose another key that works like the left arrow.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.keyH)],
       always: [KeyChord(LogicalKeyboardKey.arrowLeft)],
@@ -297,7 +854,7 @@ abstract final class NavigationCommands {
     direction: TraversalDirection.down,
     id: "go_down",
     label: "Down",
-    description: "The key for down, wherever a direction is asked.",
+    description: "Choose another key that works like the down arrow.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.keyJ)],
       always: [KeyChord(LogicalKeyboardKey.arrowDown)],
@@ -307,7 +864,7 @@ abstract final class NavigationCommands {
     direction: TraversalDirection.up,
     id: "go_up",
     label: "Up",
-    description: "The key for up, wherever a direction is asked.",
+    description: "Choose another key that works like the up arrow.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.keyK)],
       always: [KeyChord(LogicalKeyboardKey.arrowUp)],
@@ -317,7 +874,7 @@ abstract final class NavigationCommands {
     direction: TraversalDirection.right,
     id: "go_right",
     label: "Right",
-    description: "The key for right, wherever a direction is asked.",
+    description: "Choose another key that works like the right arrow.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.keyL)],
       always: [KeyChord(LogicalKeyboardKey.arrowRight)],
@@ -326,20 +883,20 @@ abstract final class NavigationCommands {
   static const moveFocus = ModeCommand(
     mode: CommandMode.normal,
     id: "move_focus",
-    label: "Switch focus",
-    description: "Go to the nearest control in that direction.",
+    label: "Move between controls",
+    description: "Go to the nearest button, field or item in that direction.",
     keys: DirectionKeys(),
   );
   static const switchPane = GlobalCommand(
     id: "switch_pane",
-    label: "Switch panes",
-    description: "Go to the next part of the screen in that direction.",
+    label: "Switch panels",
+    description: "Jump to the part of the screen in that direction.",
     keys: DirectionKeys(control: true),
   );
   static const next = GlobalCommand(
     id: "next",
-    label: "Next",
-    description: "Go to the next control, result or suggestion.",
+    label: "Go forward",
+    description: "Move to the next button, field, result or suggestion.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.keyN, control: true)],
       always: [KeyChord(LogicalKeyboardKey.tab)],
@@ -348,8 +905,8 @@ abstract final class NavigationCommands {
   );
   static const previous = GlobalCommand(
     id: "previous",
-    label: "Previous",
-    description: "Go to the previous control, result or suggestion.",
+    label: "Go back",
+    description: "Move to the previous button, field, result or suggestion.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.keyP, control: true)],
       always: [KeyChord(LogicalKeyboardKey.tab, shift: true)],
@@ -358,8 +915,8 @@ abstract final class NavigationCommands {
   );
   static const pageUp = GlobalCommand(
     id: "page_up",
-    label: "Page up",
-    description: "Scroll one screen up.",
+    label: "Scroll up",
+    description: "Move up by one screen at a time.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.keyU, primary: true)],
       always: [KeyChord(LogicalKeyboardKey.pageUp)],
@@ -370,8 +927,8 @@ abstract final class NavigationCommands {
   );
   static const pageDown = GlobalCommand(
     id: "page_down",
-    label: "Page down",
-    description: "Scroll one screen down.",
+    label: "Scroll down",
+    description: "Move down by one screen at a time.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.keyD, primary: true)],
       always: [KeyChord(LogicalKeyboardKey.pageDown)],
@@ -383,10 +940,21 @@ abstract final class NavigationCommands {
       ),
     ),
   );
+  static const openOrganization = ItemCommand(
+    place: CommandPlace.organizations,
+    id: "open_organization",
+    label: "Open by number",
+    description: "Go into one of your first nine organizations.",
+    keys: NumberKeys(),
+    repeats: false,
+    reach: CommandReach.page,
+  );
   static const dismiss = GlobalCommand(
     id: "dismiss",
-    label: "Close",
-    description: "Close what is open, or clear the selection.",
+    label: "Close or clear",
+    description:
+        "Close a menu or dialog, put back what you drag, or clear your "
+        "selection.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.escape)]),
     intent: CommandFlutterIntent<DismissIntent>(DismissIntent()),
   );
@@ -395,127 +963,267 @@ abstract final class NavigationCommands {
   /// with a disabled action of its own, which would swallow the key.
   static const leaveMode = GlobalCommand(
     id: "leave_mode",
-    label: "Normal mode",
-    description: "Stop typing, moving or resizing.",
+    label: "Finish editing",
+    description: "Stop typing, moving or resizing and keep your changes.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.escape)]),
+    reach: CommandReach.mode,
   );
-
-  static const group = CommandGroup("Moving around", [
-    goLeft,
-    goDown,
-    goUp,
-    goRight,
-    moveFocus,
-    switchPane,
-    next,
-    previous,
-    pageUp,
-    pageDown,
-    dismiss,
-    leaveMode,
-  ]);
 }
 
-/// Commands for side panels, lists, search and fields.
+/// Commands for the edge of a side panel.
+abstract final class SidePanelCommands {
+  static const findField = ItemCommand(
+    place: CommandPlace.sidePanel,
+    id: "find_field",
+    label: "Find a field",
+    description: "Go to a field of what you selected by its name or value.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyF, primary: true)]),
+    reach: CommandReach.page,
+  );
+  static const moveEdgeLeft = ItemCommand(
+    place: CommandPlace.sidePanel,
+    id: "move_edge_left",
+    label: "Move edge left",
+    description: "Narrow the sidebar or widen the inspector.",
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.comma)],
+      alsoWith: {HeldKey.shift},
+    ),
+    reach: CommandReach.page,
+  );
+  static const moveEdgeRight = ItemCommand(
+    place: CommandPlace.sidePanel,
+    id: "move_edge_right",
+    label: "Move edge right",
+    description: "Widen the sidebar or narrow the inspector.",
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.period)],
+      alsoWith: {HeldKey.shift},
+    ),
+    reach: CommandReach.page,
+  );
+  static const normalSize = ItemCommand(
+    place: CommandPlace.sidePanel,
+    id: "normal_size",
+    label: "Reset width",
+    description: "Restore the original width of the panel you’re using.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.slash)]),
+    reach: CommandReach.page,
+  );
+}
+
+/// Commands for the results of a search.
+abstract final class SearchCommands {
+  static const highlightResult = ItemCommand(
+    place: CommandPlace.search,
+    id: "highlight_result",
+    label: "Browse results",
+    description: "Move through results or suggestions without choosing one.",
+    keys: DirectionKeys(arrowsOnly: true, axis: Axis.vertical),
+  );
+  static const useResult = ItemCommand(
+    place: CommandPlace.search,
+    id: "use_result",
+    label: "Choose result",
+    description: "Open the highlighted result or fill in the suggestion.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.enter)]),
+    repeats: false,
+  );
+  static const selectResult = ItemCommand(
+    place: CommandPlace.search,
+    id: "select_result",
+    label: "Select result",
+    description: "Select the highlighted result or press again to deselect it.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.space)]),
+  );
+  static const openResult = ItemCommand(
+    place: CommandPlace.search,
+    id: "open_result",
+    label: "Choose by number",
+    description:
+        "Pick one of the first nine results without moving through the list.",
+    keys: NumberKeys(primary: true),
+  );
+  static const showActions = ItemCommand(
+    place: CommandPlace.search,
+    id: "show_actions",
+    label: "Show more actions",
+    description: "See what else you can do with the highlighted result.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.tab)]),
+  );
+  static const completeFilter = ItemCommand(
+    place: CommandPlace.search,
+    id: "complete_filter",
+    label: "Complete filter",
+    description: "Finish the filter name or the value you are typing.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.tab)]),
+  );
+  static const removeFilter = ModeCommand(
+    mode: CommandMode.typing,
+    id: "remove_filter",
+    label: "Remove filter",
+    description: "Take out the filter right before the cursor.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.backspace)]),
+    repeats: false,
+  );
+  static const showNewOrder = ItemCommand(
+    place: CommandPlace.search,
+    id: "show_new_order",
+    label: "Show new order",
+    description: "Reorder the results when something changes while you search.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.enter, shift: true)]),
+  );
+}
+
+/// Commands for fields, lists and everything else that holds a value.
 abstract final class FieldCommands {
   static const suggestFormula = ModeCommand(
     mode: CommandMode.typing,
     id: "formula_completion_ask",
-    label: "Suggest",
-    description: "Show what the formula can use at the caret.",
+    label: "Suggest completions",
+    description: "See what you can type next at this point in the formula.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.space, control: true)]),
     repeats: false,
   );
   static const explainFormula = ModeCommand(
     mode: CommandMode.typing,
     id: "formula_explain",
-    label: "Explain",
-    description: "Explain the part of the formula at the caret.",
+    label: "Explain formula",
+    description: "Find out what the part under your cursor does.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI, control: true)]),
     repeats: false,
   );
-  static const moveEdgeLeft = ItemCommand(
-    place: CommandPlace.sidePanel,
-    id: "move_edge_left",
-    label: "Move edge left",
-    description: "Move the edge of the side panel you are in to the left.",
-    keys: EditableKeys(
-      [KeyChord(LogicalKeyboardKey.comma)],
-      alsoWith: {HeldKey.shift},
-    ),
+  static const fixFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_fix",
+    label: "Fix a problem",
+    description: "Take the change that is offered for what is wrong.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.period, primary: true)]),
+    repeats: false,
   );
-  static const moveEdgeRight = ItemCommand(
-    place: CommandPlace.sidePanel,
-    id: "move_edge_right",
-    label: "Move edge right",
-    description: "Move the edge of the side panel you are in to the right.",
-    keys: EditableKeys(
-      [KeyChord(LogicalKeyboardKey.period)],
-      alsoWith: {HeldKey.shift},
-    ),
+  static const switchFormula = ItemCommand(
+    place: CommandPlace.field,
+    id: "formula_switch",
+    label: "Switch to a formula or back",
+    description:
+        "Let a formula work out the value, or fill it in yourself again. What "
+        "you had is kept.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyE, primary: true)]),
+    repeats: false,
+  );
+  static const openFormula = ItemCommand(
+    place: CommandPlace.field,
+    id: "formula_open",
+    label: "Write in a larger editor",
+    description: "Open the formula with more room around it.",
+    keys: EditableKeys([
+      KeyChord(LogicalKeyboardKey.keyE, primary: true, shift: true),
+    ]),
+    repeats: false,
+  );
+  static const findInFormula = ItemCommand(
+    place: CommandPlace.formulaEditor,
+    id: "formula_find",
+    label: "Find in the formula",
+    description: "Look for a word in the large editor.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyF, primary: true)]),
+    repeats: false,
+  );
+  static const commentFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_comment",
+    label: "Turn lines into notes",
+    description:
+        "Leave the selected lines out of the formula, or put them back.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.slash, primary: true)]),
+    repeats: false,
+  );
+  static const widenSelection = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_widen",
+    label: "Select more around it",
+    description: "Go from a word to its call, and on to the whole formula.",
+    keys: EditableKeys([
+      KeyChord(LogicalKeyboardKey.space, control: true, shift: true),
+    ]),
+  );
+  static const eraseBefore = ModeCommand(
+    mode: CommandMode.typing,
+    id: "erase_before",
+    label: "Remove an entry",
+    description: "Remove the last digit you typed.",
+    keys: FixedKeys([
+      KeyChord(LogicalKeyboardKey.backspace),
+      KeyChord(LogicalKeyboardKey.delete),
+    ]),
   );
   static const togglePicker = ItemCommand(
     place: CommandPlace.picker,
     id: "toggle_picker",
-    label: "Open picker",
-    description: "Open or close the color or date picker.",
+    label: "Open or close picker",
+    description: "Show the color palette or calendar beside the field.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyP)]),
   );
   static const favoriteColor = ItemCommand(
     place: CommandPlace.picker,
     id: "favorite_color",
-    label: "Favorite color",
-    description: "Keep this color, or remove it from your favorites.",
+    label: "Save favorite color",
+    description:
+        "Add this color to your favorites or press again to remove it.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyF)]),
   );
   static const chooseColorFormat = ItemCommand(
     place: CommandPlace.picker,
     id: "choose_color_format",
-    label: "Choose color format",
-    description: "Show the color as HEX, RGB or HSL.",
+    label: "Change color format",
+    description: "Show the same color as HEX, RGB or HSL, in that order.",
     keys: NumberKeys(primary: true, count: 3),
-  );
-  static const choosePreset = ItemCommand(
-    place: CommandPlace.field,
-    id: "choose_preset",
-    label: "Choose preset",
-    description: "Fill in the first, second or a later suggested value.",
-    keys: NumberKeys(count: 4),
   );
   static const moveEarlier = ItemCommand(
     place: CommandPlace.list,
     id: "move_earlier",
     label: "Move earlier",
-    description: "Move the item one place up in its list.",
+    description: "Swap this item with the one before it.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.arrowUp, alt: true)]),
   );
   static const moveLater = ItemCommand(
     place: CommandPlace.list,
     id: "move_later",
     label: "Move later",
-    description: "Move the item one place down in its list.",
+    description: "Swap this item with the one after it.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.arrowDown, alt: true)]),
   );
   static const discardEdit = GlobalCommand(
     id: "discard_edit",
-    label: "Discard edit",
-    description: "Leave the field and throw away what you typed.",
+    label: "Cancel entry",
+    description: "Leave a search or picker without choosing another value.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.escape, primary: true)]),
     intent: CommandFlutterIntent<CancelIntent>(CancelIntent()),
   );
   static const changeValue = ItemCommand(
     id: "change_value",
-    label: "Change value",
+    label: "Adjust value",
     description:
-        "Change the value or panel size you are on, or go through days, "
-        "colors and results.",
+        "Move a slider, change a choice or pick a nearby date or color.",
+    keys: DirectionKeys(optionalShift: true),
+  );
+  static const changeFinely = ItemCommand(
+    id: "change_finely",
+    label: "Fine-tune color",
+    description: "Adjust saturation or brightness in smaller steps.",
+    keys: DirectionKeys(control: true),
+  );
+  static const walkChoices = ItemCommand(
+    id: "walk_choices",
+    label: "Browse choices",
+    description: "Move through a menu.",
     keys: DirectionKeys(arrowsOnly: true, optionalShift: true),
   );
   static const stepNumber = ItemCommand(
     place: CommandPlace.field,
     id: "step_number",
-    label: "Raise or lower number",
-    description: "Make the number you are typing one higher or lower.",
+    label: "Adjust number",
+    description: "Use up or down to change the number at the cursor.",
     keys: DirectionKeys(
       arrowsOnly: true,
       optionalShift: true,
@@ -525,15 +1233,15 @@ abstract final class FieldCommands {
   static const bigStepUp = ItemCommand(
     place: CommandPlace.field,
     id: "big_step_up",
-    label: "Big step up",
-    description: "Raise the value a lot, or go one month back.",
+    label: "Jump up",
+    description: "Increase the value by a larger step or go back a month.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.pageUp, optionalShift: true)]),
   );
   static const bigStepDown = ItemCommand(
     place: CommandPlace.field,
     id: "big_step_down",
-    label: "Big step down",
-    description: "Lower the value a lot, or go one month ahead.",
+    label: "Jump down",
+    description: "Decrease the value by a larger step or go forward a month.",
     keys: FixedKeys([
       KeyChord(LogicalKeyboardKey.pageDown, optionalShift: true),
     ]),
@@ -541,85 +1249,17 @@ abstract final class FieldCommands {
   static const first = ItemCommand(
     place: CommandPlace.field,
     id: "first",
-    label: "First",
-    description: "Go to the lowest value or the first choice.",
+    label: "Go to first",
+    description: "Jump to the first choice or the lowest value.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.home)]),
   );
   static const last = ItemCommand(
     place: CommandPlace.field,
     id: "last",
-    label: "Last",
-    description: "Go to the highest value or the last choice.",
+    label: "Go to last",
+    description: "Jump to the last choice or the highest value.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.end)]),
   );
-  static const openResult = ItemCommand(
-    place: CommandPlace.search,
-    id: "open_result",
-    label: "Open result",
-    description: "Open the first, second or a later search result.",
-    keys: NumberKeys(primary: true),
-  );
-  static const highlightResult = ItemCommand(
-    place: CommandPlace.search,
-    id: "highlight_result",
-    label: "Highlight result",
-    description: "Go up or down through the results or suggestions.",
-    keys: DirectionKeys(arrowsOnly: true, axis: Axis.vertical),
-  );
-  static const moveCaret = ItemCommand(
-    place: CommandPlace.search,
-    id: "move_caret",
-    label: "Move through the text",
-    description: "Move the cursor one letter while a list is open.",
-    keys: DirectionKeys(arrowsOnly: true, axis: Axis.horizontal),
-  );
-  static const useResult = ItemCommand(
-    place: CommandPlace.search,
-    id: "use_result",
-    label: "Use result",
-    description: "Open or fill in the highlighted result.",
-    keys: FixedKeys([KeyChord(LogicalKeyboardKey.enter)]),
-  );
-  static const selectResult = ItemCommand(
-    place: CommandPlace.search,
-    id: "select_result",
-    label: "Select result",
-    description: "Select or deselect the highlighted result.",
-    keys: FixedKeys([KeyChord(LogicalKeyboardKey.space)]),
-  );
-  static const showNewOrder = ItemCommand(
-    place: CommandPlace.search,
-    id: "show_new_order",
-    label: "Show new order",
-    description: "Put the results in the order they have now.",
-    keys: EditableKeys([KeyChord(LogicalKeyboardKey.enter, shift: true)]),
-  );
-
-  static const group = CommandGroup("Side panels, search and fields", [
-    suggestFormula,
-    explainFormula,
-    moveEdgeLeft,
-    moveEdgeRight,
-    togglePicker,
-    favoriteColor,
-    chooseColorFormat,
-    choosePreset,
-    moveEarlier,
-    moveLater,
-    discardEdit,
-    changeValue,
-    stepNumber,
-    bigStepUp,
-    bigStepDown,
-    first,
-    last,
-    highlightResult,
-    moveCaret,
-    useResult,
-    selectResult,
-    openResult,
-    showNewOrder,
-  ]);
 }
 
 /// Keys that change what another key or a click does.
@@ -627,33 +1267,65 @@ abstract final class HeldCommands {
   static const biggerSteps = HeldCommand(
     key: HeldKey.shift,
     id: "bigger_steps",
-    label: "Bigger steps",
+    label: "Take bigger steps",
+    description: "Hold while adjusting a value, a timeline or a panel edge.",
+  );
+  static const selectRange = HeldCommand(
+    key: HeldKey.shift,
+    id: "select_range",
+    label: "Select a range with a click",
     description:
-        "Hold it while changing a value, or on a timeline or panel edge.",
+        "Hold this key and click to select everything up to that item.",
   );
-  static const skipQuestion = HeldCommand(
-    key: HeldKey.shift,
-    id: "skip_question",
-    label: "Skip the question",
-    description: "Hold it while deleting to delete right away.",
+  static const selectOne = HeldCommand(
+    key: HeldKey.primary,
+    id: "select_one",
+    label: "Add or remove one with a click",
+    description: "Hold this key and click to keep the rest of your selection.",
   );
-  static const selectMore = HeldCommand(
+  static const addWithBox = HeldCommand(
     key: HeldKey.shift,
-    id: "select_more",
-    label: "Select more",
-    description: "Hold it while clicking to keep the others selected.",
+    id: "add_with_box",
+    label: "Add with a box",
+    description:
+        "Drag over the empty ground of a canvas or a timeline to select what "
+        "the box touches. Hold this key to keep the rest of your selection.",
+  );
+  static const moveView = HeldCommand(
+    key: HeldKey.space,
+    id: "move_view",
+    label: "Move the view",
+    description:
+        "Hold this key and drag to move a canvas or a timeline. Dragging with "
+        "the right mouse button does the same.",
+  );
+  static const bothEdges = HeldCommand(
+    key: HeldKey.alt,
+    id: "both_edges",
+    label: "Move both edges",
+    description:
+        "Hold this key and drag the edge of a timeline segment to move the one "
+        "it touches too.",
+  );
+  static const withoutSnapping = HeldCommand(
+    key: HeldKey.primary,
+    id: "without_snapping",
+    label: "Move freely",
+    description:
+        "Hold this key while dragging on a timeline to stop at any frame.",
   );
   static const zoomWithWheel = HeldCommand(
     key: HeldKey.primary,
     id: "zoom_with_wheel",
-    label: "Zoom with the wheel",
-    description: "Hold it while scrolling a timeline to zoom.",
+    label: "Zoom with scrolling",
+    description: "Hold this key and scroll to zoom where the pointer is.",
   );
-
-  static const group = CommandGroup("While you hold", [
-    biggerSteps,
-    skipQuestion,
-    selectMore,
-    zoomWithWheel,
-  ]);
+  static const sizeWithWheel = HeldCommand(
+    key: HeldKey.alt,
+    id: "size_with_wheel",
+    label: "Size tracks with scrolling",
+    description:
+        "Hold this key and scroll to make all tracks of a timeline taller or "
+        "lower.",
+  );
 }

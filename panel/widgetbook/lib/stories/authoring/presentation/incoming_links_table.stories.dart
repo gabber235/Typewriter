@@ -9,7 +9,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// Links into an entry that asks for an `amount`, where some do not say how
 /// much yet.
-@widgetbook.UseCase(name: "Incoming links", type: IncomingLinksTable)
+@widgetbook.UseCase(
+  name: "Incoming links",
+  type: IncomingLinksTable,
+  path: "Inspector/Whole inspector",
+)
 Widget incomingLinksTableStory(BuildContext context) {
   final open = context.knobs.int.slider(
     label: "Links that are still open",

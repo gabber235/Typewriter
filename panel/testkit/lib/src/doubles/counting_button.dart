@@ -17,9 +17,10 @@ final class _CountingButtonState extends State<CountingButton> {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton(
+    return Button(
+      label: "Count $_count",
+      strength: ButtonStrength.solid,
       onPressed: () => setState(() => _count++),
-      child: Text("Count $_count"),
     );
   }
 }

@@ -55,6 +55,9 @@ abstract class AppBarFit with _$AppBarFit {
   const AppBarFit._();
 }
 
+/// The width the navigation keeps while the controls collapse.
+const _minimumNavigationExtent = 48.0;
+
 /// Fits the canonical controls by collapsing ordered groups once each.
 @freezed
 abstract class AppBarMeasurements with _$AppBarMeasurements {
@@ -69,14 +72,13 @@ abstract class AppBarMeasurements with _$AppBarMeasurements {
     required double availableWidth,
     required double compactExtent,
     required double spacing,
-    double minimumNavigationExtent = 48,
   }) {
     final items = [primary, ...actions];
     final collapsed = <int>{};
     final orders =
         items.map((item) => item.policy.order).nonNulls.toSet().toList()
           ..sort();
-    final navigationMinimum = min(navigationWidth, minimumNavigationExtent);
+    final navigationMinimum = min(navigationWidth, _minimumNavigationExtent);
     List<AppBarItemAllocation> resolve() => [
       for (final item in items) item.allocate(collapsed, compactExtent),
     ];
@@ -120,7 +122,6 @@ class CustomAppBarLayout extends StatelessWidget {
     required this.primary,
     required this.actions,
     required this.spacing,
-    this.minimumNavigationExtent = 48,
     super.key,
   }) {
     final keys = <Key>{};
@@ -132,17 +133,14 @@ class CustomAppBarLayout extends StatelessWidget {
         throw ArgumentError("Collapse order cannot be negative");
       }
     }
-    for (final extent in [spacing, minimumNavigationExtent]) {
-      if (!extent.isFinite || extent < 0) {
-        throw ArgumentError("App bar extents must be finite and nonnegative");
-      }
+    if (!spacing.isFinite || spacing < 0) {
+      throw ArgumentError("App bar spacing must be finite and nonnegative");
     }
   }
   final Widget navigation;
   final AppBarItem primary;
   final List<AppBarItem> actions;
   final double spacing;
-  final double minimumNavigationExtent;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -152,7 +150,6 @@ class CustomAppBarLayout extends StatelessWidget {
         availableWidth: constraints.maxWidth,
         height: constraints.maxHeight,
         spacing: spacing,
-        minimumNavigationExtent: minimumNavigationExtent,
         children: [
           _AppBarPlaced(
             key: const ValueKey("navigation"),
@@ -197,20 +194,17 @@ class _AppBarRenderLayout extends MultiChildRenderObjectWidget {
     required this.availableWidth,
     required this.height,
     required this.spacing,
-    required this.minimumNavigationExtent,
     required super.children,
   });
   final double availableWidth;
   final double height;
   final double spacing;
-  final double minimumNavigationExtent;
   @override
   RenderCustomAppBarLayout createRenderObject(BuildContext context) =>
       RenderCustomAppBarLayout(
         availableWidth: availableWidth,
         height: height,
         spacing: spacing,
-        minimumNavigationExtent: minimumNavigationExtent,
       );
   @override
   void updateRenderObject(
@@ -221,7 +215,6 @@ class _AppBarRenderLayout extends MultiChildRenderObjectWidget {
       availableWidth: availableWidth,
       height: height,
       spacing: spacing,
-      minimumNavigationExtent: minimumNavigationExtent,
     );
   }
 }
@@ -235,24 +228,16 @@ class RenderCustomAppBarLayout extends RenderBox
     required double availableWidth,
     required double height,
     required double spacing,
-    required double minimumNavigationExtent,
   }) {
-    configure(
-      availableWidth: availableWidth,
-      height: height,
-      spacing: spacing,
-      minimumNavigationExtent: minimumNavigationExtent,
-    );
+    configure(availableWidth: availableWidth, height: height, spacing: spacing);
   }
   late double _availableWidth;
   late double _height;
   late double _spacing;
-  late double _minimumNavigationExtent;
   void configure({
     required double availableWidth,
     required double height,
     required double spacing,
-    required double minimumNavigationExtent,
   }) {
     if (!availableWidth.isFinite || !height.isFinite || height <= 0) {
       throw ArgumentError(
@@ -262,7 +247,6 @@ class RenderCustomAppBarLayout extends RenderBox
     _availableWidth = availableWidth;
     _height = height;
     _spacing = spacing;
-    _minimumNavigationExtent = minimumNavigationExtent;
     markNeedsLayout();
   }
 
@@ -307,7 +291,6 @@ class RenderCustomAppBarLayout extends RenderBox
           availableWidth: _availableWidth,
           compactExtent: _height,
           spacing: _spacing,
-          minimumNavigationExtent: _minimumNavigationExtent,
         );
     size = constraints.constrain(Size(fit.contentWidth, _height));
     final allocations = [

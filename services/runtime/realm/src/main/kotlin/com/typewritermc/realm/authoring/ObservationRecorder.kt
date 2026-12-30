@@ -24,7 +24,27 @@ internal interface ObservationRecorder : ReadObserver {
     }
 }
 
-/** Keeps every fact a reader read, in read order, for a reader outside a query: an edit's guard, a search, a plan. */
+/**
+ * Keeps every fact a reader read, in read order, for a reader outside a query: an edit's guard, a search, a plan. The
+ * facts behind an answer are recorded the first time the reader asks for it in one view, so asking again costs nothing.
+ */
 internal class DefaultObservationRecorder :
     KeptReads(),
-    ObservationRecorder
+    ObservationRecorder {
+    private var answeredIn: AuthoringView? = null
+    private val answers = HashMap<RealmQuery<*>, Any?>()
+
+    override fun <T> answer(
+        reads: CapturedAuthoringReads,
+        query: RealmQuery<T>,
+    ): T {
+        val view = reads.view
+        if (answeredIn !== view) {
+            answers.clear()
+            answeredIn = view
+        }
+        if (query !in answers) answers[query] = super<ObservationRecorder>.answer(reads, query)
+        @Suppress("UNCHECKED_CAST")
+        return answers[query] as T
+    }
+}

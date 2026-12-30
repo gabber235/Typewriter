@@ -50,7 +50,7 @@ final class _Amount {
   final PanelDriver panel;
   final RealmEditing workspace;
 
-  FieldDriver get field => panel.field("amount formula");
+  FieldDriver get field => panel.field("Amount formula");
   FakeRealm get realm => panel.world.requireRealm;
 
   /// What the draft holds as the text of the formula.

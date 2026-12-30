@@ -9,34 +9,39 @@ import "package:widgetbook_workspace/support/story.dart";
 /// A Placement value rendered from the compiled SDK catalog, with its X and
 /// Y coordinates sharing one row.
 @widgetbook.UseCase(
-  name: "Compiled SDK Placement",
+  name: "Placement fields",
   type: PortablePresentationRenderer,
+  path: "Inspector/Fields",
 )
 Widget compiledPlacementUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
     SizedBox(
       width: context.knobs.double.slider(
-        label: "Placement width",
+        label: "Width",
         initialValue: 580,
         min: 320,
         max: 900,
       ),
       child: _CompiledPlacement(
-        readOnly: context.knobs.boolean(label: "Placement read only"),
+        readOnly: context.knobs.boolean(label: "Read only"),
       ),
     ),
   ),
 );
 
 /// The inspector of a Tag compiled from the SDK, with its nested Placement.
-@widgetbook.UseCase(name: "Compiled SDK Tag", type: AuthoredResourceInspection)
+@widgetbook.UseCase(
+  name: "Tag inspector",
+  type: AuthoredResourceInspection,
+  path: "Inspector/Whole inspector",
+)
 Widget compiledTagUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
     SizedBox(
       width: context.knobs.double.slider(
-        label: "Tag width",
+        label: "Width",
         initialValue: 580,
         min: 320,
         max: 900,
@@ -52,13 +57,17 @@ Widget compiledTagUseCase(BuildContext context) => Story(
 
 /// The inspector of a Book compiled from the SDK, with its icon chosen by
 /// search or written as SVG source.
-@widgetbook.UseCase(name: "Compiled SDK Book", type: AuthoredResourceInspection)
+@widgetbook.UseCase(
+  name: "Book inspector",
+  type: AuthoredResourceInspection,
+  path: "Inspector/Whole inspector",
+)
 Widget compiledBookUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
     SizedBox(
       width: context.knobs.double.slider(
-        label: "Inspector width",
+        label: "Width",
         initialValue: 400,
         min: 280,
         max: 580,

@@ -95,4 +95,56 @@ void main() {
     expect(graph.disposals, 1);
     expect(publication.disposals, 1);
   });
+
+  group("a request that fails", () {
+    PreparedCommit<int> failing({int? answer}) => PreparedCommit(
+      id: "request",
+      label: "Request",
+      send: () async => answer == null
+          ? throw StateError("no answer")
+          : SubmissionResult.rejected(message: "No", response: answer),
+    );
+
+    test("stays in the unsaved work", () async {
+      final work = ScopedWorkSession();
+      addTearDown(work.dispose);
+
+      expect(await work.execute(failing(answer: 1)), 1);
+
+      expect(work.state.submissionsNeedingCare, hasLength(1));
+    });
+
+    test("leaves nothing there when its caller tells it", () async {
+      final work = ScopedWorkSession();
+      addTearDown(work.dispose);
+      const told = ToldFailures();
+
+      expect(await work.execute(failing(answer: 1), told: told), 1);
+      await expectLater(
+        work.execute(failing(), told: told),
+        throwsA(isA<SubmissionException<int>>()),
+      );
+
+      expect(work.state.submissions, isEmpty);
+    });
+
+    test("stays when the panel could not work with its answer", () async {
+      final work = ScopedWorkSession();
+      addTearDown(work.dispose);
+      final reported = <Object>[];
+      final report = FlutterError.onError;
+      FlutterError.onError = (details) => reported.add(details.exception);
+      addTearDown(() => FlutterError.onError = report);
+
+      await work.execute(
+        failing(
+          answer: 1,
+        ).copyWith(integrate: (_) async => throw StateError("cannot show it")),
+        told: const ToldFailures(),
+      );
+
+      expect(work.state.submissionsNeedingCare, hasLength(1));
+      expect(reported, hasLength(1));
+    });
+  });
 }

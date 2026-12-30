@@ -54,6 +54,7 @@ import com.typewritermc.realm.collection.readLinkTargets
 import com.typewritermc.realm.operation.ResourceOperationRuntime
 import com.typewritermc.realm.operation.WorkingObservation
 import com.typewritermc.realm.operation.overrideInspector
+import com.typewritermc.realm.routes.drops
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.booleanUse
 import com.typewritermc.realm.testing.boundFormula
@@ -143,6 +144,13 @@ val OverrideFindingsTest by testSuite {
                 "cheap" to
                     listOf("live_reads_itself" to "This leads back to `price`, which this override changes, so it has no answer."),
             )
+    }
+
+    test("an override can be dropped on an audience, though its own lines hold any value") {
+        withSetup(siege("override-under-audience", "open" to Overriding("gate", "true")), catalog = chainCatalog) { named ->
+            val link = drops(named.getValue("open")).getValue("LinkWith")
+            link.destinations shouldContain named.getValue("guests")
+        }
     }
 
     test("a thing needs one of the fields it has") {

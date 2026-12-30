@@ -22,7 +22,7 @@ Future<void> main() => journey(
 
     await user.provider.endsSessionDuring(() async {
       await user.tap(user.username);
-      await user.tap("Logout");
+      await user.tap("Sign out");
       await user.expectVisible("Sign in");
     });
     await user.capture("signed-out");

@@ -52,7 +52,12 @@ void main() {
         requestedAt: _yesterday,
         expiresAt: DateTime.utc(2021),
       );
-      final activeCode = joinCode("active", createdAt: _yesterday);
+      final activeCode = joinCode(
+        "active",
+        createdAt: _yesterday,
+        expiresAt: DateTime.utc(2100),
+      );
+      final foreverCode = joinCode("forever", createdAt: _yesterday);
       final expiredCode = joinCode(
         "expired",
         createdAt: _yesterday,
@@ -62,7 +67,7 @@ void main() {
         signedIn(ada, organization: acme),
         membership(
           joinRequests: [activeRequest, expiredRequest],
-          joinCodes: [activeCode, expiredCode],
+          joinCodes: [activeCode, foreverCode, expiredCode],
         ),
       ]);
       final requests = world.container.listen(
@@ -82,10 +87,11 @@ void main() {
       );
       expect(await world.container.read(organizationJoinCodesProvider.future), [
         activeCode,
+        foreverCode,
         expiredCode,
       ]);
       expect(requests.read().value, [activeRequest]);
-      expect(codes.read().value, [activeCode]);
+      expect(codes.read().value, [activeCode, foreverCode]);
     });
   });
 }

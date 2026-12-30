@@ -76,9 +76,18 @@ fun <Value> presentationParameter(name: String): PresentationParameter<Value> {
  * An editor action an interaction runs. Its expressions are lowered and checked against the slot types of the action
  * when the interaction holding it is built, so an action cannot carry an ill typed value into the wire.
  */
-class PresentationAction internal constructor(
+class PresentationAction private constructor(
+    internal val consequence: Consequence?,
     internal val lower: (PresentationBuildState) -> EditorAction,
-)
+) {
+    internal constructor(lower: (PresentationBuildState) -> EditorAction) : this(null, lower)
+
+    /** This action, telling [consequence] wherever it can be pressed. */
+    infix fun withConsequence(consequence: Consequence): PresentationAction {
+        require(this.consequence == null) { "An action has one consequence." }
+        return PresentationAction(consequence, lower)
+    }
+}
 
 /** The caller supplied values actions may read: the resource acted for and the selected resources. */
 object ActionContext {

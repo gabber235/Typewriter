@@ -20,7 +20,11 @@ enum _ResultState {
   final String label;
 }
 
-@widgetbook.UseCase(name: "Resource result", type: AuthoredResourceSearchResult)
+@widgetbook.UseCase(
+  name: "Result for a resource",
+  type: AuthoredResourceSearchResult,
+  path: "Search/Results",
+)
 Widget authoringSearchResultUseCase(BuildContext context) {
   final kind = context.knobs.object.dropdown(
     label: "Kind",
@@ -43,13 +47,13 @@ Widget authoringSearchResultUseCase(BuildContext context) {
   final density = context.knobs.object.segmented(
     label: "Density",
     options: SearchResultDensity.values,
-    initialOption: SearchResultDensity.card,
+    initialOption: SearchResultDensity.row,
     labelBuilder: (density) => density.name,
   );
   final focused = context.knobs.boolean(label: "Focused");
   final width = context.knobs.double.slider(
     label: "Width",
-    initialValue: 520,
+    initialValue: 860,
     min: 240,
     max: 900,
   );
@@ -85,7 +89,11 @@ Widget authoringSearchResultUseCase(BuildContext context) {
   );
 }
 
-@widgetbook.UseCase(name: "Creation result", type: AuthoredResourceSearchResult)
+@widgetbook.UseCase(
+  name: "Result that creates a resource",
+  type: AuthoredResourceSearchResult,
+  path: "Search/Results",
+)
 Widget authoringCreationResultUseCase(BuildContext context) {
   final unavailable = context.knobs.boolean(label: "Unavailable");
   final focused = context.knobs.boolean(label: "Focused");
@@ -103,7 +111,7 @@ Widget authoringCreationResultUseCase(BuildContext context) {
     const [],
     at: PanelLocation.component(
       SizedBox(
-        width: 520,
+        width: 860,
         child: _Selectable(
           focused: focused,
           builder: (row) => buildAuthoringCreationSearchResultItem(

@@ -56,10 +56,37 @@ void main() {
     });
   });
 
+  testWidgets("a story starts with something selected while the panel before "
+      "it still stands", (tester) async {
+    final before = ProviderContainer();
+    addTearDown(before.dispose);
+
+    final panel = await tester.pumpStory(
+      knobs: const {"Selected": "Service paper_alpha, online"},
+      (_) => Stack(
+        alignment: Alignment.topLeft,
+        children: [
+          UncontrolledProviderScope(
+            container: before,
+            child: const SizedBox.shrink(),
+          ),
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, _) => servicesPageUseCase(context),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(panel.inspector.operations, ["Unlink"]);
+  });
+
   testWidgets("selecting a host in the graph inspects it", (tester) async {
     final panel = await tester.pumpStory(servicesPageUseCase);
 
-    await tester.tap(find.text("PAPER HOST").first);
+    await tester.tap(find.text("Paper host").first);
     await tester.runStory();
 
     for (final label in [
@@ -78,7 +105,7 @@ void main() {
   testWidgets("a service inspector shows its connection", (tester) async {
     final service = completeTopologyScenario().services.first;
     final panel = await tester.pumpStory(
-      servicesInspectorUseCase,
+      servicesPageUseCase,
       knobs: {"Selected": "Service ${service.name}, online"},
     );
 
@@ -100,7 +127,7 @@ void main() {
   ) async {
     for (final host in completeTopologyScenario().topology.hosts) {
       final panel = await tester.pumpStory(
-        servicesInspectorUseCase,
+        servicesPageUseCase,
         knobs: {"Selected": hostOption(host)},
       );
 
@@ -113,9 +140,10 @@ void main() {
   testWidgets("turning Realm hosting off asks which Realm to assign", (
     tester,
   ) async {
+    tester.reduceMotion();
     final host = completeTopologyScenario().topology.hosts.first;
     final panel = await tester.pumpStory(
-      servicesInspectorUseCase,
+      servicesPageUseCase,
       knobs: {"Selected": hostOption(host)},
     );
     expect(panel.shows("Assigned Realm"), isFalse);
@@ -129,9 +157,10 @@ void main() {
   testWidgets(
     "from the name field, Tab reaches the Realm hosting toggle and Space turns it off",
     (tester) async {
+      tester.reduceMotion();
       final host = completeTopologyScenario().topology.hosts.first;
       final panel = await tester.pumpStory(
-        servicesInspectorUseCase,
+        servicesPageUseCase,
         knobs: {"Selected": hostOption(host)},
       );
 
@@ -153,9 +182,10 @@ void main() {
   testWidgets("turning the execution engine on asks for its target", (
     tester,
   ) async {
+    tester.reduceMotion();
     final host = completeTopologyScenario().topology.hosts.first;
     final panel = await tester.pumpStory(
-      servicesInspectorUseCase,
+      servicesPageUseCase,
       knobs: {"Selected": hostOption(host)},
     );
     final targeted = panel.shows("Engine target");
@@ -173,7 +203,7 @@ void main() {
       (realm) => realm.state.status == skir.ChildRuntimeStatus.failed,
     );
     final panel = await tester.pumpStory(
-      servicesInspectorUseCase,
+      servicesPageUseCase,
       knobs: {"Selected": "Realm ${failed.realmId.id}, Failed"},
     );
 
@@ -189,8 +219,8 @@ void main() {
       (engine) => engine.state.status == skir.ChildRuntimeStatus.rolledBack,
     );
     final panel = await tester.pumpStory(
-      servicesInspectorUseCase,
-      knobs: {"Selected": "Engine ${engine.engineId.id}, Rolled back"},
+      servicesPageUseCase,
+      knobs: {"Selected": "Engine ${engine.engineId.id}, Update failed"},
     );
 
     expect(panel.shows("Assigned Realm"), isTrue);

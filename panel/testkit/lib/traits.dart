@@ -1,11 +1,11 @@
 library;
 
-export "src/traits/animations.dart";
 export "src/traits/authoring/engines.dart";
 export "src/traits/authoring/realm.dart";
 export "src/traits/authoring/publication_over_nats.dart";
 export "src/traits/authoring/realm_answers.dart";
 export "src/traits/backend.dart";
+export "src/traits/character.dart";
 export "src/traits/connection.dart";
 export "src/traits/connection_states.dart";
 export "src/traits/members/membership.dart";
@@ -13,8 +13,11 @@ export "src/traits/members/membership_backend.dart";
 export "src/traits/members/membership_data.dart";
 export "src/traits/members/membership_service.dart";
 export "src/traits/mutations/unsaved_work.dart";
+export "src/traits/organizations/creation.dart";
+export "src/traits/organizations/pictures.dart";
 export "src/traits/organizations/presence.dart";
 export "src/traits/organizations/user_backend.dart";
+export "src/traits/organizations/user_service.dart";
 export "src/traits/realms/host.dart";
 export "src/traits/realms/publication.dart";
 export "src/traits/realms/realm_document.dart";

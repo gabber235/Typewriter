@@ -17,7 +17,7 @@ class SimpleScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        ?appBar,
+        if (appBar case final appBar?) NoticesBelow(child: appBar),
         Expanded(child: child),
       ],
     );

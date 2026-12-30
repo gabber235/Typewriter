@@ -1,4 +1,5 @@
-// Organization data is the user's organization list projection. It is updated when membership is created or removed.
+// Organization data is the user's organization list projection. It is updated when membership is created or removed,
+// and for every member when the organization itself changes.
 // The sequence belongs to the user view, not to the organization member view.
 
 import {
@@ -6,12 +7,18 @@ import {
   InvalidRecordIdError,
 } from "kernel/v1/errors.skir";
 import { RecordId } from "kernel/v1/record_id.skir";
+import { OrganizationMembersChanged } from "organization/v1/member.skir";
 
-// Organization display data exposed in a user's organization list.
+// Organization data exposed in a user's organization list.
+// The founder is the one member who may change, transfer or delete the organization.
+// The revision grows with every change of the organization itself, not with its members.
 struct Organization(82040001) {
   organization_id: RecordId;
   name: string;
   logo_url: string;
+  founder_id: RecordId;
+  created_at: timestamp;
+  revision: int64;
 }
 
 // Current organizations visible to one user and that user's organization list sequence.
@@ -22,6 +29,7 @@ struct UserOrganizationsSnapshot(82040002) {
 
 enum UserOrganizationsChange(82040003) {
   add: Organization;
+  update: Organization;
   remove: RecordId;
 }
 
@@ -47,16 +55,123 @@ method CreateOrganization(
   };
 } = 920401;
 
-// Deletes an organization by identity after validating the record identifier.
-method DeleteOrganization(
+// Validation failures of an organization update. Nothing is written.
+enum OrganizationUpdateValidationError(82040005) {
+  name_invalid;
+  logo_url_invalid;
+}
+
+// Performs a compare and set update of the name and the logo, for the founder only.
+// A stale expected revision returns the current organization in conflict_error, unless the requested values are
+// already stored: then success returns the stored organization unchanged, so a client may resend a request whose
+// reply was lost. Success publishes an update to the organization list of every member.
+method UpdateOrganization(
   struct {
-    organization_id: RecordId;
+    expected_revision: int64;
+    name: string;
+    logo_url: string?;
   }
 ): enum {
   internal_error: InternalError;
 
-  success: struct {};
+  success: struct {
+    organization: Organization;
+    event: UserOrganizationsChanged;
+  };
+
+  /// Organization changed elsewhere.
+  conflict_error: struct {
+    expected_revision: int64;
+    actual: Organization;
+  };
+
+  /// Only the founder can do this.
+  not_founder_error: struct {};
+
+  /// Another organization has this name.
+  name_taken_error: struct {};
+
+  /// Organization update is invalid.
+  validation_error: OrganizationUpdateValidationError;
+} = 920402;
+
+// Makes another member the founder in one transaction, for the founder only.
+// The new founder gains the founder role and keeps the others. The one before loses the founder role, and gets the
+// default roles when no other role is left. Success publishes both members and the organization to every member.
+method TransferOrganization(
+  struct {
+    user_id: RecordId;
+  }
+): enum {
+  internal_error: InternalError;
+
+  success: struct {
+    organization: Organization;
+    event: UserOrganizationsChanged;
+    members_event: OrganizationMembersChanged;
+  };
+
+  /// Only the founder can do this.
+  not_founder_error: struct {};
+
+  /// User is not a member.
+  user_not_member_error: struct {
+    user_id: RecordId;
+  };
+
+  /// User is the founder already.
+  already_founder_error: struct {};
 
   /// Record IDs from an unexpected table.
   invalid_record_id_error: InvalidRecordIdError;
-} = 920402;
+} = 920403;
+
+// Deletes the organization with its roles, memberships, join codes and join requests, for the founder only.
+// Services are unbound and keep their own data. Success publishes a removal to every member and to everyone who
+// waited to join.
+method DeleteOrganization(
+  struct {}
+): enum {
+  internal_error: InternalError;
+
+  success: struct {
+    event: UserOrganizationsChanged;
+  };
+
+  /// Only the founder can do this.
+  not_founder_error: struct {};
+} = 920404;
+
+// Tells whether this server stores own pictures of organizations. One that does not answers nothing at all, since the
+// component that would is not there.
+method CheckOrganizationPictures(
+  struct {}
+): enum {
+  internal_error: InternalError;
+
+  success: struct {};
+} = 920405;
+
+// Stores a picture somebody cut out for an organization they change or are about to create, and answers with the
+// address to save as its logo.
+// The picture is written anew as a WebP of 512 pixels, so nothing else of the file is kept. The address ends in
+// /512.webp, and the same picture of 256 pixels is beside it as /256.webp. A picture no organization uses goes away
+// after a week.
+method StoreOrganizationPicture(
+  struct {
+    // A square PNG of 512 pixels and at most 1,000,000 bytes.
+    png: bytes;
+  }
+): enum {
+  internal_error: InternalError;
+
+  success: struct {
+    logo_url: string;
+  };
+
+  /// This is not a square PNG of 512 pixels.
+  picture_invalid_error: struct {};
+
+  /// User stored too many pictures today.
+  picture_limit_error: struct {};
+} = 920406;

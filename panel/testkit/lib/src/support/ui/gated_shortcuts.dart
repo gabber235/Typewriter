@@ -35,9 +35,7 @@ final class GatedShortcutSurface extends StatelessWidget {
                 ),
                 const SizedBox(
                   width: 200,
-                  child: EditorTextField(
-                    decoration: InputDecoration(labelText: "Name"),
-                  ),
+                  child: EditorTextField(semanticLabel: "Name"),
                 ),
               ],
             );

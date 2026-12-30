@@ -77,6 +77,21 @@ void main() {
     expect(panel.inspector.rect.width, resized);
   });
 
+  testWidgets("slash brings the normal width of the inspector back", (
+    tester,
+  ) async {
+    final panel = await tester.pumpDesktopInspector();
+    await panel.selectAll([item]);
+    await panel.inspector.focusHeading(item.id.formatted);
+    final original = panel.inspector.rect.width;
+    await panel.pressShifted(LogicalKeyboardKey.period);
+    expect(panel.inspector.rect.width, lessThan(original));
+
+    await panel.press(LogicalKeyboardKey.slash);
+
+    expect(panel.inspector.rect.width, original);
+  });
+
   testWidgets("period shrinks the inspector and comma restores it; with "
       "shift held, both take a larger step", (tester) async {
     final panel = await tester.pumpDesktopInspector();

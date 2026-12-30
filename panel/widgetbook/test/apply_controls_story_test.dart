@@ -8,7 +8,10 @@ void main() {
   testWidgets("Apply and Discard reconcile the field across repeated edits", (
     tester,
   ) async {
-    final panel = await tester.pumpStory(applyControlsUseCase);
+    final panel = await tester.pumpStory(
+      applyControlsUseCase,
+      knobs: {"Unsaved change": "false"},
+    );
     final field = panel.fieldAt(0);
     expect(panel.applyControls.actions, isEmpty);
 
@@ -44,10 +47,10 @@ void main() {
 
     expect(field.value, "Pending");
     expect(
-      panel.shows("The outcome is unknown. Local work is retained"),
+      panel.shows("Nobody knows whether this was saved. Trying again is safe."),
       isTrue,
     );
     expect(panel.applyControls.isEnabled("Apply"), isFalse);
-    expect(panel.applyControls.actions, isNot(contains("Retry")));
+    expect(panel.applyControls.actions, isNot(contains("Try again")));
   });
 }

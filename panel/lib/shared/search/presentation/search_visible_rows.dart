@@ -12,6 +12,11 @@ final class SearchVisibleRows {
   /// The usual height of a result, for rows that are not loaded.
   double get rowExtent => _rowExtent;
 
+  /// The row of result [id], or null while the list has not built it.
+  BuildContext? contextOf(String id) => _slots
+      .firstWhereOrNull((slot) => !slot.widget.isGap && slot.widget.id == id)
+      ?.context;
+
   /// The IDs of the results and gaps on screen. Ask after layout.
   Set<String> measure() {
     final visible = <String>{};

@@ -6,12 +6,110 @@ part "authoring_search_context.freezed.dart";
 
 const authoringTypeSelectorId = "type";
 
-/// Narrows creation to types whose name matches, such as `type:Dialogue`.
+/// The filters that name no owner, whose keys no type can take.
+final reservedFilterKeys = {
+  authoringTypeSelectorId,
+  searchActionSelector.id,
+  savedSearchSelector.id,
+};
+
+/// Narrows a search to the types with this name and their subtypes, such as
+/// `type:Dialogue`.
 const authoringTypeSelector = KeyValueSelectorDefinition(
   id: authoringTypeSelectorId,
   key: "type:",
   multiplicity: QueryMultiplicity.single,
+  value: QuerySelectorValue.sourceBacked(),
+  name: "Type",
+  icon: IconValue.iconify("material-symbols:category-outline"),
+  description: "Only show one type",
 );
+
+/// The [values] of a filter that contain [partial], in alphabetical order.
+/// Values with one name are one choice.
+SearchSelectorCompletionResult authoringFilterCompletion(
+  Iterable<SearchFilterValue> values,
+  String partial,
+) {
+  final text = partial.toLowerCase();
+  final named = <String, SearchFilterValue>{};
+  for (final value in values) {
+    final name = value.text.toLowerCase();
+    if (!name.contains(text)) continue;
+    named.update(
+      name,
+      (first) => first.detail == value.detail
+          ? first
+          : SearchFilterValue(
+              first.text,
+              kind: first.kind,
+              detail: "In several places",
+              icon: first.icon,
+              color: first.color,
+            ),
+      ifAbsent: () => value,
+    );
+  }
+  return SearchSelectorCompletionResult(
+    values: [for (final name in named.keys.sorted()) named[name]!],
+    exhaustive: true,
+  );
+}
+
+extension NamedTypes on CheckedEditorCatalog {
+  /// Every type a resource of [configuration] counts as, by its name.
+  Map<skir.TypeDefinitionId, String> typeNames(
+    skir.TypeSelection configuration,
+  ) => {
+    for (final definition in nominalDefinitions(configuration))
+      definition: typeDefinitionName(definition),
+  };
+
+  /// The values of the `type:` filter for resources of [configurations]: their
+  /// types and the kinds these belong to, such as Page for a sequence page.
+  ///
+  /// The most general kinds are the ones a place holds, such as the pages of a
+  /// Book. What lies above them only matters to the code of an extension.
+  Iterable<SearchFilterValue> typeFilterValues(
+    Iterable<skir.TypeSelection> configurations,
+  ) {
+    final kinds = _heldKinds;
+    final above = {for (final kind in kinds) ..._above(kind)};
+    return {
+      for (final configuration in configurations)
+        ...nominalDefinitions(configuration),
+    }.whereNot(above.contains).map((type) {
+      final display = typeDisplay(type);
+      final kind = _above(type).firstWhereOrNull(kinds.contains);
+      return SearchFilterValue(
+        typeDefinitionName(type),
+        kind: kind == null ? "Type" : "${typeDefinitionName(kind)} type",
+        detail: switch (display?.description.trim()) {
+          null || "" => null,
+          final description => description,
+        },
+        icon: display?.icon.iconValue,
+        color: display?.color.toFlutterColor(),
+      );
+    });
+  }
+
+  /// The most general kinds of things a place holds.
+  Set<skir.TypeDefinitionId> get _heldKinds => {
+    for (final ownership in ownershipRelations)
+      ?ownership.member.resource.definition,
+  };
+
+  /// What a [type] is one of in the place that holds it, such as a Page.
+  String kindName(skir.TypeDefinitionId type) => typeDefinitionName(
+    _above(type).firstWhereOrNull(_heldKinds.contains) ?? type,
+  );
+
+  Iterable<skir.TypeDefinitionId> _above(skir.TypeDefinitionId type) =>
+      published(type)?.ancestorTemplates
+          .map((ancestor) => ancestor.definition) ??
+      const [];
+}
 
 /// One scope keyword for creating a type, such as `book:` for a page element:
 /// the owner type's search key and the route from the created type up to it.
@@ -35,25 +133,41 @@ extension CreationScopes on CheckedEditorCatalog {
       final owner = beginSelection(route.ownerRoot);
       if (isRealmRoot(owner) || isRealmSection(owner)) continue;
       final key = published(route.ownerRoot)?.searchKey;
-      if (key == null || key == authoringTypeSelectorId || !keys.add(key)) {
+      if (key == null || reservedFilterKeys.contains(key) || !keys.add(key)) {
         continue;
       }
       yield ScopeSelector(key: key, route: route);
     }
   }
 
-  /// The query syntax of creation search: every scope keyword a creatable
-  /// type offers, then `type:`.
-  List<QuerySelectorDefinition> get creationSelectors => [
-    for (final key in {
+  /// The owner types a filter can name, by their search key, from the outside
+  /// in: a Book comes before the pages in it.
+  Map<String, skir.TypeDefinitionId> get ownerFilters {
+    final owners = {
       for (final type in creatableTypes)
         for (final selector in scopeSelectors(beginSelection(type)))
-          selector.key,
-    })
+          selector.key: selector.route.ownerRoot,
+    };
+    return Map.fromEntries(
+      owners.entries.sortedBy<num>(
+        (owner) => ownerRoutes(beginSelection(owner.value)).length,
+      ),
+    );
+  }
+
+  /// The filters that name where a resource is and what it is: every kind of
+  /// owner it can have, then `type:`. Creating a resource takes these.
+  List<KeyValueSelectorDefinition> get filterSelectors => [
+    for (final MapEntry(:key, value: owner) in ownerFilters.entries)
       KeyValueSelectorDefinition(
         id: key,
         key: "$key:",
         multiplicity: QueryMultiplicity.single,
+        value: const QuerySelectorValue.sourceBacked(),
+        name: typeDefinitionName(owner),
+        icon: typeDisplay(owner)?.icon.iconValue,
+        description:
+            "Only show what is in one ${typeDefinitionName(owner).toLowerCase()}",
       ),
     authoringTypeSelector,
   ];
@@ -86,8 +200,15 @@ sealed class ScopeResolution with _$ScopeResolution {
     required String text,
   }) = ScopeUnmatched;
 
+  /// Resources have the name, and none of them can own the created one, such
+  /// as a page for people when an objective is created.
+  const factory ScopeResolution.unfit({
+    required ScopeSelector selector,
+    required String text,
+  }) = ScopeUnfit;
+
   /// The constraint this resolution puts on the created resource, or null
-  /// when nothing matched.
+  /// when nothing matched or fits.
   CreationReferenceConstraint? get constraint => switch (this) {
     ScopeMatched(:final selector, :final target) => CreationReferenceConstraint(
       route: selector.route.endpoints,
@@ -98,7 +219,7 @@ sealed class ScopeResolution with _$ScopeResolution {
         route: selector.route.endpoints,
         targets: candidates,
       ),
-    ScopeUnmatched() => null,
+    ScopeUnmatched() || ScopeUnfit() => null,
   };
 }
 
@@ -113,7 +234,15 @@ sealed class CreationQueryOutcome with _$CreationQueryOutcome {
   /// Scope values that name no resource, such as `book:Missing`.
   const factory CreationQueryOutcome.unmatched(List<ScopeUnmatched> scopes) =
       CreationScopeUnmatched;
+
+  /// A place the query names cannot own what would be created.
+  const factory CreationQueryOutcome.unfit() = CreationUnfit;
 }
+
+/// Resources by type and name, asked once for every type a search offers. A
+/// document never changes.
+final _namedResources =
+    Expando<Map<(skir.TypeDefinitionId?, String?), Set<skir.ResourceId>>>();
 
 extension CreationContexts on AuthoringDocument {
   /// Resolves the scope selectors of [configuration] that [query] sets, keyed
@@ -128,34 +257,18 @@ extension CreationContexts on AuthoringDocument {
       for (final selector in catalog.scopeSelectors(configuration))
         if (query.containsKey(selector.key)) selector,
     ];
-    final candidates = {
+    final candidates = _narrowed({
       for (final selector in selectors)
-        selector: _named(selector.route.ownerRoot, query[selector.key]!),
-    };
-    // Outer owners narrow first, so each value narrows by already narrowed
-    // owners above it.
-    final outermostFirst = selectors.sortedBy<num>(
-      (selector) => -selector.route.endpoints.length,
-    );
-    for (final inner in outermostFirst) {
-      for (final outer in selectors) {
-        final remainder = _routeBeyond(
-          inner.route.endpoints,
-          outer.route.endpoints,
-        );
-        final targets = candidates[outer]!;
-        if (remainder == null || targets.isEmpty) continue;
-        candidates[inner] = {
-          for (final candidate in candidates[inner]!)
-            if (_reaches(this, catalog, candidate, remainder, targets))
-              candidate,
-        };
-      }
-    }
+        selector: resourcesNamed(selector.route.ownerRoot, query[selector.key]),
+    });
     return [
       for (final selector in selectors)
-        switch (candidates[selector]!) {
-          final matches when matches.isEmpty => ScopeResolution.unmatched(
+        switch (_owning(selector, candidates[selector]!, [configuration])) {
+          _ when candidates[selector]!.isEmpty => ScopeResolution.unmatched(
+            selector: selector,
+            text: query[selector.key]!,
+          ),
+          final matches when matches.isEmpty => ScopeResolution.unfit(
             selector: selector,
             text: query[selector.key]!,
           ),
@@ -173,6 +286,173 @@ extension CreationContexts on AuthoringDocument {
     ];
   }
 
+  /// The [candidates] of [selector] that can own one of [members]. Only the
+  /// nearest owner decides that. One further out holds it through another.
+  Set<skir.ResourceId> _owning(
+    ScopeSelector selector,
+    Set<skir.ResourceId> candidates,
+    Iterable<skir.TypeSelection> members,
+  ) {
+    final endpoint = selector.route.endpoints.singleOrNull;
+    final ownership = catalog.ownershipRelations.firstWhereOrNull(
+      (ownership) => ownership.member.id == endpoint,
+    );
+    if (ownership == null) return candidates;
+    final owning = <skir.TypeSelection, bool>{};
+    return {
+      for (final candidate in candidates)
+        if (resource(candidate)?.configuration case final owner?
+            when owning[owner] ??= members.any(
+              (member) => catalog.canOwn(owner, ownership, member),
+            ))
+          candidate,
+    };
+  }
+
+  /// Keeps the [candidates] of each selector that are inside the candidates of
+  /// the selectors above it. A selector without candidates narrows nothing.
+  Map<ScopeSelector, Set<skir.ResourceId>> _narrowed(
+    Map<ScopeSelector, Set<skir.ResourceId>> candidates,
+  ) {
+    final narrowed = {...candidates};
+    // Outer owners narrow first, so each value narrows by already narrowed
+    // owners above it.
+    final outermostFirst = candidates.keys.sortedBy<num>(
+      (selector) => -selector.route.endpoints.length,
+    );
+    for (final inner in outermostFirst) {
+      for (final outer in candidates.keys) {
+        final remainder = _routeBeyond(
+          inner.route.endpoints,
+          outer.route.endpoints,
+        );
+        final targets = narrowed[outer]!;
+        if (remainder == null || targets.isEmpty) continue;
+        narrowed[inner] = {
+          for (final candidate in narrowed[inner]!)
+            if (_reaches(this, catalog, candidate, remainder, targets))
+              candidate,
+        };
+      }
+    }
+    return narrowed;
+  }
+
+  /// The values of the creation filter [selectorId] that go with the [others]
+  /// in the query: names of types for `type:`, and of owners for a scope
+  /// keyword.
+  Iterable<SearchFilterValue> creationFilterValues(
+    String selectorId,
+    SearchQueryContext others,
+  ) {
+    final query = others.selectorValues;
+    final configurations = [
+      for (final type in catalog.creatableTypes)
+        if (catalog.beginSelection(type) case final configuration
+            when others.matchesCreationType(catalog, configuration) &&
+                others.matchesCreationScopes(catalog, configuration) &&
+                creationContext(configuration, query) is! CreationUnfit)
+          configuration,
+    ];
+    if (selectorId == authoringTypeSelectorId) {
+      return catalog.typeFilterValues(configurations);
+    }
+
+    // Most types live in the same owners, which are looked through once.
+    final scopes = EqualityMap<List<ScopeSelector>, List<skir.TypeSelection>>(
+      const ListEquality(),
+    );
+    for (final configuration in configurations) {
+      scopes
+          .putIfAbsent([
+            for (final selector in catalog.scopeSelectors(configuration))
+              if (selector.key == selectorId || query.containsKey(selector.key))
+                selector,
+          ], () => [])
+          .add(configuration);
+    }
+    return {
+      for (final MapEntry(key: selectors, value: members) in scopes.entries)
+        for (final MapEntry(key: selector, value: owners) in _narrowed({
+          for (final selector in selectors)
+            selector: resourcesNamed(
+              selector.route.ownerRoot,
+              selector.key == selectorId ? null : query[selector.key],
+            ),
+        }).entries)
+          if (selector.key == selectorId) ..._owning(selector, owners, members),
+    }.map(ownerFilterValue);
+  }
+
+  /// The resource [id] as a value of the filter for its kind of owner.
+  SearchFilterValue ownerFilterValue(skir.ResourceId id) {
+    final record = resource(id)!;
+    final appearance = catalog.appearanceOf(record);
+    final around = relations
+        .ownerPath(id)
+        .owners
+        .map(resource)
+        .nonNulls
+        .where(
+          (owner) =>
+              !catalog.isRealmRoot(owner.configuration) &&
+              !catalog.isRealmSection(owner.configuration),
+        )
+        .firstOrNull;
+    return SearchFilterValue(
+      appearance.label,
+      kind: catalog.typeSelectionName(record.configuration),
+      detail: around == null
+          ? null
+          : "In ${catalog.appearanceOf(around).label}",
+      icon: appearance.icon.iconValue,
+      color: appearance.accentColor,
+    );
+  }
+
+  /// The filter for the place [id] is in: its outermost owner that a filter can
+  /// name, such as the Book of a page. A Book is in itself.
+  SearchFilter? placeFilter(skir.ResourceId id) {
+    for (final place in [id, ...relations.ownerPath(id).owners].reversed) {
+      if (_ownerKey(place) != null) return ownerFilter(place);
+    }
+    return null;
+  }
+
+  /// The filter that names [id] itself, null when its kind of owner has none.
+  SearchFilter? ownerFilter(skir.ResourceId id) {
+    final key = _ownerKey(id);
+    if (key == null) return null;
+    final value = ownerFilterValue(id);
+    // The query language has no way to write a name with both quotes.
+    if (quotes.every(value.text.contains)) return null;
+    return SearchFilter(
+      catalog.filterSelectors.firstWhere((filter) => filter.id == key),
+      value,
+    );
+  }
+
+  /// [filter] with the name that its place has here, when it named exactly one
+  /// place [before]. A filter that a person wrote themselves follows as well.
+  SearchFilter renamedSince(AuthoringDocument before, SearchFilter filter) {
+    final owner = catalog.ownerFilters[filter.definition.id];
+    if (owner == null) return filter;
+    final named = before.resourcesNamed(owner, filter.value.text).toList();
+    if (named.length != 1 || resource(named.single) == null) return filter;
+    final now = ownerFilter(named.single);
+    return now == null || now.text == filter.text ? filter : now;
+  }
+
+  /// The key of the filter for owners like [id].
+  String? _ownerKey(skir.ResourceId id) {
+    final record = resource(id);
+    if (record == null) return null;
+    final kinds = catalog.nominalDefinitions(record.configuration);
+    return catalog.ownerFilters.entries
+        .firstWhereOrNull((owner) => kinds.contains(owner.value))
+        ?.key;
+  }
+
   /// The context for creating [configuration] scoped by [query], preferring
   /// [preferredResources] wherever the query leaves a destination open.
   CreationQueryOutcome creationContext(
@@ -183,6 +463,9 @@ extension CreationContexts on AuthoringDocument {
     final resolutions = resolveScopes(configuration, query);
     final unmatched = resolutions.whereType<ScopeUnmatched>().toList();
     if (unmatched.isNotEmpty) return CreationQueryOutcome.unmatched(unmatched);
+    if (resolutions.any((resolution) => resolution is ScopeUnfit)) {
+      return const CreationQueryOutcome.unfit();
+    }
     return CreationQueryOutcome.scoped(
       CreationContext(
         preferredResources: preferredResources,
@@ -193,17 +476,24 @@ extension CreationContexts on AuthoringDocument {
     );
   }
 
-  /// Resources of [type] whose appearance label is [text], ignoring case.
-  Set<skir.ResourceId> _named(skir.TypeDefinitionId type, String text) {
-    final name = text.toLowerCase();
-    return {
+  /// Resources of [type], or of any type when it is null, whose appearance
+  /// label is [text], ignoring case, or all of them without a [text].
+  Set<skir.ResourceId> resourcesNamed(
+    skir.TypeDefinitionId? type,
+    String? text,
+  ) {
+    final name = text?.toLowerCase();
+    return (_namedResources[this] ??= {})[(type, name)] ??= Set.unmodifiable({
       for (final entry in entries.values)
-        if (catalog
-                .nominalDefinitions(entry.content.configuration)
-                .contains(type) &&
-            catalog.appearanceOf(entry.content).label.toLowerCase() == name)
+        if ((type == null ||
+                catalog
+                    .nominalDefinitions(entry.content.configuration)
+                    .contains(type)) &&
+            (name == null ||
+                catalog.appearanceOf(entry.content).label.toLowerCase() ==
+                    name))
           entry.id,
-    };
+    });
   }
 }
 
@@ -329,11 +619,9 @@ extension AuthoringQueryOperations on SearchQueryContext {
         ?.toLowerCase();
     if (requested == null) return !hasSelector(authoringTypeSelectorId);
     return catalog
-        .nominalDefinitions(configuration)
-        .any(
-          (definition) =>
-              catalog.typeDefinitionName(definition).toLowerCase() == requested,
-        );
+        .typeNames(configuration)
+        .values
+        .any((name) => name.toLowerCase() == requested);
   }
 
   /// Whether [configuration] offers a scope selector for every scope keyword
@@ -348,7 +636,7 @@ extension AuthoringQueryOperations on SearchQueryContext {
     };
     return selectors.every(
       (selector) =>
-          selector.selectorId == authoringTypeSelectorId ||
+          reservedFilterKeys.contains(selector.selectorId) ||
           offered.contains(selector.selectorId),
     );
   }

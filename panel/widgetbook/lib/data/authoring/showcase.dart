@@ -20,6 +20,10 @@ final showcasePage = Page(
   chapter: "act1.arrival",
 );
 
+/// The id of the page called [name] in the [showcaseRealm].
+skir.ResourceId showcasePageId(String name) =>
+    skir.ResourceId(value: "page:${name.toLowerCase().replaceAll(" ", "_")}");
+
 final _quest = Tag(
   tagId: skir.ResourceId(value: "tag:quest"),
   name: "Quest",

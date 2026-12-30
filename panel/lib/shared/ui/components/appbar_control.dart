@@ -1,88 +1,67 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-enum _AppBarControlFamily { text, filled }
-
 /// Presents one app bar action without replacing its focus owner on resize.
 ///
 /// The feature owns the command, popup, and status. The control shortens its
 /// decorative content when the layout assigns a compact width. [preferredWidth]
 /// reserves a wide presentation for controls such as primary search.
 class AppBarControl extends StatelessWidget {
-  const AppBarControl.text({
+  const AppBarControl({
     required this.contentBuilder,
     required this.onPressed,
     required this.tooltip,
     required this.semanticLabel,
+    this.command,
     this.focusNode,
-    this.style,
+    this.fill,
+    this.color,
     this.preferredWidth,
     super.key,
-  }) : _family = _AppBarControlFamily.text;
+  });
 
-  const AppBarControl.filled({
-    required this.contentBuilder,
-    required this.onPressed,
-    required this.tooltip,
-    required this.semanticLabel,
-    this.focusNode,
-    this.style,
-    this.preferredWidth,
-    super.key,
-  }) : _family = _AppBarControlFamily.filled;
+  static const _height = 40.0;
 
   final Widget Function(BuildContext context, bool compact) contentBuilder;
   final VoidCallback onPressed;
   final String tooltip;
+
+  /// Does the same as pressing it. The tooltip shows its keys.
+  final Command? command;
   final String semanticLabel;
   final FocusNode? focusNode;
-  final ButtonStyle? style;
+  final Color? fill;
+  final Color? color;
   final double? preferredWidth;
-  final _AppBarControlFamily _family;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final compact = constraints.maxWidth <= constraints.maxHeight;
-      final geometry = ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(Size(40, 40)),
-        padding: WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: context.spacing.space2),
-        ),
-      ).merge(style);
-      final content = ExcludeSemantics(child: contentBuilder(context, compact));
-      void reveal(bool focused) {
-        if (!focused) return;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (context.mounted) {
-            Scrollable.ensureVisible(context, alignment: .5);
-          }
-        });
-      }
-
-      return Tooltip(
-        message: tooltip,
-        // Merged so the focusable button itself carries the name.
-        child: MergeSemantics(
-          child: Semantics(
-            label: semanticLabel,
-            child: SizedBox(
-              width: preferredWidth,
-              child: switch (_family) {
-                _AppBarControlFamily.text => TextButton(
-                  focusNode: focusNode,
-                  onFocusChange: reveal,
-                  style: geometry,
-                  onPressed: onPressed,
-                  child: content,
-                ),
-                _AppBarControlFamily.filled => FilledButton(
-                  focusNode: focusNode,
-                  onFocusChange: reveal,
-                  style: geometry,
-                  onPressed: onPressed,
-                  child: content,
-                ),
-              },
+      return SizedBox(
+        width: preferredWidth,
+        child: Pressable(
+          label: semanticLabel,
+          tooltip: tooltip,
+          command: command,
+          fill: fill,
+          color: color,
+          focusNode: focusNode,
+          onPressed: onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: _height,
+              minHeight: _height,
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
+              child: Align(
+                widthFactor: 1,
+                heightFactor: 1,
+                alignment: preferredWidth == null || compact
+                    ? Alignment.center
+                    : AlignmentDirectional.centerStart,
+                child: contentBuilder(context, compact),
+              ),
             ),
           ),
         ),

@@ -32,9 +32,6 @@ final class AuthoringResourceRepository {
   var _transportGeneration = 0;
   Future<void>? _binding;
 
-  bool isScopedTo(skir.RecordId organizationId, skir.RecordId realmId) =>
-      organization == organizationId && realm == realmId;
-
   Future<void> start() async {
     if (_started) {
       await _binding;
@@ -370,7 +367,7 @@ extension CommitPreparedEditResponseMessaging
     skir.CommitPreparedEditResponse_rejectedErrorWrapper(:final value) =>
       value.rejectionMessage,
     skir.CommitPreparedEditResponse_conflictErrorWrapper() =>
-      "The Realm changed before this edit was saved",
+      "Someone else changed this at the same moment",
     skir.CommitPreparedEditResponse_catalogChangedErrorWrapper() =>
       "The editor catalog changed",
     skir.CommitPreparedEditResponse.unknownSubmissionError =>

@@ -14,9 +14,9 @@ final taxonomyId = skir.ResourceId(value: "library:taxonomy");
 
 /// The saved document of a Realm holding [books], [tags], [pages] and
 /// [scenes], as Realm provisions it: the realm root owns a Library and a tags
-/// section, which own every Book and Tag; Books own their pages. Each scene is
-/// one more section of the realm root, owning its tracks, which own their
-/// cues.
+/// section, which own every Book and Tag; Books own their pages. Each scene
+/// owns its tracks, which own their cues. It is one more section of the realm
+/// root, and with [scenesInBooks] a page of its book.
 ///
 /// The [realm] trait seeds the same document; tests of the authoring model
 /// that need no panel start from it directly. [catalog] replaces the
@@ -122,12 +122,22 @@ AuthoringDocument realmDocument({
   final bookList = books.toList();
   final tagList = tags.toList();
   final sceneList = scenes.toList();
+  final scenesInBooks = sceneList.any((scene) => scene.bookId != null);
+  assert(
+    !scenesInBooks || sceneList.every((scene) => scene.bookId != null),
+    "Either every scene has a book, or none has.",
+  );
+  final cuesHoldCues = sceneList
+      .expand((scene) => scene.tracks)
+      .expand((track) => track.cues)
+      .any((cue) => cue.cues.isNotEmpty);
   {
     record(realmRootId, "realm", {
       "sections": links(realmRootId, [
         libraryId,
         taxonomyId,
-        for (final scene in sceneList) scene.sceneId,
+        if (!scenesInBooks)
+          for (final scene in sceneList) scene.sceneId,
       ], _realmSections),
     });
     record(libraryId, "library", {
@@ -171,18 +181,17 @@ AuthoringDocument realmDocument({
         ),
       ),
       "tags": links(book.bookId, book.tagIds, _bookTags),
-      "pages": links(
-        book.bookId,
-        pageList
-            .where((page) => page.bookId == book.bookId)
-            .map((page) => page.pageId),
-        _bookPages,
-      ),
+      "pages": links(book.bookId, [
+        for (final page in pageList)
+          if (page.bookId == book.bookId) page.pageId,
+        for (final scene in sceneList)
+          if (scene.bookId == book.bookId) scene.sceneId,
+      ], _bookPages),
       "library": backReference(libraryId, _libraryBooks),
     });
   }
   for (final page in pageList) {
-    record(page.pageId, "page", {
+    record(page.pageId, page.kind, {
       "name": skir.DataValue.wrapStringValue(page.name),
       "chapter": skir.DataValue.wrapStringValue(page.chapter),
       "book": backReference(page.bookId, _bookPages),
@@ -191,6 +200,10 @@ AuthoringDocument realmDocument({
   for (final scene in sceneList) {
     record(scene.sceneId, "scene", {
       "name": skir.DataValue.wrapStringValue(scene.name),
+      if (scenesInBooks) ...{
+        "chapter": skir.DataValue.wrapStringValue(scene.chapter),
+        "book": backReference(scene.bookId, _bookPages),
+      },
       "tracks": links(
         scene.sceneId,
         scene.tracks.map((track) => track.trackId),
@@ -198,30 +211,44 @@ AuthoringDocument realmDocument({
       ),
     });
     for (final track in scene.tracks) {
-      record(track.trackId, "track", {
+      record(track.trackId, track.kind, {
         "name": skir.DataValue.wrapStringValue(track.name),
         "cues": links(
           track.trackId,
           track.cues.map((cue) => cue.cueId),
-          _trackCues,
+          cuesHoldCues ? _trackCuesAlone : _trackCues,
         ),
         "scene": backReference(scene.sceneId, _sceneTracks),
       });
-      for (final cue in track.cues) {
-        record(cue.cueId, "cue", {
+      final ownCues = track.cues.map((cue) => cue.cueId).toSet();
+      for (final cue in track.cues.expand((cue) => cue.withHeld)) {
+        record(cue.cueId, cue.kind, {
           "name": skir.DataValue.wrapStringValue(cue.name),
-          "placement": TimelineSegmentPlacement(
-            startFrame: cue.startFrame,
-            endFrame: cue.endFrame,
-          ).toAuthoredValue(),
-          "track": backReference(track.trackId, _trackCues),
+          if (cue.kind == "wordsCue")
+            "text": skir.DataValue.wrapStringValue(cue.says ?? ""),
+          "placement": switch (cue.endFrame) {
+            final end? => TimelineSegmentPlacement(
+              startFrame: cue.startFrame,
+              endFrame: end,
+            ),
+            null => TimelineKeyframePlacement(frame: cue.startFrame),
+          }.toAuthoredValue(),
+          if (cuesHoldCues)
+            "cues": links(cue.cueId, cue.cues.map((it) => it.cueId), _cueCues)
+          else if (ownCues.contains(cue.cueId))
+            "track": backReference(track.trackId, _trackCues),
         });
       }
     }
   }
   return AuthoringDocument(
     confirmedObservation: skir.AuthoringObservationId(value: "library:saved"),
-    catalog: catalog ?? libraryCatalog(),
+    catalog:
+        catalog ??
+        libraryCatalog(
+          scenesInBooks: scenesInBooks,
+          cuesHoldCues: cuesHoldCues,
+        ),
     entries: entries,
     links: projections,
   );
@@ -239,6 +266,7 @@ final class _LibraryRelation {
     required this.member,
     this.backReference,
     this.ownership = false,
+    this.acyclic = false,
     this.list = true,
   });
 
@@ -249,6 +277,7 @@ final class _LibraryRelation {
   final String member;
   final String? backReference;
   final bool ownership;
+  final bool acyclic;
   final bool list;
 
   skir.RelationId get id => skir.RelationId(value: relation);
@@ -288,6 +317,7 @@ const _tagParents = _LibraryRelation(
   owner: "tag",
   field: "parents",
   member: "tag",
+  acyclic: true,
   list: false,
 );
 const _bookTags = _LibraryRelation(
@@ -329,6 +359,24 @@ const _trackCues = _LibraryRelation(
   backReference: "track",
   ownership: true,
 );
+
+/// [_trackCues] where a cue can also be in another cue, so it names neither.
+const _trackCuesAlone = _LibraryRelation(
+  kind: "trackCues",
+  relation: "library.track.cues",
+  owner: "track",
+  field: "cues",
+  member: "cue",
+  ownership: true,
+);
+const _cueCues = _LibraryRelation(
+  kind: "cueCues",
+  relation: "library.cue.cues",
+  owner: "cue",
+  field: "cues",
+  member: "cue",
+  ownership: true,
+);
 const _libraryRelations = [
   _realmSections,
   _libraryBooks,
@@ -337,7 +385,6 @@ const _libraryRelations = [
   _bookTags,
   _bookPages,
   _sceneTracks,
-  _trackCues,
 ];
 
 /// The type of resource [kind] (realm, library, taxonomy, book, tag, page,
@@ -349,9 +396,22 @@ skir.TypeDefinitionId libraryType(String kind) => _definition(kind);
 /// and a tags section, Books owning pages, and Tags with parents. Pages have a
 /// workspace and Books a chapter tree navigator, so surfaces resolve as they
 /// do against Realm.
+///
+/// With [pageKinds], from their names to what they are for, a page has to be
+/// one of those kinds, so the seeded realm holds none yet.
+///
+/// With [scenesInBooks] a scene is a kind of page instead of a section, beside
+/// the kinds "sequencePage", "staticPage" and "manifestPage".
+///
+/// With [cuesHoldCues] a cue owns cues, as a track does. Each of [drawnKinds]
+/// has an item presentation of its own.
 CheckedEditorCatalog libraryCatalog({
   skir.CatalogGeneration? generation,
   skir.ResourcesLayout? booksLayout,
+  Map<String, String> pageKinds = const {},
+  bool scenesInBooks = false,
+  bool cuesHoldCues = false,
+  Set<String> drawnKinds = const {},
 }) {
   final text = skir.TypeTemplate.wrapScalar(skir.ScalarKind.text);
   final integer = skir.TypeTemplate.wrapScalar(
@@ -389,10 +449,14 @@ CheckedEditorCatalog libraryCatalog({
     },
     "cue": {
       "name": text,
-      "placement": _template("segment"),
-      "track": _template("trackCuesBackLink"),
+      "placement": _template("cuePlacement"),
+      if (cuesHoldCues)
+        "cues": _template("cueCuesCollection")
+      else
+        "track": _template("trackCuesBackLink"),
     },
     "segment": {"startFrame": integer, "endFrame": integer},
+    "keyframe": {"frame": integer},
     "placement": {
       "x": integer,
       "y": integer,
@@ -421,6 +485,15 @@ CheckedEditorCatalog libraryCatalog({
     },
   };
   const sectionKinds = {"library", "taxonomy", "scene"};
+  const cuePlacements = {"segment", "keyframe"};
+  const cueKinds = {"viewCue", "personCue", "wordsCue", "lightCue", "soundCue"};
+  const trackKinds = {
+    "viewTrack",
+    "personTrack",
+    "wordsTrack",
+    "lightTrack",
+    "soundTrack",
+  };
   // Resource types publish a search key, as the Kotlin catalog does.
   const resourceKinds = {
     "realm",
@@ -439,33 +512,119 @@ CheckedEditorCatalog libraryCatalog({
         fields: [],
       ),
     ),
+    _published(
+      "cuePlacement",
+      skir.RepresentationTemplate.createRecord(
+        form: skir.RecordForm.open,
+        fields: [],
+      ),
+    ),
     for (final type in fields.entries)
+      if (type.key != "scene" || !scenesInBooks)
+        _published(
+          type.key,
+          skir.RepresentationTemplate.createRecord(
+            form: type.key == "page" && pageKinds.isNotEmpty
+                ? skir.RecordForm.open
+                : skir.RecordForm.concrete,
+            fields: [
+              for (final field in type.value.entries)
+                skir.FieldDeclaration(
+                  owner: skir.FieldOwner(
+                    definition: _definition(type.key),
+                    name: field.key,
+                  ),
+                  type: field.value,
+                  overrides: const [],
+                  fallback: null,
+                ),
+            ],
+          ),
+          fields: type.value,
+          ancestors: [
+            if (sectionKinds.contains(type.key)) "section",
+            if (cuePlacements.contains(type.key)) "cuePlacement",
+          ],
+          searchKey: resourceKinds.contains(type.key) ? type.key : null,
+          display: _sectionDisplays[type.key],
+        ),
+    for (final MapEntry(key: name, value: purpose) in pageKinds.entries)
       _published(
-        type.key,
+        name,
         skir.RepresentationTemplate.createRecord(
           form: skir.RecordForm.concrete,
-          fields: [
-            for (final field in type.value.entries)
-              skir.FieldDeclaration(
-                owner: skir.FieldOwner(
-                  definition: _definition(type.key),
-                  name: field.key,
-                ),
-                type: field.value,
-                overrides: const [],
-                fallback: null,
-              ),
-          ],
+          fields: const [],
         ),
-        fields: type.value,
-        ancestors: sectionKinds.contains(type.key) ? ["section"] : const [],
-        searchKey: resourceKinds.contains(type.key) ? type.key : null,
-        display: _sectionDisplays[type.key],
+        fields: fields["page"]!,
+        fieldsOf: "page",
+        ancestors: const ["page"],
+        searchKey: name,
+        display: skir.TypeDisplay(
+          name: name,
+          description: purpose,
+          icon: skir.Icon.wrapIconify("material-symbols:description"),
+          color: skir.Color(argb: 0xFF607D8B),
+        ),
       ),
   ];
+  if (scenesInBooks) {
+    for (final MapEntry(key: name, value: display) in _pageDisplays.entries) {
+      final own = name == "scene"
+          ? {"tracks": fields[name]!["tracks"]!}
+          : const <String, skir.TypeTemplate>{};
+      types.add(
+        _published(
+          name,
+          skir.RepresentationTemplate.createRecord(
+            form: skir.RecordForm.concrete,
+            fields: [
+              for (final field in own.entries)
+                skir.FieldDeclaration(
+                  owner: skir.FieldOwner(
+                    definition: _definition(name),
+                    name: field.key,
+                  ),
+                  type: field.value,
+                  overrides: const [],
+                  fallback: null,
+                ),
+            ],
+          ),
+          fields: fields["page"]!,
+          fieldsOf: "page",
+          own: own,
+          ancestors: const ["page"],
+          searchKey: name,
+          display: display,
+        ),
+      );
+    }
+  }
+  for (final (name, wider) in [
+    for (final name in cueKinds) (name, "cue"),
+    for (final name in trackKinds) (name, "track"),
+  ]) {
+    types.add(
+      _published(
+        name,
+        skir.RepresentationTemplate.createRecord(
+          form: skir.RecordForm.concrete,
+          fields: const [],
+        ),
+        fields: fields[wider]!,
+        fieldsOf: wider,
+        own: {if (name == "wordsCue") "text": text},
+        ancestors: [wider],
+        display: _sectionDisplays[name],
+      ),
+    );
+  }
   final relations = <skir.RelationContract>[];
   final bindings = <skir.EndpointBindingTemplate>[];
-  for (final spec in _libraryRelations) {
+  for (final spec in [
+    ..._libraryRelations,
+    if (cuesHoldCues) ...[_trackCuesAlone, _cueCues] else _trackCues,
+  ]) {
     types.add(
       _published(
         "${spec.kind}Link",
@@ -547,7 +706,10 @@ CheckedEditorCatalog libraryCatalog({
           cardinality: skir.EndpointCardinality.many,
           onDelete: skir.RelationDeletePolicy.clear,
         ),
-        families: spec.ownership ? [skir.resourceOwnershipFamily] : const [],
+        families: [
+          if (spec.acyclic) skir.acyclicRelationFamily,
+          if (spec.ownership) skir.resourceOwnershipFamily,
+        ],
       ),
     );
   }
@@ -592,7 +754,15 @@ CheckedEditorCatalog libraryCatalog({
     bindingId: configuredValueBindingId,
     path: skir.ValuePath(segments: [skir.PathSegment.createField(name: name)]),
   );
-  for (final kind in ["tag", "book", "page", "scene", "track", "cue"]) {
+  for (final kind in [
+    "tag",
+    "book",
+    "page",
+    "scene",
+    "track",
+    "cue",
+    ...drawnKinds,
+  ]) {
     final reference = field(kind == "book" ? "title" : "name");
     final input = skir.PresentationNode(
       nodeId: "library.$kind.${reference.path.segments.single}",
@@ -619,16 +789,17 @@ CheckedEditorCatalog libraryCatalog({
     present(kind, skir.PresentationRole.inspector, input);
     present(kind, skir.PresentationRole.referencePreview, label);
     if (kind == "page") present(kind, skir.PresentationRole.workspace, input);
-    if (kind == "tag") present(kind, skir.PresentationRole.item, label);
+    if (kind == "tag" || drawnKinds.contains(kind)) {
+      present(kind, skir.PresentationRole.item, label);
+    }
   }
   // [relation] names the link collection the field holds; members are its links.
   skir.PresentationNode resources(
     String id,
     String linkField,
     String relation,
-    skir.ResourcesLayout layout, {
-    skir.ExpressionNode? order,
-  }) => skir.PresentationNode(
+    skir.ResourcesLayout layout,
+  ) => skir.PresentationNode(
     nodeId: id,
     properties: skir.PresentationProperties.defaultInstance,
     header: null,
@@ -641,7 +812,7 @@ CheckedEditorCatalog libraryCatalog({
         semanticLabel: null,
       ),
       layout: layout,
-      order: order,
+      order: null,
       itemBinding: skir.BindingDeclaration(
         id: libraryItemBinding,
         type: _template("${relation}Link"),
@@ -704,12 +875,6 @@ CheckedEditorCatalog libraryCatalog({
       "library.book.pages",
       "pages",
       "bookPages",
-      order: portableCall("link.target", [
-        skir.ExpressionNode.createInput(
-          binding: libraryItemBinding,
-          path: editorRootPath,
-        ),
-      ]),
       skir.ResourcesLayout.createTree(
         path: editorRootPath.field("chapter"),
         groupBinding: skir.BindingDeclaration(
@@ -761,6 +926,7 @@ CheckedEditorCatalog libraryCatalog({
                       ],
                     ),
                     appearance: null,
+                    consequence: null,
                     icon: null,
                     secondary: const [],
                   ),
@@ -860,7 +1026,12 @@ skir.TypeDefinitionId? _displayTarget(skir.ResourceDisplayFormulas display) =>
 final _frameworkDefinitions = {
   "placement": graphPlacementTypeRef,
   "segment": timelineSegmentPlacementTypeRef,
+  "keyframe": timelineKeyframePlacementTypeRef,
   "hierarchyGroup": hierarchyGroupUse.definition,
+  "icon": switch (iconValue(skir.Icon.wrapIconify(""))) {
+    skir.DataValue_namedWrapper(:final value) => value.actualType.definition,
+    _ => throw StateError("An icon has a type."),
+  },
 };
 
 /// The displays the Kotlin library model declares for the realm sections.
@@ -876,6 +1047,94 @@ final _sectionDisplays = {
     description: "Every tag of the realm",
     icon: skir.Icon.wrapIconify("material-symbols:label"),
     color: skir.Color(argb: 0xFF795548),
+  ),
+  "viewTrack": skir.TypeDisplay(
+    name: "Camera",
+    description: "Where the player looks from",
+    icon: skir.Icon.wrapIconify("material-symbols:video-camera-front"),
+    color: skir.Color(argb: 0xFF5E7CE2),
+  ),
+  "personTrack": skir.TypeDisplay(
+    name: "Person",
+    description: "Somebody who plays along",
+    icon: skir.Icon.wrapIconify("material-symbols:person"),
+    color: skir.Color(argb: 0xFFB8557A),
+  ),
+  "wordsTrack": skir.TypeDisplay(
+    name: "Subtitles",
+    description: "What the player reads",
+    icon: skir.Icon.wrapIconify("material-symbols:subtitles"),
+    color: skir.Color(argb: 0xFF7B5FC7),
+  ),
+  "lightTrack": skir.TypeDisplay(
+    name: "Light",
+    description: "A lamp, a fire or the sun",
+    icon: skir.Icon.wrapIconify("material-symbols:wb-incandescent"),
+    color: skir.Color(argb: 0xFFC98A1B),
+  ),
+  "soundTrack": skir.TypeDisplay(
+    name: "Sound",
+    description: "What the player hears",
+    icon: skir.Icon.wrapIconify("material-symbols:graphic-eq"),
+    color: skir.Color(argb: 0xFF2E9E83),
+  ),
+  "viewCue": skir.TypeDisplay(
+    name: "View",
+    description: "Where the player looks from",
+    icon: skir.Icon.wrapIconify("material-symbols:videocam"),
+    color: skir.Color(argb: 0xFF5E7CE2),
+  ),
+  "personCue": skir.TypeDisplay(
+    name: "Person",
+    description: "What somebody in the scene does",
+    icon: skir.Icon.wrapIconify("material-symbols:directions-walk"),
+    color: skir.Color(argb: 0xFFB8557A),
+  ),
+  "wordsCue": skir.TypeDisplay(
+    name: "Words",
+    description: "What the player reads",
+    icon: skir.Icon.wrapIconify("material-symbols:subtitles"),
+    color: skir.Color(argb: 0xFF7B5FC7),
+  ),
+  "lightCue": skir.TypeDisplay(
+    name: "Light",
+    description: "What shines, and how bright",
+    icon: skir.Icon.wrapIconify("material-symbols:lightbulb"),
+    color: skir.Color(argb: 0xFFC98A1B),
+  ),
+  "soundCue": skir.TypeDisplay(
+    name: "Sound",
+    description: "What the player hears",
+    icon: skir.Icon.wrapIconify("material-symbols:volume-up"),
+    color: skir.Color(argb: 0xFF2E9E83),
+  ),
+};
+
+/// The displays of the kinds of pages, as the engine declares them.
+final _pageDisplays = {
+  "sequencePage": skir.TypeDisplay(
+    name: "Sequence",
+    description: "What happens after what",
+    icon: skir.Icon.wrapIconify("material-symbols:account-tree"),
+    color: skir.Color(argb: 0xFF2196F3),
+  ),
+  "staticPage": skir.TypeDisplay(
+    name: "Static",
+    description: "What stays the same",
+    icon: skir.Icon.wrapIconify("material-symbols:push-pin"),
+    color: skir.Color(argb: 0xFF673AB7),
+  ),
+  "manifestPage": skir.TypeDisplay(
+    name: "Manifest",
+    description: "What is there in the world",
+    icon: skir.Icon.wrapIconify("material-symbols:schema"),
+    color: skir.Color(argb: 0xFF4CAF50),
+  ),
+  "scene": skir.TypeDisplay(
+    name: "Scene",
+    description: "A cinematic on a timeline",
+    icon: skir.Icon.wrapIconify("material-symbols:movie"),
+    color: skir.Color(argb: 0xFFFF9800),
   ),
 };
 
@@ -902,6 +1161,8 @@ skir.PublishedType _published(
   String name,
   skir.RepresentationTemplate representation, {
   Map<String, skir.TypeTemplate> fields = const {},
+  String? fieldsOf,
+  Map<String, skir.TypeTemplate> own = const {},
   List<String> ancestors = const [],
   String? searchKey,
   skir.TypeDisplay? display,
@@ -912,13 +1173,17 @@ skir.PublishedType _published(
   parents: [for (final ancestor in ancestors) _namedTemplate(ancestor)],
   ancestors: [for (final ancestor in ancestors) _namedTemplate(ancestor)],
   fields: [
-    for (final field in fields.entries)
-      skir.EffectiveFieldTemplate(
-        key: field.key,
-        owner: skir.FieldOwner(definition: _definition(name), name: field.key),
-        type: field.value,
-        rules: const [],
-      ),
+    for (final (fields, owner) in [(fields, fieldsOf ?? name), (own, name)])
+      for (final field in fields.entries)
+        skir.EffectiveFieldTemplate(
+          key: field.key,
+          owner: skir.FieldOwner(
+            definition: _definition(owner),
+            name: field.key,
+          ),
+          type: field.value,
+          rules: const [],
+        ),
   ],
   searchKey: searchKey,
   placementField: fields.containsKey("placement")

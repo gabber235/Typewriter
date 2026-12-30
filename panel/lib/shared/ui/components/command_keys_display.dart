@@ -52,7 +52,7 @@ class CommandKeysList extends ConsumerWidget {
     }
     return Wrap(
       alignment: WrapAlignment.end,
-      spacing: context.spacing.space4,
+      spacing: context.spacing.space3,
       runSpacing: context.spacing.space2,
       children: [for (final hint in hints) ShortcutDisplay(shortcut: hint)],
     );

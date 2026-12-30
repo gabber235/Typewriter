@@ -8,6 +8,57 @@ part "authored_presentation_formulas.dart";
 part "authored_presentation_links.dart";
 part "authored_presentation_resources.dart";
 
+/// Who answers for the formulas of an authored resource. Anything that is null
+/// cannot be answered, and the formulas do without.
+final class AuthoredFormulas {
+  const AuthoredFormulas({
+    this.complete,
+    this.display,
+    this.explain,
+    this.prepareFixes,
+    this.values,
+  });
+
+  /// The same answers, with [values] for what the formulas gave.
+  AuthoredFormulas withValues(
+    FormulaWatcher? Function(skir.ResourceId resource) values,
+  ) => AuthoredFormulas(
+    complete: complete,
+    display: display,
+    explain: explain,
+    prepareFixes: prepareFixes,
+    values: values,
+  );
+
+  /// Asks the Realm what a formula can read.
+  final Future<skir.CompleteFormulaResponse> Function(
+    skir.CompleteFormulaRequest request,
+  )?
+  complete;
+
+  /// Asks the Realm how a saved formula reads now.
+  final Future<skir.DisplayFormulaResponse> Function(
+    skir.DisplayFormulaRequest request,
+  )?
+  display;
+
+  /// Asks the Realm what the text of a formula means.
+  final Future<skir.ExplainFormulaResponse> Function(
+    skir.ExplainFormulaRequest request,
+  )?
+  explain;
+
+  /// Asks the Realm for inputs that let a formula have its values for certain.
+  final Future<skir.PrepareInputFixesResponse> Function(
+    skir.PrepareInputFixesRequest request,
+  )?
+  prepareFixes;
+
+  /// Finds what says what the formulas of a resource gave the player who is
+  /// followed, or null when it did not run for them.
+  final FormulaWatcher? Function(skir.ResourceId resource)? values;
+}
+
 /// Connects portable presentation behavior to one authored resource and its shared edit binding.
 ///
 /// Display and collection projections read the current working document. Invocation
@@ -29,6 +80,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
         PortableFormulaCompletionHost,
         PortableFormulaDisplayHost,
         PortableFormulaExplanationHost,
+        PortableFormulaValuesHost,
         PortableFormulaFixHost,
         PortableCreatorTypesHost,
         PortableResourcesHost {
@@ -43,14 +95,9 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.readOnly = false,
     this.prepareValue,
     this.readCollection,
-    this.completeFormula,
-    this.displayFormula,
-    this.explainFormula,
-    this.prepareInputFixes,
-    this.offerTypes,
+    this.formulas = const AuthoredFormulas(),
     this.edit,
     this.issues,
-    this.viewedUses = const {},
   });
 
   final skir.ResourceId resource;
@@ -73,42 +120,19 @@ final class AuthoredPresentationHost extends ChangeNotifier
   )?
   readCollection;
 
-  /// Asks the Realm what a formula can read; null where no Realm answers.
-  Future<skir.CompleteFormulaResponse> Function(
-    skir.CompleteFormulaRequest request,
-  )?
-  completeFormula;
-
-  /// Asks the Realm how a saved formula reads now; null where no Realm
-  /// answers.
-  Future<skir.DisplayFormulaResponse> Function(
-    skir.DisplayFormulaRequest request,
-  )?
-  displayFormula;
-
-  /// Asks the Realm what the text of a formula means; null where no Realm
-  /// answers.
-  Future<skir.ExplainFormulaResponse> Function(
-    skir.ExplainFormulaRequest request,
-  )?
-  explainFormula;
-
-  /// Asks the Realm for inputs that let a formula have its values for certain;
-  /// null where no Realm answers.
-  Future<skir.PrepareInputFixesResponse> Function(
-    skir.PrepareInputFixesRequest request,
-  )?
-  prepareInputFixes;
+  /// Who answers for the formulas of this resource.
+  AuthoredFormulas formulas;
 
   /// Asks the Realm which types that creators made can be chosen; null where no
-  /// Realm answers.
+  /// Realm answers. Comes with [update].
   Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest request)?
   offerTypes;
   final RealmEditingBinding? edit;
   ResourceIssues? issues;
 
-  /// The use whose values are shown for a book, by that book.
-  Map<skir.ResourceId, skir.ResourceId> viewedUses;
+  /// The use whose values are shown for a book, by that book. Comes with
+  /// [update].
+  Map<skir.ResourceId, skir.ResourceId> viewedUses = const {};
   var _disposed = false;
 
   /// Updates view metadata without replacing an active operation's host.
@@ -123,16 +147,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     prepareValue,
     Future<skir.ReadCollectionResponse> Function(skir.ReadCollectionRequest)?
     readCollection,
-    Future<skir.CompleteFormulaResponse> Function(skir.CompleteFormulaRequest)?
-    completeFormula,
-    Future<skir.DisplayFormulaResponse> Function(skir.DisplayFormulaRequest)?
-    displayFormula,
-    Future<skir.ExplainFormulaResponse> Function(skir.ExplainFormulaRequest)?
-    explainFormula,
-    Future<skir.PrepareInputFixesResponse> Function(
-      skir.PrepareInputFixesRequest,
-    )?
-    prepareInputFixes,
+    AuthoredFormulas formulas = const AuthoredFormulas(),
     Future<skir.OfferTypesResponse> Function(skir.OfferTypesRequest)?
     offerTypes,
   }) {
@@ -144,10 +159,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.readOnly = readOnly;
     this.prepareValue = prepareValue;
     this.readCollection = readCollection;
-    this.completeFormula = completeFormula;
-    this.displayFormula = displayFormula;
-    this.explainFormula = explainFormula;
-    this.prepareInputFixes = prepareInputFixes;
+    this.formulas = formulas;
     this.offerTypes = offerTypes;
   }
 
@@ -180,15 +192,8 @@ final class AuthoredPresentationHost extends ChangeNotifier
     if (checked.snapshot.generation != observation.generation) {
       throw StateError("The authoring catalog is unavailable");
     }
-    final payload = skir.DataValue.createRecord(fields: record.fields);
     final complete = checked.completeUse(record.configuration);
-    final value = switch (complete) {
-      final value? => skir.DataValue.createNamed(
-        actualType: value,
-        payload: payload,
-      ),
-      null => payload,
-    };
+    final value = _recordValue(record);
     final schema = switch (complete) {
       final value? => CompletePortablePresentationBinding(
         skir.TypeUse.wrapNamed(value),
@@ -278,16 +283,10 @@ final class AuthoredPresentationHost extends ChangeNotifier
           );
   }
 
-  skir.DataValue _recordValue(skir.AuthoringRecord record) {
-    final payload = skir.DataValue.createRecord(fields: record.fields);
-    return switch (authored.catalog.completeUse(record.configuration)) {
-      final value? => skir.DataValue.createNamed(
-        actualType: value,
-        payload: payload,
-      ),
-      null => payload,
-    };
-  }
+  /// What a presentation reads of [record], and what a write compares with to
+  /// see whether that changed meanwhile.
+  skir.DataValue _recordValue(skir.AuthoringRecord record) =>
+      authored.catalog.valueInEffect(record);
 
   @override
   Future<PortablePresentationWriteResult> write(
@@ -398,6 +397,10 @@ final class AuthoredPresentationHost extends ChangeNotifier
       _formulaExplainer(at);
 
   @override
+  FormulaWatcher? formulaWatcher(skir.ValueLocation at) =>
+      formulas.values?.call(at.resource);
+
+  @override
   FormulaFixer? formulaFixer(skir.ValueLocation at) => _formulaFixer(at);
 
   @override
@@ -448,7 +451,15 @@ final class AuthoredPresentationHost extends ChangeNotifier
   PortableResourcesProjection projectResources(
     skir.BindingRef source, {
     required PortableInvocationContext context,
-  }) => _projectResources(source, context: context);
+    List<skir.ResourceId> arrivals = const [],
+  }) => _projectResources(source, context: context, arrivals: arrivals);
+
+  @override
+  PortableGraphPlacement? graphPlacementOf(skir.ResourceId resource) =>
+      switch (authored.resource(resource)) {
+        final record? => _graphPlacement(record),
+        null => null,
+      };
 
   @override
   PortablePresentationWriteResult moveGraphNodes(
@@ -469,11 +480,8 @@ final class AuthoredPresentationHost extends ChangeNotifier
   }) => _moveTimelineElements(changes, context: context);
 
   @override
-  PortablePresentationWriteResult removeMember(
-    PortableResourceMember member, {
-    required bool delete,
-    required PortableInvocationContext context,
-  }) => _removeMember(member, delete: delete, context: context);
+  bool canOwn(skir.ResourceId owner, skir.ResourceId resource) =>
+      authored.owningField(owner, resource) != null;
 
   @override
   Future<PortablePresentationWriteResult> addMapRow(

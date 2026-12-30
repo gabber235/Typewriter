@@ -24,7 +24,7 @@ void main() {
     (panel) async {
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
-      await panel.expectVisible("Every book of the realm");
+      await panel.expectVisible("Every story starts with a book");
       await panel.capture("realm-open");
     },
   );
@@ -36,7 +36,7 @@ void main() {
     (panel) async {
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
-      await panel.expectVisible("Every book of the realm");
+      await panel.expectVisible("Every story starts with a book");
       final realm = panel.address;
       await panel.startElsewhere();
       await panel.signIn("grace");
@@ -45,7 +45,7 @@ void main() {
       await panel.expectVisible("You do not have access to this organization.");
       await panel.capture("realm-refused");
       await panel.expectHidden(
-        "Every book of the realm",
+        "Every story starts with a book",
         settled: const Duration(seconds: 10),
       );
       expect(panel.address, isNot(realm));
@@ -61,9 +61,10 @@ void main() {
       // A name of its own per run: organization names are unique, and a rerun
       // shares the stack.
       final name = "studio_${DateTime.now().millisecondsSinceEpoch}";
-      await panel.type("Enter organization name", name);
+      await panel.press("New organization");
+      await panel.type("Name", name);
       await panel.press("Create");
-      await panel.open("Members");
+      await panel.open("People");
       await panel.expectVisible("grace");
       await panel.expectVisible("founder");
       await panel.capture("owner");

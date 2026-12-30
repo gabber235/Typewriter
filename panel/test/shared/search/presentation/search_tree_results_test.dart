@@ -15,10 +15,13 @@ void main() {
     expect(panel.shows("Books"), isTrue);
     expect(panel.search.result("Result alpha").isShown, isTrue);
     expect(panel.search.result("Result beta").isShown, isTrue);
-    final count = find.text("(2)");
+    final count = find.descendant(
+      of: find.byType(SearchTreeSectionHeader),
+      matching: find.text("2"),
+    );
     expect(
       tester.widget<Text>(count).style!.color,
-      Theme.of(tester.element(count)).colorScheme.onSurfaceVariant,
+      tester.element(count).colors.contentSecondary,
     );
   });
 
@@ -181,14 +184,22 @@ void main() {
     expect(panel.shows("Test source"), isTrue);
   });
 
-  group("rows animate", () {
+  group("rows inside a field animate", () {
+    final inField = SearchSurfaceAppearance(
+      style: const SearchSurfaceStyle(results: SearchResultLayout.inline),
+      child: SearchTreeResults(
+        rowRenderers: searchRows(),
+        loading: const Text(searchLoadingSemanticLabel),
+      ),
+    );
+
     testWidgets("a removed row stays until its exit finished", (tester) async {
       final source = FakeSearchSource();
-      final panel = await tester.showSearch(source);
+      final panel = await tester.showSearch(source, results: inField);
       await panel.search.show(source, [
         resultNode("alpha"),
         resultNode("beta"),
-      ], settle: false);
+      ]);
 
       await panel.search.show(source, [resultNode("beta")], settle: false);
       expect(panel.search.result("Result alpha").isShown, isTrue);
@@ -201,14 +212,14 @@ void main() {
       tester,
     ) async {
       final source = FakeSearchSource();
-      final panel = await tester.showSearch(source);
+      final panel = await tester.showSearch(source, results: inField);
       await panel.search.show(source, [resultNode("alpha")], settle: false);
 
       await panel.search.show(source, [
         resultNode("alpha"),
         resultNode("beta"),
       ], settle: false);
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(panel.search.result("Result beta").isShown, isTrue);
     });
@@ -217,10 +228,10 @@ void main() {
       tester,
     ) async {
       final source = FakeSearchSource();
-      final panel = await tester.showSearch(source);
+      final panel = await tester.showSearch(source, results: inField);
       await panel.search.show(source, [
         sectionNode("Books", [resultNode("alpha")]),
-      ], settle: false);
+      ]);
 
       await tester.tap(find.text("Books"));
       await tester.pump();
@@ -232,7 +243,7 @@ void main() {
       tester,
     ) async {
       final source = FakeSearchSource();
-      final panel = await tester.showSearch(source);
+      final panel = await tester.showSearch(source, results: inField);
       await panel.search.show(source, [
         resultNode("alpha"),
         resultNode("beta"),

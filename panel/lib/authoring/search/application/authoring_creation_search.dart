@@ -7,7 +7,7 @@ part "authoring_creation_search.freezed.dart";
 const authoringCreationSearchResultType = SearchResultType(
   id: "authoring.creation",
   rowRendererId: "authoring.creation",
-  label: "Create Resource",
+  label: "Create",
 );
 
 const createAuthoringResourceCommandId = SearchCommandId(
@@ -20,6 +20,9 @@ abstract class AuthoringCreationOption with _$AuthoringCreationOption {
     required skir.TypeDefinitionId type,
     required skir.TypeSelection configuration,
     required String label,
+
+    /// What it is one of, such as a Page.
+    @Default("") String kind,
     skir.TypeDisplay? display,
     @Default(SearchQueryContext.empty) SearchQueryContext query,
     String? disabledReason,
@@ -33,20 +36,28 @@ abstract class AuthoringCreationOption with _$AuthoringCreationOption {
 /// Lists catalog creation options without allocating resources. The command
 /// resolves destination constraints when invoked, stages through the shared
 /// creation owner, and returns navigation as a host effect after admission.
-final class AuthoringCreationSearchSource implements SearchSource {
+final class AuthoringCreationSearchSource
+    implements SearchSource, SearchSelectorCompletionSource {
   /// Reads the selected Realm's catalog once for the query syntax: the scope
   /// keywords its creatable types offer, such as `book:` and `page:`.
-  AuthoringCreationSearchSource(this.ref)
-    : selectors = List.unmodifiable(
-        ref
-                .read(selectedWorkingAuthoringDocumentProvider)
-                .value
-                ?.catalog
-                .creationSelectors ??
-            const [authoringTypeSelector],
-      );
+  AuthoringCreationSearchSource(this.ref, {this.aim})
+    : selectors = List.unmodifiable([
+        ...?ref
+            .read(selectedWorkingAuthoringDocumentProvider)
+            .value
+            ?.catalog
+            .filterSelectors,
+        if (!ref.read(selectedWorkingAuthoringDocumentProvider).hasValue)
+          authoringTypeSelector,
+      ]);
+
+  /// How many show beside other results.
+  static const _mostBesideOthers = 20;
 
   final Ref ref;
+
+  /// What the search was opened to create.
+  final CreationAim? aim;
   final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
     sync: true,
   );
@@ -75,6 +86,24 @@ final class AuthoringCreationSearchSource implements SearchSource {
     _publish();
   }
 
+  @override
+  Future<SearchSelectorCompletionResult> completeSelector(
+    SearchSelectorCompletionRequest request,
+  ) async {
+    final document = ref.read(selectedWorkingAuthoringDocumentProvider).value;
+    if (document == null) return const SearchSelectorCompletionResult();
+    return authoringFilterCompletion(
+      document.creationFilterValues(
+        request.selectorId,
+        SearchQueryContext(
+          normalizedQuery: "",
+          selectors: request.scope?.selectors ?? const [],
+        ),
+      ),
+      request.partial,
+    );
+  }
+
   void _publish() {
     if (_disposed) return;
     final document = ref.read(selectedWorkingAuthoringDocumentProvider).value;
@@ -83,31 +112,45 @@ final class AuthoringCreationSearchSource implements SearchSource {
       return;
     }
     final catalog = document.catalog;
+    final only = switch (aim) {
+      final aim? when aim.also != null && aim.holdsIn(document, _query) => aim,
+      _ => null,
+    };
     final term = _query.normalizedQuery.trim().toLowerCase();
     final options = <AuthoringCreationOption>[];
+    // A new resource goes in one place, which "or" and "not" do not name.
+    if (!(_query.selectorExpression?.joinedByAnd ?? true)) {
+      _snapshots.add(SearchSourceSnapshot.ready(nodes: const []));
+      return;
+    }
     for (final type in catalog.creatableTypes) {
       final configuration = catalog.beginSelection(type);
       if (!_query.matchesCreationType(catalog, configuration)) continue;
       if (!_query.matchesCreationScopes(catalog, configuration)) continue;
       for (final choice in catalog.creationChoices(type)) {
         if (term.isNotEmpty && !choice.matches(term)) continue;
+        // Nothing a person can do here makes these possible.
+        if (!catalog.isFullyChosen(choice.configuration)) continue;
+        if (only != null && !only.takes(catalog, choice)) continue;
+        final place = document.creationContext(
+          choice.configuration,
+          _query.selectorValues,
+        );
+        if (place is CreationUnfit) continue;
         options.add(
           AuthoringCreationOption(
             type: type,
             configuration: choice.configuration,
             label: choice.label,
+            kind: catalog.kindName(type),
             display: choice.display,
             query: _query,
-            disabledReason: !catalog.isFullyChosen(choice.configuration)
-                ? "This type requires concrete type arguments"
-                : switch (document.creationContext(
-                    choice.configuration,
-                    _query.selectorValues,
-                  )) {
-                    CreationScopeUnmatched(:final scopes) =>
-                      scopes.unmatchedMessage(catalog),
-                    CreationScoped() => null,
-                  },
+            disabledReason: switch (place) {
+              CreationScopeUnmatched(:final scopes) => scopes.unmatchedMessage(
+                catalog,
+              ),
+              CreationScoped() || CreationUnfit() => null,
+            },
           ),
         );
       }
@@ -127,9 +170,13 @@ final class AuthoringCreationSearchSource implements SearchSource {
           if (options.isNotEmpty)
             SearchNode.section(
               id: "authoring.creation",
-              title: "Create Resource",
+              title: "Create",
               children: [
-                for (final option in options.take(20))
+                for (final option in options.take(
+                  _query.asksFor(createAction)
+                      ? options.length
+                      : _mostBesideOthers,
+                ))
                   SearchNode.result(
                     result: SearchResult(
                       id: option.id,
@@ -146,13 +193,6 @@ final class AuthoringCreationSearchSource implements SearchSource {
   }
 
   @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
-  ) async => const SearchPreviewRequestResult.error(
-    message: "Creation options do not provide a separate preview",
-  );
-
-  @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
@@ -164,27 +204,51 @@ final class AuthoringCreationSearchSource implements SearchSource {
 SearchCommand createAuthoringResourceCommand({
   required Ref ref,
   required AuthoringScope scope,
+  CreationAim? aim,
 }) => SearchCommand.single<AuthoringCreationOption>(
   id: createAuthoringResourceCommandId,
-  presentation: const SearchCommandPresentation(label: "Create"),
+  presentation: createAction.presentation,
   matcher: const SearchResultMatcher(authoringCreationSearchResultType),
   evaluate: (option, _) => option.disabledReason == null
       ? const SearchCommandState.enabled()
       : SearchCommandState.disabled(option.disabledReason!),
   execute: (execution, option, target) async {
     final document = ref.read(realmEditingProvider(scope)).document;
+    final preferred = ambientCreationResources(ref, scope, document);
+    final aimed =
+        aim != null &&
+            aim.holdsIn(document, option.query) &&
+            aim.takes(
+              document.catalog,
+              document.catalog.creationChoice(option.configuration),
+            )
+        ? aim
+        : null;
     final CreationContext creationContext;
     switch (document.creationContext(
       option.configuration,
       option.query.selectorValues,
-      preferredResources: ambientCreationResources(ref, scope, document),
+      preferredResources: preferred,
     )) {
       case CreationScopeUnmatched(:final scopes):
         return SearchCommandResult.failed(
           message: scopes.unmatchedMessage(document.catalog),
         );
+      case CreationUnfit():
+        return SearchCommandResult.failed(
+          message:
+              "${option.label} does not fit there. Choose another place for it.",
+        );
       case CreationScoped(:final context):
-        creationContext = context;
+        // The filter names the place, and two places can have one name.
+        creationContext = switch (aimed?.owner) {
+          final owner? => ownerCreationContext(
+            document,
+            owner,
+            preferredResources: preferred,
+          ),
+          null => context,
+        };
     }
     final intent = ref.read(resourceCreationProvider(scope)).beginNavigation();
     final created = await execution.prompts.show(
@@ -195,8 +259,10 @@ SearchCommand createAuthoringResourceCommand({
             request: ResourceCreationRequest(
               type: option.type,
               configuration: option.configuration,
+              supplied: aimed?.supplied ?? const [],
             ),
             creationContext: creationContext,
+            also: aimed?.also,
           ),
     );
     if (created == null) return const SearchCommandResult.cancelled();

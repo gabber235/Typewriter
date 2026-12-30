@@ -15,9 +15,7 @@ abstract class SearchCommandPresentation with _$SearchCommandPresentation {
   @Assert("label != \"\"", "Command label must not be empty.")
   const factory SearchCommandPresentation({
     required String label,
-    @Default(0) int priority,
     String? icon,
-    Color? color,
   }) = _SearchCommandPresentation;
 }
 
@@ -56,8 +54,6 @@ abstract class SearchResultMatcher<P extends Object>
   }
 }
 
-enum SearchCommandBatchMode { single, repeated, batch, custom }
-
 typedef SearchCommandEvaluator<P extends Object> = SearchCommandState Function(
   P value,
   SearchCommandTarget target,
@@ -68,28 +64,17 @@ typedef SearchCommandExecutor<P extends Object> =
       P value,
       SearchCommandTarget target,
     );
-typedef SearchBatchCommandEvaluator<P extends Object> =
-    SearchCommandState Function(List<P> values, SearchCommandTarget target);
-typedef SearchBatchCommandExecutor<P extends Object> =
-    Future<SearchCommandResult> Function(
-      SearchCommandExecutionContext context,
-      List<P> values,
-      SearchCommandTarget target,
-    );
 
 /// Describes an operation against a captured result batch and query.
 ///
 /// Evaluation supplies visibility and an actionable disabled reason before
 /// execution. Dependencies trigger reevaluation when external availability
-/// changes. Single commands require one matching item, repeated commands invoke
-/// each matched item concurrently and merge outcomes, and batch commands receive
-/// the entire matched selection once. Host side effects are returned as data
-/// for the surface host to execute.
+/// changes. Host side effects are returned as data for the surface host to
+/// execute.
 abstract interface class SearchCommand {
   SearchCommandId get id;
   SearchCommandPresentation get presentation;
   Iterable<Listenable> get dependencies;
-  SearchCommandBatchMode get batchMode;
 
   SearchCommandState evaluate(SearchCommandTarget target);
 
@@ -113,66 +98,19 @@ abstract interface class SearchCommand {
     evaluate: evaluate,
     execute: execute,
   );
-
-  static SearchCommand repeated<P extends Object>({
-    required SearchCommandId id,
-    required SearchCommandPresentation presentation,
-    required SearchResultMatcher<P> matcher,
-    required SearchCommandExecutor<P> execute,
-    Iterable<Listenable> dependencies = const [],
-    SearchCommandEvaluator<P>? evaluate,
-  }) => RepeatedSearchCommand<P>(
-    id: id,
-    presentation: presentation,
-    matcher: matcher,
-    dependencies: dependencies,
-    evaluate: evaluate,
-    execute: execute,
-  );
-
-  static SearchCommand batch<P extends Object>({
-    required SearchCommandId id,
-    required SearchCommandPresentation presentation,
-    required SearchResultMatcher<P> matcher,
-    required SearchBatchCommandExecutor<P> execute,
-    Iterable<Listenable> dependencies = const [],
-    SearchBatchCommandEvaluator<P>? evaluate,
-  }) => BatchSearchCommand<P>(
-    id: id,
-    presentation: presentation,
-    matcher: matcher,
-    dependencies: dependencies,
-    evaluate: evaluate,
-    execute: execute,
-  );
-
-  static SearchCommand custom({
-    required SearchCommandId id,
-    required SearchCommandPresentation presentation,
-    required SearchCommandState Function(SearchCommandTarget target) evaluate,
-    required Future<SearchCommandResult> Function(
-      SearchCommandExecutionContext context,
-      SearchCommandTarget target,
-    )
-    execute,
-    Iterable<Listenable> dependencies = const [],
-  }) => CustomSearchCommand(
-    id: id,
-    presentation: presentation,
-    dependencies: dependencies,
-    evaluate: evaluate,
-    execute: execute,
-  );
 }
 
-abstract base class _TypedSearchCommand<P extends Object>
-    implements SearchCommand {
-  _TypedSearchCommand({
+final class SingleSearchCommand<P extends Object> implements SearchCommand {
+  SingleSearchCommand({
     required this.id,
     required this.presentation,
     required this.matcher,
+    required SearchCommandExecutor<P> execute,
     Iterable<Listenable> dependencies = const [],
-  }) : dependencies = List.unmodifiable(dependencies);
+    SearchCommandEvaluator<P>? evaluate,
+  }) : dependencies = List.unmodifiable(dependencies),
+       _evaluate = evaluate,
+       _execute = execute;
 
   @override
   final SearchCommandId id;
@@ -181,35 +119,8 @@ abstract base class _TypedSearchCommand<P extends Object>
   final SearchResultMatcher<P> matcher;
   @override
   final List<Listenable> dependencies;
-
-  List<P>? matchAll(SearchCommandTarget target) {
-    final values = <P>[];
-    for (final result in target.selection) {
-      final value = matcher.match(result);
-      if (value == null) return null;
-      values.add(value);
-    }
-    return values;
-  }
-}
-
-final class SingleSearchCommand<P extends Object>
-    extends _TypedSearchCommand<P> {
-  SingleSearchCommand({
-    required super.id,
-    required super.presentation,
-    required super.matcher,
-    required SearchCommandExecutor<P> execute,
-    super.dependencies,
-    SearchCommandEvaluator<P>? evaluate,
-  }) : _evaluate = evaluate,
-       _execute = execute;
-
   final SearchCommandEvaluator<P>? _evaluate;
   final SearchCommandExecutor<P> _execute;
-
-  @override
-  SearchCommandBatchMode get batchMode => SearchCommandBatchMode.single;
 
   @override
   SearchCommandState evaluate(SearchCommandTarget target) {
@@ -234,149 +145,6 @@ final class SingleSearchCommand<P extends Object>
     }
     return _execute(context, value, target);
   }
-}
-
-final class RepeatedSearchCommand<P extends Object>
-    extends _TypedSearchCommand<P> {
-  RepeatedSearchCommand({
-    required super.id,
-    required super.presentation,
-    required super.matcher,
-    required SearchCommandExecutor<P> execute,
-    super.dependencies,
-    SearchCommandEvaluator<P>? evaluate,
-  }) : _evaluate = evaluate,
-       _execute = execute;
-
-  final SearchCommandEvaluator<P>? _evaluate;
-  final SearchCommandExecutor<P> _execute;
-
-  @override
-  SearchCommandBatchMode get batchMode => SearchCommandBatchMode.repeated;
-
-  @override
-  SearchCommandState evaluate(SearchCommandTarget target) {
-    final values = matchAll(target);
-    if (values == null || values.isEmpty) {
-      return const SearchCommandState.hidden();
-    }
-    return _mergeCommandStates([
-      for (final value in values)
-        _evaluate?.call(value, target) ?? const SearchCommandState.enabled(),
-    ]);
-  }
-
-  @override
-  Future<SearchCommandResult> execute(
-    SearchCommandExecutionContext context,
-    SearchCommandTarget target,
-  ) async {
-    final values = matchAll(target);
-    if (values == null || values.isEmpty) {
-      return const SearchCommandResult.failed(message: "Invalid search result");
-    }
-    return (await Future.wait([
-      for (final value in values) _execute(context, value, target),
-    ])).merge();
-  }
-}
-
-final class BatchSearchCommand<P extends Object>
-    extends _TypedSearchCommand<P> {
-  BatchSearchCommand({
-    required super.id,
-    required super.presentation,
-    required super.matcher,
-    required SearchBatchCommandExecutor<P> execute,
-    super.dependencies,
-    SearchBatchCommandEvaluator<P>? evaluate,
-  }) : _evaluate = evaluate,
-       _execute = execute;
-
-  final SearchBatchCommandEvaluator<P>? _evaluate;
-  final SearchBatchCommandExecutor<P> _execute;
-
-  @override
-  SearchCommandBatchMode get batchMode => SearchCommandBatchMode.batch;
-
-  @override
-  SearchCommandState evaluate(SearchCommandTarget target) {
-    final values = matchAll(target);
-    if (values == null || values.isEmpty) {
-      return const SearchCommandState.hidden();
-    }
-    return _evaluate?.call(values, target) ??
-        const SearchCommandState.enabled();
-  }
-
-  @override
-  Future<SearchCommandResult> execute(
-    SearchCommandExecutionContext context,
-    SearchCommandTarget target,
-  ) {
-    final values = matchAll(target);
-    if (values == null || values.isEmpty) {
-      return Future.value(
-        const SearchCommandResult.failed(message: "Invalid search result"),
-      );
-    }
-    return _execute(context, values, target);
-  }
-}
-
-final class CustomSearchCommand implements SearchCommand {
-  CustomSearchCommand({
-    required this.id,
-    required this.presentation,
-    required SearchCommandState Function(SearchCommandTarget target) evaluate,
-    required Future<SearchCommandResult> Function(
-      SearchCommandExecutionContext context,
-      SearchCommandTarget target,
-    )
-    execute,
-    Iterable<Listenable> dependencies = const [],
-  }) : dependencies = List.unmodifiable(dependencies),
-       _evaluate = evaluate,
-       _execute = execute;
-
-  @override
-  final SearchCommandId id;
-  @override
-  final SearchCommandPresentation presentation;
-  @override
-  final List<Listenable> dependencies;
-  final SearchCommandState Function(SearchCommandTarget target) _evaluate;
-  final Future<SearchCommandResult> Function(
-    SearchCommandExecutionContext context,
-    SearchCommandTarget target,
-  )
-  _execute;
-
-  @override
-  SearchCommandBatchMode get batchMode => SearchCommandBatchMode.custom;
-
-  @override
-  SearchCommandState evaluate(SearchCommandTarget target) => _evaluate(target);
-
-  @override
-  Future<SearchCommandResult> execute(
-    SearchCommandExecutionContext context,
-    SearchCommandTarget target,
-  ) => _execute(context, target);
-}
-
-SearchCommandState _mergeCommandStates(List<SearchCommandState> states) {
-  if (states.any((state) => state is SearchCommandHidden)) {
-    return const SearchCommandState.hidden();
-  }
-  final reasons = states
-      .whereType<SearchCommandDisabled>()
-      .map((state) => state.reason)
-      .toSet();
-  if (reasons.isNotEmpty) {
-    return SearchCommandState.disabled(reasons.join("; "));
-  }
-  return const SearchCommandState.enabled();
 }
 
 @freezed
@@ -415,29 +183,6 @@ final class AllSearchScope implements SearchScope {
     SearchResult result,
     SearchQueryContext query,
   ) => const SearchResultVisibility.visible();
-}
-
-typedef SearchScopeEvaluator = SearchResultVisibility Function(
-  SearchResult result,
-  SearchQueryContext query,
-);
-
-final class PredicateSearchScope implements SearchScope {
-  PredicateSearchScope({
-    required SearchScopeEvaluator evaluate,
-    Iterable<Listenable> dependencies = const [],
-  }) : dependencies = List.unmodifiable(dependencies),
-       _evaluate = evaluate;
-
-  @override
-  final List<Listenable> dependencies;
-  final SearchScopeEvaluator _evaluate;
-
-  @override
-  SearchResultVisibility evaluate(
-    SearchResult result,
-    SearchQueryContext query,
-  ) => _evaluate(result, query);
 }
 
 @freezed
@@ -542,6 +287,10 @@ abstract interface class SearchActivation<T> {
 
   Iterable<Listenable> get dependencies;
 
+  /// The command that activating [result] runs, null when activating it does
+  /// something else.
+  SearchCommandId? commandFor(SearchResult result);
+
   SearchActivationState evaluate(
     SearchActivationEvaluationContext context,
     SearchResult result,
@@ -563,6 +312,9 @@ final class CommandSearchActivation<T> implements SearchActivation<T> {
   final SearchCommandId? Function(SearchResult result) _resolve;
   @override
   final List<Listenable> dependencies;
+
+  @override
+  SearchCommandId? commandFor(SearchResult result) => _resolve(result);
 
   @override
   SearchActivationState evaluate(
@@ -623,6 +375,9 @@ final class CustomSearchActivation<T> implements SearchActivation<T> {
   _activate;
 
   @override
+  SearchCommandId? commandFor(SearchResult result) => null;
+
+  @override
   SearchActivationState evaluate(
     SearchActivationEvaluationContext context,
     SearchResult result,
@@ -670,47 +425,6 @@ sealed class SearchCommandResult with _$SearchCommandResult {
   const factory SearchCommandResult.cancelled() = SearchCommandResultCancelled;
 }
 
-extension SearchCommandResults on List<SearchCommandResult> {
-  SearchCommandResult merge() {
-    if (isEmpty) return const SearchCommandResult.completed();
-    final actionable = where(
-      (result) => result is! SearchCommandResultCancelled,
-    ).toList();
-    if (actionable.isEmpty) return const SearchCommandResult.cancelled();
-
-    final effects = actionable
-        .map(
-          (result) => switch (result) {
-            SearchCommandResultCompleted(:final surfaceEffect) => surfaceEffect,
-            SearchCommandResultFailed(:final surfaceEffect) => surfaceEffect,
-            SearchCommandResultCancelled() => throw StateError(
-              "Cancelled results were removed before effect merging",
-            ),
-          },
-        )
-        .toSet();
-    final messages = actionable
-        .whereType<SearchCommandResultFailed>()
-        .map((result) => result.message)
-        .toSet();
-    if (messages.isNotEmpty) {
-      return SearchCommandResult.failed(
-        message: messages.length == 1
-            ? messages.first
-            : "Search failed: ${messages.join(", ")}",
-        surfaceEffect: effects.merge(),
-      );
-    }
-    return SearchCommandResult.completed(
-      surfaceEffect: effects.merge(),
-      hostEffects: actionable
-          .whereType<SearchCommandResultCompleted>()
-          .expand((result) => result.hostEffects)
-          .toList(),
-    );
-  }
-}
-
 enum SearchCommandSubmitResult {
   submitted,
   busy,
@@ -741,6 +455,9 @@ sealed class SearchCommandExecutionState with _$SearchCommandExecutionState {
     required SearchCommandId command,
     required Set<String> resultIds,
     required String message,
+
+    /// What the support details say about it, see [DetailedFailure].
+    @Default([]) List<String> details,
   }) = SearchCommandFailed;
 }
 
@@ -754,7 +471,4 @@ abstract class SearchContribution<T> with _$SearchContribution<T> {
   }) = _SearchContribution<T>;
 }
 
-typedef SearchContributionBuilder<T> = SearchContribution<T> Function(
-  Ref ref,
-  BuildContext context,
-);
+typedef SearchContributionBuilder<T> = SearchContribution<T> Function(Ref ref);

@@ -25,7 +25,7 @@ final class UsesTable extends StatelessWidget {
     final filled = document.filledPerUse(binding.resource);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space3,
+      spacing: context.spacing.space4,
       children: [
         SectionTitle(title: "Uses (${uses.length})"),
         if (filled.isEmpty)
@@ -80,19 +80,26 @@ final class _UseColumn extends HookWidget {
     final open = openResource;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space1,
+      spacing: context.spacing.space2,
       children: [
         if (field case final field?)
-          Text(
-            document.nameOf(field),
-            style: context.theme.textTheme.titleSmall,
-          ),
+          SectionTitle(title: document.nameOf(field)),
         for (final use in shown) ...[
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
+            child: Button(
+              label: document.nameOf(use),
+              icon: switch (resourceAppearanceIn(
+                document.catalog,
+                document,
+                use,
+              )?.icon) {
+                final icon? => ResourceIcon(icon: icon, size: 16),
+                null => null,
+              },
+              strength: ButtonStrength.plain,
+              size: ButtonSize.small,
               onPressed: open == null ? null : () => open(use),
-              child: Text(document.nameOf(use)),
             ),
           ),
           if (field case final field?)
@@ -109,10 +116,12 @@ final class _UseColumn extends HookWidget {
         if (shown.length < uses.length)
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
+            child: Button(
+              label: "Show all ${uses.length} uses",
+              icon: const Icon(Icons.expand_more_rounded),
+              strength: ButtonStrength.plain,
+              size: ButtonSize.small,
               onPressed: () => all.value = true,
-              icon: const Icon(Icons.expand_more),
-              label: Text("Show all ${uses.length} uses"),
             ),
           ),
       ],

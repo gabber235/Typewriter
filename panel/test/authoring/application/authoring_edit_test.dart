@@ -73,10 +73,7 @@ void main() {
       );
       expect(draft.read(target), PortablePathValue(textValue("Dragon")));
       expect(draft.read(sibling), isA<PortablePathUnavailable>());
-      expect(
-        draft.unset(target),
-        isA<PortablePathValue<skir.AuthoringRecord>>(),
-      );
+      draft.unset(target);
       expect(draft.resource(target.resource)!.authoredField("values"), empty);
     },
   );
@@ -168,10 +165,7 @@ void main() {
     () {
       final draft = listRecord.edit;
       final items = draft.valueAt(itemsAt);
-      expect(
-        draft.unset(titleAt),
-        isA<PortablePathValue<skir.AuthoringRecord>>(),
-      );
+      draft.unset(titleAt);
       expect(draft.read(titleAt), isA<PortablePathUnavailable>());
       expect(draft.valueAt(itemsAt), items);
       draft.unset(titleAt);
@@ -189,34 +183,14 @@ void main() {
     },
   );
 
-  test("expression edits enroll reads only after the mutation succeeds", () {
-    final draft = listRecord.edit;
-    final read = titleAt;
+  test("an edit is refused once a value it read changed", () {
+    final draft = listRecord.edit..observeExpressionReads([titleAt]);
 
-    final rejected = draft.stageExpressionEdit([read], (_) => false);
-    expect(rejected, isFalse);
-    expect(draft.resources, listRecord.edit.resources);
-    // The saved content after another author changed its title.
-    final remote = listRecord.edit
-      ..set(titleAt, skir.DataValue.wrapStringValue("remote"));
-    expect(
-      remote.currentFacts.conflicts(draft.prepare().expectations),
-      isEmpty,
-      reason: "A rejected expression edit depends on nothing it read",
-    );
-
-    final accepted = draft.stageExpressionEdit(
-      [read],
-      (branch) =>
-          branch.set(titleAt, skir.DataValue.wrapStringValue("changed"))
-              is PortablePathValue,
-    );
-    expect(accepted, isTrue);
-    expect(draft.valueAt(read), skir.DataValue.wrapStringValue("changed"));
     expect(
       draft,
       refusedAfter(
-        (remote) => remote.set(read, skir.DataValue.wrapStringValue("remote")),
+        (remote) =>
+            remote.set(titleAt, skir.DataValue.wrapStringValue("remote")),
         saved: () => listRecord.edit,
       ),
     );
@@ -885,23 +859,6 @@ void main() {
           );
       }, saved: () => listRecord.edit),
     );
-  });
-
-  test("nullable clear writes null while required clear writes unfilled", () {
-    final draft = listRecord.edit
-      ..clear(
-        titleAt,
-        expected: skir.TypeUse.createNullable(
-          value: skir.TypeUse.wrapScalar(skir.ScalarKind.text),
-        ),
-      );
-    expect(draft.valueAt(titleAt), skir.DataValue.null_);
-
-    draft.clear(
-      titleAt,
-      expected: skir.TypeUse.wrapScalar(skir.ScalarKind.text),
-    );
-    expect(draft.valueAt(titleAt), skir.DataValue.unfilled);
   });
 
   test("a connection is refused once its target was deleted or its source "
@@ -1720,4 +1677,15 @@ void main() {
       skir.DataValue.unfilled,
     );
   });
+}
+
+extension on AuthoringEdit {
+  /// Removes the value saved at [location], as a prepared edit may.
+  void unset(skir.ValueLocation location) => applyPrepared(
+    skir.PreparedEdit(
+      catalog: generation,
+      expectations: const [],
+      intents: [skir.EditIntent.wrapUnsetField(location)],
+    ),
+  );
 }

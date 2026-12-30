@@ -9,13 +9,14 @@ import com.typewritermc.authoring.TypedPath
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.discovery.ProviderOrigin
+import com.typewritermc.presentation.Consequence
 import com.typewritermc.presentation.PresentationReference
+import com.typewritermc.presentation.literalText
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.requireValid
 import kotlinx.coroutines.CancellationException
 import skirout.editor.v1.operation.OperationAvailability
 import skirout.editor.v1.operation.OperationCardinality
-import skirout.editor.v1.operation.OperationConfirmation
 import skirout.editor.v1.operation.OperationGroup
 import skirout.editor.v1.operation.OperationInspector
 import skirout.editor.v1.operation.OperationPresentation
@@ -101,19 +102,41 @@ class OperationInputField internal constructor(
     ): Boolean = accepts?.invoke(subjects, reads, value) ?: (value in candidates(subjects, reads))
 }
 
+/** How an operation asks for its input: the declared [fields], and the [form] that replaces the generated one. */
+class OperationInputDeclaration internal constructor(
+    val fields: List<OperationInputField>,
+    val form: PresentationReference?,
+) {
+    val isEmpty: Boolean get() = fields.isEmpty() && form == null
+
+    /** The one field a dropped resource fills, or null when the operation takes no drops. */
+    val dropField: OperationInputField? get() = fields.singleOrNull { it.drop != null }
+}
+
 /** What one declaration produced, before catalog assembly binds its input and publishes it. */
 class CollectedOperation internal constructor(
     val presentation: OperationPresentation,
     val cardinality: OperationCardinality,
-    val form: PresentationReference?,
-    val fields: List<OperationInputField>,
+    val input: OperationInputDeclaration,
     private val available: (List<ResourceId>, OperationReads) -> OperationAvailability,
+    private val consequence: ((List<ResourceId>, OperationReads) -> Consequence?)?,
     private val preparation: suspend (List<ResourceId>, Any?, OperationPreparation) -> Unit,
 ) {
     fun availability(
         subjects: List<ResourceId>,
         reads: OperationReads,
     ): OperationAvailability = available(subjects, reads)
+
+    /** What the operation leads to for [subjects]. Its texts are plain, since nothing around an operation has bindings. */
+    fun consequence(
+        subjects: List<ResourceId>,
+        reads: OperationReads,
+    ): skirout.editor.v1.consequence.Consequence? =
+        consequence?.invoke(subjects, reads)?.wire { text ->
+            text.toNode().also { node ->
+                requireNotNull(node.literalText) { "The consequence of an operation is plain text, which may read its subjects." }
+            }
+        }
 
     suspend fun prepare(
         subjects: List<ResourceId>,
@@ -176,7 +199,7 @@ private class OperationSpecBuilder<D : ResourceDraft, I>(
     private var order = 0
     private var inspector: OperationInspector = OperationInspector.ButtonWrapper(ButtonVariant.OUTLINED)
     private var shortcut: OperationShortcut? = null
-    private var confirmation: ConfirmBuilder? = null
+    private var consequence: (OperationReadScope<D>.() -> Consequence?)? = null
     private var cardinality: OperationCardinality = OperationCardinality.SELECTION
     private var form: PresentationReference? = null
     private val fields = mutableListOf<OperationFieldBuilder<D, *>>()
@@ -185,12 +208,9 @@ private class OperationSpecBuilder<D : ResourceDraft, I>(
 
     override fun appearance(body: OperationAppearanceScope.() -> Unit) = body()
 
-    override fun confirm(
-        message: String,
-        body: OperationConfirmScope.() -> Unit,
-    ) {
-        require(confirmation == null) { "An operation declares at most one confirmation." }
-        confirmation = ConfirmBuilder(message).apply(body)
+    override fun consequence(body: OperationReadScope<D>.() -> Consequence?) {
+        require(consequence == null) { "An operation declares at most one consequence." }
+        consequence = body
     }
 
     override fun input(body: OperationInputScope<D, I>.() -> Unit) = body()
@@ -263,6 +283,7 @@ private class OperationSpecBuilder<D : ResourceDraft, I>(
     fun collect(): CollectedOperation {
         val prepare = requireNotNull(preparation) { "An operation declares exactly one preparation." }
         val available = available
+        val consequence = consequence
         val drops = fields.filter { it.drop != null }
         require(drops.size <= 1) { "An operation fills at most one input field on drop." }
         drops.forEach { field -> require(field.candidates != null) { "The drop field ${field.path} must declare candidates." } }
@@ -275,14 +296,13 @@ private class OperationSpecBuilder<D : ResourceDraft, I>(
                     group = group,
                     order = order,
                     tone = group.tone,
-                    confirmation = confirmation?.build(label),
                     inspector = inspector,
                     shortcut = shortcut,
                 ).requireValid(),
             cardinality = cardinality,
-            form = form,
-            fields = fields.map { it.erase(label, ::readScope) },
+            input = OperationInputDeclaration(fields.map { it.erase(label, ::readScope) }, form),
             available = { ids, reads -> readScope(ids, reads).available().requireValid() },
+            consequence = consequence?.let { body -> { ids, reads -> readScope(ids, reads).body() } },
             preparation = { ids, input, session ->
                 @Suppress("UNCHECKED_CAST")
                 OperationPrepareScope(ids, bind(ids, session), input as I, session).prepare()
@@ -336,22 +356,4 @@ internal class OperationFieldBuilder<D : ResourceDraft, V>(
                 },
         )
     }
-}
-
-private class ConfirmBuilder(
-    private val message: String,
-) : OperationConfirmScope {
-    private var title: String? = null
-    private var action: String? = null
-
-    override fun title(value: String) {
-        title = value
-    }
-
-    override fun action(value: String) {
-        action = value
-    }
-
-    fun build(label: String) =
-        OperationConfirmation(title = title ?: label, message = message, confirmationLabel = action ?: label).requireValid()
 }

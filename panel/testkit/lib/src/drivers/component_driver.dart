@@ -125,10 +125,12 @@ final class ContextMenuDriver extends ComponentDriver {
   }
 
   /// Chooses the entry [label] with the keyboard alone: the arrow keys move
-  /// focus down from the first entry, Enter activates it.
+  /// the highlight down to it, Enter activates it.
   Future<void> chooseWithKeyboard(String label) async {
-    _entry(label);
-    for (var step = 0; step < entries.indexOf(label); step++) {
+    for (var step = 0; !_entry(label).isFocused; step++) {
+      if (step > entries.length) {
+        throw TestFailure("The arrow keys do not reach the entry $label");
+      }
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
     }

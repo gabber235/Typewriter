@@ -50,16 +50,26 @@ class OrganizationSearchResultItem extends StatelessWidget {
     final color = context.theme.colorScheme.onSecondaryContainer;
     return SearchResultCard(
       color: color,
-      prefix: OrganizationLogo(logoUrl: logoUrl),
+      density: SearchResultDensity.row,
+      prefix: SearchResultIconTile(
+        icon: OrganizationLogo(
+          logoUrl: logoUrl,
+          size: SearchResultDensity.row.tileSize,
+          borderRadius: SearchResultDensity.row.tileRadius,
+        ),
+        loading: loading,
+      ),
       selected: selected,
       focused: focused,
       onTap: onTap,
-      content: SearchResultTitle(title: name),
-      suffix: SearchResultSuffix(
-        label: "organization",
-        shortcutActivator: shortcutActivator,
-        selected: selected,
+      content: SearchResultSummary(
+        name: SearchResultTitle(title: name),
+        kindLabel: "organization",
       ),
+      suffix: switch (shortcutActivator) {
+        null => null,
+        final activator => SearchResultShortcut(activator: activator),
+      },
     );
   }
 }
@@ -87,22 +97,22 @@ class CreateOrganizationSearchResultItem extends StatelessWidget {
     final color = context.theme.colorScheme.onSecondaryContainer;
     return SearchResultCard(
       color: color,
+      density: SearchResultDensity.row,
       prefix: SearchResultIconTile(
-        color: color,
-        onColor: color.on(context),
         icon: const Icon(Icons.add_rounded),
-        focused: focused,
         loading: loading,
       ),
       selected: selected,
       focused: focused,
       onTap: onTap,
-      content: const SearchResultTitle(title: "Create Organization"),
-      suffix: SearchResultSuffix(
-        label: "command",
-        shortcutActivator: shortcutActivator,
-        selected: selected,
+      content: const SearchResultSummary(
+        name: SearchResultTitle(title: "Create Organization"),
+        kindLabel: "command",
       ),
+      suffix: switch (shortcutActivator) {
+        null => null,
+        final activator => SearchResultShortcut(activator: activator),
+      },
     );
   }
 }

@@ -11,7 +11,7 @@
     <ID>CyclomaticComplexMethod:PortableValueTree.kt:private fun DataValue.rewrite: DataValue?</ID>
     <ID>CyclomaticComplexMethod:PortableValueTree.kt:private fun LocatedPortableValue.readChild: LocatedPortableValue</ID>
     <ID>CyclomaticComplexMethod:PortableValueValidation.kt:private fun DataValue.portable: DataValue</ID>
-    <ID>CyclomaticComplexMethod:PresentationMaterial.kt:private fun PresentationElement.boundControl: BoundControl?</ID>
+    <ID>CyclomaticComplexMethod:PresentationMaterial.kt:fun PresentationElement.boundControl: BoundControl?</ID>
     <ID>CyclomaticComplexMethod:PresentationMaterial.kt:private fun PresentationNode.bodyChildren: List&lt;PresentationNode&gt;</ID>
     <ID>CyclomaticComplexMethod:PresentationMaterial.kt:private fun PresentationNode.decorations: List&lt;PresentationNode&gt;</ID>
     <ID>CyclomaticComplexMethod:PresentationMaterial.kt:private fun PresentationNode.writesWithinOwner: Boolean</ID>

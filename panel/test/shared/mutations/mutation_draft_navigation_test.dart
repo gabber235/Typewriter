@@ -12,24 +12,24 @@ void main() {
   testWidgets("a draft already on screen offers no way to open it", (
     tester,
   ) async {
-    final (:panel, draft: _) = await tester.openDraftActivity(host);
+    final (:panel, draft: _) = await tester.openLeftDraft(host);
 
     panel.container.read(selectionProvider.notifier).selectAll([host]);
     await panel.settle();
 
-    expect(panel.shows("Open work"), isFalse);
-    expect(panel.shows("Review draft"), isFalse);
+    expect(panel.shows("Open"), isFalse);
+    expect(panel.shows("Look at it"), isFalse);
   });
 
   testWidgets("opening a draft selects its resource and keeps the draft", (
     tester,
   ) async {
-    final (:panel, :draft) = await tester.openDraftActivity(host);
+    final (:panel, :draft) = await tester.openLeftDraft(host);
 
-    await panel.tapOn(panel.labeled("Open work").first);
+    await panel.tapOn(find.text("Host configuration"));
 
     expect(panel.container.read(selectionProvider), [host]);
-    expect(panel.activity.isOpen, isFalse);
+    expect(panel.unsaved.isOpen, isFalse);
     expect(
       draft.value(editorRootPath).valueOrNull,
       skir.DataValue.wrapStringValue("draft"),
@@ -37,9 +37,13 @@ void main() {
   });
 
   testWidgets("discarding a draft clears it from the activity", (tester) async {
-    final (:panel, :draft) = await tester.openDraftActivity(host);
+    final (:panel, :draft) = await tester.openLeftDraft(host);
 
-    await panel.tapOn(panel.labeled("Discard").first);
+    await tester.hold(
+      find.byIcon(Icons.delete_outline_rounded),
+      weight: .light,
+    );
+    await panel.settle();
 
     expect(panel.shows("1 draft"), isFalse);
     expect(

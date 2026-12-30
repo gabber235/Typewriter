@@ -124,13 +124,8 @@ class AuthoringSession extends _$AuthoringSession {
     await _refresh(repository, lifecycleRevision, organizationId, realmId);
   }
 
-  Future<void> refresh({bool catalog = false}) => _refresh(
-    _repository,
-    _lifecycleRevision,
-    _organizationId,
-    _realmId,
-    catalog: catalog,
-  );
+  Future<void> refresh() =>
+      _refresh(_repository, _lifecycleRevision, _organizationId, _realmId);
 
   Future<void> _refresh(
     AuthoringResourceRepository repository,

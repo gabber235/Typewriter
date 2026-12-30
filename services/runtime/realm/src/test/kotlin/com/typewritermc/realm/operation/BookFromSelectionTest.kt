@@ -39,6 +39,7 @@ import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.storedSource
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
+import com.typewritermc.testkit.literalValue
 import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.Ref
 import com.typewritermc.types.toResourceIds
@@ -51,6 +52,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.kernel.v1.resource_id.ResourceId
@@ -131,7 +133,8 @@ val BookFromSelectionTest by testSuite {
     test("a creator is told what goes over the edge of the selection, and nothing is saved before they agree") {
         withSetup(castle, catalog = chainCatalog) { named ->
             val before = resources
-            val told = checkNotNull(turnIntoBook(named.getValue("open_gate"), named.getValue("opened")).confirmation).message
+            val consequence = checkNotNull(turnIntoBook(named.getValue("open_gate"), named.getValue("opened")).consequence)
+            val told = (consequence.readFirst.literalValue() as DataValue.StringValueWrapper).value
 
             told shouldContain "Goes along, because nothing else reads it: width."
             told shouldContain "Filled in for each use: width."

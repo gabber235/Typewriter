@@ -27,7 +27,7 @@ Widget _scene(
   Widget Function(RealmEditing workspace, AuthoredResourceCommands commands)
   builder,
 ) => Story(
-  adaServing(gate.document),
+  [...adaServing(gate.document), RealmIsOpen(storyRealmScope)],
   at: PanelLocation.component(
     SizedBox(
       width: 380,
@@ -40,7 +40,11 @@ Widget _scene(
 );
 
 /// Every use of a book, with what it fills in.
-@widgetbook.UseCase(name: "Uses of a book", type: UsesTable)
+@widgetbook.UseCase(
+  name: "Uses of a book",
+  type: UsesTable,
+  path: "Inspector/Fields",
+)
 Widget usesTableStory(BuildContext context) {
   final gate = _gate(context);
   return _scene(
@@ -63,7 +67,11 @@ Widget usesTableStory(BuildContext context) {
 }
 
 /// The choice of the use whose values a page shows.
-@widgetbook.UseCase(name: "View as a use", type: ViewAsChoice)
+@widgetbook.UseCase(
+  name: "View as a use",
+  type: ViewAsChoice,
+  path: "Inspector/Fields",
+)
 Widget viewAsChoiceStory(BuildContext context) {
   final gate = _gate(context);
   return _scene(
@@ -74,7 +82,11 @@ Widget viewAsChoiceStory(BuildContext context) {
 }
 
 /// What a change that makes the width required asks of the uses without one.
-@widgetbook.UseCase(name: "Uses that need a look", type: UsesToLookAt)
+@widgetbook.UseCase(
+  name: "Uses that need a look",
+  type: UsesToLookAt,
+  path: "Inspector/Problems and conflicts",
+)
 Widget usesToLookAtStory(BuildContext context) {
   final gate = _gate(context);
   final edit = AuthoringEdit.fromDocument(gate.document)

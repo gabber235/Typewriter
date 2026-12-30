@@ -40,12 +40,6 @@ internal class FakeObservations : Observations {
         occurrence: String,
     ) = events.filter { it.event == event::class && it.subject == subject }.forEach { it.hear(event, origin, occurrence) }
 
-    /** Nobody holds [subject] anymore. */
-    fun leave(subject: Protagonist) =
-        events
-            .filter { it.subject == subject }
-            .forEach { it.state.value = Observation.Unavailable(Observation.Reason.NO_PRODUCER) }
-
     fun values(state: Observation<List<Mirrored<Live>>>) = values.forEach { it.state.value = state }
 
     override fun <T : Live> watch(key: LiveKey<T>): Watch<Observation<Mirrored<T>>> = error("A view asks for values by query.")

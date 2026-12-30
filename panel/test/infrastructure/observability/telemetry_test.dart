@@ -89,6 +89,61 @@ void main() {
     });
   }
 
+  test("an attempt keeps its trace id, and gives it to its requests", () async {
+    String? attempt;
+    Map<String, String>? sent;
+    final traced = OpenTelemetryPanelTelemetry();
+    await traced.traceAttempt(
+      name: "attempt",
+      operation: (traceId) async {
+        attempt = traceId;
+        await traced.traceHttp(
+          method: "GET",
+          uri: Uri.parse("https://example.com/path"),
+          operation: (headers) async {
+            sent = headers;
+            return Response("", 200);
+          },
+        );
+      },
+    );
+    expect(attempt, matches(RegExp(r"^[0-9a-f]{32}$")));
+    expect(sent!["traceparent"], contains(attempt));
+  });
+
+  test("a failed attempt carries its trace id", () async {
+    final error = StateError("network failed");
+    String? attempt;
+    await expectLater(
+      OpenTelemetryPanelTelemetry().traceAttempt<void>(
+        name: "attempt",
+        operation: (traceId) {
+          attempt = traceId;
+          return Future.error(error);
+        },
+      ),
+      throwsA(
+        isA<TracedFailure>()
+            .having((failure) => failure.cause, "cause", same(error))
+            .having((failure) => failure.traceId, "trace", attempt),
+      ),
+    );
+  });
+
+  test("an attempt without tracing has no trace id", () async {
+    final error = StateError("network failed");
+    await expectLater(
+      telemetry.traceAttempt<void>(
+        name: "attempt",
+        operation: (traceId) {
+          expect(traceId, isNull);
+          return Future.error(error);
+        },
+      ),
+      throwsA(same(error)),
+    );
+  });
+
   test("disabled tracing starts the panel without an exporter", () async {
     final world = testWorld(const []);
 

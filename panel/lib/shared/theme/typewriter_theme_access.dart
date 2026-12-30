@@ -6,7 +6,6 @@ extension TypewriterThemeDataX on ThemeData {
   TypewriterColors get colors => extension<TypewriterColors>()!;
   TypewriterSpacing get spacing => extension<TypewriterSpacing>()!;
   TypewriterShapes get shapes => extension<TypewriterShapes>()!;
-  TypewriterStateTokens get states => extension<TypewriterStateTokens>()!;
 }
 
 /// Provides the current theme and Typewriter design tokens to a widget.
@@ -18,5 +17,4 @@ extension TypewriterThemeContextX on BuildContext {
   TypewriterColors get colors => theme.colors;
   TypewriterSpacing get spacing => theme.spacing;
   TypewriterShapes get shapes => theme.shapes;
-  TypewriterStateTokens get stateTokens => theme.states;
 }

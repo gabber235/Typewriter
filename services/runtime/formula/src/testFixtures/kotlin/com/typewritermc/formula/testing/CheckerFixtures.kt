@@ -340,7 +340,7 @@ private val pulse: FormulaFunction =
         fun live(
             signature: FunctionTypeTemplate,
             all: FormulaFunction? = null,
-        ) = FormulaFunction("pulse", emptyList(), signature, emptySet(), FunctionReads(LiveRead(all)), one.invoke)
+        ) = FormulaFunction("pulse", emptyList(), signature, emptySet(), FunctionReads(LiveRead(all)), invoke = one.invoke)
         live(one.signature, all = live(provider("pulse", result = listType(int)).signature))
     }
 

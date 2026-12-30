@@ -2,6 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 const _usernameOnly = PanelUser(
@@ -19,7 +20,11 @@ const _subjectOnly = PanelUser(
 /// The [UserMenu] at the foot of every sidebar, for users the identity
 /// provider names fully, by username only or by subject only; it opens the
 /// account and appearance menu.
-@widgetbook.UseCase(name: "Default", type: UserMenu)
+@widgetbook.UseCase(
+  name: "User menu",
+  type: UserMenu,
+  path: "Around every page/Sidebar",
+)
 Widget userMenuUseCase(BuildContext context) {
   final user = context.knobs.object.segmented(
     label: "User",
@@ -34,6 +39,7 @@ Widget userMenuUseCase(BuildContext context) {
   final compact = context.knobs.boolean(label: "Compact");
   return Story(
     [signedIn(user, organization: acme)],
+    presses: context.knobs.startsOpen([Press.first<UserMenu>()]),
     at: PanelLocation.component(
       SizedBox(
         width: compact ? 64 : 280,

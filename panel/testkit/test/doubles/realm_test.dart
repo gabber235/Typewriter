@@ -37,14 +37,11 @@ void main() {
               removals: const [],
             ),
           ),
-          source: skir.CollectionReadSource.createResources(
-            contexts: const [],
-            roots: const [],
-            target: null,
-          ),
+          source: skir.CollectionReadSource.resources,
           search: search,
           range: skir.CollectionReadRange(from: 0, limit: 2),
           among: among?.map((tag) => tag.tagId),
+          filter: null,
         ),
       );
 

@@ -2,7 +2,14 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 enum PopupPresentation { closed, preview, focused }
 
-enum PopupCloseReason { dismissed, navigated, scopeChanged }
+enum PopupCloseReason {
+  dismissed,
+  navigated,
+  scopeChanged,
+
+  /// Another popup opened and has the keyboard now.
+  replaced,
+}
 
 /// Controls one popup surface. Preview preserves the editor's keyboard focus.
 class AnchoredPopupController extends ChangeNotifier {
@@ -35,7 +42,8 @@ class AnchoredPopupController extends ChangeNotifier {
 /// Hover opens a preview. It adds no modal barrier or route history and
 /// cannot receive keyboard focus. Click or controller activation promotes the
 /// existing content to focused presentation, retaining its scroll and fields.
-/// Dismissal restores valid prior focus. Navigation and scope changes do not.
+/// Dismissal restores valid prior focus. Navigation, scope changes and another
+/// popup in its place do not.
 class AnchoredPopup extends StatefulWidget {
   const AnchoredPopup({
     required this.builder,
@@ -46,6 +54,10 @@ class AnchoredPopup extends StatefulWidget {
     this.maxWidth = 420,
     this.maxHeight = 420,
     this.offset = Offset.zero,
+    this.previews = true,
+    this.takesFocus = true,
+    this.color,
+    this.shape,
     super.key,
   });
 
@@ -58,11 +70,25 @@ class AnchoredPopup extends StatefulWidget {
   final double maxHeight;
   final Offset offset;
 
+  /// Whether hovering already shows the popup.
+  final bool previews;
+
+  /// Whether the keyboard goes into the popup. A field that filters its own
+  /// list keeps the keyboard, so nothing covers the page behind the popup
+  /// either, and the field closes it itself. The popup then never covers it.
+  final bool takesFocus;
+
+  /// Replace the look of the surface.
+  final Color? color;
+  final OutlinedBorder? shape;
+
   @override
   State<AnchoredPopup> createState() => _AnchoredPopupState();
 }
 
-class _AnchoredPopupState extends State<AnchoredPopup> {
+class _AnchoredPopupState extends State<AnchoredPopup>
+    with SingleTickerProviderStateMixin {
+  late final _presence = Grows.clock(this)..addStatusListener(_moved);
   final _portal = OverlayPortalController();
   final _focus = FocusScopeNode(
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
@@ -73,6 +99,10 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
   FocusNode? _previousFocus;
   LocalHistoryEntry? _history;
   Timer? _hoverExit;
+  final _side = _PopupSide();
+
+  /// Every popup that shows now.
+  static final _open = <_AnchoredPopupState>{};
 
   @override
   void initState() {
@@ -93,6 +123,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
     if (widget.controller == oldWidget.controller) return;
     _controller.removeListener(_changed);
     _retire();
+    _presence.value = 0;
     if (oldWidget.controller == null) _controller.dispose();
     _controller = widget.controller ?? AnchoredPopupController();
     _controller.addListener(_changed);
@@ -113,6 +144,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
         _focus.unfocus(disposition: UnfocusDisposition.scope);
       }
       _retire();
+      unawaited(_presence.reverse());
       if (restore && previous?.context != null && previous!.canRequestFocus) {
         previous.requestFocus();
       }
@@ -120,8 +152,11 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
       return;
     }
     _presentation = next;
-    if (next == PopupPresentation.focused) {
-      _previousFocus = FocusManager.instance.primaryFocus;
+    final inherited = _closeOthers();
+    if (next == PopupPresentation.focused && !widget.takesFocus) {
+      _side.above = null;
+    } else if (next == PopupPresentation.focused) {
+      _previousFocus = inherited ?? FocusManager.instance.primaryFocus;
       final route = ModalRoute.of(context);
       if (route != null) {
         _history = LocalHistoryEntry(
@@ -133,31 +168,85 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
         );
         route.addLocalHistoryEntry(_history!);
       }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _presentation == PopupPresentation.focused) {
-          if (!_focus.hasFocus) {
-            (_focus.traversalDescendants.firstOrNull ?? _entry).requestFocus();
-          }
-        }
-      });
+      WidgetsBinding.instance.addPostFrameCallback(_takeFocus);
     }
     if (!_portal.isShowing) _portal.show();
+    unawaited(_presence.forward());
     setState(() {});
   }
 
+  void _moved(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && _portal.isShowing) {
+      _portal.hide();
+    }
+  }
+
+  /// What opens the popup may only be appearing itself, and until it stands
+  /// there nothing below it may have the keyboard. So this asks again in the
+  /// frames that bring it in.
+  ///
+  /// Something inside that asks for the keyboard itself gets it after the
+  /// frame, so it goes first.
+  void _takeFocus(Duration _) => scheduleMicrotask(_takeFocusNow);
+
+  void _takeFocusNow() {
+    if (!mounted || _presentation != PopupPresentation.focused) return;
+    if (_focus.hasFocus && _focus.focusedChild != null) return;
+    if (!_focus.canRequestFocus) {
+      WidgetsBinding.instance.addPostFrameCallback(_takeFocus);
+      return;
+    }
+    (_focus.traversalDescendants.firstOrNull ?? _entry).requestFocus();
+  }
+
+  /// A preview leaves a moment after the pointer did. Another popup does not
+  /// wait for that, or the two would lie over each other.
+  ///
+  /// A popup that takes the keyboard also closes the one that has it, which a
+  /// press outside of its own page does not reach. Both would hold on to the
+  /// keyboard and take it from each other in every frame. Returns where that
+  /// one would have given the keyboard back to.
+  FocusNode? _closeOthers() {
+    final around = <_AnchoredPopupState>{this};
+    var next = context.findAncestorStateOfType<_AnchoredPopupState>();
+    while (next != null) {
+      around.add(next);
+      next = next.context.findAncestorStateOfType<_AnchoredPopupState>();
+    }
+    FocusNode? inherited;
+    for (final popup in _open.difference(around)) {
+      if (popup._presentation == PopupPresentation.preview) {
+        popup._controller.close();
+      } else if (_holdsKeyboard && popup._holdsKeyboard && !popup._isCovered) {
+        inherited = popup._previousFocus;
+        popup._controller.close(reason: PopupCloseReason.replaced);
+      }
+    }
+    _open.add(this);
+    return inherited;
+  }
+
+  bool get _holdsKeyboard =>
+      widget.takesFocus && _presentation == PopupPresentation.focused;
+
+  /// Whether something lies over this popup, such as a dialog it opened. It
+  /// waits below that.
+  bool get _isCovered =>
+      PopupFocusHold.routesHolding(context).any((route) => !route.isCurrent);
+
   void _retire() {
+    _open.remove(this);
     _hoverExit?.cancel();
     _previousFocus = null;
     _presentation = PopupPresentation.closed;
     final history = _history;
     _history = null;
     history?.remove();
-    if (_portal.isShowing) _portal.hide();
   }
 
   void _enter(PointerEnterEvent event) {
     _hoverExit?.cancel();
-    _controller.preview();
+    if (widget.previews) _controller.preview();
   }
 
   // Preview leaves focus outside this subtree, so its dismissal must run
@@ -191,6 +280,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
     _retire();
     _controller.close(reason: PopupCloseReason.scopeChanged);
     if (widget.controller == null) _controller.dispose();
+    _presence.dispose();
     _focus.dispose();
     _entry.dispose();
     super.dispose();
@@ -209,8 +299,9 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
         info.childPaintTransform,
         Offset.zero & info.childSize,
       );
-      final color = context.theme.colorScheme.surfaceContainer;
-      final focused = _presentation == PopupPresentation.focused;
+      final focused =
+          widget.takesFocus && _presentation == PopupPresentation.focused;
+      final leaving = _presentation == PopupPresentation.closed;
       return Positioned.fill(
         // The barrier blocks the semantics of everything painted before it
         // up to the nearest boundary; this one keeps that inside the popup,
@@ -234,58 +325,22 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
                   offset: widget.offset,
                   maxWidth: widget.maxWidth,
                   maxHeight: widget.maxHeight,
+                  side: widget.takesFocus ? null : _side,
                 ),
-                child: MouseRegion(
-                  onEnter: _enter,
-                  onExit: _exit,
-                  child: Listener(
-                    onPointerDown: (_) => _controller.openFocused(),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: 1),
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 60),
-                      builder: (context, opacity, child) =>
-                          Opacity(opacity: opacity, child: child),
-                      child: Material(
-                        elevation: 4,
-                        color: color,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: context.shapes.mediumBorderRadius,
-                        ),
-                        child: RegisteredActionShortcuts(
-                          shortcuts: [
-                            ActionShortcut(
-                              command: NavigationCommands.dismiss,
-                              priority: 0,
-                              onInvoke: (_) => _controller.close(),
-                            ),
-                          ],
-                          child: PopupFocusHold(
-                            active: focused,
-                            child: FocusScope(
-                              node: _focus,
-                              canRequestFocus: focused,
-                              descendantsAreFocusable: focused,
-                              descendantsAreTraversable: focused,
-                              autofocus: focused,
-                              child: Focus(
-                                focusNode: _entry,
-                                child: Surface(
-                                  color: color,
-                                  foreground: context.colors.contentPrimary,
-                                  secondaryForeground:
-                                      context.colors.contentSecondary,
-                                  child: Builder(
-                                    builder: (context) => widget.popupBuilder(
-                                      context,
-                                      _controller.close,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                // While it leaves it is only a picture of itself.
+                child: IgnorePointer(
+                  ignoring: leaving,
+                  child: ExcludeSemantics(
+                    excluding: leaving,
+                    child: MouseRegion(
+                      onEnter: _enter,
+                      onExit: _exit,
+                      child: Listener(
+                        onPointerDown: (_) => _controller.openFocused(),
+                        child: Grows(
+                          presence: _presence,
+                          from: () => Grows.placeOf(this.context),
+                          child: _surface(focused: focused, leaving: leaving),
                         ),
                       ),
                     ),
@@ -298,6 +353,48 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
       );
     },
   );
+
+  Widget _surface({required bool focused, required bool leaving}) =>
+      MenuSurface(
+        color: widget.color,
+        shape: widget.shape,
+        child: Material(
+          type: MaterialType.transparency,
+          child: RegisteredActionShortcuts(
+            shortcuts: [
+              if (!leaving)
+                ActionShortcut(
+                  command: NavigationCommands.dismiss,
+                  priority: 0,
+                  onInvoke: (_) => _controller.close(),
+                ),
+            ],
+            child: PopupFocusHold(
+              active: focused,
+              child: FocusScope(
+                node: _focus,
+                canRequestFocus: focused,
+                descendantsAreFocusable: focused,
+                descendantsAreTraversable: focused,
+                autofocus: focused,
+                child: Focus(
+                  focusNode: _entry,
+                  child: Builder(
+                    builder: (context) =>
+                        widget.popupBuilder(context, _controller.close),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Where a list that changes while it is open hangs. It would jump from one
+/// side of its field to the other as it gets shorter.
+class _PopupSide {
+  bool? above;
 }
 
 class _PopupPosition extends SingleChildLayoutDelegate {
@@ -308,8 +405,11 @@ class _PopupPosition extends SingleChildLayoutDelegate {
     required this.offset,
     required this.maxWidth,
     required this.maxHeight,
+    this.side,
   });
 
+  /// Keeps the popup on one side of its control, and off the control itself.
+  final _PopupSide? side;
   final Rect anchor;
   final Alignment targetAnchor;
   final Alignment popupAnchor;
@@ -323,16 +423,38 @@ class _PopupPosition extends SingleChildLayoutDelegate {
       BoxConstraints.loose(
         Size(
           min(maxWidth, max(0, constraints.maxWidth - _margin * 2)),
-          min(maxHeight, max(0, constraints.maxHeight - _margin * 2)),
+          min(
+            maxHeight,
+            max(
+              0,
+              side == null
+                  ? constraints.maxHeight - _margin * 2
+                  : max(constraints.maxHeight - anchor.bottom, anchor.top) -
+                        _margin -
+                        offset.dy,
+            ),
+          ),
         ),
       );
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    final position =
+    var position =
         targetAnchor.withinRect(anchor) +
         offset -
         popupAnchor.alongSize(childSize);
+    final below = size.height - _margin - anchor.bottom;
+    // A popup that hangs below its control goes above it rather than over it.
+    final above =
+        side?.above ??
+        (popupAnchor.y == -1 &&
+            targetAnchor.y == 1 &&
+            childSize.height + offset.dy > below &&
+            anchor.top - _margin >= childSize.height + offset.dy);
+    side?.above = above;
+    if (above) {
+      position = Offset(position.dx, anchor.top - offset.dy - childSize.height);
+    }
     return Offset(
       position.dx.clamp(
         _margin,

@@ -3,6 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/drivers/component_driver.dart";
 import "package:typewriter_testkit/src/drivers/panel_driver.dart";
 import "package:typewriter_testkit/src/drivers/semantics.dart";
+import "package:typewriter_testkit/src/shared/editing/value_editing_fixture.dart";
 
 /// The actions an editing owner offers for its pending work: Apply, Discard,
 /// Retry and Refresh, found as buttons by their labels.
@@ -13,8 +14,8 @@ final class ApplyControlsDriver extends ComponentDriver {
     "Apply",
     "Discard",
     "Discard later edits",
-    "Retry",
-    "Refresh",
+    "Try again",
+    "Check again",
   };
 
   List<SemanticsNode> get _buttons => find.semantics
@@ -56,15 +57,16 @@ extension ApplyControlsOnPanel on PanelDriver {
         (owner) => owner.commitPolicy == EditorCommitPolicy.applyResource,
       );
 
-  /// Applies [owner]'s draft, as Apply does, and lets the panel run until
-  /// its outcome arrives.
-  Future<TypedMutationResult> apply(ValueEditing owner) async {
-    TypedMutationResult? outcome;
-    unawaited(owner.flush().then((result) => outcome = result));
+  /// Applies [owner]'s draft, as Apply does, lets the panel run until its
+  /// outcome arrives, and returns what the draft still waits for; null once
+  /// it is saved.
+  Future<EditGroupPhase<ValueEditDocument>?> apply(ValueEditing owner) async {
+    var answered = false;
+    unawaited(owner.save().then((_) => answered = true));
     await eventually(
-      () => expect(outcome, isNotNull, reason: "The draft was never applied"),
+      () => expect(answered, isTrue, reason: "The draft was never applied"),
     );
     await settle();
-    return outcome!;
+    return owner.phase;
   }
 }

@@ -43,6 +43,7 @@ import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.typesOf
 import com.typewritermc.realm.testing.unfilledRecord
 import com.typewritermc.realm.testing.withSetup
+import com.typewritermc.searches.SavedSearchesDefinition
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureMistDefinition
 import com.typewritermc.types.Ref
@@ -87,10 +88,11 @@ val RealmStructureTest by testSuite {
             resources.typesOf(RealmRootDefinition.id).size shouldBe 1
             val configurations = resources.typesOf(ConfigurationsDefinition.id).single()
             val library = resources.typesOf(LibraryDefinition.id).single()
+            val searches = resources.typesOf(SavedSearchesDefinition.id).single()
             val taxonomy = resources.typesOf(TaxonomyDefinition.id).single()
             val root = resources.getValue(resources.typesOf(RealmRootDefinition.id).single())
             val game = resources.typesOf(GameDefinition.id).single()
-            root.links("sections") shouldBe listOf(library, configurations, game, taxonomy)
+            root.links("sections") shouldBe listOf(library, configurations, game, searches, taxonomy)
         }
     }
 

@@ -7,20 +7,18 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
 @widgetbook.UseCase(
-  name: "Availability and labels",
+  name: "Resource action button",
   type: ResourceOperationButton,
+  path: "Inspector/Actions",
 )
 Widget resourceOperationButtonStory(BuildContext context) {
-  final enabled = context.knobs.boolean(
-    label: "Operation enabled",
-    initialValue: true,
-  );
+  final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
   final longLabel = context.knobs.boolean(
-    label: "Long extension label",
+    label: "Long label",
     initialValue: false,
   );
   final variant = context.knobs.object.dropdown(
-    label: "Button variant",
+    label: "Style",
     options: [
       skir.ButtonVariant.filled,
       skir.ButtonVariant.outlined,
@@ -32,7 +30,19 @@ Widget resourceOperationButtonStory(BuildContext context) {
       _ => "Text",
     },
   );
-  final destructive = context.knobs.boolean(label: "Destructive tone");
+  final destructive = context.knobs.boolean(label: "Destructive");
+  final hold = switch (context.knobs.object.dropdown(
+    label: "Asks to hold",
+    options: const ["No", "Shortly", "Long"],
+    initialOption: "No",
+  )) {
+    "Shortly" => const ButtonHold.light("You can undo this.", about: "HELLO"),
+    "Long" => const ButtonHold.permanent(
+      "Every player starts over. This cannot be undone.",
+      about: "HELLO",
+    ),
+    _ => null,
+  };
   return Story(
     const [],
     at: PanelLocation.component(
@@ -56,9 +66,9 @@ Widget resourceOperationButtonStory(BuildContext context) {
                 ? skir.OperationGroup.destructive
                 : skir.OperationGroup.organize,
             order: 0,
-            confirmation: null,
           ),
           disabledReason: enabled ? null : "The inverse reference is full",
+          hold: hold,
           onInvoke: () {},
         ),
       ),

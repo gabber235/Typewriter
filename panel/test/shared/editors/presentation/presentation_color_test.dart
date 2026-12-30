@@ -119,6 +119,7 @@ void main() {
         presentationNode(
           "surface",
           skir.PresentationElement.createContainer(
+            shape: skir.PresentationContainerShape.rounded,
             backgroundColor: fill,
             foregroundColor: foreground,
             transition: skir.PresentationTransitionPolicy(
@@ -126,6 +127,7 @@ void main() {
               fallback: skir.PresentationTransition(
                 milliseconds: 100,
                 curve: skir.PresentationCurve.linear,
+                delayMilliseconds: 0,
               ),
             ),
             shadows: const [],
@@ -201,6 +203,7 @@ void main() {
     final root = presentationNode(
       "surface",
       skir.PresentationElement.createContainer(
+        shape: skir.PresentationContainerShape.rounded,
         child: presentationNode(
           "label",
           skir.PresentationElement.wrapText(

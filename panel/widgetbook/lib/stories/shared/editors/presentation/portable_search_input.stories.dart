@@ -4,9 +4,15 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Inline choices", type: PortableSearchInput)
+/// A reward field with its choices open.
+@widgetbook.UseCase(
+  name: "Search field",
+  type: PortableSearchInput,
+  path: "Inspector/Fields",
+)
 Widget authoredSearchInputUseCase(BuildContext context) {
   final width = context.knobs.double.slider(
     label: "Search width",
@@ -23,6 +29,9 @@ Widget authoredSearchInputUseCase(BuildContext context) {
   final customValue = context.knobs.boolean(label: "Allow custom choices");
   return Story(
     const [],
+    presses: readOnly
+        ? const []
+        : context.knobs.startsOpen([Press.first<PortableSearchInput>()]),
     at: PanelLocation.component(
       SizedBox(
         width: width,
@@ -147,6 +156,37 @@ final class _SearchInputStory extends HookWidget {
     binding: _row,
     path: skir.ValuePath(segments: const []),
   );
+
+  /// The [rewards] whose name contains the query, whatever its case.
+  static skir.ExpressionNode _matching(skir.DataValue rewards) => portableCall(
+    "collection.filter",
+    [
+      skir.ExpressionNode.wrapLiteral(rewards),
+      skir.ExpressionNode.createLambda(
+        arity: 1,
+        body: portableCall("value.equals", [
+          portableCall("value.equals", [
+            portableCall("text.index_of", [
+              portableCall("text.lower", [
+                skir.ExpressionNode.createLocal(
+                  depth: 0,
+                  slot: 0,
+                  path: editorRootPath,
+                ),
+              ]),
+              portableCall("text.lower", [
+                inputExpression(declareNamedBinding("query", textTemplate).id),
+              ]),
+              integerLiteral(0),
+            ]),
+            integerLiteral(-1),
+          ]),
+          skir.ExpressionNode.wrapLiteral(skir.DataValue.wrapBoolean(false)),
+        ]),
+      ),
+    ],
+  );
+
   static skir.SearchControl _control({required bool rewards}) =>
       skir.SearchControl(
         control: skir.BoundControl(
@@ -157,11 +197,7 @@ final class _SearchInputStory extends HookWidget {
           label: skir.ExpressionNode.wrapLiteral(
             skir.DataValue.wrapStringValue("Reward"),
           ),
-          description: skir.ExpressionNode.wrapLiteral(
-            skir.DataValue.wrapStringValue(
-              "Search with the keyboard or select a result",
-            ),
-          ),
+          description: null,
           prefix: null,
           semanticLabel: null,
         ),
@@ -172,7 +208,7 @@ final class _SearchInputStory extends HookWidget {
           skir.DataValue.wrapInteger("280"),
         ),
         provider: skir.SearchProvider.createStaticValues(
-          values: skir.ExpressionNode.wrapLiteral(
+          values: _matching(
             skir.DataValue.createListValue(
               items: [
                 if (rewards) ...[
@@ -214,8 +250,7 @@ final class _SearchInputStory extends HookWidget {
             (skir.InputContent.mutable()
                   ..placeholder = skir.ExpressionNode.wrapLiteral(
                     skir.DataValue.wrapStringValue("Find a reward"),
-                  )
-                  ..leading = skir.InputAdornment.none)
+                  ))
                 .toFrozen(),
         popup:
             (skir.PopupAppearance.mutable()
@@ -224,8 +259,7 @@ final class _SearchInputStory extends HookWidget {
                   )
                   ..maximumExtent = skir.ExpressionNode.wrapLiteral(
                     skir.DataValue.wrapFloat(320),
-                  )
-                  ..padding = skir.PresentationInsets.wrapAll(8))
+                  ))
                 .toFrozen(),
         popupSide: skir.PopupSide.below,
         emptyText: skir.ExpressionNode.wrapLiteral(

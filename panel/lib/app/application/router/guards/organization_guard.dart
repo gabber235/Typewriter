@@ -7,10 +7,13 @@ part of "../app_router.dart";
 /// because the startup and binding layers own recovery while a stable
 /// membership change triggers reevaluation.
 final class _OrganizationGuard extends AutoRouteGuard {
-  _OrganizationGuard(this.access, this.redirectCoordinator);
+  _OrganizationGuard(this.access, this.redirectCoordinator, this.leftOnPurpose);
 
   final OrganizationRouteAccess access;
   final _IndexRedirectCoordinator redirectCoordinator;
+
+  /// Whether the person deleted the organization, so losing it is no news.
+  final bool Function(String organization) leftOnPurpose;
 
   @override
   Future<void> onNavigation(
@@ -44,9 +47,11 @@ final class _OrganizationGuard extends AutoRouteGuard {
     resolver.resolveNext(false, reevaluateNext: false);
     redirectCoordinator.schedule(
       router,
-      reason: wasReevaluating
-          ? _AccessDenial.membershipRemoved
-          : _AccessDenial.notAMember,
+      reason: switch (wasReevaluating) {
+        _ when leftOnPurpose(organizationId) => null,
+        true => _AccessDenial.membershipRemoved,
+        false => _AccessDenial.notAMember,
+      },
       shouldRedirect: () {
         if (router.stack.isEmpty) return true;
         return access.decisionFor(organizationId) ==

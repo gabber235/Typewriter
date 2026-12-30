@@ -12,30 +12,52 @@ final class ApplyControls extends HookWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.space2,
       children: [
         if (state.status != null)
-          Semantics(liveRegion: true, child: Text(state.status!)),
-        for (final diagnostic in state.diagnostics) Text(diagnostic.message),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              state.status!,
+              style: context.theme.textTheme.bodySmall?.copyWith(
+                color: Surface.secondaryForegroundOf(context),
+              ),
+            ),
+          ),
+        for (final diagnostic in state.diagnostics)
+          TextWithCode(
+            diagnostic.message,
+            style: context.theme.textTheme.bodySmall?.copyWith(
+              color: context.colors.contentDanger,
+            ),
+          ),
         Wrap(
+          alignment: WrapAlignment.end,
+          runSpacing: context.spacing.space2,
           spacing: context.spacing.space2,
           children: [
             if (state.canDiscard)
-              TextButton(
+              Button(
+                label: state.hasLaterEdits ? "Discard later edits" : "Discard",
+                strength: ButtonStrength.plain,
                 onPressed: control.discard,
-                child: Text(
-                  state.hasLaterEdits ? "Discard later edits" : "Discard",
-                ),
               ),
             if (state.canRetry)
-              TextButton(onPressed: control.retry, child: const Text("Retry")),
-            if (state.hasSubmittedWork)
-              TextButton(
-                onPressed: control.refresh,
-                child: const Text("Refresh"),
+              Button(
+                label: "Try again",
+                strength: ButtonStrength.plain,
+                onPressed: control.retry,
               ),
-            FilledButton(
+            if (state.hasSubmittedWork)
+              Button(
+                label: "Check again",
+                strength: ButtonStrength.plain,
+                onPressed: control.refresh,
+              ),
+            Button(
+              label: "Apply",
+              strength: ButtonStrength.solid,
               onPressed: state.canApply ? control.apply : null,
-              child: const Text("Apply"),
             ),
           ],
         ),

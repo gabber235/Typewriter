@@ -1,6 +1,7 @@
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/src/shared/portable/skir_colors.dart";
 
 /// The role `organization_role:[id]`, named [name] or else [id], drawn in
 /// [color].
@@ -43,19 +44,24 @@ skir.OrganizationMember member(
 
 /// The join code `join_code:[id]` made at [createdAt], 2026 by default,
 /// expiring at [expiresAt] or never, usable once unless [singleUse] is
-/// false, and granting [roles] to whoever joins with it.
+/// false, and granting [roles] to whoever joins with it. The user [createdBy]
+/// made it, none when their account is gone, and it was used [uses] times.
 skir.JoinCode joinCode(
   String id, {
   DateTime? createdAt,
   DateTime? expiresAt,
   bool singleUse = true,
   List<skir.RecordId> roles = const [],
+  skir.RecordId? createdBy,
+  int uses = 0,
 }) => skir.JoinCode(
   code: skir.recordId("organization_join_code:$id"),
   createdAt: createdAt ?? DateTime.utc(2026),
   expiresAt: expiresAt,
   singleUse: singleUse,
   autoAccept: skir.JoinCode_AutoAccept(roleIds: roles),
+  createdBy: createdBy,
+  uses: uses,
 );
 
 /// The request `request_to_join:[id]` of the user `user:[id]`, who reads as

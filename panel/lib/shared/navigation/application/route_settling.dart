@@ -54,15 +54,19 @@ final class RouteSettling {
 
   /// Whether a router of the active route chain still has children to apply.
   ///
-  /// A navigation updating a parent route in place hands its children to the
-  /// nested router, which pushes them in a later frame.
+  /// A nested router takes its children over when it is created, in a later
+  /// frame. One that already has pages got them directly, and leaves what its
+  /// route lists as pending where it is.
   bool get _applying {
     RoutingController? controller = _router;
     while (controller != null) {
       final route = controller.currentChild;
       if (route == null) return false;
-      if (route.hasPendingChildren) return true;
-      controller = controller.innerRouterOf<RoutingController>(route.name);
+      final inner = controller.innerRouterOf<RoutingController>(route.name);
+      if (route.hasPendingChildren && !(inner?.hasEntries ?? false)) {
+        return true;
+      }
+      controller = inner;
     }
     return false;
   }

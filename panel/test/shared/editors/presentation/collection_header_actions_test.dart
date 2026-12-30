@@ -124,15 +124,13 @@ void main() {
     // Authored removal uses configuredValueBindingId. Generated removal uses
     // the scoped alias. They identify the same source item.
     expect(find.tooltip("Remove item"), findsOneWidget);
-    final remove = find.tooltip("Remove step").first;
+    final remove = find.bySemanticsLabel("Remove step").first;
     expect(remove.hitTestable(), findsOneWidget);
     await panel.tapOn(remove);
-    expect(panel.dialog.showing("Remove this step?"), isTrue);
-    await panel.dialog.choose("Cancel", message: "Remove this step?");
     expect(scenario.value.authoredItems, hasLength(2));
 
-    await panel.tapOn(find.tooltip("Remove step").first);
-    await panel.dialog.choose("Remove step", message: "Remove this step?");
+    await tester.hold(remove, weight: HoldWeight.light);
+    await panel.settle();
     expect(
       scenario.value.authoredItems!.single.id,
       CollectionEditorScenario.second,

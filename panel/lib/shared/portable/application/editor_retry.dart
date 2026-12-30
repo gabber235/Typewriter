@@ -59,9 +59,7 @@ abstract interface class EditorJitterSource {
 
 /// Production jitter source backed by a pseudo random generator.
 final class RandomEditorJitterSource implements EditorJitterSource {
-  RandomEditorJitterSource([Random? random]) : _random = random ?? Random();
-
-  final Random _random;
+  final _random = Random();
 
   @override
   Duration next(Duration maximum) {

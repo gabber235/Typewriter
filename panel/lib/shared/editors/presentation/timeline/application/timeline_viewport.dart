@@ -3,8 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 @immutable
 /// Immutable coordinate conversion and overscan state for the timeline plane.
 ///
-/// Frame to pixel conversion returns content coordinates. [pixelToFrame]
-/// accepts a viewport local pixel and adds [horizontalOffset]. [visibleBounds]
+/// Frame to pixel conversion returns content coordinates. [visibleBounds]
 /// expands content bounds to retain nearby elements during scrolling.
 class TimelineViewport {
   const TimelineViewport({
@@ -37,20 +36,13 @@ class TimelineViewport {
     return max(visibleStartFrame, frame + overscanFrames);
   }
 
-  int get visibleFrameCount {
-    return visibleEndFrame - visibleStartFrame;
-  }
-
-  double frameToPixel(int frame) {
+  /// Takes a part of a frame too, for what is on its way.
+  double frameToPixel(num frame) {
     return frame * pixelsPerFrame;
   }
 
-  double frameCenterToPixel(int frame) {
+  double frameCenterToPixel(num frame) {
     return frameToPixel(frame) + pixelsPerFrame / 2;
-  }
-
-  int pixelToFrame(double pixel) {
-    return ((horizontalOffset + pixel) / pixelsPerFrame).round();
   }
 
   Rect get visibleBounds {
@@ -59,28 +51,6 @@ class TimelineViewport {
       verticalOffset - overscanExtent,
       frameToPixel(visibleEndFrame),
       verticalOffset + planeHeight + overscanExtent,
-    );
-  }
-
-  TimelineViewport copyWith({
-    double? headerWidth,
-    double? planeWidth,
-    double? planeHeight,
-    double? horizontalOffset,
-    double? verticalOffset,
-    double? pixelsPerFrame,
-    int? overscanFrames,
-    double? overscanExtent,
-  }) {
-    return TimelineViewport(
-      headerWidth: headerWidth ?? this.headerWidth,
-      planeWidth: planeWidth ?? this.planeWidth,
-      planeHeight: planeHeight ?? this.planeHeight,
-      horizontalOffset: horizontalOffset ?? this.horizontalOffset,
-      verticalOffset: verticalOffset ?? this.verticalOffset,
-      pixelsPerFrame: pixelsPerFrame ?? this.pixelsPerFrame,
-      overscanFrames: overscanFrames ?? this.overscanFrames,
-      overscanExtent: overscanExtent ?? this.overscanExtent,
     );
   }
 }

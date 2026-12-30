@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// What deleting an entry takes along. A long list ends with how many more
 /// there are.
-@widgetbook.UseCase(name: "What a delete takes along", type: DeletionLossesList)
+@widgetbook.UseCase(
+  name: "What a delete takes along",
+  type: DeletionLossesList,
+  path: "Inspector/Actions",
+)
 Widget deletionLossesListStory(BuildContext context) {
   int count(String label, int initial) =>
       context.knobs.int.slider(label: label, initialValue: initial, max: 20);

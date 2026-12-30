@@ -23,7 +23,11 @@ class SelectableDriver extends ComponentDriver {
 
   final String label;
 
-  Finder get _item => labeled(label).first;
+  /// Every place that shows the item; the first one is used.
+  @protected
+  Finder get items => labeled(label);
+
+  Finder get _item => items.first;
 
   /// Where the item is on screen.
   Rect get rect => tester.getRect(_item);

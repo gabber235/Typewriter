@@ -99,4 +99,97 @@ void main() {
     expect(printed, isNot(contains("fixture-jwt")));
     expect(printed, isNot(contains("fixture-seed")));
   });
+
+  group("traces", () {
+    late _Traces traces;
+
+    NatsConnectionOwner traced() {
+      final owner = NatsConnectionOwner(
+        settings: _settings,
+        clientFactory: server.connect,
+        sessionFactory: () =>
+            server.connections.length.toString().padLeft(32, "0"),
+        onReplacement: (_) {},
+        telemetry: traces = _Traces(),
+      );
+      addTearDown(owner.close);
+      return owner;
+    }
+
+    test("every attempt has its own, which stays after it failed", () async {
+      server.openIn(const NatsConnecting());
+      final owner = traced();
+      expect(traces.open, ["nats connect"]);
+      final first = owner.traceId;
+      expect(first, isNotNull);
+
+      server.disconnect();
+      await pumpEventQueue();
+      expect(traces.failed, ["nats connect"]);
+      expect(owner.traceId, first);
+
+      server.openIn(const NatsConnecting());
+      await owner.retry();
+      expect(owner.traceId, isNot(first));
+      server.reconnect();
+      await pumpEventQueue();
+      expect(traces.open, isEmpty);
+      expect(traces.failed, ["nats connect"]);
+    });
+
+    test("a lost connection is one attempt until it is back", () async {
+      final owner = traced();
+      expect(owner.traceId, isNull);
+      const lost = NatsReconnecting(
+        NatsClientException(kind: NatsFailureKind.unavailable, message: ""),
+      );
+      server
+        ..move(lost)
+        ..move(lost);
+      expect(traces.open, ["nats reconnect"]);
+      server.reconnect();
+      await pumpEventQueue();
+      expect(traces.open, isEmpty);
+      expect(traces.failed, isEmpty);
+    });
+
+    test("an attempt ends when it is replaced or closed", () async {
+      server.openIn(const NatsConnecting());
+      final owner = traced();
+      await owner.retry();
+      await pumpEventQueue();
+      expect(traces.open, hasLength(1));
+      await owner.close();
+      await pumpEventQueue();
+      expect(traces.open, isEmpty);
+    });
+  });
+}
+
+/// Tracing that remembers which attempts run and which failed.
+final class _Traces implements PanelTelemetry {
+  final open = <String>[];
+  final failed = <String>[];
+  int _count = 0;
+
+  @override
+  Future<T> traceAttempt<T>({
+    required String name,
+    required Future<T> Function(String? traceId) operation,
+    Map<String, Object> attributes = const {},
+  }) async {
+    open.add(name);
+    try {
+      return await operation("trace-${_count++}");
+    } on Object {
+      failed.add(name);
+      rethrow;
+    } finally {
+      open.remove(name);
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError("The owner only traces attempts");
 }

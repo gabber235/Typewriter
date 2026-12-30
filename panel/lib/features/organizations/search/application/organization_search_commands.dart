@@ -10,10 +10,7 @@ const createOrganizationCommandId = SearchCommandId("organization.create");
 SearchCommand openOrganizationCommand() =>
     SearchCommand.single<skir.Organization>(
       id: openOrganizationCommandId,
-      presentation: const SearchCommandPresentation(
-        label: "Open Organization",
-        icon: MaterialSymbols.open_in_new_rounded,
-      ),
+      presentation: openAction.presentation,
       matcher: const SearchResultMatcher(organizationSearchResultType),
       execute: (context, organization, target) async =>
           SearchCommandResult.completed(
@@ -23,10 +20,7 @@ SearchCommand openOrganizationCommand() =>
 
 SearchCommand createOrganizationCommand() => SearchCommand.single<Object>(
   id: createOrganizationCommandId,
-  presentation: const SearchCommandPresentation(
-    label: "Create Organization",
-    icon: MaterialSymbols.add_rounded,
-  ),
+  presentation: createAction.presentation,
   matcher: const SearchResultMatcher(createOrganizationSearchResultType),
   execute: (context, value, target) async =>
       const SearchCommandResult.completed(
