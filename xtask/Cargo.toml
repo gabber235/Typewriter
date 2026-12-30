@@ -10,10 +10,14 @@ description = "The Typewriter harness: every check, deploy and toolchain command
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+# Dates of nights, and how long a place on the short list lasts; already in the tree through secretspec.
+jiff = { version = "0.2", features = ["serde"] }
 # Process groups and signals for the stack supervisor.
 libc = "0.2"
 # The JUnit XML reports of the Gradle test tasks (`crate::junit`).
 roxmltree = "0.21"
+# The lines every test runs, 85,000 rows a night, on the `test-history` branch.
+ruzstd = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Secrets (`secretspec.toml`, `crate::secrets`), the heaviest dependency: about 45 seconds of a cold
@@ -31,6 +35,8 @@ tree-sitter-kotlin-ng = "1.1"
 tree-sitter-rust = "0.24"
 
 [dev-dependencies]
+# The rules of the short list hold for every set of facts, not only for the ones a person thinks of.
+proptest = { version = "1", default-features = false, features = ["std"] }
 # Temp dirs for the harness's own tests; already in the lock through secretspec.
 tempfile = "3"
 

@@ -23,6 +23,7 @@ mod heavy;
 mod hooks;
 mod junit;
 mod lock;
+mod night;
 mod panel;
 mod process;
 mod proof;
@@ -32,6 +33,7 @@ mod secrets;
 mod services;
 mod session;
 mod shared_sources;
+mod short_list;
 mod skirout;
 mod stack;
 #[cfg(test)]
