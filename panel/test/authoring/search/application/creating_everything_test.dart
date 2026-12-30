@@ -118,7 +118,8 @@ void main() {
     expect(people.intersection(sequence), {
       "Area",
       "Note",
-    }, reason: "both hold what is only there for who writes");
+      "Use Book",
+    }, reason: "both hold what is there for who writes, and a use of a book");
 
     Future<Iterable<String>> pages(String others) async {
       search.updateQuery("$others action:Create");

@@ -649,8 +649,12 @@ class InspectorOperations extends HookConsumerWidget {
               .toList();
 
     if (operations.isEmpty) return const SizedBox.shrink();
-    final shown = operations.take(_shown);
-    final rest = operations.skip(_shown);
+    // What has a key of its own is what people do all day.
+    final shown = [
+      ...operations.whereType<ShortcutableOperation>(),
+      ...operations.whereNot((it) => it is ShortcutableOperation),
+    ].take(_shown).toList();
+    final rest = operations.whereNot(shown.contains);
 
     return Semantics(
       label: semanticsLabel,

@@ -318,6 +318,20 @@ final class FakeRealm {
   final String name;
   final List<RealmOperation> _operations;
 
+  /// The operations as the Realm lists them, by group and place in it.
+  late final List<RealmOperation> _inOrder = _operations.sortedByCompare(
+    (operation) => operation.definition,
+    (left, right) {
+      final (one, other) = (left.presentation, right.presentation);
+      final group =
+          operationGroupRank(one.group) - operationGroupRank(other.group);
+      if (group != 0) return group;
+      final order = one.order.compareTo(other.order);
+      if (order != 0) return order;
+      return left.capability.value.compareTo(right.capability.value);
+    },
+  );
+
   /// How the Realm starts a record of a type. One without a start begins with
   /// the catalog default of every field.
   final RealmStarts starts;
@@ -1004,7 +1018,7 @@ final class FakeRealm {
           () => skir.ResolveResourceOperationsResult.wrapResolved(
             skir.ResolvedResourceOperations(
               operations: [
-                for (final operation in _operations)
+                for (final operation in _inOrder)
                   if (operation._on(
                         document,
                         request.invocation.targets.toList(),

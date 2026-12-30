@@ -178,6 +178,46 @@ void main() {
     expect(panel.shows("Sidebar"), isTrue);
   });
 
+  testWidgets("what appears in a bar too narrow for its label comes to rest", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        SizedBox(
+          width: 260,
+          height: 48,
+          child: CustomAppBarLayout(
+            spacing: 8,
+            navigation: const SizedBox(width: 100),
+            primary: AppBarItem.fixed(
+              key: const ValueKey("primary"),
+              child: const SizedBox(width: 60),
+            ),
+            actions: [
+              AppBarItem.adaptive(
+                key: const ValueKey("status"),
+                collapseOrder: 0,
+                child: ElasticSwitcher(
+                  child: StatusButton(
+                    icon: Icons.error_outline_rounded,
+                    label: "1 problem",
+                    color: Colors.orange,
+                    onPressed: () {},
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text("1 problem"), findsNothing);
+    expect(panel.labeled("1 problem"), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   testWidgets("hidden controls cannot keep keyboard focus", (tester) async {
     final width = ValueNotifier(700.0);
     final focus = FocusNode();
