@@ -108,6 +108,9 @@ fun PresentationColor.on(): PresentationColor = PresentationColor.Contrast(this,
 /** Chooses black or white using the displayed background brightness. */
 fun PresentationColor.monochromeOn(): PresentationColor = PresentationColor.Contrast(this, PresentationContrastMode.MONOCHROME)
 
+/** This color, as deep as white text on it needs: the ground of something that stands in the color of its kind. */
+fun PresentationColor.behindWhite(): PresentationColor = PresentationColor.Contrast(this, PresentationContrastMode.BEHIND_WHITE)
+
 fun PresentationColor.withAlpha(alpha: Double): PresentationColor = PresentationColor.Alpha(this, alpha)
 
 fun PresentationColor.over(background: PresentationColor): PresentationColor = PresentationColor.Blend(this, background)

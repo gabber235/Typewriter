@@ -2,6 +2,7 @@ package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.orNull
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.DeadlineContext
@@ -14,6 +15,7 @@ import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.events.VARIABLE_MOMENT
 import com.typewritermc.events.WhenServerOff
+import com.typewritermc.events.fields
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.TypewriterDynamicProvider
@@ -22,6 +24,9 @@ import com.typewritermc.identity.Engine
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.resource
+import com.typewritermc.presentation.summary
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
@@ -87,4 +92,8 @@ data class DeadlinePassed<S : Any>(
 @Rule
 suspend fun DeadlinePassed<DeadlineEventEntry<*, *>>.start(entry: Candidate<DeadlineEventEntry<*, *>>) {
     entry.follow(refused?.let(::Refused) ?: Committed, given)
+}
+
+object DeadlineEventEntryAbout : Authoring {
+    val about = DeadlineEventEntryDefinition.about { summary(expressions.variable.resource.fields.name) }
 }

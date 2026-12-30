@@ -2,6 +2,7 @@ package com.typewritermc.presentation
 
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
+import com.typewritermc.expression.MissingPolicy
 import com.typewritermc.expression.children
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
@@ -13,6 +14,7 @@ import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import skirout.editor.v1.catalog.PresentationDescriptor
 import skirout.editor.v1.catalog.PresentationRole
+import skirout.editor.v1.catalog.ResourceAppearance
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.presentation.ConnectionAxis
 import skirout.editor.v1.presentation.ConnectionExpressionScope
@@ -21,7 +23,6 @@ import skirout.editor.v1.presentation.FlexFit
 import skirout.editor.v1.presentation.MainAxisAlignment
 import skirout.editor.v1.presentation.PresentationAlignment
 import skirout.editor.v1.presentation.PresentationAnchorSelector
-import skirout.editor.v1.presentation.PresentationContainerShape
 import skirout.editor.v1.presentation.PresentationTransitionPolicy
 import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.EndpointId
@@ -335,6 +336,29 @@ interface Layout :
         body: (Layout.() -> Unit)? = null,
     )
 
+    fun shape(
+        key: PresentationShapeKey<*>,
+        shape: PresentationShape,
+    )
+
+    /** Tells [value] for [key], or that there is none when null. */
+    fun <Value : Any> aboutValue(
+        key: AboutKey<*, Value>,
+        value: Expr<Value, MissingPolicy>?,
+    )
+
+    /** Shows [body] with what the nearest type tells for [key], and nothing when it has none. */
+    fun <Value : Any> withAbout(
+        key: AboutKey<*, Value>,
+        body: Layout.(Expr<Value, Handled>) -> Unit,
+    )
+
+    /**
+     * What the editor evaluated the presented resource's display declaration to, with the name of its type. Generated
+     * resource presentation scopes expose it as `appearance`.
+     */
+    fun resourceAppearance(): Expr<ResourceAppearance, Handled>
+
     fun divider(configure: DividerAppearanceScope.() -> Unit = {})
 
     fun spacer(
@@ -449,12 +473,15 @@ data class ContainerStyle(
     val foreground: PresentationColor? = null,
     val border: PresentationBorder? = null,
     val radius: PresentationRadius = PresentationRadius.None,
+    /**
+     * The outline its content is cut off along, a rectangle with [radius] corners when null. [PaperSheet] and [ColorWash]
+     * have their own corners, so [radius] does not apply to them.
+     */
+    val shape: PresentationShapeSource? = null,
     /** Animates changes of the colors, border and shadows; they apply at once when null. */
     val transition: PresentationTransitionPolicy? = null,
     /** Painted below the container in declaration order. */
     val shadows: List<PresentationShadow> = emptyList(),
-    /** A sheet of paper has its own corners, so [radius] does not apply to one. */
-    val shape: PresentationContainerShape = PresentationContainerShape.ROUNDED,
 )
 
 sealed interface PresentationRadius {

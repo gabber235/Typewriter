@@ -24,7 +24,9 @@ class SurfaceContainer extends ImplicitlyAnimatedWidget {
     super.key,
   }) : assert(foreground == null || foregroundFor == null);
 
-  final BoxDecoration decoration;
+  /// A [BoxDecoration], or a [ShapeDecoration] whose shape also cuts off what
+  /// [child] paints outside of it.
+  final Decoration decoration;
   final Color? foreground;
   final Color Function(BuildContext, Color)? foregroundFor;
   final Color? secondaryForeground;
@@ -50,7 +52,7 @@ class _SurfaceContainerState extends AnimatedWidgetBaseState<SurfaceContainer> {
     _decoration = visitor(
       _decoration,
       widget.decoration,
-      (dynamic value) => DecorationTween(begin: value as BoxDecoration),
+      (dynamic value) => DecorationTween(begin: value as Decoration),
     ) as DecorationTween?;
     _padding = visitor(
       _padding,
@@ -77,26 +79,37 @@ class _SurfaceContainerState extends AnimatedWidgetBaseState<SurfaceContainer> {
 
   @override
   Widget build(BuildContext context) {
-    final decoration =
-        (_decoration?.evaluate(animation) ?? widget.decoration)
-            as BoxDecoration;
-    final fill = decoration.color ?? Colors.transparent;
+    final decoration = _decoration?.evaluate(animation) ?? widget.decoration;
+    final ground = switch (decoration) {
+      BoxDecoration(:final color) || ShapeDecoration(:final color) => color,
+      _ => null,
+    };
+    final fill = ground ?? Colors.transparent;
     final effective = Color.alphaBlend(fill, Surface.colorOf(context));
     final foreground =
         widget.foregroundFor?.call(context, effective) ??
         _foreground?.evaluate(animation) ??
-        (decoration.color == null ? null : effective.on(context));
+        (ground == null ? null : effective.on(context));
+    final child = Surface(
+      color: fill,
+      foreground: foreground,
+      secondaryForeground: widget.secondaryForeground,
+      child: widget.child,
+    );
     return Container(
       decoration: decoration,
       padding: _padding?.evaluate(animation),
       width: _width?.evaluate(animation),
       height: _height?.evaluate(animation),
-      child: Surface(
-        color: fill,
-        foreground: foreground,
-        secondaryForeground: widget.secondaryForeground,
-        child: widget.child,
-      ),
+      child: decoration is ShapeDecoration
+          ? ClipPath(
+              clipper: ShapeBorderClipper(
+                shape: decoration.shape,
+                textDirection: Directionality.maybeOf(context),
+              ),
+              child: child,
+            )
+          : child,
     );
   }
 }

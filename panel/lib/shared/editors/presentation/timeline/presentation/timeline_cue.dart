@@ -14,7 +14,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// A name that does not fit on the cue stands in the free room behind it. Where
 /// there is none only the icon is left, and pointing at the cue tells the name.
-/// Room below the name goes to the [fact], or to its [body] once that fits. A
+/// Room below the name goes to the [summary], or to its [body] once that fits. A
 /// cue that is too low for its name is a mark in the one that holds it.
 ///
 /// While a timeline move or resize mode is active, the arrow keys on a
@@ -24,8 +24,7 @@ class TimelineCue extends HookConsumerWidget {
   const TimelineCue({
     required this.data,
     required this.appearance,
-    required this.kind,
-    this.fact,
+    this.summary,
     this.body,
     this.selectableId,
     this.onOpen,
@@ -34,13 +33,12 @@ class TimelineCue extends HookConsumerWidget {
 
   final TimelineElementBuildData data;
   final skir.ResourceAppearance appearance;
-  final String kind;
 
   /// What it does, such as the words of a line that is spoken.
-  final String? fact;
+  final String? summary;
 
   /// How its type draws itself, which takes the place of the name and the
-  /// [fact] when the cue is tall. Null for a type that leaves that to the panel.
+  /// [summary] when the cue is tall. Null for a type that leaves that to the panel.
   final WidgetBuilder? body;
 
   /// What selecting the cue selects; its id must be the element's
@@ -187,7 +185,7 @@ class TimelineCue extends HookConsumerWidget {
                         from: shown + _before,
                         name: appearance.name,
                         style: style,
-                        fact: fact,
+                        summary: summary,
                       )
                     : inside
                     ? _Told(
@@ -197,7 +195,7 @@ class TimelineCue extends HookConsumerWidget {
                         height: height,
                         icon: icon,
                         name: words,
-                        fact: fact,
+                        summary: summary,
                         body: body,
                       )
                     : AnimatedOpacity(
@@ -265,26 +263,26 @@ class TimelineCue extends HookConsumerWidget {
 }
 
 /// The style of what a cue tells below its name.
-TextStyle? _factStyle(BuildContext context) =>
+TextStyle? _summaryStyle(BuildContext context) =>
     context.theme.textTheme.bodySmall?.copyWith(
       fontSize: 12,
       height: 1.3,
       color: context.colors.contentPrimary.withValues(alpha: 0.78),
     );
 
-/// The [name] and the [fact] of a cue over its whole width, without an icon.
+/// The [name] and the [summary] of a cue over its whole width, without an icon.
 class _Stacked extends StatelessWidget {
   const _Stacked({
     required this.from,
     required this.name,
     required this.style,
-    required this.fact,
+    required this.summary,
   });
 
   final double from;
   final String name;
   final TextStyle? style;
-  final String? fact;
+  final String? summary;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -301,7 +299,7 @@ class _Stacked extends StatelessWidget {
             (scaler.scale(style?.fontSize ?? 13) * (style?.height ?? 1))
                 .ceilToDouble();
         final names = min(2, room.maxHeight ~/ line);
-        final facts =
+        final below =
             (room.maxHeight - names * line) ~/
             (scaler.scale(12) * 1.3).ceilToDouble();
         return Column(
@@ -313,12 +311,12 @@ class _Stacked extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: style,
             ),
-            if (fact case final fact? when facts > 0)
+            if (summary case final summary? when below > 0)
               Text(
-                fact,
-                maxLines: facts,
+                summary,
+                maxLines: below,
                 overflow: TextOverflow.ellipsis,
-                style: _factStyle(context),
+                style: _summaryStyle(context),
               ),
           ],
         );
@@ -327,7 +325,7 @@ class _Stacked extends StatelessWidget {
   );
 }
 
-/// The words on a cue: its [name], and below that as much of the [fact] as there
+/// The words on a cue: its [name], and below that as much of the [summary] as there
 /// is room for.
 class _Told extends StatelessWidget {
   const _Told({
@@ -337,7 +335,7 @@ class _Told extends StatelessWidget {
     required this.height,
     required this.icon,
     required this.name,
-    required this.fact,
+    required this.summary,
     required this.body,
   });
 
@@ -347,17 +345,17 @@ class _Told extends StatelessWidget {
   final double height;
   final Widget icon;
   final Widget name;
-  final String? fact;
+  final String? summary;
   final WidgetBuilder? body;
 
   @override
   Widget build(BuildContext context) {
     const below = 8.0;
-    final style = _factStyle(context);
+    final style = _summaryStyle(context);
     final line = MediaQuery.textScalerOf(context).scale(12) * 1.3;
     final lines = ((height - titleTop - titleLine - below) / line + 0.02)
         .floor();
-    final words = fact;
+    final words = summary;
     final own = body;
     final told = own != null && height >= ResourceNode.roomy
         ? Padding(

@@ -3,8 +3,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// A resource on a graph: its [ResourceMark], its name, and under that the
-/// one [fact] that tells what it does, or its [kind] while there is none. One
-/// that is not [named] yet shows its [kind], softer, where the name comes.
+/// [summary] its type tells. One that is not [named] yet shows its kind, softer,
+/// where the name comes.
 ///
 /// Its color tells its kind and its outline the part it plays: round is where a
 /// chain begins, and pointed is where one of several ways is chosen. Its state
@@ -12,23 +12,23 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class ResourceNode extends StatelessWidget {
   const ResourceNode({
     required this.appearance,
-    required this.kind,
     this.named = true,
-    this.fact,
+    this.summary,
     this.flow = ResourceFlow.goesOn,
     this.problems = const [],
     super.key,
   });
 
   final skir.ResourceAppearance appearance;
-  final String kind;
 
   /// Whether [appearance] carries a name a person gave.
   final bool named;
-  final String? fact;
+
+  /// The one line that tells what it does. Null for a type that has none.
+  final String? summary;
   final ResourceFlow flow;
 
-  /// The height from which there is room for more than a name and a fact.
+  /// The height from which there is room for more than a name and a summary.
   static const roomy = 84.0;
 
   /// What is wrong with it.
@@ -46,7 +46,7 @@ class ResourceNode extends StatelessWidget {
       label: appearance.name,
       ground: look.ground,
       ink: look.content,
-      shape: ResourceCardShape(flow),
+      shape: PresentationOutline(flow: flow),
       labelAt: const Offset(_textAt, 18),
       labelSize: 13,
       mark: mark,
@@ -55,64 +55,32 @@ class ResourceNode extends StatelessWidget {
 
   static const _textAt = 50.0;
 
-  String get _title => named ? appearance.name : kind;
+  String get _title => named ? appearance.name : appearance.kind;
 
   /// The line under the title, which never repeats it.
-  String? get _detail => fact ?? (named ? kind : null);
+  String? get _detail => summary == _title ? null : summary;
 
   @override
   Widget build(BuildContext context) {
     final interaction = PresentationInteractionScope.of(context);
-    final colors = context.colors;
-    final raised = interaction.hovered && !interaction.disabled;
-    final ring = switch (interaction) {
-      _ when interaction.dropRejected => colors.danger,
-      _ when interaction.dropAccepted || interaction.selected =>
-        colors.selection,
-      _ when interaction.focused => colors.focusRing,
-      _ when interaction.routed => colors.selection.withValues(alpha: 0.5),
-      _ => null,
-    };
     final look = AccentGround.of(context, appearance.accentColor);
-    final shape = ResourceCardShape(flow);
+    final shape = PresentationOutline(flow: flow);
     return Semantics(
       label: _title,
       hint: [?_detail, ?problemWords(problems)?.withoutCodeMarks].join(". "),
       excludeSemantics: true,
-      child: _Signed(
+      child: ResourceCardFrame(
+        outline: shape,
+        ground: look.ground,
         severe: problems.isEmpty ? null : problems.areSevere,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          curve: Curves.easeOut,
-          decoration: ShapeDecoration(
-            color: look.ground,
-            shape: shape,
-            shadows: [
-              BoxShadow(
-                color: colors.shadow.withValues(alpha: raised ? 0.16 : 0.08),
-                blurRadius: raised ? 14 : 6,
-                offset: Offset(0, raised ? 4 : 1.5),
-              ),
-            ],
-          ),
-          foregroundDecoration: ShapeDecoration(
-            shape: shape.copyWith(
-              side: BorderSide(
-                color: ring ?? colors.selection.withValues(alpha: 0),
-                width: 2.5,
-                strokeAlign: BorderSide.strokeAlignOutside,
-              ),
-            ),
-          ),
-          child: ClipPath(
-            clipper: ShapeBorderClipper(shape: shape),
-            child: Shine(
-              active: !interaction.disabled,
-              color: look.content.withValues(alpha: 0.2),
-              child: LayoutBuilder(
-                builder: (context, constraints) =>
-                    _content(context, constraints.biggest, look),
-              ),
+        child: ClipPath(
+          clipper: ShapeBorderClipper(shape: shape),
+          child: Shine(
+            active: !interaction.disabled,
+            color: look.content.withValues(alpha: 0.2),
+            child: LayoutBuilder(
+              builder: (context, constraints) =>
+                  _content(context, constraints.biggest, look),
             ),
           ),
         ),
@@ -128,7 +96,6 @@ class ResourceNode extends StatelessWidget {
     final low = size.height < 40;
     final icon = ResourceMark(
       appearance: appearance,
-      kind: kind,
       color: look.content,
       size: min(
         min(size.width, size.height) - (low ? 6 : 16),
@@ -143,20 +110,20 @@ class ResourceNode extends StatelessWidget {
         : low
         ? 12.0
         : 13.0;
-    final factSize = tall ? 13.0 : 12.0;
+    final detailSize = tall ? 13.0 : 12.0;
     final nameStyle = text.bodyMedium?.copyWith(
       fontSize: nameSize,
       height: 1.25,
       fontVariations: [.weight(named ? 650 : 400)],
       color: named ? look.content : look.contentSecondary,
     );
-    final factStyle = text.bodySmall?.copyWith(
-      fontSize: factSize,
+    final detailStyle = text.bodySmall?.copyWith(
+      fontSize: detailSize,
       height: 1.3,
       color: look.contentSecondary,
     );
     final nameLine = scaler.scale(nameSize) * 1.25;
-    final factLine = scaler.scale(factSize) * 1.3;
+    final detailLine = scaler.scale(detailSize) * 1.3;
     final height =
         size.height -
         (tall
@@ -188,9 +155,9 @@ class ResourceNode extends StatelessWidget {
       (shown) => linesOf(shown, nameStyle, most) <= most,
     );
     final lines = min(linesOf(name, nameStyle, most), most);
-    final factLines = low
+    final detailLines = low
         ? 0
-        : ((height - lines * nameLine) / factLine + 0.02).floor();
+        : ((height - lines * nameLine) / detailLine + 0.02).floor();
     final card = Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         0,
@@ -235,12 +202,12 @@ class ResourceNode extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: nameStyle,
                     ),
-                    if (detail != null && factLines > 0)
+                    if (detail != null && detailLines > 0)
                       Text(
                         detail,
-                        maxLines: factLines,
+                        maxLines: detailLines,
                         overflow: TextOverflow.ellipsis,
-                        style: factStyle,
+                        style: detailStyle,
                       ),
                   ],
                 ),
@@ -270,50 +237,6 @@ class ResourceNode extends StatelessWidget {
         ? child
         : ProblemTip(problems: problems, title: title, child: child);
   }
-}
-
-/// A card with a [ProblemSign] on its corner, or without one while [severe] is
-/// null. It sticks out of the card, so it breaks the outline of the only ones
-/// that need a look. The far away sketch has the same sign at the same place.
-class _Signed extends StatelessWidget {
-  const _Signed({required this.severe, required this.child});
-
-  final bool? severe;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    clipBehavior: Clip.none,
-    fit: StackFit.passthrough,
-    children: [
-      child,
-      Positioned(
-        top: GraphSketch.markAt.dy - GraphSketch.markRadius,
-        right: -GraphSketch.markAt.dx - GraphSketch.markRadius,
-        child: IgnorePointer(
-          child: AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 260),
-            switchInCurve: Curves.easeOutBack,
-            switchOutCurve: Curves.easeIn,
-            transitionBuilder: (child, shown) =>
-                ScaleTransition(scale: shown, child: child),
-            child: switch (severe) {
-              null => const SizedBox.square(
-                dimension: GraphSketch.markRadius * 2,
-              ),
-              final severe => ProblemSign(
-                key: ValueKey(severe),
-                severe: severe,
-                size: GraphSketch.markRadius * 2,
-              ),
-            },
-          ),
-        ),
-      ),
-    ],
-  );
 }
 
 /// The icon of a card once more, large and faint, cut off by its edge.

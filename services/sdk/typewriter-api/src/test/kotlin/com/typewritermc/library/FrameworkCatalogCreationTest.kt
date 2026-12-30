@@ -126,7 +126,7 @@ val FrameworkCatalogCreationTest by testSuite {
         framework.declarations.map { it.definition.id }.forEach { engine.declaration(it) shouldBe realm.declaration(it) }
     }
 
-    test("the element graph presentation reaches every concrete element unless a concrete presentation targets it") {
+    test("the element card reaches every concrete element unless a concrete presentation targets it") {
         val concreteId = TypeDefinitionId.qualified("test", "ConcreteEntry")
         val catalog =
             DefaultCheckedCatalog(
@@ -141,8 +141,8 @@ val FrameworkCatalogCreationTest by testSuite {
         val checked = catalog.resolve(concreteId.use()).ready()
         val inherited =
             com.typewritermc.elements
-                .ElementGraphNodePresentation_elementView_Provider(DefaultPresentationRuntime())
-                .descriptor(origin("element_graph"))
+                .ElementCard_card_Provider(DefaultPresentationRuntime())
+                .descriptor(origin("element_card"))
         val concrete =
             inherited.copy(
                 id = PresentationId(namespace = "test", name = "concrete entry graph"),
@@ -152,6 +152,8 @@ val FrameworkCatalogCreationTest by testSuite {
 
         DefaultPresentationRegistry(catalog, listOf(inherited)).selected(PresentationRole.ITEM, checked) shouldBe inherited.id
         DefaultPresentationRegistry(catalog, listOf(inherited, concrete)).selected(PresentationRole.ITEM, checked) shouldBe concrete.id
+        DefaultPresentationRegistry(catalog, listOf(inherited, concrete.copy(pieces = true)))
+            .selected(PresentationRole.ITEM, checked) shouldBe inherited.id
     }
 
     test("a new book starts with the book icon and no findings") {

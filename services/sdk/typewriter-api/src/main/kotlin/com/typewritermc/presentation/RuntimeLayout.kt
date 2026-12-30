@@ -3,6 +3,7 @@ package com.typewritermc.presentation
 import com.typewritermc.authoring.root
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
+import com.typewritermc.expression.MissingPolicy
 import com.typewritermc.expression.literal
 import com.typewritermc.types.requireValid
 import com.typewritermc.types.use
@@ -15,6 +16,7 @@ import skirout.editor.v1.presentation.MainAxisAlignment
 import skirout.editor.v1.presentation.PresentationAlignment
 import skirout.editor.v1.presentation.PresentationElement
 import skirout.editor.v1.presentation.PresentationNode
+import skirout.editor.v1.presentation.PresentationPartValue
 import skirout.editor.v1.presentation.PresentationTransitionPolicy
 import skirout.editor.v1.presentation.WrapChildrenLayout
 import skirout.editor.v1.type_catalog.ValuePath
@@ -90,6 +92,55 @@ internal class RuntimeLayout(
     ) {
         target += configuredScope(state.node(PresentationElement.createPart(key = state.partId(key), body = body?.let(::child))))
     }
+
+    override fun shape(
+        key: PresentationShapeKey<*>,
+        shape: PresentationShape,
+    ) {
+        target +=
+            state.node(
+                PresentationElement.createPartValue(
+                    key = state.partId(key.ownerClass, key.name),
+                    value = PresentationPartValue.ShapeWrapper(shape.wire()),
+                ),
+            )
+    }
+
+    override fun <Value : Any> aboutValue(
+        key: AboutKey<*, Value>,
+        value: Expr<Value, MissingPolicy>?,
+    ) {
+        target +=
+            state.node(
+                PresentationElement.createPartValue(
+                    key = state.aboutId(key),
+                    value =
+                        if (value == null) {
+                            PresentationPartValue.NONE
+                        } else {
+                            PresentationPartValue.ExpressionWrapper(state.lower(value, state.slotOf(key.valueClass), mayBeMissing = true))
+                        },
+                ),
+            )
+    }
+
+    override fun <Value : Any> withAbout(
+        key: AboutKey<*, Value>,
+        body: Layout.(Expr<Value, Handled>) -> Unit,
+    ) {
+        state.introduce("about", state.slotOf(key.valueClass), mayBeMissing = false) { value ->
+            target +=
+                state.node(
+                    PresentationElement.createPartRead(
+                        key = state.aboutId(key),
+                        binding = value,
+                        child = child { body(com.typewritermc.expression.inputExpression(value.id)) },
+                    ),
+                )
+        }
+    }
+
+    override fun resourceAppearance() = state.resourceAppearance()
 
     override fun divider(configure: DividerAppearanceScope.() -> Unit) {
         val draft =
@@ -327,7 +378,7 @@ internal class RuntimeLayout(
                     foregroundColor = style.foreground?.wire(state),
                     transition = style.transition?.requireValid(),
                     shadows = style.shadows.map { it.wire(state) },
-                    shape = style.shape,
+                    shape = style.shape.wire(state),
                 ),
             )
     }

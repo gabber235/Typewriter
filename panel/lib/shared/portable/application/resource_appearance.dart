@@ -4,7 +4,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// How one resource names and marks itself on every surface, as the
 /// canonical read model `skir.ResourceAppearance`: the evaluated label, accent
-/// and icon of the most specific display declared for its type. Resource
+/// and icon of the most specific display declared for its type, next to the
+/// name of that type. Resource
 /// presentations read it through [presentationSubjectAppearanceBindingId].
 extension ResourceAppearanceBinding on skir.ResourceAppearance {
   /// The [label] as people read it. The label itself is what they edit, search
@@ -128,6 +129,7 @@ extension ResourceAppearanceCatalog on CheckedEditorCatalog {
         null => display.color,
       },
       icon: icon ?? display.icon,
+      kind: _kindOf(typeSelectionName(record.configuration)),
     );
   }
 
@@ -155,6 +157,11 @@ extension ResourceAppearanceCatalog on CheckedEditorCatalog {
       ancestor.definition,
   };
 }
+
+/// The type [name] as people read it. A type of one other type, such as an
+/// event of something, is best known by that one.
+String _kindOf(String name) =>
+    RegExp(r"^[^<]+<([^<>,]+)>$").firstMatch(name)?.group(1) ?? name;
 
 /// The resource [view] holds at [id] with its appearance; null when the
 /// resource is absent, so callers render their own missing state.

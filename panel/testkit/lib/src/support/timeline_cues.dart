@@ -65,9 +65,9 @@ class CueTimeline extends HookConsumerWidget {
         label: label,
         accent: skir.Color(argb: 0xff2196f3),
         icon: skir.Icon.wrapIconify("material-symbols:movie"),
+        kind: "Cue",
       ),
-      kind: "Cue",
-      fact: cue.says,
+      summary: cue.says,
       selectableId: selectable ? TestSelectableIdentifier(id: label) : null,
       onOpen: selectable ? null : () => opened.add(label),
     );

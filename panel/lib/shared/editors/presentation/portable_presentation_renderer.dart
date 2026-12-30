@@ -154,6 +154,12 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
       value,
       childScope,
     ),
+    // It is there for the layout that asks for it.
+    skir.PresentationElement_partValueWrapper() => const SizedBox.shrink(),
+    skir.PresentationElement_partReadWrapper(:final value) => _renderPartRead(
+      value,
+      childScope,
+    ),
     skir.PresentationElement_conditionalWrapper(:final value) =>
       _renderConditional(value, childScope),
     skir.PresentationElement_repeatedWrapper(:final value) => _renderRepeated(

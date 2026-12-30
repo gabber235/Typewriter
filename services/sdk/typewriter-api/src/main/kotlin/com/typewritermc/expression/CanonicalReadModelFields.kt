@@ -35,5 +35,9 @@ val <M : MissingPolicy> Expr<out ResourceAppearance, M>.accent: Expr<Color, M> g
 @get:JvmName("resourceAppearanceIcon")
 val <M : MissingPolicy> Expr<out ResourceAppearance, M>.icon: Expr<Icon, M> get() = readField("icon")
 
+/** What a resource is called by its type, such as the event that an entry about events is for. */
+@get:JvmName("resourceAppearanceKind")
+val <M : MissingPolicy> Expr<out ResourceAppearance, M>.kind: Expr<String, M> get() = readField("kind")
+
 @Suppress("UNCHECKED_CAST")
 private fun <V, M : MissingPolicy> Expr<*, M>.readField(key: String): Expr<V, M> = field<V>(key) as Expr<V, M>

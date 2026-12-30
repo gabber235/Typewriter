@@ -826,6 +826,7 @@ void main() {
               label: "Inheritance subject",
               accent: const Color(0xff607d8b).toSkirColor(),
               icon: skir.Icon.wrapIconify("material-symbols:category"),
+              kind: "Thing",
             ),
             value: skir.DataValue.createNamed(
               actualType: document.catalog.completeUse(record.configuration)!,

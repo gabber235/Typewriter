@@ -90,6 +90,10 @@ final class _PresentationColorResolver {
             ThemeData.estimateBrightnessForColor(background) == Brightness.dark
                 ? Colors.white
                 : Colors.black,
+          skir.PresentationContrastMode_kind.behindWhiteConst =>
+            background.behindWhite(
+              dark: environment.theme.brightness == Brightness.dark,
+            ),
           _ => throw const PresentationValueFailure(
             "Presentation contrast mode is unavailable",
           ),

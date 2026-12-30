@@ -2,19 +2,17 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// The icon of a resource. The first letter of its [kind] stands in for an icon
+/// The icon of a resource. The first letter of its kind stands in for an icon
 /// that is not there.
 class ResourceMark extends StatelessWidget {
   const ResourceMark({
     required this.appearance,
-    required this.kind,
     required this.color,
     this.size = 25,
     super.key,
   });
 
   final skir.ResourceAppearance appearance;
-  final String kind;
   final Color color;
   final double size;
 
@@ -23,7 +21,7 @@ class ResourceMark extends StatelessWidget {
     icon: appearance.icon,
     color: color,
     size: size,
-    standIn: _Initial(kind: kind, color: color, size: size),
+    standIn: _Initial(kind: appearance.kind, color: color, size: size),
   );
 }
 

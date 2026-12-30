@@ -210,6 +210,8 @@ enum PresentationRole(84060015) {
   /// Writes an item in its place on a graph, such as the text of a note. A type without one is
   /// edited in inspectors only.
   item_editor = 8;
+  /// What a resource tells about itself, for any place that shows it. Its presentations only give parts.
+  about = 9;
 }
 
 enum PresentationTarget(84060016) {
@@ -223,6 +225,8 @@ struct PresentationDescriptor(84060017) {
   target: PresentationTarget = 2;
   roles: [PresentationRole] = 3;
   priority: int32 = 4;
+  /// It only declares parts, which layouts of these roles ask for. It is never a layout for a role itself.
+  pieces: bool = 5;
 }
 
 /// Checked portable layout for a provider, target, and role. Dependencies describe required
@@ -414,12 +418,14 @@ struct TypeRecommendation(84060038) {
 }
 
 /// What the most specific [ResourceDisplayFormulas] of one resource evaluate to: its label, accent
-/// and icon. Editors evaluate it and bind it to resource presentations as a read model; it is never
+/// and icon, next to the name of its type. Editors evaluate it and bind it to resource presentations as a read model; it is never
 /// stored.
 struct ResourceAppearance(84060039) {
   label: string = 0;
   accent: Color = 1;
   icon: Icon = 2;
+  /// What its type is called, such as the event that an entry about events is for.
+  kind: string = 3;
 }
 
 method FetchEditorCatalog(CatalogFetchRequest): CatalogFetchResult = 940601;

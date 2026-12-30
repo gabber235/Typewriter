@@ -164,6 +164,8 @@ Iterable<skir.PresentationNode> _presentationBodyNodes(
     case skir.PresentationElement_conditionalWrapper(:final value):
       yield value.whenTrue;
       if (value.whenFalse case final child?) yield child;
+    case skir.PresentationElement_partReadWrapper(:final value):
+      yield value.child;
     case skir.PresentationElement_repeatedWrapper(:final value):
       yield* _sequenceNodes(value.presentation);
     case skir.PresentationElement_scopedBindingWrapper(:final value):

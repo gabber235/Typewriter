@@ -51,7 +51,12 @@ val CanonicalReadModelsTest by testSuite {
     test("a resource appearance reads its accent as the declared framework color") {
         val appearance =
             CanonicalReadModels.resourceAppearance.encode(
-                ResourceAppearance(label = "Book", accent = Color(argb = 0xFF336699u.toInt()), icon = Icon.IconifyWrapper("lucide:book")),
+                ResourceAppearance(
+                    label = "Book",
+                    accent = Color(argb = 0xFF336699u.toInt()),
+                    icon = Icon.IconifyWrapper("lucide:book"),
+                    kind = "Book",
+                ),
             )
         val payload = ((appearance as DataValue.NamedWrapper).value.payload as DataValue.RecordWrapper).value.fields
         payload.single { it.name == "accent" }.value shouldBe

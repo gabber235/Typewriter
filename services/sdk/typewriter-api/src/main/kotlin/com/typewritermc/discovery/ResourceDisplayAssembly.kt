@@ -165,7 +165,8 @@ private val RESOURCE_READS =
 internal val ResourceMatch.affected: TypeDefinitionId
     get() = definition ?: ANY_RESOURCE
 
-private val ANY_RESOURCE = TypeDefinitionId.qualified("kotlin", "com.typewritermc.types.Resource")
+/** `Resource`, which every resource type names as its parent, though it is no published type itself. */
+internal val ANY_RESOURCE = TypeDefinitionId.qualified("kotlin", "com.typewritermc.types.Resource")
 
 private val TEXT = ScalarKind.TEXT.use
 

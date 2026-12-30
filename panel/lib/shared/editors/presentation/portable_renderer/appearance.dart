@@ -81,21 +81,120 @@ class _PresentationSurface extends StatelessWidget {
           ),
         );
       }
+      final outline = _outlineOf(context, style, scope, CardEnds.of(context));
       return SurfaceContainer(
         duration: motion.duration,
         curve: motion.curve,
-        decoration: BoxDecoration(
-          color: fill,
-          border: _border(context, style.border, scope, appearance: local),
-          borderRadius: _radius(context, style.radius, scope),
-          boxShadow: shadows,
-        ),
+        decoration: outline == null
+            ? BoxDecoration(
+                color: fill,
+                border: _border(
+                  context,
+                  style.border,
+                  scope,
+                  appearance: local,
+                ),
+                borderRadius: _radius(context, style.radius, scope),
+                boxShadow: shadows,
+              )
+            : ShapeDecoration(
+                color: fill,
+                shape: outline.copyWith(
+                  side: switch (style.border) {
+                    skir.PresentationBorder_allWrapper(:final value) =>
+                      _borderSide(context, value, scope, appearance: local),
+                    _ => BorderSide.none,
+                  },
+                ),
+                shadows: shadows,
+              ),
         foregroundFor: hasForeground ? foregroundFor : null,
-        child: child,
+        child: outline == null
+            ? child
+            : CardEnds(flow: ResourceFlow.goesOn, child: child),
       );
     } on PresentationValueFailure catch (failure) {
       return diagnostic(failure.message);
     }
+  }
+}
+
+/// The outline [style] gives itself, or null for a plain box.
+///
+/// Throws [PresentationValueFailure] when its shape is a part no type gives.
+PresentationOutline? _outlineOf(
+  BuildContext context,
+  skir.ContainerLayout style,
+  PortablePresentationScope scope,
+  ResourceFlow flow,
+) {
+  final shape = switch (style.shape) {
+    skir.PresentationContainerShape_ownWrapper(:final value) => value,
+    skir.PresentationContainerShape_partWrapper(:final value) => scope.shapeOf(
+      value,
+    ),
+    _ => null,
+  };
+  if (shape == null) return null;
+  return PresentationOutline(
+    shape: shape,
+    radius: _radius(context, style.radius, scope)?.topLeft.x ?? 0,
+    flow: flow,
+  );
+}
+
+extension _PartShapes on PortablePresentationScope {
+  skir.PresentationShape shapeOf(skir.PresentationPartId key) {
+    final owner = configuredSelection;
+    final given = owner == null
+        ? null
+        : catalog?.partValue(
+            owner,
+            key,
+            role ?? skir.PresentationRole.inspector,
+          );
+    if (given?.value case skir.PresentationPartValue_shapeWrapper(
+      :final value,
+    )) {
+      return value;
+    }
+    throw PresentationValueFailure(
+      given?.problem ?? "No type says what shape ${key.name} is",
+    );
+  }
+
+  /// What the nearest type of the presented resource tells about it for [key].
+  /// Both are null when it tells nothing.
+  ({skir.DataValue? value, String? problem}) about(
+    skir.PresentationPartId key,
+  ) {
+    const nothing = (value: null, problem: null);
+    final owner = configuredSelection;
+    if (owner == null) return nothing;
+    final given = catalog?.partValue(owner, key, skir.PresentationRole.about);
+    if (given == null) return nothing;
+    if (given.problem case final problem?) {
+      return (value: null, problem: problem);
+    }
+    return switch (given) {
+      (
+        value: skir.PresentationPartValue_expressionWrapper(:final value),
+        :final material?,
+        problem: _,
+      ) =>
+        switch (withMaterialContext(material).evaluate(value)) {
+          PortableExpressionAvailable(:final value) => (
+            value: value,
+            problem: null,
+          ),
+          PortableExpressionFailed(:final message) => (
+            value: null,
+            problem: message,
+          ),
+          _ => nothing,
+        },
+      _ => nothing,
+    };
   }
 }
 

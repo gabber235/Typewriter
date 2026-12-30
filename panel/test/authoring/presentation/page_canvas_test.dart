@@ -75,6 +75,31 @@ void main() {
     await panel.settle();
   }
 
+  testWidgets("a card tells what its entry is about: words, a formula as it "
+      "is written, a count, or the event it waits for", (tester) async {
+    // The font of tests is so wide that a name would take the second line.
+    tester.platformDispatcher.textScaleFactorTestValue = 0.7;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openPage(tester);
+
+    for (final (name, summary) in [
+      ("Calm sea", "The sea is calm tonight. Too calm."),
+      ("Welcome", r"Welcome ashore. You carry ${coins} coins."),
+      ("Weather", "2 ways on"),
+      ("Steps ashore", "On player join"),
+    ]) {
+      final card = find.ancestor(
+        of: find.text(name),
+        matching: find.byType(ResourceNode),
+      );
+      expect(
+        find.descendant(of: card, matching: find.text(summary)),
+        findsOneWidget,
+        reason: name,
+      );
+    }
+  });
+
   testWidgets("a line drawn from one card to another connects them, and undo "
       "takes it back", (tester) async {
     final panel = await openPage(tester);

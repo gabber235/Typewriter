@@ -1,0 +1,140 @@
+package com.typewritermc.extensions.conformance
+
+import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
+import com.typewritermc.elements.CanvasCard
+import com.typewritermc.elements.canvasCard
+import com.typewritermc.elements.cardDetail
+import com.typewritermc.elements.cardSummary
+import com.typewritermc.elements.cardWords
+import com.typewritermc.elements.content
+import com.typewritermc.elements.outline
+import com.typewritermc.expression.literal
+import com.typewritermc.expression.shortcuts.plus
+import com.typewritermc.expression.toText
+import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.PresentationShape
+import com.typewritermc.presentation.Spacing
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.aboutValue
+import com.typewritermc.presentation.edge
+import com.typewritermc.presentation.invoke
+import com.typewritermc.presentation.noSummary
+import com.typewritermc.presentation.presentationPart
+import com.typewritermc.presentation.summary
+import com.typewritermc.types.Ref
+import com.typewritermc.types.TypewriterDisplay
+import com.typewritermc.types.TypewriterType
+import skirout.editor.v1.presentation.CrossAxisAlignment
+import skirout.editor.v1.presentation.FlexFit
+
+/** A ticket: a hole in its edge where its stub tears off. */
+val punched =
+    edge {
+        straight(43.0)
+        bite(radius = 7.0)
+        straight()
+    }
+
+/** Something that sells. The card of every shop is a ticket with a sign on it. */
+interface ShopEntry : ConformanceEntry
+
+/** What this extension came up with itself, which other extensions can change and read like what the SDK has. */
+object Shops {
+    /** What hangs at the end of the card of a shop. */
+    val sign = presentationPart<ShopEntry>("shop.sign")
+
+    /** How many days what it sells stays good. */
+    val fresh = aboutValue<ShopEntry, Int>("shop.fresh")
+}
+
+object ShopCard : Authoring {
+    val card =
+        ShopEntryDefinition.canvasCard {
+            outline(PresentationShape(top = punched, bottom = punched))
+            content { cardWords(end = { Shops.sign() }) }
+            Shops.sign { cardDetail(literal("Open")) }
+        }
+}
+
+/** A shop that leaves its summary out, so its card only has a name. */
+@TypewriterType(id = "019d3a87000370008000000000000003")
+@TypewriterDisplay(name = "Market Stall", description = "Sells what is in season", icon = "material-symbols:storefront", color = "#00897B")
+data class StallEntry(
+    override val page: Ref<PageElements.Element, SyntheticPage>,
+    override val name: String,
+    override val placement: GraphPlacement,
+) : ShopEntry
+
+object StallAbout : Authoring {
+    val about = StallEntryDefinition.about { noSummary() }
+}
+
+/** A shop that only tells what matters about it, and says nothing about its card. */
+@TypewriterType(id = "019d3a87000470008000000000000004")
+@TypewriterDisplay(name = "Bakery", description = "Sells bread", icon = "mdi:gift", color = "#F57C00")
+data class BakeryEntry(
+    override val page: Ref<PageElements.Element, SyntheticPage>,
+    override val name: String,
+    override val placement: GraphPlacement,
+    val price: Int = 3,
+) : ShopEntry
+
+object BakeryAbout : Authoring {
+    val about = BakeryEntryDefinition.about { summary(expressions.price.toText() + " coins") }
+}
+
+/** A shop that only changes the sign, with something it tells about itself. */
+@TypewriterType(id = "019d3a87000670008000000000000006")
+@TypewriterDisplay(name = "Fish Stall", description = "Sells what was caught", icon = "mdi:gift", color = "#0277BD")
+data class FishStallEntry(
+    override val page: Ref<PageElements.Element, SyntheticPage>,
+    override val name: String,
+    override val placement: GraphPlacement,
+    val daysFresh: Int = 2,
+) : ShopEntry
+
+object FishStallCard : Authoring {
+    val about = FishStallEntryDefinition.about { Shops.fresh(expressions.daysFresh) }
+
+    val card =
+        FishStallEntryDefinition.canvasCard {
+            Shops.sign { Shops.fresh { days -> cardDetail(days.toText() + " days") } }
+        }
+}
+
+/** An entry that puts what is on its card together itself. It still lies on the ground of a card, in the middle of it. */
+@TypewriterType(id = "019d3a87000570008000000000000005")
+@TypewriterDisplay(name = "Sign Post", description = "Shows the way", icon = "material-symbols:map", color = "#5E35B1")
+data class SignPostEntry(
+    override val page: Ref<PageElements.Element, SyntheticPage>,
+    override val name: String,
+    override val placement: GraphPlacement,
+) : ConformanceEntry
+
+/** The board of a sign post, which points where the way goes on. */
+val pointing =
+    edge {
+        straight()
+        slant(depth = 15.0, length = 24.0)
+    }
+
+object SignPostCard : Authoring {
+    val about = SignPostEntryDefinition.about { summary("Shows the way") }
+
+    val card =
+        SignPostEntryDefinition.canvasCard {
+            outline(PresentationShape(top = pointing, bottom = pointing))
+            content {
+                row(spacing = Spacing(13.0)) {
+                    fixed { CanvasCard.icon() }
+                    flexible(fit = FlexFit.TIGHT) {
+                        column(cross = CrossAxisAlignment.START) {
+                            fixed { CanvasCard.title() }
+                            flexible { cardSummary() }
+                        }
+                    }
+                }
+            }
+        }
+}

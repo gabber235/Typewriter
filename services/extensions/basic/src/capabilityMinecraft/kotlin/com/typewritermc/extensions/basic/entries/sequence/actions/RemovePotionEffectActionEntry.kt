@@ -1,17 +1,23 @@
 package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.events.ActionEntry
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.minecraft.key.PotionEffectType
+import com.typewritermc.engine.minecraft.key.text
 import com.typewritermc.engine.minecraft.player.HasPotionEffects
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
+import com.typewritermc.expression.shortcuts.removePrefix
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.summary
+import com.typewritermc.presentation.written
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -40,3 +46,7 @@ class RemovePotionEffectActionEntry(
 
 @Rule
 suspend fun Triggered<RemovePotionEffectActionEntry>.remove(player: HasPotionEffects) = conclude(player.removeEffect(effect()))
+
+object RemovePotionEffectActionEntryAbout : Authoring {
+    val about = RemovePotionEffectActionEntryDefinition.about { summary(effect.input.written { it.text.removePrefix("minecraft:") }) }
+}

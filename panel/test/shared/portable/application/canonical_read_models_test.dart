@@ -29,6 +29,7 @@ void main() {
       label: "Book",
       accent: const Color(0xff336699).toSkirColor(),
       icon: skir.Icon.wrapIconify("lucide:book"),
+      kind: "Thing",
     ).toExpressionValue();
     expect(value.authoredField("accent"), colorValue(0xff336699));
     expect(

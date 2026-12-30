@@ -137,6 +137,7 @@ PortableResourceProjection namedResourceProjection(skir.ResourceId resource) =>
         label: "Resource ${resource.value.split(":").last}",
         accent: const Color(0xff607d8b).toSkirColor(),
         icon: skir.Icon.wrapIconify("material-symbols:category"),
+        kind: "Thing",
       ),
       value: skir.DataValue.unfilled,
     );

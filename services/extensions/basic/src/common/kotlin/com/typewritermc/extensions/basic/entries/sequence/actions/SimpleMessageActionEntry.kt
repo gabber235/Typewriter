@@ -20,9 +20,12 @@ import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.EditorContext
 import com.typewritermc.presentation.PresentationInsets
 import com.typewritermc.presentation.Spacing
+import com.typewritermc.presentation.about
 import com.typewritermc.presentation.boundPath
 import com.typewritermc.presentation.emit
 import com.typewritermc.presentation.plainValue
+import com.typewritermc.presentation.summary
+import com.typewritermc.presentation.written
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -58,6 +61,8 @@ suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
 }
 
 object SimpleMessageActionEntryInspector : Authoring {
+    val about = SimpleMessageActionEntryDefinition.about { summary(message.input.written { it }) }
+
     val simpleMessageActionEntryView =
         SimpleMessageActionEntryDefinition.presentation {
             message { label("Message") }

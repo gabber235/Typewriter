@@ -614,7 +614,7 @@ CheckedEditorCatalog libraryCatalog({
         fields: fields[wider]!,
         fieldsOf: wider,
         own: {if (name == "wordsCue") "text": text},
-        ancestors: [wider],
+        ancestors: [wider, "resource"],
         display: _sectionDisplays[name],
       ),
     );
@@ -718,8 +718,9 @@ CheckedEditorCatalog libraryCatalog({
   void present(
     String kind,
     skir.PresentationRole role,
-    skir.PresentationNode layout,
-  ) {
+    skir.PresentationNode layout, {
+    bool parts = false,
+  }) {
     final target = skir.PresentationTarget.createNamed(
       definition: _definition(kind),
       arguments: const [],
@@ -730,6 +731,7 @@ CheckedEditorCatalog libraryCatalog({
     );
     descriptors.add(
       skir.PresentationDescriptor(
+        pieces: parts,
         id: id,
         owner: skir.DeclarationOwner.defaultInstance,
         target: target,
@@ -739,7 +741,7 @@ CheckedEditorCatalog libraryCatalog({
     );
     materials.add(
       skir.PresentationMaterial(
-        inheritableNodes: const [],
+        inheritableNodes: [if (parts) layout.nodeId],
         provider: id,
         target: target,
         role: role,
@@ -793,6 +795,26 @@ CheckedEditorCatalog libraryCatalog({
       present(kind, skir.PresentationRole.item, label);
     }
   }
+  final said = field("text");
+  present(
+    "wordsCue",
+    skir.PresentationRole.about,
+    skir.PresentationNode(
+      nodeId: "library.wordsCue.summary",
+      properties: skir.PresentationProperties.defaultInstance,
+      header: null,
+      element: skir.PresentationElement.createPartValue(
+        key: aboutSummaryId,
+        value: skir.PresentationPartValue.wrapExpression(
+          skir.ExpressionNode.createInput(
+            binding: said.bindingId,
+            path: said.path,
+          ),
+        ),
+      ),
+    ),
+    parts: true,
+  );
   // [relation] names the link collection the field holds; members are its links.
   skir.PresentationNode resources(
     String id,
@@ -1024,6 +1046,7 @@ skir.TypeDefinitionId? _displayTarget(skir.ResourceDisplayFormulas display) =>
 /// Library types standing in for framework types keep the framework identity,
 /// so production readers such as graph placement recognize their values.
 final _frameworkDefinitions = {
+  "resource": anyResourceTypeRef,
   "placement": graphPlacementTypeRef,
   "segment": timelineSegmentPlacementTypeRef,
   "keyframe": timelineKeyframePlacementTypeRef,
