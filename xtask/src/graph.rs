@@ -12,6 +12,7 @@
 //! whose files changed while it ran proves nothing and fails. On failure the terminal shows only the step, why it
 //! failed and the last lines of its log.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Write;
 use std::os::fd::AsFd as _;
@@ -746,6 +747,39 @@ pub fn run(ctx: &Context, steps: &[&'static Step], reuse: Reuse) -> Result<Vec<F
     Ok(failed)
 }
 
+/// Runs the steps `select` names until each has passed with the files as they are now, or one failed. Returns
+/// the steps of the last look and the failed ones.
+pub fn run_until_current(
+    ctx: &Context,
+    select: &dyn Fn() -> Result<Vec<&'static Step>>,
+    reuse: Reuse,
+) -> Result<(Vec<&'static Step>, Vec<Failed>)> {
+    let mut steps = select()?;
+    let mut failed = run(ctx, &steps, reuse)?;
+    let mut repeated = BTreeSet::new();
+    while let Some(proofs) = Proofs::of(ctx).filter(|_| failed.is_empty()) {
+        // An edit made while a heavy step waited for its turn came after the light ones had run.
+        steps = select()?;
+        let mut outdated = Vec::new();
+        for step in &steps {
+            let now = Inputs::of(ctx, step)?.fingerprint();
+            let passed = proofs
+                .find(step.name, &now)
+                .is_some_and(|proof| proof.passed);
+            // One that already ran again for these files passed, but its result could not be kept.
+            if !passed && repeated.insert((step.name, now)) {
+                outdated.push(*step);
+            }
+        }
+        if outdated.is_empty() {
+            break;
+        }
+        eprintln!("The files changed since some groups ran, so those run again.");
+        failed = run(ctx, &outdated, Reuse::default())?;
+    }
+    Ok((steps, failed))
+}
+
 /// Runs `steps` one after another and names those that failed. A step whose `after` step failed is
 /// not run and counts as failed, since nothing is known about it.
 fn failures_in_order(steps: Vec<&Step>, run: &dyn Fn(&Step) -> Result<(), Failed>) -> Vec<Failed> {
@@ -1091,7 +1125,6 @@ fn millis(time: SystemTime) -> i64 {
 mod tests {
     use super::*;
     use crate::test_support::{TempRoot, area_names, failure_message, shell};
-    use std::collections::BTreeSet;
 
     #[test]
     fn one_heavy_turn_analyzes_the_panel_and_its_nested_packages() {
@@ -1326,6 +1359,32 @@ mod tests {
         // The files are what the first run left, which no run has seen whole.
         assert!(check(&root, "echo run >> runs", Reuse::default()));
         assert_eq!(runs(&root), 1);
+    }
+
+    #[test]
+    fn an_edit_while_another_step_waits_runs_the_finished_steps_again() {
+        let root = proving();
+        root.git(&["add", "."]);
+        root.git(&["commit", "--quiet", "-m", "start"]);
+        let quick: &'static Step = Box::leak(Box::new(Step {
+            area: Area::Panel,
+            ..shell("quick", "echo run >> runs")
+        }));
+        // Stands in for a step whose turn comes late: the edit follows the quick step's result.
+        let slow: &'static Step = Box::leak(Box::new(Step {
+            area: Area::Backend,
+            ..shell(
+                "slow",
+                "until ls shared/proofs/quick/*.json; do sleep 0.01; done; echo b > panel/a.dart",
+            )
+        }));
+        let (steps, failed) =
+            run_until_current(&root.ctx, &|| Ok(vec![quick, slow]), Reuse::default()).unwrap();
+        assert_eq!((steps.len(), failed), (2, Vec::new()));
+        assert_eq!(runs(&root), 2);
+        let proofs = Proofs::of(&root.ctx).unwrap();
+        let now = Inputs::of(&root.ctx, quick).unwrap().fingerprint();
+        assert!(proofs.find("quick", &now).is_some_and(|it| it.passed));
     }
 
     #[test]
