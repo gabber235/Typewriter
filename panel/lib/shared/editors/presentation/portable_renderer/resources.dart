@@ -205,12 +205,12 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                   y: member.graph?.y ?? index * 2,
                   width: member.graph?.width ?? 4,
                   height: member.graph?.height ?? 1,
+                  carries: member.carries,
                   color: member.appearance.accentColor,
-                  sketch: ResourceNode.sketchOf(
+                  sketch: _sketchOf(
                     context,
-                    member.appearance,
-                    flow: member.flow,
-                    mark: problemColor(problemsOf(member)),
+                    member,
+                    problemColor(problemsOf(member)),
                   ),
                   builder: (context) {
                     final presentation = _resourceItem(
@@ -587,12 +587,10 @@ Widget _resourceItem(
       member,
       problems ?? projected.diagnostics,
     ),
-    SelectedEditorPresentation() => PortablePresentationNodeRenderer(
-      node: selected.material.layout,
-      scope: parent.forResourcePresentation(projected, selected),
-      fillAvailableSpace:
-          view.layout == PortableResourcesLayoutKind.graph ||
-          view.layout == PortableResourcesLayoutKind.grid,
+    SelectedEditorPresentation() => _WrittenItem(
+      member: member,
+      view: view,
+      read: selected,
     ),
     ConflictingEditorPresentation(:final candidates) => _diagnostic(
       "The item has ${candidates.length} conflicting presentations",
@@ -623,6 +621,38 @@ Widget _resourceItem(
     ],
     child: navigates || card ? content : _ItemRing(child: content),
   );
+}
+
+/// An item as it is read, and as it is written while somebody writes on it.
+class _WrittenItem extends StatelessWidget {
+  const _WrittenItem({
+    required this.member,
+    required this.view,
+    required this.read,
+  });
+
+  final PortableResourceMember member;
+  final PortableResourcesView view;
+  final SelectedEditorPresentation read;
+
+  @override
+  Widget build(BuildContext context) {
+    final projected = member.resourceProjection;
+    final written = PresentationInteractionScope.of(context).writing
+        ? view.scope.catalog?.selectPresentation(
+            projected.configuration,
+            skir.PresentationRole.itemEditor,
+          )
+        : null;
+    final shown = written is SelectedEditorPresentation ? written : read;
+    return PortablePresentationNodeRenderer(
+      node: shown.material.layout,
+      scope: view.scope.forResourcePresentation(projected, shown),
+      fillAvailableSpace:
+          view.layout == PortableResourcesLayoutKind.graph ||
+          view.layout == PortableResourcesLayoutKind.grid,
+    );
+  }
 }
 
 /// Shows where the keyboard is, close around the item whatever it looks like.
@@ -672,6 +702,29 @@ bool _hasOwnItem(
   // Its problem has to be seen.
   ConflictingEditorPresentation() || UnavailableEditorPresentation() => true,
   _ => false,
+};
+
+GraphSketch _sketchOf(
+  BuildContext context,
+  PortableResourceMember member,
+  Color? mark,
+) => switch (member) {
+  PortableResourceMember(carries: true) => groundSketch(
+    context,
+    member.appearance,
+    mark: mark,
+  ),
+  PortableResourceMember(authoringOnly: true) => sheetSketch(
+    context,
+    member.appearance,
+    mark: mark,
+  ),
+  _ => ResourceNode.sketchOf(
+    context,
+    member.appearance,
+    flow: member.flow,
+    mark: mark,
+  ),
 };
 
 Widget _resourceNode(
@@ -861,6 +914,7 @@ GraphArrivals? _landing(PortableResourcesHost host, PortableArrivals brought) {
   return GraphArrivals(
     held: idOf(brought.resources.first),
     grip: brought.grip,
+    carrying: {for (final id in brought.carrying) idOf(id)},
     cards: {
       for (final id in brought.resources)
         idOf(id): switch (host.graphPlacementOf(id)) {

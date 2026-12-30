@@ -3,6 +3,7 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.AuthoredReads
+import com.typewritermc.authoring.AuthoringOnlyDefinition
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.FieldPath
@@ -34,6 +35,7 @@ import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.StoredExport
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.PathSegment
+import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.RuleOrigin
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -142,7 +144,7 @@ internal class DynamicOutputBuilder {
  * says what the hook says outside the items of its own lists. With [item] it says only what that item's block says.
  */
 private class HookRun(
-    private val reads: AuthoredReads,
+    private val reads: CapturedAuthoringReads,
     private val resource: ResourceId,
     private val hook: Int,
     private val item: ItemPick?,
@@ -184,6 +186,15 @@ private class HookRun(
 
     private fun levelOf(target: ScopeTarget) = levels.getOrPut(target) { LevelBuilder() }
 
+    /** Adds [name] for [id], unless [id] is only for authors: it does nothing in the game, so no formula can mean it. */
+    private fun name(
+        target: ScopeTarget,
+        name: String,
+        id: ResourceId,
+    ) {
+        if (reads.bindResource(ValueLocation.of(id), AUTHORING_ONLY) == null) levelOf(target).add(name, id)
+    }
+
     private inner class Level(
         private val target: ScopeTarget,
     ) : ScopeBuilder,
@@ -194,7 +205,7 @@ private class HookRun(
             name: String,
             id: ResourceId,
         ) {
-            if (run.item == null) run.levelOf(target).add(name, id)
+            if (run.item == null) run.name(target, name, id)
         }
 
         override fun include(owner: ResourceId) {
@@ -235,11 +246,13 @@ private class HookRun(
         override fun resource(
             name: String,
             id: ResourceId,
-        ) = run.levelOf(target).add(name, id)
+        ) = run.name(target, name, id)
 
         override fun include(owner: ResourceId) = run.levelOf(target).include(owner)
     }
 }
+
+private val AUTHORING_ONLY = ResourceMatch.DefinitionWrapper(AuthoringOnlyDefinition.id)
 
 /** The type of each item of a list this path holds; a hook that runs `each` over anything else fails. */
 private fun BoundPath<*>.itemType(): TypeUse =

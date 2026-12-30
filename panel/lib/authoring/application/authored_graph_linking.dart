@@ -161,10 +161,7 @@ extension GraphLinkEdits on AuthoringEdit {
     };
     final place = const GraphIncrementalPlacer()
         .placeGroup(
-          obstacles: [
-            for (final id in siblings)
-              if (id != resource) ?this.resource(id)?.graphRect(checked),
-          ],
+          obstacles: obstaclesFor([resource], among: siblings),
           group: [own],
           anchor: at,
         )

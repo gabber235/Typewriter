@@ -491,6 +491,7 @@ skir.PresentationNode _questRoute() {
       presentationNode(
         id,
         skir.PresentationElement.createContainer(
+          shape: skir.PresentationContainerShape.rounded,
           child: presentationNode(
             "$id.padding",
             skir.PresentationElement.createPadding(
@@ -524,6 +525,7 @@ skir.PresentationNode _questRoute() {
         presentationNode(
           "authored.route.$id.card",
           skir.PresentationElement.createContainer(
+            shape: skir.PresentationContainerShape.rounded,
             child: presentationNode(
               "authored.route.$id.center",
               skir.PresentationElement.createAlign(

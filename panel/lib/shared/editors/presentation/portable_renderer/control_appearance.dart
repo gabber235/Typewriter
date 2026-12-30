@@ -195,6 +195,10 @@ _PortableControlStyle _controlStyle(
   return _PortableControlStyle(
     look: FieldLook(
       shape: FieldShape(
+        // Without a fill and a border it stands in a surface of its own.
+        bare:
+            fill?.a == 0 &&
+            borderOrigin?.appearance.border == skir.BorderOverride.none,
         text: valueStyle,
         align: alignment,
         compact: density == skir.ControlDensity.compact,

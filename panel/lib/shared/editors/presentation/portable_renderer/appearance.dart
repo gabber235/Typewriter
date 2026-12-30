@@ -53,6 +53,34 @@ class _PresentationSurface extends StatelessWidget {
               )
             : inherited.secondaryForeground,
       );
+      final shadows = [
+        for (final shadow in style.shadows) _boxShadow(resolver, shadow, scope),
+      ];
+      if (style.shape == skir.PresentationContainerShape.sheet) {
+        return PaperSheet(
+          shadows: shadows,
+          child: SurfaceContainer(
+            duration: motion.duration,
+            curve: motion.curve,
+            decoration: BoxDecoration(color: fill),
+            foregroundFor: hasForeground ? foregroundFor : null,
+            child: SheetLight(child: SheetWords(child: child)),
+          ),
+        );
+      }
+      if (style.shape == skir.PresentationContainerShape.wash) {
+        return ColorWash(
+          color: fill ?? Colors.transparent,
+          duration: motion.duration,
+          child: SurfaceContainer(
+            duration: motion.duration,
+            curve: motion.curve,
+            decoration: BoxDecoration(color: fill),
+            foregroundFor: hasForeground ? foregroundFor : null,
+            child: child,
+          ),
+        );
+      }
       return SurfaceContainer(
         duration: motion.duration,
         curve: motion.curve,
@@ -60,10 +88,7 @@ class _PresentationSurface extends StatelessWidget {
           color: fill,
           border: _border(context, style.border, scope, appearance: local),
           borderRadius: _radius(context, style.radius, scope),
-          boxShadow: [
-            for (final shadow in style.shadows)
-              _boxShadow(resolver, shadow, scope),
-          ],
+          boxShadow: shadows,
         ),
         foregroundFor: hasForeground ? foregroundFor : null,
         child: child,

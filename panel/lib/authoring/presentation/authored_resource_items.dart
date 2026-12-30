@@ -110,10 +110,8 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
       _ => null,
     },
     arrivals: (context, view) {
-      final drag = ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).read(resourceInHandProvider);
+      final container = ProviderScope.containerOf(context, listen: false);
+      final drag = container.read(resourceInHandProvider);
       if (drag == null ||
           !drag.canHover ||
           drag.value.scope != authoringScope ||
@@ -121,16 +119,26 @@ class AuthoredResourcesInteractions extends HookConsumerWidget {
         return null;
       }
       final there = {for (final member in view.members) member.resource};
+      final taken = {drag.value.primary.resourceId, ...drag.value.subjects};
+      final document = container
+          .read(workingAuthoringDocumentProvider(authoringScope))
+          .value;
       final resources = [
-        for (final id in {
-          drag.value.primary.resourceId,
-          ...drag.value.subjects,
-        })
+        for (final id in document?.withLoad(taken) ?? taken)
           if (!there.contains(id)) id,
       ];
       return resources.isEmpty
           ? null
-          : PortableArrivals(resources: resources, grip: drag.grip);
+          : PortableArrivals(
+              resources: resources,
+              carrying: {
+                for (final id in resources)
+                  if (document?.resource(id) case final record?
+                      when document!.catalog.carries(record.configuration))
+                    id,
+              },
+              grip: drag.grip,
+            );
     },
     canvasBuilder: (context, view, ground, canvas) {
       final resources = _AuthoredResourcesScope.of(context);
@@ -447,6 +455,8 @@ class _ResourceItemDragAndDrop extends ConsumerWidget {
     required this.builder,
     this.look,
     this.region = false,
+    this.behind = false,
+    this.still = false,
   });
 
   final AuthoringResourceIdentifier identifier;
@@ -460,35 +470,44 @@ class _ResourceItemDragAndDrop extends ConsumerWidget {
   /// leaves drops onto this node to it.
   final bool region;
 
+  /// Whether it lies behind the others, so what is dropped on it goes to the
+  /// graph it lies on.
+  final bool behind;
+
+  /// Whether a drag on it is meant for what is inside, such as selecting words.
+  final bool still;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final drag = ResourceDrag.forSelection(
       primary: identifier,
       selection: ref.watch(selectionProvider),
     );
-    final Widget target = ResourceDropTarget.at(
-      scope: resources.authoringScope,
-      destination: DropDestination.resource(identifier.resourceId),
-      canMutate: resources.canMutate,
-      builder: (context, hover) => Semantics(
-        label: hover.accepted ? hover.hint : null,
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            builder(context, hover),
-            if (hover.ownHint case final hint?)
-              PositionedDirectional(
-                bottom: 0,
-                end: 0,
-                child: IgnorePointer(child: DropHintChip(hint: hint)),
+    final target = behind
+        ? builder(context, ResourceDropHover.idle)
+        : ResourceDropTarget.at(
+            scope: resources.authoringScope,
+            destination: DropDestination.resource(identifier.resourceId),
+            canMutate: resources.canMutate,
+            builder: (context, hover) => Semantics(
+              label: hover.accepted ? hover.hint : null,
+              child: Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  builder(context, hover),
+                  if (hover.ownHint case final hint?)
+                    PositionedDirectional(
+                      bottom: 0,
+                      end: 0,
+                      child: IgnorePointer(child: DropHintChip(hint: hint)),
+                    ),
+                ],
               ),
-          ],
-        ),
-      ),
-    );
+            ),
+          );
     return ResourceDragSource(
       drag: drag,
-      enabled: resources.canMutate(),
+      enabled: !still && resources.canMutate(),
       look: switch (look) {
         final look? => (_, size) => LiftedCard(
           size: size,
@@ -503,7 +522,7 @@ class _ResourceItemDragAndDrop extends ConsumerWidget {
         ),
         null => null,
       },
-      child: region
+      child: region && !behind
           ? GraphDragTargetRegion(targetId: identifier.graphId, child: target)
           : target,
     );
@@ -679,42 +698,81 @@ class AuthoredGraphItem extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final focus = useFocusNode();
     final editable = resources.canMutate();
-    return Selector(
-      selectableId: identifier,
-      focusNode: focus,
-      builder: (selected, focused, hovered) {
-        Widget content(ResourceDropHover hover) => PresentationInteractionScope(
-          value: PresentationInteraction(
-            selected: selected,
-            focused: focused,
-            hovered: hovered,
-            routed: resources.isRouted(identifier),
-            disabled: !resources.scope.enabled,
-            readOnly: !editable,
-            dropAccepted: hover.accepted,
-            dropRejected: hover.rejected,
-          ),
-          child: child,
+    final scope = resources.authoringScope;
+    final resource = identifier.resourceId;
+    final (:behind, :inPlace) = ref.watch(
+      workingAuthoringDocumentProvider(scope).select((document) {
+        final type = document.value?.resource(resource)?.configuration;
+        final catalog = document.value?.catalog;
+        return (
+          behind: type != null && catalog!.carries(type),
+          inPlace: type != null && catalog!.isWrittenInPlace(type),
         );
-        return _ResourceItemDragAndDrop(
-          identifier: identifier,
-          resources: resources,
-          region: true,
-          builder: (context, hover) => Semantics(
-            selected: selected,
-            child: _AuthoredResourcesScope.seen(
-              context,
-              identifier.resourceId,
-              child: content(hover),
+      }),
+    );
+    final written = editable && inPlace;
+    final writing =
+        written &&
+        ref.watch(writingInPlaceProvider(scope).select((it) => it == resource));
+    void write() {
+      ref.read(selectionProvider.notifier).selectAll([identifier]);
+      ref.read(writingInPlaceProvider(scope).notifier).start(resource);
+    }
+
+    // What is inside starts over when the item is selected.
+    return PressedTwice(
+      onPressedTwice: written && !writing ? write : null,
+      child: Selector(
+        selectableId: identifier,
+        focusNode: focus,
+        onActivate: written ? write : null,
+        builder: (selected, focused, hovered) {
+          Widget content(ResourceDropHover hover, {bool writing = false}) =>
+              PresentationInteractionScope(
+                value: PresentationInteraction(
+                  selected: selected,
+                  focused: focused,
+                  hovered: hovered,
+                  routed: resources.isRouted(identifier),
+                  disabled: !resources.scope.enabled,
+                  readOnly: !editable,
+                  writing: writing,
+                  dropAccepted: hover.accepted,
+                  dropRejected: hover.rejected,
+                ),
+                child: child,
+              );
+          return _ResourceItemDragAndDrop(
+            identifier: identifier,
+            resources: resources,
+            region: true,
+            behind: behind,
+            still: writing,
+            builder: (context, hover) => Semantics(
+              selected: selected,
+              child: _AuthoredResourcesScope.seen(
+                context,
+                resource,
+                child: written
+                    ? InPlaceWriter(
+                        writing: writing,
+                        item: focus,
+                        onFinished: () => ref
+                            .read(writingInPlaceProvider(scope).notifier)
+                            .finish(resource),
+                        child: content(hover, writing: writing),
+                      )
+                    : content(hover),
+              ),
             ),
-          ),
-          look: _AuthoredResourcesScope.seen(
-            context,
-            identifier.resourceId,
-            child: ShapeShadow(child: content(ResourceDropHover.idle)),
-          ),
-        );
-      },
+            look: _AuthoredResourcesScope.seen(
+              context,
+              resource,
+              child: ShapeShadow(child: content(ResourceDropHover.idle)),
+            ),
+          );
+        },
+      ),
     );
   }
 }

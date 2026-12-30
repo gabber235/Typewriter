@@ -38,6 +38,17 @@ final class GraphGridRect {
   int get bottom => y + height;
   Offset get center => Offset(x + width / 2, y + height / 2);
 
+  /// Whether [point] is over it. Of two that touch, only one holds a point.
+  bool holds(Offset point) =>
+      point.dx >= x && point.dx < right && point.dy >= y && point.dy < bottom;
+
+  /// Whether all of [other] is over it.
+  bool contains(GraphGridRect other) =>
+      other.x >= x &&
+      other.y >= y &&
+      other.right <= right &&
+      other.bottom <= bottom;
+
   GraphGridRect translate(int dx, int dy) =>
       GraphGridRect._(x: x + dx, y: y + dy, width: width, height: height);
 

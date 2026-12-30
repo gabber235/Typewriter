@@ -7,6 +7,7 @@ class GraphArrivals {
     required this.cards,
     required this.held,
     this.grip = const Offset(0.5, 0.5),
+    this.carrying = const {},
   });
 
   /// How large they are and how they stand to each other, wherever that is.
@@ -18,14 +19,24 @@ class GraphArrivals {
   /// Where on it the pointer is, from 0 to 1 on each side.
   final Offset grip;
 
+  /// Those of [cards] that others can lie on.
+  final Set<GraphIdentifier> carrying;
+
   /// Where they would stand on a graph with [data] when the pointer is at
   /// [cell].
   Map<GraphIdentifier, GraphGridRect> landingAt(Offset cell, GraphData data) {
     final card = cards[held]!;
-    final (dx, dy) = graphLanding(data, cards, (
-      (cell.dx - grip.dx * card.width - card.x).round(),
-      (cell.dy - grip.dy * card.height - card.y).round(),
-    ));
+    final (dx, dy) = graphLanding(
+      data,
+      {
+        for (final MapEntry(key: id, value: card) in cards.entries)
+          if (!carrying.contains(id)) id: card,
+      },
+      (
+        (cell.dx - grip.dx * card.width - card.x).round(),
+        (cell.dy - grip.dy * card.height - card.y).round(),
+      ),
+    );
     return cards.map((id, card) => MapEntry(id, card.translate(dx, dy)));
   }
 
@@ -49,7 +60,8 @@ class GraphArrivals {
   }
 }
 
-/// The whole cells to move [moving] by so that they cover nothing on [data]:
+/// The whole cells to move [moving] by so that they cover nothing on [data]
+/// but what they can lie on:
 /// [wanted], the nearest free place to that, or [wanted] after all when there
 /// is none near.
 (int, int) graphLanding(
@@ -59,28 +71,11 @@ class GraphArrivals {
 ) {
   final others = [
     for (final element in data.elements)
-      if (element.takesFocus && !moving.containsKey(element.id))
-        GraphGridRect(
-          x: element.x,
-          y: element.y,
-          width: element.width,
-          height: element.height,
-        ),
+      if (element.blocks && !moving.containsKey(element.id)) element.place,
   ];
-  // One element may stand inside another, but not over its edge.
-  bool holds(GraphGridRect outer, GraphGridRect inner) =>
-      inner.x >= outer.x &&
-      inner.y >= outer.y &&
-      inner.right <= outer.right &&
-      inner.bottom <= outer.bottom &&
-      outer != inner;
-  bool free(int dx, int dy) => moving.values.every((card) {
-    final there = card.translate(dx, dy);
-    return !others.any(
-      (other) =>
-          there.overlaps(other) && !holds(other, there) && !holds(there, other),
-    );
-  });
+  bool free(int dx, int dy) => moving.values.every(
+    (card) => !others.any(card.translate(dx, dy).overlaps),
+  );
   if (free(wanted.$1, wanted.$2)) return wanted;
   final near = [
     for (var dx = -4; dx <= 4; dx++)

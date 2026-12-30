@@ -59,6 +59,9 @@ abstract class PortableArrivals with _$PortableArrivals {
 
     /// Where on the first the pointer is, from 0 to 1 on each side.
     required Offset grip,
+
+    /// Those among them that others can lie on, so they cover nothing.
+    @Default(<skir.ResourceId>{}) Set<skir.ResourceId> carrying,
   }) = _PortableArrivals;
 }
 

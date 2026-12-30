@@ -103,6 +103,8 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
           link: value,
           resourceProjection: resource,
           graph: _graphPlacement(record),
+          carries: authored.catalog.carries(record.configuration),
+          authoringOnly: authored.catalog.isAuthoringOnly(record.configuration),
         ),
       ));
     }

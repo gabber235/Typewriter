@@ -13,6 +13,7 @@ export "graph_drag_target_surface.dart";
 export "graph_edge_handles.dart";
 export "graph_film.dart";
 export "graph_glide.dart";
+export "graph_ground_glow.dart";
 export "graph_guides.dart";
 export "graph_intents.dart";
 export "graph_labels.dart";

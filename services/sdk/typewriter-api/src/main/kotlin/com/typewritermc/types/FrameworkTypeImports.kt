@@ -1,5 +1,7 @@
 package com.typewritermc.types
 
+import com.typewritermc.authoring.AuthoringOnly
+import com.typewritermc.authoring.Carrier
 import com.typewritermc.authoring.CompilationUnit
 import com.typewritermc.authoring.GraphLayout
 import com.typewritermc.elements.Entry
@@ -27,6 +29,8 @@ import com.typewritermc.time.Recurrence
     com.typewritermc.stored.Write::class,
     com.typewritermc.stored.GuardedWrite::class,
     Color::class,
+    AuthoringOnly::class,
+    Carrier::class,
     CompilationUnit::class,
     Entry::class,
     StoredVariable::class,

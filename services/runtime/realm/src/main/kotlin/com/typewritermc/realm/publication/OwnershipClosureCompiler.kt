@@ -1,6 +1,8 @@
 package com.typewritermc.realm.publication
 
+import com.typewritermc.authoring.AuthoringOnlyDefinition
 import com.typewritermc.authoring.CompilationUnitDefinition
+import com.typewritermc.authoring.descendants
 import com.typewritermc.authoring.edit.projectionKey
 import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.authoring.of
@@ -42,6 +44,7 @@ import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.DiagnosticId
+import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.RuleOrigin
 import skirout.editor.v1.type_catalog.TypeUse
@@ -52,7 +55,8 @@ import skirout.kernel.v1.resource_id.ResourceId
 /**
  * Compiles a compilation unit and its ownership closure from one assessed authoring view.
  *
- * The closure stops at nested compilation units: each is its own shard, reached from this one through an edge.
+ * The closure stops at nested compilation units: each is its own shard, reached from this one through an edge. What is
+ * [com.typewritermc.authoring.AuthoringOnly] is left out, with what only it owns and every list or set item naming it.
  * The shard includes scalar resource records, each with the export its dynamic hooks declare, native binding
  * evidence, incident relation edges, and the runtime declaration closure. Edges may refer outside the shard so the
  * engine can assemble the complete publication graph. The input fingerprint identifies captured authoring inputs; the
@@ -65,7 +69,7 @@ internal class OwnershipClosureCompiler(
 ) {
     context(snapshot: AuthoringView)
     fun compile(root: ResourceId): ResourceGraphCompileResult {
-        val (owned, ownersOf, links) = snapshot.judgedClosure(root, ownershipRelations)
+        val (owned, ownersOf, links, leftOut) = snapshot.judgedClosure(root, ownershipRelations)
         val diagnostics = mutableListOf<Diagnostic>()
         // A resource is published in one shard only, so one with more than one owner blocks every closure it is in.
         owned.filter { it != root && ownersOf[it].orEmpty().size > 1 }.forEach { child ->
@@ -86,6 +90,22 @@ internal class OwnershipClosureCompiler(
                 )
             }
         val resources = owned.mapNotNull { id -> snapshot.resources[id]?.let { id to it } }.sortedBy { it.first.value }
+        val published = resources.map { (id, record) -> id to record.withoutItemsNaming(leftOut) }
+        published.forEach { (id, record) ->
+            DataValue
+                .createRecord(fields = record.fields)
+                .descendants()
+                .filter { (it.value as? DataValue.LinkWrapper)?.value?.target?.resource in leftOut }
+                .forEach { needed ->
+                    diagnostics +=
+                        compilationDiagnostic(
+                            "authoring_only_reference",
+                            "This needs something that does not go into the game.",
+                            source = id,
+                            location = ValueLocation.of(id, needed.path),
+                        )
+                }
+        }
         resources.forEach { (id, record) ->
             when (val state = readiness.getValue(id)) {
                 is ResourceReadiness.Blocked -> {
@@ -116,7 +136,7 @@ internal class OwnershipClosureCompiler(
                     append("format:").append(formatRevision)
                     append("|catalog:").append(snapshot.catalog.generation.value)
                     append("|root:").append(root.value)
-                    resources.forEach { (id, record) ->
+                    published.forEach { (id, record) ->
                         append("|resource:").append(id.value).append(':').append(AuthoringRecord.serializer.toJsonCode(record))
                         exports[id]?.let {
                             append(
@@ -136,7 +156,10 @@ internal class OwnershipClosureCompiler(
                 },
             )
         if (diagnostics.isNotEmpty()) return ResourceGraphCompileResult.Blocked(fingerprint, diagnostics.distinctBy { it.id })
-        val runtimeResources = resources.map { (id, record) -> record.compile(id, (readiness.getValue(id) as ResourceReadiness.Ready)) }
+        val runtimeResources =
+            resources.map { (id, record) ->
+                record.compile(id, (readiness.getValue(id) as ResourceReadiness.Ready), leftOut)
+            }
         val relationIds =
             projectedEdges.mapTo(linkedSetOf()) { edge ->
                 edge.relation
@@ -167,11 +190,15 @@ internal class OwnershipClosureCompiler(
     }
 }
 
-/** A shard's closure as the graph judges its links: what it owns, each owned resource's owners, and the links at it. */
+/**
+ * A shard's closure as the graph judges its links: what it owns, each owned resource's owners, and the links at it. The
+ * links and what it owns are without [leftOut], the resources only authors see that something in it links with.
+ */
 private data class JudgedClosure(
     val owned: Set<ResourceId>,
     val ownersOf: Map<ResourceId, List<ResourceId>>,
     val links: List<LinkProjection>,
+    val leftOut: Set<ResourceId>,
 )
 
 /**
@@ -192,15 +219,25 @@ private fun AuthoringView.judgedClosure(
                 ownership.flatMap { linksAtEnd(owner, it, TraversalDirection.FORWARD) }.forEach { link ->
                     val child = link.second
                     val record = this@judgedClosure.resources[child]
-                    if (record != null && !record.isCompilationUnit(child, catalog.checked) && owned.add(child)) pending += child
+                    if (record != null && !record.isCompilationUnit(child, catalog.checked) && !record.isAuthoringOnly(catalog.checked) &&
+                        owned.add(child)
+                    ) {
+                        pending += child
+                    }
                 }
             }
+            val links = owned.flatMap { judgedLinksAt(it) }.distinct().sortedByKeyOnce(::projectionKey)
+            val leftOut =
+                links.flatMapTo(linkedSetOf()) { listOf(it.first, it.second) }.apply {
+                    removeAll { this@judgedClosure.resources[it]?.isAuthoringOnly(catalog.checked) != true }
+                }
             JudgedClosure(
                 owned,
                 owned.associateWith { child ->
                     ownership.flatMap { linksAtEnd(child, it, TraversalDirection.REVERSE) }.map { it.first }.distinct()
                 },
-                owned.flatMap { judgedLinksAt(it) }.distinct().sortedByKeyOnce(::projectionKey),
+                links.filter { it.first !in leftOut && it.second !in leftOut },
+                leftOut,
             )
         }
     }
@@ -214,10 +251,57 @@ internal fun AuthoringRecord.isCompilationUnit(
     return catalog.isNominalSubtype(checkNotNull(type.use.named).definition, CompilationUnitDefinition.id)
 }
 
+/** Whether this record is only for the people who author, so the game never gets it. */
+internal fun AuthoringRecord.isAuthoringOnly(catalog: CheckedCatalog): Boolean =
+    catalog.isNominalSubtype(configuration.definition, AuthoringOnlyDefinition.id)
+
+/** This record without the list and set items that are a link to one of [resources]. */
+private fun AuthoringRecord.withoutItemsNaming(resources: Set<ResourceId>): AuthoringRecord =
+    if (resources.isEmpty()) this else copy(fields = fields.map { it.copy(value = it.value.withoutItemsNaming(resources)) })
+
+private fun DataValue.withoutItemsNaming(resources: Set<ResourceId>): DataValue {
+    fun List<ListItem>.kept() =
+        filterNot { it.value.linkedResource() in resources }.map { it.copy(value = it.value.withoutItemsNaming(resources)) }
+    return when (this) {
+        is DataValue.NamedWrapper -> {
+            DataValue.createNamed(actualType = value.actualType, payload = value.payload.withoutItemsNaming(resources))
+        }
+
+        is DataValue.RecordWrapper -> {
+            DataValue.createRecord(fields = value.fields.map { it.copy(value = it.value.withoutItemsNaming(resources)) })
+        }
+
+        is DataValue.ListValueWrapper -> {
+            DataValue.createListValue(items = value.items.kept())
+        }
+
+        is DataValue.SetValueWrapper -> {
+            DataValue.createSetValue(items = value.items.kept())
+        }
+
+        is DataValue.MapValueWrapper -> {
+            DataValue.createMapValue(rows = value.rows.map { it.copy(value = it.value.withoutItemsNaming(resources)) })
+        }
+
+        else -> {
+            this
+        }
+    }
+}
+
+/** The resource this value links to when it is a link. */
+private tailrec fun DataValue.linkedResource(): ResourceId? =
+    when (this) {
+        is DataValue.LinkWrapper -> value.target?.resource
+        is DataValue.NamedWrapper -> value.payload.linkedResource()
+        else -> null
+    }
+
 context(snapshot: AuthoringView)
 private fun AuthoringRecord.compile(
     id: ResourceId,
     readiness: ResourceReadiness.Ready,
+    leftOut: Set<ResourceId>,
 ): CompiledResource {
     // An artifact never holds a field key: the resource's actual type and every actual type and held type inside are expanded.
     val checked = snapshot.catalog.checked
@@ -228,7 +312,12 @@ private fun AuthoringRecord.compile(
         actualType = actual,
         bindingProvider = binding.provider,
         bindingSignature = binding.signature,
-        value = (readiness.value.value.mapTypeUses(checked::expand) as DataValue.NamedWrapper).value,
+        value =
+            (
+                readiness.value.value
+                    .withoutItemsNaming(leftOut)
+                    .mapTypeUses(checked::expand) as DataValue.NamedWrapper
+            ).value,
         export = readiness.export,
     )
 }

@@ -52,6 +52,10 @@ abstract class GraphElement
     /// Whether the direction keys stop here. A caption is only read.
     @Default(true) bool takesFocus,
 
+    /// Whether what lies on it goes along with it. It is drawn below the lines,
+    /// and others stand on it, see [GraphCarriers].
+    @Default(false) bool carries,
+
     /// How it is known on the [GraphMinimap], or null for one without a color
     /// of its own.
     Color? color,
@@ -63,16 +67,13 @@ abstract class GraphElement
 
   const GraphElement._();
 
-  /// Whether this element is fully contained by [other] in grid coordinates.
-  ///
-  /// This is used when a drag begins on a containing element to include nested
-  /// elements in the same move.
-  bool inside(GraphElement other) {
-    return x >= other.x &&
-        x + width <= other.x + other.width &&
-        y >= other.y &&
-        y + height <= other.y + other.height;
-  }
+  /// Whether others keep clear of it: lines go around it, and what is placed
+  /// goes beside it.
+  bool get blocks => takesFocus && !carries;
+
+  /// The cells it covers.
+  GraphGridRect get place =>
+      GraphGridRect(x: x, y: y, width: width, height: height);
 
   @override
   String toString() =>
@@ -90,6 +91,12 @@ abstract class GraphElement
 
   @override
   int compareTo(GraphElement other) {
+    if (carries != other.carries) return carries ? -1 : 1;
+    // The smaller one lies on the larger one.
+    if (carries) {
+      final larger = (other.width * other.height).compareTo(width * height);
+      if (larger != 0) return larger;
+    }
     return priority.compareTo(other.priority);
   }
 }

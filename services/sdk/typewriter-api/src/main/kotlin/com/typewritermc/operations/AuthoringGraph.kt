@@ -1,5 +1,6 @@
 package com.typewritermc.operations
 
+import com.typewritermc.authoring.Carrier
 import com.typewritermc.authoring.PlacementAnchor
 import com.typewritermc.types.ResourceId
 
@@ -54,6 +55,9 @@ interface AuthoringGraphFacts {
 
     /** Whether the ownership closures of [roots] can be copied without breaking an outside reference. */
     fun cloneabilityOf(roots: List<ResourceId>): Cloneability
+
+    /** [ids], then everything that lies on a [Carrier] among them, which moves and is copied along with it. */
+    fun withLoadOf(ids: List<ResourceId>): List<ResourceId>
 }
 
 /**
@@ -139,6 +143,9 @@ fun List<ResourceId>.linkTargets(): Sequence<ResourceId> = facts.linkTargetsOf(t
 
 context(facts: AuthoringGraphFacts)
 val List<ResourceId>.cloneability: Cloneability get() = facts.cloneabilityOf(this)
+
+context(facts: AuthoringGraphFacts)
+fun List<ResourceId>.withLoad(): List<ResourceId> = facts.withLoadOf(this)
 
 context(edits: AuthoringGraphEdits)
 suspend fun List<ResourceId>.delete() = edits.delete(this)

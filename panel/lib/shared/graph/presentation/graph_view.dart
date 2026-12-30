@@ -416,6 +416,11 @@ class _GraphView extends HookConsumerWidget {
     final pressed = useRef<Offset?>(null);
     // A box begins on the scene, so it stays there while the view moves.
     final boxStart = useRef<Offset?>(null);
+    // A box drawn on a carrier means what lies there, so it takes the carrier
+    // only when all of it is in the box.
+    bool boxes(Rect area, GraphPlacedElement placed) => placed.element.carries
+        ? area.expandToInclude(placed.bounds) == area
+        : placed.bounds.overlaps(area);
     // The mouse comes over the graph before it presses, so the viewer knows in
     // time that it may not move along with a box.
     final byMouse = useState(false);
@@ -423,7 +428,7 @@ class _GraphView extends HookConsumerWidget {
     List<GraphPlacedElement> boxed() => switch (box.value) {
       final area? => [
         for (final placed in baseLayout.placementsById.values)
-          if (placed.element.takesFocus && placed.bounds.overlaps(area)) placed,
+          if (placed.element.takesFocus && boxes(area, placed)) placed,
       ],
       null => const [],
     };
@@ -921,7 +926,7 @@ class _GraphView extends HookConsumerWidget {
     Set<GraphIdentifier>? among,
   }) => layout.paintOrder.reversed.firstWhereOrNull(
     (placed) =>
-        placed.element.takesFocus &&
+        placed.element.blocks &&
         // A line only has to come near, but it must not cover its own start.
         placed.bounds.inflate(among == null ? 0 : 14).contains(at) &&
         (among?.contains(placed.id) ?? true),
@@ -1010,7 +1015,7 @@ class _GraphView extends HookConsumerWidget {
             along: (host ?? placed).id,
             within: host?.bounds.shift(-placed.position),
             // Words only, or a part that lies flat on another one, cast none.
-            shape: carrier != null || !element.takesFocus
+            shape: carrier != null || !element.blocks
                 ? null
                 : element.sketch?.shape ??
                       const RoundedRectangleBorder(
@@ -1229,6 +1234,7 @@ class _GraphView extends HookConsumerWidget {
     final hold = useValueNotifier(GraphHold.none);
     final cells = useRef<(int, int)?>(null);
     final latest = useRef(base)..value = base;
+    final glow = useGroundGlow(hold);
     final latestArriving = useRef(arriving)..value = arriving;
     GraphHold holding(
       Map<GraphIdentifier, Rect> slots, {
@@ -1240,6 +1246,7 @@ class _GraphView extends HookConsumerWidget {
       guides: slots.length == 1
           ? graphGuides(latest.value, slots.values.single, except: except)
           : const [],
+      grounds: hold.value.grounds,
     );
     useEffect(() {
       void follow() {
@@ -1247,6 +1254,7 @@ class _GraphView extends HookConsumerWidget {
         final layout = latest.value;
         if (moving.isEmpty) {
           cells.value = null;
+          glow(const {});
           // It was let go here, and its place shows until it stands there.
           final brought = latestArriving.value();
           if (brought == null) return;
@@ -1261,7 +1269,9 @@ class _GraphView extends HookConsumerWidget {
               ),
           };
           if (!mapEquals(slots, hold.value.slots) || slots.isEmpty) {
-            hold.value = slots.isEmpty ? GraphHold.none : holding(slots);
+            hold.value = slots.isEmpty
+                ? GraphHold(grounds: hold.value.grounds)
+                : holding(slots);
           }
           return;
         }
@@ -1272,12 +1282,10 @@ class _GraphView extends HookConsumerWidget {
           return;
         }
         cells.value = now;
-        final slots = _slots(
-          layout.data,
-          interaction.landing(layout.data),
-          moving,
-        );
+        final landing = interaction.landing(layout.data);
+        final slots = _slots(layout.data, landing, moving);
         hold.value = holding(slots, by: by, except: moving);
+        glow(GraphCarriers(layout.data.elements).grounds(moving, landing));
       }
 
       final all = Listenable.merge([interaction, interaction.hand, ...moves])

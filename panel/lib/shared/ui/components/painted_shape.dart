@@ -63,6 +63,11 @@ Path paintedShapeOf(RenderBox root, {double radius = 10}) {
         );
       case RenderParagraph(:final size):
         words.add(MatrixUtils.transformPoint(at, size.center(Offset.zero)));
+      case RenderClipPath(clipper: final clipper?):
+        // Whatever is inside, no more than this shows.
+        final outline = clipper.getClip(node.size).transform(at.storage);
+        shape = Path.combine(PathOperation.union, shape, outline);
+        return;
       case RenderImage(:final size):
         add(at, RRect.fromRectXY(Offset.zero & size, 0, 0), within);
       case RenderBox():

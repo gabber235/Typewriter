@@ -101,13 +101,13 @@ void main() {
     await draw(
       panel,
       "Ask about the light",
-      last.center + Offset(0, last.height * 3),
+      last.center - Offset(0, last.height * 3),
     );
     expect(panel.queryBar.filters, [
       "Page: Arrival at the quay",
       "Type: Triggerable",
       "Action: Create",
-    ], reason: "an event begins a chain, so it cannot follow a line");
+    ], reason: "neither an event nor a note can follow a line");
     await panel.queryBar.type("random gate");
     await panel.settle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -329,7 +329,7 @@ void main() {
     );
     expect(card, findsOneWidget);
     for (var i = 0; i < 6; i++) {
-      await panel.graph.pan(const Offset(-300, 0));
+      await panel.graph.pan(const Offset(-300, 0), from: const Offset(0, -250));
     }
     expect(card, findsNothing);
     final before = tester.getSize(graph);

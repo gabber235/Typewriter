@@ -404,16 +404,23 @@ extension _PortableLayoutRendering on PortablePresentationNodeRenderer {
     BuildContext context,
     skir.ContainerLayout container,
     PortablePresentationScope childScope,
-  ) => _PresentationSurface(
-    style: container,
-    scope: childScope,
-    diagnostic: _diagnostic,
-    child: PortablePresentationNodeRenderer(
-      node: container.child,
+  ) {
+    final sheet = container.shape == skir.PresentationContainerShape.sheet;
+    final surface = _PresentationSurface(
+      style: container,
       scope: childScope,
-      fillAvailableSpace: fillAvailableSpace,
-    ),
-  );
+      diagnostic: _diagnostic,
+      child: PortablePresentationNodeRenderer(
+        node: container.child,
+        scope: childScope,
+        // Words on a sheet take the height they need, and scroll.
+        fillAvailableSpace: fillAvailableSpace && !sheet,
+      ),
+    );
+    return sheet && fillAvailableSpace
+        ? SizedBox.expand(child: surface)
+        : surface;
+  }
 
   Widget _renderAlignment(
     skir.AlignmentLayout layout,

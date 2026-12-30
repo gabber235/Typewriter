@@ -3,6 +3,7 @@ import "dart:ui" as ui;
 import "package:typewriter_panel/typewriter_panel.dart";
 
 part "graph_surface.freezed.dart";
+part "graph_ground_painting.dart";
 part "graph_surface_painting.dart";
 
 /// The colors and the type of what a graph draws itself.
@@ -87,6 +88,9 @@ abstract class GraphHold with _$GraphHold {
 
     /// Lines that tell which elements stand in line with that, from end to end.
     @Default(<(Offset, Offset)>[]) List<(Offset, Offset)> guides,
+
+    /// The carriers they would lie on, and how much each shows it, up to 1.
+    @Default(<GraphIdentifier, double>{}) Map<GraphIdentifier, double> grounds,
   }) = _GraphHold;
 
   static const none = GraphHold();
@@ -412,6 +416,7 @@ class RenderGraphSurface extends RenderBox
   final _words = <Object, TextPainter>{};
   final _labels = GraphLabels();
   final _children = LayerHandle<OpacityLayer>();
+  final _groundLayer = LayerHandle<OpacityLayer>();
 
   /// Edges attached to currently mounted nodes, exposed for render tests.
   @visibleForTesting
@@ -460,6 +465,7 @@ class RenderGraphSurface extends RenderBox
       painter.dispose();
     }
     _children.layer = null;
+    _groundLayer.layer = null;
     super.dispose();
   }
 

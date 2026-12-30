@@ -121,6 +121,7 @@ GraphElement graphNode(
   int y = 0,
   int cells = 2,
   int priority = 0,
+  bool carries = false,
   FocusNode? focusNode,
   Widget? body,
 }) => graphElement(
@@ -130,6 +131,7 @@ GraphElement graphNode(
   width: cells,
   height: cells,
   priority: priority,
+  carries: carries,
   focusNode: focusNode,
   body: body,
 );
@@ -145,6 +147,7 @@ GraphElement graphElement(
   int width = 1,
   int height = 1,
   int priority = 0,
+  bool carries = false,
   FocusNode? focusNode,
   Widget? body,
 }) => GraphElement(
@@ -154,6 +157,7 @@ GraphElement graphElement(
   width: width,
   height: height,
   priority: priority,
+  carries: carries,
   builder: (_) => body ?? GraphNode(id, focusNode: focusNode),
 );
 

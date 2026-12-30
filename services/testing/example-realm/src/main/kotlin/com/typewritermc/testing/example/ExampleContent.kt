@@ -9,6 +9,11 @@ import com.typewritermc.configurations.configurations
 import com.typewritermc.configurations.name
 import com.typewritermc.configurations.scope
 import com.typewritermc.configurations.values
+import com.typewritermc.elements.area
+import com.typewritermc.elements.color
+import com.typewritermc.elements.name
+import com.typewritermc.elements.note
+import com.typewritermc.elements.text
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.linkTo
@@ -173,6 +178,23 @@ val exampleContent: Setup<*> =
                         placement = GraphPlacement(x = 0, y = 2, width = 4)
                         name("steps_ashore")
                         triggers(listOf(linkTo(welcome)))
+                    }
+                    elements.area("weather_area") {
+                        placement = GraphPlacement(x = 9, y = -1, width = 11, height = 7)
+                        name("The sea sets the mood")
+                        color(Color(0xff2196f3u))
+                    }
+                    elements.note("builders") {
+                        placement = GraphPlacement(x = 0, y = 5, width = 6, height = 4)
+                        text(
+                            "## Ask the builders first\nThe pier is still being moved. Once it stands:\n" +
+                                "- check **both** spawn points\n- greet people *after* the title",
+                        )
+                    }
+                    elements.note("storm_music") {
+                        placement = GraphPlacement(x = 21, y = 4, width = 5, height = 3)
+                        text("The storm wants its own music. **Thunder** alone is too thin.")
+                        color(Color(0xff4caf50u))
                     }
                 }
                 pages.sequencePage("keeper") {

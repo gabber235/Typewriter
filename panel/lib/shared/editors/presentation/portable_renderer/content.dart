@@ -1039,7 +1039,6 @@ MarkdownStyleSheet _markdownStyleSheet(
     blockquoteDecoration: BoxDecoration(
       color: colors.surfaceContainerHighest,
       borderRadius: shapes.smallBorderRadius,
-      border: Border(left: BorderSide(color: colors.primary, width: 3)),
     ),
     codeblockPadding: EdgeInsets.all(spacing.space2),
     codeblockDecoration: BoxDecoration(

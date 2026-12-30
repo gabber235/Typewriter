@@ -791,11 +791,7 @@ extension ResourceDropEdits on AuthoringEdit {
     ];
     if (moving.isEmpty) return;
     final placed = const GraphIncrementalPlacer().placeGroup(
-      obstacles: [
-        for (final occupant in occupants)
-          if (!exact && !subjects.contains(occupant))
-            ?resource(occupant)?.graphRect(checked),
-      ],
+      obstacles: exact ? const [] : obstaclesFor(subjects, among: occupants),
       group: [for (final (_, rect) in moving) rect],
       anchor: anchor,
     );

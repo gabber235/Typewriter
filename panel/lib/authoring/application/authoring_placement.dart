@@ -359,6 +359,26 @@ final class CanvasCenters {
 final canvasCentersProvider = Provider<CanvasCenters>((_) => CanvasCenters());
 
 extension CreatedResourcePlacement on AuthoringEdit {
+  /// The places of [among] that [placed] has to keep clear of. What carries
+  /// others is no obstacle for them, only for another one that carries.
+  Iterable<GraphGridRect> obstaclesFor(
+    Iterable<skir.ResourceId> placed, {
+    required Iterable<skir.ResourceId> among,
+  }) {
+    final checked =
+        catalog ?? (throw StateError("The editor catalog is unavailable"));
+    bool carries(skir.ResourceId id) => switch (resource(id)) {
+      final record? => checked.carries(record.configuration),
+      null => false,
+    };
+    final carrying = placed.any(carries);
+    return [
+      for (final id in among)
+        if (!placed.contains(id) && (carrying || !carries(id)))
+          ?resource(id)?.graphRect(checked),
+    ];
+  }
+
   /// Puts what was created on its canvas where a person sees it, or near its
   /// start when that canvas is not in [seen].
   void placeCreatedResource(
@@ -392,10 +412,7 @@ extension CreatedResourcePlacement on AuthoringEdit {
     };
     final rect = const GraphIncrementalPlacer()
         .placeGroup(
-          obstacles: [
-            for (final id in siblings)
-              if (id != request.id) ?resource(id)?.graphRect(checked),
-          ],
+          obstacles: obstaclesFor([request.id], among: siblings),
           group: [original],
           anchor: seen?[owner] ?? original.center,
         )

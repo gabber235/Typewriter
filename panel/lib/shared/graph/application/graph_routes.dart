@@ -14,10 +14,11 @@ final class GraphRoutes {
   List<GraphPlacedEdge> place(GraphLayoutResult layout) {
     final cellSize = layout.data.cellSize;
     final router = GraphRouter(clearance: cellSize / 2);
-    // What is only read, such as a caption, lies below the lines.
+    // What is only read, such as a caption, lies below the lines, and so does
+    // what others lie on.
     final cards = [
       for (final placed in layout.placementsById.values)
-        if (placed.element.takesFocus) placed,
+        if (placed.element.blocks) placed,
     ];
     final stands = {for (final card in cards) card.id: card.bounds};
     // Only lines near these can need another way.
@@ -96,7 +97,7 @@ final class GraphRoutes {
               to: to,
               obstacles: [
                 for (final placed in layout.paintOrder)
-                  if (placed.element.takesFocus &&
+                  if (placed.element.blocks &&
                       placed.bounds.overlaps(near) &&
                       (!layout.movingIds.contains(placed.id) ||
                           placed.id == edge.source ||

@@ -1,6 +1,5 @@
 package com.typewritermc.extensions.conformance
 
-import com.typewritermc.authoring.GraphLayout
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.HierarchyPath
 import com.typewritermc.authoring.PlacementSdkProvider
@@ -17,12 +16,13 @@ import com.typewritermc.discovery.Authoring
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.discovery.TypewriterRegistrar
+import com.typewritermc.elements.Element
 import com.typewritermc.elements.Entry
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.orElse
 import com.typewritermc.library.Book
 import com.typewritermc.library.BookPages
-import com.typewritermc.library.Page
+import com.typewritermc.library.GraphPage
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.AppliedPresentation
 import com.typewritermc.presentation.TextLines
@@ -100,9 +100,8 @@ data class SyntheticPage(
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
     override val priority: Int = 0,
-    override val elements: List<Ref<PageElements.Page, ConformanceEntry>> = emptyList(),
-) : Page,
-    GraphLayout
+    override val elements: List<Ref<PageElements.Page, Element>> = emptyList(),
+) : GraphPage
 
 object SyntheticPageEditor : Authoring {
     val syntheticPageView =

@@ -371,7 +371,12 @@ class _FieldFrame extends StatelessWidget {
       onTap: enabled ? onEnter : null,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          minHeight: shape.compact ? 28 : controlHeight,
+          minHeight: switch (shape) {
+            // The surface it stands in gives the room around it.
+            FieldShape(bare: true) => 0,
+            FieldShape(compact: true) => 28,
+            _ => controlHeight,
+          },
         ),
         child: IconTheme.merge(
           data: IconThemeData(size: 18, color: iconColor),

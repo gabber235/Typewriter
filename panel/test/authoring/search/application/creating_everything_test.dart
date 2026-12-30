@@ -115,7 +115,10 @@ void main() {
 
     expect(people, isNotEmpty);
     expect(sequence, isNotEmpty);
-    expect(people.intersection(sequence), isEmpty);
+    expect(people.intersection(sequence), {
+      "Area",
+      "Note",
+    }, reason: "both hold what is only there for who writes");
 
     Future<Iterable<String>> pages(String others) async {
       search.updateQuery("$others action:Create");
@@ -130,7 +133,9 @@ void main() {
       )).values.map((value) => value.text);
     }
 
-    final forPeople = await pages('type:"${people.first}"');
+    final forPeople = await pages(
+      'type:"${people.difference(sequence).first}"',
+    );
     expect(forPeople, contains("People of the harbour"));
     expect(forPeople, isNot(contains("Arrival at the quay")));
   });

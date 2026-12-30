@@ -9,6 +9,8 @@ import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.discovery.CatalogAssembly
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.assemble
+import com.typewritermc.elements.ElementDefinition
+import com.typewritermc.elements.EntryDefinition
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.inputExpression
 import com.typewritermc.expression.listExpr
@@ -125,21 +127,24 @@ val CorePlacesTest by testSuite {
         deletePolicies(BookPages.contract.id) shouldBe listOf(RelationDeletePolicy.CASCADE, RelationDeletePolicy.CLEAR)
     }
 
-    test("an element name must be present and on one line") {
-        val rules =
-            assembly.configuration
-                .filter { it.origin.owner == com.typewritermc.elements.ElementDefinition.id }
-                .flatMap { it.rules }
-                .map { it.descriptor.predicate }
-
-        fun accepted(name: String) =
-            rules.all {
+    test("the name of an element is on one line, and an entry has one") {
+        fun accepted(
+            name: String,
+            vararg owners: TypeDefinitionId,
+        ) = assembly.configuration
+            .filter { it.origin.owner in owners }
+            .also { found -> owners.toSet() shouldBe found.map { it.origin.owner }.toSet() }
+            .flatMap { it.rules }
+            .map { it.descriptor.predicate }
+            .all {
                 com.typewritermc.expression.evaluate(it, "configured_value" to DataValue.StringValueWrapper(name)) ==
                     com.typewritermc.authoring.Availability
                         .Available(DataValue.BooleanWrapper(true))
             }
+        val names = listOf("Intro", "", "first\nsecond")
 
-        listOf("Intro", "", "first\nsecond").map(::accepted) shouldBe listOf(true, false, false)
+        names.map { accepted(it, ElementDefinition.id) } shouldBe listOf(true, true, false)
+        names.map { accepted(it, ElementDefinition.id, EntryDefinition.id) } shouldBe listOf(true, false, false)
     }
 
     test("the taxonomy workspace places tags on a graph from top to bottom and renders them as items") {

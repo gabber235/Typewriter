@@ -13,6 +13,7 @@ export "deletion_losses_list.dart";
 export "engine_actions.dart";
 export "engine_live_views.dart";
 export "field_finder.dart";
+export "in_place_writer.dart";
 export "incoming_links_table.dart";
 export "link_inputs_editor.dart";
 export "player_head.dart";

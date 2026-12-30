@@ -87,4 +87,87 @@ void main() {
       }
     }
   });
+
+  group("with carriers", () {
+    GraphElement element(
+      String id,
+      int x,
+      int y, {
+      int width = 4,
+      int height = 1,
+      bool carries = false,
+    }) => GraphElement(
+      id: _id(id),
+      x: x,
+      y: y,
+      width: width,
+      height: height,
+      carries: carries,
+      builder: (_) => const SizedBox.shrink(),
+    );
+    GraphEdge line(String from, String to) => GraphEdge(
+      id: "$from to $to",
+      source: _id(from),
+      target: _id(to),
+      color: Colors.grey,
+    );
+    GraphData tidied(GraphData data) {
+      final moves = {for (final move in graphTidied(data)) move.id: move};
+      return GraphData(
+        cellSize: data.cellSize,
+        edges: data.edges,
+        elements: [
+          for (final it in data.elements)
+            it.copyWith(x: moves[it.id]?.x ?? it.x, y: moves[it.id]?.y ?? it.y),
+        ],
+      );
+    }
+
+    test("what lies on one stays on it, and the carriers follow the lines", () {
+      final after = tidied(
+        GraphData(
+          cellSize: 50,
+          elements: [
+            element("early", 0, 0, width: 12, height: 6, carries: true),
+            element("a", 1, 1),
+            element("b", 6, 3),
+            element("late", 3, 20, width: 6, height: 4, carries: true),
+            element("c", 4, 21),
+          ],
+          edges: [line("a", "b"), line("b", "c")],
+        ),
+      );
+      final places = {for (final it in after.elements) it.id.id: it.place};
+
+      final carriers = GraphCarriers(after.elements);
+      expect(
+        {
+          for (final id in ["a", "b", "c"]) id: carriers.holderOf(_id(id))?.id,
+        },
+        {"a": "early", "b": "early", "c": "late"},
+      );
+      expect(places["b"]!.y, places["a"]!.y);
+      expect(places["late"]!.x, greaterThan(places["early"]!.right));
+      expect(graphTidied(after), isEmpty);
+    });
+
+    test("what would no longer fit on one stays as it was on it", () {
+      final after = tidied(
+        GraphData(
+          cellSize: 50,
+          elements: [
+            element("narrow", 0, 0, width: 6, height: 6, carries: true),
+            element("a", 1, 1),
+            element("b", 1, 3),
+          ],
+          edges: [line("a", "b")],
+        ),
+      );
+
+      expect(
+        [for (final it in after.elements) (it.x, it.y)],
+        [(0, 0), (1, 1), (1, 3)],
+      );
+    });
+  });
 }

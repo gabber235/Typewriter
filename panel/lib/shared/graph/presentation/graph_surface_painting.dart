@@ -27,6 +27,9 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     around((canvas) {
       if (film > 0) _paintFilm(canvas);
       _paintDots(canvas, drawing);
+    });
+    _paintGrounds(context, offset, drawing);
+    around((canvas) {
       for (final MapEntry(key: id, value: slot) in hold.value.slots.entries) {
         canvas.drawPath(
           _shapeOf(id, slot),
@@ -39,6 +42,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     _paintChildren(context, offset);
     around((canvas) {
       _paintLabels(canvas, edges, drawing);
+      _paintGroundTitles(canvas, drawing);
       _paintNames(canvas, drawing);
       _paintCalls(canvas, drawing);
       _paintMarks(canvas);
@@ -360,7 +364,8 @@ extension _GraphSurfacePainting on RenderGraphSurface {
   void _paintSketches(Canvas canvas, PageDrawing? drawing) {
     for (final placed in graphLayout.paintOrder) {
       final sketch = placed.element.sketch;
-      if (sketch == null || !placed.isVisibleIn(viewport)) continue;
+      if (sketch == null || placed.element.carries) continue;
+      if (!placed.isVisibleIn(viewport)) continue;
       final mounted = visibleIds.contains(placed.id);
       if (mounted && detail == 1) continue;
       final shows =
@@ -441,44 +446,53 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     canvas.restore();
   }
 
+  void _paintEach(
+    PaintingContext context,
+    Offset offset,
+    bool Function(GraphPlacedElement) which,
+  ) {
+    var child = firstChild;
+    while (child != null) {
+      final parentData = child.parentData! as GraphSurfaceParentData;
+      if (which(parentData.placed!)) {
+        final openness = _opennessOf(parentData.placed!.id);
+        final at = parentData.offset + offset;
+        final shown = child;
+        if (film > 0) {
+          final (low, high) = GraphFilm.of(_glowOf(parentData.placed!.id));
+          context.pushColorFilter(
+            at,
+            GraphFilm.filter(
+              low,
+              high,
+              film,
+              card: parentData.placed!.element.sketch?.ground,
+            ),
+            (context, at) => context.paintChild(shown, at),
+          );
+        } else if (openness == 1) {
+          context.paintChild(child, at);
+        } else {
+          context.pushOpacity(
+            at,
+            (openness * 255).round(),
+            (context, at) => context.paintChild(shown, at),
+          );
+        }
+      }
+      child = parentData.nextSibling;
+    }
+  }
+
   void _paintChildren(PaintingContext context, Offset offset) {
     void each(
       PaintingContext context,
       bool Function(GraphPlacedElement) which,
-    ) {
-      var child = firstChild;
-      while (child != null) {
-        final parentData = child.parentData! as GraphSurfaceParentData;
-        if (which(parentData.placed!)) {
-          final openness = _opennessOf(parentData.placed!.id);
-          final at = parentData.offset + offset;
-          final shown = child;
-          if (film > 0) {
-            final (low, high) = GraphFilm.of(_glowOf(parentData.placed!.id));
-            context.pushColorFilter(
-              at,
-              GraphFilm.filter(
-                low,
-                high,
-                film,
-                card: parentData.placed!.element.sketch?.ground,
-              ),
-              (context, at) => context.paintChild(shown, at),
-            );
-          } else if (openness == 1) {
-            context.paintChild(child, at);
-          } else {
-            final faded = child;
-            context.pushOpacity(
-              at,
-              (openness * 255).round(),
-              (context, at) => context.paintChild(faded, at),
-            );
-          }
-        }
-        child = parentData.nextSibling;
-      }
-    }
+    ) => _paintEach(
+      context,
+      offset,
+      (placed) => !placed.element.carries && which(placed),
+    );
 
     final held = graphLayout.movingIds;
     each(
@@ -511,7 +525,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       ..translate(offset.dx, offset.dy);
     for (final id in held) {
       final placed = graphLayout.placementsById[id];
-      if (placed == null || !placed.element.takesFocus) continue;
+      if (placed == null || !placed.element.blocks) continue;
       context.canvas.drawPath(
         _shapeOf(id, placed.bounds.shift(ShapeShadow.falls)),
         ShapeShadow.paintOf(style.shadow),
@@ -533,7 +547,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     final places = _labels.place(
       graphLayout.glides ? edges : graphLayout.edges,
       graphLayout.paintOrder
-          .where((placed) => placed.element.takesFocus)
+          .where((placed) => placed.element.blocks)
           .map((placed) => placed.bounds),
       measure: (label) => wordsOf(label).size,
     );
@@ -577,7 +591,10 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     final whole = pointed?.element.sketch == null
         ? null
         : _word(pointed!.element.sketch!.label, 12, 320, 600);
-    final taken = [if (whole != null) aboveOf(pointed!, whole)];
+    final taken = [
+      if (whole != null) aboveOf(pointed!, whole),
+      for (final (_, _, area) in _groundTitles()) area,
+    ];
     bool free(Rect area) => !taken.any(area.inflate(4 * _pixel).overlaps);
     for (final placed in graphLayout.landmarks) {
       if (placed.id == marks.pointed) continue;
@@ -588,6 +605,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         // Between others it takes the room there is.
         final wide = aboveOf(placed, words);
         final end = graphLayout.paintOrder
+            .where((placed) => !placed.element.carries)
             .map((placed) => placed.bounds)
             .followedBy(taken)
             .where(wide.overlaps)
@@ -671,6 +689,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     var raised = area;
     for (var i = 0; i < 4; i++) {
       final hidden = graphLayout.paintOrder
+          .where((placed) => !placed.element.carries)
           .where((placed) => placed.bounds.overlaps(raised))
           .map((placed) => placed.bounds.top)
           .minOrNull;

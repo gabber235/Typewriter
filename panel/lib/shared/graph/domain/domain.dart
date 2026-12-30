@@ -5,6 +5,7 @@
 library;
 
 export "edge_side.dart";
+export "graph_carriers.dart";
 export "graph_data.dart";
 export "graph_drag_data.dart";
 export "graph_edge.dart";

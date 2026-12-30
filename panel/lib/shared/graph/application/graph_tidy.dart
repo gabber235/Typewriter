@@ -1,55 +1,82 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// The moves that tidy up [data], or [only] some of its elements. What stands
-/// inside another element goes along with it.
+/// The moves that tidy up [data], or [only] some of its elements.
+///
+/// A carrier goes as one card, with what lies on it. That is tidied on its own
+/// first, and stays as it was when it would no longer lie on its carrier.
 List<GraphMoveCommitPayload> graphTidied(
   GraphData data, {
   Set<GraphIdentifier>? only,
 }) {
-  final chosen = [
+  final carriers = GraphCarriers(data.elements);
+  final chosen = {
     for (final element in data.elements)
-      if (element.takesFocus && (only?.contains(element.id) ?? true)) element,
-  ];
-  GraphElement holderOf(GraphElement element) => chosen.firstWhere(
-    (other) =>
-        other != element && element.inside(other) && !other.inside(element),
-    orElse: () => element,
-  );
-  final holders = {for (final element in chosen) element: holderOf(element)};
+      if (element.takesFocus && (only?.contains(element.id) ?? true))
+        element.id: element.place,
+  };
   final tidy = GraphTidy(
     flowsDown: data.edges.any(
       (edge) =>
           edge.sourceSide == EdgeSide.bottom || edge.sourceSide == EdgeSide.top,
     ),
   );
-  final places = tidy.place(
-    cards: {
-      for (final element in chosen)
-        if (holders[element] == element)
-          element.id: GraphGridRect(
-            x: element.x,
-            y: element.y,
-            width: element.width,
-            height: element.height,
-          ),
-    },
-    links: [
-      for (final edge in data.edges)
-        // Against the reading direction, the line leads to where it starts.
-        if (edge.sourceSide case EdgeSide.top || EdgeSide.left)
-          (edge.target, edge.source)
-        else
-          (edge.source, edge.target),
-    ],
-  );
+  final holders = {
+    for (final element in data.elements)
+      element.id: carriers.holderOf(element.id),
+  };
+
+  /// The one of [among] that [id] is or lies on.
+  GraphIdentifier? memberOf(
+    GraphIdentifier id,
+    Map<GraphIdentifier, GraphGridRect> among,
+  ) {
+    for (GraphIdentifier? at = id; at != null; at = holders[at]) {
+      if (among.containsKey(at)) return at;
+    }
+    return null;
+  }
+
+  final moved = <GraphIdentifier, GraphGridRect>{};
+  final levels = <GraphIdentifier?, Map<GraphIdentifier, GraphGridRect>>{};
+  for (final MapEntry(key: id, value: place) in chosen.entries) {
+    (levels[holders[id]] ??= {})[id] = place;
+  }
+  for (final MapEntry(key: holder, value: cards) in levels.entries) {
+    final places = tidy.place(
+      cards: cards,
+      links: [
+        for (final edge in data.edges)
+          if ((memberOf(edge.source, cards), memberOf(edge.target, cards))
+              case (final source?, final target?) when source != target)
+            // Against the reading direction, the line leads to where it starts.
+            if (edge.sourceSide case EdgeSide.top || EdgeSide.left)
+              (target, source)
+            else
+              (source, target),
+      ],
+    );
+    final ground = data.keyedElements[holder]?.place;
+    if (ground != null && !places.values.every(ground.contains)) continue;
+    moved.addAll(places);
+  }
+
+  (int, int) shiftOf(GraphIdentifier id) {
+    final (x, y) = switch (holders[id]) {
+      final holder? => shiftOf(holder),
+      null => (0, 0),
+    };
+    final from = data.keyedElements[id]!.place;
+    final to = moved[id] ?? from;
+    return (x + to.x - from.x, y + to.y - from.y);
+  }
+
   return [
-    for (final MapEntry(key: element, value: holder) in holders.entries)
-      if (places[holder.id] case final place?
-          when place.x != holder.x || place.y != holder.y)
+    for (final element in data.elements)
+      if (shiftOf(element.id) case (final dx, final dy) when (dx, dy) != (0, 0))
         GraphMoveCommitPayload(
           id: element.id,
-          x: element.x + place.x - holder.x,
-          y: element.y + place.y - holder.y,
+          x: element.x + dx,
+          y: element.y + dy,
         ),
   ];
 }

@@ -99,11 +99,19 @@ List<SelectionOperation> resourceSelectionOperationsFor(
   final document = observed.value;
   if (document == null) return [];
   final ids = targets.toSet().toList(growable: false);
+  final canMutate = ResourceOperationSurface.maybeOf(ref.context)?.canMutate;
   final navigation = [
     if (ids.length == 1)
-      ResourceOpenOperation(
-        AuthoringResourceIdentifier.inScope(scope, ids.single),
-      ),
+      if (document.resource(ids.single) case final record?
+          when (canMutate?.call() ?? false) &&
+              document.catalog.isWrittenInPlace(record.configuration))
+        WriteInPlaceOperation(
+          AuthoringResourceIdentifier.inScope(scope, ids.single),
+        )
+      else
+        ResourceOpenOperation(
+          AuthoringResourceIdentifier.inScope(scope, ids.single),
+        ),
   ];
   final invocation = captureResourceOperationInvocation(
     document: document,
@@ -111,22 +119,31 @@ List<SelectionOperation> resourceSelectionOperationsFor(
     invocationId: skir.InvocationId(value: "operation-resolution"),
   );
   final resolved = ref.watch(resourceOperationsProvider(scope, invocation));
+  final surround = SurroundOperation.of(
+    document,
+    scope,
+    ids,
+    canMutate: canMutate,
+  );
   // The operations stay while they are read again. A row that went away would
   // end the hold of whoever is holding it.
   if (resolved.isLoading && !resolved.hasValue) {
     return [
       ...navigation,
+      ?surround,
       const _UnavailableResourceOperation("Loading operations"),
     ];
   }
   if (resolved.hasError) {
     return [
       ...navigation,
+      ?surround,
       const _UnavailableResourceOperation("Resource operations unavailable"),
     ];
   }
   return [
     ...navigation,
+    ?surround,
     for (final operation in resolved.requireValue.operations)
       if (operation.availability != skir.OperationAvailability.hidden)
         ResourceSelectionOperation.create(
@@ -134,7 +151,7 @@ List<SelectionOperation> resourceSelectionOperationsFor(
           invocation: invocation,
           operation: operation,
           about: _nameOf(document, ids),
-          canMutate: ResourceOperationSurface.maybeOf(ref.context)?.canMutate,
+          canMutate: canMutate,
           prepareAhead: _asksNothing(document, operation.definition.capability)
               ? () => ref
                     .read(preparedAheadProvider(scope))

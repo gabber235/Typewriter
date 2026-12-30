@@ -35,6 +35,23 @@ void main() {
     expect(shape.contains(const Offset(50, 50)), isFalse);
   });
 
+  testWidgets("a thing cut into a shape has that shape, whatever is in it", (
+    tester,
+  ) async {
+    final shape = await shapeOf(
+      tester,
+      ClipPath(
+        clipper: const ShapeBorderClipper(
+          shape: PaperSheetShape(corner: Radius.circular(4)),
+        ),
+        child: card(200, 200),
+      ),
+    );
+
+    expect(shape.contains(const Offset(196, 196)), isFalse);
+    expect(shape.contains(const Offset(4, 196)), isTrue);
+  });
+
   testWidgets("a side that is further away is shorter", (tester) async {
     final shape = await shapeOf(
       tester,

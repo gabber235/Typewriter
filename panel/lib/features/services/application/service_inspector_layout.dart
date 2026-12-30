@@ -117,6 +117,7 @@ skir.PresentationNode _inspectorCard(
 ) => _inspectorNode(
   id,
   skir.PresentationElement.createContainer(
+    shape: skir.PresentationContainerShape.rounded,
     foregroundColor: null,
     transition: null,
     shadows: const [],

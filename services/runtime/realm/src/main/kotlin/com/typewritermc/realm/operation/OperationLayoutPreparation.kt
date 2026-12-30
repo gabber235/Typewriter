@@ -2,6 +2,7 @@
 
 package com.typewritermc.realm.operation
 
+import com.typewritermc.authoring.CarrierDefinition
 import com.typewritermc.authoring.CheckedWriteResult
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphLayoutDefinition
@@ -13,6 +14,8 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.typedAt
 import com.typewritermc.operations.OperationPreparation
 import com.typewritermc.realm.authoring.RelationReads
+import com.typewritermc.realm.authoring.graphPlacementLocation
+import com.typewritermc.realm.authoring.placementLocation
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.encodeGeneratedDefault
 import com.typewritermc.types.ownsResources
@@ -41,8 +44,8 @@ internal class OperationLayoutPreparation(
     ) {
         if (isEmpty() || !destination.isA(GraphLayoutDefinition.id)) return
         val members = destination.ownedMembers(this)
-        val moving = mapNotNull { it.graphPlacement() ?: it.freshGraphPlacement() }
-        val occupants = members.filterNot { it in this }.mapNotNull { it.graphPlacement() }
+        val moving = mapNotNull { id -> (id.graphPlacement() ?: id.freshGraphPlacement())?.let { id.at(it) } }
+        val occupants = members.filterNot { it in this }.mapNotNull { id -> id.graphPlacement()?.let { id.at(it) } }
         val placed = with(relations.reads) { GraphGroupPlacement.place(moving, occupants, anchor) }
         placed.forEach { (draft, placement) ->
             draft.setX(placement.x)
@@ -50,9 +53,11 @@ internal class OperationLayoutPreparation(
         }
     }
 
+    private fun ResourceId.at(placement: ValueLocation) = LocatedGraphMember(placement, carries = isA(CarrierDefinition.id))
+
     private fun ResourceId.isA(type: TypeDefinitionId): Boolean {
         relations.observeForm(this)
-        val record = requireNotNull(relations.resources[this]) { "The destination no longer exists." }
+        val record = requireNotNull(relations.resources[this]) { "Resource $value no longer exists." }
         return relations.catalog.checked.isNominalSubtype(record.configuration.definition, type)
     }
 

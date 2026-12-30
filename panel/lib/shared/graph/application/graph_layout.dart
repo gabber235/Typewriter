@@ -353,7 +353,7 @@ class GraphLayoutResult {
       : paintOrder.firstWhereOrNull(
           (other) =>
               other.element.priority < placed.element.priority &&
-              placed.element.inside(other.element),
+              other.element.place.contains(placed.element.place),
         );
 
   GraphPlacedEdge? edge(String id) =>
