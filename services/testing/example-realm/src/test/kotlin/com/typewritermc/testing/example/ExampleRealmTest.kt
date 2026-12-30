@@ -5,12 +5,14 @@ import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.pages.DefinitionDefinition
+import com.typewritermc.engine.pages.SequencePageDefinition
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.extensions.basic.events.PlayerJoin
 import com.typewritermc.extensions.basic.events.PlayerJoinDefinition
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.library.BookDefinition
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.library.title
@@ -21,6 +23,7 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.runBlocking
 import skirout.editor.v1.type_catalog.RecordForm
@@ -67,6 +70,20 @@ val ExampleRealmTest by testSuite {
                 .filter { it.definition.id !in held }
                 .map { it.display.name }
                 .shouldBeEmpty()
+        }
+    }
+
+    test("every part of the catalog comes from the module that declares it, not from the engine it arrives in") {
+        runBlocking {
+            val published = savedContent(shipped, exampleContent).catalog
+            val declared = catalogSources(artifacts("artifacts"), shipped, published)
+            val sourceOf = published.types.zip(declared.types) { type, source -> type.definition.id to declared.sources[source] }.toMap()
+
+            sourceOf[BookDefinition.id] shouldBe CatalogSource("typewritermc:realm", SourceKind.REALM)
+            sourceOf[SequencePageDefinition.id] shouldBe CatalogSource("com.typewritermc:engine-core", SourceKind.ENGINE)
+            sourceOf[PlayerJoinDefinition.id] shouldBe CatalogSource("typewritermc:basic", SourceKind.EXTENSION)
+            val layout = published.presentations.indexOfFirst { it.owner.localIdentity.contains("SequencePageEditor") }
+            declared.sources[declared.presentations[layout]] shouldBe CatalogSource("com.typewritermc:engine-core", SourceKind.ENGINE)
         }
     }
 

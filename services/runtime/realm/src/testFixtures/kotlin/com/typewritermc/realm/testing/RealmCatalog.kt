@@ -78,6 +78,12 @@ data class RealmCatalog(
         return RealmCatalogIncarnation(assembly, deployment)
     }
 
+    /** The provider that declares each type these artifacts contribute, which the published catalog does not tell. */
+    fun typeOrigins(): Map<TypeDefinitionId, ProviderOrigin> =
+        loadRealmProviders(realm + artifacts, DeploymentFacts()).use { deployment ->
+            deployment.providers.contributions.declarations.associate { it.definition.id to it.origin }
+        }
+
     companion object {
         /** The typewriter API artifact, which declares the core types. */
         val typewriterApi = GeneratedProviderArtifact(ArtifactId("typewriter"), Book::class.codeSource())

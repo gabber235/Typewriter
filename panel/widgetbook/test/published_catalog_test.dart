@@ -1,0 +1,137 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook_workspace/data/authoring/published_catalog.dart";
+
+void main() {
+  for (final (name, definitions, published) in [
+    ("a server", ExampleRealm.shipped, PublishedCatalog.shipped),
+    ("conformance", ExampleRealm.conformance, PublishedCatalog.conformance),
+  ]) {
+    group("the catalog of $name", () {
+      final catalog = definitions.catalog.snapshot;
+
+      test("has a part for every type and presentation it publishes", () {
+        expect([
+          for (final part in published.parts)
+            if (part is PublishedTypePart) part.type!.definition.id,
+        ], unorderedEquals([for (final it in catalog.types) it.definition.id]));
+        expect([
+          for (final part in published.parts)
+            if (part is PublishedLook) part.material,
+        ], unorderedEquals(catalog.presentationMaterials));
+        expect(
+          {
+            for (final part in published.parts)
+              if (part is PublishedLook) part.material.provider,
+          },
+          {for (final it in catalog.presentations) it.id},
+          reason: "a presentation without a layout is missing",
+        );
+        expect({
+          for (final part in published.parts) part.key,
+        }, hasLength(published.parts.length));
+      });
+
+      test("shows each part in the example content or says why not", () {
+        final silent = <String>[];
+        for (final part in published.parts) {
+          final said = switch (part.example) {
+            ShownPart(:final location) =>
+              published.document.resource(location.resource) != null,
+            MadePart(:final type) =>
+              definitions.catalog.creatableTypes.contains(type.definition),
+            UnseenPart(:final reason) => reason.isNotEmpty,
+          };
+          if (!said) silent.add("${part.source.name}: ${part.name}");
+        }
+        expect(silent.join("\n"), isEmpty);
+      });
+
+      test("shows a presentation only where the panel really picks it", () {
+        for (final part in published.parts.whereType<PublishedLook>()) {
+          if (part.example case ShownPart(:final location)
+              when location.path.segments.isEmpty) {
+            final record = published.document.resource(location.resource)!;
+            expect(
+              definitions.catalog.selectPresentation(
+                record.configuration,
+                part.role,
+              ),
+              isA<SelectedEditorPresentation>().having(
+                (it) => it.material,
+                "material",
+                part.material,
+              ),
+              reason: part.name,
+            );
+          }
+        }
+      });
+
+      test("has the example content whole", () {
+        final document = published.document;
+        final books = definitions.catalog.snapshot.types.firstWhere(
+          (it) => it.searchKey == "book",
+        );
+        expect(document.realmRoot, isNotNull, reason: "one Realm, one root");
+        expect(
+          document
+              .instancesOf(books.definition.id)
+              .map(document.relations.ownerOf)
+              .toSet(),
+          hasLength(1),
+          reason: "every book is in the one library",
+        );
+        expect(document.relations.problems, isEmpty);
+        expect(published.document.relations.resourceProblems, isEmpty);
+      });
+    });
+  }
+
+  test("offers to make a type that no content has", () {
+    final published = PublishedCatalog.of(ExampleRealm.shipped);
+    final document = published.document;
+    final catalog = document.catalog;
+    final made = [
+      for (final part in published.parts.whereType<PublishedTypePart>())
+        if (part.example case MadePart(:final type)) (part, type),
+    ];
+
+    expect(made, isNotEmpty);
+    for (final (part, type) in made) {
+      final wanted = part.type!.definition.id;
+      expect(catalog.creatableTypes, contains(type.definition));
+      expect(
+        catalog.isNominalSubtype(type.definition, wanted),
+        isTrue,
+        reason: "making it shows ${part.name}",
+      );
+      expect(
+        document.entries.values.where(
+          (it) => catalog.isNominalSubtype(
+            it.content.configuration.definition,
+            wanted,
+          ),
+        ),
+        isEmpty,
+        reason: "${part.name} is already in the content",
+      );
+    }
+  });
+
+  test("knows a page and its layout from the engine core, not from the engine "
+      "it arrives in", () {
+    final sequence = PublishedCatalog.shipped.parts.where(
+      (it) => it.name == "Sequence" && it.source.name == "engine-core",
+    );
+
+    expect(
+      sequence.whereType<PublishedLook>().map((it) => it.role),
+      contains(skir.PresentationRole.workspace),
+    );
+    expect(sequence.whereType<PublishedTypePart>(), isNotEmpty);
+  });
+}

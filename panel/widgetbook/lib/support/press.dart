@@ -215,6 +215,16 @@ class PressedAtStartState extends State<PressedAtStart> {
   /// The presses still to make, because their control is not there yet.
   List<Press> get waiting => List.unmodifiable(_waiting);
 
+  /// Makes [presses] too, once those before them are made.
+  void press(List<Press> presses) {
+    final idle = _waiting.isEmpty;
+    _waiting.addAll(presses);
+    if (idle) _checkNextFrame();
+  }
+
+  /// Leaves out what is still [waiting], such as when what it was for is gone.
+  void stop() => _waiting.clear();
+
   @override
   void initState() {
     super.initState();
@@ -237,6 +247,7 @@ class PressedAtStartState extends State<PressedAtStart> {
   }
 
   void _pressWhenReady() {
+    if (_waiting.isEmpty) return;
     final press = _waiting.first;
     if (press._typed case final text?) {
       if (_type(text.substring(0, _typed + 1))) _typed++;
