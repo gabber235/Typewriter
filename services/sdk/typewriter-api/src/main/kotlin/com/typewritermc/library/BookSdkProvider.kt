@@ -64,6 +64,7 @@ object BookConfigurationProvider : Authoring {
                 opaque()
             }
             condition { initialize { true } }
+            reuse { initialize { Reuse.Once } }
         }
 }
 

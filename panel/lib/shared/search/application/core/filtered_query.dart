@@ -336,6 +336,18 @@ final class FilteredQuery {
     );
   }
 
+  /// This with every filter as [change] makes it, all in their own place.
+  FilteredQuery changingFilters(SearchFilter Function(SearchFilter) change) =>
+      FilteredQuery(
+        definitions,
+        field: field,
+        cursor: cursor,
+        marks: {
+          for (final MapEntry(:key, :value) in marks.entries)
+            key: change(value),
+        },
+      );
+
   /// This query with the cursor at [cursor]. When that leaves the [draft], its
   /// value is [left], if it has one by then.
   FilteredQuery at(int cursor, {SearchFilterValue? left}) {

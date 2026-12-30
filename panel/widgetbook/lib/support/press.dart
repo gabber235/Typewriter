@@ -26,8 +26,8 @@ List<Press> pressesInSidebar(BuildContext context, List<Press> presses) => [
 /// shows at once.
 ///
 /// It is a real click on the real control: the story waits until the control
-/// is there and holds still, scrolls to it when it is further down the page, and
-/// then presses it.
+/// is there to see and holds still, scrolls to it when it is further down the
+/// page, and then presses it.
 final class Press {
   /// Presses the control that reads [label], as its text, its title, its
   /// tooltip or its spoken name.
@@ -274,7 +274,8 @@ class PressedAtStartState extends State<PressedAtStart> {
     }
     if (holdsStill &&
         press._reachesIn(found!) &&
-        _takesPresses(target!, center)) {
+        !_stillAppears(target!, center) &&
+        _takesPresses(target, center)) {
       if (press._holds case final time?) {
         _hold(center, time);
         return;
@@ -341,6 +342,28 @@ class PressedAtStartState extends State<PressedAtStart> {
     if (shown.contains(center)) return false;
     unawaited(Scrollable.ensureVisible(target, alignment: 0.5));
     return true;
+  }
+
+  /// Whether what lies at [position] in [target] still has to grow from
+  /// nothing. It has its room by then, and nobody could see or press it.
+  bool _stillAppears(RenderBox target, Offset position) {
+    var appears = false;
+    void visit(RenderObject node) {
+      if (appears) return;
+      if (node is RenderTransform) {
+        final child = node.child;
+        if (child != null &&
+            child.getTransformTo(node).determinant() == 0 &&
+            node.paintBounds.contains(node.globalToLocal(position))) {
+          appears = true;
+          return;
+        }
+      }
+      node.visitChildrenForSemantics(visit);
+    }
+
+    visit(target);
+    return appears;
   }
 
   bool _takesPresses(RenderBox target, Offset position) {

@@ -413,6 +413,9 @@ final class Panel {
       _step("fill in \"$label\" and press Enter", () async {
         await type(label, text);
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        // A browser also tells the field that its text is done, and only that
+        // ends typing.
+        await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pump(_frame);
       });
 

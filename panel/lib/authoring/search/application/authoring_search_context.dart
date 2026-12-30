@@ -432,6 +432,17 @@ extension CreationContexts on AuthoringDocument {
     );
   }
 
+  /// [filter] with the name that its place has here, when it named exactly one
+  /// place [before]. A filter that a person wrote themselves follows as well.
+  SearchFilter renamedSince(AuthoringDocument before, SearchFilter filter) {
+    final owner = catalog.ownerFilters[filter.definition.id];
+    if (owner == null) return filter;
+    final named = before.resourcesNamed(owner, filter.value.text).toList();
+    if (named.length != 1 || resource(named.single) == null) return filter;
+    final now = ownerFilter(named.single);
+    return now == null || now.text == filter.text ? filter : now;
+  }
+
   /// The key of the filter for owners like [id].
   String? _ownerKey(skir.ResourceId id) {
     final record = resource(id);
