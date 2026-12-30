@@ -2,18 +2,18 @@ package com.typewritermc.live
 
 import com.typewritermc.authoring.TypedPath
 import com.typewritermc.formula.Var
-import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.Identity
 import com.typewritermc.stored.Key
 import com.typewritermc.types.Resource
 import skirout.editor.v1.type_catalog.ValuePath
 
 /**
- * What [protagonist] is made to see of [G] now, which an extension applies. It has no value while nothing changes that, so
- * the game says it again. Handlers hear that it ended half a second late, so that whatever takes over meanwhile only
- * changes it.
+ * What [subject] is made to show of [G] now, which an extension applies. That is each player, or the engine for a
+ * [com.typewritermc.game.GameValue] without a player among its keys. It has no value while nothing changes that, so the
+ * game says it again. Handlers hear that it ended half a second late, so that whatever takes over meanwhile only changes it.
  *
  * For a [com.typewritermc.game.GameValue] it is what the overrides in force make of it, and [T] is the type that holds, or
- * [ShownByKey] when a player has several of it.
+ * [ShownByKey] when there are several of it.
  * For a kind of entry with fields of its own it is what the most important one in force says, and [T] is [ShownFields].
  *
  * ```kotlin
@@ -22,7 +22,7 @@ import skirout.editor.v1.type_catalog.ValuePath
  * ```
  */
 data class Shown<G : Resource, T : Any>(
-    @Key val protagonist: Protagonist,
+    @Key val subject: Identity,
     val value: T,
 ) : Live
 
@@ -35,7 +35,7 @@ data class ShownFields(
 }
 
 /**
- * What overrides make of a [com.typewritermc.game.GameValue] that a player has several of, by the key that tells them
+ * What overrides make of a [com.typewritermc.game.GameValue] that there are several of, by the key that tells them
  * apart, such as the slot of a hotbar. It only has those that one changes.
  */
 data class ShownByKey(

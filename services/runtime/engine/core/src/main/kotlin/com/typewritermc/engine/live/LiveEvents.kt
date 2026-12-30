@@ -8,11 +8,10 @@ import com.typewritermc.engine.events.AppliesTo
 import com.typewritermc.engine.events.EntriesOf
 import com.typewritermc.engine.events.EventBindings
 import com.typewritermc.engine.events.couldRun
+import com.typewritermc.engine.values.AppliedContent
 import com.typewritermc.engine.values.Arrival
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.EngineState
-import com.typewritermc.engine.values.HeldSubjects
-import com.typewritermc.engine.values.ThisEngine
 import com.typewritermc.engine.values.answerOf
 import com.typewritermc.events.Event
 import com.typewritermc.events.HandlerPlan
@@ -36,10 +35,10 @@ import kotlin.reflect.KClass
 /**
  * Tells handlers on `Added`, `Changed` and `Removed` of live values what changed, at most once per tick and value.
  *
- * It watches the values some handler could run for, and compares each settled answer with the one before. Who else reads
- * a value never matters here, so a new reader cannot look like a change. A value that starts or stops being watched, by
- * a join, a quit or a publication, is told with [Because.Tracking]; one still loading keeps its last answer. What a
- * player is shown ends once [shownOn] lets it go.
+ * It watches the values some handler could run for, of whoever is here, of this engine and of published entries, and
+ * compares each settled answer with the one before. Who else reads a value never matters here, so a new reader cannot
+ * look like a change. A value that starts or stops being watched, by a join, a quit or a publication, is told with
+ * [Because.Tracking]; one still loading keeps its last answer. What is shown ends once [shownOn] lets it go.
  */
 internal class LiveEvents(
     private val graph: EngineGraph,
@@ -49,7 +48,7 @@ internal class LiveEvents(
     private val shownOn: ShownOn,
     private val fire: (Event) -> Unit,
 ) : AutoCloseable {
-    private val query = WatchedValues(watched, bindings, eventShapes)
+    private val query = WatchedValues(Handlers(watched, bindings, eventShapes))
     private val observing = if (watched.isEmpty()) null else graph.observe(query)
 
     private var answers: Map<Identity, Map<LiveKey<*>, Followed>> = emptyMap()
@@ -136,36 +135,67 @@ internal data class LivePlan(
 ) {
     /** The key that says whose value it is: the first that can come and go. */
     val owner: RuleInput = shape.inputs.first { Identity::class.java.isAssignableFrom((it.type.classifier as KClass<*>).java) }
+
+    /** The kind of entry the handler takes for the key [input], or null when it takes any the key allows. */
+    fun entryAt(input: RuleInput): KClass<out Entry>? =
+        plan.params
+            .filterIsInstance<Param.Candidate>()
+            .firstOrNull { shape.entryKey(it) == input.name }
+            ?.entry
 }
 
 /** The declaration a handler on a value's lifecycle subscribes to, or null for any other handler. */
 private val HandlerPlan<*>.liveSubscription: String?
     get() = ((subscription as? HandlerSubscription.Object)?.instance as? StoredSubscription)?.declaration
 
-/** The answers of every watched value by the subject it is watched for. An unchanged subject keeps its map. */
-private data class WatchedValues(
+/** The handlers that hear of live values, which never change while an engine runs. */
+private class Handlers(
     val plans: List<LivePlan>,
     val bindings: EventBindings,
     val shapes: EventShapes,
+)
+
+/** The answers of every watched value by the subject it is watched for. An unchanged subject keeps its map. */
+private data class WatchedValues(
+    val handlers: Handlers,
 ) : Query<EngineState, Map<Identity, Map<LiveKey<*>, Followed>>> {
     context(reads: QueryReads<EngineState>)
     override fun compute(): Map<Identity, Map<LiveKey<*>, Followed>> =
-        (reads.read(HeldSubjects) + reads.read(ThisEngine)).associateWith { reads.read(WatchedOf(it, plans, bindings, shapes)) }
+        reads.read(Owners(handlers)).mapValues { (subject, plans) -> reads.read(WatchedOf(subject, plans, handlers)) }
 }
 
+/** Who and what can own a value that one of [handlers] hears of, each with the handlers on such a value. */
+private data class Owners(
+    val handlers: Handlers,
+) : Query<EngineState, Map<Identity, List<LivePlan>>> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Map<Identity, List<LivePlan>> {
+        val owners = LinkedHashMap<Identity, MutableList<LivePlan>>()
+        for (plan in handlers.plans) {
+            plan.owner
+                .candidates { entry -> reads.read(EntriesOf(plan.entryAt(plan.owner) ?: entry, null)).map { it.id } }
+                .forEach { owners.getOrPut(it) { mutableListOf() } += plan }
+        }
+        return owners
+    }
+}
+
+/** The answers of the values of [subject] that some of [plans] hears of. */
 private data class WatchedOf(
     val subject: Identity,
     val plans: List<LivePlan>,
-    val bindings: EventBindings,
-    val shapes: EventShapes,
+    val handlers: Handlers,
 ) : Query<EngineState, Map<LiveKey<*>, Followed>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Map<LiveKey<*>, Followed> =
-        plans
-            .filter {
-                it.owner.accepts(subject)
-            }.filter { (plan) ->
-                plan.couldRun(plan.event, subject, shapes[plan.event], bindings, plan.liveSubscription?.let(::StoredSubscription))
+    override fun compute(): Map<LiveKey<*>, Followed> {
+        val entry = (subject as? ResourceIdentity<*>)?.let { reads.read(AppliedContent).entry(it) }
+        return plans
+            .filter { live ->
+                val plan = live.plan
+                val subscription = plan.liveSubscription?.let(::StoredSubscription)
+                plan.couldRun(plan.event, subject, handlers.shapes[plan.event], handlers.bindings, subscription) { candidate ->
+                    entry?.takeIf { live.shape.entryKey(candidate) == live.owner.name }
+                }
             }.flatMapTo(linkedSetOf()) { it.keys(subject) }
             .associateWith { key ->
                 Followed(
@@ -175,6 +205,7 @@ private data class WatchedOf(
                     key.identities.values.map { reads.read(Arrival(it)) },
                 )
             }
+    }
 
     /** The values of [subject] this handler could run for: every combination of its other keys. */
     context(reads: QueryReads<EngineState>)
@@ -200,11 +231,7 @@ private data class WatchedOf(
     private fun LivePlan.others(
         input: RuleInput,
         subject: Identity,
-    ): List<Identity> =
-        input.candidates { entry ->
-            val candidate = plan.params.firstOrNull { it is Param.Candidate && shape.entryKey(it) == input.name } as Param.Candidate?
-            entriesFor(candidate?.entry ?: entry, subject)
-        }
+    ): List<Identity> = input.candidates { entry -> entriesFor(entryAt(input) ?: entry, subject) }
 
     context(reads: QueryReads<EngineState>)
     private fun entriesFor(

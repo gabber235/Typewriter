@@ -217,6 +217,9 @@ internal class EventBindings(
                 }
             }
 
+        /** Whether a run about [subject] needs somebody else who is here, so it depends on who that is. */
+        fun asksWhoIsHere(subject: Identity?): Boolean = free.any { it.required && !it.accepts(subject) }
+
         fun contexts(
             subject: Identity?,
             held: Set<Identity>,

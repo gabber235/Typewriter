@@ -19,15 +19,24 @@ import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.override
+import com.typewritermc.events.AfterHandler
+import com.typewritermc.events.HandlerSubscription
+import com.typewritermc.events.Param
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
+import com.typewritermc.formula.OneValue
+import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.live.Shown
+import com.typewritermc.stored.Added
 import com.typewritermc.stored.AddedEventShape
 import com.typewritermc.stored.ChangedEventShape
 import com.typewritermc.stored.RemovedEventShape
+import com.typewritermc.stored.StoredSubscription
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -131,6 +141,43 @@ val ShownWorldTest by testSuite {
 
             watching.seen.last() shouldBe Weather.Rain
             watching.seen.count { it == Weather.Rain } shouldBe 2
+        }
+    }
+
+    test("a thing of the game that no player has is told once for the server, also while nobody is here") {
+        val everywhere =
+            PublishedResource(
+                "weather",
+                PlayerWeatherDefinition.id.use(),
+                PlayerWeather(keys = emptyList(), holds = OneValue(Var.Value(Weather.Clear))),
+                export = PlayerWeatherFields.holds.path,
+            )
+        for (held in listOf(emptySet(), setOf(protagonist("alex"), protagonist("sam")))) {
+            val told = CopyOnWriteArrayList<Shown<PlayerWeather, Weather>>()
+            val handler =
+                object : AfterHandler<Added<Shown<PlayerWeather, Weather>>> {
+                    @Suppress("UNCHECKED_CAST")
+                    override val event = Added::class as KClass<Added<Shown<PlayerWeather, Weather>>>
+                    override val params = emptyList<Param>()
+                    override val subscription =
+                        HandlerSubscription.Object(StoredSubscription(ShownPlayerWeatherWeatherLiveShape().declaration))
+
+                    override suspend fun run(
+                        event: Added<Shown<PlayerWeather, Weather>>,
+                        values: List<Any?>,
+                    ) {
+                        told += event.value
+                    }
+                }
+            EventHarness(ShownPlayerWeatherWeatherLiveShape(), handler, AddedEventShape(), held = held).use { events ->
+                events.publish(FormulaPublication(everywhere, catalog = catalog).content())
+                repeat(3) { events.tick() }
+                told.shouldBeEmpty()
+
+                events.publish(FormulaPublication(everywhere, rain, catalog = catalog).content())
+                repeat(3) { events.tick() }
+                told shouldContainExactly listOf(Shown(events.engine, Weather.Rain))
+            }
         }
     }
 }

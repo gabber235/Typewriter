@@ -25,6 +25,8 @@ import com.typewritermc.formula.values.isVar
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.game.EndsAtOnce
 import com.typewritermc.game.GameValue
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.Live
@@ -52,7 +54,7 @@ import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.toJavaDuration
 
-/** What one kind of thing makes a player see, worked out for each player an extension applies it to. */
+/** What is shown of one kind of thing, worked out for each player an extension applies it to, or for this engine. */
 internal class ShownValues private constructor(
     private val shape: LiveShape<*>,
 ) : WorkedOut {
@@ -61,18 +63,16 @@ internal class ShownValues private constructor(
     private val of = shape.shownKind
 
     init {
-        require(of.isA(GameValue::class) || of.isA(ShownEntry::class)) { "Nothing can show ${of.simpleName} to a player." }
+        require(of.isA(GameValue::class) || of.isA(ShownEntry::class)) { "Nothing can show ${of.simpleName}." }
     }
 
     @Suppress("UNCHECKED_CAST")
-    override fun query(key: LiveKey<Live>): Query<EngineState, LiveAnswer<Live>> {
-        val player = key.owner as Protagonist
-        return if (of.isA(ShownEntry::class)) {
-            ShownOfEntries(player, of as KClass<out ShownEntry>)
+    override fun query(key: LiveKey<Live>): Query<EngineState, LiveAnswer<Live>> =
+        if (of.isA(ShownEntry::class)) {
+            ShownOfEntries(key.owner, of as KClass<out ShownEntry>)
         } else {
-            ShownOfGame(player, of as KClass<out GameValue>)
+            ShownOfGame(key.owner, of as KClass<out GameValue>)
         }
-    }
 
     companion object {
         fun of(shapes: List<LiveShape<*>>): List<ShownValues> =
@@ -94,49 +94,51 @@ private fun KClass<*>.isA(type: KClass<*>): Boolean = type.java.isAssignableFrom
 private val NOTHING_SHOWN = LiveAnswer.Absent(Because.Value)
 
 private fun shown(
-    player: Protagonist,
+    subject: Identity,
     value: Any,
-): LiveAnswer<Live> = LiveAnswer.Present(Shown<Resource, Any>(player, value))
+): LiveAnswer<Live> = LiveAnswer.Present(Shown<Resource, Any>(subject, value))
 
-/** Why [player] is not shown [what], whose formula failed for [reason]. Only a value that is not there is no mistake. */
+/** Why [subject] does not show [what], whose formula failed for [reason]. Only a value that is not there is no mistake. */
 private fun failed(
-    player: Protagonist,
+    subject: Identity,
     what: String?,
     reason: FormulaFailure?,
     failure: Exception,
 ): LiveAnswer<Live> {
     val missing = reason as? FormulaFailure.NoValue
-    if (missing == null) log.log(Level.WARNING, "$player is not shown $what: ${failure.message ?: reason}", failure)
+    if (missing == null) log.log(Level.WARNING, "$subject does not show $what: ${failure.message ?: reason}", failure)
     return LiveAnswer.Absent(missing?.because ?: Because.Value)
 }
 
 private val log: Logger = Logger.getLogger(ShownValues::class.java.name)
 
-/** What overrides make of the [value] of [player]. One whose formula fails shows nothing. */
+/** What overrides make of the [value] of [subject]: of a player, or of this engine when no player has one of their own. */
 private data class ShownOfGame(
-    val player: Protagonist,
+    val subject: Identity,
     val value: KClass<out GameValue>,
 ) : Query<EngineState, LiveAnswer<Live>>,
     MayBeSlow {
     context(reads: QueryReads<EngineState>)
     override fun compute(): LiveAnswer<Live> {
+        if (subject !is Protagonist && subject !is Engine) return NOTHING_SHOWN
         val resource = reads.read(ResourceOf(value)) ?: return NOTHING_SHOWN
         return try {
-            shownTo(player, resource.toSkir()) { reads.read(EngineTime) }?.let { shown(player, it) } ?: NOTHING_SHOWN
+            shownTo(subject as? Protagonist, resource.toSkir()) { reads.read(EngineTime) }?.let { shown(subject, it) } ?: NOTHING_SHOWN
         } catch (failure: FailedEvaluation) {
-            failed(player, value.simpleName, failure.reason, failure)
+            failed(subject, value.simpleName, failure.reason, failure)
         }
     }
 }
 
-/** What the most important [entries] in force for [player] says. One whose formula fails shows nothing. */
+/** What the most important [entries] in force for the player [subject] says. One whose formula fails shows nothing. */
 private data class ShownOfEntries(
-    val player: Protagonist,
+    val subject: Identity,
     val entries: KClass<out ShownEntry>,
 ) : Query<EngineState, LiveAnswer<Live>>,
     MayBeSlow {
     context(reads: QueryReads<EngineState>)
     override fun compute(): LiveAnswer<Live> {
+        val player = subject as? Protagonist ?: return NOTHING_SHOWN
         val seen =
             reads
                 .read(EntriesOf(entries, null))
@@ -149,14 +151,14 @@ private data class ShownOfEntries(
                     },
                 ).firstOrNull { reads.read(InForce(it.id, player)) } ?: return NOTHING_SHOWN
         return try {
-            shown(player, fieldsOf(seen.id))
+            shown(player, player.fieldsOf(seen.id))
         } catch (failure: FormulaReadException) {
             failed(player, seen.entry.name, failure.reason, failure)
         }
     }
 
     context(reads: QueryReads<EngineState>)
-    private fun fieldsOf(entry: ResourceIdentity<*>): ShownFields {
+    private fun Protagonist.fieldsOf(entry: ResourceIdentity<*>): ShownFields {
         val at = ValueLocation.of(entry.resource.toSkir())
         val fields =
             checkNotNull(valuesOf(reads).resourceType(at.resource)) { "$entry has no type" }
@@ -166,7 +168,7 @@ private data class ShownOfEntries(
         val owner = "the entry ${entry.resource.value}"
         return ShownFields(
             (fields - ShownEntryFields.during.path).associateWith {
-                valueAt(at.append(it), reads, owner, entry.path, askedOf(player, owner))
+                valueAt(at.append(it), reads, owner, entry.path, askedOf(this, owner))
             },
         )
     }
@@ -199,7 +201,7 @@ private data class ResourceOf(
 }
 
 /**
- * The shown values whose last override ended, which players keep seeing for half a second. Another override that starts
+ * The shown values whose last override ended, which show on for half a second. Another override that starts
  * meanwhile takes over from there, so what the game itself says does not flash up in between. [again] looks at them once
  * more when that time is over.
  */
