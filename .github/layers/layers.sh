@@ -42,7 +42,6 @@ layers_of() {
     journeys-browser | desktop) echo base jvm services flutter desktop xtask gradle gradle-outputs pub sources panel-builders builds ;;
     journeys-game) echo base jvm services desktop xtask gradle gradle-outputs sources builds ;;
     judge) echo base checks jvm services flutter desktop xtask gradle gradle-outputs pub sources panel-builders builds ;;
-    docs) echo base checks xtask ;;
     # The full deployment needs devenv itself, so it takes no tools.
     full) echo xtask gradle pub sources panel-builders builds ;;
     *) echo "::error::no kind of job is named $1" >&2; exit 2 ;;

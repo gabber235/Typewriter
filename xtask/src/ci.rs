@@ -252,7 +252,7 @@ fn a_replaced_run_has_no_gate_and_a_hung_part_still_fails_one() {
 fn no_merge_starts_a_run() {
     for entry in fs::read_dir(repository().join(".github/workflows")).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
-        // It only publishes a preview of the site, when the site changed.
+        // The documentation has its own owner, and this only publishes a preview when the site changed.
         if name == "docs.yml" {
             continue;
         }
