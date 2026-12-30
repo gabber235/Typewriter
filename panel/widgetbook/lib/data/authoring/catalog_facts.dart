@@ -2,6 +2,21 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
+extension ResourceTypes on CheckedEditorCatalog {
+  /// Whether a [type] stands on its own in a Realm, such as a page or a section,
+  /// instead of only being a value inside something else.
+  bool isResource(skir.TypeSelection type) {
+    // The root is nothing more than a resource.
+    final kinds = {
+      for (final parent in published(snapshot.realmRoot)!.definition.parents)
+        parent.definition,
+    };
+    return type.definition == snapshot.realmRoot ||
+        kinds.contains(type.definition) ||
+        nominalDefinitions(type).any(kinds.contains);
+  }
+}
+
 /// What a catalog tells about its parts in words, for all that has no
 /// description or no name of its own.
 final class CatalogFacts {
@@ -178,16 +193,38 @@ final class CatalogFacts {
     return "The field ${fields.join(", ")} of $owner";
   }
 
-  /// Why the panel shows [resource] on no page.
-  String pageless(skir.ResourceId resource) {
+  /// Why the panel shows what is at [location] on no page.
+  String pageless(skir.ValueLocation location) {
+    final resource = location.resource;
+    final holder = catalog.typeDefinitionName(
+      document.resource(resource)!.configuration.definition,
+    );
+    return location.path.segments.isEmpty
+        ? _pageless(resource, "It")
+        : "${placeName(location)} holds it. ${_pageless(resource, holder)}";
+  }
+
+  String _pageless(skir.ResourceId resource, String subject) {
     final target = document.open(resource);
     if (target is! ResourceTarget) {
-      return "The panel has no page that shows it.";
+      final [..., section, _] = [
+        resource,
+        ...document.relations.ownerPath(resource).owners,
+      ];
+      if (section == resource) {
+        return "$subject is only a name in the sidebar of the Realm. No layout says "
+            "how its page looks, so opening it leads to the home page.";
+      }
+      final name = catalog.typeDefinitionName(
+        document.resource(section)!.configuration.definition,
+      );
+      return "$subject belongs to $name, a part of the Realm that has no page, so "
+          "there is no place to look at it.";
     }
     final name = catalog.typeDefinitionName(
       document.resource(target.routed)!.configuration.definition,
     );
-    return "It belongs to a $name. That opens as one form, and the panel shows "
+    return "$subject belongs to a $name. That opens as one form, and the panel shows "
         "nothing beside it for what belongs to it.";
   }
 }

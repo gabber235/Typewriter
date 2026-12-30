@@ -20,6 +20,8 @@ extension type PanelSight(Element _root) {
         final scope = switch (element.widget) {
           PortablePresentationNodeRenderer(:final scope) => scope,
           PortableResultContent(:final scope) => scope,
+          // A field that is one search shows it without a node of its own.
+          PortableSearchInput(:final scope) => scope,
           _ => null,
         };
         return scope != null &&
@@ -35,6 +37,27 @@ extension type PanelSight(Element _root) {
       _ => false,
     },
   );
+
+  /// Every value a form shows on its own.
+  Iterable<skir.ValueLocation> get places sync* {
+    for (final element in _elements) {
+      if (element.widget case PortableLocationTarget(:final location?)) {
+        yield location;
+      }
+    }
+  }
+
+  /// Opens everything that is folded, and tells whether anything was.
+  bool unfold() {
+    final folded = [
+      for (final element in _elements)
+        if (element.widget case final RevealingFold fold when fold.folded) fold,
+    ];
+    for (final fold in folded) {
+      fold.onOpen();
+    }
+    return folded.isNotEmpty;
+  }
 
   /// Whether a form shows the value at [location], or what it is a part of. The
   /// form as a whole does not count for one of its fields.

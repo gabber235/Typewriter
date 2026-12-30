@@ -3,6 +3,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
+import "package:widgetbook_workspace/data/authoring/catalog_facts.dart";
 import "package:widgetbook_workspace/data/authoring/drawn_fields.dart";
 import "package:widgetbook_workspace/data/authoring/published_catalog.dart";
 import "package:widgetbook_workspace/support/explorer/panel_sight.dart";
@@ -52,40 +53,133 @@ void main() {
 
   const slices = 4;
   for (var slice = 0; slice < slices; slice++) {
-    testWidgets("a value shows in the form it is said to be in, "
-        "${slice + 1} of $slices", (tester) async {
-      final promised = <skir.ResourceId, Set<(String, skir.ValueLocation)>>{};
+    testWidgets("the forms show what is said to be in them, and nothing that "
+        "is said to show nowhere, ${slice + 1} of $slices", (tester) async {
+      final promised = <skir.ResourceId, Set<(PublishedPart, _At)>>{};
       for (final part in published.parts) {
+        // The other layouts are for pages, cards and searches.
+        if (part is PublishedLook &&
+            part.role != skir.PresentationRole.inspector) {
+          continue;
+        }
         for (final location in [
           if (part.example case ShownPart(:final location)) location,
           ?part.start,
         ]) {
-          if (location.path.segments.isEmpty) continue;
-          (promised[location.resource] ??= {}).add((part.name, location));
+          (promised[location.resource] ??= {}).add((part, location));
         }
       }
+      final unseen = [
+        for (final part in published.parts)
+          if (part.example is UnseenPart) part,
+      ];
+      final forms = _withForm(document).toSet();
       expect(promised.length, greaterThan(100));
-      final silent = <String>[];
+      expect(unseen, isNotEmpty);
+      expect(promised.keys.toSet().difference(forms), isEmpty);
+      final wrong = <String>{};
 
       await _openForms(
         tester,
         document,
         [
-          for (final (index, resource) in promised.keys.indexed)
+          for (final (index, resource) in forms.indexed)
             if (index % slices == slice) resource,
         ],
-        (resource, sight) {
-          for (final (name, location) in promised[resource]!) {
-            if (!sight.hasPlace(location)) {
-              silent.add("$name at ${location.path.diagnosticLabel}");
+        (resource, sight) async {
+          final where = document.catalog.typeDefinitionName(
+            document.resource(resource)!.configuration.definition,
+          );
+          final here = promised[resource] ?? const {};
+          for (final (part, location) in here) {
+            if (location.path.segments.isNotEmpty &&
+                !sight.hasPlace(location)) {
+              wrong.add(
+                "${part.name} is not at ${location.path.diagnosticLabel} in "
+                "$where",
+              );
             }
+          }
+
+          while (sight.unfold()) {
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+          for (final (part, _) in here) {
+            if (part is PublishedLook && !sight.draws(part.material)) {
+              wrong.add("the layout ${part.name} is not in $where");
+            }
+          }
+          final types = _typesIn(document, resource, sight);
+          for (final part in unseen) {
+            final drawn = switch (part) {
+              PublishedLook(:final material) => sight.draws(material),
+              PublishedTypePart(:final type) => types.contains(
+                type!.definition.id,
+              ),
+            };
+            if (drawn) wrong.add("${part.name} shows in $where");
           }
         },
       );
 
-      expect(silent.join("\n"), isEmpty);
+      expect(wrong.join("\n"), isEmpty);
     });
   }
+}
+
+typedef _At = skir.ValueLocation;
+
+/// What a person can open the form of. A book opens as one form without room
+/// beside it for the form of what belongs to it, such as its points.
+Iterable<skir.ResourceId> _withForm(AuthoringDocument document) =>
+    document.entries.keys.where(
+      (resource) => switch (document.open(resource)) {
+        ResourceTarget(:final routed, selected: _?) =>
+          document.catalog.declaresPresentation(
+            document.resource(routed)!.configuration,
+            skir.PresentationRole.workspace,
+          ),
+        _ => true,
+      },
+    );
+
+/// Every type of what the form of [resource] shows, with all it is a kind of. A
+/// value shows as soon as one of its fields does.
+Set<skir.TypeDefinitionId> _typesIn(
+  AuthoringDocument document,
+  skir.ResourceId resource,
+  PanelSight sight,
+) {
+  final catalog = document.catalog;
+  final record = document.resource(resource)!;
+  final whole = catalog.valueInEffect(record);
+  final types = <skir.TypeSelection>{};
+  for (final location in sight.places) {
+    if (location.resource != resource) continue;
+    final segments = location.path.segments.toList();
+    for (var length = 1; length <= segments.length; length++) {
+      final path = skir.ValuePath(segments: segments.take(length));
+      final declared = catalog
+          .valueTypeAt(record.configuration, path, value: whole)
+          .withoutNullableWrappers;
+      if (declared is skir.TypeUse_namedWrapper) {
+        types.add(selectionOfUse(declared.value));
+      }
+      if (whole.editorValueAt(path)?.authoredActualType case final actual?) {
+        types.add(selectionOfUse(actual));
+      }
+    }
+  }
+  return {
+    // A value that is a page or a section by its type alone is not on the page
+    // of one, so it shows nothing of it.
+    for (final type in types)
+      if (!catalog.isResource(type)) ...[
+        type.definition,
+        ...catalog.nominalDefinitions(type),
+      ],
+  };
 }
 
 /// Opens the form of each of [resources] in one panel.
@@ -93,7 +187,7 @@ Future<void> _openForms(
   WidgetTester tester,
   AuthoringDocument document,
   Iterable<skir.ResourceId> resources,
-  void Function(skir.ResourceId resource, PanelSight sight) look,
+  FutureOr<void> Function(skir.ResourceId resource, PanelSight sight) look,
 ) async {
   final panel = await tester.pumpPanel([
     signedIn(ada, organization: acme),
@@ -127,7 +221,7 @@ Future<void> _openForms(
     }
     open.value = resource;
     await tester.pump(const Duration(milliseconds: 60));
-    look(
+    await look(
       resource,
       PanelSight(tester.element(find.byKey(const ValueKey("form")))),
     );

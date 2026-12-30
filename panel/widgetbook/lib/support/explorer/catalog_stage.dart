@@ -205,7 +205,8 @@ final class CatalogStage {
       ),
       PublishedLook(role: skir.PresentationRole.inspector)
           when location.path.segments.isNotEmpty =>
-        sight.hasPlace(location),
+        sight.hasPlace(location) &&
+            sight.draws(part.material, resource: location.resource),
       PublishedLook(:final material) => sight.draws(
         material,
         resource: location.resource,
