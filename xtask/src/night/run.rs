@@ -167,6 +167,8 @@ fn with_a_short_list(ctx: &Context, section: Section, found: &mut Found) -> Resu
         if let Some(task) = tasks.iter().find(|task| task.contains(":compile")) {
             // Its tests are missing, whatever the others did.
             found.trouble = Some(format!("{task} failed"));
+        } else if let Some(missing) = &full.missing {
+            found.trouble = Some(missing.clone());
         } else if !tasks.is_empty() {
             found.trouble = None;
         }
@@ -269,21 +271,30 @@ fn whole(ctx: &Context, section: Section, found: &mut Found) -> Result<()> {
             .join(evidence::RESULTS)
             .join(suite.results())
             .join("test_run.json");
-        match results::read(&file) {
-            Ok(run) => found.ran.extend(measured::suite(suite.name(), &run)?),
-            Err(_) if ended.is_ok() => bail!("{} left no results", suite.name()),
-            Err(_) => {}
-        }
-        // The suite says it failed when a scenario did, which the scenario says better.
-        if let Err(error) = ended
-            && !found.ran.iter().any(|it| it.failure.is_some())
-        {
-            found
-                .trouble
-                .get_or_insert_with(|| format!("{}: {error:#}", suite.name()));
-        }
+        let ran = match results::read(&file) {
+            Ok(run) => Some(measured::suite(suite.name(), &run)?),
+            Err(_) => None,
+        };
+        add_suite(found, *suite, ran, ended);
     }
     Ok(())
+}
+
+/// Adds what `suite` ran, none when it left no results, and how it ended.
+fn add_suite(found: &mut Found, suite: Suite, ran: Option<Vec<Ran>>, ended: Result<()>) {
+    let said = ran
+        .iter()
+        .flatten()
+        .any(|scenario| scenario.failure.is_some());
+    let trouble = match (ended, &ran) {
+        // The suite says it failed when a scenario did, which the scenario says better.
+        (Err(_), _) if said => None,
+        (Err(error), _) => Some(format!("{}: {error:#}", suite.name())),
+        (Ok(()), None) => Some(format!("{} left no results", suite.name())),
+        (Ok(()), Some(_)) => None,
+    };
+    found.ran.extend(ran.into_iter().flatten());
+    found.trouble = found.trouble.take().or(trouble);
 }
 
 fn steps(ctx: &Context, areas: &[Area], found: &mut Found) -> Result<()> {
@@ -355,6 +366,25 @@ mod tests {
             game.contains("token abc") && game.contains("\"no\""),
             "{game}"
         );
+    }
+
+    #[test]
+    fn a_suite_that_breaks_is_told_beside_a_failure_of_another_one() {
+        let mut found = Found::default();
+        add_suite(
+            &mut found,
+            Suite::Game,
+            Some(vec![ran("opens", 5, true)]),
+            Err(anyhow::anyhow!("1 failed")),
+        );
+        assert_eq!(found.trouble, None);
+        add_suite(
+            &mut found,
+            Suite::OldestPaper,
+            None,
+            Err(anyhow::anyhow!("no build")),
+        );
+        assert!(found.trouble.unwrap().contains("no build"));
     }
 
     #[test]

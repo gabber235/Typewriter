@@ -27,6 +27,8 @@ struct Trunk {
     edited: BTreeSet<String>,
     listed: BTreeSet<String>,
     asked: RefCell<Vec<String>>,
+    /// The commit whose code does not build.
+    broken_build: Option<usize>,
 }
 
 impl Trunk {
@@ -60,11 +62,26 @@ impl Lab for &Trunk {
         times: u32,
     ) -> Result<Option<u32>> {
         self.asked.borrow_mut().push(format!("{commit} x{times}"));
+        if self.broken_build == Some(Trunk::at(commit)) {
+            anyhow::bail!("{commit} does not build");
+        }
         // Once out of 20 is not seen when it runs twice more.
         Ok(Some(match self.broken.get(test.unit.as_str()) {
             Some((_, of_20)) if *of_20 < 10 && times < 20 => 0,
             _ => self.fails(&test.unit, commit, times),
         }))
+    }
+
+    fn ever_fails(
+        &mut self,
+        section: Section,
+        test: &TestId,
+        commit: &str,
+        times: u32,
+    ) -> Result<bool> {
+        Ok(self
+            .failures(section, test, commit, times)?
+            .is_some_and(|failed| failed > 0))
     }
 
     fn failures_before_fix(&mut self, _: Section, test: &TestId, merge: &Merge) -> Result<u32> {
@@ -266,6 +283,27 @@ fn a_fix_whose_new_test_fails_on_the_code_before_it_is_kept_as_proof() {
     assert_eq!(proof.sightings[0].test.unit, "new");
     assert_eq!(proof.proven().len(), 1);
     assert!(judged("feat(realm): it").is_empty());
+}
+
+#[test]
+fn a_failure_nobody_can_look_into_is_told_unexplained_beside_the_others() {
+    let trunk = Trunk {
+        titles: vec!["feat: a", "feat: b"],
+        broken: BTreeMap::from([("a", (1, 20)), ("b", (1, 20))]),
+        broken_build: Some(0),
+        ..Trunk::default()
+    };
+    let mut incidents = Vec::new();
+    trunk.judge(
+        &night("m1", &[("a", false), ("b", false)]),
+        &[earlier("m0", &[("a", true), ("b", true)])],
+        &mut incidents,
+    );
+    assert_eq!(incidents.len(), 2);
+    for incident in incidents {
+        assert_eq!(incident.cause, Cause::Unexplained);
+        assert_eq!(incident.suspects.len(), 1, "the merge it may have been");
+    }
 }
 
 #[test]

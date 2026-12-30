@@ -233,6 +233,7 @@ fn waiting(need: Need) -> Waiting {
         need,
         worktree: crate::Context::new().root,
         process: std::process::id(),
+        since_secs: now_secs(),
     }
 }
 
@@ -256,7 +257,11 @@ fn who_starts(
         .map(|at| line[*at].as_ref().map(|it| it.need))
         .collect();
     let runs: Vec<_> = started.iter().map(|(_, started)| *started).collect();
-    admission::next(&needs, &runs, machine).map(|at| free[at])
+    let since = free
+        .first()
+        .and_then(|at| Some(line[*at].as_ref()?.since_secs));
+    let waited = Duration::from_secs(now_secs().saturating_sub(since.unwrap_or_default()));
+    admission::next(&needs, waited, &runs, machine).map(|at| free[at])
 }
 
 fn short_of_memory(holder: &str, need: Need, machine: &Machine) -> String {
@@ -723,6 +728,7 @@ mod tests {
             need,
             worktree: PathBuf::from(worktree),
             process,
+            since_secs: now_secs(),
         };
         let holder = Holder {
             name: "ready".to_owned(),

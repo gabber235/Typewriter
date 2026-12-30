@@ -2,7 +2,10 @@
 //! left, so every waiter comes to the same answer.
 //!
 //! Runs start in the order they came. One further back may pass the first only when that costs the first
-//! nothing: when both fit beside each other, or when it is over before the first could have started.
+//! nothing: when both fit beside each other, or when it is over before the first could have started. Many
+//! that each cost nothing still can together, so the first only bears that for [`PATIENCE`].
+
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +18,9 @@ const ASSUMED_MB: u64 = 8 * 1024;
 
 /// A run that keeps no more than this part of the cores busy hardly slows another down.
 const LIGHT: u64 = 4;
+
+/// How long runs may pass the first because they fit beside it.
+const PATIENCE: Duration = Duration::from_secs(5 * 60);
 
 /// What a run takes, from its earlier turns. Memory is a promise, since a machine without any stops. Cores
 /// are what it usually keeps busy: with too few of them, work only takes longer.
@@ -69,8 +75,13 @@ impl Started {
 }
 
 /// The place in `line` of the run that may start now, if any. A waiter that did not say what it needs,
-/// `None`, comes from before this and runs only alone, so nobody passes it.
-pub fn next(line: &[Option<Need>], running: &[Started], machine: &Machine) -> Option<usize> {
+/// `None`, comes from before this and runs only alone, so nobody passes it. The first has `waited` this long.
+pub fn next(
+    line: &[Option<Need>],
+    waited: Duration,
+    running: &[Started],
+    machine: &Machine,
+) -> Option<usize> {
     let front = (*line.first()?)?;
     if fits(front, running, machine) {
         return Some(0);
@@ -80,7 +91,7 @@ pub fn next(line: &[Option<Need>], running: &[Started], machine: &Machine) -> Op
         let need = (*need)?;
         let costs_nothing = need.millis.is_some_and(|(_, longest)| longest <= soonest)
             // The rest of the machine is large enough for both once what runs now is over.
-            || fits_together(front, need, running, machine);
+            || waited < PATIENCE && fits_together(front, need, running, machine);
         (fits(need, running, machine) && costs_nothing).then_some(at)
     })
 }
@@ -133,6 +144,11 @@ mod tests {
     use super::*;
 
     const GB: u64 = 1024;
+
+    /// The first only just came.
+    fn next(line: &[Option<Need>], running: &[Started], machine: &Machine) -> Option<usize> {
+        super::next(line, Duration::ZERO, running, machine)
+    }
 
     fn machine(available_gb: u64) -> Machine {
         Machine {
@@ -223,6 +239,17 @@ mod tests {
             next(&[Some(first), Some(unknown)], &[runs], &machine(16)),
             None
         );
+    }
+
+    #[test]
+    fn a_stream_of_small_runs_does_not_hold_the_first_up_for_good() {
+        let first = need(10, 12, Some((5, 9)));
+        let small = need(3, 4, Some((1, 20)));
+        let running = [started(small, 3, 0); 3];
+        let passes =
+            |waited| super::next(&[Some(first), Some(small)], waited, &running, &machine(15));
+        assert_eq!(passes(Duration::ZERO), Some(1));
+        assert_eq!(passes(PATIENCE), None);
     }
 
     #[test]

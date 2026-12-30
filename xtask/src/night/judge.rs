@@ -8,6 +8,7 @@ use jiff::civil::Date;
 
 use super::history::{Facts, Sections};
 use super::incident::{Cause, Fixed, Incident, Merge, Section, Sighting};
+use crate::process;
 use crate::short_list::TestId;
 
 /// How often a failure runs again on the commit it was seen on.
@@ -28,6 +29,15 @@ pub trait Lab {
         commit: &str,
         times: u32,
     ) -> Result<Option<u32>>;
+
+    /// Whether `test` fails at all in up to `times` runs at `commit`. Stops at the first that does.
+    fn ever_fails(
+        &mut self,
+        section: Section,
+        test: &TestId,
+        commit: &str,
+        times: u32,
+    ) -> Result<bool>;
 
     /// The same for the code before `merge` with the test files of `merge`, counting only failures of
     /// the test's own check.
@@ -85,7 +95,24 @@ pub fn judge(
             })
             .collect();
         for sighting in new {
-            let finding = explain(night, *section, facts, &sighting, lab, repository)?;
+            let finding = match explain(night, *section, facts, &sighting, lab, repository) {
+                Ok(finding) => finding,
+                Err(error) if process::interrupted() => return Err(error),
+                // One that cannot be looked into does not hide what the others are.
+                Err(error) => {
+                    eprintln!("cannot find out what broke {}: {error:#}", sighting.test);
+                    let suspects = match last_good(night, *section, &sighting.test) {
+                        Some(good) => repository.merges(good, &facts.commit)?,
+                        None => Vec::new(),
+                    };
+                    Finding {
+                        cause: Cause::Unexplained,
+                        merge: None,
+                        suspects,
+                        runs: None,
+                    }
+                }
+            };
             // Two tests that broke with one merge are one incident.
             let same = incidents.iter_mut().find(|it| {
                 it.found == night.date
@@ -162,8 +189,15 @@ fn close_repaired(
             // Passing once is what it does most of the time anyway.
             let mut clean = true;
             for seen in &incident.sightings {
-                let failed = lab.failures(incident.section, &seen.test, &facts.commit, SEARCH)?;
-                clean &= failed.unwrap_or(0) == 0;
+                clean = clean
+                    && match lab.ever_fails(incident.section, &seen.test, &facts.commit, SEARCH) {
+                        Ok(fails) => !fails,
+                        Err(error) if process::interrupted() => return Err(error),
+                        Err(error) => {
+                            eprintln!("cannot tell whether {} is repaired: {error:#}", seen.test);
+                            false
+                        }
+                    };
             }
             incident.clean_nights = if clean { incident.clean_nights + 1 } else { 0 };
             if incident.clean_nights < CLEAN_NIGHTS {
@@ -238,10 +272,7 @@ fn explain(
         });
     }
     let guilty = halve(&merges, |merge| {
-        Ok(lab
-            .failures(section, test, &merge.commit, times)?
-            .unwrap_or(0)
-            > 0)
+        lab.ever_fails(section, test, &merge.commit, times)
     })?;
     Ok(match guilty {
         Some(merge) => Finding {

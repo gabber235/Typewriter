@@ -8,7 +8,9 @@ mod style;
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Instant;
 
 use anyhow::{Context as _, Result, bail};
@@ -97,14 +99,17 @@ pub fn run(ctx: &Context, args: &ReadyArgs) -> Result<()> {
     if !args.on_github {
         spare::tell_news(ctx)?;
         style::fix(ctx, &changed_paths(ctx)?)?;
-        if let newest::Newest::Conflicts(files) = newest::merge(ctx)? {
-            bail!(
+        match newest::merge(ctx)? {
+            newest::Newest::In => {}
+            // Its result would count for the new checks, which this program does not know.
+            newest::Newest::AnotherHarness => return Err(start_again(ctx)),
+            newest::Newest::Conflicts(files) => bail!(
                 "NOT READY. The newest {} does not merge cleanly. Fix this first:\n  \
                  git merge {}\n  conflicts in {}",
                 newest::BASE,
                 newest::BASE,
                 files.join(", ")
-            );
+            ),
         }
     }
     if let Some(share @ (Share::JourneysBrowser | Share::JourneysGame)) = args.part {
@@ -126,6 +131,17 @@ pub fn run(ctx: &Context, args: &ReadyArgs) -> Result<()> {
         }
     }
     verdict(&steps, &failed, started.elapsed().as_secs())
+}
+
+/// Replaces this program with the one the files now build. Returns only when that cannot start.
+fn start_again(ctx: &Context) -> anyhow::Error {
+    println!("the harness changed with it, so this starts again with the new one");
+    let error = Command::new("cargo")
+        .arg("xtask")
+        .args(std::env::args_os().skip(1))
+        .current_dir(&ctx.root)
+        .exec();
+    anyhow::Error::new(error).context("cannot start the new harness; run this again")
 }
 
 /// The steps the change needs as it is now, or those of `part`.
@@ -208,7 +224,8 @@ fn changed_paths(ctx: &Context) -> Result<Vec<PathBuf>> {
 struct Selection {
     /// New and edited ones, and those that failed in this worktree and have not passed since.
     edited: BTreeSet<String>,
-    /// Those of the short list that are not among them.
+    /// Those of the short list the change did not edit. One that failed here before is in both: which
+    /// tests failed here is no part of what a result is kept for, and another worktree may take it over.
     listed: BTreeSet<String>,
 }
 
@@ -227,9 +244,9 @@ impl Selection {
         {
             edited.extend(units_in(ctx, part, &file.path)?);
         }
-        edited.extend(open_failures::units(ctx, part)?);
         let mut listed = listed(ctx, part)?;
         listed.retain(|unit| !edited.contains(unit));
+        edited.extend(open_failures::units(ctx, part)?);
         Ok(Self { edited, listed })
     }
 }
@@ -239,6 +256,9 @@ pub fn selected(ctx: &Context, part: Part, base: &str) -> Result<BTreeSet<String
     let Selection { edited, listed } = Selection::since(ctx, part, Some(base))?;
     Ok(edited.into_iter().chain(listed).collect())
 }
+
+/// How a suite is called that only the night's `scale` part runs. Its module leaves it out of `test`.
+const MEASUREMENT: &str = "Measurement";
 
 /// The units the file `path` declares, none when it is no test file of `part`.
 pub fn units_in(ctx: &Context, part: Part, path: &Path) -> Result<Vec<String>> {
@@ -257,6 +277,7 @@ pub fn units_in(ctx: &Context, part: Part, path: &Path) -> Result<Vec<String>> {
             let project = gradle::Projects::load(ctx)?.at(folder)?;
             Ok(suites
                 .into_iter()
+                .filter(|suite| !suite.ends_with(MEASUREMENT))
                 .map(|suite| format!("{project} {suite}"))
                 .collect())
         }

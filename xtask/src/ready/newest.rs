@@ -12,11 +12,28 @@ pub const BASE: &str = "origin/features/v1";
 pub enum Newest {
     /// The branch holds every commit of the base.
     In,
+    /// The base came in just now and changed the harness that runs this.
+    AnotherHarness,
     /// The files that need a person. The branch is as it was.
     Conflicts(Vec<String>),
 }
 
+/// What the program that runs now was built from.
+const HARNESS: [&str; 2] = ["xtask", ".cargo"];
+
 pub fn merge(ctx: &Context) -> Result<Newest> {
+    let is_merging = || -> Result<bool> {
+        Ok(
+            git(ctx, &["rev-parse", "--quiet", "--verify", "MERGE_HEAD"])
+                .output()?
+                .status
+                .success(),
+        )
+    };
+    // Whatever goes wrong below undoes its own merge, which must never be somebody's half finished one.
+    if is_merging()? {
+        bail!("NOT READY. A merge is open here. Commit it, then run this again.");
+    }
     if let Err(error) = git(ctx, &["fetch", "--quiet", "origin", "features/v1"]).output_text() {
         eprintln!(
             "cannot ask for the newest {BASE}, so this checks the one from before: {error:#}"
@@ -30,17 +47,22 @@ pub fn merge(ctx: &Context) -> Result<Newest> {
     if holds(BASE)? {
         return Ok(Newest::In);
     }
+    let before = git(ctx, &["rev-parse", "HEAD"]).output_text()?;
     // Git changes nothing when an uncommitted edit is in the way.
     let merged = git(ctx, &["merge", "--quiet", "--no-edit", BASE]).output()?;
     if merged.status.success() {
         println!("merged the newest {BASE}");
-        return Ok(Newest::In);
+        let same = git(ctx, &["diff", "--quiet", before.trim(), "HEAD", "--"])
+            .args(HARNESS)
+            .status()?
+            .success();
+        return Ok(if same {
+            Newest::In
+        } else {
+            Newest::AnotherHarness
+        });
     }
-    let merging = git(ctx, &["rev-parse", "--quiet", "--verify", "MERGE_HEAD"])
-        .output()?
-        .status
-        .success();
-    if !merging {
+    if !is_merging()? {
         bail!(
             "NOT READY. The newest {BASE} cannot be merged in: {}\nCommit your edits, then run this again.",
             String::from_utf8_lossy(&merged.stderr).trim()
@@ -109,6 +131,37 @@ mod tests {
             std::fs::read_to_string(work.path("mine.txt")).unwrap(),
             "edit\n"
         );
+    }
+
+    #[test]
+    fn a_base_with_another_harness_says_so() {
+        let (origin, work) = checkout();
+        origin.write("xtask/src/main.rs", "new");
+        advance(&origin, "two\n");
+        assert_eq!(merge(&work.ctx).unwrap(), Newest::AnotherHarness);
+        assert_eq!(merge(&work.ctx).unwrap(), Newest::In);
+    }
+
+    #[test]
+    fn a_merge_somebody_is_resolving_is_left_alone() {
+        let (origin, work) = checkout();
+        advance(&origin, "two\n");
+        work.write("base.txt", "mine\n");
+        work.git(&["add", "."]);
+        work.commit("feat: mine");
+        work.git(&["fetch", "--quiet", "origin"]);
+        git(&work.ctx, &["merge", "--quiet", BASE])
+            .output()
+            .unwrap();
+        work.write("base.txt", "both\n");
+        work.git(&["add", "."]);
+        let error = merge(&work.ctx).unwrap_err().to_string();
+        assert!(error.contains("A merge is open"), "{error}");
+        assert_eq!(
+            std::fs::read_to_string(work.path("base.txt")).unwrap(),
+            "both\n"
+        );
+        work.git(&["rev-parse", "--verify", "MERGE_HEAD"]);
     }
 
     #[test]

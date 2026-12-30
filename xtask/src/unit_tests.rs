@@ -49,9 +49,10 @@ pub struct Request<'a> {
 #[derive(Debug, Default)]
 pub struct Report {
     pub ran: Vec<Ran>,
-    /// Why the tool failed when that was not a failing test, or the units it was asked for and did
-    /// not run.
+    /// Why the tool failed when that was not a failing test, or [`Self::missing`].
     pub trouble: Option<String>,
+    /// The units it was asked for and did not run.
+    pub missing: Option<String>,
 }
 
 /// Starts a command and waits for it. A step's process is stopped with its group, so it runs a tool in
@@ -104,19 +105,29 @@ pub fn run(ctx: &Context, request: &Request, log: &File, launch: Launch) -> Resu
             );
         }
     }
-    let missing = missing(request.units, &ran);
+    let every = match request.units.is_empty() {
+        true => ready::known_units(ctx, request.part)?,
+        false => BTreeSet::new(),
+    };
+    let missing: Vec<&str> = missing(request.units, &ran)
+        .into_iter()
+        .chain(missing(&every, &ran))
+        .collect();
+    let missing = missing
+        .first()
+        .map(|first| format!("no test ran in {first}{}", and_more(missing.len() - 1)));
     let failed = ran.iter().any(|it| it.failure.is_some());
-    let trouble = match (trouble, missing.first()) {
+    let trouble = match (trouble, &missing) {
         // The tool only said that a test failed, which the tests say better.
         (Some(_), None) if failed => None,
-        (Some(tool), _) => Some(tool),
-        (None, Some(first)) => Some(format!(
-            "no test ran in {first}{}",
-            and_more(missing.len() - 1)
-        )),
-        (None, None) => None,
+        (Some(tool), Some(missing)) => Some(format!("{tool}: {missing}")),
+        (tool, missing) => tool.or_else(|| missing.clone()),
     };
-    Ok(Report { ran, trouble })
+    Ok(Report {
+        ran,
+        trouble,
+        missing,
+    })
 }
 
 fn missing<'a>(units: &'a BTreeSet<String>, ran: &[Ran]) -> Vec<&'a str> {
@@ -376,12 +387,14 @@ mod tests {
         );
     }
 
-    /// Runs `script` in place of Flutter, with the report's path as its argument.
     fn run_script(script: &'static str) -> Report {
-        let root = TempRoot::new();
-        let units = units(["panel/test/a_test.dart"]);
+        run_in(&TempRoot::new(), &units(["panel/test/a_test.dart"]), script)
+    }
+
+    /// Runs `script` in place of Flutter, with the report's path as its argument.
+    fn run_in(root: &TempRoot, units: &BTreeSet<String>, script: &'static str) -> Report {
         let log = File::create(root.dir("logs").join("log")).unwrap();
-        run(&root.ctx, &request(Part::Panel, &units), &log, &|_| {
+        run(&root.ctx, &request(Part::Panel, units), &log, &|_| {
             let mut stand_in = Command::new("sh");
             stand_in
                 .args(["-c", script, "sh"])
@@ -396,6 +409,13 @@ mod tests {
 {"test":{"id":2,"name":"opens","suiteID":0},"type":"testStart","time":1}
 {"testID":2,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":2}
 END"#;
+    const FAILS: &str = r#"cat > "$1" <<'END'
+{"suite":{"id":0,"path":"test/a_test.dart"},"type":"suite"}
+{"test":{"id":2,"name":"opens","suiteID":0},"type":"testStart","time":1}
+{"testID":2,"error":"no","stackTrace":"","isFailure":true,"type":"error","time":2}
+{"testID":2,"result":"failure","skipped":false,"hidden":false,"type":"testDone","time":2}
+END
+exit 1"#;
 
     #[test]
     fn a_tool_that_fails_without_a_failing_test_or_skips_a_unit_is_trouble() {
@@ -410,6 +430,20 @@ END"#;
             run_script("true").trouble.unwrap(),
             "no test ran in panel/test/a_test.dart"
         );
+    }
+
+    /// The process of one file can die while a test of another one fails.
+    #[test]
+    fn a_run_of_everything_names_the_files_that_never_ran_beside_a_failure() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        root.write("panel/test/a_test.dart", "");
+        root.write("panel/test/b_test.dart", "");
+        let report = run_in(&root, &BTreeSet::new(), FAILS);
+        assert!(report.ran[0].failure.is_some());
+        let missing = "no test ran in panel/test/b_test.dart";
+        assert_eq!(report.missing.as_deref(), Some(missing));
+        assert!(report.trouble.unwrap().contains(missing));
     }
 
     fn ran(test: &str, failure: Option<&str>) -> Ran {
@@ -433,6 +467,7 @@ END"#;
         let report = Report {
             ran,
             trouble: trouble.map(str::to_owned),
+            missing: None,
         };
         judge(Part::Kotlin, &report, &quarantine, &rules, &mut Vec::new())
             .map_err(|error| error.to_string())

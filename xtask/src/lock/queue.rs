@@ -26,6 +26,7 @@ pub(super) struct Waiting {
     pub need: Need,
     pub worktree: PathBuf,
     pub process: u32,
+    pub since_secs: u64,
 }
 
 /// A place in the line, given up on drop.
@@ -168,6 +169,7 @@ mod tests {
             },
             worktree: PathBuf::from("/w"),
             process: 7,
+            since_secs: 0,
         }
     }
 

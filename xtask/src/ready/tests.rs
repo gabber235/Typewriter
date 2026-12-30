@@ -1,4 +1,5 @@
 use super::*;
+use crate::short_list::TestId;
 use crate::test_support::{TempRoot, refusal};
 
 fn paths(paths: &[&str]) -> Vec<PathBuf> {
@@ -68,6 +69,21 @@ fn new_and_edited_tests_run_apart_from_the_list_and_what_is_gone_does_not() {
     let selection = Selection::of(&root.ctx, Part::Panel).unwrap();
     assert!(selection.edited.contains("panel/test/listed_test.dart"));
     assert!(!selection.listed.contains("panel/test/listed_test.dart"));
+}
+
+/// Another worktree with the same files takes over the result of the list, and knows nothing of a failure
+/// here.
+#[test]
+fn a_listed_test_that_failed_here_stays_in_the_list() {
+    let root = change();
+    let unit = "panel/test/listed_test.dart".to_owned();
+    let test = TestId {
+        unit: unit.clone(),
+        name: "opens".to_owned(),
+    };
+    open_failures::open(&root.ctx, Part::Panel, &BTreeSet::from([test])).unwrap();
+    let selection = Selection::of(&root.ctx, Part::Panel).unwrap();
+    assert!(selection.edited.contains(&unit) && selection.listed.contains(&unit));
 }
 
 /// The list runs at least what a person named, also before the first night wrote one.

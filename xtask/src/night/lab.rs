@@ -57,12 +57,14 @@ impl<'a> Checkout<'a> {
         .run()
     }
 
-    /// How often `test` failed in `times` runs of the checkout, counting only failures `counts` accepts.
+    /// How often `test` failed in up to `times` runs of the checkout, counting only failures `counts`
+    /// accepts. Stops after `enough` of them.
     fn count(
         &self,
         part: Part,
         test: &TestId,
         times: u32,
+        enough: u32,
         counts: impl Fn(&crate::measured::Broken) -> bool,
     ) -> Result<Option<u32>> {
         if !ready::known_units(&self.at, part)?.contains(&test.unit) {
@@ -90,6 +92,9 @@ impl<'a> Checkout<'a> {
                 };
             };
             failed += u32::from(ran.failure.as_ref().is_some_and(&counts));
+            if failed == enough {
+                break;
+            }
         }
         Ok(Some(failed))
     }
@@ -116,7 +121,21 @@ impl Lab for Checkout<'_> {
         let part = section.short_list().context("it cannot be repeated")?;
         eprintln!("{times} times {test} on {commit}");
         self.visit(commit)?;
-        self.count(part, test, times, |_| true)
+        self.count(part, test, times, times, |_| true)
+    }
+
+    fn ever_fails(
+        &mut self,
+        section: Section,
+        test: &TestId,
+        commit: &str,
+        times: u32,
+    ) -> Result<bool> {
+        let part = section.short_list().context("it cannot be repeated")?;
+        eprintln!("up to {times} times {test} on {commit}");
+        self.visit(commit)?;
+        let failed = self.count(part, test, times, 1, |_| true)?;
+        Ok(failed.is_some_and(|failed| failed > 0))
     }
 
     fn failures_before_fix(
@@ -141,7 +160,7 @@ impl Lab for Checkout<'_> {
             .args(tests)
             .run()?;
         Ok(self
-            .count(part, test, 1, |broken| broken.own_check)?
+            .count(part, test, 1, 1, |broken| broken.own_check)?
             .unwrap_or(0))
     }
 }

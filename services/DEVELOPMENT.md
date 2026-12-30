@@ -26,13 +26,13 @@ Realm remains one deployable project.
 
 ## Verification
 
-Run complete service verification from the repository root:
+Before you hand in a change, run this from the repository root:
 
 ```shell
-cargo xtask check services
+cargo xtask ready
 ```
 
-It runs `./gradlew check` in `services/`, which includes the imprint build and every ktlint check.
+The night runs `./gradlew check` in `services/`, which includes the imprint build and every test in full.
 
 Build canonical development artifacts:
 
