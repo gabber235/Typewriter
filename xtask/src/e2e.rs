@@ -37,7 +37,7 @@ use self::times::ScenarioTimes;
 use crate::cluster::CiCluster;
 use crate::deploy;
 use crate::evidence::{self, Clips, Recorded, SCREEN, WindowMargins};
-use crate::lock::{self, HeavyLock};
+use crate::lock::{self, HeavyTurn};
 use crate::results::{self, AttemptPolicy, Outcome, Quarantine, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::stack::spec::StackSpec;
@@ -430,8 +430,8 @@ impl Target for CiCluster {
 /// the entries named in `kept`, which outlive a run (the game's folders of earlier runs' logs).
 /// Clearing only once the lock is held means a run that waits for its turn never removes the
 /// results of the run still writing them.
-fn take_turn(lock: &Path, holder: &str, evidence: &Path, kept: &[&str]) -> Result<HeavyLock> {
-    let held = HeavyLock::acquire_at(lock, holder)?;
+fn take_turn(lock: &Path, holder: &str, evidence: &Path, kept: &[&str]) -> Result<HeavyTurn> {
+    let held = HeavyTurn::acquire_at(lock, holder)?;
     if evidence.exists() {
         for entry in std::fs::read_dir(evidence)? {
             let path = entry?.path();
@@ -1077,7 +1077,7 @@ mod tests {
         let (lock, evidence) = (dir.path().join("heavy.lock"), dir.path().join("panel"));
         std::fs::create_dir(&evidence).unwrap();
         std::fs::write(evidence.join("test_run.json"), "{}").unwrap();
-        let running = HeavyLock::acquire_at(&lock, "first run").unwrap();
+        let running = HeavyTurn::acquire_at(&lock, "first run").unwrap();
         let waiting = std::thread::spawn({
             let (lock, evidence) = (lock.clone(), evidence.clone());
             move || take_turn(&lock, "second run", &evidence, &[]).map(drop)

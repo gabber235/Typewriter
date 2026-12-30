@@ -101,8 +101,6 @@ enum Cli {
     /// Runs a hook's rules: git's, which devenv registers, and those of the coding agents.
     #[command(subcommand)]
     Hook(hooks::HookCommand),
-    /// Reports how the runs of this machine queued.
-    Queue,
     /// Runs one native step of the check graph, which starts it in its own process group.
     #[command(hide = true)]
     Step {
@@ -121,7 +119,7 @@ fn main() -> ExitCode {
         Cli::Try(args) => {
             return question::run(&context, &args).map_or_else(failed, ExitCode::from);
         }
-        Cli::Components(args) => lock::HeavyLock::acquire("components")
+        Cli::Components(args) => lock::HeavyTurn::acquire("components")
             .and_then(|_lock| components::run(&context, &args, None)),
         Cli::Deploy { cluster } => deploy::deploy(&context, cluster),
         Cli::Cluster(command) => cluster::command(&context, command),
@@ -134,7 +132,6 @@ fn main() -> ExitCode {
         Cli::Evidence(command) => evidence::run(&context, command),
         Cli::Docs(command) => docs::run(&context, command),
         Cli::Hook(command) => hooks::run(&context, command),
-        Cli::Queue => lock::study::report(),
         Cli::Step { name, generators } => graph::run_native(&context, &name, &generators),
     };
     result.map_or_else(failed, |()| ExitCode::SUCCESS)

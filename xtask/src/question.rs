@@ -10,7 +10,7 @@ use anyhow::{Result, bail};
 use clap::Args;
 
 use crate::Context;
-use crate::lock::{self, HeavyLock};
+use crate::lock::{self, HeavyTurn};
 use crate::process::{self, Group};
 
 #[derive(Args)]
@@ -41,7 +41,7 @@ pub fn run(ctx: &Context, args: &TryArgs) -> Result<u8> {
 
 fn run_at(ctx: &Context, path: &Path, args: &TryArgs) -> Result<u8> {
     // Never named after the command: its arguments can hold secrets, and the name stays in the history.
-    let mut turn = HeavyLock::acquire_at(path, "try")?;
+    let mut turn = HeavyTurn::acquire_at(path, "try")?;
     let started = Instant::now();
     let limit = Duration::from_secs(args.minutes * 60);
     // The marker turns a nested xtask, for example inside `sh -c`, into an error instead of a wait for
@@ -243,7 +243,7 @@ mod tests {
     fn a_turn_taken_inside_another_fails_instead_of_waiting() {
         if std::env::var_os(lock::HELD_BY_PARENT).is_some() {
             // Refused before the machine's lock file is opened, so the test never touches it.
-            let message = refusal(HeavyLock::acquire("check"));
+            let message = refusal(HeavyTurn::acquire("check"));
             assert!(message.contains("already has a turn"), "{message}");
             return;
         }

@@ -3,7 +3,7 @@
 //!
 //! A `generate` step runs first whenever a selected step reads generated sources and one of the
 //! generators they need is stale; the light steps then run in parallel, and beside them the heavy
-//! steps one after another, each under the machine wide [`HeavyLock`]. Every step runs as a
+//! steps one after another, each under the machine wide [`HeavyTurn`]. Every step runs as a
 //! process in its own group, native steps as `xtask step <name>`, so an interrupt stops everything
 //! the step started. Every step writes its output to `.xtask/logs/<step>.log` and its `TestRun` to
 //! `.xtask/results/steps/<step>.json`. A step has no time budget of its own: a slow machine is no
@@ -24,7 +24,7 @@ use anyhow::{Context as _, Result, bail};
 use clap::ValueEnum;
 
 use crate::junit;
-use crate::lock::HeavyLock;
+use crate::lock::HeavyTurn;
 use crate::process::{self, Group};
 use crate::proof::{self, Inputs, Proof, Proofs};
 use crate::results::{self, Attempt, AttemptPolicy, Failure, Outcome, RunEnd, TestCase, TestRun};
@@ -837,7 +837,7 @@ fn run_step(
     }
     let lock = step
         .heavy
-        .then(|| HeavyLock::acquire(step.name))
+        .then(|| HeavyTurn::acquire(step.name))
         .transpose();
     let queued = match &lock {
         Ok(Some(lock)) => lock.queued(),

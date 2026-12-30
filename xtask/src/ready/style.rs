@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result};
 use crate::gradle::Projects;
 use crate::graph::{self, KOTLIN_COMPILE};
 use crate::hooks::pre_commit::rustfmt;
-use crate::lock::HeavyLock;
+use crate::lock::HeavyTurn;
 use crate::{CommandExt as _, Context};
 
 pub fn fix(ctx: &Context, paths: &[PathBuf]) -> Result<()> {
@@ -68,7 +68,7 @@ fn kotlin(ctx: &Context, files: &[&str]) -> Result<()> {
     if tasks.is_empty() || graph::has_passed(ctx, KOTLIN_COMPILE)? {
         return Ok(());
     }
-    let mut turn = HeavyLock::acquire("kotlin:format")?;
+    let mut turn = HeavyTurn::acquire("kotlin:format")?;
     let formatted = ctx
         .tool("services", "./gradlew", &["--continue", "--quiet"])
         .args(tasks)

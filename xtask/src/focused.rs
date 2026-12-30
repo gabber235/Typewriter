@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use clap::Args;
 
 use crate::graph::{self, Area};
-use crate::lock::HeavyLock;
+use crate::lock::HeavyTurn;
 use crate::process::{self, Group};
 use crate::{Context, display, generate, gradle, unit_tests};
 
@@ -95,7 +95,7 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
         let (cwd, program, arguments) = invocation(&runner, &selections, args.name.as_deref());
         let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
         let mut command = ctx.tool(&cwd, program, &arguments);
-        let mut lock = HeavyLock::acquire(runner.turn())?;
+        let mut lock = HeavyTurn::acquire(runner.turn())?;
         // Created under the lock, since another run in this worktree writes the same file.
         let log = logs.join("test.log");
         let output = File::create(&log)?;

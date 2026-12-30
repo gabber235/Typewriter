@@ -1,18 +1,18 @@
 //! The line of runs waiting for a lock: a folder with one ticket file per waiting run.
 //!
-//! A ticket only says whose turn it is; the lock itself keeps two builds apart, so a wrong order
-//! never lets two of them run. Each run holds a flock on its ticket, so the kernel lets go of it
+//! A ticket says when a run came and what it needs ([`super::admission`] decides who starts). Each run holds a flock on its ticket, so the kernel lets go of it
 //! however the run ends and the next waiter removes the ticket. A waiting run also touches its
 //! ticket at every look, so one that is suspended is passed over instead of holding up the line.
-//! A worktree from before the queue has no ticket and tries the lock beside the run at the front.
 
 use std::fs::{self, File, OpenOptions};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context as _, Result};
 
+use super::admission::Need;
 use super::try_lock;
 
 /// How long a ticket counts without a touch; far longer than a waiter takes between two looks.
@@ -50,8 +50,8 @@ impl Ticket {
 }
 
 impl Place {
-    /// A place behind everyone in `folder`.
-    pub(super) fn join(folder: &Path) -> Result<Self> {
+    /// A place behind everyone in `folder` for a run that needs `need`.
+    pub(super) fn join(folder: &Path, need: Need) -> Result<Self> {
         static COUNT: AtomicU64 = AtomicU64::new(0);
         fs::create_dir_all(folder)
             .with_context(|| format!("cannot create {}", folder.display()))?;
@@ -63,12 +63,14 @@ impl Place {
         };
         // Locked before it gets its name, so no one finds it unlocked and takes it for abandoned.
         let unnamed = folder.join(format!("new-{}", ticket.name()));
-        let file = OpenOptions::new()
+        let mut file = OpenOptions::new()
             .create(true)
             .truncate(true)
             .write(true)
             .open(&unnamed)
             .with_context(|| format!("cannot create {}", unnamed.display()))?;
+        serde_json::to_writer(&file, &need)?;
+        file.flush()?;
         try_lock(&file, &unnamed)?;
         let path = folder.join(ticket.name());
         fs::rename(&unnamed, &path).with_context(|| format!("cannot create {}", path.display()))?;
@@ -79,26 +81,25 @@ impl Place {
         })
     }
 
-    /// A snapshot for the waiter, excluding suspended and abandoned tickets.
-    pub(super) fn ahead(&self) -> Result<usize> {
-        let mut count = 0;
-        for ticket in tickets(&self.folder)? {
-            if ticket < self.ticket && waits(&self.folder.join(ticket.name()))? {
-                count += 1;
-            }
-        }
-        Ok(count)
-    }
-
-    /// Whether no live run is ahead. Removes the tickets ahead whose runs have ended.
-    pub(super) fn is_next(&self) -> Result<bool> {
+    /// What every live run in the line needs, first come first, and where this one stands. A ticket of an
+    /// xtask from before needs said anything says none. Removes the tickets of runs that ended.
+    pub(super) fn line(&self) -> Result<(Vec<Option<Need>>, usize)> {
         self.file.set_modified(SystemTime::now())?;
-        for ahead in tickets(&self.folder)? {
-            if ahead < self.ticket && waits(&self.folder.join(ahead.name()))? {
-                return Ok(false);
+        let mut line = Vec::new();
+        let mut own = 0;
+        let mut all = tickets(&self.folder)?;
+        all.sort_unstable();
+        for ticket in all {
+            let path = self.folder.join(ticket.name());
+            if ticket == self.ticket {
+                own = line.len();
+            } else if !waits(&path)? {
+                continue;
             }
+            let need = fs::read(&path).ok();
+            line.push(need.and_then(|text| serde_json::from_slice(&text).ok()));
         }
-        Ok(true)
+        Ok((line, own))
     }
 }
 
@@ -131,17 +132,43 @@ fn waits(path: &Path) -> Result<bool> {
     Ok(untouched.is_none_or(|untouched| untouched < SUSPENDED))
 }
 
+/// Whether anybody waits in `folder`.
+pub(super) fn anybody_waits(folder: &Path) -> Result<bool> {
+    if !folder.exists() {
+        return Ok(false);
+    }
+    for ticket in tickets(folder)? {
+        if waits(&folder.join(ticket.name()))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const NEED: Need = Need {
+        memory_mb: 1,
+        cores: 1,
+        millis: None,
+    };
+
+    fn stands(place: &Place) -> usize {
+        place.line().unwrap().1
+    }
+
     #[test]
     fn places_are_served_in_the_order_they_were_taken() {
         let dir = tempfile::tempdir().unwrap();
-        let places: Vec<Place> = (0..12).map(|_| Place::join(dir.path()).unwrap()).collect();
-        assert_eq!(places[11].ahead().unwrap(), 11);
+        let places: Vec<Place> = (0..12)
+            .map(|_| Place::join(dir.path(), NEED).unwrap())
+            .collect();
+        assert_eq!(stands(&places[11]), 11);
+        assert_eq!(places[0].line().unwrap().0, [Some(NEED); 12]);
         for place in places {
-            assert!(place.is_next().unwrap());
+            assert_eq!(stands(&place), 0);
         }
     }
 
@@ -150,25 +177,35 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // The kernel drops a killed run's flock and leaves its file.
         fs::write(dir.path().join("1-1-0"), "").unwrap();
-        let place = Place::join(dir.path()).unwrap();
-        assert!(place.is_next().unwrap());
+        let place = Place::join(dir.path(), NEED).unwrap();
+        assert_eq!(stands(&place), 0);
         assert!(!dir.path().join("1-1-0").exists());
+    }
+
+    /// Other worktrees can run an xtask from before a ticket said what its run needs.
+    #[test]
+    fn an_empty_ticket_keeps_its_place_and_says_it_needs_something_unknown() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = File::create(dir.path().join("1-1-0")).unwrap();
+        old.lock().unwrap();
+        let place = Place::join(dir.path(), NEED).unwrap();
+        assert_eq!(place.line().unwrap(), (vec![None, Some(NEED)], 1));
     }
 
     #[test]
     fn a_suspended_run_is_passed_and_keeps_its_place_for_when_it_wakes() {
         let dir = tempfile::tempdir().unwrap();
-        let suspended = Place::join(dir.path()).unwrap();
-        let next = Place::join(dir.path()).unwrap();
-        assert!(!next.is_next().unwrap());
+        let suspended = Place::join(dir.path(), NEED).unwrap();
+        let next = Place::join(dir.path(), NEED).unwrap();
+        assert_eq!(stands(&next), 1);
 
         suspended
             .file
             .set_modified(SystemTime::now() - SUSPENDED)
             .unwrap();
 
-        assert!(next.is_next().unwrap());
-        assert!(suspended.is_next().unwrap());
-        assert!(!next.is_next().unwrap());
+        assert_eq!(stands(&next), 0);
+        assert_eq!(stands(&suspended), 0);
+        assert_eq!(stands(&next), 1);
     }
 }

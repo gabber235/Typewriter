@@ -20,7 +20,7 @@ use std::time::Instant;
 use anyhow::{Context as _, Result, bail};
 
 use crate::digest::{Digest, Entry, Environment, Listing, Stamp, listed};
-use crate::lock::{self, HeavyLock};
+use crate::lock::{self, HeavyTurn};
 use crate::shared_sources::SharedSources;
 use crate::{CommandExt, Context};
 
@@ -428,7 +428,7 @@ fn bring_up_to_date(
             continue;
         }
         if matches!(lock, Lock::BeforeFirstRun) && held.is_none() {
-            let turn = held.insert(HeavyLock::acquire("generate")?);
+            let turn = held.insert(HeavyTurn::acquire("generate")?);
             // Holds until every generator is done, so a run that stops early counts as failed.
             turn.record_outcome(false);
             // Another worktree may have generated the same while this one waited.

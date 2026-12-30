@@ -16,7 +16,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context as _, Result, anyhow, bail};
 
 use super::{E2eArgs, take_turn};
-use crate::lock::{self, HeavyLock};
+use crate::lock::{self, HeavyTurn};
 use crate::process::{self, Group};
 use crate::results::{self, Quarantine, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
@@ -188,7 +188,7 @@ fn in_turn(
 /// A game run's turn in a heavy turn, its results folder cleared of the last run's: where its
 /// run file goes and the folder of its logs.
 pub(super) struct Turn {
-    lock: HeavyLock,
+    lock: HeavyTurn,
     pub(super) file: PathBuf,
     pub(super) logs: PathBuf,
 }

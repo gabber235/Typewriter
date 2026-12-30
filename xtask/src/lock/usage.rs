@@ -1,9 +1,9 @@
-//! What a turn under the heavy lock cost: how long it queued, how long it ran and how much memory
+//! What a turn in a heavy turn cost: how long it queued, how long it ran and how much memory
 //! it took. Every turn adds one line of JSON to a history that outlives the worktree.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::OpenOptions;
-use std::io::Write as _;
+use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
@@ -12,10 +12,13 @@ use std::time::Duration;
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
+use super::admission::{Machine, Need};
+use super::running::Running;
+
 /// How often memory is read; a shorter peak can be missed.
 const SAMPLE: Duration = Duration::from_secs(1);
 
-/// One turn under the heavy lock.
+/// One turn in a heavy turn.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Turn {
     pub name: String,
@@ -34,6 +37,51 @@ pub(super) struct Turn {
     pub cargo_compiles: Option<usize>,
     #[serde(flatten)]
     pub memory: Option<Memory>,
+    /// What the turn took of the machine, daemons outside its process group included. None when it ran
+    /// beside another, since nobody can tell their shares apart.
+    #[serde(default)]
+    pub took: Option<Took>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Took {
+    pub memory_mb: u64,
+    pub cores: u64,
+}
+
+/// How many measured turns say what the next one needs.
+const TURNS: usize = 10;
+/// With fewer, a run still gets the machine for itself.
+const LEAST_TURNS: usize = 3;
+/// The room above the largest turn, in percent.
+const MARGIN: u64 = 15;
+
+/// What a run called `name` needs, by its last measured turns in `history`.
+pub(super) fn need(history: &Path, name: &str) -> Option<Need> {
+    let file = std::fs::File::open(history).ok()?;
+    let mut turns: Vec<(Took, u64)> = BufReader::new(file)
+        .lines()
+        .map_while(Result::ok)
+        // Written by an xtask that measured something else.
+        .filter_map(|line| serde_json::from_str::<Turn>(&line).ok())
+        .filter(|turn| turn.name == name)
+        // One that failed may have stopped early.
+        .filter(|turn| turn.passed != Some(false))
+        .filter_map(|turn| Some((turn.took?, turn.held_millis)))
+        .collect();
+    let last = turns.split_off(turns.len().saturating_sub(TURNS));
+    if last.len() < LEAST_TURNS {
+        return None;
+    }
+    let memory_mb = last.iter().map(|(took, _)| took.memory_mb).max()?;
+    Some(Need {
+        memory_mb: memory_mb * (100 + MARGIN) / 100,
+        cores: last.iter().map(|(took, _)| took.cores).max()?.max(1),
+        millis: Some((
+            last.iter().map(|(_, millis)| *millis).min()?,
+            last.iter().map(|(_, millis)| *millis).max()?,
+        )),
+    })
 }
 
 impl Turn {
@@ -109,7 +157,7 @@ pub(super) struct Memory {
 
 impl Memory {
     fn sample(&mut self) {
-        if let Ok(info) = std::fs::read_to_string("/proc/meminfo") {
+        if let Some(info) = meminfo() {
             let available = memory_mb(&info, "MemAvailable:");
             self.lowest_available_mb = self.lowest_available_mb.into_iter().chain(available).min();
             if let (Some(total), Some(free)) = (
@@ -127,21 +175,62 @@ impl Memory {
     }
 }
 
-/// Samples [`Memory`] on a thread of its own until it is stopped.
+fn meminfo() -> Option<String> {
+    std::fs::read_to_string("/proc/meminfo").ok()
+}
+
+impl Machine {
+    /// This machine now, or none where `/proc` is missing.
+    pub(super) fn now() -> Option<Self> {
+        let info = meminfo()?;
+        Some(Self {
+            total_mb: memory_mb(&info, "MemTotal:")?,
+            available_mb: memory_mb(&info, "MemAvailable:")?,
+            cores: cores(),
+        })
+    }
+}
+
+pub(super) fn cores() -> u64 {
+    thread::available_parallelism().map_or(4, |cores| cores.get() as u64)
+}
+
+/// The time every core was busy and the time that passed on all of them, in ticks since the start.
+fn ticks() -> Option<(u64, u64)> {
+    let stat = std::fs::read_to_string("/proc/stat").ok()?;
+    let ticks: Vec<u64> = stat
+        .lines()
+        .next()?
+        .split_whitespace()
+        .skip(1)
+        // The guests' time is part of the user's already.
+        .take(8)
+        .filter_map(|ticks| ticks.parse().ok())
+        .collect();
+    let idle = ticks.get(3)? + ticks.get(4)?;
+    let all: u64 = ticks.iter().sum();
+    Some((all - idle, all))
+}
+
+/// Samples a turn on a thread of its own until it is stopped, and tells the others what the run holds.
 pub(super) struct Sampler {
     stop: Sender<()>,
-    thread: JoinHandle<Memory>,
+    thread: JoinHandle<(Memory, Option<Took>)>,
 }
 
 impl Sampler {
-    pub(super) fn start() -> Self {
+    pub(super) fn start(running: Running) -> Self {
         let (stop, stopped) = mpsc::channel();
         let thread = thread::spawn(move || {
             let mut memory = Memory::default();
+            let mut alone = true;
+            let began = (Machine::now(), ticks());
             loop {
                 memory.sample();
+                running.holds(resident_mb(std::process::id()).unwrap_or(0));
+                alone &= running.is_alone();
                 if stopped.recv_timeout(SAMPLE) != Err(RecvTimeoutError::Timeout) {
-                    return memory;
+                    return (memory, alone.then(|| took(&memory, began)).flatten());
                 }
             }
         });
@@ -149,10 +238,23 @@ impl Sampler {
     }
 
     /// What it sampled, or none when its thread failed.
-    pub(super) fn stop(self) -> Option<Memory> {
+    pub(super) fn stop(self) -> Option<(Memory, Option<Took>)> {
         drop(self.stop);
         self.thread.join().ok()
     }
+}
+
+fn took(memory: &Memory, (machine, before): (Option<Machine>, Option<(u64, u64)>)) -> Option<Took> {
+    let ((busy, all), (busy_before, all_before)) = (ticks()?, before?);
+    let machine = machine?;
+    let used = machine
+        .available_mb
+        .saturating_sub(memory.lowest_available_mb?);
+    let ticks = (all - all_before).max(1);
+    Some(Took {
+        memory_mb: used.max(memory.peak_resident_mb?),
+        cores: ((busy - busy_before) * machine.cores).div_ceil(ticks),
+    })
 }
 
 /// Percentage of the last ten seconds when all non-idle tasks stalled.

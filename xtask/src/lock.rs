@@ -1,109 +1,185 @@
 //! Limits on heavy work: machine wide ones shared by every worktree, and turns the threads of one
 //! xtask take.
 
+mod admission;
 mod queue;
-pub mod study;
+mod running;
 mod usage;
 
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use self::admission::{Machine, Need};
 use self::queue::Place;
+use self::running::Running;
 use self::usage::GradleTasks;
 use self::usage::{Sampler, Turn};
 use crate::process;
 
 pub(crate) const HEAVY_LOCK: &str = "/tmp/typewriter-heavy.lock";
-/// How often a waiter tries the lock again; polling instead of blocking lets it see an interrupt.
-/// Only the run at the front tries it, so the poll is how long the machine idles between builds.
-/// A worktree from before the queue looks every 500 ms, so it wins the lock less often than the front.
+/// How often a waiter looks again; polling instead of blocking lets it see an interrupt.
 pub(crate) const LOCK_POLL: Duration = Duration::from_millis(100);
 
-/// Set by `cargo xtask heavy` for its child, which runs while the heavy lock is held.
+/// Set by `cargo xtask try` for its child, which runs during its turn.
 pub const HELD_BY_PARENT: &str = "TYPEWRITER_HEAVY_LOCK_HELD";
 
-/// Held around compiles (Gradle, Cargo, Flutter tests), so only one heavy build runs on the
-/// machine at a time, whichever worktree starts it. Waiting runs are served in the order they
-/// came ([`queue`]). A run with several heavy steps takes the lock for each in turn, from the back of
-/// the line, so another run waits for at most one step of each run ahead of it. Released on drop,
-/// which adds the turn to the history ([`usage`], [`history`]).
-pub struct HeavyLock {
-    file: File,
+/// How long a run waits on a machine that runs nothing else and still has too little memory for it.
+const STARVED: Duration = Duration::from_secs(15 * 60);
+
+/// Held around compiles and tests (Gradle, Cargo, Flutter), so the machine never runs more at once than its
+/// memory and cores can hold, whichever worktree starts it. What a run needs follows from its earlier
+/// turns ([`usage::need`]), and who starts from [`admission::next`]: first come, first served. A run with
+/// several heavy steps takes a turn for each, from the back of the line. Over on drop, which adds the turn
+/// to the history.
+///
+/// An xtask from before this takes the lock file for itself. Turns share that lock, so none ever runs
+/// beside such a build.
+pub struct HeavyTurn {
+    _file: File,
+    _running: Running,
     sampler: Option<Sampler>,
     since: Instant,
     turn: Turn,
     history: Option<PathBuf>,
 }
 
-impl HeavyLock {
-    /// Takes the lock, waiting for whoever holds it. `holder` says who is waiting, so the
-    /// message names the step that queues. The history keeps it for good, so it never holds what a
-    /// user typed. Gives up when the harness is interrupted.
+/// Where the turns of the lock at `path` keep who waits, who runs and who decides.
+fn line_of(path: &Path) -> PathBuf {
+    path.with_extension("queue")
+}
+
+fn running_of(path: &Path) -> PathBuf {
+    path.with_extension("running")
+}
+
+impl HeavyTurn {
+    /// Waits for its turn. `holder` names the step, so the others can say what they wait for. The history
+    /// keeps it for good, so it never holds what a user typed. Gives up when the harness is interrupted.
     pub fn acquire(holder: &str) -> Result<Self> {
         Self::acquire_at(Path::new(HEAVY_LOCK), holder)
     }
 
-    /// The lock at `path`; tests pass a temp file so they never queue behind real builds.
+    /// A turn of the lock at `path`; tests pass a temp file so they never queue behind real builds.
     pub fn acquire_at(path: &Path, holder: &str) -> Result<Self> {
         Self::acquire_under(path, holder, std::env::var_os(HELD_BY_PARENT).is_some())
     }
 
-    /// [`Self::acquire_at`], where `inside_heavy` says whether a `cargo xtask heavy` parent holds
-    /// the machine's heavy lock. flock is per open file, so a nested acquire of that lock would
-    /// wait on its own parent forever and is refused; every other lock, such as a test's temp
-    /// file, is taken as usual.
-    fn acquire_under(path: &Path, holder: &str, inside_heavy: bool) -> Result<Self> {
-        if inside_heavy && path == Path::new(HEAVY_LOCK) {
+    /// [`Self::acquire_at`], where `inside_turn` says whether a `cargo xtask try` parent has a turn of this
+    /// machine. A nested one could wait for its own parent for ever and is refused; every other lock, such
+    /// as a test's temp file, is taken as usual.
+    fn acquire_under(path: &Path, holder: &str, inside_turn: bool) -> Result<Self> {
+        if inside_turn && path == Path::new(HEAVY_LOCK) {
             bail!(
-                "{holder}: runs inside `cargo xtask heavy`, which already holds the heavy lock; \
-                 run it directly"
+                "{holder}: runs inside `cargo xtask try`, which already has a turn; run it directly"
             );
         }
         let queued = Instant::now();
         let queued_at_secs = now_secs();
+        let need = need_of(path, holder);
         let mut file = open_lock(path)?;
-        let mut announced = None;
-        let place = Place::join(&path.with_extension("queue"))?;
-        // Asked first, so a run that was interrupted never starts its next step.
-        while !(still_wanted()? && place.is_next()? && try_lock(&file, path)?) {
-            if announced.is_none_or(|last: Instant| last.elapsed() >= Duration::from_secs(60)) {
-                let message = waiting_message(Holder::read(&mut file), now_secs());
-                let ahead = place.ahead()?;
-                eprintln!("{holder}: {message} · {ahead} queued ahead · keep this ticket");
+        let decides = open_lock(&path.with_extension("admission"))?;
+        let mut announced: Option<Instant> = None;
+        let mut starved: Option<Instant> = None;
+        let place = Place::join(&line_of(path), need)?;
+        let running = loop {
+            // Asked first, so a run that was interrupted never starts its next step.
+            still_wanted()?;
+            decides.lock()?;
+            let (line, own) = place.line()?;
+            let started = running::all(&running_of(path))?;
+            let runs: Vec<_> = started.iter().map(|(_, started)| *started).collect();
+            let machine = machine_of(path);
+            let may_start = admission::next(&line, &runs, &machine) == Some(own);
+            let old_build = may_start && !try_share(&file, path)?;
+            if may_start && !old_build {
+                let holder = Holder::current(holder);
+                let running = Running::register(&running_of(path), holder, need)?;
+                drop(place);
+                decides.unlock()?;
+                break running;
+            }
+            decides.unlock()?;
+            let idle = own == 0 && runs.is_empty() && !old_build;
+            starved = idle.then(|| starved.unwrap_or_else(Instant::now));
+            if starved.is_some_and(|since| since.elapsed() >= STARVED) {
+                bail!("{}", short_of_memory(holder, need, &machine));
+            }
+            if announced.is_none_or(|last| last.elapsed() >= Duration::from_secs(60)) {
+                let message = if idle {
+                    short_of_memory(holder, need, &machine)
+                } else {
+                    let holders = match Holder::read(&mut file) {
+                        Some(old) => vec![old],
+                        None => started.into_iter().map(|(entry, _)| entry.holder).collect(),
+                    };
+                    let message = waiting_message(&holders, now_secs());
+                    format!("{holder}: {message} · {own} queued ahead · keep this ticket")
+                };
+                eprintln!("{message}");
                 announced = Some(Instant::now());
             }
             thread::sleep(LOCK_POLL);
+        };
+        let mut turn = Self::started(path, file, running, holder);
+        turn.turn.queued_at_secs = queued_at_secs;
+        turn.turn.queued_millis = millis(queued.elapsed());
+        Ok(turn)
+    }
+
+    /// A turn for work nobody waits for: only when it fits now and no run stands in the line, and without
+    /// ever standing there itself. Whoever has it gives it up when [`is_wanted`].
+    pub fn in_spare_time(holder: &str) -> Result<Option<Self>> {
+        Self::in_spare_time_at(Path::new(HEAVY_LOCK), holder)
+    }
+
+    fn in_spare_time_at(path: &Path, holder: &str) -> Result<Option<Self>> {
+        let need = need_of(path, holder);
+        let file = open_lock(path)?;
+        let decides = open_lock(&path.with_extension("admission"))?;
+        decides.lock()?;
+        let runs: Vec<_> = running::all(&running_of(path))?
+            .into_iter()
+            .map(|(_, started)| started)
+            .collect();
+        let fits = admission::next(&[Some(need)], &runs, &machine_of(path)) == Some(0);
+        if !fits || queue::anybody_waits(&line_of(path))? || !try_share(&file, path)? {
+            return Ok(None);
         }
-        drop(place);
+        let running = Running::register(&running_of(path), Holder::current(holder), need)?;
+        Ok(Some(Self::started(path, file, running, holder)))
+    }
+
+    fn started(path: &Path, file: File, running: Running, holder: &str) -> Self {
         let current = Holder::current(holder);
-        current.claim(&mut file)?;
-        Ok(Self {
-            file,
-            sampler: Some(Sampler::start()),
+        Self {
+            _file: file,
+            _running: running.clone(),
+            sampler: Some(Sampler::start(running)),
             since: Instant::now(),
             turn: Turn {
                 name: current.name,
-                run_id: Some(study::run_id().to_owned()),
+                run_id: Some(run_id().to_owned()),
                 worktree: current.worktree,
-                queued_at_secs,
-                queued_millis: millis(queued.elapsed()),
+                queued_at_secs: current.started_at_secs,
+                queued_millis: 0,
                 held_millis: 0,
                 passed: None,
                 parts: BTreeMap::new(),
                 gradle: None,
                 cargo_compiles: None,
                 memory: None,
+                took: None,
             },
             history: history(path),
-        })
+        }
     }
 
     /// How long this turn waited.
@@ -133,19 +209,75 @@ impl HeavyLock {
     }
 }
 
-impl Drop for HeavyLock {
+impl Drop for HeavyTurn {
     fn drop(&mut self) {
         self.turn.held_millis = millis(self.since.elapsed());
-        self.turn.memory = self.sampler.take().and_then(Sampler::stop);
+        if let Some((memory, took)) = self.sampler.take().and_then(Sampler::stop) {
+            self.turn.memory = Some(memory);
+            self.turn.took = took;
+        }
         // The history never decides whether a build passed.
         if let Some(history) = &self.history
             && let Err(error) = self.turn.append(history)
         {
             eprintln!("xtask: this turn is missing from the heavy history: {error:#}");
         }
-        // No one holds it from here, so no waiter names this run.
-        let _ = self.file.set_len(0);
     }
+}
+
+fn short_of_memory(holder: &str, need: Need, machine: &Machine) -> String {
+    let gb = |mb: u64| mb as f64 / 1024.0;
+    let wants = match need.millis {
+        Some(_) => gb(need.memory_mb),
+        None => gb(admission::KEPT_FREE_MB),
+    };
+    format!(
+        "{holder}: needs {wants:.1} GB beside the {:.0} GB that stay free, and only {:.1} GB is available \
+         while nothing else runs here. Close something, or tell the user",
+        gb(admission::KEPT_FREE_MB),
+        gb(machine.available_mb)
+    )
+}
+
+/// Names this process in the history, so its turns can be told from another's.
+fn run_id() -> &'static str {
+    static ID: LazyLock<String> = LazyLock::new(|| {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        format!("{}-{}", std::process::id(), now.as_nanos())
+    });
+    &ID
+}
+
+/// Whether a run waits for the machine, or it has too little memory left.
+pub fn is_wanted() -> Result<bool> {
+    is_wanted_at(Path::new(HEAVY_LOCK))
+}
+
+fn is_wanted_at(path: &Path) -> Result<bool> {
+    Ok(queue::anybody_waits(&line_of(path))?
+        || machine_of(path).available_mb < admission::KEPT_FREE_MB)
+}
+
+/// The machine a turn of the lock at `path` starts on. It has no bounds for a runner of CI, which runs one
+/// job, nor for a test's lock, which has nothing to do with this machine's memory.
+fn machine_of(path: &Path) -> Machine {
+    let boundless = Machine {
+        total_mb: u64::MAX / 1024,
+        available_mb: u64::MAX / 1024,
+        cores: usage::cores(),
+    };
+    (path == Path::new(HEAVY_LOCK) && std::env::var_os("CI").is_none())
+        .then(Machine::now)
+        .flatten()
+        .unwrap_or(boundless)
+}
+
+fn need_of(path: &Path, holder: &str) -> Need {
+    history(path)
+        .and_then(|history| usage::need(&history, holder))
+        .unwrap_or_else(|| Need::whole(&machine_of(path)))
 }
 
 /// Where the turns of the lock at `path` are kept: for the machine's lock in the user's state
@@ -168,7 +300,7 @@ pub(crate) fn millis(time: Duration) -> u64 {
 /// A turn for one Gradle run in `services`, held for as long as the run lasts. One xtask runs a
 /// generator's Gradle beside the stack's Gradle build ([`crate::stack::spec::Generation`]); two
 /// Gradle runs in one project would build the same modules into the same outputs and wait on each
-/// other's locks, so they take turns. Across processes the heavy lock keeps them apart.
+/// other's locks, so they take turns. Across processes the heavy turn keeps them apart.
 /// Fails when the harness was interrupted while it waited, so no Gradle starts after an interrupt.
 pub fn services_gradle_turn() -> Result<MutexGuard<'static, ()>> {
     static TURN: Mutex<()> = Mutex::new(());
@@ -218,7 +350,8 @@ impl E2eSlot {
             if !announced {
                 let now = now_secs();
                 for (path, file) in &mut files {
-                    let message = waiting_message(Holder::read(file), now);
+                    let holder: Vec<Holder> = Holder::read(file).into_iter().collect();
+                    let message = waiting_message(&holder, now);
                     eprintln!("stack: {} is held; {message}", path.display());
                 }
                 eprintln!("stack: waiting for an end to end slot");
@@ -230,8 +363,8 @@ impl E2eSlot {
     }
 }
 
-/// Who holds a machine wide lock, written into its file once it is taken. HeavyLock and E2eSlot
-/// share it, so a waiter can say who it waits for. The next holder rewrites it.
+/// Who holds a machine wide lock, written into its file once it is taken. A waiter says
+/// with it who it waits for. The next holder rewrites it.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct Holder {
     name: String,
@@ -269,12 +402,17 @@ impl Holder {
     }
 }
 
-/// `waiting for "e2e panel" in features-test-review (pid 4121, 3m 10s)`. An empty or unreadable
-/// record, as in the moment between taking a lock and writing it, gives the generic message.
-fn waiting_message(holder: Option<Holder>, now: u64) -> String {
-    let Some(holder) = holder else {
+/// `waiting for "e2e panel" in features-test-review (pid 4121, 3m 10s)`, with every run it waits for.
+/// Nobody known, as in the moment between taking a lock and writing it, gives the generic message.
+fn waiting_message(holders: &[Holder], now: u64) -> String {
+    if holders.is_empty() {
         return "waiting for another heavy build".to_owned();
-    };
+    }
+    let holders: Vec<String> = holders.iter().map(|it| shown(it, now)).collect();
+    format!("waiting for {}", holders.join(" and "))
+}
+
+fn shown(holder: &Holder, now: u64) -> String {
     let worktree = holder.worktree.file_name().map_or_else(
         || holder.worktree.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
@@ -286,7 +424,7 @@ fn waiting_message(holder: Option<Holder>, now: u64) -> String {
         (hours, minutes, _) => format!("{hours}h {minutes}m"),
     };
     format!(
-        "waiting for \"{}\" in {worktree} (pid {}, {elapsed})",
+        "\"{}\" in {worktree} (pid {}, {elapsed})",
         holder.name, holder.pid
     )
 }
@@ -306,6 +444,17 @@ fn open_lock(path: &Path) -> Result<File> {
         .write(true)
         .open(path)
         .with_context(|| format!("cannot open {}", path.display()))
+}
+
+/// Whether this process now shares the lock of `file`: nobody has it alone.
+fn try_share(file: &File, path: &Path) -> Result<bool> {
+    match file.try_lock_shared() {
+        Ok(()) => Ok(true),
+        Err(TryLockError::WouldBlock) => Ok(false),
+        Err(TryLockError::Error(error)) => {
+            Err(error).with_context(|| format!("cannot lock {}", path.display()))
+        }
+    }
 }
 
 /// Whether `file` is now locked by this process.
@@ -398,7 +547,7 @@ mod tests {
         };
         let path = Path::new(path);
         for _ in 0..steps.parse().unwrap() {
-            let _held = HeavyLock::acquire_at(path, name).unwrap();
+            let _held = HeavyTurn::acquire_at(path, name).unwrap();
             let mut order = OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -412,7 +561,7 @@ mod tests {
     fn a_run_with_one_step_waits_for_at_most_one_step_of_a_run_with_many() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("heavy.lock");
-        let held = HeavyLock::acquire_at(&path, "first").unwrap();
+        let held = HeavyTurn::acquire_at(&path, "first").unwrap();
         let mut runs = [run_of(&path, "many", 12), run_of(&path, "one", 1)];
 
         drop(held);
@@ -426,15 +575,15 @@ mod tests {
     }
 
     #[test]
-    fn inside_cargo_xtask_heavy_only_the_machine_heavy_lock_is_refused() {
+    fn inside_cargo_xtask_try_only_the_machine_s_turn_is_refused() {
         let dir = tempfile::tempdir().unwrap();
-        let temp = HeavyLock::acquire_under(&dir.path().join("heavy.lock"), "test", true);
-        assert!(temp.is_ok(), "a test's own lock is taken inside heavy");
-        let nested = HeavyLock::acquire_under(Path::new(HEAVY_LOCK), "build", true)
+        let temp = HeavyTurn::acquire_under(&dir.path().join("heavy.lock"), "test", true);
+        assert!(temp.is_ok(), "a test's own lock is taken inside a turn");
+        let nested = HeavyTurn::acquire_under(Path::new(HEAVY_LOCK), "build", true)
             .err()
-            .expect("the heavy lock the parent holds is refused");
+            .expect("the heavy turn the parent holds is refused");
         assert!(
-            nested.to_string().contains("already holds the heavy lock"),
+            nested.to_string().contains("already has a turn"),
             "{nested}"
         );
     }
@@ -443,12 +592,12 @@ mod tests {
     fn a_second_heavy_build_waits_until_the_first_releases() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("heavy.lock");
-        let first = HeavyLock::acquire_at(&path, "first").unwrap();
+        let first = HeavyTurn::acquire_at(&path, "first").unwrap();
         let (sender, received) = mpsc::channel();
         let waiter = thread::spawn({
             let path = path.clone();
             move || {
-                let _second = HeavyLock::acquire_at(&path, "second").unwrap();
+                let _second = HeavyTurn::acquire_at(&path, "second").unwrap();
                 sender.send(()).unwrap();
             }
         });
@@ -462,13 +611,13 @@ mod tests {
     fn each_turn_adds_what_it_cost_to_the_history() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("heavy.lock");
-        let mut first = HeavyLock::acquire_at(&path, "e2e game").unwrap();
+        let mut first = HeavyTurn::acquire_at(&path, "e2e game").unwrap();
         first.record_part("build", Duration::from_secs(2));
         first.record_part("scenarios", Duration::from_secs(3));
         first.record_outcome(true);
         let second = thread::spawn({
             let path = path.clone();
-            move || drop(HeavyLock::acquire_at(&path, "panel:app").unwrap())
+            move || drop(HeavyTurn::acquire_at(&path, "panel:app").unwrap())
         });
         let line = path.with_extension("queue");
         while std::fs::read_dir(&line).unwrap().next().is_none() {
@@ -503,18 +652,85 @@ mod tests {
         }
     }
 
+    /// Three measured turns of a run called `name`, as an earlier xtask left them.
+    fn measured(path: &Path, name: &str, cores: u64) {
+        let mut turn = serde_json::json!({
+            "name": name, "worktree": "/w", "queued_at_secs": 1, "queued_millis": 0, "held_millis": 60_000,
+            "passed": true, "parts": {}, "took": { "memory_mb": 10, "cores": cores },
+        });
+        turn["run_id"] = serde_json::Value::Null;
+        let mut history = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path.with_extension("jsonl"))
+            .unwrap();
+        for _ in 0..3 {
+            writeln!(history, "{turn}").unwrap();
+        }
+    }
+
+    #[test]
+    fn measured_runs_that_fit_run_side_by_side_and_never_beside_a_build_from_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("heavy.lock");
+        measured(&path, "small", 1);
+        let first = HeavyTurn::acquire_at(&path, "small").unwrap();
+        // Would wait for ever if the first had to end.
+        let second = HeavyTurn::acquire_at(&path, "small").unwrap();
+
+        let old = open_lock(&path).unwrap();
+        assert!(
+            !try_lock(&old, &path).unwrap(),
+            "an old build waits for both"
+        );
+        drop(first);
+        assert!(!try_lock(&old, &path).unwrap());
+        drop(second);
+        assert!(try_lock(&old, &path).unwrap());
+
+        let mut waits = run_of(&path, "small", 1);
+        thread::sleep(Duration::from_millis(300));
+        assert!(
+            waits.try_wait().unwrap().is_none(),
+            "it waits for the old build"
+        );
+        drop(old);
+        assert!(waits.wait().unwrap().success());
+    }
+
+    #[test]
+    fn work_for_spare_time_never_stands_in_line_and_learns_that_someone_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("heavy.lock");
+        let first = HeavyTurn::acquire_at(&path, "first").unwrap();
+        assert!(
+            HeavyTurn::in_spare_time_at(&path, "spare")
+                .unwrap()
+                .is_none()
+        );
+        drop(first);
+
+        let spare = HeavyTurn::in_spare_time_at(&path, "spare")
+            .unwrap()
+            .unwrap();
+        assert!(!is_wanted_at(&path).unwrap());
+        let mut waits = run_of(&path, "second", 1);
+        assert!(is_wanted_at(&path).unwrap());
+        drop(spare);
+        assert!(waits.wait().unwrap().success());
+    }
+
     #[test]
     fn a_waiter_names_the_holder_its_worktree_and_how_long_it_has_held() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("heavy.lock");
-        let _held = HeavyLock::acquire_at(&path, "e2e panel").unwrap();
-        let mut waiter = open_lock(&path).unwrap();
-        let holder = Holder::read(&mut waiter).unwrap();
+        let _held = HeavyTurn::acquire_at(&path, "e2e panel").unwrap();
+        let holder = running::all(&running_of(&path)).unwrap().remove(0).0.holder;
         let worktree = crate::Context::new().root;
         let worktree = worktree.file_name().unwrap().to_string_lossy();
         let pid = std::process::id();
 
-        let message = waiting_message(Some(holder), now_secs() + 190);
+        let message = waiting_message(&[holder], now_secs() + 190);
 
         assert!(
             message.starts_with(&format!(
@@ -531,7 +747,8 @@ mod tests {
         std::fs::write(&path, "/worktrees/old-plain-line\n").unwrap();
         let mut waiter = open_lock(&path).unwrap();
 
-        let message = waiting_message(Holder::read(&mut waiter), now_secs());
+        let holder: Vec<Holder> = Holder::read(&mut waiter).into_iter().collect();
+        let message = waiting_message(&holder, now_secs());
 
         assert_eq!(message, "waiting for another heavy build");
     }
