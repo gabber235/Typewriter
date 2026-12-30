@@ -12,7 +12,7 @@ pub struct Projects(BTreeMap<String, String>);
 
 /// The included builds, whose projects the settings of `services` do not name.
 const IMPRINT: &str = "imprint/";
-const BUILD_LOGIC: &str = "build-logic";
+pub const BUILD_LOGIC: &str = "build-logic";
 
 impl Projects {
     pub fn load(ctx: &Context) -> Result<Self> {

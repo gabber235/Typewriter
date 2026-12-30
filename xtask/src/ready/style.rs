@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
 
-use crate::gradle::Projects;
+use crate::gradle::{BUILD_LOGIC, Projects};
 use crate::graph::{self, Area, KOTLIN_COMPILE};
 use crate::hooks::pre_commit::rustfmt;
 use crate::lock::HeavyTurn;
@@ -58,10 +58,11 @@ fn kotlin(ctx: &Context, files: &[&str]) -> Result<()> {
     let projects = Projects::load(ctx)?;
     let mut tasks = BTreeSet::new();
     for file in files {
-        // A file outside the projects, such as the build logic, has no task of its own.
+        // A file outside the projects has no task of its own, and the build logic applies no formatter.
         let project = file
             .strip_prefix("services/")
             .and_then(|file| file.split_once("/src/"))
+            .filter(|(folder, _)| *folder != BUILD_LOGIC)
             .and_then(|(folder, _)| projects.at(folder).ok());
         tasks.extend(project.map(|project| format!("{project}:ktlintFormat")));
     }
