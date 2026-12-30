@@ -40,7 +40,6 @@ class TimelinePlacementEngine {
         (maxFrame + style.trailingFrames + 1) * viewport.pixelsPerFrame;
 
     var visibleElements = <TimelinePlacedElement>[];
-    final visibleBounds = viewport.visibleBounds;
 
     for (final (index, pose) in poses.indexed) {
       final trackGeometry = tracks[index];
@@ -55,7 +54,6 @@ class TimelinePlacementEngine {
           visibleElements: visibleElements,
           viewport: viewport,
           style: style,
-          visibleBounds: visibleBounds,
           trackGeometry: trackGeometry,
           motion: motion,
           held: held,
@@ -145,7 +143,6 @@ class TimelinePlacementEngine {
     required List<TimelinePlacedElement> visibleElements,
     required TimelineViewport viewport,
     required TimelineStyle style,
-    required Rect visibleBounds,
     required TimelineTrackGeometry trackGeometry,
     required TimelineMotion? motion,
     required Set<TimelineIdentifier> held,
@@ -179,7 +176,7 @@ class TimelinePlacementEngine {
       style: style,
     );
 
-    if (isHeld || rect.overlaps(visibleBounds)) {
+    if (isHeld || rect.overlaps(viewport.visibleBounds)) {
       visibleElements.add(
         TimelinePlacedElement(
           trackId: placement.trackId,
@@ -212,7 +209,6 @@ class TimelinePlacementEngine {
         visibleElements: visibleElements,
         viewport: viewport,
         style: style,
-        visibleBounds: visibleBounds,
         trackGeometry: trackGeometry,
         motion: motion,
         held: held,
