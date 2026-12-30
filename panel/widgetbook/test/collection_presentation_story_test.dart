@@ -11,7 +11,7 @@ void main() {
   ) async {
     final panel = await tester.pumpStory(
       collectionPresentationUseCase,
-      knobs: {"Collection width": "320"},
+      knobs: {"Width": "320"},
     );
     final entries = visibleFieldValues();
     expect(entries, hasLength(3));
@@ -26,7 +26,7 @@ void main() {
   testWidgets("an empty collection keeps Add in its header", (tester) async {
     final panel = await tester.pumpStory(
       collectionPresentationUseCase,
-      knobs: {"Empty collection": "true"},
+      knobs: {"Empty": "true"},
     );
     expect(visibleFieldValues(), isEmpty);
 
@@ -39,7 +39,7 @@ void main() {
       "edits", (tester) async {
     final panel = await tester.pumpStory(
       collectionPresentationUseCase,
-      knobs: {"Collection read only": "true"},
+      knobs: {"Read only": "true"},
     );
     final entries = visibleFieldValues();
     expect(entries, ["Arrival", "Discovery", "Return"]);
@@ -75,7 +75,7 @@ void main() {
         "inspector", (tester) async {
       final panel = await tester.pumpStory(
         collectionPresentationUseCase,
-        knobs: {"Collection example": example, "Collection width": "320"},
+        knobs: {"Example": example, "Width": "320"},
       );
 
       expect(panel.shows("Quest entries"), isTrue);

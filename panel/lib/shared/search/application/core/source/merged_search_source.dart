@@ -49,7 +49,6 @@ final class MergedSearchSource
   @override
   late final List<QuerySelectorDefinition> selectors;
   final List<StreamSubscription<Object?>> _subscriptions = [];
-  final Map<String, SearchSource> _resultSources = {};
   final Set<int> _activeSourceIndexes = {};
   final Set<int> _initializedSourceIndexes = {};
   SearchQueryContext _activeContext = SearchQueryContext.empty;
@@ -84,7 +83,6 @@ final class MergedSearchSource
   void search(SearchQueryContext context) {
     _activeContext = context;
     _latestSnapshots.fillRange(0, _latestSnapshots.length, null);
-    _resultSources.clear();
     _activeSourceIndexes.clear();
     for (final entry in sources.indexed) {
       final source = entry.$2;
@@ -164,11 +162,13 @@ final class MergedSearchSource
     final definition = selectors
         .whereType<KeyValueSelectorDefinition>()
         .firstWhere((item) => item.id == request.selectorId);
-    final values = <String>[];
+    final values = <SearchFilterValue>[];
     final seen = <String>{};
     for (final result in successful) {
       for (final value in result.values) {
-        final key = definition.caseSensitive ? value : value.toLowerCase();
+        final key = definition.caseSensitive
+            ? value.text
+            : value.text.toLowerCase();
         if (seen.add(key)) values.add(value);
       }
     }
@@ -183,19 +183,6 @@ final class MergedSearchSource
           ? "Some selector suggestions are temporarily unavailable"
           : null,
     );
-  }
-
-  @override
-  Future<SearchPreviewRequestResult> preview(SearchPreviewRequest request) {
-    final source = _resultSources[request.resultId];
-    if (source == null) {
-      return Future.value(
-        const SearchPreviewRequestResult.error(
-          message: "Preview source is unavailable",
-        ),
-      );
-    }
-    return source.preview(request);
   }
 
   @override
@@ -229,7 +216,6 @@ final class MergedSearchSource
     final errors = <SearchErrorSummary>[];
 
     final errorIds = <String>{};
-    _resultSources.clear();
 
     for (var index = 0; index < _latestSnapshots.length; index++) {
       final snapshot = _latestSnapshots[index];
@@ -246,10 +232,6 @@ final class MergedSearchSource
           return errorIds.add(item.id);
         }),
       );
-      for (final result
-          in snapshot.nodes.walk().whereType<SearchResultNode>()) {
-        _resultSources.putIfAbsent(result.result.id, () => sources[index]);
-      }
     }
 
     final statuses = available.map((snapshot) => snapshot.status).toList();

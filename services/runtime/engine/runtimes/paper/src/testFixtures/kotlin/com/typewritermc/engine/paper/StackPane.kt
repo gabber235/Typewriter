@@ -42,7 +42,7 @@ class StackPane internal constructor(
     /** Every pick this pane got so far. */
     val picks: List<ViewPick> get() = changes.value.filterIsInstance<ViewChanged.Change.PickedWrapper>().map { it.value }
 
-    /** Asks [player] to share what they pick with this tab, and to hand it to this pane. */
+    /** Makes this the pane of the tab that hears what [player] picks. */
     suspend fun follow(player: Session) {
         val answer = request(WatchViewRequest.Action.createFollow(gateway = gateway(), player = player.toWire()))
         check(answer == WatchViewResponse.DONE) { "the follow got $answer" }

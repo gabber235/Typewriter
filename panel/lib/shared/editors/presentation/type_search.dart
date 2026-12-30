@@ -12,7 +12,7 @@ const _typeSearchResultType = SearchResultType(
 ///
 /// [id] must give each candidate a unique, non empty identity; [label] and the
 /// optional [display] metadata drive matching, sorting and the result rows.
-/// Those of [later] are added when they are there. Without them, or when they
+/// [words] tells about one without such metadata. Those of [later] are added when they are there. Without them, or when they
 /// fail, the search goes on with the others. Completes with the chosen
 /// candidate, or null when the search is dismissed.
 Future<T?> showTypeSearch<T extends Object>(
@@ -22,6 +22,7 @@ Future<T?> showTypeSearch<T extends Object>(
   required String Function(T candidate) id,
   required String Function(T candidate) label,
   skir.TypeDisplay? Function(T candidate)? display,
+  TypeInWords? Function(T candidate)? words,
   Future<Iterable<T>>? later,
   String initialQuery = "",
   ValueChanged<String>? onQueryChanged,
@@ -49,46 +50,52 @@ Future<T?> showTypeSearch<T extends Object>(
   }
   // It can fail before the search listens to it.
   later?.ignore();
-  return showSearchModal<T>(
+  return showPalette<T>(
     context,
-    (_, _) => SearchContribution(
-      session: SearchSession(
-        initialQuery: initialQuery,
-        source: _TypeSearchSource(
-          candidates: values,
-          later: later,
-          id: id,
-          label: label,
-          display: display,
-        ),
-        interaction: SearchInteraction(
-          activation: SearchActivation.custom(
-            dependencies: const [],
-            evaluate: (_, _) => const SearchActivationState.enabled(),
-            activate: (_, result) async =>
-                SearchActivationResult.complete(result.payload as T),
+    PaletteRequest(
+      contributionBuilder: (_) => SearchContribution(
+        session: SearchSession(
+          initialQuery: initialQuery,
+          source: _TypeSearchSource(
+            candidates: values,
+            later: later,
+            id: id,
+            label: label,
+            about: (candidate) =>
+                words?.call(candidate)?.about ??
+                display?.call(candidate)?.description.trim() ??
+                "",
           ),
-          selectionMode: SearchSelectionMode.single,
+          interaction: SearchInteraction(
+            activation: SearchActivation.custom(
+              dependencies: const [],
+              evaluate: (_, _) => const SearchActivationState.enabled(),
+              activate: (_, result) async =>
+                  SearchActivationResult.complete(result.payload as T),
+            ),
+            selectionMode: SearchSelectionMode.single,
+          ),
         ),
       ),
-    ),
-    searchHint: searchHint,
-    onBack: onBack,
-    onQueryChanged: onQueryChanged,
-    cancelled: cancelled,
-    rowRenderers: {
-      _typeSearchResultType.rowRendererId: (row) {
-        final candidate = row.result.payload as T;
-        return _TypeSearchResultItem(
-          label: label(candidate),
-          display: display?.call(candidate),
-          selected: row.selected,
-          focused: row.focused,
-          onTap: row.onTap,
-          shortcutActivator: row.shortcutActivator,
-        );
+      hint: searchHint,
+      onBack: onBack,
+      onQueryChanged: onQueryChanged,
+      rowRenderers: {
+        _typeSearchResultType.rowRendererId: (row) {
+          final candidate = row.result.payload as T;
+          return _TypeSearchResultItem(
+            label: label(candidate),
+            display: display?.call(candidate),
+            words: words?.call(candidate),
+            selected: row.selected,
+            focused: row.focused,
+            onTap: row.onTap,
+            shortcutActivator: row.shortcutActivator,
+          );
+        },
       },
-    },
+    ),
+    cancelled: cancelled,
   );
 }
 
@@ -98,14 +105,16 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
     required this.later,
     required this.id,
     required this.label,
-    required this.display,
+    required this.about,
   }) : candidates = List<T>.of(candidates);
 
   final List<T> candidates;
   final Future<Iterable<T>>? later;
   final String Function(T candidate) id;
   final String Function(T candidate) label;
-  final skir.TypeDisplay? Function(T candidate)? display;
+
+  /// What a person reads about a candidate, empty when nobody said anything.
+  final String Function(T candidate) about;
   final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
     sync: true,
   );
@@ -146,9 +155,8 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
         candidates
             .where((candidate) {
               if (term.isEmpty) return true;
-              final metadata = display?.call(candidate);
               return label(candidate).toLowerCase().contains(term) ||
-                  (metadata?.description.toLowerCase().contains(term) ?? false);
+                  about(candidate).toLowerCase().contains(term);
             })
             .toList(growable: false)
           ..sort((left, right) => label(left).compareTo(label(right)));
@@ -162,20 +170,13 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
                 type: _typeSearchResultType,
                 payload: candidate,
                 title: label(candidate),
-                subtitle: display?.call(candidate)?.description,
+                subtitle: about(candidate),
               ),
             ),
         ],
       ),
     );
   }
-
-  @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
-  ) async => const SearchPreviewRequestResult.error(
-    message: "Type choices do not provide a separate preview",
-  );
 
   @override
   void dispose() {
@@ -189,6 +190,7 @@ final class _TypeSearchResultItem extends StatelessWidget {
   const _TypeSearchResultItem({
     required this.label,
     required this.display,
+    required this.words,
     required this.selected,
     required this.focused,
     required this.onTap,
@@ -197,6 +199,7 @@ final class _TypeSearchResultItem extends StatelessWidget {
 
   final String label;
   final skir.TypeDisplay? display;
+  final TypeInWords? words;
   final bool selected;
   final bool focused;
   final VoidCallback? onTap;
@@ -208,35 +211,29 @@ final class _TypeSearchResultItem extends StatelessWidget {
         display?.color.toFlutterColor() ??
         Theme.of(context).colorScheme.primary;
     final icon = display?.icon;
-    final description = display?.description.trim();
+    final description = words?.about ?? display?.description.trim();
     return SearchResultCard(
       color: color,
+      density: SearchResultDensity.row,
       prefix: SearchResultIconTile(
-        color: color,
-        onColor: color.on(context),
         icon: icon?.iconValue == null
-            ? const Icon(Icons.category_outlined)
+            ? Icon(words?.icon ?? Icons.category_outlined)
             : ResourceIcon(icon: icon),
-        focused: focused,
       ),
       selected: selected,
       focused: focused,
       onTap: onTap,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        spacing: context.spacing.space1,
-        children: [
-          SearchResultTitle(title: label),
+      content: SearchResultSummary(
+        name: SearchResultTitle(title: label),
+        details: [
           if (description != null && description.isNotEmpty)
             SearchResultDescription(description: description),
         ],
       ),
-      suffix: SearchResultSuffix(
-        label: "type",
-        shortcutActivator: shortcutActivator,
-        selected: selected,
-      ),
+      suffix: switch (shortcutActivator) {
+        null => null,
+        final activator => SearchResultShortcut(activator: activator),
+      },
     );
   }
 }

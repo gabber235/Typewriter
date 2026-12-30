@@ -14,6 +14,7 @@ extension PreparedCommitMapping<T> on PreparedCommit<T> {
     return PreparedCommit<R>(
       id: id,
       label: label,
+      check: check,
       resources: resources,
       replay: replay,
       dispose: dispose,

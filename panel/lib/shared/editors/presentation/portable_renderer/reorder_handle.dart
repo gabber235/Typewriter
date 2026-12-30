@@ -97,13 +97,17 @@ final class _AuthoredReorderHandleState extends State<_AuthoredReorderHandle> {
                   borderRadius: context.shapes.smallBorderRadius,
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 3,
+                    vertical: 5,
+                  ),
                   child:
                       widget.icon ??
                       Icon(
-                        Icons.drag_handle,
+                        Icons.drag_indicator_rounded,
+                        size: 18,
                         color: widget.enabled
-                            ? null
+                            ? Surface.secondaryForegroundOf(context)
                             : Theme.of(context).disabledColor,
                         semanticLabel: widget.label,
                       ),

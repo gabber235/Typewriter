@@ -50,13 +50,13 @@ final class EngineActions {
     skir.ValueLocation into,
   ) async {
     final container = ProviderScope.containerOf(_context, listen: false);
-    final snackBars = SnackBars.of(_context);
+    final notices = Teller.of(_context);
     final result = await _ref
         .read(fieldFillsProvider(scope))
         .fill(event, into: into, target: destination, selected: target);
     switch (result) {
       case FieldNotFilled(:final message):
-        if (!_context.mounted) snackBars.showError(message);
+        if (!_context.mounted) notices.problem(message);
         return PortablePresentationWriteResult.rejected([
           PortablePresentationDiagnostic(
             code: "field_not_filled",
@@ -70,12 +70,12 @@ final class EngineActions {
             final refused = await container
                 .read(fieldFillsProvider(scope))
                 .undo(result);
-            if (refused != null) snackBars.showError(refused);
+            if (refused != null) notices.problem(refused);
           } on SubmissionException catch (error) {
-            snackBars.showError(error.toString());
+            notices.problem(error.toString());
           }
         }
-        snackBars.showUndoable("Filled $place", undo: () => unawaited(undo()));
+        notices.done("Filled $place", undo: () => unawaited(undo()));
         return const PortablePresentationWriteResult.applied();
     }
   }

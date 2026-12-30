@@ -80,6 +80,10 @@ internal data class ObservedSource(
                 if (following != null && id in following.watches) Observation.Present(Unit) else Observation.Loading
             }
 
+            Elsewhere.Unheld -> {
+                Observation.Unavailable(Observation.Reason.NOT_HELD)
+            }
+
             else -> {
                 elsewhere.unavailable()
             }
@@ -91,7 +95,7 @@ private fun Elsewhere.unavailable(): Observation.Unavailable =
         when (this) {
             Elsewhere.Unportable -> Observation.Reason.NOT_PORTABLE
             Elsewhere.Ambiguous -> Observation.Reason.AMBIGUOUS
-            Elsewhere.Nobody, is Elsewhere.Told -> Observation.Reason.NO_PRODUCER
+            Elsewhere.Nobody, Elsewhere.Unheld, is Elsewhere.Told -> Observation.Reason.NO_PRODUCER
         },
     )
 

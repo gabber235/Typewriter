@@ -27,6 +27,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/authoring/application/catalog_fixtures.dart";
 import "package:typewriter_testkit/src/shared/editors/catalog_fixture.dart";
 import "package:typewriter_testkit/src/shared/portable/values.dart";
+import "package:typewriter_testkit/src/authoring/authored_fields.dart";
 
 /// The use of the test type [name] without type arguments.
 skir.NamedTypeUse typeUse(String name) =>
@@ -511,7 +512,7 @@ final class AuthoredDoc {
   );
 
   /// A fresh edit of the saved content; each read starts a new one.
-  AuthoringEdit get edit => AuthoringEdit.fromState(state, catalog: _catalog);
+  AuthoringEdit get edit => state.edit(catalog: _catalog);
 }
 
 /// Authored content holding [resources] and [links], typed by [catalog] or,

@@ -77,27 +77,10 @@ final class _InspectorSections extends HookWidget {
         .toList();
     String title(skir.InspectorSectionId id) => binding.document
         .typeUseName(skir.TypeUse.wrapNamed(id.subjectType))
-        .titleCase();
-    Future<void> choose() async {
-      final id = await showDialog<skir.InspectorSectionId>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const Text("Add configuration"),
-          children: [
-            for (final section in unused)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, section.id),
-                child: Text(title(section.id)),
-              ),
-          ],
-        ),
-      );
-      if (id != null && context.mounted) reveal(id);
-    }
-
+        .sentenceCase();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space2,
+      spacing: context.spacing.space4,
       children: [
         if (error != null)
           Row(
@@ -106,24 +89,27 @@ final class _InspectorSections extends HookWidget {
                 child: Text(
                   error is StateError
                       ? error.message
-                      : "Unable to load inspector sections",
+                      : "The shared values could not be loaded. "
+                            "What you see may be out of date.",
                 ),
               ),
-              TextButton.icon(
+              Button(
+                label: "Try again",
                 icon: const Icon(Icons.refresh),
+                strength: ButtonStrength.plain,
                 onPressed: () => retry.value++,
-                label: const Text("Retry"),
               ),
             ],
           ),
         if (expand == null &&
             sections.any((s) => s.writer == skir.InspectorWriter.configuration))
-          const SectionTitle(title: "Configurations"),
+          const SectionTitle(title: "Shared configuration"),
         for (final section in sections)
           if (expand != null || !unused.contains(section))
             Column(
               key: ValueKey(section.id),
               crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.space3,
               children: [
                 if (expand == null)
                   Text(
@@ -132,22 +118,19 @@ final class _InspectorSections extends HookWidget {
                   ),
                 for (final field in section.fields)
                   if (field.expandable)
-                    ExpansionTile(
+                    _FoldedFields(
                       key: ValueKey(field.path),
-                      tilePadding: EdgeInsets.zero,
-                      title: Text(field.label),
-                      children: [
-                        _InspectorSections(
-                          binding: binding,
-                          commands: commands,
-                          openResource: openResource,
-                          keepOpen: reveal,
-                          expand: skir.InspectorExpansion(
-                            section: section.id,
-                            path: field.path,
-                          ),
+                      label: field.label,
+                      child: _InspectorSections(
+                        binding: binding,
+                        commands: commands,
+                        openResource: openResource,
+                        keepOpen: reveal,
+                        expand: skir.InspectorExpansion(
+                          section: section.id,
+                          path: field.path,
                         ),
-                      ],
+                      ),
                     )
                   else if (section.writer == skir.InspectorWriter.readOnly)
                     _LayeredValue(
@@ -165,27 +148,39 @@ final class _InspectorSections extends HookWidget {
                       section: section,
                       field: field,
                       openResource: openResource,
-                      enabled:
-                          error == null &&
-                          !binding.blocked &&
-                          workspace.state.available,
+                      enabled: error == null && !binding.blocked,
                       waiting: !done,
                       onChange: () => reveal(section.id),
                     ),
               ],
             ),
         if (expand == null && unused.isNotEmpty)
-          TextButton.icon(
-            onPressed: ready ? choose : null,
-            icon: const Icon(Icons.add),
-            label: const Text("Add configuration"),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ContextMenuRegion(
+              enableGestures: false,
+              items: [
+                for (final section in unused)
+                  MenuItem(
+                    label: title(section.id),
+                    onPressed: () => reveal(section.id),
+                  ),
+              ],
+              builder: (context, menu, _) => Button(
+                label: "Change shared values here",
+                icon: const Icon(Icons.add),
+                strength: ButtonStrength.plain,
+                size: ButtonSize.small,
+                onPressed: ready ? ContextMenuRegion.onPress(menu) : null,
+              ),
+            ),
           ),
         if (styles.isNotEmpty)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: _NewConfigurationButton(
               styles: {for (final style in styles) style: title(style)},
-              onCreate: ready && !binding.blocked && workspace.state.available
+              onCreate: ready && !binding.blocked
                   ? (style, request) => binding.changeConfiguration(
                       commands,
                       style,
@@ -202,13 +197,13 @@ final class _InspectorSections extends HookWidget {
 
 extension on skir.InspectorField {
   String get label => switch (path.segments.last) {
-    skir.PathSegment_fieldWrapper(:final value) => value.name.titleCase(),
+    skir.PathSegment_fieldWrapper(:final value) => value.name.sentenceCase(),
     _ => "Value",
   };
 
   /// What a person reads for [stored], one of the values of this field.
   String summary(AuthoringDocument document, skir.DataValue? stored) {
-    if (stored == null) return "No value";
+    if (stored == null) return "Nothing yet";
     final value = stored.authoredPayload;
     final formula = stored.authoredActualType == skir.formulaUse
         ? stored
@@ -218,7 +213,7 @@ extension on skir.InspectorField {
       return expression;
     }
     return switch (value) {
-      skir.DataValue.unfilled => "Unfinished",
+      skir.DataValue.unfilled => "Not filled in yet",
       skir.DataValue.null_ => "None",
       skir.DataValue_stringValueWrapper(:final value) =>
         value.isEmpty ? "Empty text" : value,
@@ -229,9 +224,9 @@ extension on skir.InspectorField {
       skir.DataValue_listValueWrapper(:final value) ||
       skir.DataValue_setValueWrapper(
         :final value,
-      ) => "${value.items.length} items",
+      ) => value.items.length == 1 ? "1 item" : "${value.items.length} items",
       skir.DataValue_mapValueWrapper(:final value) =>
-        "${value.rows.length} entries",
+        value.rows.length == 1 ? "1 entry" : "${value.rows.length} entries",
       _ => document.typeUseName(type),
     };
   }
@@ -253,55 +248,164 @@ final class _LayeredValue extends StatelessWidget {
   final skir.InspectorField field;
   final ValueChanged<skir.ResourceId>? openResource;
 
-  String source(skir.ResourceId id, skir.ResourceId? book) => switch (book) {
-    final book? => "${document.nameOf(id)} in ${document.nameOf(book)}",
-    null => document.nameOf(id),
-  };
+  @override
+  Widget build(BuildContext context) {
+    final quiet = helperTextStyleOf(context).resolve({});
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.space1,
+      children: [
+        Text(field.label, style: context.theme.textTheme.labelMedium),
+        Well(
+          reacts: false,
+          child: Padding(
+            padding: EdgeInsets.all(context.spacing.space3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.space3,
+              children: [
+                for (final layer in field.layers) _layer(context, layer, quiet),
+              ],
+            ),
+          ),
+        ),
+        if (field.layers.length > 1)
+          Text("The top one that applies has the last word.", style: quiet),
+      ],
+    );
+  }
+
+  Widget _layer(
+    BuildContext context,
+    skir.InspectorLayer layer,
+    TextStyle quiet,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        field.summary(document, layer.value),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: context.theme.textTheme.bodyMedium,
+      ),
+      if (layer.during case final during?)
+        FormulaWords(
+          "While ${field.summary(document, during)}",
+          style: quiet,
+          maxLines: 3,
+        ),
+      if (layer.at?.resource case final id? when id != subject)
+        _SourceLink(
+          label: switch (layer.book) {
+            final book? => "${document.nameOf(id)} in ${document.nameOf(book)}",
+            null => document.nameOf(id),
+          },
+          field: field.label,
+          onPressed: openResource == null ? null : () => openResource!(id),
+        )
+      else
+        Text("What is saved, or this default", style: quiet),
+    ],
+  );
+}
+
+/// Where a value comes from, which goes there when it can be opened.
+class _SourceLink extends StatelessWidget {
+  const _SourceLink({
+    required this.label,
+    required this.field,
+    required this.onPressed,
+    this.focusNode,
+  });
+
+  final String label;
+
+  /// The name of the field that the value is for.
+  final String field;
+  final VoidCallback? onPressed;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: context.spacing.space2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: context.spacing.space2,
+    final linked = onPressed != null;
+    final text = Text(
+      label,
+      overflow: TextOverflow.ellipsis,
+      style: context.theme.textTheme.bodySmall?.copyWith(
+        color: linked
+            ? context.colors.contentPrimary
+            : Surface.secondaryForegroundOf(context),
+      ),
+    );
+    if (!linked) return text;
+    return Pressable(
+      focusNode: focusNode,
+      tooltip: "Go to where $field is set",
+      radius: 4,
+      onPressed: onPressed,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.spacing.space1,
         children: [
-          Text(field.label, style: theme.textTheme.labelMedium),
-          for (final layer in field.layers)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  field.summary(document, layer.value),
-                  style: theme.textTheme.bodyLarge,
-                ),
-                if (layer.during case final during?)
-                  Text(
-                    "While ${field.summary(document, during)}",
-                    style: theme.textTheme.bodySmall,
-                  ),
-                if (layer.at?.resource case final id? when id != subject)
-                  InkWell(
-                    onTap: openResource == null
-                        ? null
-                        : () => openResource!(id),
-                    child: Text(
-                      source(id, layer.book),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                  )
-                else
-                  Text(
-                    "What is saved, or this default",
-                    style: theme.textTheme.bodySmall,
-                  ),
-              ],
-            ),
+          Flexible(child: text),
+          const Icon(Icons.arrow_outward_rounded, size: 14),
         ],
       ),
+    );
+  }
+}
+
+/// Fields that belong together, which stay closed until someone needs them.
+final class _FoldedFields extends HookWidget {
+  const _FoldedFields({required this.label, required this.child, super.key});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = useState(false);
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          expanded: open.value,
+          child: Pressable(
+            onPressed: () => open.value = !open.value,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: controlHeight),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: context.theme.textTheme.labelMedium,
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: open.value ? 0.5 : 0,
+                    duration: motion,
+                    child: const Icon(Icons.expand_more_rounded, size: 18),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        ChangingSize(
+          duration: motion,
+          alignment: Alignment.topLeft,
+          child: open.value
+              ? Padding(
+                  padding: EdgeInsets.only(top: context.spacing.space2),
+                  child: child,
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
     );
   }
 }
@@ -331,14 +435,14 @@ final class _InspectorField extends HookWidget {
   final VoidCallback onChange;
 
   String source(skir.InspectorLayer? layer) {
-    if (layer == null) return "No value";
+    if (layer == null) return "Not set anywhere";
     final id = layer.at?.resource;
-    if (id == null) return "Extension default";
-    if (id == section.local) return "Overridden here";
+    if (id == null) return "The standard value";
+    if (id == section.local) return "Set here";
     final record = binding.document.resource(id);
     return record == null
-        ? "Shared source"
-        : binding.document.catalog.appearanceOf(record).label;
+        ? "From a shared configuration"
+        : "From ${binding.document.catalog.appearanceOf(record).name}";
   }
 
   /// Whether [layer] comes from another resource that can be opened.
@@ -405,115 +509,124 @@ final class _InspectorField extends HookWidget {
         data: pending
             ? media.copyWith(navigationMode: NavigationMode.directional)
             : media,
-        child: IconButton(
+        child: Button.icon(
           focusNode: focus,
-          tooltip: tooltip,
+          size: ButtonSize.small,
+          label: tooltip,
           icon: Icon(icon),
           onPressed: enabled && !pending ? onPressed : null,
         ),
       );
     }
 
-    Widget origin(skir.InspectorLayer layer, {FocusNode? focus}) {
-      final linked = _links(layer);
-      final label = Text(
-        source(layer),
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: linked
-              ? theme.colorScheme.primary
-              : theme.colorScheme.onSurfaceVariant,
-        ),
-      );
-      if (!linked) return label;
-      return Tooltip(
-        message: "Open source for ${field.label}",
-        child: InkWell(
-          focusNode: focus,
-          onTap: () => openResource!(layer.at!.resource),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(child: label),
-              SizedBox(width: context.spacing.space1),
-              const Icon(Icons.open_in_new, size: 14),
-            ],
-          ),
-        ),
-      );
-    }
+    Widget origin(skir.InspectorLayer layer, {FocusNode? focus}) => _SourceLink(
+      label: source(layer),
+      field: field.label,
+      focusNode: focus,
+      onPressed: _links(layer) ? () => openResource!(layer.at!.resource) : null,
+    );
 
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: context.spacing.space2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(field.label, style: theme.textTheme.labelMedium),
-                    Text(
-                      field.summary(binding.document, first?.value),
-                      style: theme.textTheme.bodyLarge,
+    final others = field.layers.skip(1).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.space1,
+      children: [
+        Text(field.label, style: theme.textTheme.labelMedium),
+        Well(
+          enabled: editable,
+          reacts: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: controlHeight),
+            child: Row(
+              children: [
+                SizedBox(width: context.spacing.space3),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      vertical: context.spacing.space1,
                     ),
-                    if (first != null) origin(first, focus: originLink),
-                  ],
-                ),
-              ),
-              if (resettable)
-                action(
-                  focus: reset,
-                  tooltip: local
-                      ? "Reset ${field.label} to ${source(field.layers.elementAtOrNull(1))}"
-                      : "Pin ${field.label}",
-                  icon: local ? Icons.restart_alt : Icons.push_pin_outlined,
-                  onPressed: () => change(
-                    local
-                        ? skir.ConfigurationChange.unset
-                        : skir.ConfigurationChange.wrapPin(first!.value),
+                    // A value from elsewhere is quieter than one set here.
+                    child: Text(
+                      field.summary(binding.document, first?.value),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: local
+                            ? null
+                            : Surface.secondaryForegroundOf(context),
+                      ),
+                    ),
                   ),
                 ),
-              if (editable)
-                action(
-                  focus: edit,
-                  tooltip: local
-                      ? "Edit ${field.label}"
-                      : "Override ${field.label}",
-                  icon: Icons.edit_outlined,
-                  onPressed: () => _edit(context, change),
-                ),
-            ],
-          ),
-          if (field.layers.length > 1)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                focusNode: sources,
-                onPressed: () => expanded.value = !expanded.value,
-                icon: Icon(
-                  expanded.value ? Icons.expand_less : Icons.expand_more,
-                ),
-                label: Text(
-                  expanded.value ? "Hide sources" : "Show all sources",
-                ),
-              ),
+                if (resettable)
+                  action(
+                    focus: reset,
+                    tooltip: local
+                        ? "Stop setting ${field.label} here"
+                        : "Keep this ${field.label} here",
+                    icon: local ? Icons.restart_alt : Icons.push_pin_outlined,
+                    onPressed: () => change(
+                      local
+                          ? skir.ConfigurationChange.unset
+                          : skir.ConfigurationChange.wrapPin(first!.value),
+                    ),
+                  ),
+                if (editable)
+                  action(
+                    focus: edit,
+                    tooltip: local
+                        ? "Change ${field.label}"
+                        : "Set ${field.label} here",
+                    icon: Icons.edit_outlined,
+                    onPressed: () => _edit(context, change),
+                  ),
+              ],
             ),
-          if (expanded.value)
-            for (final layer in field.layers.skip(1))
-              Padding(
-                padding: EdgeInsets.only(left: context.spacing.space3),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(field.summary(binding.document, layer.value)),
-                    origin(layer),
-                  ],
-                ),
+          ),
+        ),
+        Row(
+          children: [
+            if (first != null)
+              Flexible(child: origin(first, focus: originLink)),
+            const Spacer(),
+            if (others.isNotEmpty)
+              Button(
+                focusNode: sources,
+                label: expanded.value
+                    ? "Hide the rest"
+                    : others.length == 1
+                    ? "1 other value"
+                    : "${others.length} other values",
+                strength: ButtonStrength.plain,
+                size: ButtonSize.small,
+                onPressed: () => expanded.value = !expanded.value,
               ),
+          ],
+        ),
+        if (expanded.value && others.isNotEmpty) ...[
+          Text(
+            "Used in this order when nothing above is set",
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: Surface.secondaryForegroundOf(context),
+            ),
+          ),
+          for (final layer in others)
+            Row(
+              spacing: context.spacing.space2,
+              children: [
+                Expanded(
+                  child: Text(
+                    field.summary(binding.document, layer.value),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+                Flexible(child: origin(layer)),
+              ],
+            ),
         ],
-      ),
+      ],
     );
   }
 
@@ -556,7 +669,7 @@ final class _InspectorField extends HookWidget {
       capabilities: capabilities,
     );
     try {
-      await showDialog<void>(
+      await showAdvancedDialog<void>(
         context: context,
         builder: (dialog) => HookConsumer(
           builder: (editor, ref, _) {
@@ -581,8 +694,8 @@ final class _InspectorField extends HookWidget {
                   PortablePresentationDiagnostic(
                     code: "override_changed",
                     message:
-                        "This value is not the saved one. Set the override and "
-                        "save it first, or cancel",
+                        "You changed this value. Set it here first, or cancel, "
+                        "and then take it from the server.",
                     severity: skir.DiagnosticSeverity.error,
                   ),
                 ]);
@@ -603,7 +716,7 @@ final class _InspectorField extends HookWidget {
             return PopScope(
               canPop: !sending.value,
               child: AlertDialog(
-                title: Text("Override ${field.label}"),
+                title: Text("${field.label}, only here"),
                 content: SizedBox(
                   width: 420,
                   child: SingleChildScrollView(
@@ -629,13 +742,16 @@ final class _InspectorField extends HookWidget {
                   ),
                 ),
                 actions: [
-                  TextButton(
+                  Button(
+                    label: "Cancel",
+                    strength: ButtonStrength.plain,
                     onPressed: sending.value
                         ? null
                         : () => Navigator.pop(dialog),
-                    child: const Text("Cancel"),
                   ),
-                  FilledButton(
+                  Button(
+                    label: "Set it here",
+                    strength: ButtonStrength.solid,
                     onPressed: sending.value || filling.value
                         ? null
                         : () async {
@@ -655,7 +771,6 @@ final class _InspectorField extends HookWidget {
                               Navigator.pop(dialog);
                             }
                           },
-                    child: const Text("Set override"),
                   ),
                 ],
               ),

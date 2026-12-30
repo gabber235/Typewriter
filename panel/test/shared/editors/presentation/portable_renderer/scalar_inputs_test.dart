@@ -50,7 +50,7 @@ void main() {
         tester.binding.focusManager.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
         expect(written, isEmpty);
-        expect(find.text("Enter a valid number"), findsOneWidget);
+        expect(find.text("Write a number, such as 12"), findsOneWidget);
         await field.type(scenario.complete);
         expect(written, [scenario.expected]);
         await field.type("");
@@ -58,6 +58,44 @@ void main() {
       },
     );
   }
+
+  testWidgets("dragging a number counts from where the drag began", (
+    tester,
+  ) async {
+    final written = <skir.DataValue>[];
+    await tester.showBoundElement(
+      skir.PresentationElement.wrapNumericInput(
+        (skir.NumericControl.mutable()
+              ..control = presentationControl(_rootReference))
+            .toFrozen(),
+      ),
+      skir.DataValue.wrapInteger("10"),
+      binding: _rootBinding,
+      onWrite: written.add,
+      rebindWrites: true,
+    );
+    final drag = await tester.startGesture(
+      tester.getCenter(find.tooltip("Drag sideways to change")),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(kTouchSlop + 2, 0));
+    await tester.pump();
+    written.clear();
+    for (final by in [7.0, 7.0, 7.0, -7.0, -7.0, -7.0]) {
+      await drag.moveBy(Offset(by, 0));
+      await tester.pump();
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      [
+        for (final value in written)
+          (value as skir.DataValue_integerWrapper).value,
+      ],
+      ["11", "12", "13", "12", "11", "10"],
+    );
+  });
 
   testWidgets("record controls preserve the named record identity", (
     tester,
@@ -289,7 +327,7 @@ void main() {
         links: const [],
         findings: const [],
       );
-      final draft = AuthoringEdit.fromState(snapshot, catalog: checked);
+      final draft = snapshot.edit(catalog: checked);
       skir.DataValue? written;
       final reference = skir.BindingRef(
         bindingId: _rootBinding,
@@ -417,7 +455,7 @@ void main() {
       onWrite: written.add,
     );
 
-    expect(find.text("This value is Unfilled"), findsOneWidget);
+    expect(find.text("Not filled in yet"), findsOneWidget);
     await panel.tapOn(find.text("Use empty bytes"));
     expect(written.last, skir.DataValue.wrapBytes(skir.ByteString.empty));
 
@@ -443,12 +481,12 @@ void main() {
     );
 
     expect(find.text(mixedValueReplacementMessage), findsNothing);
-    expect(find.text("This value is Unfilled"), findsOneWidget);
+    expect(find.text("Not filled in yet"), findsOneWidget);
     await panel.fieldAt(0).type("#AABBCC");
     expect(written.last, skir.DataValue.wrapInteger(0xFFAABBCC.toString()));
     await panel.fieldAt(0).type("");
     expect(find.text(mixedValueReplacementMessage), findsNothing);
-    expect(find.text("This value is Unfilled"), findsOneWidget);
+    expect(find.text("Not filled in yet"), findsOneWidget);
     expect(written, [
       skir.DataValue.wrapInteger(0xFFAABBCC.toString()),
       skir.DataValue.unfilled,
@@ -498,7 +536,7 @@ void main() {
 
         await input.type("");
         expect(find.text(mixedValueReplacementMessage), findsNothing);
-        expect(find.text("This value is Unfilled"), findsOneWidget);
+        expect(find.text("Not filled in yet"), findsOneWidget);
         expect(written, [filled, skir.DataValue.unfilled]);
         expect(input.value, isEmpty);
         await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -573,7 +611,7 @@ void main() {
           readOnly: protected.$1,
           enabled: protected.$2,
         );
-        await tester.enterText(find.byType(TextFormField), "");
+        await tester.enterText(find.byType(TextField), "");
         final editor = tester.widget<ValidatedTextField<dynamic>>(
           find.byWidgetPredicate((widget) => widget is ValidatedTextField),
         );

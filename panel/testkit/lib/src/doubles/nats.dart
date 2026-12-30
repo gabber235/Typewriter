@@ -113,22 +113,27 @@ final class FakeNats {
       kind: NatsFailureKind.unavailable,
       message: "The test took the server away",
     ),
-  }) => _move(NatsFailed(failure));
+  }) => move(NatsFailed(failure));
 
   /// Gives the connection back.
-  void reconnect() => _move(const NatsConnected());
+  void reconnect() => move(const NatsConnected());
+
+  /// Starts every later connection in [state], as a real one starts
+  /// connecting; the current connection keeps its state.
+  void openIn(NatsConnectionState state) => _state = state;
 
   /// Keeps the current and every later connection in [state], whatever
   /// [disconnect] and [reconnect] ask for afterwards, so the screen it shows
   /// stays for inspection.
   void hold(NatsConnectionState state) {
-    _move(state);
+    move(state);
     _held = true;
   }
 
   var _held = false;
 
-  void _move(NatsConnectionState state) {
+  /// Brings the current and every later connection in [state].
+  void move(NatsConnectionState state) {
     if (_held) return;
     _state = state;
     for (final client in _connections) {
@@ -236,6 +241,22 @@ final class FakeNatsClient implements NatsClient {
     _handlers[subject] = handler;
   }
 
+  /// Waits while it connects, as a real client does, and fails when that does
+  /// not end in a connection.
+  Future<void> _ready() async {
+    if (_connectionState is NatsConnecting) {
+      await connectionStateChanges.firstWhere(
+        (state) => state is! NatsConnecting,
+        orElse: () => const NatsClosed(),
+      );
+    }
+    if (_connectionState is NatsConnected) return;
+    throw const NatsClientException(
+      kind: NatsFailureKind.unavailable,
+      message: "NATS client is not connected",
+    );
+  }
+
   /// Answers with the handler registered for [subject]; completing
   /// [cancelled] first fails the request with [TransferCancelled].
   @override
@@ -255,12 +276,7 @@ final class FakeNatsClient implements NatsClient {
         timeout: timeout,
       ),
     );
-    if (_connectionState is! NatsConnected) {
-      throw const NatsClientException(
-        kind: NatsFailureKind.unavailable,
-        message: "NATS client is not connected",
-      );
-    }
+    await _ready();
     final handler = _handlers[subject];
     if (handler == null) {
       throw TimeoutException("No handler for subject: $subject", timeout);
@@ -277,17 +293,8 @@ final class FakeNatsClient implements NatsClient {
   }
 
   @override
-  Future<void> publish(
-    String subject,
-    Uint8List payload, {
-    Map<String, String> headers = const {},
-  }) async {
-    if (_connectionState is! NatsConnected) {
-      throw const NatsClientException(
-        kind: NatsFailureKind.unavailable,
-        message: "NATS client is not connected",
-      );
-    }
+  Future<void> publish(String subject, Uint8List payload) async {
+    await _ready();
     publications.add(FakeNatsPublication(subject, payload));
   }
 
@@ -322,10 +329,6 @@ final class FakeNatsClient implements NatsClient {
     );
     _subscriptions[subscription.id] = subscription;
     return subscription;
-  }
-
-  void emitMessage(int id, Uint8List payload) {
-    _subscriptions[id]?.add(payload);
   }
 
   void emitMessageOnSubject(String subject, Uint8List payload) {

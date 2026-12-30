@@ -21,6 +21,43 @@ void main() {
       });
     });
 
+    group("sentenceCase", () {
+      for (final (name, said) in [
+        ("spawnLocation", "Spawn location"),
+        ("sound_id", "Sound id"),
+        ("Direct Parents", "Direct parents"),
+        ("x", "X"),
+        ("", ""),
+      ]) {
+        test("reads '$name' as '$said'", () {
+          expect(name.sentenceCase(), said);
+        });
+      }
+
+      test("keeps a name in capitals", () {
+        expect("Shown to NPC".sentenceCase(), "Shown to NPC");
+      });
+    });
+
+    test("inSentence writes a kind as a part of a sentence", () {
+      expect("Element".inSentence, "element");
+      expect("Event Entry".inSentence, "event entry");
+      expect("NPC Talk".inSentence, "NPC talk");
+      expect("Élan".inSentence, "élan");
+      expect("page".inSentence, "page");
+    });
+
+    test("shortened cuts the middle and keeps the last word", () {
+      String cut(String name, int most) =>
+          name.shortened((shown) => shown.length <= most);
+      expect(cut("Fishmonger", 10), "Fishmonger");
+      expect(cut("Harbour master morning", 16), "Harbour… morning");
+      expect(cut("Harbour master morning", 11), "Ha… morning");
+      expect(cut("Harbour master morning", 9), "Harb…ning");
+      expect(cut("Unbreakable", 6), "Unb…le");
+      expect(cut("Ab", 1), "Ab");
+    });
+
     group("snakeCase", () {
       test("converts camelCase to snake_case", () {
         expect("helloWorld".snakeCase(), "hello_world");
@@ -57,26 +94,20 @@ void main() {
       });
     });
 
-    group("asInt", () {
-      test("parses valid integer string", () {
-        expect("42".asInt, 42);
-      });
-
-      test("parses negative integer", () {
-        expect("-10".asInt, -10);
-      });
-
-      test("returns null for invalid string", () {
-        expect("abc".asInt, isNull);
-      });
-
-      test("returns null for empty string", () {
-        expect("".asInt, isNull);
-      });
-
-      test("returns null for floating point", () {
-        expect("3.14".asInt, isNull);
-      });
+    group("readable", () {
+      for (final (written, read) in [
+        ("harbour_master_morning", "Harbour master morning"),
+        ("welcome", "Welcome"),
+        ("quest.first_talk", "Quest | First talk"),
+        ("Arrival at the quay", "Arrival at the quay"),
+        ("survival-1", "survival-1"),
+        ("Harbour_master", "Harbour_master"),
+        ("", ""),
+      ]) {
+        test("reads '$written' as '$read'", () {
+          expect(written.readable, read);
+        });
+      }
     });
 
     group("nullIfEmpty", () {
@@ -93,18 +124,26 @@ void main() {
       });
     });
 
-    group("join", () {
-      test("returns other when base is empty", () {
-        expect("".join("world"), "world");
+    group("plainKey", () {
+      test("says a name out of the game in words", () {
+        expect("minecraft:night_vision".plainKey, "Night vision");
       });
 
-      test("joins with dot separator", () {
-        expect("hello".join("world"), "hello.world");
+      test("says where a name from somewhere else comes from", () {
+        expect("harbour:oil_lamp".plainKey, "Oil lamp (harbour)");
       });
 
-      test("handles empty other", () {
-        expect("hello".join(""), "hello.");
+      test("leaves any other text alone", () {
+        expect("Keeper: hello".plainKey, "Keeper: hello");
+        expect("minecraft:_".plainKey, "minecraft:_");
       });
+    });
+
+    test("withoutMarkup keeps the words and what is not a tag", () {
+      expect(
+        "<gold>Mind <#ff0000>the</#ff0000> step</gold>, 1 < 2".withoutMarkup,
+        "Mind the step, 1 < 2",
+      );
     });
   });
 }

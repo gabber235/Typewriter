@@ -38,7 +38,7 @@ void main() {
     });
   }
 
-  testWidgets("dragging a container moves elements fully inside it", (
+  testWidgets("dragging a carrier moves what lies on it, in one change", (
     tester,
   ) async {
     final (:panel, :moves, resizes: _) = await tester.pumpCommittingGraph([
@@ -47,6 +47,7 @@ void main() {
         x: 1,
         y: 1,
         cells: 4,
+        carries: true,
         body: const DraggableGraphNode("Parent"),
       ),
       graphNode(
@@ -69,6 +70,56 @@ void main() {
       {for (final move in moves.single) move.id.id: (move.x, move.y)},
       {"Parent": (3, 2), "Child": (4, 3)},
     );
+  });
+
+  testWidgets("the place that shows is where it lands, also after a move", (
+    tester,
+  ) async {
+    var at = (2, 2);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        StatefulBuilder(
+          builder: (context, setState) => SizedBox.square(
+            dimension: 600,
+            child: Graph(
+              data: GraphData(
+                cellSize: _cell,
+                edges: const [],
+                elements: [
+                  graphNode(
+                    "A",
+                    x: at.$1,
+                    y: at.$2,
+                    body: const DraggableGraphNode("A"),
+                  ),
+                ],
+              ),
+              onElementsMoved: (moves) =>
+                  setState(() => at = (moves.single.x, moves.single.y)),
+            ),
+          ),
+        ),
+      ),
+    );
+    await panel.settle();
+    await panel.graph.drag("A", const Offset(0, _cell * 3));
+    expect(at, (2, 5));
+
+    final gesture = await panel.graph.grab("A");
+    await gesture.moveBy(const Offset(_cell, _cell));
+    await tester.pump();
+    final shown = tester
+        .renderObject<RenderGraphSurface>(find.byType(GraphSurface))
+        .hold
+        .value
+        .slots
+        .values
+        .single;
+    await gesture.up();
+    await panel.settle();
+
+    expect(shown.topLeft / _cell, Offset(at.$1.toDouble(), at.$2.toDouble()));
   });
 
   testWidgets("dropping an element the graph does not know commits nothing", (

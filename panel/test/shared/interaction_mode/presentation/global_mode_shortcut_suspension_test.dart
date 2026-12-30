@@ -22,7 +22,7 @@ void main() {
           .setMode(mode);
       await panel.settle();
 
-      await panel.press(LogicalKeyboardKey.keyE);
+      await panel.press(LogicalKeyboardKey.keyD);
 
       expect(mode.runs, runs);
     });

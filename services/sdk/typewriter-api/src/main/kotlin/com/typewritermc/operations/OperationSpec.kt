@@ -5,6 +5,7 @@ import com.typewritermc.authoring.ResourceDraft
 import com.typewritermc.authoring.TypedPath
 import com.typewritermc.discovery.GeneratedContract
 import com.typewritermc.dsl.TypewriterDsl
+import com.typewritermc.presentation.Consequence
 import com.typewritermc.presentation.PresentationReference
 import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
@@ -56,11 +57,11 @@ interface OperationSpec<D : ResourceDraft, I> {
     /** Menu, inspector and drop appearance. The label defaults to the object name in sentence case. */
     fun appearance(body: OperationAppearanceScope.() -> Unit)
 
-    /** Asks before staging the prepared edit. */
-    fun confirm(
-        message: String,
-        body: OperationConfirmScope.() -> Unit = {},
-    )
+    /**
+     * Tells what the operation leads to for the resources it runs on, or null when it needs no thought. It reads like
+     * [availableWhen] and runs together with it, so its text can count and a person reads it before asking.
+     */
+    fun consequence(body: OperationReadScope<D>.() -> Consequence?)
 
     /** How input fields are offered by pickers and filled by drops. */
     fun input(body: OperationInputScope<D, I>.() -> Unit)
@@ -101,15 +102,6 @@ interface OperationAppearanceScope {
 
     /** Inspector presence: a button with an emphasis, or hidden (menus, shortcuts and drops only). */
     fun inspector(value: OperationInspector)
-}
-
-@TypewriterDsl
-interface OperationConfirmScope {
-    /** Defaults to the label. */
-    fun title(value: String)
-
-    /** Confirm button text; defaults to the label. */
-    fun action(value: String)
 }
 
 @TypewriterDsl

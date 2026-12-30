@@ -9,8 +9,9 @@ void main() {
       final panel = await tester.pumpPanel([signedIn(ada)]);
       final provider = panel.world.session.providerLogout..outcome = outcome;
 
-      await panel.tapOn(find.text(ada.name));
-      await panel.tapOn(find.text("Logout"));
+      await panel.tapOn(find.byType(UserMenu));
+      await tester.hold(find.text("Sign out"), weight: .light);
+      await tester.pump();
 
       await panel.eventually(() => expect(find.text("Sign in"), findsWidgets));
       expect(panel.world.session.user, isNull);
@@ -24,4 +25,25 @@ void main() {
       );
     });
   }
+
+  testWidgets("Logout asks before it loses unsaved work", (tester) async {
+    const question = "Leave this work session?";
+    final panel = await tester.pumpPanel([signedIn(ada)]);
+    panel.container.read(localWorkProvider.notifier).register(UnsavedWork());
+    Future<void> signOut() async {
+      await panel.tapOn(find.byType(UserMenu));
+      await tester.hold(find.text("Sign out"), weight: .light);
+      await panel.eventually(
+        () => expect(panel.dialog.showing(question), isTrue),
+      );
+    }
+
+    await signOut();
+    await panel.dialog.choose("Stay", message: question);
+    expect(panel.world.session.user, ada);
+
+    await signOut();
+    await panel.dialog.choose("Leave", message: question);
+    await panel.eventually(() => expect(panel.world.session.user, isNull));
+  });
 }

@@ -52,6 +52,44 @@ class SearchSelectorCompletionRequest {
   int get hashCode => Object.hash(selectorId, partial, scope);
 }
 
+/// One value a filter can have, with what it stands for.
+@immutable
+final class SearchFilterValue {
+  const SearchFilterValue(
+    this.text, {
+    this.kind,
+    this.detail,
+    this.icon,
+    this.color,
+  });
+
+  /// The name to show, which is also what the query holds.
+  final String text;
+
+  /// What sort of thing it is, such as "Book" or "Page type".
+  final String? kind;
+
+  /// What tells it from others of its kind.
+  final String? detail;
+  final IconValue? icon;
+  final Color? color;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SearchFilterValue &&
+      other.text == text &&
+      other.kind == kind &&
+      other.detail == detail &&
+      other.icon == icon &&
+      other.color == color;
+
+  @override
+  int get hashCode => Object.hash(text, kind, detail, icon, color);
+
+  @override
+  String toString() => "SearchFilterValue($text, kind: $kind)";
+}
+
 @immutable
 class SearchSelectorCompletionResult {
   const SearchSelectorCompletionResult({
@@ -60,7 +98,7 @@ class SearchSelectorCompletionResult {
     this.warning,
   });
 
-  final List<String> values;
+  final List<SearchFilterValue> values;
   final bool exhaustive;
   final String? warning;
 }
@@ -120,15 +158,14 @@ abstract class SearchGuidance with _$SearchGuidance {
     String? description,
     @Default(SearchGuidanceVisibility.emptyOnly)
     SearchGuidanceVisibility visibility,
-    @Default(0) int priority,
     @Default(false) bool offersNewOrder,
   }) = _SearchGuidance;
 }
 
 /// Severity presented for a source diagnostic.
-enum SearchErrorSeverity { warning, error }
+enum SearchErrorSeverity { error }
 
-/// A source scoped warning or error rendered above the result tree.
+/// A source scoped error rendered above the result tree.
 ///
 /// [lostAccess] is set when the source may no longer show what it found.
 @freezed
@@ -165,12 +202,10 @@ abstract class SearchSourceSnapshot with _$SearchSourceSnapshot {
   factory SearchSourceSnapshot.idle({
     List<SearchNode> nodes = const [],
     List<SearchGuidance> guidance = const [],
-    List<SearchSelectorValidation> selectorValidations = const [],
   }) => SearchSourceSnapshot(
     status: SearchSourceStatus.idle,
     nodes: nodes,
     guidance: guidance,
-    selectorValidations: selectorValidations,
   );
 
   factory SearchSourceSnapshot.loading({
@@ -319,19 +354,14 @@ extension SearchNodes on List<SearchNode> {
 abstract class SearchResultType with _$SearchResultType {
   @Assert("id != \"\"", "ID must not be empty.")
   @Assert("rowRendererId != \"\"", "Row renderer ID must not be empty.")
-  @Assert(
-    "previewRendererId == null || previewRendererId != \"\"",
-    "Preview renderer ID must be null or nonempty.",
-  )
   const factory SearchResultType({
     required String id,
     required String rowRendererId,
-    String? previewRendererId,
     String? label,
   }) = _SearchResultType;
 }
 
-/// Search data rendered as a row and optionally a preview.
+/// Search data rendered as a row.
 @freezed
 abstract class SearchResult with _$SearchResult {
   @Assert("id != \"\"", "ID must not be empty.")
@@ -348,63 +378,15 @@ abstract class SearchResult with _$SearchResult {
 /// Controller instruction emitted after a command completes.
 @freezed
 abstract class SearchSurfaceEffect with _$SearchSurfaceEffect {
-  const factory SearchSurfaceEffect.updateQuery({required String updateQuery}) =
-      SearchSurfaceUpdateQuery;
-
   const factory SearchSurfaceEffect.refresh() = SearchSurfaceRefresh;
 
   const factory SearchSurfaceEffect.close() = SearchSurfaceClose;
-}
-
-/// Resolves multiple controller effects into one deterministic instruction.
-///
-/// Query updates take precedence over refresh, refresh takes precedence over
-/// close, and an empty set closes the search surface.
-extension SearchSurfaceEffects on Set<SearchSurfaceEffect> {
-  SearchSurfaceEffect merge() {
-    if (isEmpty) {
-      return SearchSurfaceEffect.close();
-    }
-
-    final updates = whereType<SearchSurfaceUpdateQuery>().toList();
-    if (updates.isNotEmpty) {
-      return updates.first;
-    }
-
-    final refreshes = any((e) => e is SearchSurfaceRefresh);
-    if (refreshes) {
-      return SearchSurfaceEffect.refresh();
-    }
-
-    return SearchSurfaceEffect.close();
-  }
 }
 
 /// An application side effect returned by a command for its surface host.
 /// Execution belongs to registered [SearchHostEffectExecutor] instances, keeping
 /// router and feature ownership out of the shared search controller.
 abstract interface class SearchHostEffect {}
-
-/// Identifies a result whose detail should be loaded.
-@freezed
-abstract class SearchPreviewRequest with _$SearchPreviewRequest {
-  @Assert("resultId != \"\"", "Result ID must not be empty.")
-  const factory SearchPreviewRequest({
-    required String resultId,
-    SearchQueryContext? queryContext,
-  }) = _SearchPreviewRequest;
-}
-
-/// Success or user visible failure from a preview request.
-@freezed
-sealed class SearchPreviewRequestResult with _$SearchPreviewRequestResult {
-  const factory SearchPreviewRequestResult.data({required Object data}) =
-      SearchPreviewRequestResultData;
-
-  @Assert("message != \"\"", "Message must not be empty.")
-  const factory SearchPreviewRequestResult.error({required String message}) =
-      SearchPreviewRequestResultError;
-}
 
 /// Selection behavior supported by the actions in the current snapshot.
 enum SearchSelectionMode { single, multiple }

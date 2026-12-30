@@ -319,12 +319,6 @@ data class StatusAppearance(
     val value: String,
 )
 
-data class HeaderActionConfirmation(
-    val title: Expr<String, Handled>,
-    val message: Expr<String, Handled>,
-    val confirmationLabel: Expr<String, Handled>,
-)
-
 interface HeaderButtonScope {
     fun icon(value: Expr<String, Handled>)
 
@@ -341,8 +335,6 @@ interface HeaderButtonScope {
     fun enabledIf(value: Expr<Boolean, Handled>)
 
     fun tone(value: HeaderActionTone)
-
-    fun confirmation(value: HeaderActionConfirmation)
 
     fun placement(value: HeaderActionPlacement)
 }
@@ -361,8 +353,6 @@ interface HeaderToggleScope {
     fun visibleIf(value: Expr<Boolean, Handled>)
 
     fun enabledIf(value: Expr<Boolean, Handled>)
-
-    fun confirmation(value: HeaderActionConfirmation)
 
     fun placement(value: HeaderActionPlacement)
 }
@@ -623,6 +613,12 @@ enum class ConnectorAnchor { Start, Center }
 /** Arranges graph occurrences without changing their traversal or content. */
 interface SequenceLayoutScope {
     fun clippedRow(spacing: Spacing = Spacing.NONE)
+
+    /** Lines of items as wide as they need. Those without room for another line fold into one that counts them. */
+    fun foldingWrap(
+        spacing: Spacing = Spacing.NONE,
+        lineSpacing: Spacing = spacing,
+    )
 
     fun column(
         spacing: Spacing = Spacing.NONE,

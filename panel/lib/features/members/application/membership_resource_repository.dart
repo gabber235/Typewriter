@@ -69,7 +69,8 @@ final class MembershipResourceRepository {
     );
     return session.transport.prepare(
       request.operation(userId: _userId, organizationId: organization),
-      label: "Approve membership",
+      label: "Let people in",
+      check: "Look whether they are members by now.",
       resources: {for (final id in ids) (organization, id)},
       onResponse: (response) async {
         checkActive();
@@ -95,7 +96,8 @@ final class MembershipResourceRepository {
     return session.transport.prepare(
       request.operation(userId: _userId, organizationId: organization),
       submissionId: submissionId,
-      label: "Decline membership",
+      label: "Decline a request to join",
+      check: "Look whether they still want to join.",
       resources: {(organization, requestId)},
       onResponse: (response) async {
         checkActive();
@@ -128,7 +130,8 @@ final class MembershipResourceRepository {
     );
     return session.transport.prepare(
       request.operation(userId: _userId, organizationId: organization),
-      label: "Generate join code",
+      label: "Make an invite link",
+      check: "Look for it under Invite links on the People page.",
       onResponse: (response) async {
         checkActive();
         if (response
@@ -150,7 +153,8 @@ final class MembershipResourceRepository {
     return session.transport.prepare(
       request.operation(userId: _userId, organizationId: organization),
       submissionId: submissionId,
-      label: "Revoke join code",
+      label: "Revoke an invite link",
+      check: "Look whether it is still under Invite links.",
       resources: {(organization, codeId)},
       onResponse: (response) async {
         checkActive();
@@ -178,7 +182,8 @@ final class MembershipResourceRepository {
     );
     return session.transport.prepare(
       request.operation(userId: _userId, organizationId: organization),
-      label: "Update member roles",
+      label: "Change roles",
+      check: "Look at their roles on the People page.",
       resources: {for (final id in ids) (organization, id)},
       onResponse: (response) async {
         checkActive();
@@ -198,7 +203,8 @@ final class MembershipResourceRepository {
     final request = skir.RemoveOrganizationMemberRequest(userId: memberId);
     return session.transport.prepare(
       request.operation(userId: _userId, organizationId: organization),
-      label: "Remove member",
+      label: "Remove a member",
+      check: "Look whether they are still a member.",
       resources: {(organization, memberId)},
       onResponse: (response) async {
         checkActive();

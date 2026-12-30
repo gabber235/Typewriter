@@ -15,15 +15,20 @@ enum StartupDependency {
 }
 
 /// [dependency] is unreachable for the first [times] attempts the panel makes
-/// to start, then answers.
-Trait unreachableAtStartup(StartupDependency dependency, {int times = 1}) =>
-    _UnreachableAtStartup(dependency, times);
+/// to start, then answers. The credentials and the identity provider fail with
+/// [failure] instead when there is one.
+Trait unreachableAtStartup(
+  StartupDependency dependency, {
+  int times = 1,
+  Object? failure,
+}) => _UnreachableAtStartup(dependency, times, failure);
 
 final class _UnreachableAtStartup extends Trait {
-  const _UnreachableAtStartup(this.dependency, this.times);
+  const _UnreachableAtStartup(this.dependency, this.times, this.failure);
 
   final StartupDependency dependency;
   final int times;
+  final Object? failure;
 
   @override
   Slot get slot => const Slot("startup");
@@ -33,6 +38,9 @@ final class _UnreachableAtStartup extends Trait {
 
   @override
   void applyTo(WorldBuilder world) {
+    if (failure case final failure?) {
+      world.onStart((world) => world.session.startupFailure = failure);
+    }
     switch (dependency) {
       case StartupDependency.telemetry:
         var failures = times;
@@ -52,5 +60,32 @@ final class _UnreachableAtStartup extends Trait {
           (world) => world.session.identityProviderFailures = times,
         );
     }
+  }
+}
+
+/// Every startup dependency takes [wait] to answer, at startup and at every
+/// later reload.
+Trait slowStartup(Duration wait) => _SlowStartup(wait);
+
+final class _SlowStartup extends Trait {
+  const _SlowStartup(this.wait);
+
+  final Duration wait;
+
+  @override
+  Slot get slot => const Slot("startup");
+
+  @override
+  String get description => "slowStartup($wait)";
+
+  @override
+  void applyTo(WorldBuilder world) {
+    world.overrides.add(
+      panelTelemetryProvider.overrideWith((ref) async {
+        await Future<void>.delayed(wait);
+        return const NoopPanelTelemetry();
+      }),
+    );
+    world.onStart((world) => world.session.latency = wait);
   }
 }

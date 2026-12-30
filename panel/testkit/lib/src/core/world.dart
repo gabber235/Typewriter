@@ -42,11 +42,6 @@ final class WorldBuilder {
   /// reading [World.nats], where the test registers replies.
   bool organizationDoubles = true;
 
-  /// Whether Rive assets render through the real Rive runtime; false renders
-  /// them as [FakeRive] empty boxes, as a test runner without the native
-  /// Rive library needs.
-  bool liveAnimations = false;
-
   /// Doubles traits install for sources the world does not model itself,
   /// such as the membership of an organization.
   final overrides = <Override>[];
@@ -69,6 +64,10 @@ final class RealmSeed {
     this.scenes = const [],
     this.catalog,
     this.saved,
+    this.starts = const {},
+    this.operations = const [],
+    this.answers,
+    this.review,
   });
 
   final String name;
@@ -86,6 +85,19 @@ final class RealmSeed {
   /// The whole saved document, for content the library catalog cannot
   /// describe; replaces [books], [tags], [pages] and [catalog].
   final AuthoringDocument? saved;
+
+  /// How the Realm starts a record of each type it knows a start of.
+  final RealmStarts starts;
+
+  /// The operations the content's own catalog declares.
+  final List<RealmOperation> operations;
+
+  /// What the Realm of the content answers about its formulas.
+  final RealmAnswers? answers;
+
+  /// What the Realm says about publishing the content; null when there is
+  /// nothing to publish.
+  final skir.PublicationView? review;
 
   /// The document the Realm starts with.
   AuthoringDocument get document =>
@@ -123,12 +135,11 @@ final class World {
         if (_builder.organizationDoubles) ...organizations.overrides,
         appearance.override,
         deviceStorageProvider.overrideWithValue(deviceStorage),
-        if (!_builder.liveAnimations) const FakeRive().override,
         ...?realm?.overrides,
         ..._builder.overrides,
       ],
-      // Tests and stories never retry, so a failure shows at once.
-      retry: (retryCount, error) => null,
+      // A failure shows at once.
+      retry: noAutomaticRetry,
     );
   }
 
@@ -182,7 +193,10 @@ final class World {
         ),
         name: seed.name,
         document: seed.document,
-        operations: builder.operations,
+        operations: [...seed.operations, ...builder.operations],
+        starts: seed.starts,
+        answers: seed.answers,
+        review: seed.review,
       )..latency = builder.latency;
     }
     final nats = FakeNats();
@@ -230,6 +244,7 @@ final class World {
   late final ProviderContainer container;
 
   final _cleanups = <FutureOr<void> Function()>[];
+  late final _reporters = <void Function()>[organizations.report];
   final _timers = <Timer>[];
   var _started = false;
   var _disposed = false;
@@ -278,6 +293,21 @@ final class World {
   /// Runs [effect] after [delay], unless the world was disposed first.
   void schedule(Duration delay, void Function() effect) =>
       _timers.add(Timer(delay, effect));
+
+  /// Every running service reports in now.
+  ///
+  /// The panel counts a service that stays silent as disconnected. A world
+  /// reports nothing by itself, so a test decides how time passes; one that is
+  /// shown to a person calls this again and again.
+  void reportServices() {
+    if (_disposed) return;
+    for (final report in _reporters) {
+      report();
+    }
+  }
+
+  /// Runs [report] with every [reportServices].
+  void addReporter(void Function() report) => _reporters.add(report);
 
   /// Releases [cleanup] when the world is disposed, after the container.
   void addCleanup(FutureOr<void> Function() cleanup) => _cleanups.add(cleanup);

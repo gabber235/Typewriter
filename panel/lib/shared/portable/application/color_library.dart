@@ -44,18 +44,6 @@ final class LocalColorLibraryStorage implements ColorLibraryStorage {
   void write(String value) => localStorage.setItem(key, value);
 }
 
-final class MemoryColorLibraryStorage implements ColorLibraryStorage {
-  MemoryColorLibraryStorage([this.value]);
-
-  String? value;
-
-  @override
-  String? read() => value;
-
-  @override
-  void write(String value) => this.value = value;
-}
-
 @Riverpod(keepAlive: true)
 ColorLibraryStorage colorLibraryStorage(Ref ref) =>
     const LocalColorLibraryStorage();
@@ -94,18 +82,6 @@ class ColorLibrary extends _$ColorLibrary {
         favorites: state.favorites.where((value) => value != argb).toList(),
       ),
     );
-  }
-
-  void moveFavorite(int oldIndex, int newIndex) {
-    if (oldIndex < 0 || oldIndex >= state.favorites.length) return;
-    final target = newIndex.clamp(0, state.favorites.length - 1);
-    if (target == oldIndex) return;
-    final favorites = [...state.favorites];
-
-    final value = favorites.removeAt(oldIndex);
-
-    favorites.insert(target, value);
-    _save(state.copyWith(favorites: favorites));
   }
 
   /// Replaces favorites with a unique, ordered list within the storage limit.

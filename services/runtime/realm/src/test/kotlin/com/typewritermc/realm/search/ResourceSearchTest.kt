@@ -35,15 +35,14 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.kotest.property.checkAll
 import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.collection.ResourceFilter
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
-import skirout.editor.v1.type_catalog.ParameterKey
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.TypeDefinitionId
-import skirout.editor.v1.type_catalog.TypeParameter
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.random.Random
@@ -71,7 +70,7 @@ val ResourceSearchTest by testSuite {
                 checkAll(noteSearchConfig, noteSearches(saved)) { case ->
                     val expected = case.scan(saved)
 
-                    val range = lease.editing(case.edited, case.removed).searchResources(case.search)
+                    val range = case.searchIn(lease.editing(case.edited, case.removed))
 
                     withClue(case) {
                         range.hits.map { it.resource.value } shouldBe expected.drop(case.from).take(case.limit)
@@ -157,7 +156,7 @@ val ResourceSearchTest by testSuite {
         }
     }
 
-    test("a search inside a context finds only what the context owns at any depth") {
+    test("a search within a resource finds only what it owns at any depth") {
         val library =
             setup("search-contexts") {
                 formulaLibrary {
@@ -167,17 +166,16 @@ val ResourceSearchTest by testSuite {
             }
         withSetup(library, catalog = routeFixtureCatalog) { handles ->
             views.capture().use { lease ->
-                fun inside(vararg contexts: ResourceId) =
-                    lease.root.searchResources(ResourceSearch("smith", contexts = contexts.toSet(), limit = 1)).let { range ->
+                fun within(name: String) = lease.root.resourcesMatching(ResourceFilter.WithinWrapper(handles.named(name)))
+
+                fun smithsWithin(name: String) =
+                    lease.root.searchResources(ResourceSearch("smith", among = within(name), limit = 1)).let { range ->
                         range.hits.map { it.resource } to range.total
                     }
 
-                inside(handles.named("near")) shouldBe (listOf(handles.named("near-smith")) to 1)
-                inside(handles.named("far-page")) shouldBe (listOf(handles.named("far-smith")) to 1)
-                inside().second shouldBe 2
-                val page = lease.root.searchResources(ResourceSearch(contexts = setOf(handles.named("far-page")), limit = 10))
-                page.hits.map { it.resource } shouldContainExactlyInAnyOrder
-                    listOf(handles.named("far-page"), handles.named("far-smith"))
+                smithsWithin("near") shouldBe (listOf(handles.named("near-smith")) to 1)
+                smithsWithin("far-page") shouldBe (listOf(handles.named("far-smith")) to 1)
+                within("far-page") shouldBe setOf(handles.named("far-page"), handles.named("far-smith"))
             }
         }
     }
@@ -199,7 +197,10 @@ val ResourceSearchTest by testSuite {
         val ahead = (0 until 256).associate { id("a_${it.toString().padStart(3, '0')}") to of(incompatible) }
         RealmFixture.of(catalog, ahead + (id("z_compatible") to of(compatible))).use { realm ->
             realm.views.capture().use { lease ->
-                val range = lease.root.searchResources(ResourceSearch(roots = setOf(parent), limit = 100))
+                val range =
+                    lease.root.searchResources(
+                        ResourceSearch(among = lease.root.resourcesMatching(ResourceFilter.TypeWrapper(parent)), limit = 100),
+                    )
 
                 range.hits.map { it.resource } shouldBe listOf(id("z_compatible"))
                 range.total shouldBe 1
@@ -231,33 +232,6 @@ val ResourceSearchTest by testSuite {
                 authored.associateWith { lease.root.find(it) } shouldBe authored.associateWith { listOf("holder") }
                 val other = listOf("nested", "deep", "part", "item-id", "mood", "true")
                 other.associateWith { lease.root.find(it) } shouldBe other.associateWith { emptyList() }
-            }
-        }
-    }
-
-    test("a search for an applied generic type finds a resource only when its chosen argument matches") {
-        val box = definition("box")
-        val first = definition("first")
-        val second = definition("second")
-        val catalog =
-            DefinitionCatalog(
-                definitions {
-                    record(box, parameters = listOf(TypeParameter.partial(key = ParameterKey(owner = box, index = 0), name = "T")))
-                    record(first)
-                    record(second)
-                },
-            )
-        val boxed = AuthoringRecord.of(TypeSelection.of(box, mapOf(0 to first.use())), emptyMap())
-        RealmFixture.of(catalog, mapOf(id("boxed") to boxed)).use { realm ->
-            realm.views.capture().use { lease ->
-                fun of(argument: TypeDefinitionId) =
-                    lease.root
-                        .searchResources(ResourceSearch(target = box.namedUse(listOf(argument.use())), limit = 10))
-                        .hits
-                        .map { it.resource }
-
-                of(first) shouldBe listOf(id("boxed"))
-                of(second) shouldBe emptyList()
             }
         }
     }

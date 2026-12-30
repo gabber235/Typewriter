@@ -9,7 +9,6 @@ class GridSelectableCard extends StatelessWidget {
   const GridSelectableCard({
     required this.title,
     required this.baseColor,
-    this.onBaseColor,
     this.isSelected = false,
     this.isFocused = false,
     this.isHovered = false,
@@ -17,12 +16,7 @@ class GridSelectableCard extends StatelessWidget {
     this.height = 160,
     this.borderRadius = 14,
     this.padding = const EdgeInsets.fromLTRB(14, 12, 14, 12),
-    this.animationDuration = const Duration(milliseconds: 250),
-    this.animationCurve = Curves.fastEaseInToSlowEaseOut,
     this.badgeLabel,
-    this.badgeColor,
-    this.badgeOnColor,
-    this.titleStyle,
     this.header,
     this.footer,
     super.key,
@@ -34,15 +28,11 @@ class GridSelectableCard extends StatelessWidget {
   /// Base color used for the card background and title when not selected.
   final Color baseColor;
 
-  /// Foreground color used for content on top of the selected background.
-  /// Defaults to `Theme.of(context).colorScheme.surfaceContainerLowest`.
-  final Color? onBaseColor;
-
   /// Selection state. When true, the background becomes `baseColor`.
   final bool isSelected;
 
-  /// Focus state. When true, the border is highlighted in `baseColor` and
-  /// selected background gets a slight transparency shift.
+  /// Whether the [ShapeRing] shows. A selected background gets a little
+  /// lighter then.
   final bool isFocused;
 
   /// Drives the hover scale and the [PresentationInteractionScope] observation.
@@ -60,23 +50,8 @@ class GridSelectableCard extends StatelessWidget {
   /// Inner padding for the card contents.
   final EdgeInsets padding;
 
-  /// Animation duration for selection and focus transitions.
-  final Duration animationDuration;
-
-  /// Animation curve for selection and focus transitions.
-  final Curve animationCurve;
-
   /// Optional badge label rendered at the top left.
   final String? badgeLabel;
-
-  /// Badge background color. When selected, the badge inverts its colors.
-  final Color? badgeColor;
-
-  /// Badge foreground color. When selected, the badge inverts its colors.
-  final Color? badgeOnColor;
-
-  /// Optional override for the title text style.
-  final TextStyle? titleStyle;
 
   /// Optional custom header placed at the top of the card, above the spacer.
   /// If provided alongside [badgeLabel], the header is shown below the badge.
@@ -97,62 +72,57 @@ class GridSelectableCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onBase =
-        onBaseColor ?? Theme.of(context).colorScheme.surfaceContainerLowest;
+    final onBase = Theme.of(context).colorScheme.surfaceContainerLowest;
 
     final backgroundColor = _backgroundColor();
 
-    final card = SurfaceContainer(
-      duration: animationDuration,
-      curve: animationCurve,
-      foreground: isSelected ? onBase : baseColor,
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: .circular(borderRadius),
-        border: .all(
-          width: 2,
-          color: isFocused ? baseColor : Colors.transparent,
+    final card = AnimatedScale(
+      scale: isHovered ? 1.05 : 1,
+      duration: Duration(milliseconds: isHovered ? 750 : 300),
+      curve: isHovered ? const ElasticOutCurve(0.4) : Curves.easeInOutQuad,
+      child: SurfaceContainer(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.fastEaseInToSlowEaseOut,
+        foreground: isSelected ? onBase : baseColor,
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: .circular(borderRadius),
         ),
-      ),
-      padding: padding,
-      child: Builder(
-        builder: (context) => Column(
-          crossAxisAlignment: .start,
-          children: [
-            if (badgeLabel != null)
-              _Badge(
-                label: badgeLabel!,
-                isSelected: isSelected,
-                color: (badgeColor ?? baseColor).withValues(alpha: 0.90),
-                onColor: badgeOnColor ?? onBase,
-              ),
-            if (header != null) ...[
-              if (badgeLabel != null) const SizedBox(height: 6),
-              header!,
-            ],
-            Expanded(
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: Text(
-                  title,
-                  maxLines: 3,
-                  overflow: .ellipsis,
-                  style:
-                      titleStyle ??
-                      Theme.of(context).textTheme.titleMedium!.copyWith(
-                        fontSize: 16,
-                        fontVariations: [.weight(600)],
-                      ),
+        padding: padding,
+        child: Builder(
+          builder: (context) => Column(
+            crossAxisAlignment: .start,
+            children: [
+              if (badgeLabel != null)
+                _Badge(
+                  label: badgeLabel!,
+                  isSelected: isSelected,
+                  color: baseColor.withValues(alpha: 0.90),
+                  onColor: onBase,
+                ),
+              if (header != null) ...[
+                if (badgeLabel != null) const SizedBox(height: 6),
+                header!,
+              ],
+              Expanded(
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Text(
+                    title,
+                    maxLines: 3,
+                    overflow: .ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
               ),
-            ),
-            if (footer != null) ...[const SizedBox(height: 6), footer!],
-          ],
+              if (footer != null) ...[const SizedBox(height: 6), footer!],
+            ],
+          ),
         ),
       ),
-    ).animate(target: isHovered ? 1 : 0).hoverScale(isHovered);
+    );
 
     return PresentationInteractionScope(
       value: PresentationInteraction(
@@ -160,7 +130,7 @@ class GridSelectableCard extends StatelessWidget {
         focused: isFocused,
         hovered: isHovered,
       ),
-      child: card,
+      child: ShapeRing(shown: isFocused, radius: borderRadius, child: card),
     );
   }
 }
@@ -191,12 +161,8 @@ class _Badge extends StatelessWidget {
       ),
       child: Text(
         label.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall!.copyWith(
-          fontSize: 11,
-          letterSpacing: 0.7,
-          fontVariations: [.weight(700)],
-          color: isSelected ? color : onColor,
-        ),
+        style: Theme.of(context).textTheme.labelSmall!
+            .copyWith(letterSpacing: 0.7, color: isSelected ? color : onColor),
       ),
     );
   }

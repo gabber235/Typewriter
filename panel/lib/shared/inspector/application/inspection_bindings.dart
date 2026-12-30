@@ -71,7 +71,6 @@ final class InspectionBindingRefresh implements InspectionBindingScope {
   final _destinations = <WorkDriverId, WorkDestination>{};
   final _labels = <EditOwner, String>{};
   bool _finished = false;
-  Map<EditOwner, String> get labels => Map.unmodifiable(_labels);
   @override
   ValueEditing editor(ValueEditingRegistration registration) {
     if (_finished) throw StateError("This inspection refresh ended");

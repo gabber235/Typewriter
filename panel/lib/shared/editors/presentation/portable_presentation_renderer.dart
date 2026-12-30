@@ -22,12 +22,15 @@ part "portable_renderer/diagnostic_tree.dart";
 part "portable_renderer/diagnostic_placement.dart";
 part "portable_renderer/diagnostic_chrome.dart";
 part "portable_renderer/delegation.dart";
+part "portable_renderer/field_groups.dart";
 part "portable_renderer/field_presentations.dart";
 part "portable_renderer/inspector_layouts.dart";
 part "portable_renderer/expression_resolution.dart";
 part "portable_renderer/formula_input.dart";
 part "portable_renderer/header.dart";
 part "portable_renderer/header_layout.dart";
+part "portable_renderer/item_summary.dart";
+part "portable_renderer/label_end.dart";
 part "portable_renderer/layout.dart";
 part "portable_renderer/link_input.dart";
 part "portable_renderer/link_selection.dart";
@@ -41,9 +44,11 @@ part "portable_renderer/scalar_inputs.dart";
 part "portable_renderer/scope.dart";
 part "portable_renderer/structured_inputs.dart";
 part "portable_renderer/style.dart";
+part "portable_renderer/search_picker_shell.dart";
 part "portable_search_input.dart";
 part "portable_renderer/choice_inputs.dart";
 part "portable_renderer/temporal_inputs.dart";
+part "portable_renderer/number_steps.dart";
 part "portable_renderer/type_input.dart";
 part "portable_renderer/slider_input.dart";
 part "portable_renderer/color_input.dart";
@@ -121,7 +126,6 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
                 header: node.header!,
                 body: rendered,
                 scope: childScope,
-                contained: element is skir.PresentationElement_sectionWrapper,
               );
     if (element case skir.PresentationElement_sectionWrapper(:final value)) {
       child = _decorateSection(context, value, childScope, child);
@@ -137,6 +141,7 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
     ownedCollectionHeaderBuilder,
   }) => switch (element) {
     skir.PresentationElement_childrenWrapper(:final value) => _renderChildren(
+      context,
       value,
       childScope,
       fillAvailableSpace: fillAvailableSpace,
@@ -531,7 +536,9 @@ final class PortablePresentationRenderer extends HookWidget {
       diagnostics: document.diagnostics,
       diagnosticFallback: document.diagnosticFallback,
       observations: document.diagnosticObservations,
-      child: PortablePresentationChrome(role: document.role, child: root),
+      child: NotDialogMainAction(
+        child: PortablePresentationChrome(role: document.role, child: root),
+      ),
     );
   }
 }

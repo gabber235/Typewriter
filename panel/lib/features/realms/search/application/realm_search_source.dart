@@ -14,7 +14,6 @@ SearchSource realmsSearchSource(
   ValueListenable<AsyncValue<List<skir.RealmInstance>>> realms,
 ) =>
     ListedSearchSource(
-          id: "realms",
           title: "Realms",
           items: realms,
           resultOf: (realm) => SearchResult(
@@ -25,4 +24,5 @@ SearchSource realmsSearchSource(
           ),
         )
         .ranked([SearchRankField(text: (result) => result.title, weight: 1)])
-        .limited((_) => 10);
+        .limited((_) => 10)
+        .inSection(id: "realms", title: (_) => "Realms");

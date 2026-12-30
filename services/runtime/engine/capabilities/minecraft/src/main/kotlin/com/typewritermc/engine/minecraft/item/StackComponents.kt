@@ -1,7 +1,9 @@
 package com.typewritermc.engine.minecraft.item
 
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.minecraft.key.Enchantment
 import com.typewritermc.engine.minecraft.key.NamespacedKey
+import com.typewritermc.expression.literal
 import com.typewritermc.types.TypewriterType
 import kotlin.time.Duration
 
@@ -143,6 +145,18 @@ data class UseCooldown(
     override fun address() = Companion
 
     companion object : ComponentAddress<UseCooldown>("use_cooldown", UseCooldown::class.java)
+}
+
+object UseCooldownAuthoring : Authoring {
+    val useCooldownView =
+        UseCooldownDefinition.presentation {
+            time { label("Time") }
+            group {
+                label("Group")
+                description(literal("Items with the same group rest together. Without one, only items of this type do."))
+            }
+            remainingFields()
+        }
 }
 
 /** What a weapon costs to hit with, and for how long a hit keeps the other player from blocking. */

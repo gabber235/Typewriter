@@ -135,23 +135,6 @@ extension OwnerRoutes on CheckedEditorCatalog {
   }
 }
 
-/// Resolves the creation template for [type] in the selected Realm.
-///
-/// Null means creation is unavailable: no Realm is selected, its working
-/// catalog is not ready, or a person may not create resources of [type].
-@riverpod
-ResourceCreationTemplate? selectedResourceCreationTemplate(
-  Ref ref,
-  skir.TypeDefinitionId type,
-) {
-  if (ref.watch(selectedAuthoringScopeProvider) == null) return null;
-  return ref
-      .watch(selectedWorkingAuthoringDocumentProvider)
-      .value
-      ?.catalog
-      .resourceCreationTemplate(type);
-}
-
 /// Coordinates one creation action without publishing its unfinished dependencies.
 /// Each invocation owns its draft; the shared provider holds no mutable session.
 /// Scope or catalog changes cancel outstanding prompts. After all dependencies
@@ -167,6 +150,7 @@ final class ResourceCreationSession {
     required BuildContext context,
     required ResourceCreationRequest request,
     CreationContext? creationContext,
+    void Function(AuthoringEdit edit, skir.ResourceId created)? also,
   }) async {
     if (!context.mounted) return null;
     if (ref.read(selectedAuthoringScopeProvider) case final selected?
@@ -178,6 +162,7 @@ final class ResourceCreationSession {
     ProviderSubscription<AuthoringScope?>? scopeChanges;
     RealmEditing? workspace;
     VoidCallback? catalogChanged;
+    CheckedEditorCatalog? catalog;
     try {
       capabilities = ref.listen(
         authoredResourceCommandsProvider(scope),
@@ -186,6 +171,7 @@ final class ResourceCreationSession {
       final editingWorkspace = editing.read();
       workspace = editingWorkspace;
       final base = editingWorkspace.document;
+      catalog = base.catalog;
       final initialScope = ref.read(selectedAuthoringScopeProvider);
       final operation = _ResourceCreationOperation(
         base: base,
@@ -215,11 +201,13 @@ final class ResourceCreationSession {
               preferredResources: ambientCreationResources(ref, scope, base),
             ),
       );
-      operation.requireReady();
       final result = editingWorkspace.edit(
         label:
             "Create ${base.catalog.creationChoice(request.configuration).label}",
-        apply: operation.apply,
+        apply: (edit) {
+          operation.apply(edit, seen: ref.read(canvasCentersProvider));
+          also?.call(edit, request.id);
+        },
       );
       return switch (result) {
         EditStaged() => AuthoringResourceIdentifier.inScope(scope, request.id),
@@ -235,6 +223,19 @@ final class ResourceCreationSession {
       };
     } on _CreationCancelled {
       return null;
+    } on ApiException {
+      rethrow;
+    } on Object catch (error, stackTrace) {
+      debugPrint("$error\n$stackTrace");
+      final failure = switch (error) {
+        final CreationFailure told => told,
+        _ => CreationFailure._of(error),
+      };
+      final type = catalog?.typeDefinitionName(request.type);
+      Error.throwWithStackTrace(
+        type == null ? failure : failure._about(type),
+        stackTrace,
+      );
     } finally {
       if (workspace != null && catalogChanged != null) {
         workspace.removeListener(catalogChanged);
@@ -249,12 +250,15 @@ final class ResourceCreationSession {
 extension OwnedResourceCreation on ResourceCreationSession {
   /// Creates a resource of [type] that joins the owning link field at
   /// [owner], when given, with [supplied] initial field values, then opens or
-  /// selects it as every creation does.
+  /// selects it as every creation does. [also] changes more in the same edit,
+  /// such as a link to it.
   Future<AuthoringResourceIdentifier?> createOwnedResource({
     required BuildContext context,
     required skir.TypeDefinitionId type,
     skir.ValueLocation? owner,
+    skir.TypeSelection? configuration,
     List<skir.FieldValue> supplied = const [],
+    void Function(AuthoringEdit edit, skir.ResourceId created)? also,
   }) {
     final document = ref.read(realmEditingProvider(scope)).document;
     final template = document.catalog.resourceCreationTemplate(type);
@@ -263,9 +267,10 @@ extension OwnedResourceCreation on ResourceCreationSession {
     }
     return createAndReveal(
       context: context,
+      also: also,
       request: ResourceCreationRequest(
         type: template.type,
-        configuration: template.configuration,
+        configuration: configuration ?? template.configuration,
         supplied: supplied,
       ),
       creationContext: owner == null
@@ -330,6 +335,38 @@ List<skir.ResourceId> ambientCreationResources(
   }.toList();
 }
 
+/// Why nothing was created, for the person who asked for it.
+final class CreationFailure implements DetailedFailure {
+  const CreationFailure(this.message, {this.details = const []});
+
+  /// What went wrong in the panel itself, which a person cannot help.
+  CreationFailure._of(Object error)
+    : this(
+        switch (error) {
+          CatalogGenerationChanged() =>
+            "What can be created just changed. Try again.",
+          EditPreparationFailure() =>
+            "Someone changed the place it belongs in meanwhile. Try again.",
+          _ =>
+            "It could not be created, and nothing changed. Try again. If it "
+                "keeps happening, send us the support details.",
+        },
+        details: ["Reason: ${error.runtimeType}"],
+      );
+
+  @override
+  final String message;
+
+  @override
+  final List<String> details;
+
+  CreationFailure _about(String type) =>
+      CreationFailure(message, details: ["Creating: $type", ...details]);
+
+  @override
+  String toString() => [message, ...details].join("\n");
+}
+
 final class _CreationCancelled implements Exception {
   const _CreationCancelled();
 }
@@ -339,23 +376,6 @@ abstract class _PendingCreation with _$PendingCreation {
   const factory _PendingCreation({
     required ResourceCreationRequest request,
     required CreationContext context,
-    required skir.PrepareValueResult step,
+    required skir.PreparedValue prepared,
   }) = __PendingCreation;
-}
-
-extension on skir.PrepareValueResult {
-  skir.PreparedValue get materialized => switch (this) {
-    skir.PrepareValueResult_readyWrapper(:final value) => value,
-    skir.PrepareValueResult_needsInputWrapper(:final value) ||
-    skir.PrepareValueResult_unavailableErrorWrapper(
-      :final value,
-    ) => skir.PreparedValue(content: value.content, findings: value.findings),
-    skir.PrepareValueResult_catalogChangedErrorWrapper(:final value) =>
-      throw CatalogGenerationChanged(value),
-    skir.PrepareValueResult_internalErrorWrapper() =>
-      throw ApiException.internalServerError(),
-    skir.PrepareValueResult_unknown() => throw StateError(
-      "Unknown preparation outcome",
-    ),
-  };
 }

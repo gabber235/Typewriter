@@ -100,7 +100,7 @@ void main() {
       await show(tester, gate.page, role: skir.PresentationRole.workspace);
 
       expect(find.text("open it"), findsOneWidget);
-      expect(find.text("opened"), findsOneWidget);
+      expect(find.text("Opened"), findsOneWidget);
     },
   );
 

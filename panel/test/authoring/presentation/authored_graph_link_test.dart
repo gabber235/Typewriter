@@ -43,7 +43,7 @@ void main() {
     expect(panel.item(conditional).isMarkedSelected, isTrue);
     expect(panel.item(second).isMarkedSelected, isFalse);
     expect(panel.inspector.texts, contains(conditional));
-    expect(panel.field("condition formula").value, "coins >= 100");
+    expect(panel.field("Condition formula").value, "coins >= 100");
   });
 
   testWidgets("deleting a selected link takes out only that link", (
@@ -53,11 +53,7 @@ void main() {
     await panel.openSurface(chain.page);
 
     await panel.item(second).select();
-    await panel.inspector.runConfirmed(
-      "Delete\nDel",
-      question: "Delete 1 item(s)?",
-      confirm: "Delete",
-    );
+    await panel.inspector.holdOperation("Delete");
 
     final document = panel.working;
     expect(document.storedLink(chain.linkOf("Smith", 0)), isNotNull);
@@ -66,8 +62,8 @@ void main() {
     expect(chain.itemsOf(document, "Smith"), hasLength(2));
   });
 
-  testWidgets("deleting an entry first shows the links that go with it and the "
-      "formulas that read it", (tester) async {
+  testWidgets("deleting an entry another formula reads first shows the links "
+      "that go with it and that formula", (tester) async {
     final chain = ChainFixture({
       "Start": const [ChainLink("Take")],
       "Take": const [ChainLink("Check")],
@@ -83,9 +79,9 @@ void main() {
     await panel.openSurface(chain.page);
 
     await panel.item("Take").select();
-    await panel.press(LogicalKeyboardKey.delete);
+    await panel.inspector.holdOperation("Delete");
 
-    const question = "Delete the selected resources?";
+    const question = "Formulas here use its values and will not work";
     expect(panel.dialog.showing(question), isTrue);
     for (final told in [
       "Link from Start to Take",
@@ -94,9 +90,25 @@ void main() {
     ]) {
       expect(panel.dialog.showing(told), isTrue, reason: told);
     }
-    await panel.dialog.choose("Delete", message: question);
+    expect(panel.working.resource(chain.entry("Take")), isNotNull);
+    await panel.dialog.hold("Delete", message: question);
 
     expect(panel.working.resource(chain.entry("Take")), isNull);
+  });
+
+  testWidgets("holding is enough to delete an entry that no formula reads", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      ...adaServing(chain.document),
+      operations(const [RealmOperation.delete()]),
+    ]);
+    await panel.openSurface(chain.page);
+
+    await panel.item("Too poor").select();
+    await panel.inspector.holdOperation("Delete");
+
+    expect(panel.working.resource(chain.entry("Too poor")), isNull);
   });
 
   testWidgets("an entry dropped on the links of another becomes a link that is "
@@ -105,7 +117,7 @@ void main() {
     await panel.openSurface(chain.page);
     await panel.item("Too poor").select();
 
-    await panel.dragItem("Smith", tester.getRect(find.text("triggers").first));
+    await panel.dragItem("Smith", tester.getRect(find.text("Triggers").first));
 
     await panel.eventually(
       () => expect(chain.itemsOf(panel.working, "Too poor"), hasLength(1)),
@@ -191,5 +203,68 @@ void main() {
     await panel.press(LogicalKeyboardKey.enter);
 
     expect(panel.item(other).isMarkedSelected, isTrue);
+  });
+
+  testWidgets("a link is cut in the graph with all it stores", (tester) async {
+    final panel = await tester.pumpPanel(adaServing(chain.document));
+    await panel.openSurface(chain.page);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(panel.item(other).rect.center);
+    await panel.settle();
+
+    await panel.tapOn(find.bySemanticsLabel("Cut this line"));
+    await mouse.removePointer();
+
+    final document = panel.working;
+    expect(document.storedLink(chain.linkOf("Smith", 1)), isNull);
+    expect(chain.itemsOf(document, "Smith"), hasLength(2));
+  });
+
+  testWidgets("a line drawn to an entry becomes a link that is always possible "
+      "and fills in nothing", (tester) async {
+    final panel = await tester.pumpPanel(adaServing(paying.document));
+    await panel.openSurface(paying.page);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(panel.item("Shout").rect.center);
+    await panel.settle();
+    final from = tester.getCenter(
+      find
+          .byWidgetPredicate(
+            (it) =>
+                it is Semantics &&
+                (it.properties.label ?? "").startsWith("Drag to connect"),
+          )
+          .first,
+    );
+    final to = panel.item("Pay").rect.center;
+
+    await mouse.moveTo(from);
+    await mouse.down(from);
+    for (var step = 1; step <= 8; step++) {
+      await mouse.moveTo(Offset.lerp(from, to, step / 8)!);
+      await tester.pump();
+    }
+    await mouse.up();
+
+    await panel.eventually(
+      () => expect(paying.itemsOf(panel.working, "Shout"), hasLength(1)),
+    );
+    final document = panel.working;
+    final [link] = paying.itemsOf(document, "Shout");
+    final stored = document.storedLink(paying.linkAt("Shout", link.id))!;
+    expect(stored.target, paying.entry("Pay"));
+    expect(stored.conditional, isFalse);
+    expect(
+      [
+        for (final input in document.linkInputsAt(
+          document.chainRecordOf(stored.location)!,
+        ))
+          input.item,
+      ],
+      [null],
+    );
+    await mouse.removePointer();
   });
 }

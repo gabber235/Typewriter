@@ -76,7 +76,11 @@ final class GraphDriver extends ComponentDriver {
     tester
         .renderObject<RenderGraphSurface>(find.byType(GraphSurface))
         .paint(TestRecordingPaintingContext(canvas), Offset.zero);
-    return GraphPaint(lines: canvas.lines, circles: canvas.circles);
+    return GraphPaint(
+      lines: canvas.lines,
+      heads: canvas.heads,
+      dots: canvas.dots,
+    );
   }
 
   /// Pinches around [center] with two fingers [spread] apart, moving each
@@ -111,34 +115,54 @@ final class GraphDriver extends ComponentDriver {
   }
 }
 
-/// One straight stroke the graph surface painted.
-typedef GraphLine = ({Offset start, Offset end, Color color, StrokeCap cap});
+/// One line the graph surface painted, however often it turns.
+typedef GraphLine = ({Offset start, Offset end, Color color});
+
+/// The tip of a line the graph surface painted.
+typedef GraphArrowHead = ({Rect bounds, Color color});
 
 /// One dot of the grid the graph surface painted.
 typedef GraphDot = ({Offset center, Color color});
 
 /// Everything the graph surface painted in one frame.
 final class GraphPaint {
-  const GraphPaint({required this.lines, required this.circles});
+  const GraphPaint({
+    required this.lines,
+    required this.heads,
+    required this.dots,
+  });
 
-  /// Strokes in paint order: edge shafts and arrow heads.
+  /// Lines in paint order, without their arrow heads.
   final List<GraphLine> lines;
+  final List<GraphArrowHead> heads;
 
   /// Grid dots in paint order.
-  final List<GraphDot> circles;
+  final List<GraphDot> dots;
 }
 
 final class _RecordingGraphCanvas extends TestRecordingCanvas {
   final lines = <GraphLine>[];
-  final circles = <GraphDot>[];
+  final heads = <GraphArrowHead>[];
+  final dots = <GraphDot>[];
 
   @override
-  void drawLine(Offset p1, Offset p2, Paint paint) {
-    lines.add((start: p1, end: p2, color: paint.color, cap: paint.strokeCap));
+  void drawPath(Path path, Paint paint) {
+    if (paint.style == PaintingStyle.fill) {
+      heads.add((bounds: path.getBounds(), color: paint.color));
+      return;
+    }
+    final line = path.computeMetrics().first;
+    lines.add((
+      start: line.getTangentForOffset(0)!.position,
+      end: line.getTangentForOffset(line.length)!.position,
+      color: paint.color,
+    ));
   }
 
   @override
-  void drawCircle(Offset c, double radius, Paint paint) {
-    circles.add((center: c, color: paint.color));
+  void drawPoints(PointMode pointMode, List<Offset> points, Paint paint) {
+    for (final point in points) {
+      dots.add((center: point, color: paint.color));
+    }
   }
 }

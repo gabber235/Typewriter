@@ -21,7 +21,7 @@ void main() {
   });
 
   test("no two commands that work at the same moment start with one key", () {
-    const bindings = KeyBindings();
+    final bindings = KeyBindings();
     // Two keys that can both not be changed are shared on purpose, such as
     // Page Up for scrolling and for a big step in a slider.
     final clashes = [
@@ -50,7 +50,7 @@ void main() {
 
   test("the color format has one digit for every format", () {
     expect(
-      const KeyBindings().chordsOf(FieldCommands.chooseColorFormat),
+      KeyBindings().chordsOf(FieldCommands.chooseColorFormat),
       hasLength(ColorFieldFormat.values.length),
     );
   });

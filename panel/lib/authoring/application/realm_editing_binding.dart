@@ -4,7 +4,12 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// A view lease into shared form work. Detach never saves or discards edits.
 final class RealmEditingBinding extends ChangeNotifier {
-  RealmEditingBinding(this.workspace, this.resource, this.editingGroup) {
+  RealmEditingBinding(
+    this.workspace,
+    this.resource,
+    this.editingGroup, {
+    this.alsoIn = const [],
+  }) {
     control = workspace.workspace.group(editingGroup);
     control.addListener(_updated);
   }
@@ -12,6 +17,10 @@ final class RealmEditingBinding extends ChangeNotifier {
   late final EditGroupControl<AuthoringDocument, RealmPreparedEdit> control;
   final skir.ResourceId resource;
   final EditGroupId editingGroup;
+
+  /// The other resources that take over every field that changes in
+  /// [resource], in the same step, so one undo brings all of them back.
+  final List<skir.ResourceId> alsoIn;
   var _detached = false;
   String? _message;
   AuthoringDocument get document => workspace.document;
@@ -113,7 +122,7 @@ final class RealmEditingBinding extends ChangeNotifier {
           case skir.AuthoringActionResult_previewWrapper(:final value):
             if (value.invocationId != invocation.invocationId ||
                 value.inputRevision != capture.revision ||
-                value.confirmation != null) {
+                value.consequence != null) {
               throw const EditPreparationFailure(
                 "This preview does not match the requested change.",
               );
@@ -143,6 +152,31 @@ final class RealmEditingBinding extends ChangeNotifier {
     );
   }
 
+  void _takeOver(AuthoringEdit edit, skir.AuthoringRecord? before) {
+    if (alsoIn.isEmpty) return;
+    final now = edit.resource(resource);
+    final catalog = edit.catalog;
+    if (before == null || now == null || catalog == null) return;
+    for (final field in catalog.fieldsInEffect(now)) {
+      final stored = now.authoredField(field.name);
+      if (before.authoredField(field.name) == stored) continue;
+      final path = editorRootPath.field(field.name);
+      final type = catalog.valueTypeAt(now.configuration, path);
+      for (final other in alsoIn) {
+        final record = edit.resource(other);
+        if (record == null ||
+            type == null ||
+            catalog.valueTypeAt(record.configuration, path) != type) {
+          continue;
+        }
+        edit.set(
+          skir.ValueLocation(resource: other, path: path),
+          stored ?? field.value,
+        );
+      }
+    }
+  }
+
   EditStageResult edit({
     required String label,
     required void Function(AuthoringEdit edit) apply,
@@ -154,7 +188,11 @@ final class RealmEditingBinding extends ChangeNotifier {
     final result = workspace.edit(
       label: label,
       group: editingGroup,
-      apply: apply,
+      apply: (edit) {
+        final before = edit.resource(resource);
+        apply(edit);
+        _takeOver(edit, before);
+      },
       from: from,
     );
     _message = result is EditStageRejected ? result.message : null;
@@ -176,7 +214,9 @@ final class RealmEditingBinding extends ChangeNotifier {
       group: editingGroup,
       from: from,
       apply: (operation) async {
+        final before = operation.resource(resource);
         await apply(operation);
+        _takeOver(operation, before);
         if (_detached) throw StateError("This editor is closed");
       },
     );

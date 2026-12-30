@@ -29,6 +29,9 @@ final class _Window extends Trait {
 /// The user chose the dark theme.
 const Trait dark = _Appearance(ThemeMode.dark);
 
+/// The user chose to follow the theme of the system.
+const Trait systemTheme = _Appearance(ThemeMode.system);
+
 final class _Appearance extends Trait {
   const _Appearance(this.mode);
 

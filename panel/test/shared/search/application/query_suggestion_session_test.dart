@@ -18,7 +18,9 @@ void main() {
       final session = QuerySuggestionSession(
         completeSelector: (request) async {
           requests.add(request);
-          return const SearchSelectorCompletionResult(values: ["arrival"]);
+          return const SearchSelectorCompletionResult(
+            values: [SearchFilterValue("arrival")],
+          );
         },
       );
       addTearDown(session.dispose);
@@ -40,7 +42,9 @@ void main() {
       final session = QuerySuggestionSession(
         completeSelector: (request) async {
           requests.add(request);
-          return const SearchSelectorCompletionResult(values: ["arrival"]);
+          return const SearchSelectorCompletionResult(
+            values: [SearchFilterValue("arrival")],
+          );
         },
       );
       addTearDown(session.dispose);
@@ -79,16 +83,20 @@ void main() {
       async.elapse(const Duration(milliseconds: 150));
 
       completions[firstRequest]!.complete(
-        const SearchSelectorCompletionResult(values: ["arrival"]),
+        const SearchSelectorCompletionResult(
+          values: [SearchFilterValue("arrival")],
+        ),
       );
       async.flushMicrotasks();
       expect(session.value.values, isEmpty);
 
       completions[secondRequest]!.complete(
-        const SearchSelectorCompletionResult(values: ["bravo"]),
+        const SearchSelectorCompletionResult(
+          values: [SearchFilterValue("bravo")],
+        ),
       );
       async.flushMicrotasks();
-      expect(session.value.values, ["bravo"]);
+      expect(session.value.values.single.text, "bravo");
     });
   });
 
@@ -99,7 +107,7 @@ void main() {
         completeSelector: (_) async {
           requestCount++;
           return const SearchSelectorCompletionResult(
-            values: ["arrival"],
+            values: [SearchFilterValue("arrival")],
             exhaustive: true,
           );
         },
@@ -122,7 +130,30 @@ void main() {
         ..flushMicrotasks();
 
       expect(requestCount, 1);
-      expect(session.value.values, ["arrival"]);
+      expect(session.value.values.single.text, "arrival");
+    });
+  });
+
+  test("an answer can lead straight to the next request", () {
+    fakeAsync((async) {
+      final session = QuerySuggestionSession(
+        completeSelector: (request) async => SearchSelectorCompletionResult(
+          values: [SearchFilterValue(request.partial)],
+        ),
+      );
+      addTearDown(session.dispose);
+      session.results.listen((result) {
+        if (result.values.firstOrNull?.text == firstRequest.partial) {
+          session.update(secondRequest);
+        }
+      });
+
+      session.update(firstRequest);
+      async
+        ..elapse(const Duration(milliseconds: 150))
+        ..elapse(const Duration(milliseconds: 150));
+
+      expect(session.value.values.single.text, secondRequest.partial);
     });
   });
 

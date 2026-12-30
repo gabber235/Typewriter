@@ -68,14 +68,16 @@ void main() {
     await panel.eventually(() => expect(members.read().value, [linus]));
   });
 
-  testWidgets("join codes apply added and removed codes", (tester) async {
+  testWidgets("join codes apply added, updated and removed codes", (
+    tester,
+  ) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
-      membershipBackend(joinCodes: [joinCode("first")]),
+      membershipBackend(joinCodes: [joinCode("first"), joinCode("used")]),
     ]);
     final codes = panel.watch(organizationJoinCodesProvider);
     await panel.eventually(
-      () => expect(codes.read().value, [joinCode("first")]),
+      () => expect(codes.read().value, [joinCode("first"), joinCode("used")]),
     );
 
     panel.world.nats.announceJoinCodes(
@@ -84,13 +86,19 @@ void main() {
         sequence: 2,
         changes: [
           skir.OrganizationJoinCodesChange.wrapAdd(joinCode("second")),
+          skir.OrganizationJoinCodesChange.wrapUpdate(
+            joinCode("used", uses: 1),
+          ),
           skir.OrganizationJoinCodesChange.wrapRemove(joinCode("first").code),
         ],
       ),
     );
 
     await panel.eventually(
-      () => expect(codes.read().value, [joinCode("second")]),
+      () => expect(codes.read().value, [
+        joinCode("used", uses: 1),
+        joinCode("second"),
+      ]),
     );
   });
 

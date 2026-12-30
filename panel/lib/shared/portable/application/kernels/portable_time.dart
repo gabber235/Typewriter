@@ -104,7 +104,7 @@ BigInt _floorDivide(BigInt dividend, BigInt divisor) {
 
 /// The ISO 8601 text of [value] in hours, minutes and seconds, such as
 /// `PT1M30.5S`, `-PT1.5S` or `PT0S`.
-String portableDurationText(Duration value) {
+String durationText(Duration value) {
   final total = value.inMilliseconds;
   if (total == 0) return "PT0S";
   final magnitude = total.abs();

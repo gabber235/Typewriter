@@ -89,6 +89,18 @@ OidcStore oidcStore(Ref ref) => OidcDefaultStore();
 Future<void> Function(OidcUserManager manager) providerSessionEnd(Ref ref) =>
     (manager) => manager.logout();
 
+/// Whether somebody signed out here and nobody signed in since, so the sign in
+/// page can say goodbye.
+@Riverpod(keepAlive: true)
+class SignedOutHere extends _$SignedOutHere {
+  @override
+  bool build() => false;
+
+  void signedOut() => state = true;
+
+  void signedIn() => state = false;
+}
+
 /// Owns the panel's identity provider session for the application lifetime.
 ///
 /// Construction selects the redirect flow required by the current platform,
@@ -96,7 +108,7 @@ Future<void> Function(OidcUserManager manager) providerSessionEnd(Ref ref) =>
 /// navigates in the current tab and restores the session on return. Native sign
 /// in and sign out invalidate this provider so consumers observe the new session
 /// through Riverpod rather than retaining their own authentication state.
-@Riverpod(keepAlive: true)
+@Riverpod(keepAlive: true, retry: noAutomaticRetry)
 class Auth extends _$Auth {
   @override
   Future<OidcUserManager?> build() async {
@@ -145,7 +157,12 @@ class Auth extends _$Auth {
       settings: settings,
     );
 
-    await manager.init();
+    // Reading keeps a reload of the telemetry from ending the session.
+    final telemetry = await ref.read(panelTelemetryProvider.future);
+    await telemetry.traceAttempt(
+      name: "restore session",
+      operation: (_) => manager.init(),
+    );
 
     return manager;
   }
@@ -155,14 +172,22 @@ class Auth extends _$Auth {
   ///
   /// Web authorization uses the current tab. The redirect page restores the
   /// original panel URL, and initialization completes the stored response.
-  Future<void> signIn() async {
+  ///
+  /// With [again] the identity provider asks who it is, also when it still
+  /// knows, because what it knows was refused. A browser comes back to
+  /// [returnTo], or to where it is now.
+  ///
+  /// Returns false when the person closed the window of the identity provider
+  /// and nobody is signed in. A browser leaves this page instead of answering.
+  Future<bool> signIn({bool again = false, Uri? returnTo}) async {
     debugPrint("Signing in");
     final manager = await future;
     if (manager == null) {
       throw Exception("Auth manager not initialized");
     }
-    await manager.loginAuthorizationCodeFlow(
-      originalUri: kIsWeb ? Uri.base : null,
+    final user = await manager.loginAuthorizationCodeFlow(
+      promptOverride: again ? const ["login"] : null,
+      originalUri: kIsWeb ? returnTo ?? Uri.base : null,
       options: kIsWeb
           ? const OidcPlatformSpecificOptions(
               web: OidcPlatformSpecificOptions_Web(
@@ -172,9 +197,35 @@ class Auth extends _$Auth {
             )
           : null,
     );
-    if (!kIsWeb) {
+    if (kIsWeb) return true;
+    ref.invalidateSelf();
+    return user != null;
+  }
+
+  /// Forgets a session that is no longer accepted and starts a new sign in.
+  ///
+  /// The provider session stays: the sign in asks for the person anyway, and
+  /// ending it opens a second browser page beside that. Once the session is
+  /// forgotten the sign in page shows, so a sign in that does not succeed, also
+  /// because the person closed it, leaves them there to start another.
+  Future<void> signInAgain() async {
+    // The panel leaves this page as soon as the session is forgotten.
+    final page = kIsWeb ? Uri.base : null;
+    final manager = await future;
+    if (manager != null) {
+      await runPanelMutation(
+        operation: PanelMutationOperation.signOut,
+        mutation: manager.forgetUser,
+      );
       ref.invalidateSelf();
     }
+    unawaited(
+      runPanelMutation(
+        operation: PanelMutationOperation.signIn,
+        mutation: () => signIn(again: true, returnTo: page),
+        recover: (_, _) {},
+      ),
+    );
   }
 
   /// Forgets the session locally, then ends the provider session in the
@@ -188,6 +239,7 @@ class Auth extends _$Auth {
   /// makes the signed out state observable to routes and transport clients.
   Future<void> signOut() async {
     debugPrint("Signing out");
+    final signedOutHere = ref.read(signedOutHereProvider.notifier);
     final manager = await future;
     if (manager == null) {
       return;
@@ -206,6 +258,7 @@ class Auth extends _$Auth {
       operation: PanelMutationOperation.signOut,
       mutation: manager.forgetUser,
     );
+    signedOutHere.signedOut();
     ref.invalidateSelf();
   }
 }
@@ -229,7 +282,7 @@ abstract class AuthSession with _$AuthSession {
 /// Initialization failure remains an async provider failure. A missing manager,
 /// user or access token produces null. Expiry is derived from the provider
 /// token timestamps and is absent when the provider supplies no lifetime.
-@Riverpod(keepAlive: true)
+@Riverpod(keepAlive: true, retry: noAutomaticRetry)
 Future<AuthSession?> authSession(Ref ref) async {
   final manager = await ref.watch(authProvider.future);
   final user = manager?.currentUser;

@@ -161,8 +161,17 @@ final class FieldDriver extends ComponentDriver {
     );
   }
 
-  /// Focuses the field with a tap.
+  /// Focuses the field with a tap, after scrolling to a field that is
+  /// not wholly on screen.
   Future<void> focus() async {
+    final view = tester.view;
+    final node = _node;
+    if (node.screenRect.bottom >
+            view.physicalSize.height / view.devicePixelRatio ||
+        node.screenRect.top < 0) {
+      node.owner!.performAction(node.id, SemanticsAction.showOnScreen);
+      await settle();
+    }
     await tester.tapAt(_node.screenRect.center);
     await settle();
   }
@@ -185,6 +194,13 @@ final class FieldDriver extends ComponentDriver {
         selection: TextSelection.collapsed(offset: text.length),
       ),
     );
+    await settle();
+  }
+
+  /// Types [text] and then rests, after which the field tells what is wrong.
+  Future<void> typeAndRest(String text) async {
+    await type(text);
+    await tester.pump(const Duration(seconds: 1));
     await settle();
   }
 

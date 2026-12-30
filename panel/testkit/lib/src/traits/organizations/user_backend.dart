@@ -16,6 +16,41 @@ import "package:typewriter_testkit/src/core/world.dart";
 Trait userBackend({List<skir.UserJoinRequest> joinRequests = const []}) =>
     _UserBackend(joinRequests);
 
+/// The backend that takes forever to answer for the signed in user's
+/// projections, so what shows them keeps loading.
+const Trait silentUserBackend = _SilentUserBackend();
+
+final class _SilentUserBackend extends Trait {
+  const _SilentUserBackend();
+
+  @override
+  Slot get slot => const Slot("backend");
+
+  @override
+  String get description => "silentUserBackend";
+
+  @override
+  void applyTo(WorldBuilder world) {
+    world
+      ..organizationDoubles = false
+      ..onStart((started) {
+        final user = world.user;
+        if (user == null) return;
+        started.nats
+          ..holdRequests(
+            skir.WatchUserOrganizationsRequest()
+                .operation(userId: user.id)
+                .subject,
+          )
+          ..holdRequests(
+            skir.WatchUserJoinRequestsRequest()
+                .operation(userId: user.id)
+                .subject,
+          );
+      });
+  }
+}
+
 final class _UserBackend extends Trait {
   const _UserBackend(this.joinRequests);
 

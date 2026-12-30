@@ -11,22 +11,12 @@ class AuthoredResourceNavigator extends ConsumerStatefulWidget {
     required this.scope,
     required this.resource,
     this.routedResource,
-    this.showHeader = false,
-    this.onOpen,
     super.key,
   });
 
   final AuthoringScope scope;
   final skir.ResourceId resource;
   final skir.ResourceId? routedResource;
-
-  /// Shows the resource's name and icon above the navigator, opening the
-  /// resource when activated.
-  final bool showHeader;
-
-  /// Runs before activating a member opens its surface, for example to close
-  /// the sheet holding the navigator.
-  final VoidCallback? onOpen;
 
   @override
   ConsumerState<AuthoredResourceNavigator> createState() =>
@@ -77,10 +67,8 @@ class _AuthoredResourceNavigatorState
     final commands = ref.watch(authoredResourceCommandsProvider(widget.scope));
     _attach(workspace);
     final binding = _binding!;
-    void open(skir.ResourceId target) {
-      widget.onOpen?.call();
-      ref.read(realmSurfaceNavigationProvider).open(widget.scope, target);
-    }
+    void open(skir.ResourceId target) =>
+        ref.read(realmSurfaceNavigationProvider).open(widget.scope, target);
 
     final navigator = AuthoredResourceEditor(
       resource: widget.resource,
@@ -88,44 +76,19 @@ class _AuthoredResourceNavigatorState
       edit: binding,
       role: skir.PresentationRole.navigator,
       budget: skir.EvaluationBudget(maxSteps: 10000, maxCollectionItems: 10000),
-      watchSearch: commands.watchSearch,
-      reload: commands.reload,
-      prepareValue: commands.prepareValue,
+      commands: commands,
       onStatus: binding.reportStatus,
       openResource: open,
       routedResource: widget.routedResource,
-      enabled:
-          workspace.state.available &&
-          binding.document.entry(widget.resource) != null,
+      enabled: binding.document.entry(widget.resource) != null,
       readOnly: !binding.control.canEdit,
     );
-    if (!widget.showHeader) return navigator;
-    final appearance = ref.watch(
-      resourceAppearanceProvider(widget.scope, widget.resource),
-    );
+    final status = binding.status;
+    if (status == null) return navigator;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
-      children: [
-        if (appearance != null)
-          ListTile(
-            dense: true,
-            selected: widget.routedResource == widget.resource,
-            leading: ResourceIcon(
-              icon: appearance.icon,
-              color: appearance.accentColor,
-              size: 20,
-            ),
-            title: Text(
-              appearance.label,
-              overflow: TextOverflow.ellipsis,
-              style: context.theme.textTheme.titleSmall,
-            ),
-            onTap: () => open(widget.resource),
-          ),
-        navigator,
-        if (binding.status case final message?) Text(message),
-      ],
+      children: [navigator, Text(status)],
     );
   }
 }

@@ -3,7 +3,6 @@ package com.typewritermc.engine.panel
 import com.typewritermc.engine.audiences.InAudience
 import com.typewritermc.engine.audiences.InAudienceDefinition
 import com.typewritermc.engine.delivery.EngineActivation
-import com.typewritermc.engine.delivery.serveEach
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
 import com.typewritermc.engine.delivery.testing.shared
 import com.typewritermc.engine.delivery.toWire
@@ -12,10 +11,6 @@ import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.Said
-import com.typewritermc.engine.views.FollowAccepted
-import com.typewritermc.engine.views.FollowInvited
-import com.typewritermc.engine.views.FollowInvitedEventShape
-import com.typewritermc.engine.views.FollowRevoked
 import com.typewritermc.engine.views.OwnRememberedTarget
 import com.typewritermc.engine.views.RememberedTarget
 import com.typewritermc.engine.views.RememberedTargetDefinition
@@ -32,21 +27,15 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
-import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.protocol.transport.RealmActorRouteScope
-import com.typewritermc.protocol.transport.ServiceRouteScope
-import com.typewritermc.protocol.transport.generated.memberNameQuery
 import com.typewritermc.protocol.transport.generated.viewWatch
 import com.typewritermc.services.libs.communicator.contract.WatchMessage
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
-import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -59,64 +48,51 @@ import skirout.editor.v1.view.ViewRefusal
 import skirout.editor.v1.view.WatchViewRequest
 import skirout.editor.v1.view.WatchViewResponse
 import skirout.editor.v1.view.WatchedValues
-import skirout.kernel.v1.record_id.RecordIdKey
-import skirout.service.v1.topology.GetMemberNameResponse
 import kotlin.time.Duration.Companion.seconds
 import skirout.kernel.v1.session_id.SessionId as WireSessionId
 
 /** Which pane hears what a player picks, on virtual time: a tab of the user on the panel engine and a player in the game. */
 val EditorViewsTest by testSuite {
-    test("VIEW-1 a pick reaches only the pane that follows the player, after the player accepted in the game") {
+    test("VIEW-1 a pick reaches only the pane that follows the player, from when it asked to") {
         val panel = ViewHarness.start(testScope)
         panel.open("inspector")
         panel.open("other pane")
 
+        panel.pick("before following", "1")
         panel.follow("inspector")
-        panel.pick("before accepting", "1")
-        panel.accept()
         panel.pick("here", "2")
 
         panel.picks("inspector") shouldBe listOf("2" to "here")
         panel.picks("other pane") shouldBe emptyList()
-        panel.follows("inspector").map { it.kind } shouldBe
-            listOf(FollowState.Kind.INVITED_WRAPPER, FollowState.Kind.FOLLOWING_WRAPPER)
+        panel.follows("inspector") shouldBe listOf(FollowState.FollowingWrapper(panel.player.toWire()))
     }
 
-    test("VIEW-2 choosing a player shares nothing: no answer, another code or another connection starts no follow") {
+    test("VIEW-2 a pick counts only when the player's server vouches for the followed connection") {
         val panel = ViewHarness.start(testScope)
         panel.open("inspector")
         panel.follow("inspector")
 
-        panel.accept(code = "WRONG")
-        panel.accept(origin = Session(panel.player.protagonist, SessionId("another connection")))
-        panel.accept(origin = null)
-        panel.pick("here", "1")
-        repeat(7) {
-            panel.sessions.store.advance(10.seconds)
-            panel.renew("inspector").shouldBeInstanceOf<WatchViewResponse.RenewedWrapper>()
-        }
-        panel.accept()
-        panel.pick("here", "2")
+        panel.pick("another connection", "1", origin = Session(panel.player.protagonist, SessionId("another connection")))
+        panel.pick("nobody vouches", "2", origin = null)
+        panel.pick("here", "3")
 
-        panel.picks("inspector") shouldBe emptyList()
-        panel.follows("inspector").last().reason shouldBe "no_answer"
+        panel.picks("inspector") shouldBe listOf("3" to "here")
     }
 
-    test("VIEW-3 a pane opened after a reload hears no earlier pick, and the player is not asked again") {
+    test("VIEW-3 a pane opened after a reload hears no earlier pick, and follows again once it asks") {
         val panel = ViewHarness.start(testScope)
         panel.open("inspector")
         panel.follow("inspector")
-        panel.accept()
         panel.pick("first", "1")
         panel.close("inspector")
         panel.pick("while closed", "2")
 
-        panel.open("inspector again").sharing shouldBe panel.player.toWire()
+        panel.open("inspector again")
+        panel.pick("before asking", "3")
         panel.follow("inspector again")
-        panel.pick("second", "3")
+        panel.pick("second", "4")
 
-        panel.picks("inspector again") shouldBe listOf("3" to "second")
-        panel.invitations.size shouldBe 1
+        panel.picks("inspector again") shouldBe listOf("4" to "second")
     }
 
     test("VIEW-4 a pane that takes over the follow hears the next pick, and the one before it hears none") {
@@ -124,7 +100,6 @@ val EditorViewsTest by testSuite {
         panel.open("first")
         panel.open("second")
         panel.follow("first")
-        panel.accept()
 
         panel.follow("second")
         panel.pick("here", "1")
@@ -134,11 +109,28 @@ val EditorViewsTest by testSuite {
         panel.follows("first").last() shouldBe FollowState.NONE
     }
 
+    test("VIEW-26 a pane that stops following hears no pick anymore, until it follows again") {
+        val panel = ViewHarness.start(testScope)
+        panel.open("inspector")
+        panel.follow("inspector")
+        panel.pick("while following", "1")
+
+        panel.unfollow("inspector")
+        panel.pick("after stopping", "2")
+
+        panel.picks("inspector") shouldBe listOf("1" to "while following")
+        panel.follows("inspector").last() shouldBe FollowState.NONE
+        panel.watchesLeft() shouldBe 0
+
+        panel.follow("inspector")
+        panel.pick("following again", "3")
+        panel.picks("inspector") shouldBe listOf("1" to "while following", "3" to "following again")
+    }
+
     test("VIEW-5 a pick whose check outlasts its pane opens nothing in the pane that replaced it") {
         val panel = ViewHarness.start(testScope)
         panel.open("first")
         panel.follow("first")
-        panel.accept()
         panel.permission = { delay(1.seconds).let { true } }
 
         panel.pick("late", "1")
@@ -156,7 +148,6 @@ val EditorViewsTest by testSuite {
         val panel = ViewHarness.start(testScope)
         panel.open("inspector")
         panel.follow("inspector")
-        panel.accept()
 
         panel.pick("here", "1")
         panel.pick("here", "2")
@@ -168,7 +159,6 @@ val EditorViewsTest by testSuite {
         val panel = ViewHarness.start(testScope)
         panel.open("inspector")
         panel.follow("inspector")
-        panel.accept()
         panel.permission = { false }
 
         panel.pick("here", "1")
@@ -176,27 +166,21 @@ val EditorViewsTest by testSuite {
         panel.picks("inspector") shouldBe emptyList()
         panel.denied("inspector") shouldBe true
         panel.renew("inspector") shouldBe refused(ViewRefusal.UNKNOWN_VIEW)
-        panel.watchesLeft() shouldBe SHARING_ONLY
+        panel.watchesLeft() shouldBe 0
     }
 
-    test("VIEW-8 a player who stops sharing or leaves ends the follow, and must accept again") {
-        listOf<(ViewHarness) -> Unit>(
-            { it.observations.raise(FollowRevoked(it.player.protagonist), it.player.protagonist, it.player, "revoked") },
-            { it.observations.leave(it.player.protagonist) },
-        ).map { stop ->
-            val panel = ViewHarness.start(testScope)
-            panel.open("inspector")
-            panel.follow("inspector")
-            panel.accept()
-            stop(panel)
-            panel.settle()
-            panel.pick("after", "1")
+    test("VIEW-8 a player who leaves ends the follow, also once they are back") {
+        val panel = ViewHarness.start(testScope)
+        panel.open("inspector")
+        panel.follow("inspector")
 
-            panel.picks("inspector") shouldBe emptyList()
-            panel.watchesLeft() shouldBe 0
-            panel.open("next").sharing shouldBe null
-            panel.follows("inspector").last().reason
-        } shouldBe listOf("sharing_stopped", "player_left")
+        panel.leaveServer()
+        panel.sessions.joined(panel.game.engine, panel.player)
+        panel.pick("after", "1")
+
+        panel.picks("inspector") shouldBe emptyList()
+        panel.watchesLeft() shouldBe 0
+        panel.follows("inspector").last().reason shouldBe "player_left"
     }
 
     test("VIEW-9 another user, a closed tab and an earlier run of the engine are refused and open nothing") {
@@ -208,21 +192,17 @@ val EditorViewsTest by testSuite {
         panel.closeTab()
         panel.request("user", panel.follows("inspector", panel.gateway)) shouldBe refused(ViewRefusal.UNKNOWN_TAB)
 
-        panel.invitations shouldBe emptyList()
         panel.watchesLeft() shouldBe 0
     }
 
-    test("VIEW-10 what a player shared with a tab ends with its session") {
+    test("VIEW-10 a follow ends with the session of its tab") {
         val panel = ViewHarness.start(testScope)
         panel.open("inspector")
         panel.follow("inspector")
-        panel.accept()
 
         panel.closeTab()
-        panel.watchesLeft() shouldBe 0
-        panel.sessions.joined(panel.panel.engine, panel.tab)
 
-        panel.open("again").sharing shouldBe null
+        panel.watchesLeft() shouldBe 0
     }
 
     test("VIEW-11 a pane that stops renewing ends, and one that renews goes on") {
@@ -256,28 +236,25 @@ val EditorViewsTest by testSuite {
         panel.watchesLeft() shouldBe 0
     }
 
-    test("VIEW-22 a rejoin with the same Minecraft session id needs new consent even when no watch saw the gap") {
+    test("VIEW-22 a rejoin with the same Minecraft session id ends the follow even when no watch saw the gap") {
         val panel = ViewHarness.start(testScope)
         panel.open("inspector")
         panel.follow("inspector")
-        panel.accept()
         panel.game.engine.online
             .quit(panel.player)
         panel.sessions.joined(panel.game.engine, panel.player)
-        panel.sessions.store.advance(1.seconds)
         panel.pick("after rejoin", "1")
 
         panel.picks("inspector") shouldBe emptyList()
-        panel.open("other").sharing shouldBe null
+        panel.follows("inspector").last().reason shouldBe "player_left"
     }
 
     test("VIEW-21 renewal tells a quiet pane the last number even when the last pick went missing") {
         val panel = ViewHarness.start(testScope)
         panel.open("inspector")
         panel.follow("inspector")
-        panel.accept()
         panel.pick("last", "1")
-        panel.renew("inspector") shouldBe WatchViewResponse.RenewedWrapper(3L)
+        panel.renew("inspector") shouldBe WatchViewResponse.RenewedWrapper(2L)
     }
 
     test("VIEW-19 a rejected duplicate view leaves no jobs behind on the deployment") {
@@ -291,19 +268,6 @@ val EditorViewsTest by testSuite {
         deployment.children.count() shouldBe before
     }
 
-    test("VIEW-20 waiting for delivery does not extend an invitation beyond its advertised expiry") {
-        val panel = ViewHarness.start(testScope, inviteDelay = 1500L)
-        panel.open("inspector")
-        panel.follow("inspector")
-        repeat(3) {
-            panel.sessions.store.advance(20.seconds)
-            panel.renew("inspector").shouldBeInstanceOf<WatchViewResponse.RenewedWrapper>()
-        }
-        panel.accept()
-        panel.follows("inspector").last().reason shouldBe "no_answer"
-        panel.open("next").sharing shouldBe null
-    }
-
     test("VIEW-13 the id of a closed pane opens nothing again, also when the request to open arrives after the close") {
         val panel = ViewHarness.start(testScope)
         panel.open("inspector")
@@ -314,28 +278,17 @@ val EditorViewsTest by testSuite {
             List(2) { refused(ViewRefusal.UNKNOWN_VIEW) }
     }
 
-    test("VIEW-15 a player whose server has no tool that picks is not asked, and the pane says why") {
-        val panel = ViewHarness.start(testScope, onServer = ANSWERS)
+    test("VIEW-15 a player whose server has no tool that picks is not followed, and the pane says why") {
+        val panel = ViewHarness.start(testScope, onServer = emptyList())
         panel.open("inspector")
 
         panel.follow("inspector")
 
         panel.follows("inspector").map { it.reason } shouldBe listOf("nothing_to_follow")
-        panel.invitations shouldBe emptyList()
-    }
-
-    test("VIEW-16 a player whose server has such a tool is asked") {
-        val panel = ViewHarness.start(testScope, onServer = ANSWERS + shared(Said::class) + plainSource(Said::class))
-        panel.open("inspector")
-
-        panel.follow("inspector")
-
-        panel.follows("inspector").map { it.kind } shouldBe listOf(FollowState.Kind.INVITED_WRAPPER)
-        panel.invitations.size shouldBe 1
     }
 
     test("VIEW-17 a player who left is not said to lack a tool") {
-        val panel = ViewHarness.start(testScope, onServer = ANSWERS)
+        val panel = ViewHarness.start(testScope, onServer = emptyList())
         panel.open("inspector")
         panel.leaveServer()
 
@@ -344,21 +297,50 @@ val EditorViewsTest by testSuite {
         panel.follows("inspector").map { it.reason } shouldBe listOf("player_unreachable")
     }
 
-    test("VIEW-18 the player is told who asks: the name of the user's login on one line, else their user id") {
-        listOf(
-            mapOf("user" to "Ada Lovelace"),
-            mapOf("user" to "Ada\n\u00A7c[Server]"),
-            mapOf("user" to " \n "),
-            mapOf("someone else" to "Grace"),
-            null,
-        ).map { names ->
-            val panel = ViewHarness.start(testScope, names = names)
+    test("VIEW-24 a follow waits for a player who moves to another server, whichever server is first to tell") {
+        listOf<suspend (ViewHarness, DeliveryEngine) -> Unit>(
+            { panel, next ->
+                panel.game.engine.online
+                    .quit(panel.player)
+                panel.settle()
+                panel.sessions.joined(next.engine, panel.player)
+            },
+            { panel, next ->
+                panel.sessions.joined(next.engine, panel.player)
+                panel.settle()
+                panel.game.engine.online
+                    .quit(panel.player)
+            },
+        ).forEach { move ->
+            val old = plainSource(Said::class)
+            val new = plainSource(Said::class)
+            val panel = ViewHarness.start(testScope, onServer = listOf(shared(Said::class), old))
+            val next = DeliveryEngine.start(panel.sessions, "engine-b", parts = listOf(shared(Said::class), new))
             panel.open("inspector")
             panel.follow("inspector")
-            // A backend that does not answer delays the question for a moment only.
+            old.fire(Said(panel.player.protagonist, "before"), panel.origin)
+            panel.sessions.store.advance(1.seconds)
+
+            move(panel, next)
             panel.sessions.store.advance(3.seconds)
-            panel.invitations.map { it.asker }
-        } shouldBe listOf("Ada Lovelace", "Ada  c[Server]", "user", "user", "user").map(::listOf)
+            new.fire(Said(panel.player.protagonist, "after"), panel.origin)
+            panel.sessions.store.advance(1.seconds)
+
+            panel.picks("inspector").map { it.second } shouldBe listOf("before", "after")
+            panel.follows("inspector") shouldBe listOf(FollowState.FollowingWrapper(panel.player.toWire()))
+        }
+    }
+
+    test("VIEW-25 a player who moves to a server without a tool that picks ends the follow with that reason") {
+        val panel = ViewHarness.start(testScope, onServer = listOf(shared(Said::class), plainSource(Said::class)))
+        val next = DeliveryEngine.start(panel.sessions, "engine-b")
+        panel.open("inspector")
+        panel.follow("inspector")
+
+        panel.sessions.joined(next.engine, panel.player)
+        panel.sessions.store.advance(3.seconds)
+
+        panel.follows("inspector").last().reason shouldBe "nothing_to_follow"
     }
 
     test("VIEW-23 a tab watches the remembered choice of its own user only, asked again at every renewal") {
@@ -388,19 +370,6 @@ private fun remembered(bound: Map<String, Protagonist>) =
         bound = bound.map { (name, user) -> FieldValue(name = name, value = DeliveryEngine.CODEC.encode(user)) },
     )
 
-/** What a server needs to hear a player's answers, without a tool that lets them pick. */
-private val ANSWERS: List<EnginePart>
-    get() =
-        listOf(
-            shared(FollowAccepted::class),
-            plainSource(FollowAccepted::class),
-            shared(FollowRevoked::class),
-            plainSource(FollowRevoked::class),
-        )
-
-/** The watch for a player who stops sharing, which stays while a tab has their consent. */
-private const val SHARING_ONLY = 1
-
 private class ViewHarness(
     val sessions: SessionHarness,
     val panel: DeliveryEngine,
@@ -408,9 +377,9 @@ private class ViewHarness(
     val player: Session,
     val gateway: String,
     val observations: FakeObservations,
-    val invitations: List<FollowInvited>,
 ) {
     val tab: Session = Session(Protagonist(PrincipalId(PrincipalId.USER, "user")), SessionId("tab"))
+    val origin: Origin = Origin(player, player.protagonist.principal)
     val picked: List<TypeDefinitionId> = listOf(typeOf(Said(player.protagonist, "")))
 
     /** Whether the user may have a pick, as the exposing part answers now. */
@@ -427,6 +396,11 @@ private class ViewHarness(
 
     suspend fun follow(view: String) {
         request("user", follows(view, gateway)) shouldBe WatchViewResponse.DONE
+        sessions.store.advance(1.seconds)
+    }
+
+    suspend fun unfollow(view: String) {
+        request("user", about(view, WatchViewRequest.Action.createUnfollow(gateway = gateway))) shouldBe WatchViewResponse.DONE
         sessions.store.advance(1.seconds)
     }
 
@@ -451,20 +425,12 @@ private class ViewHarness(
         sessions.store.advance(SessionHarness.DEMAND_GRACE * 2)
     }
 
-    /** The player answers the last invitation in the game. */
-    suspend fun accept(
-        code: String = invitations.last().code,
-        origin: Session? = player,
-    ) {
-        observations.raise(FollowAccepted(player.protagonist, code), player.protagonist, origin, "accepted")
-        settle()
-    }
-
     suspend fun pick(
         what: String,
         occurrence: String,
+        origin: Session? = player,
     ) {
-        observations.raise(Said(player.protagonist, what), player.protagonist, player, occurrence)
+        observations.raise(Said(player.protagonist, what), player.protagonist, origin, occurrence)
         settle()
     }
 
@@ -543,38 +509,19 @@ private class ViewHarness(
     }
 
     companion object {
-        /**
-         * With [onServer], the panel engine observes the player's server for real, and that server has these parts. The
-         * backend gives the panel engine's service the [names] of users by their id, and does not answer when they are null.
-         */
+        /** With [onServer], the panel engine observes the player's server for real, and that server has these parts. */
         suspend fun start(
             scope: TestScope,
             onServer: List<EnginePart>? = null,
-            inviteDelay: Long = 0,
-            names: Map<String, String>? = emptyMap(),
         ): ViewHarness {
             val sessions = SessionHarness(KeyValueStore.Memory(scope)).apply { createBucket() }
-            val invitations = mutableListOf<FollowInvited>()
             val panel = DeliveryEngine.start(sessions, "panel")
-            val game =
-                DeliveryEngine.start(
-                    sessions,
-                    "engine-a",
-                    parts =
-                        listOf(
-                            after(FollowInvited::class) { invited, _ ->
-                                invitations += invited
-                                delay(inviteDelay)
-                            },
-                            FollowInvitedEventShape(),
-                        ) +
-                            onServer.orEmpty(),
-                )
+            val game = DeliveryEngine.start(sessions, "engine-a", parts = onServer.orEmpty())
             val player = sessions.player()
             val activation = EngineActivation(panel.engine.activation)
             val observations = FakeObservations()
             val observed = if (onServer == null) observations else panel.observation
-            val harness = ViewHarness(sessions, panel, game, player, activation.id, observations, invitations)
+            val harness = ViewHarness(sessions, panel, game, player, activation.id, observations)
             sessions.joined(panel.engine, harness.tab)
             sessions.joined(game.engine, player)
             val exposed =
@@ -592,8 +539,6 @@ private class ViewHarness(
                         bound: Map<String, Identity>,
                     ): Boolean = OwnRememberedTarget().permits(viewer, bound).also { harness.keyChecks += bound }
                 }
-            val service = DeliveryEngine.serviceOf("panel")
-            if (names != null) sessions.store.scope.launch { MutableStateFlow(sessions.messaging()).serveNames(service, names) }
             val views =
                 EditorViews(
                     activation,
@@ -606,14 +551,8 @@ private class ViewHarness(
                     ),
                     observed,
                     DeliveryEngine.CODEC,
-                    PlayerSharing(
-                        panel.delivery,
-                        observed,
-                        MemberNames(panel.messaging, service),
-                        panel.runtime.graph,
-                        sessions.store.clock(),
-                    ),
                     EvidenceGateway(panel.holding, panel.evidence, panel.runtime.graph, panel.messaging, sessions.realm, "host"),
+                    panel.runtime.graph,
                     panel.messaging,
                     sessions.realm,
                     sessions.store.scope,
@@ -626,22 +565,6 @@ private class ViewHarness(
         }
     }
 }
-
-/** Answers [service] with [names], as the backend does for the members of its organization. */
-private suspend fun StateFlow<HostedMessagingSession?>.serveNames(
-    service: String,
-    names: Map<String, String>,
-): Nothing =
-    serveEach(1) {
-        communicatorRoutes {
-            unary(ServiceRouteScope(service).memberNameQuery) { call ->
-                when (val name = names[(call.request.userId.key as RecordIdKey.StringWrapper).value]) {
-                    null -> GetMemberNameResponse.createNotFoundError()
-                    else -> GetMemberNameResponse.createFound(name = name)
-                }
-            }
-        }
-    }
 
 private val FollowState.reason: String? get() = (this as? FollowState.EndedWrapper)?.value?.code
 

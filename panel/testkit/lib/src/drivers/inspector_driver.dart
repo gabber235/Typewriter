@@ -5,6 +5,7 @@ import "package:typewriter_testkit/src/core/stage.dart";
 import "package:typewriter_testkit/src/drivers/component_driver.dart";
 import "package:typewriter_testkit/src/drivers/panel_driver.dart";
 import "package:typewriter_testkit/src/drivers/semantics.dart";
+import "package:typewriter_testkit/src/drivers/shared/holding.dart";
 
 /// The inspector: the selected resources' fields and operations.
 final class InspectorDriver extends ComponentDriver {
@@ -60,26 +61,14 @@ final class InspectorDriver extends ComponentDriver {
       if (node.spoken.isNotEmpty) node.spoken,
   ];
 
-  /// The buttons the inspector lists under its Operations heading.
+  /// The buttons of what can be done with the selection.
   List<SemanticsNode> get _buttons {
-    final heading = semanticsLabeled("Operations").lastOrNull;
-    final section = heading?.parent;
-    if (heading == null || section == null) {
-      throw TestFailure("The inspector shows no operations");
-    }
-    final buttons = <SemanticsNode>[];
-    var below = false;
-    section.visitChildren((child) {
-      if (identical(child, heading)) {
-        below = true;
-      } else if (below) {
-        buttons.addAll(
-          [child, ...child.descendants].where((node) => node.isButton),
-        );
-      }
-      return true;
-    });
-    return buttons;
+    final actions = semanticsLabeled(InspectorOperations.semanticsLabel);
+    if (actions.isEmpty) throw TestFailure("The inspector shows no actions");
+    return [
+      for (final node in actions.last.descendants)
+        if (node.isButton) node,
+    ];
   }
 
   SemanticsNode _button(String label) =>
@@ -100,34 +89,9 @@ final class InspectorDriver extends ComponentDriver {
     await settle();
   }
 
-  /// Presses the operation button [label] and confirms it with the button
-  /// [confirm], [label] by default, of the dialog asking [question].
-  ///
-  /// The confirmation keeps animating, so this lets frames pass instead of
-  /// waiting for the panel to settle.
-  Future<void> runConfirmed(
-    String label, {
-    required String question,
-    String? confirm,
-  }) async {
-    Future<void> frames() async {
-      for (var frame = 0; frame < 30; frame++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-    }
-
-    await tester.tapAt(_button(label).screenRect.center);
-    await frames();
-    final dialog =
-        find.semantics
-            .byPredicate((node) => node.spoken.contains(question))
-            .evaluate()
-            .lastOrNull
-            ?.route ??
-        (throw TestFailure("No dialog asks \"$question\""));
-    await tester.tapAt(dialog.button(confirm ?? label).screenRect.center);
-    await frames();
-  }
+  /// Holds the operation button [label] until it runs.
+  Future<void> holdOperation(String label) =>
+      tester.holdAt(_button(label).screenRect.center);
 }
 
 /// An inspector beside a page on a desktop.

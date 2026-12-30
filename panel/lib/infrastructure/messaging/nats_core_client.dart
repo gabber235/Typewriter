@@ -424,18 +424,10 @@ final class NatsCoreClient implements NatsClient {
   }
 
   @override
-  Future<void> publish(
-    String subject,
-    Uint8List payload, {
-    Map<String, String> headers = const {},
-  }) async {
+  Future<void> publish(String subject, Uint8List payload) async {
     try {
       final connection = await _readyConnection();
-      await connection.publish(
-        subject,
-        payload,
-        headers: headers.isEmpty ? null : NatsHeaders(entries: headers.entries),
-      );
+      await connection.publish(subject, payload);
     } on NatsClientException {
       rethrow;
     } on Object catch (error, stackTrace) {
@@ -770,6 +762,12 @@ NatsClientException _translate(Object error, StackTrace stackTrace) {
     JetStreamApiException() ||
     JetStreamProtocolException() ||
     JetStreamConsumerStatusException() => NatsFailureKind.protocol,
+    // The service that checks sign ins did not answer in time, which says
+    // nothing about this one.
+    NatsAuthenticationException(
+      reason: NatsAuthenticationFailure.authenticationTimeout,
+    ) =>
+      NatsFailureKind.timeout,
     NatsAuthenticationException() => NatsFailureKind.authentication,
     NatsPermissionException() => NatsFailureKind.permission,
     NatsTimeoutException() ||

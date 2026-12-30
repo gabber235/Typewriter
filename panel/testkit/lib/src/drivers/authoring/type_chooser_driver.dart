@@ -35,13 +35,9 @@ final class TypeChooserDriver extends ComponentDriver {
 
   /// The text field the author searches types in.
   Finder get searchField => find.descendant(
-    of: find.byType(QueryBar),
+    of: find.byType(PaletteQueryBar),
     matching: find.byType(EditableText),
   );
-
-  /// Whether the search field holds the keyboard focus.
-  bool get searchFocused =>
-      tester.widget<EditableText>(searchField).focusNode.hasPrimaryFocus;
 
   /// Types [query] into the search and lets the matching types show.
   Future<void> search(String query) async {

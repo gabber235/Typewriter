@@ -1,5 +1,3 @@
-import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
-    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
 part "value_editing_registration.freezed.dart";
@@ -32,13 +30,6 @@ abstract class ValueEditingRegistration with _$ValueEditingRegistration {
   const ValueEditingRegistration._();
   WorkDriverId get driverId =>
       WorkDriverId(domain: "value", scope: persistence.key);
-  EditorDocument get document => snapshot.document;
-  EditorValue value(skir.ValuePath path) =>
-      document.confirmedValue.readEditorValue(path);
-  EditorMutationResult validate(skir.ValuePath path, skir.DataValue value) =>
-      snapshot.validate(path, value);
-  List<EditorDiagnostic> validateDraft(skir.DataValue value) =>
-      snapshot.validateDraft(value);
   PortablePresentationHost? buildPortablePresentationHost(ValueEditing owner) =>
       portablePresentation?.call(owner);
 

@@ -8,7 +8,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// The copy of a resource card the user drags, still carrying what its last
 /// operation reported.
-@widgetbook.UseCase(name: "Dragged card", type: PortableDiagnosticPreview)
+@widgetbook.UseCase(
+  name: "Card while dragged",
+  type: PortableDiagnosticPreview,
+  path: "Library and pages/Dragging",
+)
 Widget diagnosticPreviewUseCase(BuildContext context) {
   final outcome = context.knobs.object.segmented(
     label: "Last operation",

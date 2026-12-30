@@ -39,7 +39,7 @@ final class _Amount {
   final PanelDriver panel;
   final RealmEditing workspace;
 
-  FieldDriver get field => panel.field("amount formula");
+  FieldDriver get field => panel.field("Amount formula");
   FormulaCompletionDriver get completions => panel.completions;
   FakeRealm get realm => panel.world.requireRealm;
 
@@ -82,6 +82,7 @@ skir.CompleteFormulaResponse _answer(
               start: start,
               end: next < 0 ? request.source.length : next,
             ),
+            about: null,
           ),
     ],
   );

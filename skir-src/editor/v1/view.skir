@@ -24,7 +24,7 @@ import {
 } from "kernel/v1/session_id.skir";
 
 /// The live values of [type] whose keys include every field of [bound]. No bound fields means all.
-struct WatchedValues(84250001) {
+struct WatchedValues(84260001) {
   /// Names the watch within its view.
   id: string;
   type: TypeDefinitionId;
@@ -32,20 +32,20 @@ struct WatchedValues(84250001) {
 }
 
 /// A hint to read more evidence. Only a permitted read of this lane by this tab can start it.
-struct WatchedEvidence(84250002) {
+struct WatchedEvidence(84260002) {
   id: string;
   lane: EvidenceLane;
   engine: EngineId;
 }
 
 /// One value and the engine that holds it now.
-struct WatchedValue(84250003) {
+struct WatchedValue(84260003) {
   value: DataValue;
   engine: EngineId;
   since: timestamp;
 }
 
-enum WatchedState(84250004) {
+enum WatchedState(84260004) {
   /// Not known yet, also while the value moves between engines.
   loading;
   /// Complete: a value that is not listed does not exist.
@@ -53,28 +53,23 @@ enum WatchedState(84250004) {
   unavailable: EventReason;
 }
 
-/// Whether the player a view asked to follow shares their picks with this tab.
-enum FollowState(84250005) {
+/// Whether a view hears what the player it follows picks.
+enum FollowState(84260005) {
   none;
-  /// The player was asked and has not answered. The invitation works once and ends at [expires].
-  invited: struct {
-    player: Session;
-    expires: timestamp;
-  };
   following: Session;
-  /// The player is not connected, left, stopped sharing or never answered.
+  /// The player is not connected, left, or has no tool to pick with.
   ended: EventReason;
 }
 
 /// Something the followed player did for this view. Two equal picks have two occurrences.
-struct ViewPick(84250006) {
+struct ViewPick(84260006) {
   occurrence: string;
   player: Session;
   event: DataValue;
 }
 
 /// One change of one view. Every tab of the user receives it and only [view] acts on it.
-struct ViewChanged(84250007) {
+struct ViewChanged(84260007) {
   tab: SessionId;
   view: string;
   /// Counts the changes of the view from one. A gap means that a change was lost.
@@ -98,7 +93,7 @@ struct ViewChanged(84250007) {
   };
 }
 
-enum ViewRefusal(84250008) {
+enum ViewRefusal(84260008) {
   /// Another run of the panel engine listens, which knows none of the earlier views.
   gateway_changed;
   /// The tab is no open session of the calling user.
@@ -126,8 +121,8 @@ method WatchView(
         gateway: string;
       };
       /// Makes this the one view of the tab that hears what the player picks; the view that did before hears
-      /// `none`. A player who does not share with this tab yet is asked in the game. The answer to this
-      /// call only says that it was taken, and the changes of the view say how it goes.
+      /// `none`. The answer to this call only says that it was taken, and the changes of the view say
+      /// how it goes.
       follow: struct {
         gateway: string;
         player: Session;
@@ -144,12 +139,10 @@ method WatchView(
   opened: struct {
     gateway: string;
     lease_milliseconds: int64;
-    /// The player who shares with this tab already, so this view may follow without asking again.
-    sharing: Session?;
   };
   /// Last update this view published. Reveals a missed update even when the stream goes quiet.
   renewed: int64;
   done;
   refused_error: ViewRefusal;
   internal_error: InternalError;
-} = 942501;
+} = 942601;

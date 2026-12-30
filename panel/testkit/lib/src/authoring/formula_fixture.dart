@@ -238,6 +238,75 @@ AuthoringDocument computedReward(String source, {skir.DataValue? references}) {
   ], catalog: catalog).document;
 }
 
+/// The type of the `spot` of a [computedTeleport].
+final teleportSpotType = skir.TypeUse.wrapNamed(typeUse("Spot"));
+
+/// A teleport of a plain `speed` to a `Var` spot, holding [yaw] and [turns],
+/// under a `condition` that is a function nobody wrote yet.
+AuthoringDocument computedTeleport({
+  skir.DataValue? yaw,
+  List<skir.ListItem> turns = const [],
+}) {
+  final teleport = typeUse("Teleport");
+  final descriptor = inspectorDescriptor("teleport", teleport.definition);
+  final types = [
+    ...formulaTypes,
+    declaredCollection("Turns", rewardAmountType.portableTemplate),
+    declaredRecord(
+      "Spot",
+      fields: {"yaw": rewardAmountType.portableTemplate, "turns": "Turns"},
+    ),
+    declaredRecord(
+      "Teleport",
+      fields: {
+        "speed": rewardAmountType.portableTemplate,
+        "spot": skir.TypeUse.wrapNamed(chainVar(teleportSpotType))
+            .portableTemplate,
+        "condition": skir.TypeUse.createFunction(
+          context: const [],
+          parameters: [
+            skir.FunctionParameterUse(name: "yaw", type: rewardAmountType),
+          ],
+          result: skir.TypeUse.wrapScalar(skir.ScalarKind.boolean),
+        ).portableTemplate,
+      },
+    ),
+  ];
+  // A finding shows only when it was checked against this same catalog.
+  final generation = realmDocument().generation.value;
+  final catalog = CheckedEditorCatalog(
+    (authoredCatalog(types, generation: generation).snapshot.toMutable()
+          ..presentations = [descriptor]
+          ..presentationMaterials = [
+            inspectorMaterial(descriptor, [
+              presentationNode(
+                "remaining",
+                skir.PresentationElement.wrapRemainingFields(
+                  skir.RemainingFieldsElement.defaultInstance,
+                ),
+              ),
+            ]),
+          ])
+        .toFrozen(),
+  );
+  return authoredDoc([
+    authoredRecord("teleport", {
+      "speed": skir.DataValue.wrapFloat(1),
+      "condition": skir.DataValue.unfilled,
+      "spot": plainChainVar(
+        teleportSpotType,
+        namedRecordOf(typeUse("Spot"), {
+          "yaw": yaw ?? skir.DataValue.wrapFloat(90),
+          "turns": skir.DataValue.createNamed(
+            actualType: typeUse("Turns"),
+            payload: skir.DataValue.createListValue(items: turns),
+          ),
+        }),
+      ),
+    }, type: teleport),
+  ], catalog: catalog).document;
+}
+
 const _varParameters = <String, List<Object>>{"T": [], "F": []};
 
 skir.TypeTemplate _parameter(skir.TypeDefinitionId owner, int index) =>

@@ -32,9 +32,7 @@ void main() {
                 const SizedBox(height: 1200),
                 PortableLocationTarget(
                   location: title,
-                  child: EditorTextField(
-                    decoration: InputDecoration(labelText: "Title"),
-                  ),
+                  child: EditorTextField(semanticLabel: "Title"),
                 ),
               ],
             ),

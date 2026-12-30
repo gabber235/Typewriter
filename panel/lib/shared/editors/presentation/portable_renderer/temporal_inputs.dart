@@ -47,10 +47,10 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
     String? validate(skir.DataValue value) {
       if (value is! skir.DataValue_timestampWrapper) return null;
       if (minimum != null && value.value.isBefore(minimum)) {
-        return "The timestamp is below the minimum";
+        return "Choose ${encode(minimum)} or later";
       }
       if (maximum != null && value.value.isAfter(maximum)) {
-        return "The timestamp exceeds the maximum";
+        return "Choose ${encode(maximum)} or earlier";
       }
       return null;
     }
@@ -84,8 +84,6 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
               scope: scope,
               builder: (context, states, reportInvalid) {
                 final style = _controlStyle(context, scope, input.appearance);
-                final popup = input.popup;
-                final constraints = _popupConstraints(scope, popup);
                 final leading = _entryLeading(
                   context,
                   input.control,
@@ -104,27 +102,31 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
                   input.content?.suffix,
                 );
                 final field = DateTimePickerField(
-                  showDefaultIcon: false,
                   key: ValueKey("${node.nodeId}.input"),
                   value: timestamp,
-                  includeDate: date,
-                  includeTime: time,
-                  minimum: minimum,
-                  maximum: maximum,
-                  timeIncrementMilliseconds: increment,
+                  parts: date && time
+                      ? DateTimeParts.both
+                      : date
+                      ? DateTimeParts.date
+                      : DateTimeParts.time,
+                  limits: DateTimeLimits(
+                    earliest: minimum,
+                    latest: maximum,
+                    step: increment == null
+                        ? null
+                        : Duration(milliseconds: increment),
+                  ),
                   showPicker:
                       input.options?.presentation !=
                       skir.DateTimePickerPresentation.text,
                   enabled: scope.enabled,
                   readOnly: scope.readOnly,
                   statesController: states,
-                  selectAllOnFocus: input.entry?.selectAllOnFocus ?? false,
-                  style: style.valueStyle,
-                  textAlign: style.alignment,
-                  decoration: style.decoration.copyWith(
-                    hintText: _entryPlaceholder(input.content, scope),
-                    prefixIcon: externalLeading ? null : leading,
-                    suffixIcon: externalSuffix ? null : suffix,
+                  selectsAll: input.entry?.selectAllOnFocus ?? false,
+                  look: style.look.copyWith(
+                    hint: _entryPlaceholder(input.content, scope),
+                    leading: externalLeading ? null : leading,
+                    trailing: [if (!externalSuffix) ?suffix],
                   ),
                   display: (value) =>
                       _mappedDisplay(
@@ -143,32 +145,8 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
                     if (validate(replacement) == null) write(replacement);
                   },
                   onCleared: () => write(skir.DataValue.unfilled),
-                  onCommittedDone: complete,
-                  onPickerCommitted: (value) =>
-                      complete(TextEditingValue(text: encode(value))),
-                  popupPadding: popup?.padding == null
-                      ? null
-                      : _presentationInsets(popup!.padding),
-                  popupColor: popup?.fill == null
-                      ? null
-                      : PresentationValueEnvironment.of(context)
-                            .resolve(popup!.fill!, scope),
-                  popupShape: _popupShape(context, scope, popup),
-                  popupConstraints: constraints,
-                  overlayConfig: constraints == null
-                      ? null
-                      : AnchoredOverlayConfig(
-                          preferredSide: AnchoredOverlaySide.bottom,
-                          spacing: 6,
-                          sharedAxisConstraintMode:
-                              SharedAxisConstraintMode.none,
-                          maxWidth: constraints.maxWidth.isFinite
-                              ? constraints.maxWidth
-                              : constraints.constrainWidth(372),
-                          maxHeight: constraints.maxHeight.isFinite
-                              ? constraints.maxHeight
-                              : 610,
-                        ),
+                  onDone: complete,
+                  popup: _pickerPopup(context, scope, input.popup),
                 );
                 return _entryComposition(
                   child: field,
@@ -195,101 +173,65 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
         "Duration bounds must be ordered and its step must be positive",
       );
     }
-    skir.DataValue parse(String text) {
-      if (text.trim().isEmpty) return skir.DataValue.unfilled;
-      final milliseconds = text.portableDurationMilliseconds;
-      if (!milliseconds.isPortableDurationMilliseconds) {
-        throw const FormatException("Duration exceeds the supported range");
-      }
-      return skir.DataValue.createDuration(
-        value: skir.Duration(milliseconds: milliseconds),
-      );
-    }
-
     return _renderEntry(
       control: input.control,
       scope: scope,
-      icon: Bi.stopwatch_fill,
       nativeIcon: Icons.timer,
-      name: "duration",
+      format: _AuthoredDuration(
+        DurationFormat(
+          minimum: minimum == null ? null : Duration(milliseconds: minimum),
+          maximum: maximum == null ? null : Duration(milliseconds: maximum),
+        ),
+      ),
       appearance: input.appearance,
       content: input.content,
       mappings: input.mappings,
       entry: input.entry,
-      encode: (value) => value is skir.DataValue_durationWrapper
-          ? value.value.value.milliseconds.portableDurationText
-          : "",
-      parse: parse,
-      validate: (value) {
-        if (value is! skir.DataValue_durationWrapper) return null;
-        final ms = value.value.value.milliseconds;
-        if (!ms.isPortableDurationMilliseconds) {
-          return "Duration exceeds the supported range";
-        }
-        if (minimum != null && ms < minimum) {
-          return "The duration is below the minimum";
-        }
-        if (maximum != null && ms > maximum) {
-          return "The duration exceeds the maximum";
-        }
-        return null;
-      },
       trailingBuilder: options?.step == null
           ? null
-          : (context, mutate) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final direction in [-1, 1])
-                  IconButton(
-                    tooltip: direction < 0
-                        ? "Decrease duration"
-                        : "Increase duration",
-                    onPressed: scope.enabled && !scope.readOnly
-                        ? () => mutate((fresh) {
-                            final value = fresh
-                                .read(input.control.binding)
-                                ?.authoredPayload;
-                            final step = _durationMilliseconds(
-                              fresh,
-                              options!.step,
-                            );
-                            if (value is! skir.DataValue_durationWrapper ||
-                                step == null ||
-                                step <= 0) {
-                              return null;
-                            }
-                            final nextMilliseconds =
-                                BigInt.from(value.value.value.milliseconds) +
-                                BigInt.from(direction) * BigInt.from(step);
-                            final limit = BigInt.from(
-                              PortableDurationMilliseconds.maximum,
-                            );
-                            if (nextMilliseconds < -limit ||
-                                nextMilliseconds > limit) {
-                              return null;
-                            }
-                            final next = nextMilliseconds.toInt();
-                            final minimum = _durationMilliseconds(
-                              fresh,
-                              options.minimum,
-                            );
-                            final maximum = _durationMilliseconds(
-                              fresh,
-                              options.maximum,
-                            );
-                            if (minimum != null && next < minimum ||
-                                maximum != null && next > maximum) {
-                              return null;
-                            }
-                            return skir.DataValue.createDuration(
-                              value: skir.Duration(milliseconds: next),
-                            );
-                          })
-                        : null,
-                    icon: Icon(direction < 0 ? Icons.remove : Icons.add),
-                  ),
-              ],
-            ),
+          : (context, mutate) {
+              VoidCallback? steps(int direction) =>
+                  scope.enabled && !scope.readOnly
+                  ? () => mutate((fresh) {
+                      final value = fresh
+                          .read(input.control.binding)
+                          ?.authoredPayload;
+                      final step = _durationMilliseconds(fresh, options!.step);
+                      if (value is! skir.DataValue_durationWrapper ||
+                          step == null ||
+                          step <= 0) {
+                        return null;
+                      }
+                      final nextMilliseconds =
+                          BigInt.from(value.value.value.milliseconds) +
+                          BigInt.from(direction) * BigInt.from(step);
+                      final limit = BigInt.from(
+                        PortableDurationMilliseconds.maximum,
+                      );
+                      if (nextMilliseconds < -limit ||
+                          nextMilliseconds > limit) {
+                        return null;
+                      }
+                      final next = nextMilliseconds.toInt();
+                      final minimum = _durationMilliseconds(
+                        fresh,
+                        options.minimum,
+                      );
+                      final maximum = _durationMilliseconds(
+                        fresh,
+                        options.maximum,
+                      );
+                      if (minimum != null && next < minimum ||
+                          maximum != null && next > maximum) {
+                        return null;
+                      }
+                      return skir.DataValue.createDuration(
+                        value: skir.Duration(milliseconds: next),
+                      );
+                    })
+                  : null;
+              return DurationSteps(onLess: steps(-1), onMore: steps(1));
+            },
     );
   }
 
@@ -312,4 +254,59 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
     }
     return milliseconds;
   }
+}
+
+/// Writes an authored duration like every other duration of the panel. Nothing
+/// typed leaves it unfilled.
+class _AuthoredDuration extends FieldFormat<skir.DataValue> {
+  const _AuthoredDuration(this.format);
+
+  final DurationFormat format;
+
+  static Duration? _of(skir.DataValue value) =>
+      value is skir.DataValue_durationWrapper
+      ? Duration(milliseconds: value.value.value.milliseconds)
+      : null;
+
+  @override
+  String get name => format.name;
+
+  @override
+  String get hint => format.hint;
+
+  @override
+  bool get steps => true;
+
+  @override
+  String write(skir.DataValue value) => value is skir.DataValue_durationWrapper
+      ? value.value.value.milliseconds.durationText
+      : "";
+
+  @override
+  skir.DataValue read(String text) {
+    if (text.trim().isEmpty) return skir.DataValue.unfilled;
+    final milliseconds = text.durationMilliseconds;
+    if (!milliseconds.isPortableDurationMilliseconds) {
+      throw const FormatException("Duration exceeds the supported range");
+    }
+    return skir.DataValue.createDuration(
+      value: skir.Duration(milliseconds: milliseconds),
+    );
+  }
+
+  @override
+  String? check(skir.DataValue value) => switch (_of(value)) {
+    null => null,
+    final duration => format.check(duration),
+  };
+
+  @override
+  String? explain(skir.DataValue value) => switch (_of(value)) {
+    null => null,
+    final duration => format.explain(duration),
+  };
+
+  @override
+  TextEditingValue? step(TextEditingValue text, int by) =>
+      format.step(text, by);
 }

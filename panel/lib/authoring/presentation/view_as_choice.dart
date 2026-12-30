@@ -24,22 +24,20 @@ final class ViewAsChoice extends ConsumerWidget {
     return Row(
       spacing: context.spacing.space2,
       children: [
-        const Text("View as"),
+        const ExcludeSemantics(child: SectionTitle(title: "View as")),
         Expanded(
-          child: Semantics(
-            label: "View as",
-            child: Dropdown<skir.ResourceId>(
-              // The book itself stands for its own values.
-              selected: uses.contains(viewed) ? viewed : book,
-              dropdownMenuEntries: [
-                DropdownMenuEntry(value: book, label: "The book itself"),
-                for (final use in uses)
-                  DropdownMenuEntry(value: use, label: document.nameOf(use)),
-              ],
-              onSelected: (use) => ref
-                  .read(viewedUsesProvider(scope).notifier)
-                  .view(book, use == book ? null : use),
-            ),
+          child: Dropdown<skir.ResourceId>(
+            semanticLabel: "View as",
+            // The book itself stands for its own values.
+            selected: uses.contains(viewed) ? viewed : book,
+            choices: [
+              Choice(value: book, label: "The book itself"),
+              for (final use in uses)
+                Choice(value: use, label: document.nameOf(use)),
+            ],
+            onSelected: (use) => ref
+                .read(viewedUsesProvider(scope).notifier)
+                .view(book, use == book ? null : use),
           ),
         ),
       ],

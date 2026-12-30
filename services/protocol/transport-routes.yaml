@@ -31,6 +31,7 @@ components:
   user-organization: backend/organization/user-organization/deploy/base
   organization-members: backend/organization/organization-members/deploy/base
   organization-roles: backend/organization/organization-roles/deploy/base
+  organization-pictures: backend/organization/organization-pictures/deploy/base
   service-registration: backend/service/service-registration/deploy/base
   auth-typewriter-permissions: backend/access/auth-typewriter-permissions/deploy/base
   auth-callout: backend/access/auth-callout/deploy/base
@@ -218,6 +219,58 @@ routes:
       method: "organization/v1/user.skir:CancelUserJoinRequest"
       operation: user.organization.join_requests.cancel
       request: user.{user}.organization.join_requests.cancel
+
+  - name: organization_update
+    scope: organization_actor
+    callers: [{ role: organization_member }]
+    server: { component: user-organization }
+    flow:
+      kind: unary
+      method: "organization/v1/organization.skir:UpdateOrganization"
+      operation: organization.update
+      request: user.{user}.organization.{organization}.update
+
+  - name: organization_transfer
+    scope: organization_actor
+    callers: [{ role: organization_member }]
+    server: { component: user-organization }
+    flow:
+      kind: unary
+      method: "organization/v1/organization.skir:TransferOrganization"
+      operation: organization.transfer
+      request: user.{user}.organization.{organization}.transfer
+
+  - name: organization_delete
+    scope: organization_actor
+    callers: [{ role: organization_member }]
+    server: { component: user-organization }
+    flow:
+      kind: unary
+      method: "organization/v1/organization.skir:DeleteOrganization"
+      operation: organization.delete
+      request: user.{user}.organization.{organization}.delete
+
+  - name: organization_pictures_check
+    scope: user
+    callers: [{ role: authenticated_user }]
+    server: { component: organization-pictures }
+    flow:
+      kind: unary
+      method: "organization/v1/organization.skir:CheckOrganizationPictures"
+      operation: user.organization.pictures.check
+      request: user.{user}.organization.pictures.check
+
+  # A picture of at most 1,000,000 bytes and its envelope, in one message: the broker lets 1 MiB through with headers.
+  - name: organization_picture_store
+    scope: user
+    callers: [{ role: authenticated_user }]
+    server: { component: organization-pictures }
+    flow:
+      kind: unary
+      method: "organization/v1/organization.skir:StoreOrganizationPicture"
+      operation: user.organization.pictures.store
+      request: user.{user}.organization.pictures.store
+      request_max_bytes: 1001000
 
   - name: organization_members_watch
     scope: organization_actor

@@ -144,7 +144,6 @@ void main() {
           id: entry,
           label: "Publishing",
           phase: "Publishing",
-          retained: true,
           hasWork: true,
         ),
       },

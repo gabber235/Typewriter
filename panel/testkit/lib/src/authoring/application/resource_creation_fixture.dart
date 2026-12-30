@@ -4,10 +4,10 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 import "package:typewriter_testkit/typewriter_testkit.dart";
 
-/// A small catalog of ordinary value requirements, independent of ownership
-/// policy between its resources. A store type owns every resource type
-/// through its own field only, which makes them creatable; its documents hold
-/// the single store, so every creation joins it without an owner question.
+/// A small catalog of an Entry on a Page in a Book, beside types with ordinary
+/// links. A store type owns what has no other owner through its own field only,
+/// which makes it creatable; its documents hold the single store, so such a
+/// creation joins it without an owner question.
 final class ResourceCreationFixture {
   /// Books owned by a Library that already exists, and pages owned by Books,
   /// each linking back to its owner, as Realm declares them. Creating a page
@@ -99,6 +99,7 @@ final class ResourceCreationFixture {
       "BookPage",
       "PageBook",
       collection: true,
+      ownership: true,
     );
     _relation(
       "pageEntries",
@@ -109,6 +110,7 @@ final class ResourceCreationFixture {
       "PageEntry",
       "EntryPage",
       collection: true,
+      ownership: true,
     );
     _relation("cycle", "A", "b", "B", "a", "AToB", "BToA");
     _relation(
@@ -193,6 +195,9 @@ final class ResourceCreationFixture {
   );
   final skir.CatalogGeneration generation;
   var _store = true;
+
+  /// The types another resource of this catalog owns.
+  final _owned = <String>{};
   final library = skir.ResourceId(value: "library:existing");
 
   /// The single store owning every created resource of the default catalog.
@@ -341,6 +346,7 @@ final class ResourceCreationFixture {
     bool sourceBinding = true,
     bool ownership = false,
   }) {
+    if (ownership) _owned.add(second);
     final firstEndpoint = skir.EndpointId(value: "$name:first");
     final secondEndpoint = skir.EndpointId(value: "$name:second");
     _publish(
@@ -411,7 +417,8 @@ final class ResourceCreationFixture {
     );
   }
 
-  /// The store type and its ownership of every resource type.
+  /// The store type and its ownership of every resource type without another
+  /// owner.
   ({
     List<skir.PublishedType> types,
     List<skir.RelationContract> relations,
@@ -424,6 +431,7 @@ final class ResourceCreationFixture {
     final bindings = <skir.EndpointBindingTemplate>[];
     final fields = <String, skir.TypeTemplate>{"name": _text};
     for (final name in _resources) {
+      if (_owned.contains(name)) continue;
       final owner = skir.EndpointId(value: "owns$name:first");
       types
         ..add(
@@ -678,11 +686,6 @@ final class ResourceCreationFixture {
     }
     return edit.toDocument();
   }
-
-  /// The links of [document] besides the store ownership every creation of
-  /// this fixture adds.
-  Iterable<skir.LinkProjection> authoredLinks(AuthoringDocument document) =>
-      document.links.where((link) => !link.contract.value.startsWith("owns"));
 }
 
 extension on skir.AuthoringRecord {

@@ -6,6 +6,7 @@ import "package:typewriter_testkit/src/doubles/realm.dart";
 import "package:typewriter_testkit/src/shared/editors/presentation_builders.dart";
 import "package:typewriter_testkit/src/support/portable_operations.dart";
 import "package:typewriter_testkit/src/shared/editors/catalog_fixture.dart";
+import "package:typewriter_testkit/src/authoring/authored_fields.dart";
 
 /// Authored tags linked by their `next` field: by default `tag:one`
 /// (Alpha) leads to `tag:two` (Beta). An inspector material declares them
@@ -131,7 +132,7 @@ final class TagGraph {
       links: const [],
       findings: const [],
     );
-    final draft = AuthoringEdit.fromState(snapshot, catalog: checked);
+    final draft = snapshot.edit(catalog: checked);
     final definition = skir.PresentationCollectionDefinition(
       sourceId: "tags",
       rowBinding: declareBinding(

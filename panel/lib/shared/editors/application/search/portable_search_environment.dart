@@ -222,7 +222,4 @@ final class PortableSearchEnvironment {
     ),
     expression,
   );
-
-  PortableExpressionBinding? binding(skir.ExpressionBindingId id) =>
-      context.bindings[id];
 }

@@ -180,7 +180,7 @@ void main() {
             SearchErrorSummary(
               id: "partial",
               message: "Web unavailable",
-              severity: SearchErrorSeverity.warning,
+              severity: SearchErrorSeverity.error,
             ),
           ],
         ),
@@ -212,25 +212,6 @@ void main() {
         "First failed",
         "Second failed",
       ]);
-    });
-
-    test("preview is routed to the child that produced the result", () async {
-      final first = FakeSearchSource();
-      final second = FakeSearchSource()
-        ..previewResult = const SearchPreviewRequestResult.data(data: "second");
-      final source = [first, second].merged();
-      addTearDown(source.dispose);
-      source.initialize(SearchQueryContext.empty);
-      first.emitSnapshot(readySnapshot(nodes: [resultNode("first")]));
-
-      second.emitSnapshot(readySnapshot(nodes: [resultNode("second")]));
-      const request = SearchPreviewRequest(resultId: "second");
-
-      final preview = await source.preview(request);
-
-      expect(preview, const SearchPreviewRequestResult.data(data: "second"));
-      expect(first.previewRequests, isEmpty);
-      expect(second.previewRequests, [request]);
     });
 
     test("local and global limits compose differently", () {
@@ -297,12 +278,12 @@ void main() {
     test("unions suggestions from every owner", () async {
       final first = FakeSearchSource(selectors: [sourceBackedSelector("page")])
         ..completionResult = const SearchSelectorCompletionResult(
-          values: ["Intro", "Shared"],
+          values: [SearchFilterValue("Intro"), SearchFilterValue("Shared")],
           exhaustive: true,
         );
       final second = FakeSearchSource(selectors: [sourceBackedSelector("page")])
         ..completionResult = const SearchSelectorCompletionResult(
-          values: ["shared", "Finale"],
+          values: [SearchFilterValue("shared"), SearchFilterValue("Finale")],
           exhaustive: true,
         );
       final source = [first, second].merged();
@@ -316,7 +297,11 @@ void main() {
             ),
           );
 
-      expect(result.values, ["Intro", "Shared", "Finale"]);
+      expect(result.values.map((value) => value.text), [
+        "Intro",
+        "Shared",
+        "Finale",
+      ]);
       expect(result.exhaustive, isTrue);
     });
 
@@ -379,7 +364,7 @@ void main() {
       final available =
           FakeSearchSource(selectors: [sourceBackedSelector("page")])
             ..completionResult = const SearchSelectorCompletionResult(
-              values: ["Arrival"],
+              values: [SearchFilterValue("Arrival")],
               exhaustive: true,
             );
       final unavailable = FakeSearchSource(
@@ -396,7 +381,7 @@ void main() {
             ),
           );
 
-      expect(result.values, ["Arrival"]);
+      expect(result.values.single.text, "Arrival");
       expect(
         result.warning,
         "Some selector suggestions are temporarily unavailable",

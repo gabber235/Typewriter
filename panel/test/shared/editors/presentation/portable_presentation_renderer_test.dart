@@ -27,6 +27,7 @@ void main() {
           appearance: null,
           icon: null,
           secondary: const [],
+          consequence: null,
         ),
       );
       final fixture = authoredListInput(
@@ -39,13 +40,7 @@ void main() {
       expect(find.text("Prefix insertion"), findsOneWidget);
       expect(find.text("Coordinates"), findsOneWidget);
       expect(find.tooltip("Add item"), findsOneWidget);
-      expect(
-        tester
-            .getSemantics(find.widgetWithText(FilledButton, "Prefix insertion"))
-            .getSemanticsData()
-            .hasAction(SemanticsAction.tap),
-        isTrue,
-      );
+      expect(semanticsButton("Prefix insertion").isTappable, isTrue);
       semantics.dispose();
       await tester.tap(find.text("Prefix insertion"));
       await tester.pumpAndSettle();
@@ -91,6 +86,8 @@ void main() {
       expect(compact.width, lessThan(comfortable.width));
       expect(tester.takeException(), isNull);
     },
+    // Touch gives both the room of a finger.
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
   );
 
   testWidgets(
@@ -142,6 +139,8 @@ void main() {
       expect(submitted.intents, hasLength(1));
       expect(submitted.intents.single, isA<skir.EditIntent_insertWrapper>());
     },
+    // Touch gives both the room of a finger.
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
   );
 
   testWidgets(
@@ -270,15 +269,15 @@ void main() {
         ),
       );
       final panel = await tester.showComponent(fixture.widget);
-      expect(find.tooltip("Disconnect node"), findsOneWidget);
+      expect(find.tooltip("Disconnect node"), findsNothing);
       expect(find.tooltip("Choose node"), findsNWidgets(2));
       expect(find.text("Select destination"), findsOneWidget);
       await panel.tapOn(find.tooltip("Choose node").last);
       expect(panel.queryBar.isFocused, isTrue);
       expect(find.text("Select destination"), findsNWidgets(2));
       expect(find.byIcon(Icons.search_rounded), findsNothing);
-      expect(panel.queryBar.rect.width, lessThanOrEqualTo(480));
-      expect(panel.queryBar.rect.width, greaterThan(400));
+      final popup = tester.getSize(find.byType(PaletteContent));
+      expect(popup.width, 480 - 2 * 6);
       expect(tester.takeException(), isNull);
     },
   );
@@ -448,10 +447,10 @@ void main() {
         ),
       );
       expect(visibleFieldValues(), ["7", "8"]);
-      expect(find.text("y"), findsOneWidget);
+      expect(find.text("Y"), findsOneWidget);
       expect(find.text("code"), findsNothing);
       expect(find.text("Authored code"), findsNothing);
-      await panel.field("y").type("10");
+      await panel.field("Y").type("10");
       expect(writes, hasLength(1));
       expect(writes.single.$2, skir.DataValue.wrapInteger("10"));
       expect(
@@ -1072,11 +1071,11 @@ void main() {
       final context = tester.element(find.text("Connected"));
       expect(
         tester.widget<Icon>(find.byIcon(Icons.cloud_done_outlined)).color,
-        context.colors.online,
+        context.colors.contentSuccess,
       );
       expect(
         tester.widget<Text>(find.text("Connected")).style?.color,
-        context.colors.online,
+        context.colors.contentSuccess,
       );
     });
   }
@@ -1711,7 +1710,7 @@ void main() {
     );
 
     expect(
-      find.text("The selected concrete type is unavailable"),
+      find.text("Nothing on this server offers a kind for this yet."),
       findsNothing,
     );
     expect(find.text("The invoked presentation is unavailable"), findsNothing);
@@ -2048,7 +2047,7 @@ void main() {
     expect(find.tooltip("Add entry"), findsOneWidget);
     expect(
       find.byWidgetPredicate(
-        (widget) => widget is IconButton && widget.tooltip == "Add entry",
+        (widget) => widget is Button && widget.label == "Add entry",
       ),
       findsOneWidget,
     );
@@ -2199,7 +2198,7 @@ void main() {
 
     expect(find.text("Target Alpha"), findsOneWidget);
     expect(find.text(fixture.target.value), findsNothing);
-    expect(find.tooltip("Clear link"), findsOneWidget);
+    expect(find.tooltip("Remove link"), findsNothing);
   });
 
   testWidgets("presents a link to a missing resource as missing", (
@@ -2211,7 +2210,7 @@ void main() {
     );
     await tester.showComponent(fixture.widget);
 
-    expect(find.text("Missing resource"), findsOneWidget);
+    expect(find.text("This no longer exists"), findsOneWidget);
     expect(find.text(fixture.target.value), findsNothing);
   });
 
@@ -2227,8 +2226,8 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text("Target Alpha"), findsOneWidget);
-    expect(find.tooltip("Change linked resource"), findsOneWidget);
-    expect(find.tooltip("Clear link"), findsOneWidget);
+    expect(find.tooltip("Link something else"), findsOneWidget);
+    expect(find.tooltip("Remove link"), findsNothing);
     expect(find.tooltip("Remove item"), findsNWidgets(2));
     expect(find.text("Change"), findsNothing);
   });
@@ -2242,12 +2241,18 @@ void main() {
             (skir.CollectionAppearance.mutable()..itemSpacing = 14).toFrozen(),
       );
       await tester.showComponent(fixture.widget);
-      final rows = collectionRowSurfaces(tester, "Remove item");
+      // Each link is a box of its own, without another box around it.
+      final rows = [
+        for (final box in find.byType(Well).evaluate())
+          tester.getRect(find.byWidget(box.widget)),
+      ];
       expect(rows, hasLength(2));
-      expect(rows[1].top - rows[0].bottom, closeTo(14, 0.01));
+      final problem = tester.getRect(find.textContaining("does not fit"));
+      expect(problem.top, greaterThan(rows[0].bottom));
+      expect(rows[1].top - problem.bottom, closeTo(14, 0.01));
       expect(find.text("Target Alpha"), findsOneWidget);
-      expect(find.tooltip("Change linked resource"), findsOneWidget);
-      expect(find.tooltip("Clear link"), findsOneWidget);
+      expect(find.tooltip("Link something else"), findsOneWidget);
+      expect(find.tooltip("Remove link"), findsNothing);
       expect(find.tooltip("Remove item"), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },
@@ -2286,13 +2291,32 @@ void main() {
     final branch = AuthoringEdit.fromDocument(
       fixture.document.workspace.document,
     );
-    replacePortableLinkCollection(
-      draft: branch,
-      catalog: fixture.catalog,
-      resource: RendererWorkspace.resource,
-      field: "links",
-      expected: [fixture.target],
-      proposed: const [],
+    final link = branch
+        .resource(RendererWorkspace.resource)!
+        .authoredField("links")!
+        .authoredItems!
+        .singleWhere((item) => item.id == RendererWorkspace.knownLinkItem)
+        .value
+        .authoredLink!;
+    branch.disconnect(
+      skir.LinkOccurrence(
+        id: skir.LinkOccurrenceId(
+          endpoint: link.endpoint,
+          location: skir.ValueLocation(
+            resource: RendererWorkspace.resource,
+            path: skir.ValuePath(
+              segments: [
+                skir.PathSegment.createField(name: "links"),
+                skir.PathSegment.createItem(
+                  id: RendererWorkspace.knownLinkItem,
+                ),
+              ],
+            ),
+          ),
+        ),
+        source: RendererWorkspace.resource,
+        target: link.target,
+      ),
     );
     final remaining = branch
         .resource(RendererWorkspace.resource)!
@@ -2697,6 +2721,7 @@ final _actionNode = presentationNode(
               appearance: null,
               icon: null,
               secondary: const [],
+              consequence: null,
             ),
           ),
         ),
@@ -2795,7 +2820,7 @@ final _overflowHeaderNode = skir.PresentationNode(
           visibleIf: null,
           enabledIf: null,
           tone: skir.HeaderActionTone.neutral,
-          confirmation: null,
+          consequence: null,
           placement: skir.HeaderActionPlacement.end,
         ),
     ],

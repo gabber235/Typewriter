@@ -11,14 +11,17 @@ void main() {
   ) async {
     final panel = await tester.pumpStory(authoredTypeArgumentEditorUseCase);
 
-    await panel.tapOn(find.text("Choose a type"));
-    await panel.field("Choose Reward").enter("Coins");
+    await panel.tapOn(find.text("Choose"));
+    await panel.field("Search reward").enter("Coins");
     await panel.tapOn(find.text("Coins").last);
-    await panel.tapOn(find.text("Review type change"));
-    expect(panel.shows("Values cleared: 1"), isTrue);
-    await panel.tapOn(find.text("Apply type change"));
+    await panel.tapOn(find.text("See what changes"));
+    expect(
+      panel.shows("These no longer fit and become empty: Amount."),
+      isTrue,
+    );
+    await panel.tapOn(find.text("Change it"));
 
-    expect(panel.shows("Type arguments staged"), isTrue);
+    expect(panel.shows("Kind changed"), isTrue);
   });
 
   testWidgets("a preview the Realm rejects names the problem and stages "
@@ -32,11 +35,11 @@ void main() {
       },
     );
 
-    await panel.tapOn(find.tooltip("Clear Reward"));
-    await panel.tapOn(find.text("Review type change"));
+    await panel.tapOn(find.tooltip("Empty Reward"));
+    await panel.tapOn(find.text("See what changes"));
 
     expect(panel.shows("reward_amount_in_use"), isTrue);
-    expect(panel.shows("No type change staged"), isTrue);
+    expect(panel.shows("Nothing changed"), isTrue);
   });
 
   testWidgets("without the Realm the editor explains why it is disabled", (
@@ -47,12 +50,9 @@ void main() {
       knobs: {"Realm connected": "false"},
     );
 
+    expect(panel.shows("Connect to the Realm to choose another kind"), isTrue);
     expect(
-      panel.shows("Connect to the Realm to change type arguments"),
-      isTrue,
-    );
-    expect(
-      find.semantics.byLabel("Choose a type").evaluate().single.isEnabled,
+      find.semantics.byLabel("Reward: choose").evaluate().single.isEnabled,
       isFalse,
     );
   });
@@ -62,9 +62,6 @@ void main() {
   ) async {
     final panel = await tester.pumpStory(realmEditingReviewUseCase);
 
-    for (final column in ["Before changes", "Working", "Saved"]) {
-      expect(panel.shows(column), isTrue, reason: column);
-    }
     expect(panel.shows("Main quest"), isTrue);
     expect(panel.shows("Quest"), isTrue);
   });

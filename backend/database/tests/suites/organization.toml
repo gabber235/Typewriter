@@ -104,6 +104,70 @@ path = ""
 equals = true
 
 [[cases]]
+name = "a_new_join_code_is_unused"
+kind = "sql_expect"
+actor = "root"
+sql = "RETURN organization_join_code:manual_acme.uses;"
+allow = true
+[[cases.assertions]]
+path = ""
+equals = 0
+
+[[cases]]
+name = "each_recorded_use_of_a_reusable_join_code_counts"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization_join_code:open SET organization = organization:acme, single_use = false, expires_at = NULL;
+    LET $before = organization:acme.join_codes_sequence;
+    LET $first = fn::organization::join_codes::record_use(organization_join_code:open);
+    LET $second = fn::organization::join_codes::record_use(organization_join_code:open);
+    RETURN $first.code.uses = 1 AND $second.code.uses = 2 AND organization_join_code:open.uses = 2
+        AND $second.code.expires_at = NULL
+        AND $second.sequence = $before + 2 AND organization:acme.join_codes_sequence = $before + 2;
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "the_use_of_a_single_use_join_code_deletes_it"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization_join_code:once SET organization = organization:acme;
+    LET $before = organization:acme.join_codes_sequence;
+    LET $use = fn::organization::join_codes::record_use(organization_join_code:once);
+    RETURN $use.code = NONE AND $use.sequence = $before + 1 AND organization_join_code:once.id = NONE;
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "a_join_code_outlives_the_account_that_made_it"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE user:code_maker SET email = 'code_maker@example.com';
+    CREATE organization_join_code:orphaned SET organization = organization:acme, created_by = user:code_maker;
+    DELETE user:code_maker;
+    RETURN organization_join_code:orphaned.id != NONE AND organization_join_code:orphaned.created_by = NONE;
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
 name = "join_code_auto_accept_roles_must_be_assignable_same_org"
 kind = "sql_expect"
 actor = "root"
@@ -339,3 +403,297 @@ allow = true
 [[cases.assertions]]
 path = ""
 equals = true
+
+[[cases]]
+name = "updating_an_organization_changes_it_for_every_member"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization:renamed SET name = 'renamed', founder = user:alice;
+    LET $writer = (SELECT VALUE id FROM organization_role WHERE organization = organization:renamed AND name = 'writer')[0];
+    LET $founder = (SELECT VALUE id FROM organization_role WHERE organization = organization:renamed AND name = 'founder')[0];
+    RELATE user:bob->member_of->organization:renamed SET roles = [$writer];
+    LET $bob = user:bob.organizations_sequence;
+    LET $result = fn::organization::update(organization:renamed, user:alice, 1, 'other_name', 'https://example.com/other.png');
+    RETURN $result.outcome = 'updated'
+        AND $result.organization.name = 'other_name'
+        AND $result.organization.revision = 2
+        AND organization:renamed.logo_url = 'https://example.com/other.png'
+        AND array::sort($result.lists.user) = [user:alice, user:bob]
+        AND $result.lists[WHERE user = user:bob][0].sequence = $bob + 1
+        AND user:bob.organizations_sequence = $bob + 1;
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "updating_an_organization_without_a_logo_removes_it"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization:logo SET name = 'logo', logo_url = 'https://example.com/logo.png', founder = user:alice;
+    LET $result = fn::organization::update(organization:logo, user:alice, 1, 'logo', NONE);
+    RETURN $result.outcome = 'updated' AND organization:logo.logo_url = NONE;
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "a_stale_organization_update_returns_the_stored_one"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization:stale SET name = 'stale', founder = user:alice, revision = 4;
+    LET $sequence = user:alice.organizations_sequence;
+    LET $result = fn::organization::update(organization:stale, user:alice, 3, 'fresh', NONE);
+    RETURN $result.outcome = 'conflict-error' AND $result.actual.name = 'stale' AND $result.actual.revision = 4
+        AND organization:stale.name = 'stale' AND user:alice.organizations_sequence = $sequence;
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "resending_an_applied_organization_update_changes_nothing"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization:resent SET name = 'resent', founder = user:alice, revision = 2;
+    LET $sequence = user:alice.organizations_sequence;
+    LET $result = fn::organization::update(organization:resent, user:alice, 1, 'resent', NONE);
+    RETURN $result.outcome = 'updated' AND $result.organization.revision = 2
+        AND $result.lists = [{ user: user:alice, sequence: $sequence }]
+        AND user:alice.organizations_sequence = $sequence;
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "only_the_founder_can_update_an_organization"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN fn::organization::update(organization:acme, user:bob, 1, 'acme_two', NONE);
+"""
+allow = false
+error_contains = "not-founder-error"
+
+[[cases]]
+name = "an_organization_cannot_take_the_name_of_another"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN fn::organization::update(organization:acme, user:alice, 1, 'beta', NONE);
+"""
+allow = false
+error_contains = "name-taken-error"
+
+[[cases]]
+name = "an_organization_cannot_get_an_invalid_name"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN fn::organization::update(organization:acme, user:alice, 1, 'Bad Name', NONE);
+"""
+allow = false
+error_contains = "name-invalid-error"
+
+[[cases]]
+name = "an_organization_cannot_get_an_invalid_logo"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN fn::organization::update(organization:acme, user:alice, 1, 'acme', 'ftp://example.com/logo.png');
+"""
+allow = false
+error_contains = "logo-url-invalid-error"
+
+[[cases]]
+name = "transferring_an_organization_moves_the_founder_and_both_roles"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization:moved SET name = 'moved', founder = user:alice;
+    LET $writer = (SELECT VALUE id FROM organization_role WHERE organization = organization:moved AND name = 'writer')[0];
+    LET $founder = (SELECT VALUE id FROM organization_role WHERE organization = organization:moved AND name = 'founder')[0];
+    RELATE user:bob->member_of->organization:moved SET roles = [$writer];
+    LET $members = organization:moved.members_sequence;
+    LET $result = fn::organization::transfer(organization:moved, user:alice, user:bob);
+    RETURN organization:moved.founder = user:bob
+        AND $result.organization.founder = user:bob
+        AND $result.organization.revision = 2
+        AND (SELECT VALUE roles FROM member_of WHERE in = user:bob AND out = organization:moved)[0] = [$founder, $writer]
+        AND (SELECT VALUE roles FROM member_of WHERE in = user:alice AND out = organization:moved)[0] = [$writer]
+        AND array::sort($result.members.user_id) = [user:alice, user:bob]
+        AND $result.members_sequence = $members + 1
+        AND array::sort($result.lists.user) = [user:alice, user:bob];
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "the_founder_before_keeps_their_other_roles"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization:kept SET name = 'kept', founder = user:alice;
+    LET $writer = (SELECT VALUE id FROM organization_role WHERE organization = organization:kept AND name = 'writer')[0];
+    LET $founder = (SELECT VALUE id FROM organization_role WHERE organization = organization:kept AND name = 'founder')[0];
+    RELATE user:bob->member_of->organization:kept SET roles = [$writer];
+    LET $editor = (CREATE ONLY organization_role SET name = 'editor', organization = organization:kept).id;
+    UPDATE member_of SET roles = [$founder, $editor] WHERE in = user:alice AND out = organization:kept;
+    fn::organization::transfer(organization:kept, user:alice, user:bob);
+    RETURN (SELECT VALUE roles FROM member_of WHERE in = user:alice AND out = organization:kept)[0] = [$editor];
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "only_the_founder_can_transfer_an_organization"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN fn::organization::transfer(organization:acme, user:bob, user:bob);
+"""
+allow = false
+error_contains = "not-founder-error"
+
+[[cases]]
+name = "an_organization_cannot_be_transferred_to_somebody_outside"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN fn::organization::transfer(organization:acme, user:alice, user:dave);
+"""
+allow = false
+error_contains = "user-not-member-error"
+
+[[cases]]
+name = "an_organization_cannot_be_transferred_to_its_founder"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN fn::organization::transfer(organization:acme, user:alice, user:alice);
+"""
+allow = false
+error_contains = "already-founder-error"
+
+[[cases]]
+name = "deleting_an_organization_leaves_nothing_of_it_and_tells_everybody"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization:gone SET name = 'gone', founder = user:alice;
+    LET $writer = (SELECT VALUE id FROM organization_role WHERE organization = organization:gone AND name = 'writer')[0];
+    LET $founder = (SELECT VALUE id FROM organization_role WHERE organization = organization:gone AND name = 'founder')[0];
+    RELATE user:bob->member_of->organization:gone SET roles = [$writer];
+    CREATE organization_join_code:gone SET organization = organization:gone;
+    CREATE service:of_gone SET name = 'of_gone', role = { type: 'host', version: '1.0.0' }, organization = organization:gone;
+    RELATE user:dave->request_to_join->organization:gone;
+    LET $request = (SELECT VALUE id FROM request_to_join WHERE out = organization:gone)[0];
+    LET $dave = user:dave.join_requests_sequence;
+    LET $result = fn::organization::delete(organization:gone, user:alice);
+    RETURN organization:gone.id = NONE
+        AND (SELECT VALUE id FROM member_of WHERE out = organization:gone) = []
+        AND (SELECT VALUE id FROM organization_role WHERE organization = organization:gone) = []
+        AND (SELECT VALUE id FROM request_to_join WHERE out = organization:gone) = []
+        AND organization_join_code:gone.id = NONE
+        AND service:of_gone.id = service:of_gone
+        AND service:of_gone.organization = NONE
+        AND array::sort($result.lists.user) = [user:alice, user:bob]
+        AND $result.requests = [{ user: user:dave, request: $request, sequence: $dave + 1 }];
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "only_the_founder_can_delete_an_organization"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN fn::organization::delete(organization:acme, user:bob);
+"""
+allow = false
+error_contains = "not-founder-error"
+
+[[cases]]
+name = "a_picture_knows_whether_an_organization_uses_it"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    fn::organization::picture::claim(organization_picture:followed, user:alice, 'https://example.com/followed.webp');
+    LET $before = organization_picture:followed.used;
+    CREATE organization:followed SET name = 'followed', logo_url = 'https://example.com/followed.webp', founder = user:alice;
+    LET $taken = organization_picture:followed.used;
+    CREATE organization:follows SET name = 'follows', logo_url = 'https://example.com/followed.webp', founder = user:alice;
+    UPDATE organization:followed SET logo_url = NONE;
+    LET $shared = organization_picture:followed.used;
+    DELETE organization:follows;
+    RETURN [$before, $taken, $shared, organization_picture:followed.used];
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = [false, true, true, false]
+
+[[cases]]
+name = "an_organization_cannot_take_a_picture_that_is_being_deleted"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization:takes SET name = 'takes', founder = user:alice;
+    fn::organization::picture::claim(organization_picture:leaves, user:alice, 'https://example.com/leaves.webp');
+    UPDATE organization_picture:leaves SET leaving_at = time::now();
+    RETURN fn::organization::update(organization:takes, user:alice, 1, 'takes', 'https://example.com/leaves.webp');
+};
+"""
+allow = false
+error_contains = "logo-url-invalid-error"
+
+[[cases]]
+name = "a_picture_that_is_being_deleted_cannot_be_stored_again_until_it_is_given_up_on"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    fn::organization::picture::claim(organization_picture:busy, user:alice, 'https://example.com/busy.webp');
+    UPDATE organization_picture:busy SET leaving_at = time::now() - 2m;
+    fn::organization::picture::claim(organization_picture:busy, user:alice, 'https://example.com/busy.webp');
+    LET $back = organization_picture:busy.leaving_at = NONE;
+    UPDATE organization_picture:busy SET leaving_at = time::now();
+    IF !$back { RETURN 'it did not come back' };
+    RETURN fn::organization::picture::claim(organization_picture:busy, user:alice, 'https://example.com/busy.webp');
+};
+"""
+allow = false
+error_contains = "picture-leaving"

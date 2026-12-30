@@ -53,7 +53,7 @@ void main() {
       catalog: _pageKinds,
     );
 
-    expect(find.text("Search resource types"), findsOneWidget);
+    expect(find.text("Choose what to create"), findsOneWidget);
     expect(find.text("Page"), findsNothing);
     expect(find.text("Unrelated"), findsNothing);
     expect(find.text("Sequence"), findsOneWidget);
@@ -89,16 +89,11 @@ void main() {
       catalog: _pageKinds,
     );
     await chooser.search("missing page kind");
-    expect(find.text("No results found"), findsOneWidget);
+    expect(find.textContaining("No results"), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byType(QueryBar), findsOneWidget);
-    expect(chooser.searchFocused, isFalse);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byType(QueryBar), findsNothing);
+    expect(find.byType(PaletteContent), findsNothing);
     expect(picked.result, isNull);
   });
 
@@ -115,7 +110,9 @@ void main() {
       const [],
       at: PanelLocation.component(
         Builder(
-          builder: (context) => FilledButton(
+          builder: (context) => Button(
+            label: "Choose payload",
+            strength: ButtonStrength.solid,
             onPressed: () async {
               selected = await showTypeUsePicker(
                 context,
@@ -123,7 +120,6 @@ void main() {
                 catalog: catalog,
               );
             },
-            child: const Text("Choose payload"),
           ),
         ),
       ),
@@ -133,21 +129,21 @@ void main() {
     await tester.pumpAndSettle();
     final chooser = TypeChooserDriver(tester);
     await chooser.search("List");
-    await tester.tap(find.text("List<Unfilled>"));
+    await tester.tap(find.text("List<not chosen>"));
     await tester.pumpAndSettle();
 
     expect(find.text("Choose payload type"), findsOneWidget);
-    await tester.tap(find.text("T: Choose a type"));
+    await tester.tap(find.text("Kind of value: Choose"));
     await tester.pumpAndSettle();
     await chooser.search("Text");
     expect(chooser.result("Text"), findsOneWidget);
-    expect(chooser.result("Text?"), findsOneWidget);
+    expect(chooser.result("Text or empty"), findsOneWidget);
     await tester.tap(chooser.result("Text"));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text("Allow no value"));
+    await tester.tap(find.text("May be left empty"));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, "Choose"));
+    await tester.tap(find.widgetWithText(Button, "Choose"));
     await tester.pumpAndSettle();
 
     final nullable = switch (selected) {
@@ -201,14 +197,13 @@ void main() {
       ),
     );
 
-    expect(find.textContaining("independent fields remain editable"), findsOne);
-    await tester.tap(find.text("Choose a type"));
+    expect(find.textContaining("appear once it is chosen"), findsOne);
+    await tester.tap(find.text("Choose"));
     await tester.pumpAndSettle();
 
     await TypeChooserDriver(tester).choose("CoinReward");
 
-    expect(find.text("Review type change"), findsOne);
-    await tester.tap(find.widgetWithText(FilledButton, "Review type change"));
+    await tester.tap(find.widgetWithText(Button, "See what changes"));
     await tester.pumpAndSettle();
 
     final complete =
@@ -222,14 +217,13 @@ void main() {
       (complete.arguments.single as skir.TypeUse_namedWrapper).value.definition,
       testTypeId("CoinReward"),
     );
-    expect(find.text("Values cleared: 1"), findsOne);
-    expect(find.textContaining("variable:1 value"), findsOne);
+    expect(find.textContaining("become empty: Value."), findsOne);
 
-    await tester.tap(find.widgetWithText(FilledButton, "Apply type change"));
+    await tester.tap(find.widgetWithText(Button, "Change it"));
     await tester.pumpAndSettle();
 
     expect(committed?.next, requested);
-    expect(status, "Type arguments staged");
+    expect(status, "Kind changed");
   });
 
   testWidgets("persists one chosen argument while another stays Unfilled", (
@@ -261,7 +255,7 @@ void main() {
     expect(pending.definition, testTypeId("Variable"));
     expect(pending.chosenAt(0), isNotNull);
     expect(pending.chosenAt(1), isNull);
-    expect(find.textContaining("Unfilled"), findsOneWidget);
+    expect(find.text("Choose"), findsOneWidget);
   });
 
   testWidgets("a derived parameter gets no row and never counts as unfilled", (
@@ -283,14 +277,11 @@ void main() {
       ]),
     );
 
-    expect(find.text("T"), findsOne);
+    expect(find.text("Kind of value"), findsOne);
     expect(find.text("Bound"), findsNothing);
     await editor.chooseNext("CoinReward");
 
-    expect(
-      find.textContaining("independent fields remain editable"),
-      findsNothing,
-    );
+    expect(find.textContaining("appear once it is chosen"), findsNothing);
     await editor.review();
     expect(editor.requested?.arguments.map((argument) => argument.parameter), [
       0,
@@ -313,13 +304,14 @@ void main() {
         const [],
         at: PanelLocation.component(
           Builder(
-            builder: (context) => FilledButton(
+            builder: (context) => Button(
+              label: "Choose payload",
+              strength: ButtonStrength.solid,
               onPressed: () => showTypeUsePicker(
                 context,
                 title: "Choose payload type",
                 catalog: catalog,
               ),
-              child: const Text("Choose payload"),
             ),
           ),
         ),
@@ -329,9 +321,9 @@ void main() {
       final chooser = TypeChooserDriver(tester);
 
       await chooser.search("Keyed");
-      expect(chooser.result("Keyed<Unfilled>"), findsNothing);
+      expect(chooser.result("Keyed<not chosen>"), findsNothing);
       await chooser.search("List");
-      expect(chooser.result("List<Unfilled>"), findsOneWidget);
+      expect(chooser.result("List<not chosen>"), findsOneWidget);
     },
   );
 }

@@ -165,7 +165,18 @@ val FrameworkCatalogCreationTest by testSuite {
             )
     }
 
-    test("a new tag starts unnamed, without parents, at the origin of the graph") {
+    test("a new book runs by itself, once") {
+        framework
+            .prepareBook()
+            .record.fieldMap
+            .getValue("reuse") shouldBe DataValue.named(ReuseOnceDefinition.use, DataValue.UNIT)
+    }
+
+    test("what a class starts with by itself never starts open for an author") {
+        framework.startsOpenDespiteDefault() shouldBe emptyList()
+    }
+
+    test("a new tag starts unnamed, without parents, at the origin of the graph with room for its name") {
         val tag = framework.prepareTag()
 
         tag.findings shouldBe emptyList()
@@ -178,7 +189,7 @@ val FrameworkCatalogCreationTest by testSuite {
                     mapOf(
                         "x" to DataValue.integer(BigInteger.ZERO),
                         "y" to DataValue.integer(BigInteger.ZERO),
-                        "width" to DataValue.integer(BigInteger.ONE),
+                        "width" to DataValue.integer(4),
                         "height" to DataValue.integer(BigInteger.ONE),
                     ),
                 ),
@@ -204,24 +215,24 @@ val FrameworkCatalogCreationTest by testSuite {
         results.first() shouldNotBe null
     }
 
-    test("the book inspector shows title, icon, color, direct tags and effective tags in order") {
+    test("the book inspector shows name, icon, color, tags and the tags that apply in order") {
         val layout = framework.build("BookInspectorPresentation_bookView_Provider", BookDefinition.use)
 
         layout.sections() shouldContainInOrder
-            listOf("Title" to "title", "Icon" to "icon", "Color" to "color", "Direct Tags" to "tags", "Effective Tags" to null)
+            listOf("Name" to "title", "Icon" to "icon", "Color" to "color", "Tags" to "tags", "Tags that apply" to null)
     }
 
-    test("the tag inspector shows name, color, direct parents, inheritance and placement in order") {
+    test("the tag inspector shows name, color, parents, the tags that apply and placement in order") {
         val layout = framework.build("TagInspectorPresentation_tagView_Provider", TagDefinition.use)
 
         layout.sections() shouldContainInOrder
-            listOf("Name" to "name", "Color" to "color", "Direct Parents" to "parents", "Inheritance" to null, "Placement" to "placement")
+            listOf("Name" to "name", "Color" to "color", "Parents" to "parents", "Tags that apply" to null, "Placement" to "placement")
     }
 
-    test("the page inspector shows book, name and chapter in order") {
+    test("the page inspector shows name, chapter and book in order") {
         val layout = framework.build("PageInspectorPresentation_pageView_Provider", PageDefinition.use)
 
-        layout.sections() shouldContainInOrder listOf("Book" to "book", "Name" to "name", "Chapter" to "chapter")
+        layout.sections() shouldContainInOrder listOf("Name" to "name", "Chapter" to "chapter", "Book" to "book")
     }
 
     test("the book icon field offers the iconify and svg icon editors") {
@@ -248,35 +259,6 @@ val FrameworkCatalogCreationTest by testSuite {
             graph.sourceId shouldBe TAG_COLLECTION_SOURCE_ID
             graph.relationId shouldBe "parents"
         }
-    }
-
-    test("reference previews of books, tags and pages show the resource's appearance") {
-        val previews =
-            listOf(
-                framework.build(
-                    "BookReferencePresentation_bookView_Provider",
-                    BookDefinition.use,
-                    PresentationRole.REFERENCE_PREVIEW,
-                ),
-                framework.build("TagReferencePresentation_tagView_Provider", TagDefinition.use, PresentationRole.REFERENCE_PREVIEW),
-                framework.build(
-                    "PageReferencePresentation_pageView_Provider",
-                    PageDefinition.use,
-                    PresentationRole.REFERENCE_PREVIEW,
-                ),
-            )
-
-        for (preview in previews) {
-            val leading = preview.elementsOf<PresentationElement.AdaptiveLeadingWrapper>().single().value
-            (leading.leading.element as PresentationElement.IconWrapper).value.name.appearanceField() shouldBe "icon"
-        }
-        val book =
-            previews
-                .first()
-                .elementsOf<PresentationElement.AdaptiveLeadingWrapper>()
-                .single()
-                .value
-        (book.center!!.element as PresentationElement.TextWrapper).value.value.appearanceField() shouldBe "label"
     }
 
     test("the placement inspector labels its fields X, Y, W and H") {

@@ -127,6 +127,7 @@ skir.PresentationNode _servicePortablePresentation(
     color: color.portableExpression,
     identifier: identifier.portableExpression,
   ),
+  _inspectorExplanation("service", ServiceKind.other),
   _inspectorSection("service.details", "Service", [
     _portableTextInput(
       "service.name",

@@ -10,6 +10,8 @@ class TimelinePlane extends MultiChildRenderObjectWidget {
     required this.placement,
     required this.viewport,
     required this.style,
+    this.guides = const {},
+    this.guideColor = Colors.transparent,
     super.key,
     super.children,
   });
@@ -18,13 +20,19 @@ class TimelinePlane extends MultiChildRenderObjectWidget {
   final TimelineViewport viewport;
   final TimelineStyle style;
 
+  /// The frames to mark across all tracks, with how strongly.
+  final Map<TimelineGuide, double> guides;
+  final Color guideColor;
+
   @override
   RenderObject createRenderObject(BuildContext context) {
     return RenderTimelinePlane(
       timelinePlacement: placement,
       viewport: viewport,
       style: style,
-    );
+      guides: guides,
+      guideColor: guideColor,
+    )..pageLight = .of(context);
   }
 
   @override
@@ -35,30 +43,29 @@ class TimelinePlane extends MultiChildRenderObjectWidget {
     renderObject
       ..timelinePlacement = placement
       ..viewport = viewport
-      ..style = style;
+      ..style = style
+      ..guides = guides
+      ..guideColor = guideColor
+      ..pageLight = .of(context);
   }
 }
 
-/// Supplies content geometry and child background geometry to the render plane.
+/// Draws a line of the ground, as far as it is there.
+typedef _Line = void Function(Offset from, Offset to, Paint paint);
+
+/// Supplies content geometry to the render plane.
 class TimelinePlaneChild extends ParentDataWidget<_TimelinePlaneParentData> {
   const TimelinePlaneChild({
     required this.rect,
-    required this.childRect,
-    required this.color,
     required super.child,
     super.key,
   });
 
   final Rect rect;
-  final Rect? childRect;
-  final Color color;
 
   @override
   void applyParentData(RenderObject renderObject) {
-    renderObject.parentData! as _TimelinePlaneParentData
-      ..rect = rect
-      ..childRect = childRect
-      ..color = color;
+    (renderObject.parentData! as _TimelinePlaneParentData).rect = rect;
     final parent = renderObject.parent;
     if (parent is RenderObject) {
       parent.markNeedsLayout();
@@ -71,24 +78,43 @@ class TimelinePlaneChild extends ParentDataWidget<_TimelinePlaneParentData> {
 
 class _TimelinePlaneParentData extends ContainerBoxParentData<RenderBox> {
   Rect rect = Rect.zero;
-  Rect? childRect;
-  Color color = Colors.transparent;
 }
 
 /// Flutter render object that paints the timeline's non widget layers.
 class RenderTimelinePlane extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _TimelinePlaneParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _TimelinePlaneParentData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _TimelinePlaneParentData>,
+        DrawsGround {
   RenderTimelinePlane({
     required this._timelinePlacement,
     required this._viewport,
     required this._style,
+    required this._guides,
+    required this._guideColor,
   });
 
   TimelinePlacementResult _timelinePlacement;
   TimelineViewport _viewport;
   TimelineStyle _style;
+  Map<TimelineGuide, double> _guides;
+  Color _guideColor;
+
+  Map<TimelineGuide, double> get guides => _guides;
+
+  set guides(Map<TimelineGuide, double> value) {
+    if (mapEquals(_guides, value)) return;
+    _guides = value;
+    markNeedsPaint();
+  }
+
+  Color get guideColor => _guideColor;
+
+  set guideColor(Color value) {
+    if (_guideColor == value) return;
+    _guideColor = value;
+    markNeedsPaint();
+  }
 
   TimelinePlacementResult get timelinePlacement => _timelinePlacement;
 
@@ -143,14 +169,44 @@ class RenderTimelinePlane extends RenderBox
     final canvas = context.canvas;
     final bounds = offset & size;
     canvas.drawRect(bounds, Paint()..color = _style.palette.trackBackground);
-    _paintTracks(canvas, offset);
-    _paintElementBackgrounds(canvas, offset);
-    _paintGrid(canvas, offset);
+    final drawing = this.drawing;
+    void line(Offset from, Offset to, Paint paint) {
+      final drawn = drawing?.lineOf(from, to) ?? 1;
+      if (drawn == 0) return;
+      canvas.drawLine(
+        offset + from,
+        offset + Offset.lerp(from, to, drawn)!,
+        paint,
+      );
+    }
+
+    _paintTracks(canvas, offset, line);
+    _paintGrid(line);
 
     defaultPaint(context, offset);
+    _paintGuides(context.canvas, offset);
   }
 
-  void _paintTracks(Canvas canvas, Offset offset) {
+  void _paintGuides(Canvas canvas, Offset offset) {
+    for (final MapEntry(key: guide, value: shown) in _guides.entries) {
+      final x =
+          offset.dx +
+          (guide.moment
+              ? viewport.frameCenterToPixel(guide.frame)
+              : viewport.frameToPixel(guide.frame)) -
+          viewport.horizontalOffset;
+      if (x < offset.dx || x > offset.dx + size.width) continue;
+      canvas.drawLine(
+        Offset(x, offset.dy),
+        Offset(x, offset.dy + size.height),
+        Paint()
+          ..color = _guideColor.withValues(alpha: 0.9 * shown)
+          ..strokeWidth = 1.5,
+      );
+    }
+  }
+
+  void _paintTracks(Canvas canvas, Offset offset, _Line line) {
     final dividerPaint = Paint()
       ..color = _style.palette.headerDivider
       ..strokeWidth = 1;
@@ -165,75 +221,31 @@ class RenderTimelinePlane extends RenderBox
 
       if (!rect.overlaps(screenRect)) continue;
       final visibleRect = rect.intersect(screenRect);
-      canvas
-        ..drawRect(visibleRect, Paint()..color = track.backgroundColor)
-        ..drawLine(rect.bottomLeft, rect.bottomRight, dividerPaint);
+      canvas.drawRect(
+        visibleRect,
+        Paint()
+          ..color = track.backgroundColor.withValues(
+            alpha: track.backgroundColor.a * track.shown,
+          ),
+      );
+      line(rect.bottomLeft - offset, rect.bottomRight - offset, dividerPaint);
     }
   }
 
-  void _paintElementBackgrounds(Canvas canvas, Offset offset) {
-    var child = firstChild;
-    while (child != null) {
-      final parentData = child.parentData! as _TimelinePlaneParentData;
-      final childRect = parentData.childRect;
-      child = parentData.nextSibling;
-      if (childRect == null) continue;
-      final rect = Rect.fromLTWH(
-        offset.dx + childRect.left - viewport.horizontalOffset,
-        offset.dy + childRect.top - viewport.verticalOffset,
-        childRect.width,
-        childRect.height,
-      );
-      final screenRect = offset & size;
-
-      if (!rect.overlaps(screenRect)) continue;
-      final color = Color.alphaBlend(
-        parentData.color.withValues(alpha: 0.25),
-        style.palette.trackBackground,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(8)),
-        Paint()..color = color,
+  void _paintGrid(_Line line) {
+    final paint = Paint()..strokeWidth = 1;
+    final ticks = _style
+        .gridAt(_viewport.pixelsPerFrame)
+        .between(_viewport.visibleStartFrame, _viewport.visibleEndFrame);
+    for (final tick in ticks) {
+      final x = _viewport.frameToPixel(tick.frame) - viewport.horizontalOffset;
+      if (x < 0 || x > size.width) continue;
+      line(
+        Offset(x, 0),
+        Offset(x, size.height),
+        paint..color = _style.palette.lineOf(tick),
       );
     }
-  }
-
-  void _paintGrid(Canvas canvas, Offset offset) {
-    final minorStep = _tickStep(
-      _viewport.pixelsPerFrame,
-      _style.gridMinorMinSpacing,
-    );
-    final majorStep = _tickStep(
-      _viewport.pixelsPerFrame,
-      _style.gridMajorMinSpacing,
-    );
-    final startMinor = (_viewport.visibleStartFrame ~/ minorStep) * minorStep;
-    for (
-      var frame = startMinor;
-      frame <= _viewport.visibleEndFrame + majorStep;
-      frame += minorStep
-    ) {
-      final x =
-          offset.dx + _viewport.frameToPixel(frame) - viewport.horizontalOffset;
-      final isMajor = frame % majorStep == 0;
-      final paint = Paint()
-        ..color = isMajor ? _style.palette.gridMajor : _style.palette.gridMinor
-        ..strokeWidth = isMajor ? 1.2 : 1;
-      canvas.drawLine(
-        Offset(x, offset.dy),
-        Offset(x, offset.dy + size.height),
-        paint,
-      );
-    }
-  }
-
-  int _tickStep(double pixelsPerFrame, double minSpacing) {
-    for (final step in _style.gridTickSteps) {
-      if (step * pixelsPerFrame >= minSpacing) {
-        return step;
-      }
-    }
-    return _style.gridTickSteps.last;
   }
 
   @override

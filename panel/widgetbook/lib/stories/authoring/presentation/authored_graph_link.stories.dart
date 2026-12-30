@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// Links between the same two entries, each with its own handle: the first one
 /// as the knobs say, the others plain.
-@widgetbook.UseCase(name: "Links between two entries", type: GraphLinkHandle)
+@widgetbook.UseCase(
+  name: "Links between two entries",
+  type: GraphLinkHandle,
+  path: "Library and pages/Page canvas",
+)
 Widget graphLinkHandleStory(BuildContext context) {
   final count = context.knobs.int.slider(
     label: "Links",

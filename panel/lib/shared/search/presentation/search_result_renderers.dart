@@ -20,46 +20,19 @@ abstract class SearchResultRowContext with _$SearchResultRowContext {
   }) = _SearchResultRowContext;
 }
 
-/// State supplied to a preview renderer while preview data is resolved.
-///
-/// Renderers should preserve the result identity in every state and provide a
-/// useful loading or error representation instead of assuming data is ready.
-@freezed
-sealed class SearchResultPreviewContext with _$SearchResultPreviewContext {
-  const factory SearchResultPreviewContext.loading({
-    required SearchResult result,
-  }) = SearchResultPreviewContextLoading;
-
-  const factory SearchResultPreviewContext.data({
-    required SearchResult result,
-    required Object data,
-  }) = SearchResultPreviewContextData;
-
-  @Assert("message != \"\"", "Message must not be empty.")
-  const factory SearchResultPreviewContext.error({
-    required SearchResult result,
-    required String message,
-  }) = SearchResultPreviewContextError;
-}
-
 /// Builds one visible result row from its controller supplied context.
 typedef SearchResultRowBuilder = Widget Function(
   SearchResultRowContext context,
 );
 
-/// Builds the preview for one result and one preview loading state.
-typedef SearchResultPreviewBuilder = Widget Function(
-  SearchResultPreviewContext context,
-);
-
-/// Returns the key of [FieldCommands.openResult] for visible result positions one
+/// Returns the key of [SearchCommands.openResult] for visible result positions one
 /// through nine. Other positions have no shortcut.
 ShortcutActivator? searchResultShortcutActivator(int? shortcutNumber) {
   if (shortcutNumber == null || shortcutNumber < 1 || shortcutNumber > 9) {
     return null;
   }
-  return const KeyBindings()
-      .chordsOf(FieldCommands.openResult)[shortcutNumber - 1]
+  return KeyBindings()
+      .chordsOf(SearchCommands.openResult)[shortcutNumber - 1]
       .shown;
 }
 

@@ -8,11 +8,25 @@ typedef _ColorFamily = ({
 });
 
 const _brandColor = Color(0xFF009FFF);
-const _accentColor = Colors.orange;
+const _lightContentBrandColor = Color(0xFF0067AC);
+const _accentColor = Color(0xFF00B8A0);
+const _lightContentAccentColor = Color(0xFF006956);
+const _darkContentAccentColor = Color(0xFF66E0C9);
 const _infoColor = Colors.blue;
 const _successColor = Colors.green;
 const _warningColor = Colors.orange;
 const _dangerColor = Colors.redAccent;
+const _lightContentInfoColor = Color(0xFF006DB5);
+const _darkContentInfoColor = Color(0xFF70C6FF);
+const _lightContentSuccessColor = Color(0xFF267B42);
+const _darkContentSuccessColor = Color(0xFF78DA9B);
+const _lightContentWarningColor = Color(0xFFA15800);
+const _darkContentWarningColor = Color(0xFFFFBC63);
+const _lightContentDangerColor = Color(0xFFBB2535);
+const _lightContentHelperColor = Color(0xFF6B6F78);
+const _darkContentHelperColor = Color(0xFF898E97);
+const _lightFocusRingColor = Color(0xFF0067AC);
+const _darkFocusRingColor = Color(0xFF70C6FF);
 
 ColorScheme _scheme(Color seed, Brightness brightness) =>
     ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
@@ -50,9 +64,11 @@ double _contrast(Color first, Color second) {
 
 /// Builds the semantic colors consumed by the panel design system.
 ///
-/// Identity colors remain stable across brightnesses. Neutral surfaces and
-/// their derived containers adapt to [brightness], and each semantic family
-/// includes a contrasting foreground for use on its color and container.
+/// Identity colors remain stable across brightnesses. Neutral surfaces, their
+/// derived containers, the focus ring, and the brand, accent, and feedback
+/// content drawn on them adapt to [brightness].
+/// Each semantic family includes a contrasting foreground for use on its color
+/// and container.
 TypewriterColors buildTypewriterColors(Brightness brightness) {
   final neutral = _scheme(const Color(0xFF62646A), brightness);
   final brand = _family(_brandColor, brightness, neutral.surface);
@@ -72,6 +88,15 @@ TypewriterColors buildTypewriterColors(Brightness brightness) {
     onAccent: accent.onColor,
     accentContainer: accent.container,
     onAccentContainer: accent.onContainer,
+    accentTint: Color.alphaBlend(
+      accent.color.withValues(
+        alpha: brightness == Brightness.dark ? 0.16 : 0.12,
+      ),
+      neutral.surface,
+    ),
+    ground: brightness == Brightness.dark
+        ? neutral.surfaceContainerLowest
+        : neutral.surfaceContainer,
     canvas: neutral.surface,
     panel: brightness == Brightness.dark
         ? neutral.surface
@@ -84,42 +109,50 @@ TypewriterColors buildTypewriterColors(Brightness brightness) {
     surfaceEmphasized: neutral.surfaceContainerHighest,
     contentPrimary: neutral.onSurface,
     contentSecondary: neutral.onSurfaceVariant,
+    contentHelper: brightness == Brightness.dark
+        ? _darkContentHelperColor
+        : _lightContentHelperColor,
     contentDisabled: neutral.onSurface.withValues(alpha: 0.38),
-    contentInverse: neutral.onInverseSurface,
+    contentBrand: brightness == Brightness.dark
+        ? brand.color
+        : _lightContentBrandColor,
+    contentAccent: brightness == Brightness.dark
+        ? _darkContentAccentColor
+        : _lightContentAccentColor,
+    contentInfo: brightness == Brightness.dark
+        ? _darkContentInfoColor
+        : _lightContentInfoColor,
+    contentSuccess: brightness == Brightness.dark
+        ? _darkContentSuccessColor
+        : _lightContentSuccessColor,
+    contentWarning: brightness == Brightness.dark
+        ? _darkContentWarningColor
+        : _lightContentWarningColor,
+    contentDanger: brightness == Brightness.dark
+        ? danger.color
+        : _lightContentDangerColor,
     border: neutral.outline,
     borderSubtle: neutral.outlineVariant,
     divider: neutral.outlineVariant,
-    focusRing: neutral.outline,
+    focusRing: brightness == Brightness.dark
+        ? _darkFocusRingColor
+        : _lightFocusRingColor,
     selection: brand.color,
-    onSelection: brand.onColor,
     selectionContainer: brand.container,
     onSelectionContainer: brand.onContainer,
     shadow: neutral.shadow,
     scrim: neutral.scrim,
     info: info.color,
-    onInfo: info.onColor,
     infoContainer: info.container,
-    onInfoContainer: info.onContainer,
     success: success.color,
     onSuccess: success.onColor,
-    successContainer: success.container,
-    onSuccessContainer: success.onContainer,
     warning: warning.color,
-    onWarning: warning.onColor,
-    warningContainer: warning.container,
-    onWarningContainer: warning.onContainer,
     danger: danger.color,
     onDanger: danger.onColor,
     dangerContainer: danger.container,
     onDangerContainer: danger.onContainer,
     online: success.color,
-    onOnline: success.onColor,
-    onlineContainer: success.container,
-    onOnlineContainer: success.onContainer,
     offline: neutral.secondary,
-    onOffline: neutral.onSecondary,
-    offlineContainer: neutral.secondaryContainer,
-    onOfflineContainer: neutral.onSecondaryContainer,
   );
 }
 

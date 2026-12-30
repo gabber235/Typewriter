@@ -9,131 +9,149 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class DateTimePickerSurface extends StatelessWidget {
   const DateTimePickerSurface({
     required this.value,
-    required this.includeDate,
-    required this.includeTime,
+    required this.parts,
     required this.enabled,
     required this.onChanged,
     this.replacing = false,
-    this.minimum,
-    this.maximum,
-    this.timeIncrementMilliseconds,
-    this.popupPadding,
-    this.popupColor,
-    this.popupShape,
+    this.limits = const DateTimeLimits(),
+    this.popup = const PickerPopup(),
     super.key,
   });
 
-  final DateTime? minimum;
-  final DateTime? maximum;
-  final int? timeIncrementMilliseconds;
-  final EdgeInsetsGeometry? popupPadding;
-  final Color? popupColor;
-  final ShapeBorder? popupShape;
   final DateTime value;
-  final bool includeDate;
-  final bool includeTime;
+  final DateTimeParts parts;
   final bool enabled;
   final ValueChanged<DateTime> onChanged;
   final bool replacing;
+  final DateTimeLimits limits;
+  final PickerPopup popup;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      elevation: 12,
-      color: popupColor ?? Theme.of(context).colorScheme.surface,
-      shape: popupShape,
-      borderRadius: popupShape == null
-          ? context.shapes.mediumBorderRadius
-          : null,
-      clipBehavior: Clip.antiAlias,
-      child: Semantics(
-        scopesRoute: true,
-        namesRoute: true,
-        explicitChildNodes: true,
-        label: "Date and time picker",
-        child: Padding(
-          padding: popupPadding ?? EdgeInsets.all(context.spacing.space2),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (replacing)
-                Padding(
-                  padding: EdgeInsets.all(context.spacing.space2),
-                  child: const Text("Choose one replacement value."),
-                ),
-              if (includeDate)
-                DateTimeCalendar(
-                  value: value,
-                  selectableDate: (date) {
-                    final candidate = value.withDate(date);
-                    return (minimum == null || !candidate.isBefore(minimum!)) &&
-                        (maximum == null || !candidate.isAfter(maximum!));
-                  },
-                  enabled: enabled,
-                  autofocus: true,
-                  onChanged: (date) => onChanged(value.withDate(date)),
-                ),
-              if (includeDate && includeTime)
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: context.spacing.space2,
+    return MenuSurface(
+      color: popup.color,
+      shape: popup.shape,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Semantics(
+          scopesRoute: true,
+          namesRoute: true,
+          explicitChildNodes: true,
+          label: "Date and time picker",
+          child: Padding(
+            padding: popup.padding ?? EdgeInsets.all(context.spacing.space3),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (replacing)
+                  Padding(
+                    padding: EdgeInsets.all(context.spacing.space2),
+                    child: const Text("Choose one replacement value."),
                   ),
-                  child: const Divider(height: 1),
-                ),
-              if (includeTime)
-                DateTimeFields(
-                  value: value,
-                  enabled: enabled,
-                  autofocus: !includeDate,
-                  onChanged: (candidate) {
-                    if ((minimum == null || !candidate.isBefore(minimum!)) &&
-                        (maximum == null || !candidate.isAfter(maximum!))) {
-                      onChanged(candidate);
-                    }
-                  },
-                ),
-              if (includeTime && timeIncrementMilliseconds != null)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final direction in [-1, 1])
-                      IconButton(
-                        tooltip: direction < 0
-                            ? "Decrease time"
-                            : "Increase time",
-                        onPressed: enabled
-                            ? () {
-                                final milliseconds =
-                                    BigInt.from(value.millisecondsSinceEpoch) +
-                                    BigInt.from(timeIncrementMilliseconds!) *
-                                        BigInt.from(direction);
-                                final limit = BigInt.from(8640000000000000);
-                                if (milliseconds < -limit ||
-                                    milliseconds > limit) {
-                                  return;
+                if (parts.hasDate)
+                  DateTimeCalendar(
+                    value: value,
+                    selectableDate: (date) {
+                      final candidate = value.withDate(date);
+                      return limits.allow(candidate);
+                    },
+                    enabled: enabled,
+                    autofocus: true,
+                    onChanged: (date) => onChanged(value.withDate(date)),
+                  ),
+                if (parts.hasDate && parts.hasTime)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      vertical: context.spacing.space2,
+                    ),
+                    child: const MenuDivider(),
+                  ),
+                if (parts.hasTime)
+                  DateTimeFields(
+                    value: value,
+                    enabled: enabled,
+                    autofocus: !parts.hasDate,
+                    onChanged: (candidate) {
+                      if (limits.allow(candidate)) {
+                        onChanged(candidate);
+                      }
+                    },
+                  ),
+                if (parts.hasTime && limits.step != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final direction in [-1, 1])
+                        Button.icon(
+                          label: direction < 0
+                              ? "Decrease time"
+                              : "Increase time",
+                          icon: Icon(direction < 0 ? Icons.remove : Icons.add),
+                          onPressed: enabled
+                              ? () {
+                                  final milliseconds =
+                                      BigInt.from(
+                                        value.millisecondsSinceEpoch,
+                                      ) +
+                                      BigInt.from(limits.step!.inMilliseconds) *
+                                          BigInt.from(direction);
+                                  final limit = BigInt.from(8640000000000000);
+                                  if (milliseconds < -limit ||
+                                      milliseconds > limit) {
+                                    return;
+                                  }
+                                  final candidate =
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                        milliseconds.toInt(),
+                                        isUtc: value.isUtc,
+                                      );
+                                  if (limits.allow(candidate)) {
+                                    onChanged(candidate);
+                                  }
                                 }
-                                final candidate =
-                                    DateTime.fromMillisecondsSinceEpoch(
-                                      milliseconds.toInt(),
-                                      isUtc: value.isUtc,
-                                    );
-                                if ((minimum == null ||
-                                        !candidate.isBefore(minimum!)) &&
-                                    (maximum == null ||
-                                        !candidate.isAfter(maximum!))) {
-                                  onChanged(candidate);
-                                }
-                              }
-                            : null,
-                        icon: Icon(direction < 0 ? Icons.remove : Icons.add),
-                      ),
-                  ],
-                ),
-            ],
+                              : null,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Which parts of a moment a person chooses.
+enum DateTimeParts {
+  date(label: "date", hasDate: true, hasTime: false),
+  time(label: "time", hasDate: false, hasTime: true),
+  both(label: "date and time", hasDate: true, hasTime: true);
+
+  const DateTimeParts({
+    required this.label,
+    required this.hasDate,
+    required this.hasTime,
+  });
+
+  final String label;
+  final bool hasDate;
+  final bool hasTime;
+}
+
+/// Between which moments a person chooses, and in steps of how long.
+@immutable
+final class DateTimeLimits {
+  const DateTimeLimits({this.earliest, this.latest, this.step});
+
+  final DateTime? earliest;
+  final DateTime? latest;
+
+  /// How far one press moves the time, or null without buttons for that.
+  final Duration? step;
+
+  bool allow(DateTime moment) =>
+      !(earliest?.isAfter(moment) ?? false) &&
+      !(latest?.isBefore(moment) ?? false);
 }

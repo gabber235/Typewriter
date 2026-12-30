@@ -1,10 +1,12 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
-import "package:widgetbook_workspace/stories/features/realms/presentation/resource_breadcrumbs.stories.dart";
-import "package:widgetbook_workspace/stories/features/realms/presentation/resource_navigator.stories.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/resource_route.stories.dart";
 
 import "support/stories.dart";
+
+Finder _inTrail(String step) =>
+    find.descendant(of: find.byType(PlaceTrail), matching: find.text(step));
 
 void main() {
   for (final (routed, resource, title) in [
@@ -18,7 +20,7 @@ void main() {
     ) async {
       final panel = await tester.pumpStory(
         resourceSurfaceUseCase,
-        knobs: {"Routed resource": routed},
+        knobs: {"Shows": routed},
       );
 
       expect(panel.path, endsWith("/resource/$resource"));
@@ -30,7 +32,7 @@ void main() {
   testWidgets("a resource removed elsewhere says it is gone", (tester) async {
     final panel = await tester.pumpStory(
       resourceSurfaceUseCase,
-      knobs: {"Routed resource": "Removed elsewhere"},
+      knobs: {"Shows": "Removed elsewhere"},
     );
 
     expect(panel.shows("This resource is no longer available"), isTrue);
@@ -40,19 +42,23 @@ void main() {
   testWidgets("the breadcrumbs follow the owner chain of the page", (
     tester,
   ) async {
-    await tester.pumpStory(resourceBreadcrumbsUseCase);
+    await tester.pumpStory(resourceSurfaceUseCase);
 
     final crumbs = [
       "Library",
       "The Lost Village",
+      // The page after the chapter that is called the same.
       "Arrival",
-    ].map((crumb) => tester.getTopLeft(find.text(crumb).first).dx).toList();
+    ].map((crumb) => tester.getTopLeft(_inTrail(crumb).last).dx).toList();
     expect(crumbs, orderedEquals([...crumbs]..sort()));
     await tester.runStory();
   });
 
   testWidgets("choosing a section in the navigator opens it", (tester) async {
-    final panel = await tester.pumpStory(realmSectionsNavigatorUseCase);
+    final panel = await tester.pumpStory(
+      resourceSurfaceUseCase,
+      knobs: {"Shows": "Library"},
+    );
 
     await tester.tap(find.text("Tags"));
 

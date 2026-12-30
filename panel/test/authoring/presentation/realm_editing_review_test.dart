@@ -1,7 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
-import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
@@ -33,7 +32,7 @@ void main() {
 
     await panel.tapOn(find.text("Review changes"));
 
-    expect(panel.conflictReview.column("Your proposal"), ["Mine"]);
+    expect(panel.conflictReview.column("Yours"), ["Mine"]);
     expect(panel.conflictReview.column("Saved now"), ["Theirs"]);
     expect(panel.dialog.showing("Keep mine"), isTrue);
   });

@@ -2,296 +2,525 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Logical pixel size of one cell in the services topology graph.
-const double servicesGraphCellSize = 44;
-const int _nodeWidth = 4;
-const int _nodeHeight = 4;
+/// Logical pixel size of one cell in the services graph.
+const double servicesGraphCellSize =
+    ServiceCard.headHeight / ServicesLayout.headHeight;
 
-/// Projects organization services and runtime topology into the shared graph UI.
+/// The hosts of an organization with what runs on them, the realms their
+/// engines play, and the services that only connect.
 ///
-/// Service identities are the source for custom service nodes and host labels.
-/// Topology supplies hosts and child runtime observations. A host is linked to
-/// its Realm and engine children only when both endpoints are present, so stale
-/// or partial observations remain visible without drawing false relationships.
-/// Connectivity comes from service heartbeats, not runtime lifecycle status.
-class ServicesGraph extends ConsumerWidget {
+/// Whether something is there comes from the heartbeats of its service, not
+/// from the last thing its runtime told.
+class ServicesGraph extends HookConsumerWidget {
   const ServicesGraph({
     required this.services,
     required this.topology,
+    this.guide,
+    this.finder,
     super.key,
   });
 
   final List<skir.Service> services;
   final skir.OrganizationTopologySnapshot topology;
 
+  /// Stands in the place of the graph.
+  final Widget? guide;
+
+  /// Brings the graph to one service.
+  final GraphGuide? finder;
+
+  /// Whether there is nothing to draw: a host shows only once its topology is
+  /// known.
+  static bool isEmpty(
+    List<skir.Service> services,
+    skir.OrganizationTopologySnapshot topology,
+  ) =>
+      topology.hosts.isEmpty &&
+      topology.realms.isEmpty &&
+      topology.engines.isEmpty &&
+      !services.any((service) => service.isCustom);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final projection = _project(context, ref);
-    if (projection.nodes.isEmpty) {
-      return Center(
-        child: EmptyState(
-          title: "No services connected",
-          description: "Start a Typewriter service and enter its registration token above.",
-          icon: MaterialSymbols.dns,
+    final faces = ServiceFaces(
+      services,
+      topology,
+      ref.watch(serviceConnectionsProvider),
+    );
+    final overview = useMemoized(
+      () => ServicesOverview.of(services, topology),
+      [services, topology],
+    );
+    final narrow = context.isMobile;
+    final before = useRef<(bool, Map<String, ServicesPlace>)?>(null);
+    final layout = useMemoized(
+      () => ServicesLayout.place(
+        overview,
+        narrow: narrow,
+        // A column as wide as a phone has no places a wide page can keep.
+        previous: switch (before.value) {
+          (final wasNarrow, final places) when wasNarrow == narrow => places,
+          _ => const {},
+        },
+      ),
+      [overview, narrow],
+    );
+    before.value = (narrow, layout.places);
+
+    if (guide case final guide?) {
+      return StateSwitch(
+        content: null,
+        // From the top, so nothing moves when a step opens.
+        cover: Align(
+          alignment: Alignment.topCenter,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(
+              context.isMobile
+                  ? context.spacing.space4
+                  : context.spacing.space8,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: guide,
+            ),
+          ),
         ),
       );
     }
-    final data = const ServicesPackedLayout().layout(
-      cellSize: servicesGraphCellSize,
-      nodes: projection.nodes,
-      connections: projection.connections,
-    );
-    return Graph(data: data);
-  }
 
-  /// Builds a render projection without mutating either provider owned model.
-  ///
-  /// Custom services without a host are included directly. Host nodes join by
-  /// service identity, and child runtime nodes join by owner host identity. The
-  /// resulting edge list is filtered again before layout as a defensive boundary
-  /// against partial topology snapshots.
-  _ServicesGraphProjection _project(BuildContext context, WidgetRef ref) {
-    final availability = ref.watch(serviceConnectionsProvider);
-    final servicesById = {
-      for (final service in services) service.serviceId: service,
-    };
-    final hostsById = {for (final host in topology.hosts) host.hostId: host};
-    final hostServiceIds = topology.hosts.map((host) => host.serviceId).toSet();
-    final items = <_ServiceGraphItem>[
-      for (final service in services)
-        if (service.isCustom && !hostServiceIds.contains(service.serviceId))
-          _customServiceItem(
-            context,
-            service,
-            availability[service.serviceId] ?? false,
-          ),
-      for (final host in topology.hosts)
-        _hostItem(
-          context,
-          host,
-          servicesById[host.serviceId],
-          availability[host.serviceId] ?? false,
-        ),
-      for (final realm in topology.realms)
-        _realmItem(
-          context,
-          ref,
-          realm,
-          hostsById[realm.ownerHost.id],
-          servicesById,
-          availability,
-        ),
-      for (final engine in topology.engines)
-        _engineItem(
-          context,
-          engine,
-          hostsById[engine.ownerHost.id],
-          servicesById,
-          availability,
-        ),
-    ];
-    final nodes = [
-      for (final item in items)
-        ServicesPackedNode(
-          id: item.graphId,
-          width: _nodeWidth,
-          height: _nodeHeight,
-          builder: (_) => _ServiceGraphNode(item: item),
-        ),
-    ];
-
-    final nodeIds = nodes.map((node) => node.id).toSet();
-    final connections = <ServicesPackedConnection?>[
-      for (final realm in topology.realms)
-        if (hostsById.containsKey(realm.ownerHost.id))
-          _connection(
-            id: "${realm.ownerHost.id.id}:realm:${realm.realmId.id}",
-            source: ServiceHostIdentifier(realm.ownerHost.id),
-            target: RealmInstanceIdentifier(realm.realmId),
-            color: realmServiceRoleColor,
-            nodeIds: nodeIds,
-          ),
-      for (final engine in topology.engines)
-        if (hostsById.containsKey(engine.ownerHost.id))
-          _connection(
-            id: "${engine.ownerHost.id.id}:engine:${engine.engineId.id}",
-            source: ServiceHostIdentifier(engine.ownerHost.id),
-            target: EngineInstanceIdentifier(engine.engineId),
-            color: engineServiceRoleColor,
-            nodeIds: nodeIds,
-          ),
-    ];
-    return _ServicesGraphProjection(
-      nodes: nodes,
-      connections: connections.whereType<ServicesPackedConnection>().toList(),
-    );
-  }
-
-  /// Creates an edge only when both projected endpoint nodes exist.
-  ServicesPackedConnection? _connection({
-    required String id,
-    required SelectableIdentifier source,
-    required SelectableIdentifier target,
-    required Color color,
-    required Set<GraphIdentifier> nodeIds,
-  }) {
-    final sourceId = GraphIdentifier(source.id);
-    final targetId = GraphIdentifier(target.id);
-    if (!nodeIds.contains(sourceId) || !nodeIds.contains(targetId)) return null;
-    return ServicesPackedConnection(
-      id: id,
-      source: sourceId,
-      target: targetId,
+    final selected = {for (final id in ref.watch(selectionProvider)) id.id};
+    final quiet = context.colors.borderSubtle;
+    final lit = context.colors.selection;
+    bool follows(ServicesLink link) => [
+      link.engine,
+      link.host,
+      link.realm,
+      link.source,
+    ].any((end) => selected.contains(end.id));
+    GraphElement element(
+      String id,
+      GraphGridRect rect,
+      WidgetBuilder builder, {
+      int priority = 0,
+      bool takesFocus = true,
+      Color? color,
+    }) => GraphElement(
       color: color,
+      id: GraphIdentifier(id),
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+      priority: priority,
+      takesFocus: takesFocus,
+      builder: builder,
+    );
+
+    final cards = [for (final group in overview.groups) ...group.cards];
+    return StateSwitch(
+      content: Graph(
+        framing: GraphFraming.overview,
+        guide: finder,
+        data: GraphData(
+          cellSize: servicesGraphCellSize,
+          elements: [
+            for (final MapEntry(key: kind, value: rect)
+                in layout.captions.entries)
+              element(
+                "caption:${kind.name}",
+                rect,
+                (_) => ServicesCaption(kind),
+                takesFocus: false,
+              ),
+            for (final card in cards) ...[
+              element(
+                card.id.id,
+                layout.rects[card.id.id]!,
+                (_) => _ServiceNode(
+                  id: card.id,
+                  face: faces.of(card.id),
+                  onOpen: _opens(context, ref, card.id, faces),
+                ),
+                color: _onMap(context, faces.of(card.id)),
+              ),
+              for (final part in card.parts)
+                element(
+                  part.id,
+                  layout.rects[part.id]!,
+                  (_) => _PartNode(
+                    id: part,
+                    face: faces.of(part),
+                    onOpen: _opens(context, ref, part, faces),
+                  ),
+                  priority: 1,
+                  color: _onMap(context, faces.of(part)),
+                ),
+            ],
+          ],
+          edges: [
+            // What is selected lies on top.
+            for (final link in overview.links.sortedBy<num>(
+              (link) => follows(link) ? 1 : 0,
+            ))
+              GraphEdge(
+                id: link.engine.id,
+                source: GraphIdentifier(link.source.id),
+                target: GraphIdentifier(link.host.id),
+                color: follows(link) ? lit : quiet,
+                path: layout.paths[link.engine.id],
+              ),
+          ],
+        ),
+      ),
+      cover: null,
     );
   }
 
-  _ServiceGraphItem _customServiceItem(
-    BuildContext context,
-    skir.Service service,
-    bool connected,
-  ) => _ServiceGraphItem(
-    selectableId: ServiceIdentifier(service.serviceId),
-    title: service.displayName,
-    badge: "${service.role.label.formatted} service",
-    status: connected ? "Connected" : "Offline",
-    tone: connected ? TopologyStatusTone.active : TopologyStatusTone.offline,
-    color: service.color,
-    icon: service.icon,
-    available: connected,
-  );
+  /// Its own color, unless somebody should look at it.
+  Color _onMap(BuildContext context, ServiceFace face) =>
+      switch (face.health.tone) {
+        StatusTone.warning => context.colors.warning,
+        StatusTone.error => context.colors.danger,
+        final tone => switch (face.kind) {
+          ServiceKind.host => context.colors.contentSecondary.withValues(
+            alpha: 0.35,
+          ),
+          _ when tone.quiet => context.colors.offline,
+          final kind => kind.color,
+        },
+      };
 
-  _ServiceGraphItem _hostItem(
-    BuildContext context,
-    skir.ServiceHost host,
-    skir.Service? service,
-    bool connected,
-  ) {
-    final status = connected
-        ? hostRuntimeStatusLabel(host.state.status)
-        : "Offline";
-    return _ServiceGraphItem(
-      selectableId: ServiceHostIdentifier(host.hostId),
-      title: service?.displayName ?? _recordLabel(host.hostId),
-      badge: host.entrypoint == "PAPER" ? "Paper host" : "Standalone host",
-      status: status,
-      tone: connected
-          ? topologyHostStatusTone(host.state.status)
-          : TopologyStatusTone.offline,
-      color: service?.color ?? standaloneServiceColor,
-      icon: host.entrypoint == "PAPER"
-          ? Icons.sports_esports_outlined
-          : Icons.cloud_outlined,
-      available: connected,
-    );
-  }
-
-  _ServiceGraphItem _realmItem(
+  /// A realm that is there opens with a double tap.
+  VoidCallback? _opens(
     BuildContext context,
     WidgetRef ref,
-    skir.RealmInstance realm,
-    skir.ServiceHost? host,
-    Map<skir.RecordId, skir.Service> services,
-    Map<skir.RecordId, bool> connections,
+    SelectableIdentifier id,
+    ServiceFaces faces,
   ) {
-    final service = host == null ? null : services[host.serviceId];
-    final connected = connections[service?.serviceId] ?? false;
-    return _ServiceGraphItem(
-      selectableId: RealmInstanceIdentifier(realm.realmId),
-      title: realm.ownerHost.name.formatted,
-      badge: "Realm",
-      status: connected
-          ? childRuntimeStatusLabel(realm.state.status)
-          : "Host offline",
-      tone: connected
-          ? topologyChildRuntimeStatusTone(realm.state.status)
-          : TopologyStatusTone.offline,
-      color: realmServiceRoleColor,
-      icon: Icons.cloud_outlined,
-      available: connected,
-
-      onDoubleTap: connected && host != null
-          ? () => _openRealm(context, ref, realm.realmId)
-          : null,
-    );
-  }
-
-  _ServiceGraphItem _engineItem(
-    BuildContext context,
-    skir.EngineInstance engine,
-    skir.ServiceHost? host,
-    Map<skir.RecordId, skir.Service> services,
-    Map<skir.RecordId, bool> connections,
-  ) {
-    final service = host == null ? null : services[host.serviceId];
-    final connected = connections[service?.serviceId] ?? false;
-    return _ServiceGraphItem(
-      selectableId: EngineInstanceIdentifier(engine.engineId),
-      title: "${engine.target.engineId} ${engine.target.versionConstraint}",
-      badge: "Engine",
-      status: connected
-          ? childRuntimeStatusLabel(engine.state.status)
-          : "Host offline",
-      tone: connected
-          ? topologyChildRuntimeStatusTone(engine.state.status)
-          : TopologyStatusTone.offline,
-      color: engineServiceRoleColor,
-      icon: Icons.memory_outlined,
-      available: connected,
-    );
-  }
-
-  void _openRealm(BuildContext context, WidgetRef ref, skir.RecordId realmId) {
-    final organizationId = ref.read(organizationIdProvider);
-    if (organizationId == null) return;
-    context.router.navigate(realmNavigationRoute(organizationId, realmId));
+    if (id is! RealmInstanceIdentifier || !faces.connected(id)) return null;
+    return () {
+      final organizationId = ref.read(organizationIdProvider);
+      if (organizationId == null) return;
+      context.router.navigate(realmNavigationRoute(organizationId, id.realmId));
+    };
   }
 }
 
-/// Renders one projected service or runtime item inside the shared selector.
-///
-/// Selection is handled by the shared graph interaction model. The node only
-/// supplies labels, status emphasis, and the optional navigation callback.
-class _ServiceGraphNode extends HookWidget {
-  const _ServiceGraphNode({required this.item});
+/// What a card or a part of one says.
+@immutable
+final class ServiceFace {
+  const ServiceFace({
+    required this.kind,
+    required this.name,
+    required this.description,
+    required this.health,
+  });
 
-  final _ServiceGraphItem item;
+  final ServiceKind kind;
+  final String name;
+  final String description;
+  final ServiceHealth health;
+
+  /// Its kind, name and status, for somebody who cannot see it.
+  String get spoken => "$description, $name, ${health.label}";
+}
+
+/// Tells what everything on the page is called and how it is doing.
+final class ServiceFaces {
+  ServiceFaces(this.services, this.topology, this.connections);
+
+  final List<skir.Service> services;
+  final skir.OrganizationTopologySnapshot topology;
+  final Map<skir.RecordId, bool> connections;
+
+  late final _services = {
+    for (final service in services) service.serviceId: service,
+  };
+  late final _hosts = {for (final host in topology.hosts) host.hostId: host};
+  late final _realms = {
+    for (final realm in topology.realms) realm.realmId: realm,
+  };
+  late final _engines = {
+    for (final engine in topology.engines) engine.engineId: engine,
+  };
+
+  bool _hostConnected(skir.RecordId id) =>
+      connections[_hosts[id]?.serviceId] ?? false;
+
+  bool connected(SelectableIdentifier id) => switch (id) {
+    ServiceIdentifier(:final serviceId) => connections[serviceId] ?? false,
+    ServiceHostIdentifier(:final hostId) => _hostConnected(hostId),
+    RealmInstanceIdentifier(:final realmId) => _hostConnected(
+      _realms[realmId]!.ownerHost.id,
+    ),
+    EngineInstanceIdentifier(:final engineId) => _hostConnected(
+      _engines[engineId]!.ownerHost.id,
+    ),
+    _ => false,
+  };
+
+  ServiceFace of(SelectableIdentifier id) {
+    final there = connected(id);
+    ServiceHealth child(skir.RecordId host, skir.ChildRuntimeStatus status) {
+      final label = there ? childRuntimeStatusLabel(status) : "Host offline";
+      final tone = there
+          ? topologyChildRuntimeStatusTone(status)
+          : StatusTone.offline;
+      // A runtime whose host is gone has a card of its own.
+      final above = _hosts.containsKey(host)
+          ? of(ServiceHostIdentifier(host)).health
+          : null;
+      return ServiceHealth(
+        label,
+        tone,
+        repeats: above != null && (!there || above.label == label),
+      );
+    }
+
+    switch (id) {
+      case ServiceHostIdentifier(:final hostId):
+        final host = _hosts[hostId]!;
+        final service = _services[host.serviceId];
+        return ServiceFace(
+          kind: ServiceKind.host,
+          name: service?.displayName ?? _recordLabel(hostId),
+          description: host.entrypoint == "PAPER"
+              ? "Paper host"
+              : "Standalone host",
+          health: there
+              ? ServiceHealth(
+                  hostRuntimeStatusLabel(host.state.status),
+                  topologyHostStatusTone(host.state.status),
+                )
+              : const ServiceHealth("Offline", StatusTone.offline),
+        );
+      case RealmInstanceIdentifier(:final realmId):
+        final realm = _realms[realmId]!;
+        return ServiceFace(
+          kind: ServiceKind.realm,
+          name: realm.ownerHost.name.formatted,
+          description: "Realm",
+          health: child(realm.ownerHost.id, realm.state.status),
+        );
+      case EngineInstanceIdentifier(:final engineId):
+        final engine = _engines[engineId]!;
+        return ServiceFace(
+          kind: ServiceKind.engine,
+          name: engine.target.displayName,
+          description: "Engine",
+          health: child(engine.ownerHost.id, engine.state.status),
+        );
+      case ServiceIdentifier(:final serviceId):
+        final service = _services[serviceId]!;
+        return ServiceFace(
+          kind: ServiceKind.other,
+          name: service.displayName,
+          description: "${service.role.label.formatted} service",
+          health: there
+              ? const ServiceHealth("Connected", StatusTone.active)
+              : const ServiceHealth("Offline", StatusTone.offline),
+        );
+      default:
+        throw ArgumentError.value(id, "id", "Is not on the services page");
+    }
+  }
+
+  /// What a person should look at, one for each host: the first part with a
+  /// problem, or else the host itself. A host that is gone counts when
+  /// something should run on it.
+  List<SelectableIdentifier> troubled(ServicesOverview overview) => [
+    for (final group in overview.groups)
+      for (final card in group.cards)
+        if (card.parts.firstWhereOrNull(
+              (part) => switch (of(part).health) {
+                final health => health.needsAttention && !health.repeats,
+              },
+            )
+            case final part?)
+          part
+        else if (of(card.id).health.needsAttention ||
+            (card.parts.isNotEmpty && !connected(card.id)))
+          card.id,
+  ];
+}
+
+class _ServiceNode extends HookWidget {
+  const _ServiceNode({
+    required this.id,
+    required this.face,
+    required this.onOpen,
+  });
+
+  final SelectableIdentifier id;
+  final ServiceFace face;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) => Selector(
+    selectableId: id,
+    focusNode: useFocusNode(),
+    onDoubleTap: onOpen,
+    builder: (isSelected, isFocused, isHovered) => Semantics(
+      label: face.spoken,
+      excludeSemantics: true,
+      child: ServiceSurface(
+        color: context.colors.surfaceRaised,
+        radius: 14,
+        tone: face.health.tone,
+        selected: isSelected,
+        focused: isFocused,
+        lifted: true,
+        child: SizedBox.expand(child: _card(face)),
+      ),
+    ),
+  );
+}
+
+Widget _card(ServiceFace face) => ServiceCard(
+  kind: face.kind,
+  name: face.name,
+  description: face.description,
+  health: face.health,
+);
+
+class _PartNode extends HookWidget {
+  const _PartNode({required this.id, required this.face, required this.onOpen});
+
+  final SelectableIdentifier id;
+  final ServiceFace face;
+  final VoidCallback? onOpen;
+
+  /// As much room below a part as beside it.
+  static EdgeInsets roomIn(BuildContext context) => EdgeInsets.fromLTRB(
+    context.spacing.space2,
+    0,
+    context.spacing.space2,
+    context.spacing.space2,
+  );
+
+  @override
+  Widget build(BuildContext context) => Selector(
+    selectableId: id,
+    focusNode: useFocusNode(),
+    onDoubleTap: onOpen,
+    builder: (isSelected, isFocused, isHovered) => Semantics(
+      label: face.spoken,
+      excludeSemantics: true,
+      child: Padding(
+        padding: roomIn(context),
+        child: ServiceSurface(
+          color: context.colors.surfaceRaised,
+          radius: 8,
+          tone: face.health.repeats ? null : face.health.tone,
+          selected: isSelected,
+          focused: isFocused,
+          child: SizedBox.expand(child: _part(face)),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The realm carries the name of its host, which is right above it.
+Widget _part(ServiceFace face) => ServicePart(
+  kind: face.kind,
+  name: face.kind == ServiceKind.realm
+      ? face.description
+      : "${face.name} engine",
+  health: face.health,
+);
+
+/// Made up services in the places real ones take, for the shapes of [Shimmer].
+class ServicesSample extends StatelessWidget {
+  const ServicesSample({super.key});
+
+  static final _overview = () {
+    ServicesCard host(int number, {bool realm = false, bool engine = true}) =>
+        ServicesCard(
+          ServiceHostIdentifier(skir.recordId("service_host:sample_$number")),
+          parts: [
+            if (realm)
+              RealmInstanceIdentifier(
+                skir.recordId("realm_instance:sample_$number"),
+              ),
+            if (engine)
+              EngineInstanceIdentifier(
+                skir.recordId("engine_instance:sample_$number"),
+              ),
+          ],
+        );
+    return ServicesOverview([
+      ServicesGroup(
+        id: "first",
+        kind: ServicesGroupKind.realm,
+        cards: [host(1, realm: true), host(2), host(3)],
+      ),
+      ServicesGroup(
+        id: "second",
+        kind: ServicesGroupKind.realm,
+        cards: [host(4, realm: true, engine: false), host(5), host(6)],
+      ),
+    ], const []);
+  }();
+
+  static const _health = ServiceHealth("Running", StatusTone.active);
 
   @override
   Widget build(BuildContext context) {
-    final focusNode = useFocusNode();
-    return Selector(
-      selectableId: item.selectableId,
-      focusNode: focusNode,
-      onDoubleTap: item.onDoubleTap,
-      // The selector makes the card a selectable button; the label reads
-      // it as kind, name and status instead of every text it shows.
-      builder: (isSelected, isFocused, isHovered) => Semantics(
-        label: "${item.badge}, ${item.title}, ${item.status}",
-        excludeSemantics: true,
-        child: ColoredBox(
-          color: Surface.colorOf(context),
-          child: Opacity(
-            opacity: item.available || isSelected ? 1 : 0.58,
-            child: GridSelectableCard(
-              title: item.title,
-              baseColor: item.color,
-              onBaseColor: item.color.on(context),
-              badgeOnColor: item.color.on(context),
-              isSelected: isSelected,
-              isFocused: isFocused,
-              isHovered: isHovered,
-              badgeLabel: item.badge,
-              header: Icon(item.icon, size: 30),
-              footer: TopologyStatusIndicator(
-                label: item.status,
-                tone: item.tone,
-                color: item.color,
-                highlighted: isSelected,
-              ),
-              width: _nodeWidth * servicesGraphCellSize,
-              height: _nodeHeight * servicesGraphCellSize,
-            ),
+    final layout = ServicesLayout.place(_overview, narrow: context.isMobile);
+    final cards = [for (final group in _overview.groups) ...group.cards];
+    Rect area(GraphGridRect rect) => Rect.fromLTWH(
+      rect.x * servicesGraphCellSize,
+      rect.y * servicesGraphCellSize,
+      rect.width * servicesGraphCellSize,
+      rect.height * servicesGraphCellSize,
+    );
+    final all = layout.rects.values
+        .map(area)
+        .reduce((all, one) => all.expandToInclude(one));
+    return LayoutBuilder(
+      builder: (context, place) => ClipRect(
+        child: Transform(
+          transform: GraphViewportController.framing(
+            all,
+            place.biggest,
+            smallest: Graph.kGraphReadableScale,
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (final card in cards) ...[
+                Positioned.fromRect(
+                  rect: area(layout.rects[card.id.id]!),
+                  child: ServiceSurface(
+                    color: context.colors.surfaceRaised,
+                    radius: 14,
+                    child: const ServiceCard(
+                      kind: ServiceKind.host,
+                      name: "Survival server",
+                      description: "Paper host",
+                      health: _health,
+                    ),
+                  ),
+                ),
+                for (final part in card.parts)
+                  Positioned.fromRect(
+                    rect: area(layout.rects[part.id]!),
+                    child: Padding(
+                      padding: _PartNode.roomIn(context),
+                      child: ServiceSurface(
+                        color: context.colors.surfaceRaised,
+                        radius: 8,
+                        child: const ServicePart(
+                          kind: ServiceKind.engine,
+                          name: "Paper engine",
+                          health: _health,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ],
           ),
         ),
       ),
@@ -299,125 +528,28 @@ class _ServiceGraphNode extends HookWidget {
   }
 }
 
-/// Displays a topology status label with the shared status tone treatment.
-class TopologyStatusIndicator extends StatelessWidget {
-  const TopologyStatusIndicator({
-    required this.label,
-    required this.tone,
-    required this.color,
-    this.highlighted = false,
-    super.key,
-  });
-
-  final String label;
-  final TopologyStatusTone tone;
-  final Color color;
-  final bool highlighted;
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = highlighted ? color.on(context) : null;
-    final toneColor = tone.color(context);
-    return Row(
-      children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: foreground ?? toneColor,
-          ),
-        ),
-        SizedBox(width: context.spacing.space1),
-        Expanded(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: foreground),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ServicesGraphProjection {
-  const _ServicesGraphProjection({
-    required this.nodes,
-    required this.connections,
-  });
-
-  final List<ServicesPackedNode> nodes;
-  final List<ServicesPackedConnection> connections;
-}
-
-/// Display state for one selectable graph node.
-///
-/// [available] controls the de emphasis applied to stale or offline records.
-/// Selection and navigation remain presentation concerns and do not alter the
-/// underlying service or topology projections.
-class _ServiceGraphItem {
-  const _ServiceGraphItem({
-    required this.selectableId,
-    required this.title,
-    required this.badge,
-    required this.status,
-    required this.tone,
-    required this.color,
-    required this.icon,
-    required this.available,
-    this.onDoubleTap,
-  });
-
-  final SelectableIdentifier selectableId;
-  final String title;
-  final String badge;
-  final String status;
-  final TopologyStatusTone tone;
-  final Color color;
-  final IconData icon;
-  final bool available;
-  final VoidCallback? onDoubleTap;
-
-  GraphIdentifier get graphId => GraphIdentifier(selectableId.id);
-}
-
-/// Maps operational host states to the limited visual vocabulary of the graph.
-enum TopologyStatusTone { active, warning, error, offline }
-
-TopologyStatusTone topologyHostStatusTone(skir.HostRuntimeStatus status) =>
+/// Maps operational host states to the few tones a person has to know.
+StatusTone topologyHostStatusTone(skir.HostRuntimeStatus status) =>
     switch (status) {
-      skir.HostRuntimeStatus.active => TopologyStatusTone.active,
-      skir.HostRuntimeStatus.reconciling ||
-      skir.HostRuntimeStatus.drifted => TopologyStatusTone.warning,
-      skir.HostRuntimeStatus.failed => TopologyStatusTone.error,
+      skir.HostRuntimeStatus.active => StatusTone.active,
+      skir.HostRuntimeStatus.reconciling => StatusTone.working,
+      skir.HostRuntimeStatus.drifted => StatusTone.warning,
+      skir.HostRuntimeStatus.failed => StatusTone.error,
       skir.HostRuntimeStatus.offline ||
-      skir.HostRuntimeStatus_unknown() => TopologyStatusTone.offline,
+      skir.HostRuntimeStatus_unknown() => StatusTone.offline,
     };
 
-TopologyStatusTone topologyChildRuntimeStatusTone(
-  skir.ChildRuntimeStatus status,
-) => switch (status) {
-  skir.ChildRuntimeStatus.active => TopologyStatusTone.active,
-  skir.ChildRuntimeStatus.staging ||
-  skir.ChildRuntimeStatus.quiescing ||
-  skir.ChildRuntimeStatus.drifted => TopologyStatusTone.warning,
-  skir.ChildRuntimeStatus.failed => TopologyStatusTone.error,
-  skir.ChildRuntimeStatus.absent ||
-  skir.ChildRuntimeStatus.rolledBack ||
-  skir.ChildRuntimeStatus_unknown() => TopologyStatusTone.offline,
-};
-
-extension TopologyToneOperations on TopologyStatusTone {
-  Color color(BuildContext context) => switch (this) {
-    TopologyStatusTone.active => context.colors.online,
-    TopologyStatusTone.warning => context.colors.warning,
-    TopologyStatusTone.error => Theme.of(context).colorScheme.error,
-    TopologyStatusTone.offline => context.colors.offline,
-  };
-}
+StatusTone topologyChildRuntimeStatusTone(skir.ChildRuntimeStatus status) =>
+    switch (status) {
+      skir.ChildRuntimeStatus.active => StatusTone.active,
+      skir.ChildRuntimeStatus.staging ||
+      skir.ChildRuntimeStatus.quiescing => StatusTone.working,
+      skir.ChildRuntimeStatus.rolledBack ||
+      skir.ChildRuntimeStatus.drifted => StatusTone.warning,
+      skir.ChildRuntimeStatus.failed => StatusTone.error,
+      skir.ChildRuntimeStatus.absent ||
+      skir.ChildRuntimeStatus_unknown() => StatusTone.offline,
+    };
 
 String _recordLabel(skir.RecordId id) {
   final value = id.id.split(":").last.replaceAll("`", "");

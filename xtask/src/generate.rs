@@ -26,7 +26,8 @@ use crate::{CommandExt, Context};
 
 pub const DESCRIBE: &str = "cargo xtask generate: bun services/protocol/generate.ts, dart run \
                             build_runner build in panel, ./gradlew \
-                            :typewriter-api:writeSdkFixtures, build_runner in panel/testkit, \
+                            :typewriter-api:writeSdkFixtures, ./gradlew \
+                            :example-realm:writeExampleRealm, build_runner in panel/testkit, \
                             flutter test \
                             tool/write_creation_fixtures.dart in panel/testkit, then build_runner \
                             in panel/widgetbook, then the write_frame_vectors example in \
@@ -59,6 +60,9 @@ enum Tool {
     /// The fixtures other hosts read from the Kotlin SDK: the canonical read schema, the compiled
     /// control fixtures the panel embeds, and the expression differential corpus.
     SdkFixtures,
+    /// The example realm the testkit embeds: the catalog, content and starting values a Realm on the
+    /// real extensions sends the panel.
+    ExampleRealm,
     /// The panel's creation edit and the catalog and seed it applies to, which the Realm commits
     /// in `PanelCreationCommitTest`; written by a testkit tool that needs the Flutter engine.
     CreationFixtures,
@@ -72,7 +76,7 @@ impl Tool {
         match self {
             Tool::Protocol => ("bun", &["--revision"]),
             Tool::BuildRunner(_) => ("dart", &["--version"]),
-            Tool::SdkFixtures => ("java", &["-version"]),
+            Tool::SdkFixtures | Tool::ExampleRealm => ("java", &["-version"]),
             Tool::CreationFixtures => ("dart", &["--version"]),
             Tool::FrameVectors => ("rustc", &["--version"]),
         }
@@ -81,7 +85,7 @@ impl Tool {
     /// Whether it runs Gradle in `services`, which takes turns with a stack's Gradle build
     /// ([`lock::services_gradle_turn`]).
     fn runs_gradle(&self) -> bool {
-        matches!(self, Tool::SdkFixtures)
+        matches!(self, Tool::SdkFixtures | Tool::ExampleRealm)
     }
 }
 
@@ -183,10 +187,58 @@ const GENERATORS: &[Generator] = &[
         ],
         tool: Tool::SdkFixtures,
     },
-    // The testkit embeds the compiled SDK control fixture.
+    Generator {
+        name: "example-realm",
+        // Every module compiles against the Skir types.
+        needs: &["protocol"],
+        // The writer and every module of the artifacts it loads, with the build that packs them.
+        inputs: &[
+            "services/testing/example-realm/build.gradle.kts",
+            "services/testing/example-realm/src/main",
+            "services/testing/typewriter-test-kit/build.gradle.kts",
+            "services/testing/typewriter-test-kit/src/main",
+            "services/testing/realm-route-fixtures/build.gradle.kts",
+            "services/testing/realm-route-fixtures/src/common",
+            "services/extensions/basic/build.gradle.kts",
+            "services/extensions/basic/src/common",
+            "services/extensions/basic/src/capabilityMinecraft",
+            "services/extensions/basic/src/enginePaper",
+            "services/extensions/conformance/build.gradle.kts",
+            "services/extensions/conformance/src/common",
+            "services/extensions/conformance/src/capabilityMinecraft",
+            "services/runtime/*/build.gradle.kts",
+            "services/runtime/*/src/main",
+            "services/runtime/*/src/testFixtures",
+            "services/runtime/*/*/build.gradle.kts",
+            "services/runtime/*/*/src/main",
+            "services/runtime/*/*/src/testFixtures",
+            "services/runtime/*/*/*/build.gradle.kts",
+            "services/runtime/*/*/*/src/main",
+            "services/platform",
+            "services/sdk/*/build.gradle.kts",
+            "services/sdk/*/src/main",
+            "services/sdk/*/src/testFixtures",
+            "services/protocol/build.gradle.kts",
+            "services/protocol/src/main",
+            "services/protocol/transport-adapters/kotlin",
+            "services/imprint",
+            "services/build-logic",
+            "services/build.gradle.kts",
+            "services/settings.gradle.kts",
+            "services/gradle.properties",
+            "services/gradle",
+            "services/gradlew",
+            "services/libs.versions.toml",
+            "panel/testkit/tool/embed_example_realm.py",
+        ],
+        outputs: &[],
+        files: &["panel/testkit/lib/src/authoring/example_realm_data.dart"],
+        tool: Tool::ExampleRealm,
+    },
+    // The testkit embeds the compiled SDK control fixture and the example realm.
     build_runner(
         "panel/testkit",
-        &["panel", "sdk-fixtures"],
+        &["panel", "sdk-fixtures", "example-realm"],
         // Its generators resolve the panel's types from the panel's sources.
         &[
             "panel/lib",
@@ -268,10 +320,11 @@ const fn build_runner(
 }
 
 /// Every generator's name, for a caller that needs all of their output.
-pub const ALL: [&str; 7] = [
+pub const ALL: [&str; 8] = [
     "protocol",
     "panel",
     "sdk-fixtures",
+    "example-realm",
     "panel/testkit",
     "creation-fixtures",
     "panel/widgetbook",
@@ -608,6 +661,23 @@ impl Generator {
                 );
                 embed.log_output(log)?.run()
             }
+            Tool::ExampleRealm => {
+                let mut write = ctx.tool(
+                    "services",
+                    "./gradlew",
+                    &[":example-realm:writeExampleRealm"],
+                );
+                write.log_output(log)?.run()?;
+                let mut embed = ctx.tool(
+                    ".",
+                    "python3",
+                    &[
+                        "panel/testkit/tool/embed_example_realm.py",
+                        "services/testing/example-realm/build/example-realm",
+                    ],
+                );
+                embed.log_output(log)?.run()
+            }
             Tool::CreationFixtures => {
                 let directory = ctx.root.join(CREATION_FIXTURES);
                 let define = format!("--dart-define=CREATION_FIXTURE_DIR={}", directory.display());
@@ -837,7 +907,13 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(
             names,
-            ["protocol", "panel", "sdk-fixtures", "panel/testkit"]
+            [
+                "protocol",
+                "panel",
+                "sdk-fixtures",
+                "example-realm",
+                "panel/testkit"
+            ]
         );
     }
 
@@ -857,6 +933,7 @@ mod tests {
                 "protocol",
                 "panel",
                 "sdk-fixtures",
+                "example-realm",
                 "panel/testkit",
                 "panel/widgetbook"
             ]
@@ -970,28 +1047,32 @@ mod tests {
         );
     }
 
-    /// The modules whose code the SDK fixture writer runs or is compiled with, as the build
+    /// The modules whose code the writer in `writer` runs or is compiled with, as the build
     /// scripts declare them: `project(":name")` and the imprint build's `imprint-<folder>`, without
-    /// those only tests use.
-    fn sdk_fixture_modules() -> Vec<String> {
+    /// those only tests use. `fixtures` names the modules whose test fixtures the writer uses.
+    fn writer_modules(writer: &str, fixtures: &[&str]) -> Vec<String> {
         let services = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../services");
         let read = |file: String| std::fs::read_to_string(services.join(file)).unwrap();
         let settings = read("settings.gradle.kts".to_owned());
         let folder = |module: &str| {
+            if let Some(folder) = module.strip_prefix("imprint-") {
+                return format!("imprint/{folder}");
+            }
             let (_, rest) = settings
                 .split_once(&format!("includeProject(\"{module}\", \""))
                 .unwrap_or_else(|| panic!("no module {module}"));
             rest.split('"').next().unwrap().to_owned()
         };
-        let writer = folder("typewriter-api");
-        let mut modules = vec![writer.clone()];
+        let fixtures = fixtures.iter().map(|it| folder(it)).collect::<Vec<_>>();
+        let mut modules = vec![folder(writer)];
         let mut next = 0;
         while let Some(module) = modules.get(next).cloned() {
             next += 1;
             for line in read(format!("{module}/build.gradle.kts")).lines() {
                 let line = line.trim();
-                if line.starts_with("testImplementation")
-                    || (line.starts_with("testFixtures") && module != writer)
+                let configuration = line.split('(').next().unwrap();
+                if configuration.contains("estImplementation")
+                    || (line.starts_with("testFixtures") && !fixtures.contains(&module))
                 {
                     continue;
                 }
@@ -1013,7 +1094,7 @@ mod tests {
     #[test]
     fn the_sdk_fixtures_read_every_module_their_writer_is_built_from() {
         let fixtures = named("sdk-fixtures").unwrap();
-        let modules = sdk_fixture_modules();
+        let modules = writer_modules("typewriter-api", &["typewriter-api"]);
         assert!(modules.contains(&"sdk/typewriter-codegen".to_owned()));
         for module in modules {
             for file in ["build.gradle.kts", "src/main/kotlin/A.kt"] {
@@ -1022,6 +1103,32 @@ mod tests {
             }
         }
         assert!(!fixtures.reads("services/sdk/typewriter-api/src/test/kotlin/ATest.kt"));
+    }
+
+    #[test]
+    fn the_example_realm_reads_every_module_its_writer_and_artifacts_are_built_from() {
+        let example = named("example-realm").unwrap();
+        let modules = writer_modules("example-realm", &["realm", "typewriter-api"]);
+        assert!(modules.contains(&"extensions/basic".to_owned()));
+        assert!(modules.contains(&"runtime/realm".to_owned()));
+        assert!(modules.contains(&"extensions/conformance".to_owned()));
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for module in modules {
+            let build = format!("services/{module}/build.gradle.kts");
+            assert!(example.reads(&build), "{build}");
+            // A module of artifacts keeps its code in source parts instead of `main`.
+            let sources = root.join(format!("services/{module}/src"));
+            for part in std::fs::read_dir(sources).into_iter().flatten() {
+                let part = part.unwrap().file_name().into_string().unwrap();
+                if part.to_lowercase().contains("test") {
+                    continue;
+                }
+                let file = format!("services/{module}/src/{part}/kotlin/A.kt");
+                assert!(example.reads(&file), "{file}");
+            }
+        }
+        // The creation fixtures write here, and they are built on the testkit this feeds.
+        assert!(!example.reads("services/runtime/realm/src/test/resources/creation/a.json"));
     }
 
     /// Output a generator needs but does not list among its inputs would never make it run again.

@@ -71,8 +71,7 @@ extension ShowValueFields on WidgetTester {
             width: 420,
             child: DateTimePickerField(
               value: value,
-              includeDate: includeDate,
-              includeTime: true,
+              parts: includeDate ? DateTimeParts.both : DateTimeParts.time,
               enabled: enabled,
               readOnly: readOnly,
               onChanged: (next) => setState(() => value = next),

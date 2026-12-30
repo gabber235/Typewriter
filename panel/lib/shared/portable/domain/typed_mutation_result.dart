@@ -7,8 +7,8 @@ part "typed_mutation_result.freezed.dart";
 /// The outcome of applying a typed mutation to an owned resource.
 ///
 /// Success confirms the applied value and revision. Conflict exposes the
-/// current value so the editor can reconcile it. Invalid, unavailable, and
-/// permission outcomes remain distinct because each has different recovery.
+/// current value so the editor can reconcile it. Invalid and unavailable
+/// outcomes remain distinct because each has different recovery.
 /// Uncertain identifies a submission whose response was not observed.
 /// Replay belongs to the captured request in the submission journal.
 @freezed
@@ -28,9 +28,6 @@ sealed class TypedMutationResult with _$TypedMutationResult {
   @Assert("diagnostics.isNotEmpty", "Diagnostics must not be empty.")
   factory TypedMutationResult.invalid(List<EditorDiagnostic> diagnostics) =
       MutationInvalid;
-
-  const factory TypedMutationResult.permissionDenied(String message) =
-      MutationPermissionDenied;
 
   const factory TypedMutationResult.uncertain({
     required String message,

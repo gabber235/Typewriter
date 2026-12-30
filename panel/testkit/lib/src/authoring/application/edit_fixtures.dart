@@ -370,7 +370,7 @@ final class RelationEditFixture {
       ),
     );
     return RelationEditFixture._(
-      draft: AuthoringEdit.fromState(snapshot, catalog: checked),
+      draft: snapshot.edit(catalog: checked),
       occurrence: skir.LinkOccurrence(
         id: skir.LinkOccurrenceId(endpoint: endpoint, location: title),
         source: source,

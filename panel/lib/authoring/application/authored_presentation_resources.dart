@@ -28,6 +28,7 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
   PortableResourcesProjection _projectResources(
     skir.BindingRef source, {
     required PortableInvocationContext context,
+    List<skir.ResourceId> arrivals = const [],
   }) {
     final location = this.location(source, context: context);
     if (location == null) {
@@ -106,6 +107,37 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
           link: value,
           resourceProjection: resource,
           graph: _graphPlacement(record),
+          carries: authored.catalog.carries(record.configuration),
+          authoringOnly: authored.catalog.isAuthoringOnly(record.configuration),
+        ),
+      ));
+    }
+    for (final arrival in arrivals) {
+      final resource = projectResource(arrival, context: context);
+      final record = authored.resource(arrival);
+      if (resource == null ||
+          record == null ||
+          members.any((it) => it.$2.resource == arrival)) {
+        continue;
+      }
+      final endpoint = skir.EndpointId.defaultInstance;
+      final target = skir.LinkTarget(
+        resource: arrival,
+        opposite: null,
+        inlet: null,
+      );
+      members.add((
+        positions.length,
+        PortableResourceMember(
+          resource: arrival,
+          occurrence: skir.LinkOccurrence(
+            id: skir.LinkOccurrenceId(endpoint: endpoint, location: location),
+            source: location.resource,
+            target: target,
+          ),
+          link: skir.DataValue.createLink(endpoint: endpoint, target: target),
+          resourceProjection: resource,
+          graph: _graphPlacement(record),
         ),
       ));
     }
@@ -124,9 +156,11 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         ..addAll(_pointsOn(location.resource, context))
         ..addAll(_visitingUses(memberList, context));
     }
-    final ids = memberList.map((member) => member.resource).toSet();
+    final shown = _withFlow(memberList);
+    final ids = shown.map((member) => member.resource).toSet();
     final edges = <PortableResourceEdge>[];
-    for (final link in authored.links) {
+    // What a formula reads of another entry is no way to go, so it is no line.
+    for (final link in authored.drawnLinks) {
       if (!ids.contains(link.first) || !ids.contains(link.second)) continue;
       final stored = switch ((link.firstLocation, link.secondLocation)) {
         (final path?, _) => skir.ValueLocation(
@@ -140,25 +174,49 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         _ => null,
       };
       if (stored == null) continue;
+      final relation = relations[link.contract];
+      final at = link.firstLocation;
       edges.add(
         PortableResourceEdge(
           source: link.first,
           target: link.second,
           link: stored,
+          outlet: switch (at?.segments.firstOrNull) {
+            skir.PathSegment_fieldWrapper(:final value) => value.name,
+            _ => null,
+          },
+          at: at == null || relation == null
+              ? null
+              : skir.LinkOccurrence(
+                  id: skir.LinkOccurrenceId(
+                    endpoint: relation.first.id,
+                    location: skir.ValueLocation(
+                      resource: link.first,
+                      path: at,
+                    ),
+                  ),
+                  source: link.first,
+                  target: skir.LinkTarget(
+                    resource: link.second,
+                    opposite: link.secondLocation,
+                    inlet: link.inlet,
+                  ),
+                ),
+          share: at == null ? null : _shareAt(link.first, at),
         ),
       );
     }
     final ownership = authored.relations;
     final timeline = <skir.ResourceId, List<PortableTimelineCueProjection>>{};
-    for (final member in memberList) {
+    for (final member in shown) {
       final visited = <skir.ResourceId>{member.resource};
       timeline[member.resource] = [
         for (final target in _ownedTimelineTargets(member.resource, ownership))
-          ?_timelineCue(target, ids, visited, ownership),
+          ?_timelineCue(target, ids, visited, ownership, context),
       ];
     }
     return PortableResourcesProjection(
-      members: memberList,
+      members: shown,
       edges: edges,
       timeline: timeline,
       problem: switch ({
@@ -169,6 +227,32 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         _ => null,
       },
     );
+  }
+
+  /// The part of the weights in its list that the item around the link at
+  /// [link] has, or null where nothing weighs the links.
+  double? _shareAt(skir.ResourceId resource, skir.ValuePath link) {
+    if (link.segments.length < 3) return null;
+    final list = switch (authored
+        .resource(resource)
+        ?.readAt(skir.ValuePath(segments: link.segments.take(1).toList()))) {
+      PortablePathValue(:final value) => value.authoredItems,
+      _ => null,
+    };
+    double weight(skir.ListItem item) => max(
+      0,
+      item.value.authoredField("weight")?.authoredInteger?.toDouble() ?? 0,
+    );
+    final all = [
+      for (final item in list ?? const <skir.ListItem>[]) weight(item),
+    ];
+    final whole = all.sum;
+    final own = list?.firstWhereOrNull(
+      (item) =>
+          link.segments.elementAt(1) ==
+          skir.PathSegment.createItem(id: item.id),
+    );
+    return own == null || whole == 0 ? null : weight(own) / whole;
   }
 
   /// The inlets and outlets that are on [page].
@@ -298,23 +382,14 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     required PortableInvocationContext context,
   }) => _pageEdit(context, "Move timeline elements", (operation) {
     for (final change in changes) {
+      if (change.owner case final owner?) {
+        operation.giveTo(owner, change.resource);
+      }
       operation.moveTimelinePlacement(
         change.resource,
         change.startFrame,
         change.endFrame,
       );
-    }
-  });
-
-  PortablePresentationWriteResult _removeMember(
-    PortableResourceMember member, {
-    required bool delete,
-    required PortableInvocationContext context,
-  }) => _pageEdit(context, "Change resources", (operation) {
-    if (delete) {
-      operation.delete(member.resource);
-    } else {
-      operation.disconnect(member.occurrence);
     }
   });
 
@@ -370,25 +445,69 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         _ => null,
       };
 
+  /// Tells each of [members] apart by how the others can lead to it.
+  List<PortableResourceMember> _withFlow(List<PortableResourceMember> members) {
+    if (members.every((member) => member.graph == null)) return members;
+    final outlets = <skir.TypeSelection, List<LinkOutletField>>{};
+    for (final member in members) {
+      outlets[member.resourceProjection.configuration] ??= authored
+          .linkOutletsOf(member.resource);
+    }
+    // An event can follow on another entry like any other, so only the lines of
+    // the page tell where something begins. What a formula reads draws none.
+    final ids = {for (final member in members) member.resource};
+    final lines = [
+      for (final link in authored.drawnLinks)
+        if (ids.contains(link.first) && ids.contains(link.second)) link,
+    ];
+    final leaves = {for (final line in lines) line.first};
+    final follows = {for (final line in lines) line.second};
+    ResourceFlow flowOf(PortableResourceMember member) {
+      final ways = outlets[member.resourceProjection.configuration]!;
+      if (ways.any((way) => way.weighs)) {
+        return ResourceFlow.chooses;
+      }
+      return leaves.contains(member.resource) &&
+              !follows.contains(member.resource)
+          ? ResourceFlow.begins
+          : ResourceFlow.goesOn;
+    }
+
+    return [
+      for (final member in members)
+        member.copyWith(
+          flow: flowOf(member),
+          exits: [
+            for (final way in outlets[member.resourceProjection.configuration]!)
+              way.name,
+          ],
+        ),
+    ];
+  }
+
   PortableTimelineCueProjection? _timelineCue(
     skir.ResourceId resource,
     Set<skir.ResourceId> direct,
     Set<skir.ResourceId> visited,
     AuthoringRelationIndex relations,
+    PortableInvocationContext context,
   ) {
     if (direct.contains(resource) || !visited.add(resource)) return null;
     final record = authored.resource(resource);
-    if (record == null) return null;
+    final projected = projectResource(resource, context: context);
+    if (record == null || projected == null) return null;
     final placement = _timelinePlacement(record);
     if (placement == null) return null;
     final children = <PortableTimelineCueProjection>[];
     for (final target in _ownedTimelineTargets(resource, relations)) {
-      final child = _timelineCue(target, direct, visited, relations);
+      final child = _timelineCue(target, direct, visited, relations, context);
       if (child != null) children.add(child);
     }
     return PortableTimelineCueProjection(
-      resource: resource,
-      label: authored.catalog.appearanceOf(record).label,
+      resourceProjection: projected,
+      kind: resourceKind(
+        authored.catalog.typeSelectionName(record.configuration),
+      ),
       placement: placement,
       children: children,
     );

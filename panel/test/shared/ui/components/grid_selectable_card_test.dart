@@ -17,7 +17,7 @@ void main() {
             baseColor: Colors.blue,
             badgeLabel: "Custom",
             header: Icon(Icons.dns, size: 32),
-            footer: StatusIndicator(isOnline: false),
+            footer: ConnectionIndicator(isOnline: false),
           ),
         ),
       ),
@@ -25,6 +25,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(panel.shows("A service name that needs three lines"), isTrue);
-    expect(panel.shows("Never"), isTrue);
+    expect(panel.shows("Never connected"), isTrue);
   });
 }

@@ -6,7 +6,7 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 /// One operation a Realm offers on its resources, as its declaration
 /// presents it.
 ///
-/// The [effect] is what running the operation does to the document; the
+/// The [effect] is what a run of the operation does to the document; the
 /// Realm double prepares it as the operation's preview and keeps the result
 /// once the user confirms. A [disabledBecause] reason makes the Realm offer
 /// the operation disabled.
@@ -17,16 +17,46 @@ final class RealmOperation {
     String? label,
     this.inspector = RealmOperationInspector.outlined,
     this.shortcut,
-    this.confirmation,
+    this.consequence,
+    this.consequenceOf,
     this.effect,
     this.disabledBecause,
-  }) : label = label ?? name;
+  }) : label = label ?? name,
+       _published = null,
+       availability = null,
+       destinations = null;
+
+  /// The operation a Realm published as [definition], with what running it does
+  /// to the document. The catalog that declares it already holds its capability.
+  RealmOperation.published(
+    skir.ResourceOperationDefinition definition, {
+    required this.effect,
+    required this.availability,
+    this.consequenceOf,
+    this.destinations,
+  }) : _published = definition,
+       name = definition.id.declaration,
+       label = definition.presentation.label,
+       group = definition.presentation.group,
+       inspector = switch (definition.presentation.inspector) {
+         skir.OperationInspector_buttonWrapper(
+           value: skir.ButtonVariant.filled,
+         ) =>
+           RealmOperationInspector.filled,
+         skir.OperationInspector_buttonWrapper() =>
+           RealmOperationInspector.outlined,
+         _ => RealmOperationInspector.hidden,
+       },
+       shortcut = definition.presentation.shortcut,
+       consequence = null,
+       disabledBecause = null;
 
   /// Duplicates the selected resources; an edit button in the inspector.
   const RealmOperation.duplicate({String? disabledBecause})
     : this(
         "Duplicate",
         group: skir.OperationGroup.edit,
+        shortcut: skir.OperationShortcut.duplicate,
         disabledBecause: disabledBecause,
       );
 
@@ -41,22 +71,20 @@ final class RealmOperation {
         disabledBecause: disabledBecause,
       );
 
-  /// Deletes the selected resources after the user confirms; bound to the
-  /// delete key and shown as a destructive filled button.
+  /// Deletes the selected resources once the user held it, which undo takes
+  /// back; bound to the delete key and shown as a destructive filled button.
   const RealmOperation.delete({String? disabledBecause})
     : this(
         "Delete",
         group: skir.OperationGroup.destructive,
         inspector: RealmOperationInspector.filled,
         shortcut: skir.OperationShortcut.delete,
-        confirmation: const RealmConfirmation(
-          title: "Delete resources",
-          message: "Delete the selected resources?",
-          confirm: "Delete",
-        ),
+        consequence: const RealmConsequence.undoable(),
         effect: _delete,
         disabledBecause: disabledBecause,
       );
+
+  final skir.ResourceOperationDefinition? _published;
 
   /// The declaration name; also names its capability.
   final String name;
@@ -64,22 +92,81 @@ final class RealmOperation {
   final skir.OperationGroup group;
   final RealmOperationInspector inspector;
   final skir.OperationShortcut? shortcut;
-  final RealmConfirmation? confirmation;
-  final void Function(AuthoringEdit edit, List<skir.ResourceId> targets)?
-  effect;
+  final RealmConsequence? consequence;
+
+  /// What it leads to on the selected resources, where that differs.
+  final RealmConsequence? Function(
+    AuthoringDocument document,
+    List<skir.ResourceId> targets,
+  )?
+  consequenceOf;
+  final void Function(RealmOperationRun run)? effect;
   final String? disabledBecause;
 
-  static void _delete(AuthoringEdit edit, List<skir.ResourceId> targets) {
-    for (final target in targets) {
-      edit.delete(target);
-    }
+  /// Whether the operation is offered on the selected resources; null offers it
+  /// on every resource.
+  final skir.OperationAvailability Function(
+    AuthoringDocument document,
+    List<skir.ResourceId> targets,
+  )?
+  availability;
+
+  /// The resources the operation's drop field takes for the selected ones; null
+  /// takes none.
+  final Set<skir.ResourceId> Function(
+    AuthoringDocument document,
+    List<skir.ResourceId> targets,
+  )?
+  destinations;
+
+  static void _delete(RealmOperationRun run) =>
+      run.targets.forEach(run.edit.delete);
+
+  /// Whether the Realm offers this on [targets] of [document].
+  skir.OperationAvailability _on(
+    AuthoringDocument document,
+    List<skir.ResourceId> targets,
+  ) => switch (disabledBecause) {
+    final reason? => skir.OperationAvailability.wrapDisabled(reason),
+    null =>
+      definition.targets.cardinality == skir.OperationCardinality.single &&
+              targets.length != 1
+          ? skir.OperationAvailability.hidden
+          : availability?.call(document, targets) ??
+                skir.OperationAvailability.enabled,
+  };
+
+  skir.Consequence? _leadsTo(
+    AuthoringDocument document,
+    List<skir.ResourceId> targets,
+  ) => (consequenceOf?.call(document, targets) ?? consequence)?.told;
+
+  /// The fields of this operation's input that hold nothing yet in [input].
+  List<String> _missingFrom(AuthoringDocument document, skir.DataValue? input) {
+    final type = document.catalog.snapshot.capabilities
+        .whereType<skir.CapabilityDefinition_authoringWrapper>()
+        .firstWhereOrNull((it) => it.value.capabilityId == capability)
+        ?.value
+        .input
+        ?.type;
+    final use = type == null ? null : document.catalog.namedUse(type);
+    if (use == null) return const [];
+    return [
+      for (final field in document.catalog.fields(selectionOfUse(use)))
+        if (field.type is! skir.TypeUse_nullableWrapper &&
+            (input?.authoredField(field.template.key)?.authoredPayload ??
+                    skir.DataValue.unfilled) ==
+                skir.DataValue.unfilled)
+          field.template.key,
+    ];
   }
 
   /// The capability that prepares this operation.
   skir.CapabilityId get capability =>
-      skir.CapabilityId(value: "operations:$name");
+      _published?.capability ?? skir.CapabilityId(value: "operations:$name");
 
   skir.ResourceOperationDefinition get definition =>
+      _published ??
       skir.ResourceOperationDefinition(
         id: skir.ResourceOperationId(
           artifact: "typewriter",
@@ -106,7 +193,6 @@ final class RealmOperation {
           tone: group == skir.OperationGroup.destructive
               ? skir.HeaderActionTone.destructive
               : skir.HeaderActionTone.neutral,
-          confirmation: null,
           inspector: switch (inspector) {
             RealmOperationInspector.hidden => skir.OperationInspector.hidden,
             RealmOperationInspector.outlined =>
@@ -122,20 +208,68 @@ final class RealmOperation {
   String toString() => name;
 }
 
+/// One run of an operation: what it is given and what it does.
+final class RealmOperationRun {
+  RealmOperationRun(this.edit, this.targets, this.input);
+
+  /// The change the run prepares.
+  final AuthoringEdit edit;
+
+  /// The selected resources.
+  final List<skir.ResourceId> targets;
+
+  /// What the user filled in; null for an operation that asks nothing.
+  final skir.DataValue? input;
+
+  /// The resources selected after the run; null keeps the selection.
+  List<skir.ResourceId>? selection;
+
+  /// The resource the user chose for the input [field].
+  skir.ResourceId chosen(String field) =>
+      skir.ResourceId(value: input!.authoredField(field)!.authoredString!);
+
+  /// The point on a graph the user chose for the input [field], if any.
+  Offset? anchor(String field) {
+    final point = input?.authoredField(field);
+    return switch ((
+      point?.authoredField("x")?.authoredPayload,
+      point?.authoredField("y")?.authoredPayload,
+    )) {
+      (
+        skir.DataValue_floatWrapper(value: final x),
+        skir.DataValue_floatWrapper(value: final y),
+      ) =>
+        Offset(x, y),
+      _ => null,
+    };
+  }
+}
+
 /// How the inspector shows an operation.
 enum RealmOperationInspector { hidden, outlined, filled }
 
-/// The confirmation a Realm asks before it applies an operation.
-final class RealmConfirmation {
-  const RealmConfirmation({
-    required this.title,
-    required this.message,
-    required this.confirm,
-  });
+/// What an operation leads to, as its declaration tells it.
+final class RealmConsequence {
+  const RealmConsequence.undoable({this.outcome, this.readFirst})
+    : _weight = HoldWeight.light;
+  const RealmConsequence.repairable({this.outcome, this.readFirst})
+    : _weight = HoldWeight.heavy;
+  const RealmConsequence.forGood({this.outcome, this.readFirst})
+    : _weight = HoldWeight.permanent;
 
-  final String title;
-  final String message;
-  final String confirm;
+  final HoldWeight _weight;
+  final String? outcome;
+  final String? readFirst;
+
+  skir.Consequence get told => skir.Consequence(
+    outcome: outcome == null ? null : textLiteral(outcome!),
+    recovery: switch (_weight) {
+      HoldWeight.light => skir.Recovery.undo,
+      HoldWeight.heavy => skir.Recovery.byHand,
+      HoldWeight.permanent => skir.Recovery.never,
+    },
+    readFirst: readFirst == null ? null : textLiteral(readFirst!),
+  );
 }
 
 /// The authoring side of one Realm: its saved document, the saves it
@@ -156,17 +290,26 @@ final class FakeRealm {
     required this.name,
     required AuthoringDocument document,
     List<RealmOperation> operations = const [],
+    this.starts = const {},
+    this.answers,
+    skir.PublicationView? review,
   }) : _operations = operations,
        _observation = AsyncData(
          _withWindow(_withCapabilities(document, operations)),
        ) {
+    // The Realm names every state it saves, and the panel refuses to read from
+    // one without a name.
+    if (this.document.confirmedObservation == null) {
+      _observation = AsyncData(_withObservation(this.document));
+    }
     publication = TestPublicationRepository(
       scope,
       initial: PublicationObservation.available(
-        skir.PublicationView(
-          id: skir.PublicationViewId(value: "test:empty"),
-          status: skir.PublicationStatus.createEmpty(notices: const []),
-        ),
+        review ??
+            skir.PublicationView(
+              id: skir.PublicationViewId(value: "test:empty"),
+              status: skir.PublicationStatus.createEmpty(notices: const []),
+            ),
       ),
     );
   }
@@ -174,6 +317,28 @@ final class FakeRealm {
   final AuthoringScope scope;
   final String name;
   final List<RealmOperation> _operations;
+
+  /// The operations as the Realm lists them, by group and place in it.
+  late final List<RealmOperation> _inOrder = _operations.sortedByCompare(
+    (operation) => operation.definition,
+    (left, right) {
+      final (one, other) = (left.presentation, right.presentation);
+      final group =
+          operationGroupRank(one.group) - operationGroupRank(other.group);
+      if (group != 0) return group;
+      final order = one.order.compareTo(other.order);
+      if (order != 0) return order;
+      return left.capability.value.compareTo(right.capability.value);
+    },
+  );
+
+  /// How the Realm starts a record of a type. One without a start begins with
+  /// the catalog default of every field.
+  final RealmStarts starts;
+
+  /// What the Realm of the content answers about its formulas; null leaves them
+  /// as they are stored, since only a Realm understands them.
+  final RealmAnswers? answers;
   AsyncValue<AuthoringDocument> _observation;
   final _listeners = <void Function()>[];
   final _saves = <RealmSave>[];
@@ -182,9 +347,17 @@ final class FakeRealm {
   /// How long the Realm takes to answer a request.
   Duration latency = Duration.zero;
 
+  /// Whether it stands in for every other Realm too, for a person who switches
+  /// between them. Otherwise asking for another one is a mistake.
+  bool servesEveryRealm = false;
+
   /// Whether saves wait in [saves] for the test to answer them; otherwise
   /// the Realm confirms each one after [latency].
   bool holdSaves = false;
+
+  /// What someone else saves just before the next save of the panel arrives,
+  /// which the Realm then refuses as a conflict.
+  void Function(AuthoringEdit edit)? savedFirst;
 
   /// The error the next refresh of the saved document fails with; null
   /// lets refreshes read the saved document.
@@ -201,7 +374,7 @@ final class FakeRealm {
   answerPrepareStep;
 
   /// Replaces where the Realm lets dragged resources land; by default
-  /// nowhere.
+  /// where the seeded operations take them.
   Future<skir.ResolveDropCandidatesResult> Function(
     skir.ResolveDropCandidatesRequest request,
   )?
@@ -239,8 +412,8 @@ final class FakeRealm {
   )?
   answerReadCollection;
 
-  /// Answers what a formula can read at its caret; by default nothing, since
-  /// only the Realm understands formulas.
+  /// Replaces what a formula can read at its caret; by default what [answers]
+  /// hold.
   Future<skir.CompleteFormulaResponse> Function(
     skir.CompleteFormulaRequest request,
   )?
@@ -265,8 +438,8 @@ final class FakeRealm {
   )?
   answerComputation;
 
-  /// Answers how a saved formula reads now; by default as it is stored,
-  /// since only the Realm understands formulas.
+  /// Replaces how a saved formula reads now; by default as [answers] hold it,
+  /// else as it is stored.
   Future<skir.DisplayFormulaResponse> Function(
     skir.DisplayFormulaRequest request,
   )?
@@ -288,8 +461,8 @@ final class FakeRealm {
         names: const [],
       );
 
-  /// Answers what the text of a formula means; by default that it is right and
-  /// nothing more, since only the Realm understands formulas.
+  /// Replaces what the text of a formula means; by default what [answers] hold,
+  /// else that it is right and nothing more.
   Future<skir.ExplainFormulaResponse> Function(
     skir.ExplainFormulaRequest request,
   )?
@@ -384,10 +557,42 @@ final class FakeRealm {
     }
   }
 
+  /// Where each operation offered on [targets] takes them.
+  Iterable<(RealmOperation, Set<skir.ResourceId>)> _dropsOf(
+    List<skir.ResourceId> targets,
+  ) sync* {
+    for (final operation in _operations) {
+      final destinations = operation.destinations;
+      if (destinations == null ||
+          operation.definition.drop == null ||
+          operation._on(document, targets) !=
+              skir.OperationAvailability.enabled) {
+        continue;
+      }
+      yield (operation, destinations(document, targets));
+    }
+  }
+
+  /// What the operation field [source] names offers; everything for one of an
+  /// operation without [RealmOperation.destinations].
+  Set<skir.ResourceId> _operationCandidates(
+    skir.OperationCandidateCollection source,
+    Iterable<skir.ResourceId> all,
+  ) =>
+      _operations
+          .firstWhereOrNull(
+            (operation) => source.capability.value.startsWith(
+              "${operation.capability.value}/candidates/",
+            ),
+          )
+          ?.destinations
+          ?.call(document, source.invocation.targets.toList()) ??
+      all.toSet();
+
   /// Reads the resources whose name holds the search text, ordered by name and
   /// ID, from the saved document with the caller's unsaved edits over it, and
-  /// only those asked for by name when any are. For a link it reads what the
-  /// panel itself plans as targets. It applies no other restriction and ranks
+  /// only those asked for by name, type or saved owner when any are. For a link it
+  /// reads what the panel itself plans as targets. It applies no other restriction and ranks
   /// nothing; the Realm's own tests prove those.
   skir.ReadCollectionResponse readCollection(
     skir.ReadCollectionRequest request,
@@ -405,9 +610,24 @@ final class FakeRealm {
     };
     request.context.overlay.removals.forEach(working.remove);
     final text = request.search.toLowerCase();
+    // The links are the saved ones, also those of an unsaved edit.
+    final kept = switch (request.filter) {
+      null => working.keys.toSet(),
+      final filter =>
+        saved
+            .copyWith(
+              entries: {
+                for (final MapEntry(key: id, value: record) in working.entries)
+                  id: skir.AuthoringResource(id: id, content: record),
+              },
+            )
+            .resourcesMatching(filter),
+    };
     final offered = switch (request.source) {
       skir.CollectionReadSource_linkTargetsWrapper(:final value) =>
         _linkTargets(value, saved.catalog, working),
+      skir.CollectionReadSource_operationCandidatesWrapper(:final value) =>
+        _operationCandidates(value, working.keys),
       _ => working.keys.toSet(),
     };
     final found =
@@ -416,6 +636,7 @@ final class FakeRealm {
             if (saved.catalog.appearanceOf(record).label.toLowerCase()
                 case final name
                 when offered.contains(id) &&
+                    kept.contains(id) &&
                     (request.among?.contains(id) ?? true) &&
                     name.contains(text))
               (name, id),
@@ -599,6 +820,7 @@ final class FakeRealm {
       },
       replay: SubmissionReplay.identicalRequest,
       send: () async {
+        if (away) return _unanswered;
         final response = await _answer(() => _undo(request));
         return response is skir.UndoAuthoringCommitResponse_committedWrapper
             ? SubmissionResult.confirmed(response)
@@ -608,6 +830,11 @@ final class FakeRealm {
               );
       },
     ),
+  );
+
+  /// What a request comes to while the Realm is [away].
+  static const _unanswered = SubmissionResult<Never>.undelivered(
+    message: "Nothing answered; the service may be away",
   );
 
   Future<skir.CommitPreparedEditResponse> _receive(
@@ -623,6 +850,16 @@ final class FakeRealm {
             first == commit.edit
                 ? _committedReply
                 : _submissionReused(commit.submission.key),
+          ),
+        ),
+      );
+    } else if (savedFirst case final change?) {
+      savedFirst = null;
+      remoteChange(change);
+      unawaited(
+        _reply(
+          () => save.reject(
+            skir.CommitPreparedEditResponse.wrapConflictError(const []),
           ),
         ),
       );
@@ -646,7 +883,7 @@ final class FakeRealm {
   /// stories; the panel reaches it through [overrides].
   late final RealmEditPersistence persistence = RealmEditPersistence(
     // Resources are named as the panel's Realm persistence names them, so
-    // the Realm's inbox and activity attribute these saves to the Realm.
+    // the Realm's changes attribute these saves to the Realm.
     reservations: (edits) => {
       for (final edit in edits)
         for (final resource in edit.editedResources)
@@ -670,9 +907,7 @@ final class FakeRealm {
         }
         if (away) {
           missedSaves++;
-          return const SubmissionResult.undelivered(
-            message: "Nothing answered; the service may be away",
-          );
+          return _unanswered;
         }
         final response = await _receive(commit);
         return switch (response) {
@@ -707,10 +942,10 @@ final class FakeRealm {
         throw StateError("The Realm double changes no type arguments"),
     prepareValue: (request) =>
         answerPrepareValue?.call(request) ??
-        _answer(() => document.prepareValue(request)),
+        _answer(() => document.prepareValue(request, starts: starts)),
     prepareStep: (step) =>
         answerPrepareStep?.call(step) ??
-        _answer(() => document.prepareStep(step)),
+        _answer(() => document.prepareStep(step, starts: starts)),
     invokeCommand: ({required capabilityId, required payload}) async =>
         throw StateError("The Realm double runs no commands"),
     compute:
@@ -726,31 +961,42 @@ final class FakeRealm {
       return answerReadCollection?.call(request) ??
           _answer(() => readCollection(request));
     },
-    completeFormula: (request) {
-      _formulaCompletions.add(request);
-      return answerCompleteFormula?.call(request) ??
+    formulas: AuthoredFormulas(
+      complete: (request) {
+        _formulaCompletions.add(request);
+        return answerCompleteFormula?.call(request) ??
+            _answer(
+              () =>
+                  answers?.completeFormula(request, document) ??
+                  skir.CompleteFormulaResponse.createCompletions(
+                    items: const [],
+                  ),
+            );
+      },
+      display: (request) {
+        _formulaDisplays.add(request);
+        return answerDisplayFormula?.call(request) ??
+            _answer(
+              () =>
+                  answers?.displayFormula(request.at, document) ??
+                  _storedDisplay(request.at),
+            );
+      },
+      explain: (request) =>
+          answerExplainFormula?.call(request) ??
           _answer(
             () =>
-                skir.CompleteFormulaResponse.createCompletions(items: const []),
-          );
-    },
-    displayFormula: (request) {
-      _formulaDisplays.add(request);
-      return answerDisplayFormula?.call(request) ??
-          _answer(() => _storedDisplay(request.at));
-    },
-    explainFormula: (request) =>
-        answerExplainFormula?.call(request) ??
-        _answer(
-          () => skir.ExplainFormulaResponse.wrapExplanation(
-            skir.FormulaExplanation.defaultInstance,
+                answers?.explainFormula(request) ??
+                skir.ExplainFormulaResponse.wrapExplanation(
+                  skir.FormulaExplanation.defaultInstance,
+                ),
           ),
-        ),
-    prepareInputFixes: (request) =>
-        answerPrepareInputFixes?.call(request) ??
-        _answer(
-          () => skir.PrepareInputFixesResponse.createFixes(items: const []),
-        ),
+      prepareFixes: (request) =>
+          answerPrepareInputFixes?.call(request) ??
+          _answer(
+            () => skir.PrepareInputFixesResponse.createFixes(items: const []),
+          ),
+    ),
     offerTypes: (request) =>
         answerOfferTypes?.call(request) ??
         _answer(() => skir.OfferTypesResponse.createOffered(types: const [])),
@@ -772,23 +1018,39 @@ final class FakeRealm {
           () => skir.ResolveResourceOperationsResult.wrapResolved(
             skir.ResolvedResourceOperations(
               operations: [
-                for (final operation in _operations)
-                  skir.ResolvedResourceOperation(
-                    definition: operation.definition,
-                    availability: switch (operation.disabledBecause) {
-                      null => skir.OperationAvailability.enabled,
-                      final reason => skir.OperationAvailability.wrapDisabled(
-                        reason,
+                for (final operation in _inOrder)
+                  if (operation._on(
+                        document,
+                        request.invocation.targets.toList(),
+                      )
+                      case final availability
+                      when availability != skir.OperationAvailability.hidden)
+                    skir.ResolvedResourceOperation(
+                      definition: operation.definition,
+                      availability: availability,
+                      consequence: operation._leadsTo(
+                        document,
+                        request.invocation.targets.toList(),
                       ),
-                    },
-                  ),
+                    ),
               ],
             ),
           ),
         ),
     resolveDropCandidates: (request) =>
         answerDropCandidates?.call(request) ??
-        _answer(() => skir.ResolveDropCandidatesResult.wrapResolved(const [])),
+        _answer(
+          () => skir.ResolveDropCandidatesResult.wrapResolved([
+            for (final (operation, destinations) in _dropsOf(
+              request.invocation.targets.toList(),
+            ))
+              skir.DropCandidates(
+                operation: operation.definition.id,
+                destinations: destinations,
+                complete: true,
+              ),
+          ]),
+        ),
     prepareAuthoringAction: (request) =>
         answerPrepareAction?.call(request) ??
         _answer(() {
@@ -800,21 +1062,40 @@ final class FakeRealm {
               "The Realm offers no operation for ${action.capability.value}",
             ),
           );
-          final edit = AuthoringEdit.fromDocument(document);
-          operation.effect?.call(edit, request.invocation.targets.toList());
-          final confirmation = operation.confirmation;
+          final missing = operation._missingFrom(document, action.input);
+          if (missing.isNotEmpty) {
+            return skir.AuthoringActionResult.createNeedsInput(
+              invocationId: request.invocation.invocationId,
+              inputRevision: request.inputRevision,
+              normalizedInput: action.input,
+              problems: [
+                for (final field in missing)
+                  skir.OperationInputProblem(
+                    path: editorRootPath.field(field),
+                    code: "required",
+                    message: "Complete this input",
+                  ),
+              ],
+              choices: const [],
+            );
+          }
+          final run = RealmOperationRun(
+            AuthoringEdit.fromDocument(document),
+            request.invocation.targets.toList(),
+            action.input,
+          );
+          operation.effect?.call(run);
           return skir.AuthoringActionResult.createPreview(
             invocationId: request.invocation.invocationId,
             inputRevision: request.inputRevision,
-            edit: edit.prepare(),
-            confirmation: confirmation == null
-                ? null
-                : skir.OperationConfirmation(
-                    title: confirmation.title,
-                    message: confirmation.message,
-                    confirmationLabel: confirmation.confirm,
-                  ),
-            selection: skir.OperationSelectionEffect.unchanged,
+            edit: run.edit.prepare(),
+            consequence: operation._leadsTo(document, run.targets),
+            selection: switch (run.selection) {
+              final selected? => skir.OperationSelectionEffect.wrapReplace(
+                selected,
+              ),
+              null => skir.OperationSelectionEffect.unchanged,
+            },
           );
         }),
   );
@@ -852,7 +1133,8 @@ final class FakeRealm {
   ];
 
   T _serve<T>(skir.RecordId organization, skir.RecordId realm, T value) {
-    if (organization != scope.organizationId || realm != scope.realmId) {
+    if (!servesEveryRealm &&
+        (organization != scope.organizationId || realm != scope.realmId)) {
       throw StateError(
         "The test world seeds the realm $name at $scope, "
         "not ${AuthoringScope(organizationId: organization, realmId: realm)}",
@@ -984,41 +1266,103 @@ AuthoringDocument _withCapabilities(
     ..capabilities = [
       ...document.catalog.snapshot.capabilities,
       for (final operation in operations)
-        skir.CapabilityDefinition.createAuthoring(
-          capabilityId: operation.capability,
-          targets: operation.definition.targets,
-          input: null,
-        ),
+        if (operation._published == null)
+          skir.CapabilityDefinition.createAuthoring(
+            capabilityId: operation.capability,
+            targets: operation.definition.targets,
+            input: null,
+          ),
     ];
   return document.copyWith(catalog: CheckedEditorCatalog(snapshot.toFrozen()));
 }
 
-/// How the Realm double prepares values: from the catalog defaults of the
-/// saved document.
+/// The fields a Realm starts a record of each type with, by the type and its
+/// arguments.
+typedef RealmStarts = Map<skir.TypeSelection, List<skir.FieldValue>>;
+
+/// How the Realm double prepares values: from how the Realm starts a type, or
+/// from the catalog defaults of the saved document.
 extension RealmPreparation on AuthoringDocument {
+  /// The fields a record of [selection] starts with, where [supplied] wins.
+  List<skir.FieldValue> _startingFields(
+    skir.TypeSelection selection,
+    RealmStarts starts, [
+    Iterable<skir.FieldValue> supplied = const [],
+  ]) {
+    final leads = catalog.snapshot.chainInputs.links.any(
+      (link) => link.definition == selection.definition,
+    );
+    final known = {
+      if (leads)
+        for (final field in catalog.fields(selection))
+          if (catalog.namedUse(field.type) case final use?
+              when field.template.key == "condition")
+            field.template.key: _always(use),
+      for (final field in starts[selection] ?? const <skir.FieldValue>[])
+        field.name: field.value,
+      for (final field in supplied) field.name: field.value,
+    };
+    return [
+      for (final field in catalog.fields(selection))
+        skir.FieldValue(
+          name: field.template.key,
+          value:
+              known[field.template.key] ??
+              field.fallback?.value ??
+              _startingValue(field.type, starts),
+        ),
+    ];
+  }
+
+  /// The engine starts every link of a chain without a condition.
+  skir.DataValue _always(skir.NamedTypeUse condition) =>
+      skir.DataValue.createNamed(
+        actualType: condition.member("Value"),
+        payload: skir.DataValue.createRecord(
+          fields: [
+            skir.FieldValue(
+              name: "value",
+              value: skir.DataValue.wrapBoolean(true),
+            ),
+          ],
+        ),
+      );
+
+  /// How a value of [type] starts: a record with the fields it starts with.
+  skir.DataValue _startingValue(skir.TypeUse? type, RealmStarts starts) {
+    final named = catalog.namedUse(type);
+    final started = defaultValue(type);
+    if (named == null || started != skir.DataValue.unfilled) return started;
+    final form = catalog.published(named.definition)?.definition.representation;
+    return switch (form) {
+      skir.RepresentationTemplate_recordWrapper() when form.isInstantiable =>
+        skir.DataValue.createNamed(
+          actualType: named,
+          payload: skir.DataValue.createRecord(
+            fields: _startingFields(selectionOfUse(named), starts),
+          ),
+        ),
+      _ => started,
+    };
+  }
+
   /// The value the Realm double prepares for [request]: what the request
-  /// supplies, else every field's catalog default.
-  skir.PreparedValue prepareValue(skir.ValuePreparationRequest request) {
+  /// supplies, else how its type starts.
+  skir.PreparedValue prepareValue(
+    skir.ValuePreparationRequest request, {
+    RealmStarts starts = const {},
+  }) {
     if (catalog.snapshot.generation != request.catalog) {
       throw StateError("The Realm's catalog changed");
     }
-    final defaults = this;
     if (request.target case skir.PreparationTarget_valueWrapper(:final value)) {
       final named = catalog.namedUse(value);
       final prepared = named == null
-          ? defaults.defaultValue(value)
+          ? defaultValue(value)
           : skir.DataValue.createNamed(
               actualType: named,
               payload: skir.DataValue.createRecord(
-                fields: [
-                  for (final field in catalog.fields(selectionOfUse(named)))
-                    skir.FieldValue(
-                      name: field.template.key,
-                      value:
-                          field.fallback?.value ??
-                          defaults.defaultValue(field.type),
-                    ),
-                ],
+                fields: _startingFields(selectionOfUse(named), starts),
               ),
             );
       return skir.PreparedValue(
@@ -1034,20 +1378,11 @@ extension RealmPreparation on AuthoringDocument {
         skir.AuthoringRecord(
           types: const [],
           configuration: request.recordSelection,
-          fields: [
-            for (final field in catalog.fields(request.recordSelection))
-              skir.FieldValue(
-                name: field.template.key,
-                value:
-                    request.recordSuppliedFields
-                        .firstWhereOrNull(
-                          (value) => value.name == field.template.key,
-                        )
-                        ?.value ??
-                    field.fallback?.value ??
-                    defaults.defaultValue(field.type),
-              ),
-          ],
+          fields: _startingFields(
+            request.recordSelection,
+            starts,
+            request.recordSuppliedFields,
+          ),
         ),
       ),
       findings: const [],
@@ -1055,11 +1390,14 @@ extension RealmPreparation on AuthoringDocument {
   }
 
   /// The Realm double's answer to one preparation step: the record with
-  /// what the step supplies and catalog defaults, asking for every field
+  /// what the step supplies over how its type starts, asking for every field
   /// still unfilled. Only a resource has the arguments its content computes,
   /// so a record of such a type is refused. Native constructor captures
   /// belong to Realm tests.
-  skir.PrepareValueResult prepareStep(skir.PreparationOperation operation) {
+  skir.PrepareValueResult prepareStep(
+    skir.PreparationOperation operation, {
+    RealmStarts starts = const {},
+  }) {
     final document = this;
     late skir.PreparationTarget target;
     late skir.AuthoringRecord record;
@@ -1078,19 +1416,11 @@ extension RealmPreparation on AuthoringDocument {
         record = skir.AuthoringRecord(
           types: const [],
           configuration: value.recordSelection,
-          fields: [
-            for (final field in document.catalog.fields(value.recordSelection))
-              skir.FieldValue(
-                name: field.template.key,
-                value:
-                    value.recordSuppliedFields
-                        .firstWhereOrNull(
-                          (input) => input.name == field.template.key,
-                        )
-                        ?.value ??
-                    document.defaultValue(field.type),
-              ),
-          ],
+          fields: _startingFields(
+            value.recordSelection,
+            starts,
+            value.recordSuppliedFields,
+          ),
         );
       case skir.PreparationOperation_resumeWrapper(:final value):
         if (value.draft.catalog != document.generation) {

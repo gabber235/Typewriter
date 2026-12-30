@@ -77,6 +77,29 @@ void main() {
     expect(seen({gate.book: gate.use("south")}), "3");
   });
 
+  Set<skir.ResourceId> offeredTo(skir.ResourceId resource, String field) => {
+    for (final plan in (AuthoringEdit.fromDocument(gate.document).linkPlans(
+      catalog: gate.catalog,
+      source: valueAt(resource, [field]),
+    ) as PortableLinkPlanReady).plans)
+      for (final target in plan.targets)
+        if (target.disabledReason == null) target.resource,
+  };
+
+  test("an outlet is offered to what leads to entries in its own book", () {
+    expect(offeredTo(gate.chime, "to"), contains(gate.outlet));
+    expect(offeredTo(gate.bell, "to"), isNot(contains(gate.outlet)));
+    expect(offeredTo(gate.use("north"), "book"), {gate.book, gate.town});
+  });
+
+  test("a use of a book holds no entries, so none can move onto it", () {
+    expect(offeredTo(gate.bell, "page"), {
+      gate.page,
+      gate.townPage,
+      gate.square,
+    });
+  });
+
   test("a link offers a use through an inlet that leads to what it takes, and "
       "says which inlet it went through", () {
     final edit = AuthoringEdit.fromDocument(gate.document);

@@ -34,13 +34,14 @@ void main() {
       final source = titleDraft(workspace, resource);
 
       workspace.lease(WorkDriverId(domain: "value", scope: _key)).release();
-      final saving = source.flush();
+      final saving = source.save();
       await pumpEventQueue();
       expect(reads, 0);
       expect(source.workspace.closed, isFalse);
       predecessor.release();
 
-      expect(await saving, isA<MutationSuccess>());
+      await saving;
+      expect(source.hasWork, isFalse);
       expect(reads, 1);
     },
   );
@@ -58,7 +59,7 @@ void main() {
       },
     );
     final source = titleDraft(workspace, resource);
-    expect(await source.flush(), isA<MutationUnavailable>());
+    await source.save();
 
     expect(sends, 0);
     expect(
@@ -85,10 +86,11 @@ void main() {
             MutationSuccess(revision: 2, value: commit.rootValue),
       );
       final source = titleDraft(workspace, resource);
-      expect(await source.flush(), isA<MutationUnavailable>());
+      await source.save();
 
       expect(source.hasWork, isTrue);
-      expect(await source.flush(), isA<MutationSuccess>());
+      await source.save();
+      expect(source.hasWork, isFalse);
       expect(reads, 2);
     },
   );
@@ -106,11 +108,8 @@ void main() {
       },
     );
     final source = titleDraft(workspace, resource);
-    expect(await source.flush(), isA<MutationUnavailable>());
-    expect(
-      source.saveState(editorRootPath).phase,
-      EditorSavePhase.deletedElsewhere,
-    );
+    await source.save();
+    expect(source.deletedElsewhere, isTrue);
     expect(sends, 0);
     expect(reports, isEmpty);
   });
@@ -134,12 +133,12 @@ void main() {
       },
     );
     final source = titleDraft(workspace, resource);
-    final saving = source.flush();
+    final saving = source.save();
 
     await started.future;
     workspace.dispose();
     ready.complete(savedTitleSnapshot());
-    expect(await saving, isA<MutationUnavailable>());
+    await saving;
     expect(sends, 0);
     expect(reports, isEmpty);
   });
@@ -152,7 +151,8 @@ void main() {
       current: savedTitleSnapshot(),
     );
     final source = titleDraft(workspace, resource);
-    expect(await source.flush(), isA<MutationUncertain>());
+    await source.save();
+    expect(source.phase, isA<EditGroupUncertain<ValueEditDocument>>());
     var acquired = false;
 
     final next = workspace.coordinator.reserve(resource.reservations).then((
@@ -163,7 +163,8 @@ void main() {
     });
     await pumpEventQueue();
     expect(acquired, isFalse);
-    expect(await source.flush(), isA<MutationSuccess>());
+    await source.save();
+    expect(source.hasWork, isFalse);
     (await next).release();
     // The capture read once; the replay sent the captured request without
     // reading again. The second read follows its reply, which arrived
@@ -174,7 +175,7 @@ void main() {
     expect(resource.requests[0], same(resource.requests[1]));
   });
 
-  test("an autosave whose reply was lost reports an unknown outcome while "
+  test("an autosave whose reply was lost stays saving while "
       "it is sent again, and is saved once the resend is answered", () async {
     final workspace = testWorkSession();
     final resource = UncertainSaveResource(
@@ -187,13 +188,10 @@ void main() {
       policy: EditorCommitPolicy.autosaveChanges,
     );
 
-    expect(await source.flush(), isA<MutationUncertain>());
-    expect(source.saveState(editorRootPath).phase, EditorSavePhase.saving);
+    await source.save();
+    expect(source.phase, isA<EditGroupSaving<ValueEditDocument>>());
 
-    await eventually(
-      () =>
-          expect(source.saveState(editorRootPath).phase, EditorSavePhase.saved),
-    );
+    await eventually(() => expect(source.hasWork, isFalse));
     expect(source.document.confirmedValue, titleValue("Draft"));
   });
 
@@ -216,11 +214,13 @@ void main() {
     );
 
     final source = titleDraft(workspace, resource);
-    final first = source.flush();
-    final second = source.flush();
+    final first = source.save();
+    final second = source.save();
     ready.complete(savedTitleSnapshot());
-    expect(await first, isA<MutationSuccess>());
-    expect(await second, isA<MutationSuccess>());
+    await first;
+    expect(source.hasWork, isFalse);
+    await second;
+    expect(source.hasWork, isFalse);
 
     expect(reads, 1);
     expect(sends, 1);

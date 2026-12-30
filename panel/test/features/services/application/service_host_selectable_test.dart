@@ -78,6 +78,8 @@ void main() {
     testWidgets("a runtime report keeps the focused name field", (
       tester,
     ) async {
+      // The indicator of a host that is reconciling turns without end.
+      tester.reduceMotion();
       final panel = await tester.pumpPanel(_gabbe);
       await panel.services.card("Paper host", "Gabbe").select();
       await panel.field("Name").focus();
@@ -101,7 +103,7 @@ void main() {
       );
       await panel.settle();
 
-      expect(panel.services.statusOf("Paper host", "Gabbe"), "Reconciling");
+      expect(panel.services.statusOf("Paper host", "Gabbe"), "Updating");
       expect(panel.field("Name").isFocused, isTrue);
       expect(panel.field("Name").value, "gabbe");
       expect(panel.world.nats.requestsTo(_updateSubject), isEmpty);
@@ -212,8 +214,8 @@ void main() {
       await panel.inspector.toggle("Host a Realm");
 
       expect(
-        panel.shows("2 drafts"),
-        isTrue,
+        panel.drafts,
+        2,
         reason: "The shared configuration drafts a change for each host",
       );
     });
@@ -245,7 +247,10 @@ void main() {
       final owner = panel.appliedEditor
         ..update(_realmPath, hostWorkload("RealmHosted", {"target": ""}));
 
-      expect(await panel.apply(owner), isA<MutationInvalid>());
+      expect(
+        await panel.apply(owner),
+        isA<EditGroupRejected<ValueEditDocument>>(),
+      );
       expect(panel.world.nats.requestsTo(_configureSubject), isEmpty);
     });
 
@@ -280,7 +285,7 @@ void main() {
       expect(owner.draftDiagnostics, isEmpty);
       expect(panel.world.nats.requestsTo(_configureSubject), isEmpty);
 
-      expect(await panel.apply(owner), isA<MutationSuccess>());
+      expect(await panel.apply(owner), isNull);
 
       expect(panel.world.nats.requestsTo(_configureSubject), hasLength(1));
       expect(
@@ -309,15 +314,21 @@ void main() {
         owner.draftDiagnostics.map((issue) => issue.path),
         contains(_enginePath.field("realm")),
       );
-      expect(await panel.apply(owner), isA<MutationInvalid>());
+      expect(
+        await panel.apply(owner),
+        isA<EditGroupRejected<ValueEditDocument>>(),
+      );
 
       owner
         ..update(_realmPath, hostWorkload("RealmHosted", {"target": "paper@*"}))
         ..update(_realmPath, hostWorkload("RealmDisabled"));
-      expect(await panel.apply(owner), isA<MutationInvalid>());
+      expect(
+        await panel.apply(owner),
+        isA<EditGroupRejected<ValueEditDocument>>(),
+      );
       expect(panel.world.nats.requestsTo(_configureSubject), isEmpty);
 
-      owner.discardDraft();
+      owner.discard();
       expect(owner.hasWork, isFalse);
     });
 
@@ -410,7 +421,7 @@ void main() {
           "realm": compatible.realmId.id,
         }),
       );
-      expect(await panel.apply(owner), isA<MutationSuccess>());
+      expect(await panel.apply(owner), isNull);
 
       expect(
         sent.lastOrNull?.execution.primaryEngine?.realm,
@@ -448,7 +459,7 @@ void main() {
         hostWorkload("RealmHosted", {"target": "paper@*"}),
       );
       await panel.settle();
-      expect(panel.shows("1 draft"), isTrue);
+      expect(panel.drafts, 1);
 
       unawaited(
         panel.container
@@ -459,7 +470,7 @@ void main() {
       await panel.dialog.choose("Leave", message: "Leave this work session?");
 
       expect(panel.path, startsWith("/organization/globex"));
-      expect(panel.shows("1 draft"), isFalse);
+      expect(panel.drafts, 0);
       expect(
         panel.world.nats.connection.requests.where(
           (request) => request.subject.endsWith(".topology.configure"),
@@ -474,7 +485,7 @@ void main() {
     final cards = {
       "host": ("Paper host", "Gabbe", "Entry point"),
       "Realm": ("Realm", "Paper", "Owner host"),
-      "engine": ("Engine", "paper *", "Owner host"),
+      "engine": ("Engine", "Paper", "Owner host"),
     };
     for (final MapEntry(key: kind, value: (badge, name, field))
         in cards.entries) {

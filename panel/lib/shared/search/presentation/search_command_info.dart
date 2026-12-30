@@ -19,30 +19,11 @@ class SearchCommandInfo extends HookConsumerWidget {
 
     final child = switch (state) {
       SearchCommandIdle() => const SizedBox.shrink(key: ValueKey("idle")),
-      SearchCommandRunning() => Admonition(
-        color: presentation?.color ?? context.colors.info,
-        icon: ElasticSwitcher(
-          child: Builder(
-            builder: (context) {
-              final iconTheme = IconTheme.of(context);
-              final iconSize = iconTheme.size ?? 24.0;
-              return SizedBox(
-                width: iconSize,
-                height: iconSize,
-                child: CircularProgressIndicator(
-                  color: iconTheme.color,
-                  strokeWidth: 3,
-                  padding: EdgeInsets.all(context.spacing.space1),
-                ),
-              );
-            },
-          ),
-        ),
-        child: Text("Running ${presentation?.label ?? "command"}..."),
+      SearchCommandRunning() => _running(
+        presentation,
       ).animate(key: const ValueKey("info")),
       SearchCommandCompleted() =>
-        Admonition(
-              color: context.colors.success,
+        Admonition.success(
               icon: ElasticSwitcher(
                 child: Icones(
                   presentation?.icon ?? MaterialSymbols.check_circle_rounded,
@@ -56,13 +37,24 @@ class SearchCommandInfo extends HookConsumerWidget {
               duration: 750.ms,
               curve: Curves.easeInOutCubic,
             ),
-      SearchCommandFailed(:final message) => Admonition(
-        color: context.colors.danger,
-        icon: ElasticSwitcher(
-          child: Icones(presentation?.icon ?? Ic.round_dangerous),
-        ),
-        child: SelectableText(
-          "Failed ${presentation?.label ?? "command"}: $message",
+      SearchCommandFailed(:final message, :final details) => Admonition.danger(
+        child: Wrap(
+          spacing: context.spacing.space3,
+          runSpacing: context.spacing.space1,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SelectableText(message),
+            if (details.isNotEmpty)
+              Button(
+                label: "Copy support details",
+                icon: const Icones(MaterialSymbols.content_copy),
+                size: ButtonSize.small,
+                strength: ButtonStrength.plain,
+                onPressed: () =>
+                    Actions.invoke(context, CopySupportDetailsIntent(details)),
+              ),
+          ],
         ),
       ).animate(key: const ValueKey("info")).shakeX(),
     };
@@ -72,8 +64,32 @@ class SearchCommandInfo extends HookConsumerWidget {
       switchInCurve: Curves.linear,
       switchOutCurve: Curves.linear,
       transitionBuilder: (child, animation) =>
-          ElasticTransition(animation: animation, child: child),
+          RowTransition(animation: animation, child: child),
       child: child,
+    );
+  }
+
+  Admonition _running(SearchCommandPresentation? presentation) {
+    final icon = ElasticSwitcher(
+      child: Builder(
+        builder: (context) {
+          final iconTheme = IconTheme.of(context);
+          final iconSize = iconTheme.size ?? 24.0;
+          return SizedBox(
+            width: iconSize,
+            height: iconSize,
+            child: CircularProgressIndicator(
+              color: iconTheme.color,
+              strokeWidth: 3,
+              padding: EdgeInsets.all(context.spacing.space1),
+            ),
+          );
+        },
+      ),
+    );
+    return Admonition.info(
+      icon: icon,
+      child: Text("Running ${presentation?.label ?? "command"}..."),
     );
   }
 }

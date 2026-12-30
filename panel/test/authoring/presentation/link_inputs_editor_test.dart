@@ -30,7 +30,7 @@ void main() {
 
     await panel.item(link).select();
     expect(panel.field("amount").value, "100");
-    await panel.tapOn(find.text("Fill in note"));
+    await panel.tapOn(find.byTooltip("Fill in note"));
 
     await panel.eventually(
       () => expect(
@@ -38,7 +38,7 @@ void main() {
         [chain.inputId("amount"), chain.inputId("note")],
       ),
     );
-    expect(find.text("Fill in note"), findsNothing);
+    expect(find.byTooltip("Fill in note"), findsNothing);
   });
 
   testWidgets("what a link fills in can be cleared, which leaves the input "
@@ -50,7 +50,7 @@ void main() {
     await panel.tapOn(find.byTooltip("Clear amount"));
 
     expect([for (final row in stored(panel)) row.item], [null, null]);
-    expect(find.text("Fill in amount"), findsOneWidget);
+    expect(find.byTooltip("Fill in amount"), findsOneWidget);
   });
 
   testWidgets("an input an entry has because of what runs it is filled in like "
@@ -66,7 +66,7 @@ void main() {
     await panel.openSurface(greeting.page);
 
     await panel.item("Link from Smith to Greet").select();
-    await panel.tapOn(find.text("Fill in protagonist"));
+    await panel.tapOn(find.byTooltip("Fill in protagonist"));
 
     await panel.eventually(
       () => expect(find.byTooltip("Clear protagonist"), findsOneWidget),
@@ -89,8 +89,8 @@ void main() {
     await panel.openSurface(chain.page);
 
     await panel.item("Pay").select();
-    await panel.tapOn(find.text("Item 1").first);
-    await panel.tapOn(find.text("64 bit float"));
+    await panel.tapOn(find.text("amount").first);
+    await panel.tapOn(find.widgetWithText(ChoiceWell, "Number"));
     await TypeChooserDriver(tester).choose("Text");
 
     expect(
@@ -120,7 +120,7 @@ void main() {
     );
     skir.TypeUse? chosen(PanelDriver panel) =>
         panel.working.inputsOf(parties.entry("Pay")).single.type;
-    Finder type(String name) => find.widgetWithText(OutlinedButton, name);
+    Finder type(String name) => find.widgetWithText(ChoiceWell, name);
 
     /// The open choice of the type of the input of Pay, where the Realm offers
     /// types as [answer] does.
@@ -132,8 +132,8 @@ void main() {
       panel.world.requireRealm.answerOfferTypes = answer;
       await panel.openSurface(parties.page);
       await panel.item("Pay").select();
-      await panel.tapOn(find.text("Item 1").first);
-      await panel.tapOn(type("64 bit float"));
+      await panel.tapOn(find.text("amount").first);
+      await panel.tapOn(type("Number"));
       return (panel, TypeChooserDriver(tester));
     }
 
@@ -167,10 +167,10 @@ void main() {
         tester,
         (_) async => skir.OfferTypesResponse.createOffered(types: [party]),
       );
-      await chooser.choose("List<Unfilled>");
-      await panel.tapOn(find.text("T: Choose a type"));
+      await chooser.choose("List<not chosen>");
+      await panel.tapOn(find.textContaining(": Choose"));
       await chooser.choose("Party");
-      await panel.tapOn(find.widgetWithText(FilledButton, "Choose"));
+      await panel.tapOn(find.widgetWithText(Button, "Choose"));
 
       expect(
         chosen(panel),

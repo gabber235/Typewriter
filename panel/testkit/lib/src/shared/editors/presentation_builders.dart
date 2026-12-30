@@ -63,17 +63,6 @@ skir.ExpressionNode inputExpression(
   );
 }
 
-/// Reads the local in [slot] at lexical [depth].
-skir.ExpressionNode localExpression(
-  int slot, {
-  int depth = 0,
-  skir.ValuePath? path,
-}) => skir.ExpressionNode.createLocal(
-  depth: depth,
-  slot: slot,
-  path: path ?? editorRootPath,
-);
-
 /// Reads field [name] from [source].
 skir.ExpressionNode fieldExpression(skir.ExpressionNode source, String name) =>
     skir.ExpressionNode.createField(
@@ -168,6 +157,7 @@ skir.PresentationNode coloredIconTile(String id, skir.PresentationNode icon) =>
     presentationNode(
       "$id.color",
       skir.PresentationElement.createContainer(
+        shape: skir.PresentationContainerShape.rounded,
         foregroundColor: null,
         transition: null,
         shadows: const [],
@@ -261,7 +251,7 @@ skir.HeaderItem headerButton(
   visibleIf: null,
   enabledIf: null,
   tone: skir.HeaderActionTone.neutral,
-  confirmation: null,
+  consequence: null,
   placement: skir.HeaderActionPlacement.end,
 );
 
@@ -332,13 +322,6 @@ skir.TypeDefinition contentRecordDeclaration(skir.TypeDefinitionId id) =>
 /// A use of the type [name] in [namespace] without type arguments.
 skir.NamedTypeUse namedTypeUse(String name, {String namespace = "test"}) =>
     skir.NamedTypeUse(
-      definition: typeDefinition(name, namespace: namespace),
-      arguments: const [],
-    );
-
-/// A template naming the type [name] in [namespace] without type arguments.
-skir.TypeTemplate namedTypeTemplate(String name, {String namespace = "test"}) =>
-    skir.TypeTemplate.createNamed(
       definition: typeDefinition(name, namespace: namespace),
       arguments: const [],
     );

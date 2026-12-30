@@ -706,6 +706,21 @@ val RemoteObservationTest by testSuite {
         }
     }
 
+    test("OBSERVE-26 an event watch tells a player nobody holds from a server without a source") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val server = DeliveryEngine.start(sessions, "engine-a", hears = emptySet())
+        val reader = sessions.reader("engine-b")
+        reader.observation.watchElsewhere(Said::class, session.protagonist).use { watch ->
+            sessions.passes()
+            watch.state.value shouldBe Observation.Unavailable(Observation.Reason.NOT_HELD)
+
+            sessions.joined(server.engine, session)
+            sessions.passes()
+            watch.state.value shouldBe Observation.Unavailable(Observation.Reason.NO_PRODUCER)
+        }
+    }
+
     test("OBSERVE-21 a subject alone cannot open a source that needs a subscription") {
         val sessions = testScope.sessions()
         val session = sessions.player()

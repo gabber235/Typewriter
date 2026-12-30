@@ -14,7 +14,7 @@ void main() {
           ValidatedTextField<int>(
             value: null,
             mixed: mixed,
-            serialize: int.parse,
+            format: const FieldFormat.by(read: int.parse),
             onChanged: writes.add,
           ),
         ),
@@ -32,7 +32,9 @@ void main() {
       final panel = await field.pump(
         tester,
         (value, mixed, changed, cleared) => mixed
-            ? ColorPickerField.mixed(
+            ? ColorPickerField(
+                color: null,
+                mixed: true,
                 includeAlpha: false,
                 onChanged: changed,
                 onCleared: cleared,
@@ -45,7 +47,7 @@ void main() {
               ),
       );
       expect(panel.shows(mixedValueReplacementMessage), mixed);
-      expect(panel.shows("This value is Unfilled"), !mixed);
+      expect(panel.shows("Not filled in yet"), !mixed);
       await panel.tapOn(find.tooltip("Open color picker"));
       expect(panel.shows("Choose one replacement color."), mixed);
       await panel.tapOn(find.tooltip("Close color picker"));
@@ -56,74 +58,69 @@ void main() {
       await panel.field("").type("");
       expect(field.clears, 1);
       expect(field.writes, [const Color(0xFFAABBCC)]);
-      expect(panel.shows("This value is Unfilled"), isTrue);
+      expect(panel.shows("Not filled in yet"), isTrue);
       expect(panel.shows("Multiple colors"), isFalse);
       expect(panel.shows(mixedValueReplacementMessage), isFalse);
     });
 
-    for (final parts in [
-      (date: true, time: false),
-      (date: false, time: true),
-      (date: true, time: true),
-    ]) {
-      testWidgets(
-        "timestamp ${parts.date}/${parts.time} distinguishes empty from mixed $mixed",
-        (tester) async {
-          final field = NullableFieldOwner<DateTime>(mixed);
-          final panel = await field.pump(
-            tester,
-            (value, mixed, changed, cleared) => mixed
-                ? DateTimePickerField.mixed(
-                    includeDate: parts.date,
-                    includeTime: parts.time,
-                    onChanged: changed,
-                    onCleared: cleared,
-                  )
-                : DateTimePickerField(
-                    value: value,
-                    includeDate: parts.date,
-                    includeTime: parts.time,
-                    onChanged: changed,
-                    onCleared: cleared,
-                  ),
-          );
-          expect(panel.shows("Multiple values"), mixed);
-          expect(panel.shows(mixedValueReplacementMessage), mixed);
-          expect(panel.shows("This value is Unfilled"), !mixed);
-          await panel.tapOn(find.tooltip("Open picker"));
-          expect(panel.shows("Choose one replacement value."), mixed);
-          await panel.tapOn(find.tooltip("Close picker"));
-          expect(field.writes, isEmpty);
-          expect(field.clears, 0);
-          // A partial entry takes its missing parts from the start of today.
-          final now = DateTime.now();
-          final seed = DateTime(now.year, now.month, now.day);
-          final expected = DateTime.utc(
-            parts.date ? 2028 : seed.year,
-            parts.date ? 2 : seed.month,
-            parts.date ? 29 : seed.day,
-            parts.time ? 7 : seed.hour,
-            parts.time ? 6 : seed.minute,
-            parts.time ? 5 : seed.second,
-          );
-          await panel
-              .field("")
-              .type(
-                parts.date && parts.time
-                    ? "2028-02-29 07:06:05"
-                    : parts.date
-                    ? "2028-02-29"
-                    : "07:06:05",
-              );
-          expect(field.writes, [expected]);
-          await panel.field("").type("");
-          expect(field.clears, 1);
-          expect(field.writes, [expected]);
-          expect(panel.shows("This value is Unfilled"), isTrue);
-          expect(panel.shows("Multiple values"), isFalse);
-          expect(panel.shows(mixedValueReplacementMessage), isFalse);
-        },
-      );
+    for (final parts in DateTimeParts.values) {
+      testWidgets("a ${parts.label} distinguishes empty from mixed $mixed", (
+        tester,
+      ) async {
+        final field = NullableFieldOwner<DateTime>(mixed);
+        final panel = await field.pump(
+          tester,
+          (value, mixed, changed, cleared) => mixed
+              ? DateTimePickerField(
+                  value: null,
+                  mixed: true,
+                  parts: parts,
+                  onChanged: changed,
+                  onCleared: cleared,
+                )
+              : DateTimePickerField(
+                  value: value,
+                  parts: parts,
+                  onChanged: changed,
+                  onCleared: cleared,
+                ),
+        );
+        expect(panel.shows("Multiple values"), mixed);
+        expect(panel.shows(mixedValueReplacementMessage), mixed);
+        expect(panel.shows("Not filled in yet"), !mixed);
+        await panel.tapOn(find.tooltip("Open picker"));
+        expect(panel.shows("Choose one replacement value."), mixed);
+        await panel.tapOn(find.tooltip("Close picker"));
+        expect(field.writes, isEmpty);
+        expect(field.clears, 0);
+        // A partial entry takes its missing parts from the start of today.
+        final now = DateTime.now();
+        final seed = DateTime(now.year, now.month, now.day);
+        final expected = DateTime.utc(
+          parts.hasDate ? 2028 : seed.year,
+          parts.hasDate ? 2 : seed.month,
+          parts.hasDate ? 29 : seed.day,
+          parts.hasTime ? 7 : seed.hour,
+          parts.hasTime ? 6 : seed.minute,
+          parts.hasTime ? 5 : seed.second,
+        );
+        await panel
+            .field("")
+            .type(
+              parts.hasDate && parts.hasTime
+                  ? "2028-02-29 07:06:05"
+                  : parts.hasDate
+                  ? "2028-02-29"
+                  : "07:06:05",
+            );
+        expect(field.writes, [expected]);
+        await panel.field("").type("");
+        expect(field.clears, 1);
+        expect(field.writes, [expected]);
+        expect(panel.shows("Not filled in yet"), isTrue);
+        expect(panel.shows("Multiple values"), isFalse);
+        expect(panel.shows(mixedValueReplacementMessage), isFalse);
+      });
     }
   }
 }

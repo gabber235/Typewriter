@@ -4,24 +4,20 @@ package com.typewritermc.realm
 
 import ch.qos.logback.classic.Level
 import com.typewritermc.discovery.CatalogAssembly
-import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.CatalogCallback
 import com.typewritermc.discovery.DeploymentFacts
-import com.typewritermc.discovery.DiscoveryDomains
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.discovery.GeneratedProviderDeployment
-import com.typewritermc.discovery.GeneratedProviderLoader
-import com.typewritermc.discovery.assemble
 import com.typewritermc.imprint.EngineManifest
 import com.typewritermc.imprint.ExtensionManifest
 import com.typewritermc.loader.api.HostedArtifact
 import com.typewritermc.loader.api.HostedArtifactPackage
 import com.typewritermc.loader.api.HostedDeploymentContext
 import com.typewritermc.loader.api.platformFreeSourceParts
-import com.typewritermc.presentation.DefaultPresentationRuntime
-import com.typewritermc.presentation.PresentationRuntime
 import com.typewritermc.realm.catalog.RealmCatalogIncarnation
 import com.typewritermc.realm.catalog.RealmCatalogStore
+import com.typewritermc.realm.catalog.assembleCatalog
+import com.typewritermc.realm.catalog.loadRealmProviders
 import com.typewritermc.realm.operation.INITIALIZING
 import com.typewritermc.realm.publication.StagedEngineImplementationSource
 import com.typewritermc.realm.storage.DatabaseEndpoint
@@ -78,11 +74,9 @@ class DefaultRealmRuntimeFactory : RealmRuntimeFactory {
                     Level.toLevel(configuration.diagnosticLevel.name, Level.WARN),
                 )
             val loaded =
-                GeneratedProviderLoader().load(
+                loadRealmProviders(
                     artifacts = context.artifacts.realmProviderArtifacts(),
                     facts = DeploymentFacts(context.facts),
-                    domain = DiscoveryDomains.Realm,
-                    runtimeServices = mapOf(PresentationRuntime::class.java to DefaultPresentationRuntime()),
                 )
             deployment = loaded
             // The loader can change catalog behavior without changing the deployment artifacts.
@@ -95,13 +89,7 @@ class DefaultRealmRuntimeFactory : RealmRuntimeFactory {
                     unhandledFailureSlug = ErrorSlug.of("realm-catalog-assembly-failed"),
                     presentation = SpanPresentation("Realm catalog assembly"),
                 ) { main ->
-                    val assembled =
-                        loaded.providers.contributions.assemble(
-                            CatalogAssemblyContext(
-                                generation = generation,
-                                capabilities = loaded.providers.capabilities.map { it.provider.definition },
-                            ),
-                        )
+                    val assembled = loaded.assembleCatalog(generation)
                     main.annotate {
                         attribute("catalog.generation", generation.value)
                         attribute("catalog.callback.failure_count", assembled.callbackFailures.size)

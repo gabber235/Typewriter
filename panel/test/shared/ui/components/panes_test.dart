@@ -280,10 +280,7 @@ void main() {
           margin: EdgeInsets.zero,
           child: Align(
             alignment: Alignment.topLeft,
-            child: ElevatedButton(
-              onPressed: () {},
-              child: const Text("source child"),
-            ),
+            child: Button(label: "source child", onPressed: () {}),
           ),
         ),
       ),
@@ -350,11 +347,8 @@ void main() {
       (tester) async {
         final last = FocusNode();
         addTearDown(last.dispose);
-        Widget control(String label, {FocusNode? focusNode}) => ElevatedButton(
-          focusNode: focusNode,
-          onPressed: () {},
-          child: Text(label),
-        );
+        Widget control(String label, {FocusNode? focusNode}) =>
+            Button(label: label, focusNode: focusNode, onPressed: () {});
         final panel = await tester.pumpPanel(
           const [],
           at: PanelLocation.component(
@@ -495,7 +489,7 @@ void main() {
             primary: true,
             highlightOnFocus: false,
             margin: EdgeInsets.zero,
-            child: ElevatedButton(onPressed: () {}, child: const Text("one")),
+            child: Button(label: "one", onPressed: () {}),
           ),
         ),
       ),
@@ -510,5 +504,53 @@ void main() {
 
     expect(FocusScope.of(tester.element(find.text("three"))).hasFocus, isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("a page does not cover the ring around it in a corner", (
+    tester,
+  ) async {
+    const page = Color(0xffff0000);
+    await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        const SizedBox(
+          width: 400,
+          height: 300,
+          child: PagePane(
+            id: "page",
+            child: ColoredBox(color: page),
+          ),
+        ),
+      ),
+    );
+    final area = tester.getRect(find.byType(FocusHighlight));
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find
+          .ancestor(
+            of: find.byType(PagePane),
+            matching: find.byType(RepaintBoundary),
+          )
+          .first,
+    );
+    final colors = await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final bytes = (await image.toByteData())!;
+      final origin = boundary.localToGlobal(Offset.zero);
+      Color at(Offset place) {
+        final spot = place - origin;
+        final index = (spot.dy.floor() * image.width + spot.dx.floor()) * 4;
+        return Color.fromARGB(
+          255,
+          bytes.getUint8(index),
+          bytes.getUint8(index + 1),
+          bytes.getUint8(index + 2),
+        );
+      }
+
+      return [at(area.topLeft + const Offset(4, 4)), at(area.center)];
+    });
+
+    expect(colors!.first, isNot(page));
+    expect(colors.last, page);
   });
 }

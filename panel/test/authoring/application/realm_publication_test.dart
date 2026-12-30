@@ -272,59 +272,6 @@ void main() {
     });
   }
 
-  test("compiled status query preserves saved roots and selected "
-      "membership", () async {
-    final world = await signedInWorld([
-      signedIn(ada, organization: acme),
-      realmPublicationOverNats(),
-    ]);
-    final repository = world.container.read(
-      realmPublicationRepositoryProvider(acme.organizationId, _realmId),
-    );
-    final root = publicationRoot("saved");
-    skir.QueryCompiledResourceStatusRequest? captured;
-    world.nats.registerHandler(
-      "service.to.realm1.organization.acme.realm.editor.authoring.compiled.status.query",
-      (bytes) {
-        captured = skir.QueryCompiledResourceStatusRequest.serializer.fromBytes(
-          bytes,
-        );
-        return skir.QueryCompiledResourceStatusResponse.serializer.toBytes(
-          skir.QueryCompiledResourceStatusResponse.createSuccess(
-            statuses: [
-              skir.CompiledResourceStatus(
-                root: root,
-                state: skir.CompiledResourceState.wrapActive(_publicationId),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-
-    final states = await repository.states(
-      skir.CompilationStatusSelection.wrapSuppliedRoots([root]),
-    );
-
-    expect(
-      captured!.selection,
-      isA<skir.CompilationStatusSelection_suppliedRootsWrapper>().having(
-        (selection) => selection.value,
-        "selected roots",
-        [root],
-      ),
-    );
-    expect(states.single.root, root);
-    expect(
-      states.single.state,
-      skir.CompiledResourceState.wrapActive(_publicationId),
-    );
-    expect(
-      () => states.add(skir.CompiledResourceStatus.defaultInstance),
-      throwsUnsupportedError,
-    );
-  });
-
   test("publication transport fetches a coherent bounded view for each "
       "identity hint", () async {
     final world = await signedInWorld([
@@ -403,4 +350,3 @@ void main() {
 }
 
 final _realmId = skir.recordId("service:realm1");
-final _publicationId = skir.PublicationId(value: "publication:1");

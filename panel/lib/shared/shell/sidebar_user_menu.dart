@@ -1,101 +1,50 @@
 part of "sidebar.dart";
 
-/// Provides the signed in user's account, appearance, support, and logout menu.
+/// Provides the signed in user's account, appearance, support, and sign out menu.
 ///
-/// Logout failures stay at the menu boundary and become a single user visible
+/// Sign out failures stay at the menu boundary and become a single user visible
 /// error. Account identity and avatar data come from [authSessionProvider],
 /// while appearance changes are written through [appearanceProvider].
 class UserMenu extends HookConsumerWidget {
-  const UserMenu({this.compact = false, this.expand = true, super.key});
+  const UserMenu({this.compact = false, super.key});
 
+  /// Shows only the picture, where the name has no room.
   final bool compact;
-  final bool expand;
 
   List<MenuItem> _buildMenuItems(
     BuildContext context,
     WidgetRef ref,
     ThemeMode currentThemeMode,
   ) {
+    MenuItem theme(ThemeMode mode, String label, String icon) => MenuItem(
+      label: label,
+      icon: Icones(icon),
+      checked: mode == currentThemeMode,
+      onPressed: () => ref.read(appearanceProvider.notifier).mode(mode),
+    );
+
     return [
-      const MenuItem(label: "Account", icon: Icones(MaterialSymbols.person)),
       MenuItem.submenu(
         label: "Appearance",
         icon: Icones(MaterialSymbols.palette),
         items: [
-          MenuItem(
-            label: "System",
-            icon: currentThemeMode == ThemeMode.system
-                ? Icones(MaterialSymbols.check)
-                : Icones(MaterialSymbols.brightness_auto),
-            color: currentThemeMode == ThemeMode.system
-                ? Theme.of(context).colorScheme.primary
-                : null,
-            onPressed: currentThemeMode == ThemeMode.system
-                ? null
-                : () {
-                    ref
-                        .read(appearanceProvider.notifier)
-                        .mode(ThemeMode.system);
-                  },
-          ),
-          MenuItem(
-            label: "Light",
-            icon: currentThemeMode == ThemeMode.light
-                ? Icones(MaterialSymbols.check)
-                : Icones(MaterialSymbols.light_mode),
-            color: currentThemeMode == ThemeMode.light
-                ? Theme.of(context).colorScheme.primary
-                : null,
-            onPressed: currentThemeMode == ThemeMode.light
-                ? null
-                : () {
-                    ref.read(appearanceProvider.notifier).mode(ThemeMode.light);
-                  },
-          ),
-          MenuItem(
-            label: "Dark",
-            icon: currentThemeMode == ThemeMode.dark
-                ? Icones(MaterialSymbols.check)
-                : Icones(MaterialSymbols.dark_mode),
-            color: currentThemeMode == ThemeMode.dark
-                ? Theme.of(context).colorScheme.primary
-                : null,
-            onPressed: currentThemeMode == ThemeMode.dark
-                ? null
-                : () {
-                    ref.read(appearanceProvider.notifier).mode(ThemeMode.dark);
-                  },
-          ),
+          theme(ThemeMode.system, "System", MaterialSymbols.brightness_auto),
+          theme(ThemeMode.light, "Light", MaterialSymbols.light_mode),
+          theme(ThemeMode.dark, "Dark", MaterialSymbols.dark_mode),
         ],
       ),
       const MenuItem.divider(),
       MenuItem(
-        label: "Keyboard shortcuts",
-        icon: const Icon(Icons.keyboard_outlined),
-        command: GeneralCommands.showShortcuts,
-        onPressed: () => showKeyboardShortcuts(context),
-      ),
-      MenuItem(
-        label: "Help & Support",
-        icon: Icones(MaterialSymbols.contact_support_rounded),
-        onPressed: () => Uri.parse(discordUrl).launchExternally(),
-      ),
-      MenuItem(
-        label: "Documentation",
-        icon: Icones(MaterialSymbols.book),
-        onPressed: () => Uri.parse(docsUrl).launchExternally(),
-      ),
-      const MenuItem.divider(),
-      MenuItem(
-        label: "Logout",
+        label: "Sign out",
         icon: Icones(MaterialSymbols.logout),
-        color: Theme.of(context).colorScheme.error,
+        color: context.colors.contentDanger,
+        hold: const ButtonHold.light("You have to sign in again."),
         onPressed: () async {
           try {
             await ref.signOutVoluntarily(context);
           } on Object catch (_) {
             if (!context.mounted) return;
-            showErrorSnackBar(context, "Could not sign out. Please try again.");
+            Teller.of(context).problem("Could not sign out. Please try again.");
           }
         },
       ),
@@ -115,53 +64,59 @@ class UserMenu extends HookConsumerWidget {
     final currentThemeMode = ref.watch(appearanceProvider);
 
     final controller = useMenuController();
-    final focusNode = useFocusNode(debugLabel: "UserMenu");
 
     return userInfoAsync(
       name: "user info",
-      // The menu sits in the sidebar column, where only the small error fits.
-      shrink: true,
+      loading: const Shimmer(
+        label: "user info",
+        child: Bone(radius: 14, child: SizedBox.square(dimension: 28)),
+      ),
+      // Nobody is signed in for a moment while the panel signs out.
+      error: (_, _) => const SizedBox.shrink(),
       builder: (user) {
         final name = user.name ?? user.username ?? user.sub;
         final avatarUrl = user.avatarUrl ?? "$userIconUrl&seed=${user.sub}";
 
-        final text = Text(
-          name,
-          style: Theme.of(context).textTheme.bodyMedium,
-          overflow: TextOverflow.ellipsis,
-        );
+        final items = _buildMenuItems(context, ref, currentThemeMode);
 
-        return ContextMenuRegion(
-          items: _buildMenuItems(context, ref, currentThemeMode),
-          enableGestures: false,
-          childFocusNode: focusNode,
-          controller: controller,
-          child: Material(
-            child: InkWell(
-              onTap: ContextMenuRegion.onPress(controller),
-              borderRadius: context.shapes.mediumBorderRadius,
-              focusNode: focusNode,
-              child: Padding(
-                padding: EdgeInsets.all(
-                  compact ? context.spacing.space2 : context.spacing.space3,
-                ),
-                child: Row(
-                  mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-                  children: [
-                    CircleAvatar(
-                      radius: 14,
-                      backgroundImage: NetworkImage(avatarUrl),
-                    ),
-                    if (!compact) ...[
-                      SizedBox(width: context.spacing.space3),
-                      if (expand) Expanded(child: text) else text,
-                    ],
-                  ],
-                ),
-              ),
+        final picture = CircleAvatar(
+          radius: compact ? 14 : 12,
+          foregroundImage: NetworkImage(avatarUrl),
+          // Shows until the picture loads, or when it cannot.
+          child: ExcludeSemantics(
+            child: Text(
+              name.characters.take(1).toUpperCase().toString(),
+              style: Theme.of(context).textTheme.labelMedium,
+              textScaler: TextScaler.noScaling,
             ),
           ),
         );
+        final menu = ContextMenuRegion(
+          // The compact button shows no name, so its menu does.
+          items: compact
+              ? [MenuItem.section(label: name, items: items)]
+              : items,
+          enableGestures: false,
+          matchWidth: !compact,
+          controller: controller,
+          builder: (context, controller, _) => Pressable(
+            label: name,
+            // The compact button is a circle around the picture.
+            radius: compact ? 999 : context.shapes.medium,
+            fill: controller.isOpen ? GlidingSelection.colorOf(context) : null,
+            onPressed: ContextMenuRegion.onPress(controller),
+            child: compact
+                ? Padding(
+                    padding: EdgeInsets.all(context.spacing.space2),
+                    child: picture,
+                  )
+                : NavigationRowFace(icon: picture, label: name),
+          ),
+        );
+        // A wider slot must not stretch the circle.
+        return compact
+            ? Center(widthFactor: 1, heightFactor: 1, child: menu)
+            : menu;
       },
     );
   }

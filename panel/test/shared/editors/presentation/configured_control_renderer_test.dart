@@ -197,6 +197,23 @@ void main() {
     },
   );
 
+  testWidgets(
+    "an invalid draft shows its message in the readable error color",
+    (tester) async {
+      var value = skir.DataValue.wrapFloat(1.5);
+      final panel = await tester.showNumberInput(
+        formattedNumberControl(skir.ExpressionBindingId(value: "number")),
+        read: () => value,
+        write: (next) => value = next,
+      );
+      await panel.fieldAt(0).typeAndRest("-");
+
+      final message = tester.paragraphOf("Write a number, such as 12");
+      expect(message.text.style?.color, const Color(0xFFBB2535));
+      expect(value, skir.DataValue.wrapFloat(1.5));
+    },
+  );
+
   testWidgets("clearing a mapped number writes unfilled", (tester) async {
     var value = skir.DataValue.wrapFloat(1.5);
     final control = formattedNumberControl(
@@ -308,17 +325,14 @@ void main() {
         ],
       );
       final field = panel.fieldAt(0);
-      expect(
-        field.value,
-        PortableDurationMilliseconds.maximum.portableDurationText,
-      );
+      expect(field.value, PortableDurationMilliseconds.maximum.durationText);
       final invalid =
           "${BigInt.from(PortableDurationMilliseconds.maximum) + BigInt.one}ms";
       await field.type(invalid);
       await panel.press(LogicalKeyboardKey.escape);
       expect(field.value, invalid);
       expect(value, maximum);
-      expect(panel.shows("Duration exceeds the supported range"), isTrue);
+      expect(panel.shows("This is longer than a duration can be"), isTrue);
     },
   );
   testWidgets(
@@ -394,7 +408,7 @@ void main() {
       expect(labelColor(), const Color(0xff0000a0));
       await field.type("2");
       expect(labelColor(), const Color(0xff008000));
-      await field.type("2e");
+      await field.typeAndRest("2e");
       expect(labelColor(), const Color(0xffa00000));
       expect(value, skir.DataValue.wrapFloat(2));
       await mouse.removePointer();

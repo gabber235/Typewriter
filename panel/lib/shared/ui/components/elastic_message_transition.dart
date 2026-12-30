@@ -24,7 +24,7 @@ class ElasticMessageTransition extends StatelessWidget {
 
     return FadeTransition(
       opacity: animation,
-      child: SlideTransition(
+      child: Slide(
         position: Tween(
           begin: const Offset(0, -0.1),
           end: Offset.zero,

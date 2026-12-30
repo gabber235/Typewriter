@@ -61,7 +61,7 @@ final class OwnedWorkDriver {
 
   bool get retained {
     final snapshot = driver.snapshot;
-    return snapshot.entries.any((entry) => entry.retained || entry.hasWork);
+    return snapshot.entries.any((entry) => entry.hasWork);
   }
 
   void dispose() {

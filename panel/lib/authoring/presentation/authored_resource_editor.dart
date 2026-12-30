@@ -17,10 +17,8 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     this.partName,
     this.openResource,
     this.routedResource,
-    this.prepareValue,
+    this.commands,
     this.invokeCommand,
-    this.watchSearch,
-    this.reload,
     this.onStatus,
     this.enabled = true,
     this.readOnly = false,
@@ -45,20 +43,16 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
   /// The resource open in the workspace, marked as routed by resources
   /// layouts.
   final skir.ResourceId? routedResource;
-  final Future<skir.PreparedValue> Function(
-    skir.ValuePreparationRequest request,
-  )?
-  prepareValue;
+
+  /// What the Realm can be asked to do, or null where nothing answers.
+  final AuthoredResourceCommands? commands;
+
+  /// Runs a command and shows what came of it, which [commands] does not.
   final Future<void> Function(
     skir.CapabilityId capabilityId,
     skir.DataValue payload,
   )?
   invokeCommand;
-  final Stream<skir.RealmPresentationSearchUpdate> Function(
-    skir.RealmPresentationSearchRequest request,
-  )?
-  watchSearch;
-  final Future<void> Function()? reload;
   final ValueChanged<String>? onStatus;
   final bool enabled;
   final bool readOnly;
@@ -101,10 +95,10 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
                   payload: payload,
                   expectedResultType: expectedResultType,
                 ),
-      watchSearch: watchSearch,
-      reload: reload,
+      watchSearch: commands?.watchSearch,
+      reload: commands?.reload,
       openResource: openResource,
-      prepareValue: prepareValue,
+      prepareValue: commands?.prepareValue,
       live: scope == null ? null : EngineLiveViews(scope),
       emitEvent: engines?.emit,
       fillField: engines?.fill,
@@ -151,14 +145,14 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
                   ),
                   isCurrent: () => runner.isCurrent,
                   navigate: runner.navigate,
-                  create: (type, owner, supplied) => ref
-                      .read(resourceCreationProvider(scope))
-                      .createOwnedResource(
-                        context: context,
-                        type: type,
-                        owner: owner,
-                        supplied: supplied,
-                      ),
+                  create: (type, owner, supplied) => ref.createSelectedResource(
+                    context: context,
+                    aim: CreationAim(
+                      type: type,
+                      owner: owner,
+                      supplied: supplied,
+                    ),
+                  ),
                   invokeCommand: runner.invokeCommand,
                   reload: runner.reload,
                   prepare: runner.prepare,
@@ -182,26 +176,16 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     ) => ref
         .read(authoredResourceCommandsProvider(scope!))
         .readCollection(request);
-    Future<skir.CompleteFormulaResponse> completeFormula(
-      skir.CompleteFormulaRequest request,
-    ) => ref
-        .read(authoredResourceCommandsProvider(scope!))
-        .completeFormula(request);
-    Future<skir.DisplayFormulaResponse> displayFormula(
-      skir.DisplayFormulaRequest request,
-    ) => ref
-        .read(authoredResourceCommandsProvider(scope!))
-        .displayFormula(request);
-    Future<skir.ExplainFormulaResponse> explainFormula(
-      skir.ExplainFormulaRequest request,
-    ) => ref
-        .read(authoredResourceCommandsProvider(scope!))
-        .explainFormula(request);
-    Future<skir.PrepareInputFixesResponse> prepareInputFixes(
-      skir.PrepareInputFixesRequest request,
-    ) => ref
-        .read(authoredResourceCommandsProvider(scope!))
-        .prepareInputFixes(request);
+    final page = observation.relations.ownerOf(resource);
+    final xray = scope == null || page == null
+        ? null
+        : ref.watch(pageXRayProvider(scope, page));
+    final formulas = scope == null
+        ? const AuthoredFormulas()
+        : ref
+              .watch(authoredResourceCommandsProvider(scope))
+              .formulas
+              .withValues((entry) => xray?.valuesOf(entry));
     Future<skir.OfferTypesResponse> offerTypes(
       skir.OfferTypesRequest request,
     ) => ref.read(authoredResourceCommandsProvider(scope!)).offerTypes(request);
@@ -223,15 +207,10 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               capabilities: capabilities,
               available: enabled,
               readOnly: readOnly || edit == null,
-              prepareValue: prepareValue,
+              prepareValue: commands?.prepareValue,
               readCollection: scope == null ? null : readCollection,
-              completeFormula: scope == null ? null : completeFormula,
-              displayFormula: scope == null ? null : displayFormula,
-              explainFormula: scope == null ? null : explainFormula,
-              prepareInputFixes: scope == null ? null : prepareInputFixes,
-              offerTypes: scope == null ? null : offerTypes,
+              formulas: formulas,
               issues: issues,
-              viewedUses: viewedUses,
             )
           : null,
       [
@@ -258,16 +237,13 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       capabilities: capabilities,
       available: enabled,
       readOnly: readOnly || edit == null,
-      prepareValue: prepareValue,
+      prepareValue: commands?.prepareValue,
       readCollection: scope == null ? null : readCollection,
-      completeFormula: scope == null ? null : completeFormula,
-      displayFormula: scope == null ? null : displayFormula,
-      explainFormula: scope == null ? null : explainFormula,
-      prepareInputFixes: scope == null ? null : prepareInputFixes,
+      formulas: formulas,
       offerTypes: scope == null ? null : offerTypes,
     );
     if (record == null) {
-      return _diagnostic(context, "The authored resource is absent");
+      return _diagnostic(context, "This was deleted");
     }
     final presentation = switch (selected) {
       SelectedEditorPresentation() => _renderSelected(
@@ -279,18 +255,30 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             HostContext(activeResource: routedResource),
         searchHistoryNamespace: workScope.searchHistoryNamespace,
       ),
+      // The library, for one, holds things and has nothing of its own.
+      MissingEditorPresentation()
+          when role == skir.PresentationRole.inspector =>
+        Text(
+          "Nothing to fill in here. What it holds is on its own page.",
+          style: context.theme.textTheme.bodyMedium?.copyWith(
+            color: Surface.secondaryForegroundOf(context),
+          ),
+        ),
       MissingEditorPresentation() => _diagnostic(
         context,
-        "No presentation is available for this authored resource",
+        "The panel does not know how to show this. Your work is safe. Update "
+        "the extension it comes from and open it again.",
       ),
       ConflictingEditorPresentation(:final candidates) => _diagnostic(
         context,
-        "The authored resource has ${candidates.length} conflicting presentations",
+        "${candidates.length} extensions each want to show this in their own "
+        "way, so it is not shown. Turn one of them off.",
       ),
-      null => _diagnostic(context, "The authored resource is absent"),
+      null => _diagnostic(context, "This was deleted"),
       UnavailableEditorPresentation(:final presentation) => _diagnostic(
         context,
-        "Presentation ${presentation.namespace}:${presentation.name} is unavailable",
+        "This cannot be shown because ${presentation.name} of "
+        "${presentation.namespace} does not work. Update that extension.",
       ),
     };
     if (scope == null) return presentation;
@@ -352,13 +340,13 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
                 scope: scope,
                 document: edit?.document ?? this.document,
                 edit: edit,
-                prepareValue: prepareValue,
+                prepareValue: commands?.prepareValue,
               ),
               overrideTargetSlot: (scope) => OverrideTargetEditor(
                 scope: scope,
                 document: edit?.document ?? this.document,
                 edit: edit,
-                prepareValue: prepareValue,
+                prepareValue: commands?.prepareValue,
               ),
             },
             host: host,
@@ -368,7 +356,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     return AuthoredResourcesInteractions(
       authoringScope: authoringScope,
       binding: edit,
-      prepareValue: prepareValue,
+      prepareValue: commands?.prepareValue,
       child: renderer,
     );
   }
@@ -413,6 +401,6 @@ extension on LocalWorkScope {
 Widget _diagnostic(BuildContext context, String message) => Text(
   message,
   style: context.theme.textTheme.bodyMedium?.copyWith(
-    color: context.colors.danger,
+    color: context.colors.contentDanger,
   ),
 );

@@ -18,7 +18,7 @@ Future<skir.TypeSelection?> showCreationConcreteTypePicker(
   if (candidates.length == 1) return candidates.single.configuration;
   final chosen = await showTypeSearch(
     context,
-    searchHint: "Search resource types",
+    searchHint: "Choose what to create",
     initialQuery: initialQuery,
     onQueryChanged: onQueryChanged,
     onBack: onBack,

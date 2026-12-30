@@ -47,6 +47,7 @@ class DateTimeCalendarHeader extends StatelessWidget {
       children: [
         _StepButton(
           tooltip: _previousTooltip,
+          command: FieldCommands.bigStepUp,
           icon: MaterialSymbols.chevron_left_rounded,
           onPressed: onPrevious,
         ),
@@ -56,11 +57,17 @@ class DateTimeCalendarHeader extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Flexible(
-                child: _PickerButton(
-                  key: const ValueKey("date_time_month_picker"),
-                  label: calendarMonthNames[visibleMonth.month - 1],
-                  selected: view == DateTimeCalendarView.months,
-                  onPressed: onMonthPickerRequested,
+                // Wide enough for the longest name, so nothing beside it moves.
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: MediaQuery.textScalerOf(context).scale(126),
+                  ),
+                  child: _PickerButton(
+                    key: const ValueKey("date_time_month_picker"),
+                    label: calendarMonthNames[visibleMonth.month - 1],
+                    selected: view == DateTimeCalendarView.months,
+                    onPressed: onMonthPickerRequested,
+                  ),
                 ),
               ),
               SizedBox(width: context.spacing.space1),
@@ -76,6 +83,7 @@ class DateTimeCalendarHeader extends StatelessWidget {
         SizedBox(width: context.spacing.space1),
         _StepButton(
           tooltip: _nextTooltip,
+          command: FieldCommands.bigStepDown,
           icon: MaterialSymbols.chevron_right_rounded,
           onPressed: onNext,
         ),
@@ -97,18 +105,12 @@ class _PickerButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => TextButton.icon(
-    style: TextButton.styleFrom(
-      minimumSize: const Size(0, 36),
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
-      backgroundColor: selected
-          ? Theme.of(context).colorScheme.primaryContainer
-          : null,
-    ),
+  Widget build(BuildContext context) => Button(
+    label: label,
+    trailing: const Icones(MaterialSymbols.arrow_drop_down_rounded),
+    strength: ButtonStrength.plain,
+    selected: selected,
     onPressed: onPressed,
-    iconAlignment: IconAlignment.end,
-    icon: const Icones(MaterialSymbols.arrow_drop_down_rounded, size: 16),
-    label: Text(label, overflow: TextOverflow.ellipsis),
   );
 }
 
@@ -117,18 +119,19 @@ class _StepButton extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.command,
   });
 
+  final Command? command;
   final String tooltip;
   final String icon;
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
-    constraints: const BoxConstraints.tightFor(width: 32, height: 36),
-    padding: EdgeInsets.zero,
+  Widget build(BuildContext context) => Button.icon(
+    label: tooltip,
+    command: command,
+    icon: Icones(icon),
     onPressed: onPressed,
-    icon: Icones(icon, size: 18),
   );
 }

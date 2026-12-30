@@ -12,11 +12,11 @@ void main() {
     await inspector.focus(_pin);
 
     await inspector.panel.press(LogicalKeyboardKey.enter);
-    expect(find.text("Overridden here"), findsOneWidget);
+    expect(find.text("Set here"), findsOneWidget);
     expect(inspector.hasFocusOn(_reset), isTrue);
 
     await inspector.panel.press(LogicalKeyboardKey.enter);
-    expect(find.text("Overridden here"), findsNothing);
+    expect(find.text("Set here"), findsNothing);
     expect(inspector.hasFocusOn(_pin), isTrue);
   });
 
@@ -43,7 +43,7 @@ void main() {
       ),
       "Beware",
     );
-    await inspector.panel.tapOn(find.text("Set override"));
+    await inspector.panel.tapOn(find.text("Set it here"));
     expect(find.text("Beware"), findsOneWidget);
     expect(inspector.hasFocusOn(_edit), isTrue);
 
@@ -54,8 +54,8 @@ void main() {
   });
 
   for (final (name, control) in [
-    ("link to the source", find.byIcon(Icons.open_in_new)),
-    ("list of sources", find.text("Show all sources")),
+    ("link to the source", find.byIcon(Icons.arrow_outward_rounded)),
+    ("list of sources", find.textContaining("other value")),
   ]) {
     testWidgets("focus moves to editing the value when its $name goes", (
       tester,
@@ -73,7 +73,7 @@ void main() {
       await inspector.focus(control);
 
       await inspector.changeSubject();
-      expect(find.text("Extension default"), findsOneWidget);
+      expect(find.text("The standard value"), findsOneWidget);
       expect(control, findsNothing);
       expect(inspector.hasFocusOn(_edit), isTrue);
     });
@@ -104,14 +104,14 @@ void main() {
       );
       return changed ? [other, ...sections] : [...sections, other];
     }, answered.future);
-    final greeting = _iconOf("Override Greeting");
-    final prefix = _iconOf("Override Prefix");
+    final greeting = _iconOf("Set Greeting here");
+    final prefix = _iconOf("Set Prefix here");
     bool greetingIsFirst() =>
         tester.getTopLeft(greeting).dy < tester.getTopLeft(prefix).dy;
     expect(greetingIsFirst(), isFalse);
     await inspector.focus(greeting);
     const usable = (
-      tooltip: "Override Greeting",
+      tooltip: "Set Greeting here",
       focused: true,
       enabled: true,
       tappable: true,
@@ -121,7 +121,7 @@ void main() {
     await inspector.changeSubject();
     expect(inspector.hasFocusOn(greeting), isTrue);
     expect(inspector.announced(greeting), (
-      tooltip: "Override Greeting",
+      tooltip: "Set Greeting here",
       focused: true,
       enabled: false,
       tappable: false,

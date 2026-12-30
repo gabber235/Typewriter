@@ -26,28 +26,37 @@ object TimeFormulas {
         @EvaluationTime now: Instant,
     ): Instant = now
 
+    /** This many seconds. */
     val Int.seconds: Duration get() = duration(toBigDecimal(), SECOND)
 
+    /** This many minutes. */
     val Int.minutes: Duration get() = duration(toBigDecimal(), MINUTE)
 
+    /** This many hours. */
     val Int.hours: Duration get() = duration(toBigDecimal(), HOUR)
 
     /** This many times 24 hours, whatever the calendar does. */
     val Int.days: Duration get() = duration(toBigDecimal(), DAY)
 
+    /** This many seconds. */
     val Long.seconds: Duration get() = duration(toBigDecimal(), SECOND)
 
+    /** This many minutes. */
     val Long.minutes: Duration get() = duration(toBigDecimal(), MINUTE)
 
+    /** This many hours. */
     val Long.hours: Duration get() = duration(toBigDecimal(), HOUR)
 
     /** This many times 24 hours, whatever the calendar does. */
     val Long.days: Duration get() = duration(toBigDecimal(), DAY)
 
+    /** This many seconds. */
     val Double.seconds: Duration get() = duration(exact(), SECOND)
 
+    /** This many minutes. */
     val Double.minutes: Duration get() = duration(exact(), MINUTE)
 
+    /** This many hours. */
     val Double.hours: Duration get() = duration(exact(), HOUR)
 
     /** This many times 24 hours, whatever the calendar does. */

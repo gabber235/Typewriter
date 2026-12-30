@@ -1,4 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook_workspace/stories/authoring/search/presentation/authoring_search_result_items.stories.dart";
 
 import "support/stories.dart";
@@ -21,10 +23,59 @@ void main() {
     );
 
     expect(panel.shows("Meet the Mayor"), isTrue);
-    expect(panel.shows("DIALOGUE PAGE"), isTrue);
+    expect(panel.shows("Dialogue page"), isTrue);
     expect(panel.shows("Main Quest"), isTrue);
     expect(panel.shows("Village"), isTrue);
   });
+
+  for (final dark in [false, true]) {
+    for (final density in SearchResultDensity.values) {
+      testWidgets("the location tags of a ${dark ? "dark" : "light"} "
+          "${density.name} Page result stay readable tints in every state", (
+        tester,
+      ) async {
+        for (final focused in [false, true]) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          final panel = await tester.pumpStory(
+            authoringSearchResultUseCase,
+            dark: dark,
+            knobs: {
+              "Kind": "Page",
+              "Density": density.name,
+              "Focused": "$focused",
+            },
+          );
+          for (final selected in [false, true]) {
+            if (selected) {
+              await panel.tapOn(find.text("Meet the Mayor"));
+              await tester.runStory();
+            }
+            final row = Surface.colorOf(
+              tester.element(find.text("Meet the Mayor")),
+            );
+            for (final tag in ["Main Quest", "Village"]) {
+              final reason = "$tag, focused $focused, selected $selected";
+              final label = tester.paragraphOf(tag);
+              final fill = Surface.colorOf(tester.element(find.text(tag)));
+
+              expect(
+                wcagContrast(label.text.style!.color!, fill),
+                greaterThanOrEqualTo(4.5),
+                reason: reason,
+              );
+              expect(fill, isNot(row), reason: reason);
+              expect(wcagContrast(fill, row), lessThan(2), reason: reason);
+              expect(
+                label.scaledFontSize,
+                greaterThanOrEqualTo(12),
+                reason: reason,
+              );
+            }
+          }
+        }
+      });
+    }
+  }
 
   testWidgets("an Element result follows a renamed Book", (tester) async {
     final panel = await tester.pumpStory(
@@ -33,7 +84,7 @@ void main() {
     );
 
     expect(panel.shows("Mayor greeting"), isTrue);
-    expect(panel.shows("SPEAKER"), isTrue);
+    expect(panel.shows("Speaker"), isTrue);
     expect(panel.shows("Meet the Mayor"), isTrue);
     expect(panel.shows("The Coast"), isTrue);
     expect(panel.shows("Main Quest"), isFalse);
@@ -71,7 +122,7 @@ void main() {
     );
 
     expect(panel.shows("Removed resource"), isTrue);
-    expect(panel.shows("UNAVAILABLE"), isTrue);
+    expect(panel.shows("Unavailable"), isTrue);
   });
 
   testWidgets("a result without one clear presentation says why", (

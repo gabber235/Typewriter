@@ -18,7 +18,7 @@ void main() {
         data: data,
         preview: GraphInteractionPreview(
           movingIds: {const GraphIdentifier("moving")},
-          moveDelta: (2, -1),
+          moveOffset: const Offset(20, -10),
           resize: const GraphResizePreview(
             id: GraphIdentifier("resizing"),
             width: 4,
@@ -95,7 +95,7 @@ void main() {
       expect(visible, ["focused"]);
     });
 
-    test("orders by priority and computes an area weighted center", () {
+    test("orders by priority", () {
       final data = GraphData(
         cellSize: 10,
         elements: [
@@ -112,7 +112,6 @@ void main() {
         "middle",
         "high",
       ]);
-      expect(layout.centerOfMass.dx, lessThan(55));
     });
 
     test("resolves every edge connection side from current data", () {
@@ -217,7 +216,6 @@ void main() {
       );
       Set<String> shown([Set<String> retained = const {}]) => {
         for (final placed in layout.visibleHandles(
-          [const GraphIdentifier("source")],
           const Rect.fromLTWH(0, 0, 100, 100),
           retainedIds: retained,
         ))

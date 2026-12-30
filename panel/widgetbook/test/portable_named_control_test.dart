@@ -1,5 +1,4 @@
 import "package:flutter_test/flutter_test.dart";
-import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 import "support/named_control_host.dart";
@@ -18,7 +17,7 @@ void main() {
     );
     expect(find.text("Welcome to the village"), findsOneWidget);
 
-    await tester.enterText(find.byType(TextFormField), "Good evening");
+    await tester.enterText(find.byType(TextField), "Good evening");
     await tester.pump();
     expect(find.text("Writes: 1"), findsOneWidget);
     expect(find.text("Good evening"), findsOneWidget);
@@ -43,7 +42,7 @@ void main() {
         at: PanelLocation.component(NamedControlHost(scenario: scenario)),
       );
       expect(find.text(message), findsOneWidget);
-      expect(find.byType(TextFormField), findsNothing);
+      expect(find.byType(TextField), findsNothing);
     });
   }
 }

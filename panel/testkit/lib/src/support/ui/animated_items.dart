@@ -57,21 +57,16 @@ final class AnimatedItemSource {
   }
 }
 
-/// The collection widget an [AnimatedItems] renders through its hook.
-enum AnimatedItemsLayout { sliverList, table }
-
-/// A collection of [AnimatedItemSource] items driven by the panel's animated
-/// collection hook for [layout].
+/// A sliver list of [AnimatedItemSource] items driven by the panel's animated
+/// collection hook.
 ///
 /// Each item fades with its animation; [opacityOf] reads that fade. Removed
-/// items render under the identity `removed-<id>` except in a table, whose
-/// rows keep their identity.
+/// items render under the identity `removed-<id>`.
 final class AnimatedItems extends HookWidget {
-  /// Shows [source] as [layout], animating insertions over [insertDuration]
+  /// Shows [source], animating insertions over [insertDuration]
   /// and removals over [removeDuration].
   const AnimatedItems({
     required this.source,
-    this.layout = AnimatedItemsLayout.sliverList,
     this.insertDuration = const Duration(milliseconds: 300),
     this.removeDuration = const Duration(milliseconds: 300),
     super.key,
@@ -79,9 +74,6 @@ final class AnimatedItems extends HookWidget {
 
   /// The items shown.
   final AnimatedItemSource source;
-
-  /// The collection widget and hook used.
-  final AnimatedItemsLayout layout;
 
   /// How long an inserted item takes to appear.
   final Duration insertDuration;
@@ -97,12 +89,7 @@ final class AnimatedItems extends HookWidget {
   Widget build(BuildContext context) {
     useValueListenable(source._revision);
     final visible = useValueListenable(source.visible);
-    final collection = switch (layout) {
-      AnimatedItemsLayout.sliverList => CustomScrollView(
-        slivers: [_sliverList()],
-      ),
-      AnimatedItemsLayout.table => _table(),
-    };
+    final collection = CustomScrollView(slivers: [_sliverList()]);
     if (!visible) return const SizedBox.shrink();
     return SizedBox(width: 400, height: 400, child: collection);
   }
@@ -133,33 +120,6 @@ final class AnimatedItems extends HookWidget {
     );
   }
 
-  Widget _table() {
-    final result = useAnimatedTable<AnimatedItem>(
-      items: source.items,
-      identity: (item) => item.id,
-      insertDuration: insertDuration,
-      removeDuration: removeDuration,
-      removedItemBuilder: (context, item, animation) {
-        source.removedIds.add(item.id);
-        return _row(item);
-      },
-    );
-    source.renderedItems = result.items;
-    return AnimatedTable(
-      key: result.key,
-      initialItemCount: result.items.length,
-      rowBuilder: (context, index, animation) => _row(result.items[index]),
-      transitionBuilder: fadeIn,
-    );
-  }
-
-  static TableRow _row(AnimatedItem item) => TableRow(
-    key: ValueKey(item.id),
-    children: [
-      TableCell(key: ValueKey("cell-${item.id}"), child: Text(item.label)),
-    ],
-  );
-
   static Widget _item(
     AnimatedItem item,
     Animation<double> animation, {
@@ -171,21 +131,13 @@ final class AnimatedItems extends HookWidget {
   );
 }
 
-/// A transition that fades [child] in with [animation].
-Widget fadeIn(
-  BuildContext context,
-  Animation<double> animation,
-  Widget child,
-) => FadeTransition(opacity: animation, child: child);
-
 /// Showing an animated collection in the panel.
 extension ShowAnimatedItems on WidgetTester {
-  /// Shows [items] as [layout] through [ShowComponent.showComponent],
+  /// Shows [items] through [ShowComponent.showComponent],
   /// animating insertions over [insertDuration] and removals over
   /// [removeDuration], and returns the source that changes them.
   Future<AnimatedItemSource> showAnimatedItems(
     List<AnimatedItem> items, {
-    AnimatedItemsLayout layout = AnimatedItemsLayout.sliverList,
     Duration insertDuration = const Duration(milliseconds: 300),
     Duration removeDuration = const Duration(milliseconds: 300),
   }) async {
@@ -193,31 +145,10 @@ extension ShowAnimatedItems on WidgetTester {
     await showComponent(
       AnimatedItems(
         source: source,
-        layout: layout,
         insertDuration: insertDuration,
         removeDuration: removeDuration,
       ),
     );
     return source;
-  }
-}
-
-/// Showing a bare animated table in the panel.
-extension ShowActiveRowTable on WidgetTester {
-  /// Shows an [AnimatedTable] of one row reading "Active" that reads
-  /// "Empty" once it has no rows, and returns its state.
-  Future<AnimatedTableState> showActiveRowTable() async {
-    final key = GlobalKey<AnimatedTableState>();
-    await showComponent(
-      AnimatedTable(
-        key: key,
-        initialItemCount: 1,
-        emptyBuilder: (context) => const Text("Empty"),
-        rowBuilder: (context, index, animation) =>
-            const TableRow(children: [Text("Active")]),
-        transitionBuilder: fadeIn,
-      ),
-    );
-    return key.currentState!;
   }
 }

@@ -87,7 +87,6 @@ abstract class _CollectionEditorContinuation
   const _CollectionEditorContinuation._();
 
   bool get effectiveInline => layout == CollectionEntryLayout.inline;
-  bool get hasSourceHeader => layout == CollectionEntryLayout.sourceHeader;
 
   Widget renderStandalone(BuildContext context) => renderSafely(context, null);
 
@@ -122,7 +121,7 @@ abstract class PreparedNode with _$PreparedNode {
 extension CollectionEditorShape on ReadyEditorSelection {
   bool get isInline {
     if (node.header != null) return false;
-    return switch (node.element) {
+    return switch (node.sole.element) {
       skir.PresentationElement_linkInputWrapper(:final value) =>
         scope.read(value.control.binding)?.authoredItems == null,
       skir.PresentationElement_textInputWrapper() ||
@@ -224,8 +223,6 @@ extension _CollectionEditorPreparation on PortablePresentationNodeRenderer {
                 header: merged.header!,
                 scope: merged.scope,
                 body: preparedBody,
-                contained:
-                    node.element is skir.PresentationElement_sectionWrapper,
                 collectionControls: merged.controls,
               );
             },
@@ -349,6 +346,20 @@ extension _CollectionEditorPreparation on PortablePresentationNodeRenderer {
       final owner = control == null
           ? null
           : prepared.scope.authoredAliases.resolve(control.binding);
+      if (control != null) {
+        final standIn = FieldStandIns.at(
+          context,
+          prepared.scope.location(control.binding),
+          () =>
+              prepared.scope.associationFor(control).label ??
+              switch (control.binding.path.segments.lastOrNull) {
+                skir.PathSegment_fieldWrapper(:final value) =>
+                  value.name.sentenceCase(),
+                _ => "Value",
+              },
+        );
+        if (standIn != null) return standIn;
+      }
       if (owner != null) {
         return formulaContinuation(
           prepared,

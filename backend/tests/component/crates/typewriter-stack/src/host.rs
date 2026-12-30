@@ -15,7 +15,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result, bail, ensure};
 use bytes::Bytes;
 use serde_json::json;
-use typewriter_component_test::topology;
+use typewriter_component_test::{pictures::Bucket, topology};
 use wash_runtime::engine::Engine;
 use wash_runtime::host::allowed_hosts::AllowedHost;
 use wash_runtime::host::http::{
@@ -122,6 +122,13 @@ const WIRING: &[Wiring] = &[
         identity: false,
     },
     Wiring {
+        package: "organization-pictures",
+        subscriptions: transport_routes::organization_pictures::SUBSCRIPTIONS,
+        http_path: None,
+        database: true,
+        identity: false,
+    },
+    Wiring {
         package: "organization-roles",
         subscriptions: transport_routes::organization_roles::SUBSCRIPTIONS,
         http_path: None,
@@ -200,11 +207,13 @@ pub async fn run(args: HostArgs) -> Result<()> {
         .context("binding the HTTP routes")?,
     );
     let nats = Arc::new(WasmcloudNats::new());
+    let pictures = Bucket::in_memory().await?;
     let plugins: Vec<Arc<dyn HostPlugin>> = vec![
         Arc::new(DynamicConfig::default()),
         Arc::new(WasiOtel::new(WasiOtelConfig::builder().build())),
         nats,
         database,
+        pictures.plugin(),
     ];
     let bindings = PluginBindings::new().with_plugin(
         PluginBindingSet::new("wasmcloud-nats")
@@ -311,6 +320,9 @@ fn workload(
     } else {
         Vec::new()
     };
+    if wiring.package == "organization-pictures" {
+        interfaces.push(Bucket::interface());
+    }
     let bytes =
         std::fs::read(artifact).with_context(|| format!("cannot read {}", artifact.display()))?;
     Ok(Workload {
@@ -385,6 +397,9 @@ fn environment(
             ("AUTHENTIK_URL".into(), identity.to_owned()),
             ("AUTHENTIK_TOKEN".into(), API_TOKEN.into()),
         ]),
+        // The bucket is in memory and nothing serves it, so an own picture shows as one that did
+        // not load.
+        "organization-pictures" => Bucket::settings().into(),
         _ => HashMap::new(),
     }
 }

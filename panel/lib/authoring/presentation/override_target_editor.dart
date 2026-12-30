@@ -42,7 +42,7 @@ final class OverrideTargetEditor extends StatelessWidget {
           title: "For",
           values: _at(entry, "keys"),
           rows: target.keys,
-          hintOf: (_, type) => "$type, every one",
+          whenOpen: "Every one",
           scope: scope,
           document: document,
           edit: edit,
@@ -61,20 +61,24 @@ final class OverrideTargetEditor extends StatelessWidget {
     final edit = this.edit;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space2,
+      spacing: context.spacing.space1,
       children: [
-        const SectionTitle(title: "Field"),
+        Text("Field", style: context.theme.textTheme.labelMedium),
         Dropdown<String>(
+          semanticLabel: "Field",
           selected: fields.containsKey(chosen) ? chosen : null,
           enabled: edit != null && scope.enabled && !scope.readOnly,
           initialization: SelectionInitializationPolicy.explicit,
-          hintText: "Choose a field",
-          dropdownMenuEntries: [
+          look: const FieldLook(
+            hint: "Choose a field",
+            help: "The part of the variable this changes",
+          ),
+          choices: [
             for (final MapEntry(key: id, value: name) in fields.entries)
-              DropdownMenuEntry(value: id, label: name),
+              Choice(value: id, label: name),
           ],
           onSelected: (id) {
-            if (id == null || id == chosen) return;
+            if (id == chosen) return;
             edit?.edit(
               label: "Choose ${fields[id]}",
               apply: (edit) => edit.set(at, skir.DataValue.wrapStringValue(id)),

@@ -99,13 +99,13 @@ final class SelectionCard extends HookWidget {
   }
 }
 
-/// An operation on the E key that counts its runs; the shortcut tests press it
+/// An operation on the D key that counts its runs; the shortcut tests press it
 /// and read [executions] afterwards.
 final class RecordingShortcutOperation extends ShortcutableOperation {
   int executions = 0;
 
   @override
-  Command get command => ItemCommands.showDetails;
+  Command get command => ItemCommands.delete;
 
   @override
   String get name => "Record";
@@ -127,44 +127,12 @@ final class RecordingShortcutOperation extends ShortcutableOperation {
       MenuItem(label: name, onPressed: () => executeOn(ref));
 }
 
-/// A selectable whose only capability deletes it, counting nothing itself:
-/// the test passes the callback that records the deletion.
-final class DeletableSelectableIdentifier extends SelectableIdentifier {
-  DeletableSelectableIdentifier(this.onDelete);
-
-  final VoidCallback onDelete;
-
-  @override
-  String get id => "deletable";
-
-  @override
-  AsyncValue<Selectable> create(Ref ref) =>
-      AsyncData(DeletableSelectable(this));
-}
-
-/// The selectable a [DeletableSelectableIdentifier] resolves to.
-final class DeletableSelectable
-    extends Selectable<DeletableSelectableIdentifier> {
-  const DeletableSelectable(this.id);
-
-  @override
-  final DeletableSelectableIdentifier id;
-
-  @override
-  String get name => id.id;
-
-  @override
-  List<SelectionCapability> get capabilities => [
-    DeleteSelectionCapability(onDelete: id.onDelete),
-  ];
-}
-
-/// An operation on the E key that does nothing.
+/// An operation on the D key that does nothing.
 final class ShortcutTestOperation extends ShortcutableOperation {
   const ShortcutTestOperation();
 
   @override
-  Command get command => ItemCommands.showDetails;
+  Command get command => ItemCommands.delete;
 
   @override
   String get name => "Run";

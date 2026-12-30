@@ -36,7 +36,7 @@ final class PlacedPane extends StatelessWidget {
         primary: primary,
         highlightOnFocus: false,
         margin: EdgeInsets.zero,
-        child: ElevatedButton(onPressed: () {}, child: Text(button)),
+        child: Button(label: button, onPressed: () {}),
       ),
     );
   }

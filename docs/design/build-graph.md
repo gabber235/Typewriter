@@ -197,7 +197,7 @@ These rows track remaining panel work. P gates that work directly or through 2. 
 | 4p | Creating event entries: one palette choice per allowed event, so "On block break" creates `EventEntry<BlockBreak>` ([events-and-handlers.md](events-and-handlers.md#creating-one-in-the-panel)) | 4 | built (#684) |
 | 6p | `WatchGuards` and the refused row. The editor for keys and fields comes with 11 | 2, 6 | roughly designed |
 | 7p | Requirement, deadline and schedule editors. Check what remains after the Calendar Event picker in #677. | 2, 7 | partial (#677 merged) |
-| 9p | Player targeting, consent, picks, watches, actions and individual outcomes shipped in #671. Check publication progress for the intended targets and integrate with P. | 9b, P, G | partial (#671) |
+| 9p | Player targeting, picks, watches, actions and individual outcomes shipped in #671. Check publication progress for the intended targets and integrate with P. | 9b, P, G | partial (#671) |
 | 10p | Nested formula editing, rich picker rows and primary and alternative actions shipped in #684. Wider text preview and integration with P remain | 2, 9p, 10C, G | partial (#684) |
 | 12p | Remaining editor work after #629, including formula editing via 2. Verify grouping, nullable controls and item summaries against the merged inspector before scheduling | 2, 12 | open |
 | 13p | The list of imports as its own editor, and what breaks when one is removed | 2, 13 | open |

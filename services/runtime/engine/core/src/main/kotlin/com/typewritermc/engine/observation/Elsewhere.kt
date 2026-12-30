@@ -34,8 +34,11 @@ import java.time.temporal.ChronoUnit
 
 /** What the engines that hold a want's subjects say of it. */
 internal sealed interface Elsewhere {
-    /** Nobody else holds the subjects, or none of the holders has a producer. */
+    /** None of the holders has a producer. */
     data object Nobody : Elsewhere
+
+    /** No other engine holds the subjects. */
+    data object Unheld : Elsewhere
 
     data object Unportable : Elsewhere
 
@@ -58,7 +61,7 @@ internal data class ElsewhereOf(
     override fun compute(): Elsewhere {
         if (!reads.read(Reaches)) return Elsewhere.Nobody
         val holders = reads.read(RemoteHolds(wanted.subjects))
-        if (holders.isEmpty()) return Elsewhere.Nobody
+        if (holders.isEmpty()) return Elsewhere.Unheld
         val rows =
             when (val mirrors = reads.read(MirrorsOf(wanted))) {
                 Mirrors.Unportable -> return Elsewhere.Unportable

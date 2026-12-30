@@ -7,24 +7,20 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// history stabilizes repeated movement within each focus scope and is cleared
 /// when scope data is invalidated.
 class TwoDFocusTraversalPolicy extends FocusTraversalPolicy {
-  /// Creates a policy with tunable geometry scoring weights.
+  /// Creates a policy for a layout that reads along [mainAxis].
   TwoDFocusTraversalPolicy({
     this.mainAxis = Axis.horizontal,
     this.crossAxisBandTolerance = 12.0,
-    this.forwardEpsilon = 0.01,
-    this.primaryDistanceWeight = 1.0,
-    this.crossAxisWeight = 1.25,
-    this.angleWeight = 0.75,
-    this.overlapBonusWeight = 0.6,
+    super.requestFocusCallback,
   });
 
   final Axis mainAxis;
   final double crossAxisBandTolerance;
-  final double forwardEpsilon;
-  final double primaryDistanceWeight;
-  final double crossAxisWeight;
-  final double angleWeight;
-  final double overlapBonusWeight;
+  static const _forwardEpsilon = 0.01;
+  static const _primaryDistanceWeight = 1.0;
+  static const _crossAxisWeight = 1.25;
+  static const _angleWeight = 0.75;
+  static const _overlapBonusWeight = 0.6;
 
   final Map<FocusScopeNode, List<_DirectionHistoryEntry>> _historyByScope =
       <FocusScopeNode, List<_DirectionHistoryEntry>>{};
@@ -345,11 +341,11 @@ class TwoDFocusTraversalPolicy extends FocusTraversalPolicy {
         continue;
       }
       if (includeForwardCandidates &&
-          metrics.forwardDistance <= forwardEpsilon) {
+          metrics.forwardDistance <= _forwardEpsilon) {
         continue;
       }
       if (!includeForwardCandidates &&
-          metrics.forwardDistance >= -forwardEpsilon) {
+          metrics.forwardDistance >= -_forwardEpsilon) {
         continue;
       }
 
@@ -448,10 +444,10 @@ class TwoDFocusTraversalPolicy extends FocusTraversalPolicy {
     final normalizedCross = metrics.crossDistance / crossScale;
     final normalizedAngle = metrics.angleRadians / 1.5707963267948966;
 
-    return (primaryDistanceWeight * normalizedForward) +
-        (crossAxisWeight * normalizedCross) +
-        (angleWeight * normalizedAngle) -
-        (overlapBonusWeight * metrics.overlapRatio);
+    return (_primaryDistanceWeight * normalizedForward) +
+        (_crossAxisWeight * normalizedCross) +
+        (_angleWeight * normalizedAngle) -
+        (_overlapBonusWeight * metrics.overlapRatio);
   }
 
   Size _scopeScale(FocusScopeNode scope) {

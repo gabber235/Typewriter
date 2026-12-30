@@ -54,20 +54,6 @@ fun CheckedCatalog.completeTypeOf(
 ): CheckedType? = ((typeOf(owner, selection) as? Resolution.Ready)?.value as? ResourceType.Complete)?.checked
 
 /**
- * Whether the creator's choices in [selection] read as [expected]: a complete type by readability, a partial one by the
- * applications it already fixes. Which resources a slot accepts asks this, never what they hold.
- */
-fun CheckedCatalog.isSelectionReadableAs(
-    selection: TypeSelection,
-    expected: TypeUse,
-): Boolean =
-    when (val type = (authoredTypeOf(selection) as? Resolution.Ready)?.value) {
-        null -> false
-        is ResourceType.Complete -> isReadableAs(type.checked.use, expected)
-        is ResourceType.Partial -> knownApplications(selection).any { isReadableAs(it.use, expected) }
-    }
-
-/**
  * What the creator's choices in [selection] give the parameters of [pattern], or null when they make no instance of it.
  * A type reads as every application it already fixes, so a partial type fits a pattern its open arguments do not reach.
  */

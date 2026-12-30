@@ -1,0 +1,71 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook/widgetbook.dart";
+import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/story.dart";
+
+/// The small text that groups what is around it: a [SectionTitle] above each
+/// part of a form.
+@widgetbook.UseCase(
+  name: "Section titles",
+  type: SectionTitle,
+  path: "Building blocks/Headings",
+)
+Widget sectionTitleUseCase(BuildContext context) {
+  final long = context.knobs.boolean(label: "Long text");
+  final width = context.knobs.double.slider(
+    label: "Width",
+    initialValue: 420,
+    min: 240,
+    max: 720,
+  );
+  return Story(
+    const [],
+    at: PanelLocation.component(
+      SizedBox(
+        width: width,
+        child: Builder(
+          builder: (context) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: context.spacing.space6,
+            children: [
+              _Section(
+                title: long
+                    ? "Join an organization with the code that one of its "
+                          "administrators sent you"
+                    : "Join with a code",
+                child: Button(
+                  label: "Join organization",
+                  strength: ButtonStrength.solid,
+                  onPressed: () {},
+                ),
+              ),
+              _Section(
+                title: "Start your own",
+                child: Button(label: "Create organization", onPressed: () {}),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: context.spacing.space3,
+    children: [
+      SectionTitle(title: title),
+      child,
+    ],
+  );
+}

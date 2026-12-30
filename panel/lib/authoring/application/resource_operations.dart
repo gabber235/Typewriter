@@ -42,7 +42,6 @@ Future<skir.ResolvedResourceOperations> resourceOperations(
 skir.OperationInvocation captureResourceOperationInvocation({
   required AuthoringDocument document,
   required Iterable<skir.ResourceId> targets,
-  skir.OperationOrigin? origin,
   skir.InvocationId? invocationId,
 }) {
   final ids = targets.toSet().toList(growable: false);
@@ -50,6 +49,7 @@ skir.OperationInvocation captureResourceOperationInvocation({
   final owners = {
     for (final resource in ids) ...parents.parents[resource] ?? const [],
   };
+  final wanted = ids.toSet();
   final occurrences = <skir.LinkOccurrence>[];
   for (final link in document.links) {
     final contract = document.catalog.snapshot.relations
@@ -60,7 +60,7 @@ skir.OperationInvocation captureResourceOperationInvocation({
         contract.first.cardinality == skir.EndpointCardinality.one;
     final owner = firstOwns ? link.first : link.second;
     final child = firstOwns ? link.second : link.first;
-    if (!ids.contains(child)) continue;
+    if (!wanted.contains(child)) continue;
     final path = firstOwns ? link.firstLocation : link.secondLocation;
     if (path == null) continue;
     occurrences.add(
@@ -82,12 +82,10 @@ skir.OperationInvocation captureResourceOperationInvocation({
     invocationId: invocationId ?? skir.InvocationId(value: const Uuid().v4()),
     catalog: document.generation,
     targets: ids,
-    origin:
-        origin ??
-        skir.OperationOrigin(
-          container: owners.length == 1 ? owners.single : null,
-          occurrences: occurrences,
-        ),
+    origin: skir.OperationOrigin(
+      container: owners.length == 1 ? owners.single : null,
+      occurrences: occurrences,
+    ),
   );
 }
 
@@ -102,15 +100,19 @@ List<SelectionOperation> resourceSelectionOperationsFor(
   final document = observed.value;
   if (document == null) return [];
   final ids = targets.toSet().toList(growable: false);
+  final canMutate = ResourceOperationSurface.maybeOf(ref.context)?.canMutate;
   final navigation = [
-    if (ids.length == 1) ...[
-      ResourceOpenOperation(
-        AuthoringResourceIdentifier.inScope(scope, ids.single),
-      ),
-      ResourceInspectOperation(
-        AuthoringResourceIdentifier.inScope(scope, ids.single),
-      ),
-    ],
+    if (ids.length == 1)
+      if (document.resource(ids.single) case final record?
+          when (canMutate?.call() ?? false) &&
+              document.catalog.isWrittenInPlace(record.configuration))
+        WriteInPlaceOperation(
+          AuthoringResourceIdentifier.inScope(scope, ids.single),
+        )
+      else
+        ResourceOpenOperation(
+          AuthoringResourceIdentifier.inScope(scope, ids.single),
+        ),
   ];
   final invocation = captureResourceOperationInvocation(
     document: document,
@@ -118,30 +120,69 @@ List<SelectionOperation> resourceSelectionOperationsFor(
     invocationId: skir.InvocationId(value: "operation-resolution"),
   );
   final resolved = ref.watch(resourceOperationsProvider(scope, invocation));
-  if (resolved.isLoading) {
+  final surround = SurroundOperation.of(
+    document,
+    scope,
+    ids,
+    canMutate: canMutate,
+  );
+  // The operations stay while they are read again. A row that went away would
+  // end the hold of whoever is holding it.
+  if (resolved.isLoading && !resolved.hasValue) {
     return [
       ...navigation,
+      ?surround,
       const _UnavailableResourceOperation("Loading operations"),
     ];
   }
   if (resolved.hasError) {
     return [
       ...navigation,
+      ?surround,
       const _UnavailableResourceOperation("Resource operations unavailable"),
     ];
   }
   return [
     ...navigation,
+    ?surround,
     for (final operation in resolved.requireValue.operations)
       if (operation.availability != skir.OperationAvailability.hidden)
         ResourceSelectionOperation.create(
           scope: scope,
           invocation: invocation,
           operation: operation,
-          canMutate: ResourceOperationSurface.maybeOf(ref.context)?.canMutate,
+          about: _nameOf(document, ids),
+          canMutate: canMutate,
+          prepareAhead: _asksNothing(document, operation.definition.capability)
+              ? () => ref
+                    .read(preparedAheadProvider(scope))
+                    .ask(
+                      workspace: ref.read(realmEditingProvider(scope)),
+                      commands: ref.read(
+                        authoredResourceCommandsProvider(scope),
+                      ),
+                      capability: operation.definition.capability,
+                      invocation: invocation,
+                    )
+              : null,
         ),
   ];
 }
+
+/// What a person is about to change, in as few words as fit beside a key.
+String? _nameOf(AuthoringDocument document, List<skir.ResourceId> targets) {
+  if (targets.length != 1) return "${targets.length} items";
+  final record = document.resource(targets.single);
+  return record == null ? null : document.catalog.appearanceOf(record).name;
+}
+
+/// Whether [capability] runs without anything to fill in.
+bool _asksNothing(AuthoringDocument document, skir.CapabilityId capability) =>
+    document.catalog.snapshot.capabilities
+        .whereType<skir.CapabilityDefinition_authoringWrapper>()
+        .any(
+          (it) => it.value.capabilityId == capability && it.value.input == null,
+        );
 
 /// Menu sections of resource affordances, in display order.
 enum ResourceOperationMenuGroup { navigation, edit, organize, destructive }
@@ -153,6 +194,8 @@ class ResourceSelectionOperation extends SelectionOperation {
     required this.scope,
     required this.invocation,
     required this.operation,
+    this.about,
+    this.prepareAhead,
     this.canMutate,
   });
 
@@ -161,27 +204,60 @@ class ResourceSelectionOperation extends SelectionOperation {
     required AuthoringScope scope,
     required skir.OperationInvocation invocation,
     required skir.ResolvedResourceOperation operation,
+    String? about,
+    VoidCallback? prepareAhead,
     bool Function()? canMutate,
-  }) => switch (operation.definition.presentation.shortcut) {
-    skir.OperationShortcut.delete => _ShortcutResourceSelectionOperation(
+  }) => switch (_commandFor(operation.definition.presentation.shortcut)) {
+    final command? => _ShortcutResourceSelectionOperation(
       scope: scope,
       invocation: invocation,
       operation: operation,
+      about: about,
+      prepareAhead: prepareAhead,
       canMutate: canMutate,
-      command: ItemCommands.delete,
+      command: command,
     ),
     _ => ResourceSelectionOperation(
       scope: scope,
       invocation: invocation,
       operation: operation,
+      about: about,
+      prepareAhead: prepareAhead,
       canMutate: canMutate,
     ),
   };
 
+  static Command? _commandFor(skir.OperationShortcut? shortcut) =>
+      switch (shortcut) {
+        skir.OperationShortcut.delete => ItemCommands.delete,
+        skir.OperationShortcut.duplicate => ItemCommands.duplicate,
+        _ => null,
+      };
+
   final AuthoringScope scope;
   final skir.OperationInvocation invocation;
   final skir.ResolvedResourceOperation operation;
+
+  /// The name of what it runs on.
+  final String? about;
+
+  /// Gets the edit ready while a person still holds.
+  final VoidCallback? prepareAhead;
   final bool Function()? canMutate;
+
+  ActionConsequence? get consequence => switch (operation.consequence) {
+    final told? => ActionConsequence.resolved(told),
+    null => null,
+  };
+
+  @override
+  ButtonHold? get hold => enabled
+      ? consequence?.pressHold(about: about, onStart: prepareAhead)
+      : null;
+
+  bool get destructive =>
+      operation.definition.presentation.tone ==
+      skir.HeaderActionTone.destructive;
   bool get enabled =>
       operation.availability == skir.OperationAvailability.enabled &&
       (canMutate?.call() ?? true);
@@ -200,6 +276,10 @@ class ResourceSelectionOperation extends SelectionOperation {
       operation.definition.presentation.inspector !=
       skir.OperationInspector.hidden;
   @override
+  bool get destroys =>
+      operation.definition.presentation.group ==
+      skir.OperationGroup.destructive;
+  @override
   Object get menuGroup => switch (operation.definition.presentation.group) {
     skir.OperationGroup.organize => ResourceOperationMenuGroup.organize,
     skir.OperationGroup.destructive => ResourceOperationMenuGroup.destructive,
@@ -207,6 +287,9 @@ class ResourceSelectionOperation extends SelectionOperation {
   };
   @override
   bool canExecuteOn(List<Selectable> selection) => true;
+
+  /// The command that does the same from the keyboard, if any.
+  Command? get command => null;
 
   /// Prepares the operation for the captured targets. [initialInput] seeds
   /// the input, as a drop does with the resource dropped onto; the input form
@@ -229,6 +312,7 @@ class ResourceSelectionOperation extends SelectionOperation {
       commands: ref.read(authoredResourceCommandsProvider(scope)),
       invocation: captured,
       label: name,
+      tone: operation.definition.presentation.tone,
       canMutate: canMutate,
     );
     try {
@@ -236,6 +320,8 @@ class ResourceSelectionOperation extends SelectionOperation {
         operation.definition.capability,
         captured.targets.toList(growable: false),
         initialInput,
+        // Everything that shows this operation asks for the hold.
+        accepted: hold == null ? null : consequence,
       );
     } finally {
       runner.dispose();
@@ -248,11 +334,11 @@ class ResourceSelectionOperation extends SelectionOperation {
     icon: operation.definition.presentation.icon.isEmpty
         ? null
         : Icones(operation.definition.presentation.icon),
-    color:
-        operation.definition.presentation.tone ==
-            skir.HeaderActionTone.destructive
-        ? Theme.of(ref.context).colorScheme.error
+    color: destructive || (consequence?.isForGood ?? false)
+        ? ref.context.colors.contentDanger
         : null,
+    command: enabled ? command : null,
+    hold: hold,
     onPressed: enabled ? () => executeOn(ref) : null,
   );
 
@@ -261,6 +347,7 @@ class ResourceSelectionOperation extends SelectionOperation {
     builder: (context, ref, _) => ResourceOperationButton(
       presentation: operation.definition.presentation,
       disabledReason: disabledReason,
+      hold: hold,
       onInvoke: enabled ? () => executeOn(ref) : null,
     ),
   );
@@ -274,6 +361,8 @@ final class _ShortcutResourceSelectionOperation
     required super.invocation,
     required super.operation,
     required this.command,
+    super.about,
+    super.prepareAhead,
     super.canMutate,
   });
   @override
@@ -284,6 +373,8 @@ final class _ShortcutResourceSelectionOperation
     label: name,
     description: description,
     priority: 10,
+    hold: hold,
+    destructive: destructive || (consequence?.isForGood ?? false),
     onInvoke: enabled ? executeOn : (_) {},
   );
 }
@@ -317,49 +408,15 @@ final class ResourceOpenOperation extends ShortcutableOperation {
   Widget inspectorButton(List<Selectable> selection) => Consumer(
     builder: (context, ref, _) => Tooltip(
       message: description,
-      child: TextButton.icon(
+      child: Button(
+        label: name,
+        icon: const Icon(Icons.open_in_new),
+        strength: ButtonStrength.plain,
+        size: ButtonSize.small,
         onPressed: () => executeOn(ref),
-        icon: const Icon(Icons.open_in_new, size: 16),
-        label: Text(name),
       ),
     ),
   );
-}
-
-/// Selects one resource and reveals its inspector without leaving the
-/// current surface. Menus only: the inspector already shows it.
-final class ResourceInspectOperation extends SelectionOperation {
-  const ResourceInspectOperation(this.resource);
-
-  final AuthoringResourceIdentifier resource;
-
-  @override
-  String get name => "Inspect";
-  @override
-  String get description => "Show the resource in the inspector";
-  @override
-  bool get showInInspector => false;
-  @override
-  Object get menuGroup => ResourceOperationMenuGroup.navigation;
-  @override
-  bool canExecuteOn(List<Selectable> selection) => true;
-  @override
-  Future<void> executeOn(WidgetRef ref) => ref
-      .read(realmSurfaceNavigationProvider)
-      .navigate(
-        resource.scope,
-        resource.resourceId,
-        skir.ResourceNavigationMode.edit,
-        isCurrent: () => ref.context.mounted,
-      );
-  @override
-  MenuItem menuItem(WidgetRef ref) => MenuItem(
-    label: name,
-    icon: const Icon(Icons.info_outline),
-    onPressed: () => executeOn(ref),
-  );
-  @override
-  Widget inspectorButton(List<Selectable> selection) => const SizedBox.shrink();
 }
 
 /// Opens the nearest surface of [resource], as the Open entry does.

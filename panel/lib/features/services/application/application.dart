@@ -7,4 +7,5 @@
 /// observational and are navigated through their owning host and service.
 library;
 
+export "service_kind.dart";
 export "services.dart";

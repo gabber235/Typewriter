@@ -105,13 +105,17 @@ void main() {
         await expectLater(
           container.read(sentinelCredentialsProvider.future),
           throwsA(
-            isA<ApiException>().having((error) => error.code, "code", code),
+            isA<TracedFailure>().having(
+              (error) => error.cause,
+              "cause",
+              isA<ApiException>().having((error) => error.code, "code", code),
+            ),
           ),
         );
       });
     }
 
-    test("rethrows the original HTTP transport exception", () async {
+    test("keeps the original HTTP transport exception", () async {
       final error = StateError("network failed");
 
       final container = ProviderContainer(
@@ -128,7 +132,13 @@ void main() {
       addTearDown(container.dispose);
       await expectLater(
         container.read(sentinelCredentialsProvider.future),
-        throwsA(same(error)),
+        throwsA(
+          isA<TracedFailure>().having(
+            (failure) => failure.cause,
+            "cause",
+            same(error),
+          ),
+        ),
       );
     });
   });
