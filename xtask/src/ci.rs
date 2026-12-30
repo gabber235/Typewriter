@@ -469,6 +469,7 @@ impl Registry {
                 ("LAYERS_SUDO", ""),
                 ("HOME", home.to_str().unwrap()),
                 ("RUNNER_TEMP", checkout.to_str().unwrap()),
+                ("RUSTC_WRAPPER", home.join("sccache").to_str().unwrap()),
             ],
         )
         .args(args)
@@ -561,7 +562,54 @@ fn the_generated_sources_of_every_job_are_kept_together() {
         let manifest = kept.join(digest).join("manifest");
         assert_eq!(fs::read_to_string(manifest).unwrap(), digest);
     }
-    assert!(runner(&["push", "sources"]).contains("packed before"));
+    assert!(runner(&["push", "sources"]).contains("nothing new"));
+}
+
+/// A compiler cache whose job compiled `crates` crates it did not have.
+fn compiler_cache(checkout: &Path, crates: u32) {
+    let sccache = checkout.join("home/sccache");
+    let stats = format!(r#"{{"stats":{{"cache_misses":{{"counts":{{"Rust":{crates}}}}}}}}}"#);
+    fs::write(&sccache, format!("#!/bin/sh\necho '{stats}'\n")).unwrap();
+    fs::set_permissions(&sccache, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// Before the first night nobody has packed a compiler cache, and a job that starts without one has
+/// nothing to pack either.
+#[test]
+fn a_job_that_finds_no_compiler_cache_starts_one_and_leaves_it_to_the_next() {
+    let registry = Registry::start();
+    let checkout = library_checkout("one");
+    let layers = |args: &[&str]| text(&registry.layers(checkout.path(), Path::new("/"), args));
+    let cache = checkout.path().join("home/.cache/sccache");
+    assert!(layers(&["pull", "rust"]).contains("sccache: not packed"));
+    assert!(cache.is_dir());
+
+    fs::write(cache.join("crate"), "compiled").unwrap();
+    compiler_cache(checkout.path(), 20);
+    assert!(layers(&["push", "sccache"]).contains("nothing new"));
+    compiler_cache(checkout.path(), 900);
+    assert!(layers(&["push", "sccache"]).contains("sccache: packed"));
+
+    fs::remove_dir_all(&cache).unwrap();
+    // The journeys take it when no job has finished their builds yet.
+    layers(&["pull", "journeys-game"]);
+    assert_eq!(fs::read_to_string(cache.join("crate")).unwrap(), "compiled");
+}
+
+#[test]
+fn builds_are_packed_only_when_all_of_them_finished() {
+    let registry = Registry::start();
+    let checkout = library_checkout("one");
+    let push = || {
+        let output = registry.layers(checkout.path(), Path::new("/"), &["push", "builds"]);
+        text(&output)
+    };
+    let builds = checkout.path().join(".xtask/builds");
+    fs::create_dir_all(&builds).unwrap();
+    fs::write(builds.join("components.stamp"), "").unwrap();
+    assert!(push().contains("nothing new"));
+    fs::write(builds.join("typewriter-stack.stamp"), "").unwrap();
+    assert!(push().contains("builds: packed"));
 }
 
 fn devenv_package(checkout: &Path) -> Output {

@@ -10,7 +10,8 @@
 #
 # A layer with inputs is found by their content, so a job takes what another one made from the same
 # files, whatever branch that was. `latest` is the night's and stands in where a close one still saves
-# work. Tools never stand in: another version of a tool proves nothing.
+# work. A layer without inputs has only that one, and a job that had to do without fills it. Tools never
+# stand in: another version of a tool proves nothing.
 #
 # Not GitHub's Actions cache: it holds 10 GB for the whole repository, these take more, and what one
 # pull request saves there no other one can read.
@@ -67,7 +68,7 @@ inputs_of() {
         panel/testkit/build.yaml panel/testkit/pubspec.yaml panel/testkit/pubspec.lock
       ;;
     builds)
-      printf '%s\n' "${toolchain[@]}" .cargo backend skir-src skir.yml package.json bun.lock services/protocol
+      printf '%s\n' "${toolchain[@]}" .github/layers .cargo backend skir-src skir.yml package.json bun.lock services/protocol
       ;;
     gradle-outputs | sccache | sources) ;;
     *) echo "::error::no layer is named $1" >&2; exit 2 ;;
@@ -179,7 +180,10 @@ pull() {
   # compiler cache.
   if [[ " $layers " == *" builds "* && $(cat "$scratch/builds.found" 2> /dev/null) != "$(tag_of builds)" ]]; then
     pull_all sccache
+    layers+=" sccache"
   fi
+  # The start action starts the compiler cache where this folder is, so without a layer it starts empty.
+  [[ " $layers " != *" sccache "* ]] || mkdir -p ~/.cache/sccache
   [[ -d .xtask/sources ]] && sources_kept > .xtask/sources-pulled
   return "$missing"
 }
@@ -202,11 +206,27 @@ join_sources() {
   done
 }
 
+# How many crates this job compiled that its compiler cache did not have.
+compiled() {
+  "${RUSTC_WRAPPER:-false}" --show-stats --stats-format json 2> /dev/null \
+    | jq '[.stats.cache_misses.counts[]] | add // 0' || echo 0
+}
+
 # Whether there is anything to pack that the registry does not have.
 is_new() {
+  local most=100
+  [[ ${LAYERS_NIGHT:-false} != true ]] || most=0
   case $1 in
     sources) [[ $(sources_kept) != "$(cat .xtask/sources-pulled 2> /dev/null)" ]] ;;
-    *) [[ $(tag_of "$1") == latest ]] || ! digest_of "$1" "$(tag_of "$1")" > /dev/null ;;
+    # A job always compiles what its change touches; past that, the cache lacked what every job needs.
+    sccache) (($(compiled) > most)) ;;
+    gradle-outputs) [[ ${LAYERS_NIGHT:-false} == true ]] || ! digest_of "$1" latest > /dev/null ;;
+    # Both builds of the stack, or a job that was cut short would leave the next ones half of them.
+    builds)
+      [[ -f .xtask/builds/typewriter-stack.stamp && -f .xtask/builds/components.stamp ]] \
+        && ! digest_of "$1" "$(tag_of "$1")" > /dev/null
+      ;;
+    *) ! digest_of "$1" "$(tag_of "$1")" > /dev/null ;;
   esac
 }
 
@@ -214,7 +234,7 @@ push_layer() {
   local layer=$1 tag archive=$scratch/$1.tar.zst paths=$scratch/$1.paths path started=$SECONDS
   tag=$(tag_of "$layer")
   if ! is_new "$layer"; then
-    echo "$layer: packed before"
+    echo "$layer: nothing new to pack"
     return
   fi
   [[ $layer != sources ]] || join_sources

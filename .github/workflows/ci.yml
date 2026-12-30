@@ -106,7 +106,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.parts != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
@@ -131,7 +131,8 @@ jobs:
           kind: ${{ matrix.part }}
           op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
       - run: in-shell cargo xtask ready --part ${{ matrix.part }} --on-github
-        timeout-minutes: 20
+        # For a job that finds none of the layers and makes everything itself.
+        timeout-minutes: 50
         env:
           # A checkout has no branch to find its base from.
           XTASK_BASE: ${{ steps.base.outputs.commit || format('origin/{0}', github.event.repository.default_branch) }}
@@ -161,13 +162,14 @@ jobs:
       - if: always() && !cancelled()
         # What it packs only saves later jobs time, so it never decides over this one.
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 15
         uses: ./.github/actions/keep
         with:
           layers: >-
             sources
-            ${{ startsWith(matrix.part, 'journeys-') && 'builds' || '' }}
-            ${{ matrix.part == 'kotlin' && 'xtask gradle' || '' }}
+            ${{ startsWith(matrix.part, 'journeys-') && 'builds sccache' || '' }}
+            ${{ matrix.part == 'rust' && 'sccache' || '' }}
+            ${{ matrix.part == 'kotlin' && 'xtask gradle gradle-outputs' || '' }}
             ${{ matrix.part == 'panel' && 'pub panel-builders' || '' }}
 
   # Skipped when a newer run replaced this one, whose own gate then speaks for the change. It must not
