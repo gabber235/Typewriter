@@ -13,6 +13,7 @@ import com.typewritermc.realm.testing.submissionOf
 import com.typewritermc.realm.testing.unobserved
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
+import com.typewritermc.testkit.cases
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
@@ -89,6 +90,6 @@ val ScopedSavedStateTest by testSuite {
         val small = replies(elements = 5)
 
         small.first() shouldBe 0
-        replies(elements = 200) shouldBe small
+        replies(elements = cases(40, 200)) shouldBe small
     }
 }

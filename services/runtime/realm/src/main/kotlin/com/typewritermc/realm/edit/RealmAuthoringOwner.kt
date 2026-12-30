@@ -80,16 +80,18 @@ import skirout.kernel.v1.principal_id.PrincipalId as SkirPrincipalId
  * expectations match. Storage failure invalidates the view for a coherent reload before further reads.
  * A committed edit updates saved authoring only; checking and publication have separate owners.
  *
- * Every commit is remembered with what it changed, for [COMMITS_KEPT] commits. An undo is a commit that takes those
+ * Every commit is remembered with what it changed, for [kept] commits. An undo is a commit that takes those
  * changes back, admitted under the same lock. [committed] hears each commit once, after it is saved and installed; a resend
  * that answers with an earlier commit is none. It runs under that lock, so it must return at once.
  */
+@Suppress("LongParameterList")
 internal class RealmAuthoringOwner(
     private val storage: AuthoringStorage,
     private val views: AuthoringViewStore,
     private val findings: () -> List<FindingSet>,
     private val telemetry: ServiceTelemetry,
     private val committed: (AuthoringCommit) -> Unit = {},
+    private val kept: Int = COMMITS_KEPT,
     private val repairs: CommitRepairs = views.commitRepairs(),
 ) : AuthoringRepository {
     private val admission = Mutex()
@@ -384,7 +386,7 @@ internal class RealmAuthoringOwner(
         commit: AuthoringCommitId,
         actor: AuthoringActor,
     ): Admission<UndoAuthoringCommitResponse> {
-        val remembered = storage.commits(after = 0, before = null, limit = COMMITS_KEPT)
+        val remembered = storage.commits(after = 0, before = null, limit = kept)
         val undone =
             remembered.firstOrNull { it.id == commit }
                 ?: return Admission.Refused(UndoAuthoringCommitResponse.HISTORY_UNAVAILABLE_ERROR)
@@ -431,7 +433,7 @@ internal class RealmAuthoringOwner(
         attempt: EditAttempt,
     ): Pair<AuthoringCommitId, AuthoringLease> {
         val (final, next) = withRepairs(current, accepted, attempt.key)
-        val log = log().next(COMMITS_KEPT)
+        val log = log().next(kept)
         val commit =
             AuthoringCommit(
                 id = AuthoringCommitId(value = UUID.randomUUID().toString()),

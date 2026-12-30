@@ -18,6 +18,12 @@ dependencies {
     testFixturesApi(gradleTestKit())
 }
 
+// The builds the tests run keep their downloads and prepared plugins in one home of their own beside this machine's
+// Gradle home. In a folder of the build, every worktree would fetch and prepare them again: over two minutes of tests.
+tasks.withType<Test>().configureEach {
+    systemProperty("typewriter.testkit", gradle.gradleUserHomeDir.resolve("typewriter-testkit").path)
+}
+
 gradlePlugin {
     plugins {
         create("imprint") {

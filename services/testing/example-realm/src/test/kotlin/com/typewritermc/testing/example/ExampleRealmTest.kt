@@ -32,9 +32,12 @@ val ExampleRealmTest by testSuite {
     fun artifacts(name: String) = System.getProperty("typewriter.example.$name").split(File.pathSeparator).map(Path::of)
     val shipped = exampleCatalog(artifacts("artifacts"))
 
+    // Written once: the tests only read what the Realm saved.
+    val example = testFixture { savedContent(shipped, exampleContent) }
+
     test("the example content is written without a problem and only uses published types") {
         runBlocking {
-            val saved = savedContent(shipped, exampleContent)
+            val saved = example()
 
             saved.catalog.types.map { it.definition.id } shouldContainAll
                 saved.state.resources.map { it.content.configuration.definition }
@@ -42,7 +45,7 @@ val ExampleRealmTest by testSuite {
     }
 
     test("every type a creator can make has an example") {
-        runBlocking { savedContent(shipped, exampleContent).withoutExample().shouldBeEmpty() }
+        example().withoutExample().shouldBeEmpty()
     }
 
     test("every type the conformance extension adds has an example") {

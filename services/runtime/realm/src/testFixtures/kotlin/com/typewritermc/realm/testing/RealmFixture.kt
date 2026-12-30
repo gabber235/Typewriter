@@ -159,6 +159,7 @@ class RealmFixture private constructor(
     private val services: RealmServices = checkingServices(),
     countsRuns: Boolean = false,
     private val graphLimits: GraphLimits = GraphLimits(),
+    private val commitsKept: Int = COMMITS_KEPT,
 ) : AutoCloseable {
     private val authors = mutableListOf<RealmAuthor>()
     private var activation: AutoCloseable? = null
@@ -288,9 +289,14 @@ class RealmFixture private constructor(
         views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, runs ?: graphWork, graphLimits)
         val binding = views.commitRepairs()
         owner =
-            RealmAuthoringOwner(storage, views, findings = {
-                findings()
-            }, telemetry.telemetry, committed = announced::add) { saved, candidate, changed, work ->
+            RealmAuthoringOwner(
+                storage,
+                views,
+                findings = { findings() },
+                telemetry.telemetry,
+                committed = announced::add,
+                kept = commitsKept,
+            ) { saved, candidate, changed, work ->
                 val fault = repairFault.getAndSet(null)
                 if (fault?.afterBinding == false) throw fault.failure
                 val started = System.nanoTime()
@@ -547,16 +553,17 @@ class RealmFixture private constructor(
         /**
          * A Realm on [catalog] whose authoring is saved in an embedded SurrealDB with the Realm schema, starting with
          * [seed] already saved, as [of] does in memory. [graphLimits] bound its query graph, so a test can make a graph
-         * forget changes a realm logs only past a size no test reaches.
+         * forget changes a realm logs only past a size no test reaches, and [commitsKept] is how many commits it remembers.
          */
         suspend fun surreal(
             catalog: DefinitionCatalog,
             seed: Map<ResourceId, AuthoringRecord> = emptyMap(),
             graphLimits: GraphLimits = GraphLimits(),
+            commitsKept: Int = COMMITS_KEPT,
         ): RealmFixture {
             val database = realmDatabase()
             val storage = SurrealAuthoringStorage(database).apply { storeSeed(seed) }
-            return start(RealmFixture(database, catalog, storage, graphLimits = graphLimits))
+            return start(RealmFixture(database, catalog, storage, graphLimits = graphLimits, commitsKept = commitsKept))
         }
 
         private suspend fun start(fixture: RealmFixture): RealmFixture =

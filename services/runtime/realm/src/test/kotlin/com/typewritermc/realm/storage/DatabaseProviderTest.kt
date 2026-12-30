@@ -12,7 +12,6 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import java.net.URI
-import java.nio.file.Files
 
 val DatabaseProviderTest by testSuite {
     testSuite("database version") {
@@ -85,41 +84,38 @@ val DatabaseProviderTest by testSuite {
     }
 
     test("versioned SurrealKV reopens after the previous native handle closes") {
-        val directory = Files.createTempDirectory("realm_surrealkv_reopen")
-        val telemetry = TelemetryTestHarness.create()
-        val provider =
-            DatabaseProvider(
-                RealmDatabaseConfiguration(
-                    endpoint = DatabaseEndpoint.Embedded.SurrealKv(directory),
-                    authentication = DatabaseAuthentication.None,
-                    namespace = "reopen",
-                    database = "reopen",
-                    expectedVersion = SURREALDB_EMBEDDED_VERSION,
-                ),
-            )
+        inMemoryFolder("realm_surrealkv_reopen") { directory ->
+            TelemetryTestHarness.create().use { telemetry ->
+                val provider =
+                    DatabaseProvider(
+                        RealmDatabaseConfiguration(
+                            endpoint = DatabaseEndpoint.Embedded.SurrealKv(directory),
+                            authentication = DatabaseAuthentication.None,
+                            namespace = "reopen",
+                            database = "reopen",
+                            expectedVersion = SURREALDB_EMBEDDED_VERSION,
+                        ),
+                    )
 
-        fun connect() =
-            telemetry.telemetry.mainSpanBlocking(
-                name = "test.realm.database.reopen",
-                unhandledFailureSlug = ErrorSlug.of("test-realm-database-reopen-failed"),
-            ) {
-                provider.connect()
+                fun connect() =
+                    telemetry.telemetry.mainSpanBlocking(
+                        name = "test.realm.database.reopen",
+                        unhandledFailureSlug = ErrorSlug.of("test-realm-database-reopen-failed"),
+                    ) {
+                        provider.connect()
+                    }
+
+                val first = connect()
+                first.query("UPSERT probe:state SET value = 'preserved';")
+                provider.close(first)
+
+                val reopened = connect()
+                try {
+                    reopened.query("SELECT VALUE value FROM ONLY probe:state;").take(0).getString() shouldBe "preserved"
+                } finally {
+                    provider.close(reopened)
+                }
             }
-
-        try {
-            val first = connect()
-            first.query("UPSERT probe:state SET value = 'preserved';")
-            provider.close(first)
-
-            val reopened = connect()
-            try {
-                reopened.query("SELECT VALUE value FROM ONLY probe:state;").take(0).getString() shouldBe "preserved"
-            } finally {
-                provider.close(reopened)
-            }
-        } finally {
-            telemetry.close()
-            directory.toFile().deleteRecursively()
         }
     }
 }

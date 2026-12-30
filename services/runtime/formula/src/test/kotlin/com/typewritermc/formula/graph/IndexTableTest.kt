@@ -8,11 +8,11 @@ import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.changeRows
 import com.typewritermc.formula.testing.forkRows
 import com.typewritermc.formula.testing.read
+import com.typewritermc.testkit.search
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.property.Arb
-import io.kotest.property.PropTestConfig
 import io.kotest.property.arbitrary.long
 import io.kotest.property.checkAll
 import kotlin.random.Random
@@ -158,7 +158,7 @@ val IndexTableTest by testSuite {
     ) {
         val names = listOf("quest/a", "quest/b", "quest/x/c", "other/d")
         val prefixes = listOf(listOf(), listOf("n1"), listOf("n2"))
-        checkAll(PropTestConfig(seed = 4_127_660_391L, iterations = 300), Arb.long()) { seed ->
+        checkAll(search(seed = 4_127_660_391L, short = 10, fullLength = 1_000), Arb.long()) { seed ->
             val random = Random(seed)
             val tables = TableBench()
             // A row files under its value and, when it sits under quest, under its value plus one too.

@@ -309,8 +309,10 @@ tasks.register<Test>("gameTest") {
             quarantine.set(providers.gradleProperty("playtest.quarantine"))
         }
     jvmArgumentProviders += parts
-    // The build's pool runs before the first test JVM starts, which only connects to it.
-    doFirst { gameRun.get().ensurePool(parts) }
+    // The build's pool runs before the first test JVM starts, which only connects to it. The action holds the run
+    // itself: the configuration cache restores it without this script.
+    val run = gameRun
+    doFirst { run.get().ensurePool(parts) }
 }
 
 // `cargo xtask e2e game` builds everything gameTest runs in a Gradle of its own first, so the Kotlin
