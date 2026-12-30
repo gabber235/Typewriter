@@ -172,8 +172,14 @@ final class StoryRun {
   final Widget panel;
   final GlobalKey<PressedAtStartState> _pressing;
 
+  /// The panel as it stands, or null before its first frame.
+  Element? get shown => _pressing.currentContext as Element?;
+
   /// Makes [presses] in the panel, after those it still has to make.
   void press(List<Press> presses) => _pressing.currentState?.press(presses);
+
+  /// Whether it still has presses to make.
+  bool get isPressing => _pressing.currentState?.waiting.isNotEmpty ?? false;
 
   /// Leaves out the presses it still has to make.
   void stopPressing() => _pressing.currentState?.stop();

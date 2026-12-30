@@ -97,15 +97,18 @@ List<CatalogLine> catalogLines(
   final root = _Folder(const []);
   for (final part in parts) {
     final folders = order.foldersOf(part);
-    if (folders == null || !_holds(part, wanted)) continue;
+    if (folders == null) continue;
+    final match = _matchOf(part, wanted);
+    if (match == null) continue;
     var folder = root..first ??= part;
     for (final name in folders) {
       folder.count++;
       folder = (folder.folders[name] ??= _Folder([...folder.path, name]))
-        ..first ??= part;
+        ..first ??= part
+        ..foundIn(match);
     }
     folder.count++;
-    folder.parts.add(part);
+    folder.parts.add((part, match));
   }
 
   final lines = <CatalogLine>[];
@@ -124,7 +127,7 @@ List<CatalogLine> catalogLines(
       if (isOpen) list(inner, depth + 1);
     }
     final key = CatalogFolderLine.keyOf(folder.path);
-    for (final part in folder.parts.sortedBy((it) => it.name.toLowerCase())) {
+    for (final (part, _) in folder.partsInOrder) {
       lines.add(CatalogPartLine(depth: depth, part: part, folder: key));
     }
   }
@@ -133,18 +136,37 @@ List<CatalogLine> catalogLines(
   return lines;
 }
 
-bool _holds(PublishedPart part, List<String> words) {
-  if (words.isEmpty) return true;
+/// How many of [parts] hold all of [words] and have a place in [order].
+int matchesIn(
+  Iterable<PublishedPart> parts,
+  CatalogOrder order,
+  String words,
+) => catalogLines(
+  parts,
+  order: order,
+  open: const {},
+  words: words,
+).whereType<CatalogPartLine>().length;
+
+/// Where the words a person looks for are, best first.
+enum _Match { wholeName, name, elsewhere }
+
+/// Where [part] holds all of [words], or null when it does not.
+_Match? _matchOf(PublishedPart part, List<String> words) {
+  if (words.isEmpty) return _Match.elsewhere;
+  final name = part.name.toLowerCase();
+  if (name == words.join(" ")) return _Match.wholeName;
+  if (words.every(name.contains)) return _Match.name;
   final text = [
-    part.name,
+    name,
     part.source.title,
-    part.type?.display.description,
+    part.about,
     switch (part) {
       PublishedLook(:final role) => role.title,
       PublishedTypePart(:final family) => family,
     },
-  ].nonNulls.join(" ").toLowerCase();
-  return words.every(text.contains);
+  ].join(" ").toLowerCase();
+  return words.every(text.contains) ? _Match.elsewhere : null;
 }
 
 final class _Folder {
@@ -152,20 +174,36 @@ final class _Folder {
 
   final List<String> path;
   final folders = <String, _Folder>{};
-  final parts = <PublishedPart>[];
+  final parts = <(PublishedPart, _Match)>[];
   int count = 0;
+
+  /// The best match in it.
+  _Match best = _Match.elsewhere;
+
+  void foundIn(_Match match) {
+    if (match.index < best.index) best = match;
+  }
+
+  /// What was looked for by its name comes before what only mentions it.
+  List<(PublishedPart, _Match)> get partsInOrder => parts.sortedByCompare(
+    (it) => (it.$2.index, it.$1.name.toLowerCase()),
+    _byRank,
+  );
+
+  static int _byRank((int, String) one, (int, String) other) =>
+      one.$1 != other.$1
+      ? one.$1.compareTo(other.$1)
+      : one.$2.compareTo(other.$2);
 
   /// The part it was made for, which tells what kind of folder it is.
   PublishedPart? first;
 
   /// The Realm comes first, then the engine and its extensions. In them the
   /// places in which the panel draws something, in the order of the catalog, and
-  /// then the families by name.
+  /// then the families by name. A search puts the best match first.
   List<_Folder> get inOrder => folders.values.sortedByCompare(
-    (it) => (_rank(it), it.path.last.toLowerCase()),
-    (one, other) => one.$1 != other.$1
-        ? one.$1.compareTo(other.$1)
-        : one.$2.compareTo(other.$2),
+    (it) => (it.best.index * 1000 + _rank(it), it.path.last.toLowerCase()),
+    _byRank,
   );
 
   static int _rank(_Folder folder) => switch (folder.first) {

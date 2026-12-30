@@ -2,6 +2,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook_workspace/data/authoring/catalog_facts.dart";
+import "package:widgetbook_workspace/data/authoring/drawn_fields.dart";
 
 /// Everything a Realm publishes, each part with the place that shows it or the
 /// reason nothing does.
@@ -22,25 +24,35 @@ final class PublishedCatalog {
       definitions.content.document,
       for (final other in others) other.document,
     ];
-    final written = {for (final it in contents) ...it.entries.keys};
+    final madeUp = Set<skir.ResourceId>.unmodifiable(
+      {...?values?.document.entries.keys}
+          .difference({for (final it in contents) ...it.entries.keys}),
+    );
     final document = [...contents, ?values?.document].reduce(_together);
-    final places = _Places(document);
+    final places = _Places(document, madeUp: madeUp);
     final starts = values == null
         ? null
-        : _Places(
-            document,
-            only: values.document.entries.keys.toSet().difference(written),
-          );
+        : _Places(document, madeUp: madeUp, only: madeUp);
     final catalog = definitions.catalog;
-    return PublishedCatalog._(document, [
-      for (final material in catalog.snapshot.presentationMaterials)
-        places.look(material, definitions.sources, starts),
-      for (final type in catalog.snapshot.types)
-        places.type(type, definitions.sources, starts),
-    ]);
+    return PublishedCatalog._(
+      document,
+      List.unmodifiable([
+        for (final material in catalog.snapshot.presentationMaterials)
+          places.look(material, definitions.sources, starts),
+        for (final type in catalog.snapshot.types)
+          places.type(type, definitions.sources, starts),
+      ]),
+      links: places.links,
+      madeUp: madeUp,
+    );
   }
 
-  const PublishedCatalog._(this.document, this.parts);
+  const PublishedCatalog._(
+    this.document,
+    this.parts, {
+    required this.madeUp,
+    required this._links,
+  });
 
   /// The engine and the extensions a server gets, over the example town and one
   /// definition of every kind of value.
@@ -61,6 +73,12 @@ final class PublishedCatalog {
 
   /// Every presentation and then every type, in the order of the catalog.
   final List<PublishedPart> parts;
+
+  /// What is only in [document] to have a value of every kind. Nobody filled
+  /// those values in, so most of them miss something.
+  final Set<skir.ResourceId> madeUp;
+
+  final _ShownLinks _links;
 
   /// [one] with everything below the sections of [other], in its own sections.
   /// It knows every type of [other].
@@ -162,51 +180,112 @@ final class PublishedCatalog {
     );
   }
 
-  /// A field that links to one resource and could hold a link to [resource].
+  /// The nearest link a form shows that could lead to [resource].
   skir.ValueLocation? linkTo(skir.ResourceId resource) {
-    final catalog = document.catalog;
     final type = document.resource(resource)?.configuration;
-    if (type == null) return null;
-    final kinds = catalog.nominalDefinitions(type);
-    final owners = {
-      for (final ownership in catalog.ownershipRelations) ownership.member.id,
-    };
-    return _linkField(
-      document,
-      (binding) =>
-          !binding.containsCollection &&
-          !owners.contains(binding.endpoint) &&
-          kinds.contains(binding.target.definition),
-    );
+    return type == null ? null : _links.towards(type)?.at;
   }
 }
 
-/// The first field of [document] that holds links as a binding does that
-/// [fits], and that a person gets to without going into a list.
-skir.ValueLocation? _linkField(
+/// Every link that a form shows and somebody wrote. What the generated values
+/// link to is not chosen yet, so nothing can be picked there.
+final class _ShownLinks {
+  _ShownLinks(this.catalog);
+
+  final CheckedEditorCatalog catalog;
+  final _all =
+      <({skir.ResourceMatch target, skir.ValueLocation at, int distance})>[];
+
+  late final _owning = {
+    for (final ownership in catalog.ownershipRelations) ...[
+      ownership.member.id,
+      ownership.owner.id,
+    ],
+  };
+
+  /// Notes the [link] at [location], whose own type is [type].
+  void add(
+    skir.LinkRepresentationTemplate link,
+    skir.TypeSelection type,
+    skir.ValueLocation location,
+  ) {
+    // It mostly leads to what its type argument says.
+    final target = catalog.applyMatch(link.target, type);
+    if (target == null) return;
+    _all.add((
+      target: target,
+      at: location,
+      // Nobody first thinks of moving something to another owner.
+      distance:
+          location.path.segments.length +
+          (_owning.contains(link.endpoint) ? 50 : 0),
+    ));
+  }
+
+  /// The nearest one that could lead to a [type].
+  ({skir.ValueLocation at, int distance})? towards(skir.TypeSelection type) {
+    final nearest = _all
+        .where((it) => catalog.fits(type, it.target) == ResourceFit.yes)
+        .sortedBy<num>((it) => it.distance)
+        .firstOrNull;
+    return nearest == null
+        ? null
+        : (at: nearest.at, distance: nearest.distance);
+  }
+}
+
+/// The first link of [document] in a field its form shows, among those of the
+/// bindings that [fits].
+skir.ValueLocation? _shownLink(
   AuthoringDocument document,
+  DrawnFields drawn,
   bool Function(skir.EndpointBindingTemplate binding) fits,
 ) {
   for (final entry in document.entries.values) {
-    for (final binding in document.catalog.endpointBindings(
-      entry.content.configuration,
-    )) {
+    final type = entry.content.configuration;
+    for (final binding in document.catalog.endpointBindings(type)) {
       if (!fits(binding.template)) continue;
-      final path = [
-        for (final segment in binding.template.relativePath.segments.takeWhile(
-          (it) => it is skir.FieldPatternSegment_fieldWrapper,
-        ))
-          if (segment case skir.FieldPatternSegment_fieldWrapper(:final value))
-            skir.PathSegment.createField(name: value.name),
-      ];
-      if (path.isEmpty) continue;
-      return skir.ValueLocation(
-        resource: entry.id,
-        path: skir.ValuePath(segments: path),
-      );
+      final path = _firstAt(entry, binding.template.relativePath.segments);
+      if (path == null) continue;
+      if (path.first case skir.PathSegment_fieldWrapper(:final value)
+          when drawn.of(type).contains(value.name)) {
+        return skir.ValueLocation(
+          resource: entry.id,
+          path: skir.ValuePath(segments: path),
+        );
+      }
     }
   }
   return null;
+}
+
+/// Where the first value is that [pattern] describes, or null when the lists on
+/// the way there are empty.
+List<skir.PathSegment>? _firstAt(
+  skir.AuthoringResource entry,
+  Iterable<skir.FieldPatternSegment> pattern,
+) {
+  final path = <skir.PathSegment>[];
+  skir.DataValue? value;
+  for (final segment in pattern) {
+    switch (segment) {
+      case skir.FieldPatternSegment_fieldWrapper(value: final field):
+        value = path.isEmpty
+            ? entry.content.fields
+                  .firstWhereOrNull((it) => it.name == field.name)
+                  ?.value
+            : value?.authoredField(field.name);
+        path.add(skir.PathSegment.createField(name: field.name));
+      case skir.FieldPatternSegment.items:
+        final item = value?.authoredItems?.firstOrNull;
+        if (item == null) return null;
+        value = item.value;
+        path.add(skir.PathSegment.createItem(id: item.id));
+      default:
+        return null;
+    }
+  }
+  return path.isEmpty ? null : path;
 }
 
 /// One type or presentation of a catalog.
@@ -215,6 +294,7 @@ sealed class PublishedPart {
     required this.name,
     required this.source,
     required this.type,
+    required this.about,
     required this.example,
     required this.start,
   });
@@ -226,6 +306,10 @@ sealed class PublishedPart {
   /// kind of value, such as every list.
   final skir.PublishedType? type;
   final PartExample example;
+
+  /// What its declaration says it is for, or else what the catalog itself tells
+  /// about it.
+  final String about;
 
   /// Where a value of it stands the way the Realm starts one, or null for what
   /// is no value or has no such place.
@@ -240,6 +324,7 @@ final class PublishedTypePart extends PublishedPart {
     required super.name,
     required super.source,
     required skir.PublishedType super.type,
+    required super.about,
     required super.example,
     required super.start,
     required this.family,
@@ -259,6 +344,7 @@ final class PublishedLook extends PublishedPart {
     required super.name,
     required super.source,
     required super.type,
+    required super.about,
     required super.example,
     required super.start,
     required this.material,
@@ -305,9 +391,9 @@ typedef _Place = ({
   skir.ValueLocation location,
   skir.TypeSelection type,
 
-  /// How far a person has to look for it: into an empty field, or into a value
-  /// within a value.
-  int depth,
+  /// How far a person has to look for it, such as into a value within a value.
+  /// What is empty tells little, so it comes last.
+  int distance,
 });
 
 /// Where something new can go.
@@ -343,12 +429,14 @@ extension PlacesForNew on AuthoringDocument {
 
 /// Where the example content holds what.
 final class _Places {
-  _Places(this.document, {Set<skir.ResourceId>? only}) {
+  _Places(this.document, {required this.madeUp, Set<skir.ResourceId>? only}) {
     for (final entry in document.entries.values) {
       if (only != null && !only.contains(entry.id)) continue;
       final type = entry.content.configuration;
-      _found(type, _at(entry.id, const []), 0);
-      _fields(type, entry.id, const [], (name) {
+      final holds = document.relations.ownedBy(entry.id).isNotEmpty;
+      final shown = _opens(entry.id);
+      _found(type, _at(entry.id, const []), holds ? 0 : 1, shown: shown);
+      _fields(type, entry.id, const [], shown: shown, (name) {
         for (final field in entry.content.fields) {
           if (field.name == name) return field.value;
         }
@@ -358,9 +446,24 @@ final class _Places {
   }
 
   final AuthoringDocument document;
+
+  /// What only the generated values hold.
+  final Set<skir.ResourceId> madeUp;
   CheckedEditorCatalog get catalog => document.catalog;
 
+  late final _drawn = DrawnFields(catalog);
+  late final _facts = CatalogFacts(document);
+
   final _byType = <skir.TypeSelection, _Place>{};
+
+  /// Every link a form shows.
+  late final links = _ShownLinks(catalog);
+
+  /// Whether it is inside a formula, which shows what it links to as text.
+  var _inFormula = false;
+
+  /// Where the content has what no form of the panel shows.
+  final _unshown = <skir.TypeSelection, skir.ValueLocation>{};
 
   late final _byDefinition = () {
     final nearest = <skir.TypeDefinitionId, _Place>{};
@@ -374,7 +477,7 @@ final class _Places {
         final knownExact = known?.type.definition == id;
         if (known == null ||
             exact && !knownExact ||
-            exact == knownExact && place.depth < known.depth) {
+            exact == knownExact && place.distance < known.distance) {
           nearest[id] = place;
         }
       }
@@ -390,18 +493,78 @@ final class _Places {
     path: skir.ValuePath(segments: path),
   );
 
-  void _found(skir.TypeSelection type, skir.ValueLocation location, int depth) {
+  /// Whether the panel has a page that shows [resource]. A page that is a form
+  /// itself has no inspector beside it for what belongs to it.
+  bool _opens(skir.ResourceId resource) => switch (document.open(resource)) {
+    ResourceTarget(:final routed, selected: _?) => _showsMembers(routed),
+    // The realm opens on its first section, and shows only what that holds.
+    HomeTarget(selected: final selected?) =>
+      selected == document.homeSection ||
+          document.relations.ownerOf(selected) == document.homeSection,
+    _ => true,
+  };
+
+  /// Whether the page of [resource] shows what belongs to it.
+  bool _showsMembers(skir.ResourceId resource) => catalog.declaresPresentation(
+    document.resource(resource)!.configuration,
+    skir.PresentationRole.workspace,
+  );
+
+  /// Whether a [type] gets a page of its own.
+  bool _hasSurface(skir.TypeSelection type) =>
+      catalog.declaresPresentation(type, skir.PresentationRole.workspace) ||
+      catalog.declaresPresentation(type, skir.PresentationRole.navigator);
+
+  /// Whether the page of [resource] draws it as a plain card, whatever layout a
+  /// wider type than its own has for it.
+  bool _isPlainCard(
+    skir.ResourceId resource,
+    skir.PresentationMaterial material,
+  ) {
+    if (material.role != skir.PresentationRole.item) return false;
+    final owner = document.relations.ownerOf(resource);
+    if (owner == null) return false;
+    final page = catalog.selectPresentation(
+      document.resource(owner)!.configuration,
+      skir.PresentationRole.workspace,
+    );
+    if (page is! SelectedEditorPresentation) return false;
+    final layout = page.material.layout.onlyResources?.layout;
+    if (layout is! skir.ResourcesLayout_graphWrapper &&
+        layout is! skir.ResourcesLayout_timelineWrapper) {
+      return false;
+    }
+    return switch (material.target) {
+      skir.PresentationTarget_namedWrapper(:final value) =>
+        value.definition !=
+            document.resource(resource)!.configuration.definition,
+      _ => true,
+    };
+  }
+
+  void _found(
+    skir.TypeSelection type,
+    skir.ValueLocation location,
+    int distance, {
+    required bool shown,
+  }) {
+    if (!shown) {
+      _unshown.putIfAbsent(type, () => location);
+      return;
+    }
     final known = _byType[type];
-    if (known != null && known.depth <= depth) return;
-    _byType[type] = (location: location, type: type, depth: depth);
+    if (known != null && known.distance <= distance) return;
+    _byType[type] = (location: location, type: type, distance: distance);
   }
 
   void _fields(
     skir.TypeSelection type,
     skir.ResourceId resource,
     List<skir.PathSegment> path,
-    skir.DataValue? Function(String name) read,
-  ) {
+    skir.DataValue? Function(String name) read, {
+    required bool shown,
+  }) {
+    final drawn = _drawn.of(type);
     for (final field in catalog.fields(type)) {
       final declared = field.type;
       if (declared == null) continue;
@@ -409,7 +572,7 @@ final class _Places {
       _value(declared, read(name) ?? field.fallback?.value, resource, [
         ...path,
         skir.PathSegment.createField(name: name),
-      ]);
+      ], shown: shown && drawn.contains(name));
     }
   }
 
@@ -418,10 +581,11 @@ final class _Places {
     skir.TypeUse declared,
     skir.DataValue? value,
     skir.ResourceId resource,
-    List<skir.PathSegment> path,
-  ) {
+    List<skir.PathSegment> path, {
+    required bool shown,
+  }) {
     if (declared case skir.TypeUse_nullableWrapper(value: final nullable)) {
-      return _value(nullable.value, value, resource, path);
+      return _value(nullable.value, value, resource, path, shown: shown);
     }
     if (declared is! skir.TypeUse_namedWrapper) return;
     final actual = value?.authoredActualType;
@@ -433,15 +597,24 @@ final class _Places {
       _found(
         selectionOfUse(use),
         _at(resource, path),
-        path.length + (empty ? 100 : 0),
+        path.length * 2 + (empty ? 100 : 0),
+        shown: shown,
       );
+    }
+    if (catalog.published(declared.value.definition)?.definition.representation
+        case skir.RepresentationTemplate_linkWrapper(value: final link)
+        when shown && !_inFormula && !madeUp.contains(resource)) {
+      links.add(link, selectionOfUse(declared.value), _at(resource, path));
     }
     if (empty) return;
     final use = actual ?? declared.value;
     final type = selectionOfUse(use);
     switch (catalog.published(use.definition)?.definition.representation) {
       case skir.RepresentationTemplate_recordWrapper():
-        _fields(type, resource, path, value.authoredField);
+        final outside = _inFormula;
+        _inFormula |= type.definition == skir.formulaUse.definition;
+        _fields(type, resource, path, value.authoredField, shown: shown);
+        _inFormula = outside;
       case skir.RepresentationTemplate_sequenceWrapper(value: final sequence):
         final item = catalog.applyTemplate(sequence.item, type);
         if (item == null) return;
@@ -449,7 +622,7 @@ final class _Places {
           _value(item, held.value, resource, [
             ...path,
             skir.PathSegment.createItem(id: held.id),
-          ]);
+          ], shown: shown);
         }
       case skir.RepresentationTemplate_mappingWrapper(value: final mapping):
         final payload = value.authoredPayload;
@@ -459,13 +632,16 @@ final class _Places {
         for (final row in payload.value.rows) {
           final at = [...path, skir.PathSegment.createItem(id: row.id)];
           if (key != null) {
-            _value(key, row.key, resource, [...at, skir.PathSegment.mapKey]);
+            _value(key, row.key, resource, [
+              ...at,
+              skir.PathSegment.mapKey,
+            ], shown: shown);
           }
           if (held != null) {
             _value(held, row.value, resource, [
               ...at,
               skir.PathSegment.mapValue,
-            ]);
+            ], shown: shown);
           }
         }
       default:
@@ -481,16 +657,18 @@ final class _Places {
     final location =
         _byDefinition[id]?.location ??
         switch (type.definition.representation) {
-          skir.RepresentationTemplate_linkWrapper(:final value) => _linkField(
+          skir.RepresentationTemplate_linkWrapper(:final value) => _shownLink(
             document,
+            _drawn,
             (binding) => binding.endpoint == value.endpoint,
           ),
           _ => null,
         };
     return PublishedTypePart(
-      name: catalog.typeDefinitionName(id),
+      name: _facts.nameOf(id),
       source: sources.ofType(id),
       type: type,
+      about: _facts.about(type),
       family: _family(type),
       start: starts?._startOf(id),
       example: switch ((location, _madeOf(id))) {
@@ -511,10 +689,11 @@ final class _Places {
             (choice.configuration, document.placeForNew(choice.configuration)),
   ];
 
-  /// What of it the example content can hold.
+  /// What of it the example content can hold on a page that shows it.
   late final List<skir.TypeSelection> _onlyMade = [
     for (final (type, place) in _absent)
-      if (place != null) type,
+      if (place != null && (_hasSurface(type) || _showsMembers(place.resource)))
+        type,
   ];
 
   /// What a person can make to see the type [id].
@@ -555,6 +734,17 @@ final class _Places {
     if (type.status case skir.DeclarationStatus_unavailableWrapper()) {
       return "The Realm reported a problem with this type, so nothing can use "
           "it.";
+    }
+    if (_unshown.entries.firstWhereOrNull(
+          (it) =>
+              it.key.definition == id ||
+              catalog.nominalDefinitions(it.key).contains(id),
+        )
+        case final place?) {
+      return _opens(place.value.resource)
+          ? "${_facts.placeName(place.value)} holds it, and no form of the "
+                "panel shows that field."
+          : _facts.pageless(place.value.resource);
     }
     if (_absent.any((it) => catalog.nominalDefinitions(it.$1).contains(id))) {
       return "A person can make one, but nothing in the example content can "
@@ -597,14 +787,20 @@ final class _Places {
       skir.PresentationTarget_namedWrapper(:final value) => value.definition,
       _ => null,
     };
+    final example = _exampleOf(material, target);
     return PublishedLook(
-      name: target == null
-          ? material.provider.name
-          : catalog.typeDefinitionName(target),
+      name: _facts.lookNameOf(material),
       source: sources.ofPresentation(material.provider),
       type: target == null ? null : catalog.published(target),
       material: material,
-      example: _exampleOf(material, target),
+      about: [
+        if (material.role == skir.PresentationRole.workspace)
+          if (example case ShownPart(:final location))
+            ?_emptyNote(location.resource),
+        if (target != null) _facts.about(catalog.published(target)!),
+        _facts.drawnBy(material),
+      ].join("\n"),
+      example: example,
       start: switch (starts?._exampleOf(material, target)) {
         ShownPart(:final location) when location.path.segments.isNotEmpty =>
           location,
@@ -613,12 +809,32 @@ final class _Places {
     );
   }
 
+  /// Why the page of [resource] is empty, or null when it holds something.
+  String? _emptyNote(skir.ResourceId resource) {
+    final type = document.resource(resource)!.configuration;
+    if (document.relations.ownedBy(resource).isNotEmpty ||
+        catalog.owningFields(type).isEmpty) {
+      return null;
+    }
+    return catalog.creatableTypes.any(
+          (it) =>
+              document.fieldForNew(catalog.beginSelection(it), resource) !=
+              null,
+        )
+        ? "The example content has nothing on it yet."
+        : "None of these extensions has anything to put on it yet, so it stays "
+              "empty.";
+  }
+
   PartExample _exampleOf(
     skir.PresentationMaterial material,
     skir.TypeDefinitionId? target,
   ) {
-    _Place? nearest;
+    final picked = material.role == skir.PresentationRole.referencePickerResult;
+    ({_Place place, int distance})? nearest;
     var replaced = false;
+    var unlinked = false;
+    var plain = false;
     for (final place in _byType.values) {
       if (target != null &&
           !catalog.nominalDefinitions(place.type).contains(target)) {
@@ -628,21 +844,46 @@ final class _Places {
           place.location.path.segments.isNotEmpty) {
         continue;
       }
-      if (nearest != null && nearest.depth <= place.depth) continue;
+      // A picker is as near as the link that opens it.
+      final distance = picked
+          ? links.towards(place.type)?.distance
+          : place.distance;
+      if (nearest != null && distance != null && nearest.distance <= distance) {
+        continue;
+      }
       switch (catalog.selectPresentation(place.type, material.role)) {
-        case SelectedEditorPresentation(material: final picked)
-            when picked == material:
-          nearest = place;
+        case SelectedEditorPresentation(material: final drawn)
+            when drawn == material:
+          if (distance == null) {
+            unlinked = true;
+          } else if (_isPlainCard(place.location.resource, material)) {
+            plain = true;
+          } else {
+            nearest = (place: place, distance: distance);
+          }
         case SelectedEditorPresentation():
           replaced = true;
         default:
       }
     }
-    if (nearest != null) return ShownPart(nearest.location);
+    if (nearest != null) return ShownPart(nearest.place.location);
+    if (unlinked) {
+      return const UnseenPart(
+        "No form of the example content has a link that can lead to one, so no "
+        "picker offers it.",
+      );
+    }
+    if (plain) {
+      return const UnseenPart(
+        "A page draws what it holds as a plain card, unless its own type says "
+        "how it looks. This layout is for a wider type, so no page uses it.",
+      );
+    }
     for (final type in _onlyMade) {
+      if (picked && links.towards(type) == null) continue;
       if (catalog.selectPresentation(type, material.role)
-          case SelectedEditorPresentation(material: final picked)
-          when picked == material) {
+          case SelectedEditorPresentation(material: final drawn)
+          when drawn == material) {
         return MadePart(type);
       }
     }

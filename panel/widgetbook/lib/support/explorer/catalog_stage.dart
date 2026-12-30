@@ -2,6 +2,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:widgetbook_workspace/data/authoring/published_catalog.dart";
+import "package:widgetbook_workspace/support/explorer/panel_sight.dart";
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
@@ -38,6 +39,11 @@ final class CatalogStage {
   /// Lets the panel take the keyboard, or gives it back to the list.
   final void Function({required bool toPanel}) onKeyboard;
 
+  /// The part that was opened last and whether the panel really shows it, or
+  /// null while it still opens.
+  ValueListenable<({PublishedPart part, bool there})?> get opened => _opened;
+  final _opened = ValueNotifier<({PublishedPart part, bool there})?>(null);
+
   /// What was made for a type, so going back to it does not make another one.
   final _made = <(PartContent, skir.TypeSelection), skir.ResourceId>{};
 
@@ -50,6 +56,11 @@ final class CatalogStage {
   /// Whether the last part left something open over the page.
   var _leftOpen = false;
 
+  PanelSight? get _sight => switch (run.shown) {
+    final shown? => PanelSight(shown),
+    null => null,
+  };
+
   ProviderContainer get _container => run.world.container;
 
   AuthoringDocument? get _document =>
@@ -60,6 +71,15 @@ final class CatalogStage {
     if (part.example is ShownPart) PartContent.example,
     if (part.start != null || _creatable(part) != null) PartContent.started,
     if (_creatable(part) != null) PartContent.own,
+  };
+
+  /// Why [part] does not show with every content.
+  String whyNot(PublishedPart part) => switch (part.example) {
+    UnseenPart() => "It cannot be shown",
+    MadePart() => "No example content has it yet",
+    ShownPart(:final location) when location.path.segments.isNotEmpty =>
+      "Part of something else, never made alone",
+    ShownPart() => "Nobody makes another one in the panel",
   };
 
   /// What [part] shows with when a person asked for [wanted], which it may not
@@ -95,26 +115,115 @@ final class CatalogStage {
   }
 
   /// Shows [part] with [content]. Ends once the panel is there, or when
-  /// something else was asked for.
-  Future<void> show(PublishedPart part, PartContent content) async {
+  /// something else was asked for. Returns false when the person was asked to
+  /// make something and left.
+  Future<bool> show(PublishedPart part, PartContent content) async {
     stop();
     final asked = _asked;
     bool current() => asked == _asked;
     run.stopPressing();
+    _opened.value = null;
     if (_leftOpen) {
       _leftOpen = false;
-      run.press([Press.key(LogicalKeyboardKey.escape)]);
+      _sight?.closeSearches();
     }
-    if (!contentsOf(part).contains(content)) return;
+    if (!contentsOf(part).contains(content)) return true;
     // The panel first has to be in its Realm.
     while (_document == null ||
         _container.read(routedResourceProvider(scope)) == null) {
       await WidgetsBinding.instance.endOfFrame;
-      if (!current()) return;
+      if (!current()) return true;
     }
     final location = await _locate(part, content, current);
-    if (location == null || !current()) return;
+    if (!current()) return true;
+    if (location == null) return content != PartContent.own;
     await _open(part, location, current);
+    if (!current()) return true;
+    if (_isCard(part, location)) {
+      await _sight?.bringOut(
+        AuthoringResourceIdentifier.inScope(scope, location.resource),
+        isCurrent: current,
+      );
+      if (!current()) return true;
+    }
+    final there = await _isThere(part, location, current);
+    if (!current()) return true;
+    _opened.value = (part: part, there: there);
+    // Who made something goes on with it.
+    if (content != PartContent.own) onKeyboard(toPanel: false);
+    return true;
+  }
+
+  /// Whether [part] is seen as something that lies on the page of what holds it.
+  bool _isCard(PublishedPart part, skir.ValueLocation location) =>
+      switch (part) {
+        PublishedLook(
+          role: skir.PresentationRole.item || skir.PresentationRole.itemEditor,
+        ) =>
+          true,
+        PublishedLook(role: skir.PresentationRole.inspector) ||
+        PublishedTypePart() =>
+          location.path.segments.isEmpty &&
+              !(_document?.hasSurface(location.resource) ?? true),
+        PublishedLook() => false,
+      };
+
+  /// How many frames a page or a search gets to show what it opened for.
+  static const _patience = 150;
+
+  /// Waits until [find] finds something in the panel. Gives null when it never
+  /// does, or when something else was asked for.
+  Future<T?> _when<T extends Object>(
+    T? Function(PanelSight sight) find,
+    bool Function() current,
+  ) async {
+    for (var frame = 0; frame < _patience; frame++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!current()) return null;
+      if (_sight case final sight?) {
+        if (find(sight) case final found?) return found;
+      }
+    }
+    return null;
+  }
+
+  /// Waits until the panel shows [part] at [location]. Returns false when it
+  /// never does.
+  Future<bool> _isThere(
+    PublishedPart part,
+    skir.ValueLocation location,
+    bool Function() current,
+  ) async {
+    bool shows(PanelSight sight) => switch (part) {
+      PublishedLook(
+        role: skir.PresentationRole.referencePickerResult,
+        :final material,
+      ) =>
+        sight.draws(material),
+      PublishedLook(role: skir.PresentationRole.navigator) => sight.hasSidebar(
+        location.resource,
+      ),
+      PublishedLook(role: skir.PresentationRole.inspector)
+          when location.path.segments.isNotEmpty =>
+        sight.hasPlace(location),
+      PublishedLook(:final material) => sight.draws(
+        material,
+        resource: location.resource,
+      ),
+      PublishedTypePart() when location.path.segments.isNotEmpty =>
+        sight.hasPlace(location),
+      PublishedTypePart() =>
+        sight.hasPlace(location) ||
+            sight.hasCard(
+              AuthoringResourceIdentifier.inScope(scope, location.resource),
+            ) ||
+            _container.read(routedResourceProvider(scope)) == location.resource,
+    };
+    return await _when(
+          (sight) => !run.isPressing && shows(sight) ? true : null,
+          current,
+        ) ??
+        !current();
   }
 
   Future<skir.ValueLocation?> _locate(
@@ -190,10 +299,15 @@ final class CatalogStage {
     );
     _leftOpen = true;
     onKeyboard(toPanel: true);
+    final left = _container
+        .read(creationAskedProvider.notifier)
+        .ask(CreationAim(type: type.definition, owner: owner))
+        // What was made is in the content by the next frame.
+        .then((_) => WidgetsBinding.instance.endOfFrame);
     unawaited(
-      _container
-          .read(creationAskedProvider.notifier)
-          .ask(CreationAim(type: type.definition, owner: owner)),
+      left.then((_) {
+        if (!made.isCompleted) made.complete();
+      }),
     );
     try {
       final id = await made.future;
@@ -246,6 +360,11 @@ final class CatalogStage {
         await surfaces.open(scope, inside ?? resource, isCurrent: current);
       case PublishedLook(role: skir.PresentationRole.item):
         await openOn(owner);
+        if (!current()) return;
+        // Something new starts out being written on, which looks different.
+        _container
+            .read(writingInPlaceProvider(scope).notifier)
+            .finish(resource);
       case PublishedLook(role: skir.PresentationRole.itemEditor):
         await openOn(owner);
         if (!current()) return;
@@ -254,20 +373,24 @@ final class CatalogStage {
         await surfaces.open(scope, resource, isCurrent: current);
         if (!current()) return;
         _leftOpen = true;
-        run.press([
-          Press.on("Search"),
-          Press.typing(
-            document.catalog.appearanceOf(document.resource(resource)!).label,
-          ),
-        ]);
+        run.press([Press.on("Search")]);
+        final search = await _when(
+          (sight) => sight.searches.firstOrNull,
+          current,
+        );
+        // Typing would take the keyboard from the list.
+        search?.field.text = document.catalog
+            .appearanceOf(document.resource(resource)!)
+            .label;
       case PublishedLook(role: skir.PresentationRole.referencePickerResult):
         final link = published.linkTo(resource);
         if (link == null) return;
-        onKeyboard(toPanel: true);
         await surfaces.reveal(scope, link, isCurrent: current);
         if (!current()) return;
         _leftOpen = true;
-        run.press([Press.key(LogicalKeyboardKey.enter)]);
+        final control = await _when((sight) => sight.controlAt(link), current);
+        // It may last until the picker closes, which nobody waits for here.
+        control?.onPressed?.call();
       default:
         await (location.path.segments.isEmpty
             ? surfaces.open(scope, resource, isCurrent: current)

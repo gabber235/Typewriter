@@ -41,14 +41,12 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
       .where((it) => it.example is UnseenPart)
       .length;
 
-  List<CatalogLine> get _lines => catalogLines(
-    _onlyUnseen
-        ? widget.parts.where((it) => it.example is UnseenPart)
-        : widget.parts,
-    order: _order,
-    open: _open,
-    words: _query.text,
-  );
+  Iterable<PublishedPart> get _parts => _onlyUnseen
+      ? widget.parts.where((it) => it.example is UnseenPart)
+      : widget.parts;
+
+  List<CatalogLine> get _lines =>
+      catalogLines(_parts, order: _order, open: _open, words: _query.text);
 
   @override
   void initState() {
@@ -94,6 +92,13 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
     _reveal();
   }
 
+  /// Goes to the first match, wherever the cursor was.
+  void _goToMatch() {
+    _focus.requestFocus();
+    final first = _lines.whereType<CatalogPartLine>().firstOrNull;
+    if (first != null) _go(first);
+  }
+
   void _go(CatalogLine line) {
     setState(() => _cursor = line.key);
     if (line case CatalogPartLine(:final part)) widget.onChosen(part);
@@ -110,7 +115,7 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
     if (!mounted || !_scroll.hasClients) return;
     final at = _lines.indexWhere((line) => line.key == _cursor);
     if (at < 0) return;
-    const height = NavigationRowFace.height;
+    final height = _rowHeight(context);
     final position = _scroll.position;
     final top = (at - 1) * height;
     final bottom = (at + 2) * height - position.viewportDimension;
@@ -185,15 +190,13 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
                 show: false,
                 onDirection: (_, direction) {
                   if (direction != TraversalDirection.down) return;
-                  _focus.requestFocus();
-                  final first = _lines.whereType<CatalogPartLine>().firstOrNull;
-                  if (_query.text.isNotEmpty && first != null) _go(first);
+                  _query.text.isEmpty ? _focus.requestFocus() : _goToMatch();
                 },
               ),
             ],
           ),
         ),
-        ChoiceBar(
+        FittingChoices(
           semanticLabel: "Arranged by",
           choices: [
             for (final order in CatalogOrder.values)
@@ -205,31 +208,77 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
         Expanded(child: lines.isEmpty ? _nothing(context) : _list(lines)),
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: ToggleChip(
-            label: "$_unseen of ${widget.parts.length} cannot be shown",
-            selected: _onlyUnseen,
-            onChanged: _unseen == 0
-                ? null
-                : (only) {
-                    setState(() => _onlyUnseen = only);
-                    _reveal();
-                  },
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ToggleChip(
+              label: "$_unseen of ${widget.parts.length} cannot be shown",
+              selected: _onlyUnseen,
+              onChanged: _unseen == 0
+                  ? null
+                  : (only) {
+                      setState(() => _onlyUnseen = only);
+                      _reveal();
+                    },
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _nothing(BuildContext context) => Padding(
-    padding: EdgeInsets.all(context.spacing.space4),
-    child: Text(
-      "Nothing in the catalog matches “${_query.text.trim()}”.",
-      textAlign: TextAlign.center,
-      style: context.theme.textTheme.bodyMedium?.copyWith(
-        color: context.colors.contentSecondary,
+  /// Says that nothing matches here, and leads to where something does.
+  Widget _nothing(BuildContext context) {
+    final words = _query.text.trim();
+    final elsewhere = [
+      for (final order in CatalogOrder.values.reversed)
+        if (order != _order) (order, matchesIn(_parts, order, words)),
+    ].firstWhereOrNull((it) => it.$2 > 0);
+    final shown = !_onlyUnseen || elsewhere != null
+        ? 0
+        : matchesIn(widget.parts, _order, words);
+    String count(int matches) => matches == 1 ? "1 match" : "$matches matches";
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(context.spacing.space4),
+      child: Column(
+        spacing: context.spacing.space3,
+        children: [
+          Text(
+            "Nothing here matches “$words”.",
+            textAlign: TextAlign.center,
+            style: context.theme.textTheme.bodyMedium?.copyWith(
+              color: context.colors.contentSecondary,
+            ),
+          ),
+          if (elsewhere case (final order, final matches))
+            Button(
+              label: "${count(matches)} under ${order.label}",
+              size: ButtonSize.small,
+              onPressed: () {
+                _arrange(order);
+                _goToMatch();
+              },
+            ),
+          if (shown > 0)
+            Button(
+              label: "${count(shown)} that can be shown",
+              size: ButtonSize.small,
+              onPressed: () {
+                setState(() => _onlyUnseen = false);
+                _goToMatch();
+              },
+            ),
+        ],
       ),
-    ),
-  );
+    );
+  }
+
+  /// A line grows with the text in it.
+  static double _rowHeight(BuildContext context) {
+    final style = context.theme.textTheme.labelLarge!;
+    final text = MediaQuery.textScalerOf(context)
+        .scale(style.fontSize! * (style.height ?? 1.4));
+    return max(NavigationRowFace.height, text + context.spacing.space2);
+  }
 
   Widget _list(List<CatalogLine> lines) => Actions(
     actions: {
@@ -254,15 +303,15 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
         listenable: _focus,
         builder: (context, _) => FadingEdges(
           child: GlidingSelection(
+            ring: _focus.hasFocus ? context.colors.focusRing : null,
             child: ListView.builder(
               controller: _scroll,
-              itemExtent: NavigationRowFace.height,
+              itemExtent: _rowHeight(context),
               itemCount: lines.length,
               itemBuilder: (context, index) => _CatalogRow(
                 key: ValueKey(lines[index].key),
                 line: lines[index],
                 chosen: lines[index].key == _cursor,
-                hasKeyboard: _focus.hasFocus,
                 onPressed: () {
                   _focus.requestFocus();
                   switch (lines[index]) {
@@ -281,20 +330,51 @@ class _CatalogBrowserState extends State<CatalogBrowser> {
   );
 }
 
+/// A [ChoiceBar] as wide as its place, which gets smaller where its words have
+/// no room.
+class FittingChoices<T extends Object> extends StatelessWidget {
+  const FittingChoices({
+    required this.semanticLabel,
+    required this.choices,
+    required this.selected,
+    required this.onSelected,
+    super.key,
+  });
+
+  final String semanticLabel;
+  final List<Choice<T>> choices;
+  final T? selected;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SizedBox(
+        width: max(constraints.maxWidth, ChoiceBar.widthFor(context, choices)),
+        child: ChoiceBar(
+          semanticLabel: semanticLabel,
+          choices: choices,
+          selected: selected,
+          onSelected: onSelected,
+        ),
+      ),
+    ),
+  );
+}
+
 /// One line of the list. The list itself has the keyboard, so a line never
 /// takes it.
 class _CatalogRow extends StatelessWidget {
   const _CatalogRow({
     required this.line,
     required this.chosen,
-    required this.hasKeyboard,
     required this.onPressed,
     super.key,
   });
 
   final CatalogLine line;
   final bool chosen;
-  final bool hasKeyboard;
   final VoidCallback onPressed;
 
   static const _step = 14.0;
@@ -338,21 +418,12 @@ class _CatalogRow extends StatelessWidget {
     };
     return Padding(
       padding: EdgeInsetsDirectional.only(start: line.depth * _step),
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          borderRadius: context.shapes.mediumBorderRadius,
-          border: chosen && hasKeyboard
-              ? Border.all(color: context.colors.focusRing, width: 2)
-              : null,
-        ),
-        child: ExcludeFocus(
-          child: Pressable(
-            radius: context.shapes.medium,
-            selected: chosen,
-            onPressed: onPressed,
-            child: face,
-          ),
+      child: ExcludeFocus(
+        child: Pressable(
+          radius: context.shapes.medium,
+          selected: chosen,
+          onPressed: onPressed,
+          child: face,
         ),
       ),
     );

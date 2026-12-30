@@ -6,6 +6,7 @@ import "package:widgetbook_workspace/data/authoring/published_catalog.dart";
 import "package:widgetbook_workspace/support/explorer/catalog_browser.dart";
 import "package:widgetbook_workspace/support/explorer/catalog_lines.dart";
 import "package:widgetbook_workspace/support/explorer/catalog_stage.dart";
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
 
@@ -29,8 +30,14 @@ class CatalogExplorer extends HookWidget {
 
   static const _browserWidth = 320.0;
 
-  /// The narrowest window that has room for the list beside the panel.
-  static const _beside = 960.0;
+  /// The narrowest panel that has room for the list beside it.
+  static const _panelWidth = 640.0;
+
+  /// The list needs more room for larger text.
+  static double _browserWidthOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context)
+          .scale(_browserWidth)
+          .clamp(_browserWidth, _browserWidth * 1.75);
 
   /// The layout of a whole page tells the most, so one of those comes first.
   static PublishedPart _firstOf(PublishedCatalog published) =>
@@ -72,21 +79,32 @@ class CatalogExplorer extends HookWidget {
         scope,
         onKeyboard: ({required toPanel}) {
           browsing.value = !toPanel;
-          if (!toPanel) list.requestFocus();
+          // A choice below the list keeps the keyboard it already has.
+          if (!toPanel && !(list.enclosingScope?.hasFocus ?? false)) {
+            list.requestFocus();
+          }
         },
       ),
       [run.world, published],
     );
     useEffect(() => stage.stop, [stage]);
 
-    void show() {
+    Future<void> show() async {
       final part = chosen.value;
-      unawaited(stage.show(part, stage.contentFor(part, content.value)));
+      final there = await stage.show(
+        part,
+        stage.contentFor(part, content.value),
+      );
+      if (there || !context.mounted) return;
+      // The person left without making anything.
+      content.value = PartContent.example;
+      reading.value = true;
+      await show();
     }
 
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) show();
+        if (context.mounted) unawaited(show());
       });
       return null;
     }, [stage]);
@@ -95,7 +113,8 @@ class CatalogExplorer extends HookWidget {
       textDirection: TextDirection.ltr,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final beside = constraints.maxWidth >= _beside;
+          final browserWidth = _browserWidthOf(context);
+          final beside = constraints.maxWidth >= browserWidth + _panelWidth;
           final size = constraints.biggest;
           final browser = PanelStage.world(
             browserWorld,
@@ -106,18 +125,21 @@ class CatalogExplorer extends HookWidget {
                 chosen: chosen,
                 content: content,
                 focusNode: list,
-                onShow: show,
+                onShow: () => unawaited(show()),
                 onOpen: beside ? null : () => reading.value = false,
               ),
             ),
           );
           final panel = Listener(
-            onPointerDown: (_) => browsing.value = false,
+            onPointerDown: (event) {
+              // What the explorer presses itself leaves the keyboard alone.
+              if (!PressedAtStart.made(event)) browsing.value = false;
+            },
             child: ExcludeFocus(
               excluding: browsing.value,
               child: Stack(
                 fit: StackFit.expand,
-                children: [run.panel, _Unseen(chosen)],
+                children: [run.panel, CatalogNotice(chosen, stage.opened)],
               ),
             ),
           );
@@ -126,12 +148,12 @@ class CatalogExplorer extends HookWidget {
               children: [
                 _Sized(
                   key: const ValueKey("browser"),
-                  size: Size(_browserWidth, size.height),
+                  size: Size(browserWidth, size.height),
                   child: browser,
                 ),
                 _Sized(
                   key: const ValueKey("panel"),
-                  size: Size(size.width - _browserWidth, size.height),
+                  size: Size(size.width - browserWidth, size.height),
                   child: panel,
                 ),
               ],
@@ -236,10 +258,8 @@ class _Browser extends HookWidget {
                 onChosen: (next) {
                   if (next.key == part.key) return;
                   chosen.value = next;
-                  // What a person makes is asked for, never opened by a walk.
-                  if (content.value == PartContent.own) {
-                    content.value = PartContent.example;
-                  }
+                  // Only a person who asks for it makes something, never a walk.
+                  content.value = PartContent.example;
                   onShow();
                 },
               ),
@@ -247,6 +267,7 @@ class _Browser extends HookWidget {
             _Chosen(
               part: part,
               contents: stage.contentsOf(part),
+              whyNot: stage.whyNot(part),
               content: shown,
               onContent: (next) {
                 content.value = next;
@@ -272,34 +293,21 @@ class _Chosen extends StatelessWidget {
   const _Chosen({
     required this.part,
     required this.contents,
+    required this.whyNot,
     required this.content,
     required this.onContent,
   });
 
   final PublishedPart part;
   final Set<PartContent> contents;
+
+  /// Why it does not show with the other contents.
+  final String whyNot;
   final PartContent content;
   final ValueChanged<PartContent> onContent;
 
   /// So the list above keeps its height from one part to the next.
   static const _lines = 3;
-
-  /// What it is for, as its Kotlin declaration says. Two presentations of one
-  /// type read the same, so those say where they are declared.
-  String get _about {
-    final description = part.type?.display.description ?? "";
-    final declared = switch (part) {
-      PublishedLook(:final material) => RegExp(
-        r"(\w+)/(\w+)$",
-      ).firstMatch(material.provider.name),
-      PublishedTypePart() => null,
-    };
-    return [
-      if (declared != null) "Drawn by ${declared[2]} in ${declared[1]}.",
-      if (description.isNotEmpty) description,
-      if (declared == null && description.isEmpty) "It has no description.",
-    ].join("\n");
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -338,14 +346,14 @@ class _Chosen extends StatelessWidget {
                       texts.bodySmall!.fontSize! * texts.bodySmall!.height!,
                     ),
                 child: Text(
-                  _about,
+                  part.about,
                   maxLines: _lines,
                   overflow: TextOverflow.ellipsis,
                   style: texts.bodySmall,
                 ),
               ),
               SizedBox(height: context.spacing.space3),
-              ChoiceBar(
+              FittingChoices(
                 semanticLabel: "Shown with",
                 choices: [
                   for (final it in PartContent.values)
@@ -353,6 +361,7 @@ class _Chosen extends StatelessWidget {
                       value: it,
                       label: it.label,
                       enabled: contents.contains(it),
+                      note: whyNot,
                     ),
                 ],
                 selected: contents.contains(content) ? content : null,
@@ -366,16 +375,26 @@ class _Chosen extends StatelessWidget {
   }
 }
 
-/// Covers the panel while the [chosen] part cannot be shown, and says why.
-class _Unseen extends HookWidget {
-  const _Unseen(this.chosen);
+/// Covers the panel while the [chosen] part cannot be shown, and says why. A
+/// part that was [opened] without showing is covered too, so nothing else passes
+/// for it.
+class CatalogNotice extends HookWidget {
+  const CatalogNotice(this.chosen, this.opened, {super.key});
 
   final ValueNotifier<PublishedPart> chosen;
+  final ValueListenable<({PublishedPart part, bool there})?> opened;
 
   @override
   Widget build(BuildContext context) {
     final part = useValueListenable(chosen);
-    if (part.example case UnseenPart(:final reason)) {
+    final opened = useValueListenable(this.opened);
+    final reason = switch (part.example) {
+      UnseenPart(:final reason) => reason,
+      _ when opened != null && opened.part == part && !opened.there =>
+        "The panel opened the place it is in, but does not draw it there.",
+      _ => null,
+    };
+    if (reason != null) {
       return OutsidePanel(
         child: Center(
           child: ConstrainedBox(

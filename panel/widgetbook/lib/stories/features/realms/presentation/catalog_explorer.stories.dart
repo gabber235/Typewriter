@@ -5,6 +5,7 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/authoring/published_catalog.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/explorer/catalog_explorer.dart";
+import "package:widgetbook_workspace/support/explorer/made_up_values.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// Everything the Realm, the engine and the extensions publish, in the real
@@ -26,6 +27,7 @@ Widget catalogExplorerUseCase(BuildContext context) {
         content: published.document,
         definitions: conformance ? ExampleRealm.conformance : null,
       ),
+      problemsLeaveOut(published.madeUp),
     ],
     at: PanelLocation.route(
       const RealmRouteTree().surface(showcaseScope, const SurfaceTarget.home()),

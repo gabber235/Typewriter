@@ -223,7 +223,11 @@ class PressedAtStartState extends State<PressedAtStart> {
   }
 
   /// Leaves out what is still [waiting], such as when what it was for is gone.
-  void stop() => _waiting.clear();
+  void stop() {
+    _waiting.clear();
+    _typed = 0;
+    _lastSeen = null;
+  }
 
   @override
   void initState() {

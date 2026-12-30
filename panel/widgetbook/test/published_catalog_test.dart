@@ -3,7 +3,9 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook_workspace/data/authoring/drawn_fields.dart";
 import "package:widgetbook_workspace/data/authoring/published_catalog.dart";
+import "package:widgetbook_workspace/support/explorer/catalog_lines.dart";
 
 void main() {
   for (final (name, definitions, published) in [
@@ -48,6 +50,61 @@ void main() {
           if (!said) silent.add("${part.source.name}: ${part.name}");
         }
         expect(silent.join("\n"), isEmpty);
+      });
+
+      test("calls no two parts in one folder the same, and tells something "
+          "about each", () {
+        final known = <String>{};
+        final same = [
+          for (final part in published.parts)
+            if (!known.add(
+              [...?CatalogOrder.source.foldersOf(part), part.name].join(" / "),
+            ))
+              "${part.source.name}: ${part.name}",
+        ];
+        expect(same.join("\n"), isEmpty);
+        expect([
+          for (final part in published.parts)
+            if (part.about.trim().isEmpty) part.name,
+        ], isEmpty);
+      });
+
+      test("shows a value only in a field its form draws", () {
+        final drawn = DrawnFields(definitions.catalog);
+        for (final part in published.parts) {
+          for (final location in [
+            if (part.example case ShownPart(:final location)) location,
+            ?part.start,
+          ]) {
+            if (location.path.segments.firstOrNull
+                case skir.PathSegment_fieldWrapper(:final value)) {
+              expect(
+                drawn.of(
+                  published.document.resource(location.resource)!.configuration,
+                ),
+                contains(value.name),
+                reason: part.name,
+              );
+            }
+          }
+        }
+      });
+
+      test("shows a page that holds something, or says why it is empty", () {
+        for (final part in published.parts.whereType<PublishedLook>()) {
+          if (part.role != skir.PresentationRole.workspace) continue;
+          if (part.example case ShownPart(:final location)) {
+            final document = published.document;
+            final type = document.resource(location.resource)!.configuration;
+            if (definitions.catalog.owningFields(type).isEmpty) continue;
+            expect(
+              document.relations.ownedBy(location.resource).isNotEmpty ||
+                  part.about.contains(RegExp("nothing on it|stays empty")),
+              isTrue,
+              reason: part.name,
+            );
+          }
+        }
       });
 
       test("shows a presentation only where the panel really picks it", () {
@@ -139,6 +196,44 @@ void main() {
       );
     },
   );
+
+  test("shows how a picker draws something only where a form can pick it", () {
+    final published = PublishedCatalog.shipped;
+    final pickers = published.parts.whereType<PublishedLook>().where(
+      (it) => it.role == skir.PresentationRole.referencePickerResult,
+    );
+
+    for (final picker in pickers) {
+      switch (picker.example) {
+        case ShownPart(:final location):
+          expect(
+            published.linkTo(location.resource),
+            isNotNull,
+            reason: "nothing leads to the example of ${picker.name}",
+          );
+        case UnseenPart(:final reason):
+          expect(reason, isNotEmpty);
+        case MadePart():
+      }
+    }
+    expect(pickers.map((it) => it.example), contains(isA<ShownPart>()));
+  });
+
+  test("finds what is called so before what only mentions it", () {
+    final found = catalogLines(
+      PublishedCatalog.shipped.parts,
+      order: CatalogOrder.source,
+      open: const {},
+      words: "book",
+    ).whereType<CatalogPartLine>();
+
+    expect(found.first.part.name, "Book");
+    expect(
+      found.any((it) => !it.part.name.toLowerCase().contains("book")),
+      isTrue,
+      reason: "what mentions it is still there",
+    );
+  });
 
   test("knows a page and its layout from the engine core, not from the engine "
       "it arrives in", () {
