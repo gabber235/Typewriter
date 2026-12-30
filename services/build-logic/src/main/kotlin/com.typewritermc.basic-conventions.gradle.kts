@@ -1,3 +1,4 @@
+import com.typewritermc.buildlogic.keepOutOfSharedCache
 import com.typewritermc.buildlogic.servicesDirectory
 import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
 
@@ -58,9 +59,8 @@ ktlint {
 }
 
 // Restoring ktlint diagnostics from another worktree would point to files there.
-val inCi = providers.environmentVariable("CI").isPresent
 tasks.withType<BaseKtLintCheckTask>().configureEach {
-    outputs.doNotCacheIf("worktrees share the cache, and findings hold absolute paths") { !inCi }
+    keepOutOfSharedCache("worktrees share the cache, and findings hold absolute paths")
 }
 
 kotlin {
@@ -87,7 +87,7 @@ pluginManager.withPlugin("java-test-fixtures") {
     }
 }
 
-tasks.withType<Test> {
+tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     // CI keeps only the console, so a failure must print its full cause chain there.
     testLogging {
