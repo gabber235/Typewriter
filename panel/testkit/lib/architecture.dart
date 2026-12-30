@@ -5,6 +5,7 @@
 library;
 
 export "src/support/architecture/command_scan.dart";
+export "src/support/architecture/dart_sdk.dart";
 export "src/support/architecture/imports.dart";
 export "src/support/architecture/module_graph.dart";
 export "src/support/architecture/module_scan.dart";

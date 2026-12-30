@@ -82,6 +82,8 @@ analyzer:
     - "**/*.pbjson.dart"
     - "**/skirout/**/*.dart"
     - build/**
+    # Runs inside Flutter's own tool, with that tool's packages instead of the panel's.
+    - tool/record_lines.dart
     - android/**
     - ios/**
     - web/**

@@ -183,8 +183,13 @@ List<Map<String, String>> storyVariants(Iterable<Knob> knobs) {
   ];
 }
 
+/// The knobs whose options are data, such as every type that is published or
+/// every command there is. Those of any other knob are states somebody wrote
+/// down for the story, and always show.
+const _dataKnobs = {"Opens", "Command"};
+
 /// The option labels of a choice field besides the one it starts with, or none
-/// for free input.
+/// for free input. A short run takes some of the data.
 List<String> _otherOptions(Field<dynamic> field) {
   // The fields are generic over the knob's value type; reading them as
   // dynamic avoids a label builder typed for one value type.
@@ -200,8 +205,11 @@ List<String> _otherOptions(Field<dynamic> field) {
     BooleanField() => (const ["true", "false"], "${field.initialValue}"),
     _ => (const <String>[], ""),
   };
-  return [
+  final others = [
     for (final option in all)
       if (option != initial) option,
   ];
+  return _dataKnobs.contains(field.name)
+      ? Cases.now.of(others, short: 8)
+      : others;
 }
