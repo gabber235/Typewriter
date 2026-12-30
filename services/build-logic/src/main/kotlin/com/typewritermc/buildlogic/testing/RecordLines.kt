@@ -4,6 +4,7 @@ import com.typewritermc.buildlogic.servicesDirectory
 import org.gradle.api.tasks.testing.Test
 import org.jacoco.core.analysis.Analyzer
 import org.jacoco.core.analysis.CoverageBuilder
+import org.jacoco.core.analysis.IClassCoverage
 import org.jacoco.core.data.ExecutionData
 import org.jacoco.core.data.ExecutionDataStore
 import org.jacoco.core.internal.data.CRC64
@@ -56,14 +57,28 @@ private fun writeLines(
         val analyzer = Analyzer(hits, covered)
         // Without its classes a recording would only look shorter, so a class nobody can read is left to the reader to see.
         ran.forEach { data -> classes[data.id]?.let { analyzer.analyzeClass(it, data.name) } }
+        val prepared = covered.classes.groupBy({ "${it.packageName}/${it.sourceFileName}" }, ::preparation).mapValues { it.value.flatten() }
         val rows =
             covered.sourceFiles.mapNotNull { source ->
                 val path = sources["${source.packageName}/${source.name}"] ?: return@mapNotNull null
-                val lines = (source.firstLine..source.lastLine).filter { it > 0 && source.getLine(it).instructionCounter.coveredCount > 0 }
+                val ran = (source.firstLine..source.lastLine).filter { it > 0 && source.getLine(it).instructionCounter.coveredCount > 0 }
+                val lines = (ran + prepared["${source.packageName}/${source.name}"].orEmpty()).toSortedSet()
                 if (lines.isEmpty()) null else "$path\t${lines.joinToString(",")}"
             }
         into.resolve("${recording.nameWithoutExtension}.lines").writeText(rows.sorted().joinToString("") { "$it\n" })
     }
+}
+
+/**
+ * The lines that prepare a [type] a suite ran: its static values, and the construction of an object. Java runs them once in a
+ * process, so only the first suite of a group records them, while each suite that runs the class needs them. What these lines
+ * call in another class still counts for the first suite only.
+ */
+internal fun preparation(type: IClassCoverage): List<Int> {
+    if (type.methods.none { it.name == "<clinit>" }) return emptyList()
+    return type.methods
+        .filter { it.name == "<clinit>" || (it.name == "<init>" && it.desc == "()V") }
+        .flatMap { method -> (method.firstLine..method.lastLine).filter { it > 0 && method.getLine(it).instructionCounter.totalCount > 0 } }
 }
 
 /** Our own classes on [classpath] by the id JaCoCo gives their bytes. */

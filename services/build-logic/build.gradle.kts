@@ -28,6 +28,8 @@ dependencies {
     "recorderCompileOnly"(libs.junit.platform.launcher)
     "recorderCompileOnly"(variantOf(libs.jacoco.agent) { classifier("runtime") })
     testImplementation(libs.bundles.basic.test)
+    // Its classes alone: with its resources, the recorder would start in these tests.
+    testImplementation(recorder.output.classesDirs)
 }
 
 // The game-test convention's build service starts and stops the game pool. It compiles the playtest

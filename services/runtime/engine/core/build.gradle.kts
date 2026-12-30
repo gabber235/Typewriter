@@ -23,6 +23,7 @@ dependencies {
     testFixturesApi(project(":loader-api"))
     testFixturesApi(testFixtures(project(":loader-api")))
     testFixturesApi(project(":messaging"))
+    testFixturesApi(project(":typewriter-test-kit"))
     testFixturesImplementation(project(":protocol-transport"))
     testFixturesApi(testFixtures(project(":messaging")))
     testFixturesApi(testFixtures(project(":telemetry")))
