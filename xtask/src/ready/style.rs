@@ -6,10 +6,10 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result};
 
 use crate::gradle::Projects;
-use crate::graph::{self, KOTLIN_COMPILE};
+use crate::graph::{self, Area, KOTLIN_COMPILE};
 use crate::hooks::pre_commit::rustfmt;
 use crate::lock::HeavyTurn;
-use crate::{CommandExt as _, Context};
+use crate::{CommandExt as _, Context, generate};
 
 pub fn fix(ctx: &Context, paths: &[PathBuf]) -> Result<()> {
     let present: Vec<&str> = paths
@@ -68,6 +68,8 @@ fn kotlin(ctx: &Context, files: &[&str]) -> Result<()> {
     if tasks.is_empty() || graph::has_passed(ctx, KOTLIN_COMPILE)? {
         return Ok(());
     }
+    // The formatter reads the generated sources too, which a merge or a new worktree leaves out of date.
+    generate::generate(ctx, &graph::sources(&[Area::Services]))?;
     let mut turn = HeavyTurn::acquire("kotlin:format")?;
     let formatted = ctx
         .tool("services", "./gradlew", &["--continue", "--quiet"])

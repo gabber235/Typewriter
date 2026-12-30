@@ -10,8 +10,9 @@ use crate::Context;
 /// Each project's path (`:realm`) by its folder below `services` (`runtime/realm`).
 pub struct Projects(BTreeMap<String, String>);
 
-/// The included build, whose projects the settings of `services` do not name.
+/// The included builds, whose projects the settings of `services` do not name.
 const IMPRINT: &str = "imprint/";
+const BUILD_LOGIC: &str = "build-logic";
 
 impl Projects {
     pub fn load(ctx: &Context) -> Result<Self> {
@@ -37,6 +38,9 @@ impl Projects {
         if let Some(name) = folder.strip_prefix(IMPRINT) {
             return Ok(format!(":imprint:imprint-{name}"));
         }
+        if folder == BUILD_LOGIC {
+            return Ok(format!(":{BUILD_LOGIC}"));
+        }
         self.0
             .get(folder)
             .cloned()
@@ -44,10 +48,13 @@ impl Projects {
     }
 }
 
+/// Its tests need a running Paper, so only `cargo xtask e2e oldest-paper` runs them.
+const OLDEST_PAPER: &str = "testing/oldest-paper";
+
 /// The folder of the project `file` tests, relative to `services`, or none when it is no unit test.
 pub fn tested_folder(file: &str) -> Option<&str> {
     let (module, _) = file.strip_prefix("services/")?.split_once("/src/test/")?;
-    file.ends_with(".kt").then_some(module)
+    (file.ends_with(".kt") && module != OLDEST_PAPER).then_some(module)
 }
 
 /// The classes the test file `file` declares, which are its `val ... by testSuite`.
@@ -81,4 +88,28 @@ pub fn suites(ctx: &Context, file: &str) -> Result<(String, Vec<String>)> {
         "{file} declares no `val ... by testSuite`"
     );
     Ok((project, suites))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::ready::units_in;
+    use crate::short_list::Part;
+
+    /// `ready` asks this of whatever file a change touches, so one that fails stops everybody.
+    #[test]
+    fn every_test_file_of_this_repository_belongs_to_a_project() {
+        let ctx = Context::new();
+        let files = crate::review::change::working_paths(&ctx).unwrap();
+        for file in &files {
+            units_in(&ctx, Part::Kotlin, file).unwrap();
+        }
+        let recorder = "services/build-logic/src/test/kotlin/com/typewritermc/buildlogic/testing/RecordedWorkTest.kt";
+        assert_eq!(
+            units_in(&ctx, Part::Kotlin, Path::new(recorder)).unwrap(),
+            [":build-logic com.typewritermc.buildlogic.testing.RecordedWorkTest"]
+        );
+    }
 }
