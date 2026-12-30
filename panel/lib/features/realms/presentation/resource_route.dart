@@ -42,11 +42,14 @@ class ResourcePage extends ConsumerWidget {
       (before, after) => _leaveWhenDeleted(context, ref, scope, before, after),
     );
     // Going to another resource keeps the route, and only changes what it opens.
-    return PageSwitch(
-      page: resourceId,
-      child: ResourceSurface(
-        scope: scope,
-        resource: skir.ResourceId(value: resourceId),
+    return XRayReplayDock(
+      scope: scope,
+      child: PageSwitch(
+        page: resourceId,
+        child: ResourceSurface(
+          scope: scope,
+          resource: skir.ResourceId(value: resourceId),
+        ),
       ),
     );
   }
@@ -166,6 +169,8 @@ class ResourceSurface extends HookConsumerWidget {
         pick,
       ) {
         if (pick == null ||
+            // Who looks back at a run is not taken away from it.
+            ref.read(xRayReplayingProvider(scope)) != null ||
             ref.read(chosenTargetProvider(scope))?.session != pick.player ||
             ref.read(followPaneProvider(scope)) != pane ||
             ref.read(routedResourceProvider(scope)) != resource) {

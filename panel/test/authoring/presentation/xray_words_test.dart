@@ -95,6 +95,12 @@ void main() {
     expect(_visit(runs: 40).said(after(200)), "40 times, last 3 min ago");
   });
 
+  test("a ruler counts on a clock from the first event", () {
+    expect(Duration.zero.onClock, "0:00");
+    expect(const Duration(seconds: 306).onClock, "5:06");
+    expect(const Duration(seconds: 3750).onClock, "1:02:30");
+  });
+
   test("how long something took fits in a few signs", () {
     expect(const Duration(milliseconds: 400).lasted, "0.4 s");
     expect(const Duration(seconds: 42).lasted, "42 s");

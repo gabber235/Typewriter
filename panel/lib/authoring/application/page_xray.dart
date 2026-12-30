@@ -26,6 +26,10 @@ abstract class XRayVisit with _$XRayVisit {
     /// Whether the page shows nothing of the path before this.
     required bool first,
 
+    /// How long after the first event of the path [moment] came, while a person
+    /// looks back at that path.
+    Duration? into,
+
     /// Where the path came from and went on to, beyond the page.
     @Default(<skir.ResourceId>[]) List<skir.ResourceId> before,
     @Default(<skir.ResourceId>[]) List<skir.ResourceId> after,
@@ -57,6 +61,10 @@ abstract class PageXRay with _$PageXRay {
 
     /// Where the page is, for a scene that plays.
     TimelinePlayhead? playhead,
+
+    /// The run that a person looks back at. Then all the rest is as it was at
+    /// that moment.
+    XRayReplay? replay,
   }) = _PageXRay;
 
   PageXRay._();
@@ -68,6 +76,7 @@ abstract class PageXRay with _$PageXRay {
     required String player,
     required skir.ResourceId page,
     required bool Function(skir.ResourceId entry) owns,
+    XRayReplay? replay,
   }) {
     final paths = <RememberedPath>[];
     final doors = <(XRayTrigger, skir.ResourceId, skir.ResourceId)>{};
@@ -96,6 +105,7 @@ abstract class PageXRay with _$PageXRay {
       paths: paths.sorted((a, b) => b.last.compareTo(a.last)),
       doors: doors,
       playhead: told.scenes[page],
+      replay: replay,
     );
   }
 
@@ -116,6 +126,12 @@ abstract class PageXRay with _$PageXRay {
             moment: moment,
             times: moments.length,
             first: entry == path.moments.first.entry,
+            into: switch (replay) {
+              final replay? => moment.at.difference(
+                replay.steps.first.moment.at,
+              ),
+              null => null,
+            },
             causes: [for (final cause in moment.causes) ?byId[cause]],
             before: [
               for (final (trigger, from, to) in doors)
@@ -161,13 +177,14 @@ abstract class PageXRay with _$PageXRay {
     for (final line in lines) {
       (between[(line.source, line.target)] ??= []).add(line.id);
     }
-    return GraphTrail.of(
+    final trail = GraphTrail.of(
       holds: {
         for (final state in states.values)
           if (state.holds) GraphIdentifier(state.entry.value),
       },
       ways: [for (final path in paths) _wayOf(path, between)],
     );
+    return replay?.over(trail, between) ?? trail;
   }
 
   GraphWay _wayOf(
@@ -234,14 +251,18 @@ PageXRay? pageXRay(Ref ref, AuthoringScope scope, skir.ResourceId page) {
         .select((document) => document.value?.relations),
   );
   if (relations == null) return null;
+  final name =
+      ref.watch(chosenTargetProvider(scope))?.name ??
+      player.name ??
+      "this player";
+  bool owns(skir.ResourceId entry) => relations.ownerOf(entry) == page;
+  final replay = ref.watch(xRayReplayingProvider(scope));
+  if (replay != null) return replay.on(page, player: name, owns: owns);
   return PageXRay.of(
     told,
     ref.watch(xRayMemoriesProvider(scope, player.player)),
-    player:
-        ref.watch(chosenTargetProvider(scope))?.name ??
-        player.name ??
-        "this player",
+    player: name,
     page: page,
-    owns: (entry) => relations.ownerOf(entry) == page,
+    owns: owns,
   );
 }

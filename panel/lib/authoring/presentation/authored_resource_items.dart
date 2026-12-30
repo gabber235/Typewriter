@@ -318,7 +318,8 @@ class _AuthoredResourcesLayoutState
           ],
           child: SelectionOperationShortcuts(
             child: XRayKeyed(
-              xray: onCanvas ? xray : null,
+              // The bar of a replay takes its place.
+              xray: onCanvas && xray?.replay == null ? xray : null,
               onClear: () => clearPageXRay(ref, widget.authoringScope, page!),
               child: TimelinePlays(
                 playhead: xray?.playhead,
@@ -359,6 +360,9 @@ class _AuthoredResourcesLayoutState
       },
       onGo: (entry) => _scope.openResource?.call(entry),
       onClear: _clear,
+      onReplay: (trigger) => ref
+          .read(xRayReplayingProvider(widget.authoringScope).notifier)
+          .open(trigger, still: MediaQuery.disableAnimationsOf(context)),
     );
   }
 

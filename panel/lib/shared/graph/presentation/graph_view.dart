@@ -219,6 +219,21 @@ class _GraphView extends HookConsumerWidget {
     _useSize(context, viewport, latestSize, latestFocused);
     _useCenterReport(context, viewport);
     _useCamera(context, ref, viewport, baseLayout, latestSize, left);
+    // The light of a replay never goes out of sight.
+    final here = graph.trail?.here;
+    useEffect(() {
+      if (here == null) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final bounds = baseLayout.placementsById[here]?.bounds;
+        if (!context.mounted || bounds == null) return;
+        viewport.reveal(
+          bounds,
+          latestSize.value,
+          animate: !MediaQuery.disableAnimationsOf(context),
+        );
+      });
+      return null;
+    }, [here]);
     // Over the graph it shows by itself, as long as it is still there.
     bool showsDragged(Offset global) =>
         data.keyedElements.containsKey(

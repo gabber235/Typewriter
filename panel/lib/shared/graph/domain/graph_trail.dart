@@ -19,6 +19,13 @@ abstract class GraphTrail with _$GraphTrail {
 
     /// The newest first.
     required List<GraphWay> ways,
+
+    /// What moves the light, for somebody who goes through the time of it by
+    /// hand. Without it light goes along what is new, by itself.
+    GraphTrailMoves? light,
+
+    /// The element that the view keeps in sight.
+    GraphIdentifier? here,
   }) = _GraphTrail;
 
   const GraphTrail._();
@@ -52,8 +59,8 @@ abstract class GraphTrail with _$GraphTrail {
     return GraphTrail(elements: elements, lines: lines, ways: ways);
   }
 
-  /// Whether anything of the graph shows on it.
-  bool get isEmpty => elements.isEmpty;
+  /// Whether nothing of the graph shows on it, now or a moment later.
+  bool get isEmpty => elements.isEmpty && light == null;
 
   /// How fresh a way looks that has [rank] newer ones. It goes by their order
   /// and not by the time, so a graph does not change while nothing happens.
@@ -90,6 +97,19 @@ abstract class GraphTrail with _$GraphTrail {
       },
     );
   }
+}
+
+/// Where light is on a [GraphTrail] at this moment.
+abstract interface class GraphTrailMoves implements Listenable {
+  bool get moves;
+
+  /// How long ago, in seconds, the light came to [element], below zero while it
+  /// is on its way, or null when it stands there already.
+  double? sinceArrival(GraphIdentifier element);
+
+  /// Every line that light is on now, with how far it is. The tail still comes
+  /// in from 1 to 1.5, when the head is there.
+  Iterable<(String line, double gone)> get travels;
 }
 
 /// One way that something took through a graph.

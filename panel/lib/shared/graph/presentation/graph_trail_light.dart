@@ -34,9 +34,11 @@ class GraphTrailLight extends HookWidget {
     final provider = useSingleTickerProvider();
     final motion = useMemoized(() => GraphTrailMotion(provider), [provider]);
     useEffect(() => motion.dispose, [motion]);
-    useMemoized(() => motion.follow(trail, still: still), [
+    // What was replayed is no news once that is over.
+    final own = trail?.light == null ? trail : null;
+    useMemoized(() => motion.follow(own, still: still), [
       motion,
-      trail?.ways,
+      own?.ways,
       still,
     ]);
     if (trail == null || film == 0) return const SizedBox.expand();
@@ -45,7 +47,7 @@ class GraphTrailLight extends HookWidget {
         child: CustomPaint(
           size: Size.infinite,
           painter: _TrailPainter(
-            motion: motion,
+            motion: trail.light ?? motion,
             moves: viewport.transformation,
             trail: trail,
             film: film,
@@ -66,7 +68,7 @@ class _TrailPainter extends CustomPainter {
     required this.layout,
   }) : super(repaint: Listenable.merge([motion, moves]));
 
-  final GraphTrailMotion motion;
+  final GraphTrailMoves motion;
   final ValueListenable<Matrix4> moves;
   final GraphTrail trail;
   final double film;

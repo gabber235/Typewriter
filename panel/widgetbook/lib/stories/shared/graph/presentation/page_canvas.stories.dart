@@ -194,6 +194,43 @@ Widget xRayOnCanvasUseCase(BuildContext context) => Story(
   ),
 );
 
+/// Looking back at a run, in two forms to choose from. Replay stands beside
+/// Clear below the first card of a run. What began as the player joined goes on
+/// to a second page, and what began with the bell ends in something that went
+/// wrong.
+@widgetbook.UseCase(name: "Replay a run", type: XRayReplayBar, path: _path)
+Widget replayUseCase(BuildContext context) {
+  final form = context.knobs.object.segmented(
+    label: "Form",
+    options: ReplayForm.values,
+    labelBuilder: (form) => form.label,
+  );
+  final long = context.knobs.boolean(label: "A run of 200 events");
+  return Story(
+    [
+      signedIn(ada, organization: acme),
+      exampleRealm(content: harbourPage),
+      playersOnline(const ["Steve"]),
+      remembersPlayer("Steve"),
+      playerSeen(
+        (_) => _lookedBack[long] ??= long ? longRun(200) : lookedBackAt(),
+      ),
+      replaysAs(form),
+    ],
+    presses: context.knobs.startsOpen([
+      Press.on("Replay what began at Steps ashore"),
+    ]),
+    at: PanelLocation.route(
+      const RealmRouteTree().surface(
+        showcaseScope,
+        harbourPage.open(arrivalPage),
+      ),
+    ),
+  );
+}
+
+final _lookedBack = <bool, PlayerXRay>{};
+
 /// The newest path reads first, and the others are there for who looks.
 @widgetbook.UseCase(name: "X-ray with many paths", type: XRayKey, path: _path)
 Widget manyPathsUseCase(BuildContext context) {

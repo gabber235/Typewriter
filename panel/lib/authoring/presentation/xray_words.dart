@@ -40,10 +40,24 @@ extension LastedWords on Duration {
   };
 }
 
+extension ClockWords on Duration {
+  /// As on a clock that runs from 0:00, such as 5:06 or 1:02:30.
+  String get onClock {
+    String two(int part) => "${part % 60}".padLeft(2, "0");
+    return inHours > 0
+        ? "$inHours:${two(inMinutes)}:${two(inSeconds)}"
+        : "$inMinutes:${two(inSeconds)}";
+  }
+}
+
 extension LaterWords on Duration {
   /// How long after [what] something came, such as "0.4 s after Welcome".
   String after(String what) =>
       inMilliseconds < 50 ? "Right after $what" : "$lasted after $what";
+
+  /// How long after a run began something came, such as "After 6 s".
+  String get sinceStart =>
+      inMilliseconds < 50 ? "At the start" : "After $lasted";
 }
 
 extension XRayStateWords on XRayState {
@@ -60,6 +74,10 @@ extension XRayStateWords on XRayState {
 
 extension XRayVisitWords on XRayVisit {
   String said(DateTime now) {
+    if (into case final into?) {
+      final when = into.sinceStart;
+      return moment.failed ? "Went wrong ${when.toLowerCase()}" : when;
+    }
     final ago = now.difference(moment.last).ago;
     final runs = path.times;
     if (moment.failed) return "Went wrong $ago";

@@ -15,6 +15,7 @@ class XRayNote extends StatelessWidget {
     required this.pageOf,
     required this.onGo,
     required this.onClear,
+    required this.onReplay,
     super.key,
   });
 
@@ -36,6 +37,9 @@ class XRayNote extends StatelessWidget {
 
   /// Clears paths that begin here.
   final ValueChanged<Iterable<XRayTrigger>> onClear;
+
+  /// Looks back at the newest path that begins here.
+  final ValueChanged<XRayTrigger> onReplay;
 
   /// The note of an entry, or null where there is nothing to say.
   static bool speaks(XRayState? state, List<XRayVisit> visits) =>
@@ -102,13 +106,21 @@ class XRayNote extends StatelessWidget {
                 ),
               ),
             ),
-            if (begins.isNotEmpty)
+            if (begins.isNotEmpty) ...[
               _Act(
                 "Clear",
                 label: "Clear what began at ${name ?? "this card"}",
                 style: style,
                 onPressed: () => onClear(begins),
               ),
+              _Act(
+                "Replay",
+                label: "Replay what began at ${name ?? "this card"}",
+                icon: Icons.replay_rounded,
+                style: style,
+                onPressed: () => onReplay(begins.first),
+              ),
+            ],
           ],
         ),
         for (final (entries, words, icon) in [

@@ -650,7 +650,7 @@ void main() {
                 entry: _named("pay_reward"),
                 causes: const {"2"},
                 at: began,
-                told: "Got 40 coins",
+                told: "Paid the keeper",
               ),
             ],
           ),
@@ -659,8 +659,96 @@ void main() {
     );
 
     await panel.tapOn(find.text("On to The keeper's request"));
-    expect(panel.shows("Got 40 coins"), isTrue);
+    expect(panel.shows("Paid the keeper"), isTrue);
     expect(panel.shows("From Arrival at the quay"), isTrue);
+  });
+
+  group("a replay", () {
+    XRayPath acrossPages() {
+      final path = joined();
+      return path.copyWith(
+        moments: [
+          ...path.moments,
+          XRayMoment(
+            id: "3",
+            entry: _named("pay_reward"),
+            causes: const {"2"},
+            at: began.add(const Duration(seconds: 10)),
+            told: "Paid the keeper",
+          ),
+        ],
+      );
+    }
+
+    Future<PanelDriver> replayed(WidgetTester tester) async {
+      tester.reduceMotion();
+      final panel = await openPage(
+        tester,
+        xray: PlayerXRay(paths: [acrossPages()]),
+      );
+      await panel.tapOn(
+        find.bySemanticsLabel("Replay what began at Steps ashore"),
+      );
+      return panel;
+    }
+
+    testWidgets("begins beside Clear and shows only the first event", (
+      tester,
+    ) async {
+      final panel = await replayed(tester);
+
+      expect(find.byType(XRayReplayBar), findsOne);
+      expect(panel.shows("1 of 3"), isTrue);
+      expect(panel.shows("Steve joined"), isTrue);
+      expect(panel.shows("Welcome ashore"), isFalse);
+    });
+
+    testWidgets("goes from event to event by keyboard, onto the next page and "
+        "back", (tester) async {
+      final panel = await replayed(tester);
+      final bar = tester.getRect(find.byType(XRayReplayBar));
+
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      expect(panel.shows("Welcome ashore"), isTrue);
+      expect(panel.shows("2 of 3"), isTrue);
+      await panel.press(LogicalKeyboardKey.keyL);
+      expect(panel.shows("Paid the keeper"), isTrue);
+      expect(panel.shows("3 of 3"), isTrue);
+      expect(
+        tester.getRect(find.byType(XRayReplayBar)),
+        bar,
+        reason: "nothing moves under the hand",
+      );
+      await panel.press(LogicalKeyboardKey.keyH);
+      expect(panel.shows("Paid the keeper"), isFalse);
+      expect(panel.shows("Welcome ashore"), isTrue);
+      await panel.press(LogicalKeyboardKey.arrowLeft);
+      expect(panel.shows("1 of 3"), isTrue);
+    });
+
+    testWidgets("ends with Escape and shows all of the run again", (
+      tester,
+    ) async {
+      final panel = await replayed(tester);
+
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(find.byType(XRayReplayBar), findsNothing);
+      expect(panel.shows("Welcome ashore"), isTrue);
+    });
+
+    testWidgets("ends when its run is cleared, which clears it on every page", (
+      tester,
+    ) async {
+      final panel = await replayed(tester);
+
+      await panel.tapOn(
+        find.bySemanticsLabel("Clear what began at Steps ashore"),
+      );
+      expect(find.byType(XRayReplayBar), findsNothing);
+      expect(trailOf(tester).elements, isEmpty);
+      await panel.tapOn(find.text("The keeper's request").first);
+      expect(trailOf(tester).elements, isEmpty);
+    });
   });
 
   testWidgets("the formulas of an entry know what they gave the followed "
