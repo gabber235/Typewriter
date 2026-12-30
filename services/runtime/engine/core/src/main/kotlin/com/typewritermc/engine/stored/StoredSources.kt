@@ -19,10 +19,10 @@ import com.typewritermc.events.StartsOnServer
 import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
-import com.typewritermc.identity.Session
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.identity.Session
 import com.typewritermc.stored.Added
 import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Declaration

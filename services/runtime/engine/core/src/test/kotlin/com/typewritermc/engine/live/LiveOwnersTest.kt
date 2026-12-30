@@ -2,6 +2,7 @@ package com.typewritermc.engine.live
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.WatchedBooleanLiveShape
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.LivePlayers
@@ -15,8 +16,11 @@ import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.variableValue
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
+import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.override
+import com.typewritermc.engine.values.testing.pagedBook
+import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.text
 import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.events.AfterHandler
@@ -25,9 +29,11 @@ import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.Param
 import com.typewritermc.events.RuleInput
+import com.typewritermc.formula.Var
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.BookContext
 import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
 import com.typewritermc.live.Live
@@ -102,6 +108,20 @@ private class MovedShape : EventShape<Moved> {
     override fun identities(event: Moved) = mapOf("gate" to event.gate)
 }
 
+/** How loud [greeting] was said last. */
+private data class Loudness(
+    val greeting: ResourceIdentity<EventEntry<*>>,
+    val value: Int,
+) : Live
+
+private class LoudnessShape : LiveShape<Loudness> {
+    override val type = typeOf<Loudness>()
+    override val declaration = "e1f0000000000000000000000000b006"
+    override val inputs = listOf(RuleInput("greeting", typeOf<ResourceIdentity<EventEntry<*>>>()))
+
+    override fun key(value: Loudness) = LiveKey<Loudness>(declaration, mapOf("greeting" to value.greeting))
+}
+
 /** Every change of an [Opening] that a handler was told, as one short line. */
 private class OpeningsTold(
     vararg params: Param,
@@ -111,31 +131,35 @@ private class OpeningsTold(
     @Suppress("UNCHECKED_CAST")
     val handlers: List<AfterHandler<*>> =
         listOf(
-            on(Added::class as KClass<Added<Opening>>, params) { "${it.value.gate.resource.value} added ${it.value.width}" },
-            on(Changed::class as KClass<Changed<Opening>>, params) {
-                "${it.new.gate.resource.value} changed ${it.old.width} to ${it.new.width}"
+            on(Added::class as KClass<Added<Opening>>, OpeningShape(), *params) { event, _ ->
+                lines += "${event.value.gate.resource.value} added ${event.value.width}"
             },
-            on(Removed::class as KClass<Removed<Opening>>, params) { "${it.value.gate.resource.value} removed by ${it.because}" },
+            on(Changed::class as KClass<Changed<Opening>>, OpeningShape(), *params) { event, _ ->
+                lines += "${event.new.gate.resource.value} changed ${event.old.width} to ${event.new.width}"
+            },
+            on(Removed::class as KClass<Removed<Opening>>, OpeningShape(), *params) { event, _ ->
+                lines += "${event.value.gate.resource.value} removed by ${event.because}"
+            },
         )
-
-    private fun <E : Event> on(
-        event: KClass<E>,
-        params: Array<out Param>,
-        line: (E) -> String,
-    ): AfterHandler<E> =
-        object : AfterHandler<E> {
-            override val event = event
-            override val params = params.toList()
-            override val subscription = HandlerSubscription.Object(StoredSubscription(OpeningShape().declaration))
-
-            override suspend fun run(
-                event: E,
-                values: List<Any?>,
-            ) {
-                lines += line(event)
-            }
-        }
 }
+
+/** A handler on [event] of the live type of [shape]. */
+private fun <E : Event> on(
+    event: KClass<E>,
+    shape: LiveShape<*>,
+    vararg params: Param,
+    run: (E, List<Any?>) -> Unit,
+): AfterHandler<E> =
+    object : AfterHandler<E> {
+        override val event = event
+        override val params = params.toList()
+        override val subscription = HandlerSubscription.Object(StoredSubscription(shape.declaration))
+
+        override suspend fun run(
+            event: E,
+            values: List<Any?>,
+        ) = run(event, values)
+    }
 
 /** Handlers hear a value change whoever or whatever it belongs to, also while no player is here. */
 val LiveOwnersTest by testSuite {
@@ -214,6 +238,41 @@ val LiveOwnersTest by testSuite {
             gates.move("south", 5)
 
             gates.told.lines shouldContainExactly listOf("south added 5")
+        }
+    }
+
+    test("a handler that can do without the kind of entry it takes hears of every entry") {
+        val heavy = Param.Candidate(typeOf<HeavyGateEntry>(), optional = true)
+        Gates(OpeningsTold(heavy)).use { gates ->
+            gates.publish(GateEntry("north"), HeavyGateEntry("south"))
+            gates.move("north", 1)
+            gates.move("south", 5)
+
+            gates.told.lines shouldContainExactly listOf("north added 1", "south added 5")
+        }
+    }
+
+    test("a handler that also needs a player runs only for those the book of the entry applies to") {
+        val said = plainSource(Said::class)
+        val players = LivePlayers(alex, sam)
+        val handler =
+            on(
+                Added::class,
+                LoudnessShape(),
+                Param.Candidate(typeOf<EventEntry<*>>()),
+                Param.Value("chat", typeOf<TestChat>()),
+            ) { _, values -> (values.last() as TestChat).send("told") }
+        val writer =
+            WriterOf(LoudnessShape(), Said::class) { event, _ -> Loudness(ResourceIdentity(ResourceId("greeting")), event.message.length) }
+        EventHarness(said, writer, LoudnessShape(), handler, players, AddedEventShape(), held = setOf(alex, sam)).use { events ->
+            val samOnly = Var.Computed<Boolean, BookContext>(formula("protagonist.principal.id == \"sam\""))
+            events.publish(FormulaPublication(*pagedBook("quests", samOnly), saidEntry("greeting", page = "quests page")).content())
+            events.tick()
+            said.fire(Said(alex, "hello"))
+            repeat(2) { events.tick() }
+
+            players.lines(alex) shouldContainExactly emptyList()
+            players.lines(sam) shouldContainExactly listOf("told")
         }
     }
 

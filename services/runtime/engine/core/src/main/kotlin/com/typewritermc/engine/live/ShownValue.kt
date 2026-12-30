@@ -35,6 +35,7 @@ import com.typewritermc.live.LiveKey
 import com.typewritermc.live.LiveShape
 import com.typewritermc.live.Shown
 import com.typewritermc.live.ShownFields
+import com.typewritermc.live.ShownHere
 import com.typewritermc.stored.Because
 import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
@@ -63,13 +64,15 @@ internal class ShownValues private constructor(
     private val of = shape.shownKind
 
     init {
-        require(of.isA(GameValue::class) || of.isA(ShownEntry::class)) { "Nothing can show ${of.simpleName}." }
+        require(of.isA(GameValue::class) || (of.isA(ShownEntry::class) && shape.type.classifier == Shown::class)) {
+            "Nothing can show ${of.simpleName} as ${shape.type}."
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
     override fun query(key: LiveKey<Live>): Query<EngineState, LiveAnswer<Live>> =
         if (of.isA(ShownEntry::class)) {
-            ShownOfEntries(key.owner, of as KClass<out ShownEntry>)
+            ShownOfEntries(key.owner as Protagonist, of as KClass<out ShownEntry>)
         } else {
             ShownOfGame(key.owner, of as KClass<out GameValue>)
         }
@@ -80,9 +83,9 @@ internal class ShownValues private constructor(
     }
 }
 
-private val LiveShape<*>.isShown: Boolean get() = type.classifier == Shown::class
+private val LiveShape<*>.isShown: Boolean get() = type.classifier == Shown::class || type.classifier == ShownHere::class
 
-/** What a shape of [Shown] shows. */
+/** What a shape of [Shown] or [ShownHere] shows. */
 private val LiveShape<*>.shownKind: KClass<*> get() =
     type.arguments
         .first()
@@ -96,7 +99,10 @@ private val NOTHING_SHOWN = LiveAnswer.Absent(Because.Value)
 private fun shown(
     subject: Identity,
     value: Any,
-): LiveAnswer<Live> = LiveAnswer.Present(Shown<Resource, Any>(subject, value))
+): LiveAnswer<Live> =
+    LiveAnswer.Present(
+        if (subject is Protagonist) Shown<Resource, Any>(subject, value) else ShownHere<Resource, Any>(subject as Engine, value),
+    )
 
 /** Why [subject] does not show [what], whose formula failed for [reason]. Only a value that is not there is no mistake. */
 private fun failed(
@@ -120,7 +126,6 @@ private data class ShownOfGame(
     MayBeSlow {
     context(reads: QueryReads<EngineState>)
     override fun compute(): LiveAnswer<Live> {
-        if (subject !is Protagonist && subject !is Engine) return NOTHING_SHOWN
         val resource = reads.read(ResourceOf(value)) ?: return NOTHING_SHOWN
         return try {
             shownTo(subject as? Protagonist, resource.toSkir()) { reads.read(EngineTime) }?.let { shown(subject, it) } ?: NOTHING_SHOWN
@@ -130,15 +135,14 @@ private data class ShownOfGame(
     }
 }
 
-/** What the most important [entries] in force for the player [subject] says. One whose formula fails shows nothing. */
+/** What the most important [entries] in force for [player] says. One whose formula fails shows nothing. */
 private data class ShownOfEntries(
-    val subject: Identity,
+    val player: Protagonist,
     val entries: KClass<out ShownEntry>,
 ) : Query<EngineState, LiveAnswer<Live>>,
     MayBeSlow {
     context(reads: QueryReads<EngineState>)
     override fun compute(): LiveAnswer<Live> {
-        val player = subject as? Protagonist ?: return NOTHING_SHOWN
         val seen =
             reads
                 .read(EntriesOf(entries, null))

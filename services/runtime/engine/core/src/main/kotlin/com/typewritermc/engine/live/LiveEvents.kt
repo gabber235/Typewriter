@@ -28,6 +28,9 @@ import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
 import com.typewritermc.live.LiveShape
 import com.typewritermc.stored.Because
+import com.typewritermc.stored.Owner
+import com.typewritermc.stored.Stored
+import com.typewritermc.stored.StoredShape
 import com.typewritermc.stored.StoredSubscription
 import com.typewritermc.stored.transition
 import kotlin.reflect.KClass
@@ -133,14 +136,14 @@ internal data class LivePlan(
     val plan: HandlerPlan<*>,
     val shape: LiveShape<*>,
 ) {
-    /** The key that says whose value it is: the first that can come and go. */
+    /** The key that says whose value it is: the first that is an identity. */
     val owner: RuleInput = shape.inputs.first { Identity::class.java.isAssignableFrom((it.type.classifier as KClass<*>).java) }
 
-    /** The kind of entry the handler takes for the key [input], or null when it takes any the key allows. */
+    /** The kind of entry the handler needs for the key [input], or null when it hears of any the key allows. */
     fun entryAt(input: RuleInput): KClass<out Entry>? =
         plan.params
             .filterIsInstance<Param.Candidate>()
-            .firstOrNull { shape.entryKey(it) == input.name }
+            .firstOrNull { !it.optional && shape.inputs.entryKey(it) == input.name }
             ?.entry
 }
 
@@ -194,7 +197,7 @@ private data class WatchedOf(
                 val plan = live.plan
                 val subscription = plan.liveSubscription?.let(::StoredSubscription)
                 plan.couldRun(plan.event, subject, handlers.shapes[plan.event], handlers.bindings, subscription) { candidate ->
-                    entry?.takeIf { live.shape.entryKey(candidate) == live.owner.name }
+                    entry?.takeIf { live.shape.inputs.entryKey(candidate) == live.owner.name }
                 }
             }.flatMapTo(linkedSetOf()) { it.keys(subject) }
             .associateWith { key ->
@@ -244,19 +247,19 @@ private data class WatchedOf(
             .filter { id -> (answerOf { reads.read(AppliesTo(id, subject)) } as? RuleAnswer.Ready)?.value != false }
 }
 
-/** The live value a lifecycle event is about, with the shape that names its keys. */
-internal class LiveSubject private constructor(
-    private val shape: LiveShape<*>,
-    private val key: LiveKey<*>,
+/** What the value that a lifecycle event is about is called by: its keys, which the [inputs] of its type name. */
+internal class ValueKeys(
+    private val inputs: List<RuleInput>,
+    private val keys: Map<String, Any>,
 ) {
     /** Whether [id] is the entry this value names, or the value names no entry [param] could be. */
     fun names(
         id: ResourceIdentity<*>,
         param: Param.Candidate,
     ): Boolean {
-        param.watches?.let { return it.bind(id) in key.keys.values }
-        val name = shape.entryKey(param) ?: return true
-        return key.identities[name] == id
+        param.watches?.let { return it.bind(id) in keys.values }
+        val name = inputs.entryKey(param) ?: return true
+        return keys[name] == id
     }
 
     companion object {
@@ -264,7 +267,16 @@ internal class LiveSubject private constructor(
         fun of(
             shape: LiveShape<*>,
             value: Live,
-        ): LiveSubject = LiveSubject(shape, (shape as LiveShape<Live>).key(value))
+        ) = ValueKeys(shape.inputs, (shape as LiveShape<Live>).key(value).keys)
+
+        @Suppress("UNCHECKED_CAST")
+        fun of(
+            shape: StoredShape<*>,
+            value: Stored,
+        ) = ValueKeys(
+            shape.inputs,
+            buildMap { (shape as StoredShape<Stored>).keys(value).forEach { (name, key) -> if (key is Owner) put(name, key.held) } },
+        )
     }
 }
 
@@ -272,8 +284,8 @@ internal class LiveSubject private constructor(
 private fun TypedPath<*, *>.bind(entry: ResourceIdentity<*>): BoundPath<*> = bind(entry.resource, entry.path.segments)
 
 /** The key a candidate of an entry type stands for, so a handler runs for the entry the value names and no other. */
-internal fun LiveShape<*>.entryKey(candidate: Param.Candidate): String? =
-    inputs
+internal fun List<RuleInput>.entryKey(candidate: Param.Candidate): String? =
+    this
         .firstOrNull { input ->
             input.type.entryClass
                 ?.java

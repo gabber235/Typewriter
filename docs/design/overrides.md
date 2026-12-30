@@ -217,7 +217,7 @@ Overrides are worked out on servers. The realm runs these events, also when no s
 
 ### Servers with different books
 
-Decided 2026-12-30, not built. It comes when servers can [select their books](book-composition.md#imports). Until then every server runs every book, so they all work out the same.
+Decided 2026-12-30, not built. It comes when servers can [select their books](book-composition.md#imports). Until then every server runs every book, so they all work out the same, except for a formula that reads something of one server.
 
 A server runs only the overrides of its own books, and never gets a book it did not select. So one server alone cannot know what `gate` reads as when another one runs an override on it. **Servers tell the realm what their overrides make, the realm puts all of them in order of priority, and everyone reads that one answer.** The highest priority wins for everyone, whichever server it runs on.
 
@@ -241,22 +241,26 @@ Set on fire, in the book Siege, which server 2 runs, priority 5
 | --- | --- | --- | --- |
 | Nothing | | | `closed`, what is saved |
 | The siege begins | | `closed, burning`, made from `closed` | `closed, burning` |
-| Somebody steps on the plate | `open` | The same as before | Still `closed, burning`. It was made from `closed`, which is not below it any more |
-| Server 2 hears that `open` is below it | | `open, burning`, made from `open` | `open, burning` |
+| Somebody steps on the plate | `open` | The same as before | Still `closed, burning`. Server 2 made that from `closed` |
+| The realm tells server 2 that `open` is below its layer now | | `open, burning`, made from `open` | `open, burning` |
 | Server 2 stops | | Nothing that counts | `open` |
 
 **How they are combined**
 
-- **A server tells one layer for each override in force**, not one final value: which override, for which row and field, what it made, and what it was made from when its Value reads `value`. The realm cannot work out a Value itself, since it can read what only a server knows, such as a health.
+- **A server tells one layer for each override in force**, not one final value: which override, for which row and field, what it made, and what it was made from when its Value reads `value`. The realm cannot read everything a Value reads, such as a health.
 - **The realm orders the layers** by the priority in the published content, and by the same fixed order as today when two are equal. It reads the priority itself and does not take it from the servers, so two servers that are a publication apart cannot disagree about it.
 - **A Value that uses `value` sees the layer below it, also from another server.** The realm tells each server what is below its layers, and that server works its layer out again.
-- **The highest layer counts once it was made from what is below it now.** When its Value does not read `value`, that is always. Until then everyone keeps the last answer, so nobody sees a value made from something old. This always comes to an end: a layer only reads the ones below it, and there is a lowest one.
-- **An override that several servers run is one layer.** It is in force while one of them says so, such as a plate that somebody stands on on one server only. When they make something different of it, the server whose name comes first counts, so it is the same for everyone.
-- **A row with one player among its keys is worked out by the server that player is on**, alone and at once, as today. No other server can run an override for them.
-- **When all servers that are on run all overrides of a variable**, each works it out by itself, as today. So only a variable whose overrides are spread over servers waits for the realm.
+- **The highest layer always counts, as it was made last.** When what is below it changed, everyone reads its last answer until its server made it again. So an answer can be late, but everyone reads the same one. Once nothing below changes any more, it is right after one trip for each layer above the change. Waiting for an answer made from the newest value would be wrong: with a value below that changes faster than a trip, that answer never comes.
+- **A server tells a layer once it knows what is below it.** Before that it has nothing to make it from.
+- **An override that several servers run is one layer.** It is in force while one of them says so, such as a During that counts who is on this server. When they make something different of it, the server whose name comes first counts, so it is the same for everyone.
+- **A row with one player among its keys is worked out by the server that player is on**, alone and at once, as today. So an override in a book that only server 2 runs does nothing for a player on server 1, also when its For names them. This is proposed and still has to be confirmed.
+- **A server works a row out by itself when that cannot be seen.** That is when all servers that are on run all its overrides, and those read only what is the same on every server, such as saved values, the time and the members of an audience. Then all make the same, without the trip. An override that reads something of one server, such as `here`, always goes through the realm. So both ways always give the same answer.
+- **An override that leaves a key alone**, such as one on the price of every shop, has no list of rows to tell. Its servers tell a layer for the rows that somebody reads: who reads one asks the realm, and the realm asks the servers that run an override on it. Until they answer, the variable is loading.
 - **A Value that fails** is a layer too. Whoever reads the variable fails and names the override, as on one server.
 - **A server that stops takes its layers along** at once. One that is silent does after a minute, as [above](#without-a-server). During that minute its last layers count.
 - **The delay** is one trip to the realm and back, and one more for each time the order goes from one server to another with a Value that uses `value`. How long that takes is not measured.
+
+**To weigh when it is built:** a server could tell the answers its Value read, without `value`, and the realm would work out all Values itself, one after the other. That takes one trip however many layers there are. It needs every function a Value can call to run on the realm too, which is not checked.
 
 **What has to change for it.** Nothing that is built today is in the way, and nothing is released, so it can simply be replaced:
 
@@ -319,7 +323,7 @@ suspend fun Removed<Shown<PlayerWeather, Weather>>.show(player: HasOwnWorld) = p
 
 An entry with fields of its own, such as the tab list, implements `ShownEntry` and is shown as `Shown<TabListEntry, ShownFields>`, which has every field of the one that wins. Something a player has several of, such as the slots of the hotbar, is `Shown<PlayerHotbar, ShownByKey>`.
 
-**Without a player.** A thing of the game without a player among its keys is shown once, for the server, so `subject` is the engine instead of a player. Its handlers run while nobody is here too. Everything else Kotlin can hear without a player is in [live-data.md](live-data.md#whose-values).
+**Without a player.** A thing of the game without a player among its keys is shown once, for the server, as `ShownHere` instead of `Shown`, with the engine as its key. Its handlers run while nobody is here too. Everything else Kotlin can hear without a player is in [live-data.md](live-data.md#whose-values).
 
 ### No snapshots
 
