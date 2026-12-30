@@ -2,6 +2,7 @@ package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.edit.LinkJudgement
 import com.typewritermc.authoring.text
+import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.books.IsReused
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.library.BookFills
@@ -9,6 +10,7 @@ import com.typewritermc.library.BookPoints
 import com.typewritermc.library.BookShows
 import com.typewritermc.library.BookUses
 import com.typewritermc.library.InletTargets
+import com.typewritermc.library.OutletDefinition
 import com.typewritermc.library.PagePoints
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.RelationId
@@ -48,16 +50,20 @@ internal data class PageTypesToUseOn(
 }
 
 /**
- * Whether [used] is in a reusable book that does not show it to [user], who is outside of that book. The book itself is
- * always there to be used.
+ * Whether [used] is in a reusable book that does not show it to [user], who is outside of that book and links to it at
+ * [endpoint]. The book itself is always there to be used, and a use of it can name its outlets, since what is connected
+ * behind an outlet reads what that gives.
  */
 context(reads: RealmReads)
 internal fun isHiddenFrom(
     user: ResourceId,
     used: ResourceId,
+    endpoint: EndpointId?,
 ): Boolean {
     val book = bookOf(used)?.takeIf { it != used && it != importerOf(user) } ?: return false
-    return isReused(book) && used !in targets(book, BookShows.id)
+    if (!isReused(book) || used in targets(book, BookShows.id)) return false
+    val names = relations.any { it.id == ContentReferences.id && it.first.id == endpoint }
+    return !(names && tracked().configuredType(used) == OutletDefinition.id && book in targets(user, BookUses.id))
 }
 
 /** Relations of which both ends are in one book, since they say what that book is from the inside. */
@@ -103,7 +109,7 @@ private fun borderProblem(
     val endpoint = link.occurrence.id.endpoint
     return when {
         staysInBook(endpoint) -> BorderProblem.Outside(at).takeUnless { bookOf(source) == bookOf(target) }
-        linkUsesTarget(endpoint) && isHiddenFrom(source, target) -> BorderProblem.Hidden(checkNotNull(bookOf(target)), at)
+        linkUsesTarget(endpoint) && isHiddenFrom(source, target, endpoint) -> BorderProblem.Hidden(checkNotNull(bookOf(target)), at)
         else -> null
     }
 }
