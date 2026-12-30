@@ -39,12 +39,13 @@ class CompiledContent(
                         it.java,
                     )
                 } as KClass<out Event>?
+            val path = InstancePath(key.context.instancePath.segments)
             PublishedEntry(
-                ResourceIdentity(key.source.toResourceId(), InstancePath(key.context.instancePath.segments)),
+                ResourceIdentity(key.source.toResourceId(), path),
                 entry,
-                if (entry is Prioritized) values.execution.priorityOf(key.source) else 0,
+                if (entry is Prioritized) values.execution.priorityOf(key.source, path) else 0,
                 about,
-                page?.book?.target?.let { ResourceIdentity<Book>(it, InstancePath(key.context.instancePath.segments)) },
+                page?.book?.target?.let { ResourceIdentity<Book>(it, path) },
             )
         }
     private val byId = published.associateBy { it.id }

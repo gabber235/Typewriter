@@ -14,6 +14,7 @@ import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Due
 import com.typewritermc.stored.EvaluatedWrite
+import com.typewritermc.stored.OverrideInForce
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.Stored
@@ -309,7 +310,7 @@ private class SubscribedChanges(
                 execution.followers(place).map { (entry, fields) ->
                     Triple(entry, execution.runsWhen(entry.resource.toSkir()), fields)
                 }
-            val started = followers.filter { (_, runsWhen, fields) -> starts(runsWhen, fields, savedAfter, after, toldAfter) }
+            val started = followers.filter { (entry, runsWhen, fields) -> starts(entry, runsWhen, fields, savedAfter, after, toldAfter) }
             val waiting = followers.mapNotNull { (entry, runsWhen, fields) -> waits(entry, runsWhen, fields) }
             view.subscribe(
                 address,
@@ -323,19 +324,22 @@ private class SubscribedChanges(
             )
         }
 
-        /** Whether this change starts an event that [runsWhen] says, which follows [fields], or every one without them. */
+        /** Whether this change starts the event [entry], which runs when [runsWhen] says and follows [fields], or all without them. */
         private fun starts(
+            entry: ResourceIdentity<*>,
             runsWhen: RunsWhen,
             fields: Set<String>?,
             savedAfter: Any?,
             after: Filled?,
             toldAfter: ToldOverrides?,
         ): Boolean =
-            when (runsWhen) {
-                RunsWhen.Saved -> isSaved && (fields == null || differs(found, null, after, null, fields) != false)
-                RunsWhen.ReadsDifferently -> made(savedAfter) || differs(found, toldBefore, after, toldAfter, fields) != false
-                is RunsWhen.OverrideBegins -> !toldBefore.has(runsWhen.override) && toldAfter.has(runsWhen.override)
-                is RunsWhen.OverrideEnds -> toldBefore.has(runsWhen.override) && !toldAfter.has(runsWhen.override)
+            with(execution) {
+                when (runsWhen) {
+                    RunsWhen.Saved -> isSaved && (fields == null || differs(found, null, after, null, fields) != false)
+                    RunsWhen.ReadsDifferently -> made(savedAfter) || differs(found, toldBefore, after, toldAfter, fields) != false
+                    is RunsWhen.OverrideBegins -> !toldBefore.has(runsWhen.override, entry) && toldAfter.has(runsWhen.override, entry)
+                    is RunsWhen.OverrideEnds -> toldBefore.has(runsWhen.override, entry) && !toldAfter.has(runsWhen.override, entry)
+                }
             }
 
         /** What the next save has to know of the event [entry], or null for one that no save starts. */
@@ -413,9 +417,22 @@ private class SubscribedChanges(
 
 private fun ExecutionValues.isFollowed(place: Place): Boolean = (place.declaration as Declaration.Content).resource.toSkir() in subscribers
 
-/** Whether [override] is in force in what was told here, or any without one. */
-private fun ToldOverrides?.has(override: Ref<*, *>?): Boolean =
-    this != null && values.values.any { told -> if (override == null) told.overrides.isNotEmpty() else override.target in told.overrides }
+/** Whether the override that the event [of] means by [chosen] is in force in what was told here, or any without one. */
+context(execution: ExecutionValues)
+private fun ToldOverrides?.has(
+    chosen: Ref<*, *>?,
+    of: ResourceIdentity<*>,
+): Boolean =
+    this != null &&
+        values.values.any { told ->
+            told.overrides.any { chosen == null || (it.override == chosen.target && execution.means(of, it)) }
+        }
+
+/** Whether the event [of] is about this copy of an override. One in the same book as the event is that of its own use. */
+private fun ExecutionValues.means(
+    of: ResourceIdentity<*>,
+    told: OverrideInForce,
+): Boolean = copies?.follows(of.resource.toSkir(), of.path.segments, told.override.toSkir(), told.path.segments) ?: true
 
 /** What rows held as they were [found], which is their [previous] value once what ended is taken out of it, and hold [next]. */
 private class RowChanges(

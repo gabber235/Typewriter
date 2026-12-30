@@ -84,7 +84,7 @@ interface EngineOverrides {
 /** What the overrides [by] make of a value, from the lowest priority to the highest. It can be null. */
 class Overridden internal constructor(
     val value: Any?,
-    val by: List<com.typewritermc.types.ResourceId> = emptyList(),
+    val by: List<ResourceIdentity<*>> = emptyList(),
 )
 
 /** One value of a variable: the one in the row at [place], or that of its [field] when the variable holds a thing. */
@@ -136,7 +136,7 @@ internal class OverrideReader(
                     formulas.evaluated(override, at, context, below).orThrowDependency(at)
                 }
             }
-        return Overridden(made(), inForce.map { it.resource })
+        return Overridden(made(), inForce)
     }
 
     /** Whether [override] changes this part now. One whose formula has no answer changes nothing. */

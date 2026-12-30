@@ -357,8 +357,11 @@ class ExecutionValues(
         records.entries.singleOrNull { it.value.configuration.definition == ConfigurationsDefinition.id }?.key
     }
 
-    /** The priority of the entry [resource], from the closest configuration that sets it. */
-    fun priorityOf(resource: ResourceId): Int = configurations?.let { read { reads -> reads.read(PriorityOf(it, resource)) } } ?: 0
+    /** The priority of the copy of the entry [resource] at [path], from the closest configuration that sets it. */
+    fun priorityOf(
+        resource: ResourceId,
+        path: InstancePath,
+    ): Int = configurations?.let { read { reads -> reads.read(PriorityOf(it, resource, path)) } } ?: 0
 
     /** The name a creator gave [resource], or its id when it has none. */
     fun nameOf(resource: ResourceId): String = read { reads -> environment(reads).resourceName(resource.toResourceId()) }
