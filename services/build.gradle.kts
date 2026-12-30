@@ -40,10 +40,11 @@ tasks.register("lint") {
     dependsOn(gradle.includedBuild("imprint").task(":lint"))
 }
 
-// One `./gradlew check` covers the imprint build too, including its ktlint checks.
+// One `./gradlew check` covers the imprint build too, including its ktlint checks, and the tests of the build itself.
 tasks.named("check") {
     dependsOn(subprojects.map { "${it.path}:check" })
     dependsOn(gradle.includedBuild("imprint").task(":check"))
+    dependsOn(gradle.includedBuild("build-logic").task(":test"))
 }
 
 tasks.register("ktlintCheck") {

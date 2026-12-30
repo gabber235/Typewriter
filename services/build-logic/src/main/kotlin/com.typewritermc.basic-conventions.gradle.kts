@@ -1,5 +1,6 @@
 import com.typewritermc.buildlogic.keepOutOfSharedCache
 import com.typewritermc.buildlogic.servicesDirectory
+import com.typewritermc.buildlogic.testing.testInGroups
 import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
 
 plugins {
@@ -100,3 +101,5 @@ tasks.withType<Test>().configureEach {
     // default the worker spent most of the suite in full collections.
     maxHeapSize = "2g"
 }
+
+testInGroups()
