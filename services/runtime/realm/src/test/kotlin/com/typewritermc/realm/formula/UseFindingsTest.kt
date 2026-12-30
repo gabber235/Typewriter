@@ -15,6 +15,7 @@ import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.library.BookImport
 import com.typewritermc.library.FilledPerUse
 import com.typewritermc.library.Imports
@@ -32,6 +33,7 @@ import com.typewritermc.realm.testing.delete
 import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.listType
+import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
@@ -124,6 +126,45 @@ val UseFindingsTest by testSuite {
         withSetup(city(), catalog = chainCatalog) { named ->
             errorCodesOn(named.getValue("on open").toSkir()).shouldBeEmpty()
             errorCodesOn(named.getValue("on secret").toSkir()) shouldContain "hidden_in_book"
+        }
+    }
+
+    test("what is connected behind an outlet can read what that gives, while only the book itself links into it") {
+        val links = listType(LinkDefinition.id.use())
+        val content =
+            setup("behind-outlet") {
+                library {
+                    val (outlet, gate) =
+                        books.book("gate") {
+                            reuse(Reusable())
+                            pages.sequencePage("inside") {
+                                val sequence = handle
+                                this@book.points.outlet("opened") {
+                                    name("opened")
+                                    page = sequence
+                                    placement = GraphPlacement()
+                                    connects(Type(links))
+                                }
+                            } to handle
+                        }
+                    books.book("city") {
+                        imports(Imports(books = listOf(BookImport(Ref(gate.id)))))
+                        pages.sequencePage("story") {
+                            val greeting = elements.step("greeting", inputs = mapOf("protagonist" to ProtagonistDefinition.id.use()))
+
+                            fun use(
+                                key: String,
+                                behind: ResourceId,
+                            ) = elements.use(key, gate, useOf(connected(outlet.id, links, listOf(Link(Ref(behind)))))).id
+                            use("north", greeting.id) to use("south", outlet.id)
+                        }
+                    }
+                }
+            }
+        withSetup(content, catalog = chainCatalog) { (north, south) ->
+            settle()
+            errorCodesOn(north.toSkir()).shouldBeEmpty()
+            errorCodesOn(south.toSkir()) shouldContain "hidden_in_book"
         }
     }
 
