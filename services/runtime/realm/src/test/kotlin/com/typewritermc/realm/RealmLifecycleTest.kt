@@ -42,6 +42,7 @@ import com.typewritermc.realm.publication.StagedEngineImplementationSource
 import com.typewritermc.realm.storage.RealmDatabaseProvider
 import com.typewritermc.realm.storage.SchemaMigrator
 import com.typewritermc.realm.testing.RealmCatalog
+import com.typewritermc.searches.SavedSearchesDefinition
 import com.typewritermc.services.libs.communicator.address.MessageAddress
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
@@ -444,8 +445,13 @@ val RealmLifecycleTest by testSuite {
                             .requireValid()
                             .configuration.definition
                     }.sortedBy { it.toString() } shouldBe
-                    listOf(RealmRootDefinition.id, ConfigurationsDefinition.id, LibraryDefinition.id, TaxonomyDefinition.id)
-                        .sortedBy { it.toString() }
+                    listOf(
+                        RealmRootDefinition.id,
+                        ConfigurationsDefinition.id,
+                        LibraryDefinition.id,
+                        SavedSearchesDefinition.id,
+                        TaxonomyDefinition.id,
+                    ).sortedBy { it.toString() }
             } finally {
                 fixture.close()
             }
