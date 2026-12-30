@@ -187,7 +187,7 @@ With the last two there is a field **Override**. Empty means any: it begins with
 
 A save that reads the same as before, such as clearing a value that equals its default, runs only with A save changes it. Making or ending a thing always counts as reading differently.
 
-Only overrides of the variable of the event can be chosen. An event that runs when an override begins or ends waits for an override, so the check against circles of saves does not follow it. A save can still get there: when During reads the variable that the event writes, the two can keep starting each other. The editor does not warn about that yet.
+Only overrides of the variable of the event can be chosen. An event that runs when an override begins or ends waits for an override, so the check against circles of saves does not follow it. A save can still get there: when During reads the variable that the event writes, the two can keep starting each other. The editor does not warn about that, see [Later](#later).
 
 The rest is the [Variable Event](stored-data.md#reacting-to-a-variable) as it is: it gives the keys, `value` and `previous`, its links run for the player, and without a player once on [one server](stored-data.md#which-server).
 
@@ -214,6 +214,55 @@ Overrides are worked out on servers. The realm runs these events, also when no s
 - **No save is missed** with "A save changes it", as today. An override that lasts only a moment can be missed, and so can a value in between while an override is in force.
 - **An override on every NPC starts no Variable Event**, since it would run once for each NPC there is. The editor says to choose one in `For`. This holds for every key except a player, where every one means who is online.
 - **An override that changes all the time**, such as one over a distance, would tell the realm all the time. The editor should warn, which is not built. How much is fine is not measured.
+
+### Servers with different books
+
+Decided 2026-12-30, not built. It comes when servers can [select their books](book-composition.md#imports). Until then every server runs every book, so they all work out the same.
+
+A server runs only the overrides of its own books, and never gets a book it did not select. So one server alone cannot know what `gate` reads as when another one runs an override on it. **Servers tell the realm what their overrides make, the realm puts all of them in order of priority, and everyone reads that one answer.** The highest priority wins for everyone, whichever server it runs on.
+
+```text
+Opened by the plate, in the book Harbour, which server 1 runs, priority 1
+  Variable     gate
+  For          no keys
+  During       plate.members.size > 0
+  Value        "open"
+  Keep Longer  0 seconds
+
+Set on fire, in the book Siege, which server 2 runs, priority 5
+  Variable     gate
+  For          no keys
+  During       siege
+  Value        value + ", burning"
+  Keep Longer  0 seconds
+```
+
+| What happens | Server 1 tells | Server 2 tells | Everyone reads |
+| --- | --- | --- | --- |
+| Nothing | | | `closed`, what is saved |
+| The siege begins | | `closed, burning`, made from `closed` | `closed, burning` |
+| Somebody steps on the plate | `open` | The same as before | Still `closed, burning`. It was made from `closed`, which is not below it any more |
+| Server 2 hears that `open` is below it | | `open, burning`, made from `open` | `open, burning` |
+| Server 2 stops | | Nothing that counts | `open` |
+
+**How they are combined**
+
+- **A server tells one layer for each override in force**, not one final value: which override, for which row and field, what it made, and what it was made from when its Value reads `value`. The realm cannot work out a Value itself, since it can read what only a server knows, such as a health.
+- **The realm orders the layers** by the priority in the published content, and by the same fixed order as today when two are equal. It reads the priority itself and does not take it from the servers, so two servers that are a publication apart cannot disagree about it.
+- **A Value that uses `value` sees the layer below it, also from another server.** The realm tells each server what is below its layers, and that server works its layer out again.
+- **The highest layer counts once it was made from what is below it now.** When its Value does not read `value`, that is always. Until then everyone keeps the last answer, so nobody sees a value made from something old. This always comes to an end: a layer only reads the ones below it, and there is a lowest one.
+- **An override that several servers run is one layer.** It is in force while one of them says so, such as a plate that somebody stands on on one server only. When they make something different of it, the server whose name comes first counts, so it is the same for everyone.
+- **A row with one player among its keys is worked out by the server that player is on**, alone and at once, as today. No other server can run an override for them.
+- **When all servers that are on run all overrides of a variable**, each works it out by itself, as today. So only a variable whose overrides are spread over servers waits for the realm.
+- **A Value that fails** is a layer too. Whoever reads the variable fails and names the override, as on one server.
+- **A server that stops takes its layers along** at once. One that is silent does after a minute, as [above](#without-a-server). During that minute its last layers count.
+- **The delay** is one trip to the realm and back, and one more for each time the order goes from one server to another with a Value that uses `value`. How long that takes is not measured.
+
+**What has to change for it.** Nothing that is built today is in the way, and nothing is released, so it can simply be replaced:
+
+- A server tells the realm the final value of a row now, and two servers that tell something different overwrite each other (`ToldOverrides`). That becomes a row for each server with its layers. Only the write that stores it and the few places in the realm that read it know what it looks like.
+- A server tells only the variables that an event or a realm formula needs. That grows with every variable whose overrides are spread over servers.
+- A server reads what its own overrides make. For such a variable it reads the answer of the realm instead.
 
 ## Things of the game
 
@@ -270,6 +319,8 @@ suspend fun Removed<Shown<PlayerWeather, Weather>>.show(player: HasOwnWorld) = p
 
 An entry with fields of its own, such as the tab list, implements `ShownEntry` and is shown as `Shown<TabListEntry, ShownFields>`, which has every field of the one that wins. Something a player has several of, such as the slots of the hotbar, is `Shown<PlayerHotbar, ShownByKey>`.
 
+**Without a player.** A thing of the game without a player among its keys is shown once, for the server, so `subject` is the engine instead of a player. Its handlers run while nobody is here too. Everything else Kotlin can hear without a player is in [live-data.md](live-data.md#whose-values).
+
 ### No snapshots
 
 A snapshot remembers how things were and puts that back later. That is wrong as soon as something else changes meanwhile: a potion snapshot gave back 180 seconds where 120 were left. With layers the bottom was never gone. Only what the game really takes away is saved, so a crash loses nothing. An item and a game mode are saved in the player's own data on the server. The game saves that in the same moment as their inventory and their mode, so after a crash an item is never there twice and never gone, and another server knows nothing of it. A place will be ordinary [stored data](stored-data.md). Content that changes where a player lands after a scene writes that stored place, and the player gets one teleport. A potion effect is given for a short time and renewed, so the game keeps the player's own effect running underneath.
@@ -314,7 +365,7 @@ Each part works by itself and can be shown to a creator. All eight are built, in
 3. **The priority as a configuration**, for events too.
 4. **Events:** Runs When on the Variable Event, and a Deadline Event that sees overrides. Servers tell the realm what an overridden variable reads as.
 5. **Why is it so:** the inspector of a variable lists its layers, the winner first and what is saved at the bottom, with the During and the book of each one.
-6. **The first things of the game:** weather, time and walk speed in the list, the tab list with its own entry, and the wait in what is shown. The sidebar and the action bar need the wire and are 15w. Kotlin that hears a change without a player was planned here too. It is not built, because nothing needs it yet.
+6. **The first things of the game:** weather, time and walk speed in the list, the tab list with its own entry, and the wait in what is shown. The sidebar and the action bar need the wire and are 15w. Kotlin hears a change [without a player](live-data.md#whose-values) too.
 7. **Things that are given back:** game mode, a hotbar slot, being locked in place.
 8. **Keep Longer:** a fifth field on the Override, a duration for which it stays in force after During became false. An override ends after it.
 
@@ -341,11 +392,13 @@ It took one place: `SourceEvaluationEnvironment.exported` reads a variable for e
 ## Not proven
 
 - `For` with an NPC, since there are no NPCs yet.
-- More than one server. Servers with the same books work out the overrides from the same information, so they agree. A During that reads something that differs per server breaks that, and the editor has to warn.
+- More than one server. Servers with the same books work out the overrides from the same information, so they agree. A During that reads something that differs per server breaks that, and the editor has to warn. [Servers with different books](#servers-with-different-books) are designed and not built.
 - Giving back an item or a game mode after a crash of a real server.
-- That an event for an override and a save cannot keep starting each other through a During. Finding it needs a list of which formulas read a variable, which does not exist.
 - How fast many overrides are, and overrides that change all the time. The editor does not warn about those yet.
-- **Imports (13).** Overrides need these from them, whatever shape they get:
+- **Imports (13).** Overrides need these from them:
   - Variables with their fields, Definitions, audiences, overrides and entries that can be a key, such as an NPC, can be used by a book that imports theirs.
   - A quick answer to the question which books import this one, in the editor and on a server. Then only the overrides of those books are looked at, not every entry of every book.
-  - An answer to which overrides count on a server that reads a variable. When a story goes to one server only, another server that reads `gate` would work out a different value, and the realm would be told two. A server gets only the books it selects and never another one by itself (decided 2026-12-28), so the overrides do not go along. How the servers still agree on one value is not decided.
+
+## Later
+
+- **A warning for an event and an override that keep starting each other** (decided 2026-12-30: not now). An event that runs when an override begins can save a variable that the During of that override reads, so it ends, and an event on that end can save it back. The creator sees something flicker in the game. The warning needs a list of which formulas read a variable, which does not exist.
