@@ -321,6 +321,78 @@ void main() {
   });
 
   group("lines", () {
+    testWidgets("can only be drawn from a new card once it stands", (
+      tester,
+    ) async {
+      final elements = ValueNotifier([graphNode("a")]);
+      addTearDown(elements.dispose);
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          SizedBox(
+            width: 800,
+            height: 600,
+            child: ValueListenableBuilder(
+              valueListenable: elements,
+              builder: (context, elements, _) => Graph(
+                data: GraphData(
+                  cellSize: 50,
+                  elements: elements,
+                  edges: const [],
+                ),
+                linking: _Linking(targets: const {}),
+                selectableFor: (id) => GraphSelectableIdentifier(id: id.id),
+              ),
+            ),
+          ),
+        ),
+      );
+      await panel.settle();
+
+      final film = await tester.filmChange(() {
+        elements.value = [
+          ...elements.value,
+          graphElement(
+            "new",
+            x: 3,
+            y: 2,
+            width: 2,
+            height: 2,
+            body: const GraphNode("new", color: Colors.black),
+          ),
+        ];
+        panel.container.read(selectionProvider.notifier).selectAll([
+          GraphSelectableIdentifier(id: "new"),
+        ]);
+      });
+
+      final card = panel.graph.rectOf("new");
+      final dot = tester
+          .getRect(
+            find.byWidgetPredicate(
+              (it) =>
+                  it is Semantics &&
+                  (it.properties.label ?? "").startsWith("Drag to connect"),
+            ),
+          )
+          .centerLeft
+          .translate(9, 0);
+      final between =
+          (film.lightAt(0, dot) + film.lightAt(film.length - 1, dot)) / 2;
+      final dotShows = [
+        for (var frame = 0; frame < film.length; frame++)
+          if (film.lightAt(frame, dot) < between) frame,
+      ];
+      // It is nearer until then, so it reaches past its place.
+      final falls = [
+        for (var frame = 0; frame < film.length; frame++)
+          if (film.shows(frame, card.centerLeft - const Offset(2, 0))) frame,
+      ];
+      expect(falls, isNotEmpty);
+      expect(dotShows, contains(film.length - 1));
+      expect(dotShows.first, greaterThan(falls.last));
+    });
+
     testWidgets("drawn to a card that takes them connect both", (tester) async {
       final linking = _Linking(targets: {"b"});
       final panel = await pumpCanvas(tester, [

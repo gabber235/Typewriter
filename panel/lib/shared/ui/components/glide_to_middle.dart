@@ -150,6 +150,19 @@ class FloatsOver extends StatefulWidget {
 
   static final _all = <_FloatsOverState>{};
 
+  /// What floats over [box] now, each where it is in [box]. Ask for it once
+  /// everything has its place.
+  static List<Rect> placesOver(BuildContext context, RenderBox box) {
+    final route = ModalRoute.of(context);
+    final shown = _placeOf(box);
+    return [
+      for (final floating in _all)
+        if (floating.placeIn(route) case final place?
+            when place.overlaps(shown))
+          MatrixUtils.transformRect(box.getTransformTo(null)..invert(), place),
+    ];
+  }
+
   @override
   State<FloatsOver> createState() => _FloatsOverState();
 }

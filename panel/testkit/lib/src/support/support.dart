@@ -24,6 +24,7 @@ export "ui/arrival_film.dart";
 export "ui/probes.dart";
 export "ui/reduced_motion.dart";
 export "ui/resizable_pane.dart";
+export "ui/striped_page.dart";
 export "work_sessions.dart";
 export "scripted_save.dart";
 export "ui/choice_dropdown.dart";

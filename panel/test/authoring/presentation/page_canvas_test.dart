@@ -22,10 +22,13 @@ void main() {
     WidgetTester tester, {
     AuthoringDocument? content,
     PlayerXRay? xray,
+    Size? size,
+    skir.ResourceId? on,
   }) async {
     final document = content ?? ExampleRealm.document;
     final panel = await tester.pumpPanel(
       [
+        if (size != null) window(size),
         signedIn(ada, organization: acme),
         exampleRealm(content: document),
         if (xray != null) ...[
@@ -35,7 +38,7 @@ void main() {
         ],
       ],
       at: PanelLocation.route(
-        const RealmRouteTree().surface(_scope, document.open(_page)),
+        const RealmRouteTree().surface(_scope, document.open(on ?? _page)),
       ),
     );
     await panel.eventually(() => find.byType(Graph).evaluate().isNotEmpty);
@@ -214,6 +217,37 @@ void main() {
     expect(card.width, moreOrLessEquals(other.width));
     expect(card.height, moreOrLessEquals(other.height));
   });
+
+  for (final size in const [Size(390, 844), Size(960, 700)]) {
+    testWidgets("a new element lies free in the view of a window "
+        "${size.width.round()} wide, beside the main button", (tester) async {
+      final panel = await openPage(
+        tester,
+        size: size,
+        on: _named("Rounds of the watch"),
+      );
+      Offset fromCorner() =>
+          tester.getRect(find.byType(Graph)).bottomRight -
+          tester.getRect(find.byType(PageAction)).bottomRight;
+      final corner = fromCorner();
+
+      final created = await createElement(panel);
+
+      final kind = panel.workingDocument.catalog.typeSelectionName(
+        panel.workingDocument.resource(created)!.configuration,
+      );
+      final card = panel.graph.rectOf(kind);
+      final button = tester.getRect(find.byType(PageAction));
+      final graph = tester.getRect(find.byType(Graph));
+      expect(card.overlaps(button), isFalse, reason: "$card under $button");
+      expect(graph.contains(card.topLeft), isTrue, reason: "$card in $graph");
+      expect(graph.contains(card.bottomRight), isTrue);
+      for (final pane in panel.inspector.panes) {
+        expect(card.overlaps(pane), isFalse, reason: "$card under $pane");
+      }
+      expect(fromCorner(), corner, reason: "the button left its corner");
+    });
+  }
 
   testWidgets("a new name is only wrong once a person leaves it empty", (
     tester,

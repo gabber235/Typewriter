@@ -118,6 +118,9 @@ class _InspectorSheet extends HookConsumerWidget {
   final ValueChanged<double> onHeaderHeight;
   final Widget child;
 
+  /// The part of the height it takes at most.
+  static const _highest = 0.9;
+
   void _move(
     BuildContext context,
     DraggableScrollableController controller,
@@ -135,59 +138,43 @@ class _InspectorSheet extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hasSelection = ref.watch(hasInspectableSelectionProvider);
     final controller = useDraggableScrollableController();
-    // What a move that starts later goes to, as the height may change until then.
-    final low = useRef(peek)..value = peek;
+    final latest = useRef((peek: peek, hasSelection: hasSelection))
+      ..value = (peek: peek, hasSelection: hasSelection);
 
-    // Ensure that after a resize the modal will show up. Reads the selection
-    // when it fires: one captured at mount would close a sheet the user
-    // opened in the meantime, and closing clears the selection.
-    useTimer(
-      200.ms,
-      (timer) => _move(
-        context,
-        controller,
-        ref.read(hasInspectableSelectionProvider) ? low.value : 0,
-      ),
-      repeat: false,
-    );
-
-    useEffect(
-      () {
-        if (controller.isAttached) {
-          _move(context, controller, hasSelection ? peek : 0);
-        }
-        return null;
-      },
-      [
-        controller,
-        controller.isAttached,
-        hasSelection,
-        MediaQuery.of(context).size.width,
-      ],
+    // The sheet is there for as long as something is selected. Flutter lets it
+    // go to the stop that is nearest after a frame in which its stops changed,
+    // which may be the wrong one while it opens or closes. So each move comes
+    // right after that, and goes by what is selected then.
+    void settle() => WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(() {
+        if (!context.mounted || !controller.isAttached) return;
+        final (:peek, :hasSelection) = latest.value;
+        _move(context, controller, hasSelection ? peek : 0);
+      }),
     );
 
     // Only a sheet that was open can be closed by pulling it down.
     final opened = useRef(false);
 
-    // A sheet that is down goes along when what it shows gets taller or lower.
+    useEffect(() {
+      if (!hasSelection) opened.value = false;
+      settle();
+      return null;
+    }, [controller, hasSelection, MediaQuery.widthOf(context)]);
+
+    // One that is pulled up stays there when what it shows gets taller or lower.
     final before = usePrevious(peek);
     useEffect(() {
-      if (before != null &&
+      final pulledUp =
           hasSelection &&
+          before != null &&
           controller.isAttached &&
-          controller.size <= before + 0.01) {
-        // After this frame the sheet goes to the stop that is nearest, which is
-        // closed while it still opens, so this comes right after that.
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => scheduleMicrotask(() {
-            if (context.mounted && controller.isAttached) {
-              _move(context, controller, low.value);
-            }
-          }),
-        );
-      }
+          controller.size > before + 0.01;
+      if (!pulledUp) settle();
       return null;
     }, [peek]);
+
+    final stops = useMemoized(() => [peek, _highest], [peek]);
 
     return Stack(
       children: [
@@ -217,9 +204,9 @@ class _InspectorSheet extends HookConsumerWidget {
           child: DraggableScrollableSheet(
             initialChildSize: 0.0,
             minChildSize: 0.0,
-            maxChildSize: 0.9,
+            maxChildSize: _highest,
             shouldCloseOnMinExtent: true,
-            snapSizes: [peek, 0.9],
+            snapSizes: stops,
             snap: true,
             controller: controller,
             snapAnimationDuration: 200.ms,
@@ -602,7 +589,8 @@ class _InspectorContent extends HookConsumerWidget {
                     key: ValueKey((selection, index)),
                     host: hosts[index],
                   ),
-                if (session.header == null) const InspectorOperations(),
+                if (session.header == null)
+                  const InspectorOperations.atTheEnd(),
                 SizedBox(height: context.spacing.space6),
               ],
             );
@@ -626,8 +614,17 @@ class _InspectorContent extends HookConsumerWidget {
 /// It goes by the selection, not by what has the focus, and leaves out what
 /// does not work for all of it. The first few stand as buttons, and the rest is
 /// one press further, so that what is edited starts high.
+///
+/// Above what is edited it takes one line at every width, and has it before it is
+/// known what can be done, so nothing below ever moves.
 class InspectorOperations extends HookConsumerWidget {
-  const InspectorOperations({super.key});
+  const InspectorOperations({super.key}) : _staysOneLine = true;
+
+  /// For below all that is read, where more lines push nothing away, so they
+  /// can all stand there.
+  const InspectorOperations.atTheEnd({super.key}) : _staysOneLine = false;
+
+  final bool _staysOneLine;
 
   /// What assistive technology calls the buttons together.
   static const semanticsLabel = "Actions";
@@ -635,54 +632,120 @@ class InspectorOperations extends HookConsumerWidget {
   /// What opens the menu with the rest.
   static const moreLabel = "More actions";
 
-  /// How many buttons fit on one line of a narrow inspector.
+  /// How many stand as buttons at most.
   static const _shown = 3;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(inspectedSelectionProvider).value ?? [];
-    final operations = selected.isEmpty
+    final offered = selected.isEmpty
         ? const <SelectionOperation>[]
         : SelectionOperationsRoot.of(context)
               .operationsFor(ref, selected)
               .where((operation) => operation.showInInspector)
               .toList();
+    final pending = offered.any((operation) => operation.isPending);
+    final ready = offered.whereNot((operation) => operation.isPending).toList();
 
-    if (operations.isEmpty) return const SizedBox.shrink();
+    // Until it is known what can be done with this, what could be done with the
+    // one before stands there, as most of it is the same. It cannot be used.
+    final settled = useRef(const <SelectionOperation>[]);
+    if (!pending) settled.value = ready;
+    final before = pending ? settled.value : const <SelectionOperation>[];
+    final operations = before.isEmpty
+        ? ready
+        : [
+            for (final one in before)
+              ready.firstWhereOrNull((it) => it.name == one.name) ?? one,
+          ];
+
+    if (operations.isEmpty) {
+      return Visibility.maintain(
+        visible: false,
+        child: pending
+            ? const Button.icon(
+                label: moreLabel,
+                icon: Icon(Icons.more_horiz_rounded),
+                size: ButtonSize.small,
+                onPressed: null,
+              )
+            : const SizedBox.shrink(),
+      );
+    }
     // What has a key of its own is what people do all day.
-    final shown = [
+    final byUse = [
       ...operations.whereType<ShortcutableOperation>(),
       ...operations.whereNot((it) => it is ShortcutableOperation),
-    ].take(_shown).toList();
-    final rest = operations.whereNot(shown.contains);
+    ];
+    final first = byUse.take(_shown);
+    final buttons = [
+      ...first.whereNot((operation) => operation.destroys),
+      ...first.where((operation) => operation.destroys),
+    ];
+    bool waits(SelectionOperation operation) =>
+        pending && !ready.contains(operation);
+    Widget control(SelectionOperation operation) => _Waits(
+      waits: waits(operation),
+      child: operation.inspectorButton(selected),
+    );
 
+    Widget more(int count) {
+      final stands = buttons.take(buttons.length - count);
+      final folded = operations.whereNot(stands.contains);
+      return _Waits(
+        waits: folded.any(waits),
+        child: ContextMenuRegion(
+          enableGestures: false,
+          items: selectionOperationMenuItems(folded, ref),
+          builder: (context, controller, _) => Button.icon(
+            label: moreLabel,
+            icon: const Icon(Icons.more_horiz_rounded),
+            size: ButtonSize.small,
+            onPressed: () =>
+                controller.isOpen ? controller.close() : controller.open(),
+          ),
+        ),
+      );
+    }
+
+    final hasMore = operations.length > buttons.length;
+    final space = context.spacing.space1;
     return Semantics(
       label: semanticsLabel,
       container: true,
       explicitChildNodes: true,
-      child: Wrap(
-        spacing: context.spacing.space1,
-        runSpacing: context.spacing.space1,
-        children: [
-          for (final operation in [
-            ...shown.where((operation) => !operation.destroys),
-            ...shown.where((operation) => operation.destroys),
-          ])
-            operation.inspectorButton(selected),
-          if (rest.isNotEmpty)
-            ContextMenuRegion(
-              enableGestures: false,
-              items: selectionOperationMenuItems(rest, ref),
-              builder: (context, controller, _) => Button.icon(
-                label: moreLabel,
-                icon: const Icon(Icons.more_horiz_rounded),
-                size: ButtonSize.small,
-                onPressed: () =>
-                    controller.isOpen ? controller.close() : controller.open(),
-              ),
+      child: _staysOneLine
+          ? FoldActions(
+              spacing: space,
+              alwaysMore: hasMore,
+              more: more,
+              children: buttons.map(control).toList(),
+            )
+          : Wrap(
+              spacing: space,
+              runSpacing: space,
+              children: [...buttons.map(control), if (hasMore) more(0)],
             ),
-        ],
-      ),
     );
   }
+}
+
+/// An action that cannot be used until it is known whether it is there. Only
+/// when that takes long does it look like it.
+class _Waits extends StatelessWidget {
+  const _Waits({required this.waits, required this.child});
+
+  final bool waits;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ExcludeInteraction(
+    excluding: waits,
+    child: AnimatedOpacity(
+      opacity: waits ? 0.45 : 1,
+      duration: Duration(milliseconds: waits ? 700 : 140),
+      curve: waits ? const Interval(0.6, 1) : Curves.easeOut,
+      child: child,
+    ),
+  );
 }
