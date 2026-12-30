@@ -225,7 +225,7 @@ class EngineEvidence(
         inspection.until = until
         inspection.window.until = until
         roomForLanes()
-        return InspectionAnswer.Page(inspection.window.page(after, limit, lane, until), inspection.id)
+        return InspectionAnswer.Page(inspection.window.page(after, limit, lane, until, now), inspection.id)
     }
 
     private fun roomFor(request: InspectionRequest): Boolean =
@@ -351,4 +351,6 @@ private fun EvidenceRecord(
     engine = observed.engine,
     publication = by.what.publication,
     link = observed.link,
+    declaration = by.what.declaration,
+    root = by.what.root,
 )

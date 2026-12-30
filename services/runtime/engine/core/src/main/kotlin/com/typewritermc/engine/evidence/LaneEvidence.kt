@@ -60,6 +60,7 @@ internal class LaneEvidence(
         more: Boolean,
         gap: EvidenceGap,
         expires: Instant,
+        now: Instant,
     ) = EvidencePage(
         records = records,
         recorder = recorder,
@@ -72,6 +73,7 @@ internal class LaneEvidence(
             },
         forgottenCounts = forgotten,
         expires = expires,
+        now = now,
     )
 }
 
@@ -119,6 +121,7 @@ internal class RecordWindow(
         limit: Int,
         lane: LaneEvidence,
         expires: Instant,
+        now: Instant,
     ): EvidencePage {
         val through = newest
         val goesOn = after?.window == id
@@ -134,6 +137,6 @@ internal class RecordWindow(
                 lost > 0 -> EvidenceGap.Evicted(lost)
                 else -> EvidenceGap.None
             }
-        return lane.page(page, EvidenceCursor(window = id, sequence = last), more, gap, expires)
+        return lane.page(page, EvidenceCursor(window = id, sequence = last), more, gap, expires, now)
     }
 }

@@ -49,6 +49,7 @@ import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.events.deny
 import com.typewritermc.events.pass
 import com.typewritermc.events.ruleType
+import com.typewritermc.evidence.ChainRoot
 import com.typewritermc.evidence.EvidenceGap
 import com.typewritermc.evidence.EvidenceLane
 import com.typewritermc.evidence.EvidenceReasons
@@ -763,6 +764,38 @@ val EvidenceTest by testSuite {
                 repeat(5) { events.tick() }
                 events.newest(inspection) shouldBe present(inspection, 100)
             }
+        }
+    }
+
+    test("every step of a chain names the entry it began at and the event that came to it, also behind another step") {
+        val said = plainSource(Said::class)
+        EventHarness(said, Event_startHandler(), StepsReached { it.complete() }.handler, Permits(), held = setOf(player), workers = 1).use { events ->
+            events.publish(
+                FormulaPublication(
+                    saidEntry("on hello", next = listOf("first")),
+                    stepEntry("first", next = listOf("second")),
+                    stepEntry("second"),
+                ).content(),
+            )
+            events.settled()
+            events.page(playerLane)
+            said.fire(Said(player, "hello"))
+            repeat(4) { events.tick() }
+
+            val records = events.page(playerLane).records
+            val began = ChainRoot(ResourceId("on hello"), Said::class.java.name)
+            listOf("first", "second").forEach { step ->
+                val started = records.single { it.entry == ResourceId(step) && it.step == EvidenceStep.Started }
+                started.root shouldBe began
+            }
+            records.filter { it.event == Said::class.java.name }.map { it.root }.toSet() shouldBe setOf(null)
+        }
+    }
+
+    test("a page has the clock of the engine that recorded it, so nobody compares its records with a clock of their own") {
+        EventHarness(after(Poke::class) { _, _ -> }, Permits(), held = setOf(player)).use { events ->
+            events.page(playerLane).now shouldBe events.clock.instant()
+            events.page(playerLane).toWire().now shouldBe events.clock.instant()
         }
     }
 

@@ -1,13 +1,17 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.events.Context
+import com.typewritermc.events.Event
+import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.events.Triggered
+import com.typewritermc.evidence.ChainRoot
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.formula.stableId
 import com.typewritermc.formula.stableRandom
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.stored.StoredSubscription
 import kotlin.random.Random
 
 /**
@@ -51,9 +55,16 @@ internal data class Seen(
 
 internal val Context.seen: Long get() = get(Seen::class)?.change ?: 0
 
-/** What this carries apart from what it rolls from and has seen. Starts that carry the same are equal, whichever event each came from. */
+/** What this carries apart from what began it, what it rolls from and has seen. Starts that carry the same are equal, whichever event each came from. */
 internal val Context.carried: Any
-    get() = listOf(all.filterNotTo(linkedSetOf<Any>()) { it is OccurrenceId || it is ChainSeed || it is Seen }, outputs, filled)
+    get() = listOf(all.filterNotTo(linkedSetOf<Any>()) { it is OccurrenceId || it is ChainSeed || it is ChainRoot || it is Seen }, outputs, filled)
+
+/** The class of the value this event says has changed, or null for an event of another kind. */
+internal val Event.declaration: String?
+    get() = ((this as? SubscribedEvent<*>)?.subscription as? StoredSubscription)?.declaration
+
+/** What begins a chain at [entry] by this event. */
+internal fun Event.beginsAt(entry: ResourceIdentity<*>) = ChainRoot(entry.resource, this::class.java.name, declaration)
 
 /**
  * What this step draws from: the same numbers for the same step of the same event, and others each time a chain starts

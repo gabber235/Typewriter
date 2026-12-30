@@ -31,6 +31,7 @@ import com.typewritermc.live.LiveShape
 import com.typewritermc.stored.Because
 import com.typewritermc.stored.StoredSubscription
 import com.typewritermc.stored.transition
+import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass
 
 /**
@@ -39,7 +40,7 @@ import kotlin.reflect.KClass
  * It watches the values some handler could run for, and compares each settled answer with the one before. Who else reads
  * a value never matters here, so a new reader cannot look like a change. A value that starts or stops being watched, by
  * a join, a quit or a publication, is told with [Because.Tracking]; one still loading keeps its last answer. What a
- * player is shown ends once [shownOn] lets it go.
+ * player is shown ends once [shownOn] lets it go. [fire] gets each event with the entry its value belongs to, if it names one.
  */
 internal class LiveEvents(
     private val graph: EngineGraph,
@@ -47,7 +48,7 @@ internal class LiveEvents(
     bindings: EventBindings,
     eventShapes: EventShapes,
     private val shownOn: ShownOn,
-    private val fire: (Event) -> Unit,
+    private val fire: (event: Event, about: ResourceId?) -> Unit,
 ) : AutoCloseable {
     private val query = WatchedValues(watched, bindings, eventShapes)
     private val observing = if (watched.isEmpty()) null else graph.observe(query)
@@ -102,7 +103,7 @@ internal class LiveEvents(
         val because = ((answer as? LiveAnswer.Absent) ?: (previous as? LiveAnswer.Absent))?.because ?: Because.Value
         StoredSubscription(key.declaration)
             .transition(key.owner, (previous as? LiveAnswer.Present)?.value, (answer as? LiveAnswer.Present)?.value, because)
-            ?.let(fire)
+            ?.let { fire(it, key.about) }
     }
 
     override fun close() {
@@ -110,6 +111,14 @@ internal class LiveEvents(
         shownOn.close()
     }
 }
+
+/** The entry a value belongs to, when it names one, such as an audience somebody is in. */
+private val LiveKey<*>.about: ResourceId?
+    get() =
+        identities.values
+            .filterIsInstance<ResourceIdentity<*>>()
+            .singleOrNull()
+            ?.resource
 
 /** What a watched value is now, and when everyone it names came. */
 private data class Followed(

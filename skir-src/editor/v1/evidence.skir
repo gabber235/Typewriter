@@ -2,7 +2,10 @@
 // input of a rule or the text of a failure. What a page does not name was not seen, which is no proof
 // that it did not happen.
 
-import { Session } from "editor/v1/event.skir";
+import {
+  ChainRoot,
+  Session,
+} from "editor/v1/event.skir";
 import { ValueLocation } from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 import { PrincipalId } from "kernel/v1/principal_id.skir";
@@ -84,6 +87,11 @@ struct EvidenceRecord(84150005) {
   publication: string?;
   /// The link it is about, by where that link is stored. `entry` is what the link leads to.
   link: ValueLocation?;
+  /// The class of the value that changed, for an event that tells of one. Entering an audience adds a value and
+  /// leaving it removes one, and then `entry` is the audience.
+  declaration: string?;
+  /// What began the chain this is a step of. Nothing for what began one itself.
+  root: ChainRoot?;
 }
 
 /// How often one thing happened, counted whether or not anybody inspects.
@@ -131,6 +139,8 @@ struct EvidencePage(84150010) {
   expires: timestamp;
   /// The run of the recording engine. The occurrence names the sending run.
   recorder: string;
+  /// The clock of that engine as it made this page, to tell the age of its records by.
+  now: timestamp;
 }
 
 enum EvidenceRefusal(84150011) {

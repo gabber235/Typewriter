@@ -15,6 +15,7 @@ import {
 import { PortableValue } from "editor/v1/typed_value.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 import { PrincipalId } from "kernel/v1/principal_id.skir";
+import { ResourceId } from "kernel/v1/resource_id.skir";
 import {
   EngineId,
   SessionId,
@@ -89,10 +90,21 @@ struct ChainStep(84140008) {
   /// The last change of the realm the chain can have read when it left, which covers all it stored itself.
   /// The destination asks nothing about the entry before it has that change too.
   seen: int64;
+  /// Only the word of the engine that sent the step, for the evidence.
+  root: ChainRoot?;
+}
+
+/// The entry a chain began at, and what came to it.
+struct ChainRoot(84140009) {
+  entry: ResourceId;
+  /// The class of the event.
+  event: string;
+  /// The class of the value that changed, for an event that tells of one.
+  declaration: string?;
 }
 
 /// What a destination runs.
-enum DeliveredContent(84140009) {
+enum DeliveredContent(84140010) {
   event: DataValue;
   /// A step goes to one destination. The next is tried only after one answers not_handled.
   step: ChainStep;
@@ -100,7 +112,7 @@ enum DeliveredContent(84140009) {
 
 /// One occurrence for one destination. Every retry repeats it unchanged. The route it comes by tells
 /// who sent it: the broker proves the service on engine_event, and the realm's host on engine_action.
-struct EventDelivery(84140010) {
+struct EventDelivery(84140011) {
   occurrence: string;
   /// The activation that chose the destinations. Occurrence ids are unique within it. The sender's own
   /// word, so an inbox keeps the occurrences of each service apart.
@@ -122,7 +134,7 @@ struct EventDelivery(84140010) {
 
 /// Why an inbox did not look at a delivery. It keeps no record of these, so after a lost answer they
 /// prove nothing about an earlier attempt.
-enum DeliveryRefusal(84140011) {
+enum DeliveryRefusal(84140012) {
   activation_changed;
   /// The occurrence id was used before with other content.
   reused;
@@ -154,7 +166,7 @@ method DeliverEvent(
 } = 941401;
 
 /// Which holders of the event's subject an action is for.
-enum EventTarget(84140012) {
+enum EventTarget(84140013) {
   /// The one holder. With several, the action is refused and names their sessions.
   single;
   every;
@@ -163,14 +175,14 @@ enum EventTarget(84140012) {
   selected: Session;
 }
 
-struct DestinationOutcome(84140013) {
+struct DestinationOutcome(84140014) {
   engine: EngineId;
   sessions: [Session];
   outcome: EventOutcome;
 }
 
 /// Why no destination was tried.
-enum EmitRefusal(84140014) {
+enum EmitRefusal(84140015) {
   /// Another run of the panel engine listens. An earlier send to the old one may have had its effect.
   gateway_changed;
   /// The tab is no open session of the calling user.
@@ -187,7 +199,7 @@ enum EmitRefusal(84140014) {
 }
 
 /// Whether an action would be sent and run now. It promises nothing: sending passes every check again.
-enum EventAvailability(84140015) {
+enum EventAvailability(84140016) {
   available;
   /// Nobody holds the event's subject.
   no_recipient;
@@ -195,7 +207,7 @@ enum EventAvailability(84140015) {
 }
 
 /// What became of the one field an edit was for. Anything but committed and uncertain saved nothing.
-enum FieldEditOutcome(84140016) {
+enum FieldEditOutcome(84140017) {
   committed: struct {
     commit: AuthoringCommitId;
     at: ValueLocation;
