@@ -1069,7 +1069,9 @@ mod tests {
         let (lock, evidence) = (dir.path().join("heavy.lock"), dir.path().join("panel"));
         std::fs::create_dir(&evidence).unwrap();
         std::fs::write(evidence.join("test_run.json"), "{}").unwrap();
-        let running = HeavyTurn::acquire_at(&lock, "first run").unwrap();
+        // Another run, which steps of this process would not wait for.
+        let running = std::fs::File::create(&lock).unwrap();
+        running.lock().unwrap();
         let waiting = std::thread::spawn({
             let (lock, evidence) = (lock.clone(), evidence.clone());
             move || take_turn(&lock, "second run", &evidence, &[]).map(drop)

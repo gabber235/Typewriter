@@ -730,6 +730,17 @@ mod tests {
         }
     }
 
+    /// Whether `lock` can be taken within two seconds. Another test that starts a process holds a copy of
+    /// every open file until its program runs, so a lock just let go can stay taken for a moment.
+    fn comes_free(lock: &File, path: &Path) -> bool {
+        (0..200).any(|_| {
+            try_lock(lock, path).unwrap() || {
+                thread::sleep(Duration::from_millis(10));
+                false
+            }
+        })
+    }
+
     /// Three measured turns of a run called `name`, as an earlier xtask left them.
     fn measured(path: &Path, name: &str, cores: u64) {
         let mut turn = serde_json::json!({
@@ -830,7 +841,7 @@ mod tests {
         drop(first);
         assert!(!try_lock(&old, &path).unwrap());
         drop(second);
-        assert!(try_lock(&old, &path).unwrap());
+        assert!(comes_free(&old, &path), "nobody has it any more");
 
         let mut waits = run_of(&path, "small", 1);
         thread::sleep(Duration::from_millis(300));
@@ -854,13 +865,8 @@ mod tests {
         waits.kill().unwrap();
         waits.wait().unwrap();
         drop(old);
-        // Another test that starts a process holds a copy of every open file until the program runs.
         let lock = open_lock(&path).unwrap();
-        let free = (0..200).any(|_| {
-            thread::sleep(Duration::from_millis(10));
-            try_lock(&lock, &path).unwrap()
-        });
-        assert!(free, "it keeps no share");
+        assert!(comes_free(&lock, &path), "it keeps no share");
     }
 
     #[test]
