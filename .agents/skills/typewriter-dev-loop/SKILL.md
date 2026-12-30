@@ -13,7 +13,7 @@ Run it with `cargo xtask test <file>`. After each edit, check only the areas it 
 
 ## Spend a queue turn once
 
-Run `cargo xtask status` before starting a check, since another run may have proven the same files. Decide whether to use [Boat](../../../tools/boat.md) before joining the local queue. Once queued, keep the ticket and use the wait to review the diff or inspect earlier results. Never cancel and resubmit for a better position or run the same check elsewhere.
+Run `cargo xtask status` before starting a check, since another run may have proven the same files. Once queued, keep the ticket and use the wait to review the diff or inspect earlier results. Never cancel and resubmit for a better position or run the same check elsewhere.
 
 A [queue simulation](../../../tools/queue.md) estimates what might have happened. It gives no permission to bypass the lock, overlap builds or skip coverage.
 

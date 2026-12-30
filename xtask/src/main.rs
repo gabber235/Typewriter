@@ -2,7 +2,6 @@
 //! task graph, the build lock and the deploy steps are Rust instead of task wiring. devenv only
 //! provides the tools these commands call.
 
-mod boat;
 mod branch;
 mod cargo_build;
 #[cfg(test)]
@@ -77,16 +76,6 @@ enum Cli {
         /// Runs every step, also one that already passed on this machine with the same files.
         #[arg(long)]
         rerun: bool,
-        /// Checks on the Boat sandbox `BOAT_ID` names instead of on this machine (tools/boat.md). The
-        /// results count here like local ones.
-        #[arg(long, requires = "areas", conflicts_with_all = ["list", "print", "rerun"])]
-        on_boat: bool,
-        /// With `--on-boat`, sends new files too. Review them first.
-        #[arg(long, requires = "on_boat")]
-        include_untracked: bool,
-        /// Prints each result as a line `tools/boat-check` brings back to the machine that asked.
-        #[arg(long, hide = true)]
-        emit_proofs: bool,
     },
     /// Runs only the tests in the given files, with the sources they read brought up to date and under
     /// the heavy build lock: `cargo xtask test panel/test/a_test.dart services/sdk/x/src/test/kotlin/ATest.kt`.
@@ -158,9 +147,6 @@ fn main() -> ExitCode {
             print,
             base,
             rerun,
-            on_boat,
-            include_untracked,
-            emit_proofs,
         } => {
             let steps = graph::select(&areas);
             if suites {
@@ -185,14 +171,8 @@ fn main() -> ExitCode {
                 graph::advice(&context, &steps);
                 graph::print(&context, &steps);
                 Ok(())
-            } else if on_boat {
-                boat::check(&context, &areas, &steps, include_untracked)
             } else {
-                let reuse = graph::Reuse {
-                    rerun,
-                    emit: emit_proofs,
-                };
-                graph::run(&context, &steps, reuse)
+                graph::run(&context, &steps, graph::Reuse { rerun })
             }
         }
         Cli::Test(args) => focused::run(&context, &args),

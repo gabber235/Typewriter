@@ -47,8 +47,6 @@ const KEPT_LOGS: usize = 8;
 pub struct Reuse {
     /// Runs a step again although it passed with the same files.
     pub rerun: bool,
-    /// Prints each result for another machine to read ([`Proof::received`]).
-    pub emit: bool,
 }
 
 /// A part of the gate that CI runs as one job.
@@ -1055,18 +1053,9 @@ fn known(
 }
 
 /// Says that `step` needs no run, because it passed with the same files.
-fn report_known(step: &Step, proof: &Proof, reuse: Reuse) -> bool {
+fn report_known(step: &Step, proof: &Proof) -> bool {
     println!("{:<26} ok     already passed {}", step.name, proof.when());
-    emit(proof, reuse);
     true
-}
-
-fn emit(proof: &Proof, reuse: Reuse) {
-    if reuse.emit
-        && let Ok(line) = proof.emitted()
-    {
-        println!("{line}");
-    }
 }
 
 /// Runs one step, records its `TestRun` and reports it; returns whether it passed.
@@ -1082,7 +1071,7 @@ fn run_step(
     let log = logs.join(format!("{name}.log"));
     // Asked before joining the line, which can take longer than the step.
     if let Ok(Some((_, Some(proof)))) = known(ctx, step, proofs, reuse) {
-        return report_known(step, &proof, reuse);
+        return report_known(step, &proof);
     }
     let lock = step
         .heavy
@@ -1103,7 +1092,7 @@ fn run_step(
             if let Ok(Some(mut lock)) = lock {
                 lock.record_outcome(true);
             }
-            return report_known(step, &proof, reuse);
+            return report_known(step, &proof);
         }
         Ok(before) => Ok(before.map(|(inputs, _)| inputs)),
         Err(error) => Err(error),
@@ -1124,7 +1113,7 @@ fn run_step(
                     took: started.elapsed(),
                     log: kept,
                 };
-                match (outcome, record_proof(ctx, proofs, &before, result, reuse)) {
+                match (outcome, record_proof(ctx, proofs, &before, result)) {
                     (Err(failed), Err(changed)) => Err(failed.context(format!("{changed:#}"))),
                     (outcome, recorded) => outcome.and(recorded),
                 }
@@ -1193,13 +1182,7 @@ struct Finished<'a> {
 
 /// Records what the step found about the files `before` it ran. Fails without recording when they
 /// changed while it ran: it then read some files as they were and some as they are.
-fn record_proof(
-    ctx: &Context,
-    proofs: &Proofs,
-    before: &Inputs,
-    finished: Finished,
-    reuse: Reuse,
-) -> Result<()> {
+fn record_proof(ctx: &Context, proofs: &Proofs, before: &Inputs, finished: Finished) -> Result<()> {
     // An interrupted step was stopped, so it found nothing.
     if process::interrupted() {
         return Ok(());
@@ -1228,7 +1211,6 @@ fn record_proof(
     if let Err(error) = proofs.save(&proof) {
         eprintln!("{}: its result is not kept: {error:#}", proof.step);
     }
-    emit(&proof, reuse);
     Ok(())
 }
 
@@ -1860,11 +1842,7 @@ mod tests {
         assert!(check(&root, PASS, Reuse::default()));
         assert_eq!(runs(&root), 2);
 
-        let again = Reuse {
-            rerun: true,
-            ..Reuse::default()
-        };
-        assert!(check(&root, PASS, again));
+        assert!(check(&root, PASS, Reuse { rerun: true }));
         assert_eq!(runs(&root), 3);
     }
 

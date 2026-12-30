@@ -46,18 +46,6 @@
   into `features/v1` with a merge commit, never a squash, so Git knows which branches have the fix. Never keep
   it on a feature branch only.
 
-## Cloud sandboxes (Boat)
-
-- Prefer checks on the current host. If its heavy lock is busy and the wait is likely longer than a
-  warm Linux run, use [Boat](tools/boat.md) before joining the queue. Never duplicate a run.
-- Look for the personal `typewriter-v1` sandbox with `boat list --all`. Export its ID as `BOAT_ID`
-  and use `boat resume "$BOAT_ID"` if stopped. Check `boat limits` before creating another.
-  Only stop a sandbox you started, once idle, unless asked to leave it running.
-- Run `cargo xtask check <area>... --on-boat`. Review the diff and new files before uploading. Its results
-  count in `cargo xtask status` like local ones.
-  Keep secrets and jobs unsuitable for the Linux sandbox on the current host. All worktree rules apply.
-- Boat docs are at https://docs.boat.dev/llms.txt.
-
 ## Tests
 
 - Write the failing test first, for features too.
