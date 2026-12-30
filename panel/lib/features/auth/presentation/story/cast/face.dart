@@ -28,7 +28,6 @@ class Mood {
   static const glad = Mood(smiles: true);
   static const laughing = Mood(wide: 4, high: 2, smiles: true);
   static const proud = Mood(brows: Brows.angry, wide: 4, smiles: true);
-  static const speaking = Mood(high: 2);
   static const scared = Mood(open: 3, brows: Brows.worried, high: 2);
   static const amazed = Mood(open: 3, brows: Brows.up);
   static const fierce = Mood(brows: Brows.angry, wide: 4, high: 2, tooth: true);

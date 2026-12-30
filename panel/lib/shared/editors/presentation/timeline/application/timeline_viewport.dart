@@ -3,8 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 @immutable
 /// Immutable coordinate conversion and overscan state for the timeline plane.
 ///
-/// Frame to pixel conversion returns content coordinates. [pixelToFrame]
-/// accepts a viewport local pixel and adds [horizontalOffset]. [visibleBounds]
+/// Frame to pixel conversion returns content coordinates. [visibleBounds]
 /// expands content bounds to retain nearby elements during scrolling.
 class TimelineViewport {
   const TimelineViewport({

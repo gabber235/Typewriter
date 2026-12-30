@@ -685,11 +685,6 @@ final class ResourceCreationFixture {
     }
     return edit.toDocument();
   }
-
-  /// The links of [document] besides the store ownership every creation of
-  /// this fixture adds.
-  Iterable<skir.LinkProjection> authoredLinks(AuthoringDocument document) =>
-      document.links.where((link) => !link.contract.value.startsWith("owns"));
 }
 
 extension on skir.AuthoringRecord {

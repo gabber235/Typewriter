@@ -331,10 +331,6 @@ final class FakeNatsClient implements NatsClient {
     return subscription;
   }
 
-  void emitMessage(int id, Uint8List payload) {
-    _subscriptions[id]?.add(payload);
-  }
-
   void emitMessageOnSubject(String subject, Uint8List payload) {
     for (final subscription in _subscriptions.values.toList()) {
       if (_subjectMatches(subscription.subject, subject)) {

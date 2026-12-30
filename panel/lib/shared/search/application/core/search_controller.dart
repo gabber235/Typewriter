@@ -413,7 +413,6 @@ class SearchController<T> extends ChangeNotifier
   }
 
   void close() => unawaited(Future.sync(() => _onCloseRequested?.call()));
-  bool get canClose => _onCloseRequested != null;
 
   void _onSourceChange() {
     _projectSourceSnapshot();

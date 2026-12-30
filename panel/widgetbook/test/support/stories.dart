@@ -99,13 +99,6 @@ extension StoryTester on WidgetTester {
     await runStory();
   }
 
-  /// Replaces the text of the field read as [label] with [text] and lets the
-  /// story run.
-  Future<void> typeInStory(String label, String text) async {
-    await enterText(find.bySemanticsLabel(label), text);
-    await runStory();
-  }
-
   /// Presses [key], with Shift or the platform's primary modifier (Command on
   /// Apple platforms, Control elsewhere) held when asked, and lets the story
   /// run. Stories hold endless animations, so this never waits for them to

@@ -59,9 +59,8 @@ void _paintPeople(_PixelSheet sheet) {
       String part,
       int index,
       List<String> rows,
-      List<String> shades, {
-      double soft = 0.55,
-    }) {
+      List<String> shades,
+    ) {
       final drawn = [for (final row in rows) row.split(" ")[index]];
       final light = [for (final row in shades) row.split(" ")[index]];
       sheet.paint("$name $part", drawn.first.length, drawn.length, (x, y) {
@@ -73,7 +72,7 @@ void _paintPeople(_PixelSheet sheet) {
         if (covered) return _tone(color, -0.9);
         return part.contains(" ") || drawn.length == 8
             ? _tone(color, y == 7 ? -0.5 : 0)
-            : _tone(color, _stepOf(light[y][x]) * soft);
+            : _tone(color, _stepOf(light[y][x]) * 0.55);
       });
     }
 

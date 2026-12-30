@@ -18,8 +18,6 @@ class TypewriterShapes extends ThemeExtension<TypewriterShapes> {
   BorderRadius get smallBorderRadius => BorderRadius.all(smallRadius);
   BorderRadius get mediumBorderRadius => BorderRadius.all(mediumRadius);
   BorderRadius get largeBorderRadius => BorderRadius.all(largeRadius);
-  RoundedRectangleBorder get smallShape =>
-      RoundedRectangleBorder(borderRadius: smallBorderRadius);
   RoundedRectangleBorder get mediumShape =>
       RoundedRectangleBorder(borderRadius: mediumBorderRadius);
   RoundedRectangleBorder get largeShape =>

@@ -189,19 +189,11 @@ final class FormulaLexer {
   static final _digits = RegExp("[0-9_]*");
   static final _exponent = RegExp("[eE][+-]?[0-9]");
   static final _hexadecimal = RegExp(r"^[0-9a-fA-F]{4}$");
-  static final _plainName = RegExp(r"^[\p{L}_][\p{L}\p{Nd}_]*$", unicode: true);
   static final _largestInteger = BigInt.parse("9223372036854775807");
   static final _largestExponent = BigInt.from(2147483647);
 
   var _position = 0;
   var _holeDepth = 0;
-
-  /// [name] as a formula writes it: bare when that reads back as one name, and
-  /// between backticks otherwise.
-  static String writtenName(String name) =>
-      _plainName.hasMatch(name) && !FormulaTokenKind.keywords.containsKey(name)
-      ? name
-      : "`$name`";
 
   List<FormulaToken> tokens() {
     final tokens = <FormulaToken>[];

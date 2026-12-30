@@ -80,8 +80,8 @@ class Pose {
   Pose.arms(double nod, [double out = 0])
     : this(leftArm: Bend(nod, -out), rightArm: Bend(nod, out));
 
-  Pose.head({double side = 0, double down = 0, double tilt = 0})
-    : this(head: Bend(down, tilt, side));
+  Pose.head({double side = 0, double down = 0})
+    : this(head: Bend(down, 0, side));
 
   final Bend? leftArm;
   final Bend? rightArm;

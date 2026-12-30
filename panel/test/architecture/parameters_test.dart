@@ -21,7 +21,6 @@ const _tooMany = {
   "Button": 19,
   "ValidatedTextField": 18,
   "EditorTextField": 18,
-  "GridSelectableCard": 18,
   "TimelineStyle": 16,
   "_DropdownField": 14,
   "Button.icon": 16,

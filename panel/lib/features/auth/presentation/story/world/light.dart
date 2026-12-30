@@ -18,8 +18,7 @@ class Lamp {
     required this.color,
     required this.reach,
     this.behind,
-    this.casts = false,
-  });
+  }) : casts = false;
 
   /// The sun, as a lamp so far away that it gets everywhere the same. Blocks
   /// cast a shadow in it.

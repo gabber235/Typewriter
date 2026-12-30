@@ -62,33 +62,6 @@ class FocusHighlight extends HookWidget {
     );
   }
 
-  /// Resolves a border side from the framework focused state.
-  ///
-  /// Use this when a Material control owns focus state but its decoration must
-  /// match the focus ring of [FocusHighlight].
-  static WidgetStateBorderSide stateBorder(
-    BuildContext context, {
-    double width = 2.0,
-    Color? focusColor,
-  }) {
-    return WidgetStateBorderSide.resolveWith((states) {
-      if (states.contains(WidgetState.focused)) {
-        return focusBorder(
-          context,
-          FocusType.focus,
-          width: width,
-          focusColor: focusColor,
-        );
-      }
-      return focusBorder(
-        context,
-        FocusType.none,
-        width: width,
-        focusColor: focusColor,
-      );
-    });
-  }
-
   /// Resolves the focus ring color for a known focus relationship.
   static BorderSide focusBorder(
     BuildContext context,

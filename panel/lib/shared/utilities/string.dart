@@ -92,23 +92,4 @@ extension StringX on String {
   }
 
   String? get nullIfEmpty => isEmpty ? null : this;
-
-  /// Replaces [prefix] only when it occurs at the start of this string.
-  String replacePrefix(
-    String prefix,
-    String replacement, {
-    bool caseSensitive = true,
-  }) {
-    if (caseSensitive && !startsWith(prefix)) return this;
-    if (!caseSensitive && !toLowerCase().startsWith(prefix.toLowerCase())) {
-      return this;
-    }
-    return replaceRange(0, prefix.length, replacement);
-  }
-
-  /// Replaces [suffix] only when it occurs at the end of this string.
-  String replaceSuffix(String suffix, String replacement) {
-    if (!endsWith(suffix)) return this;
-    return replaceRange(length - suffix.length, length, replacement);
-  }
 }

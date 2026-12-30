@@ -60,21 +60,3 @@ class ResourceIssueBadge extends StatelessWidget {
     );
   }
 }
-
-extension IssuePathLabel on skir.ValuePath {
-  String get issueLabel => segments.isEmpty
-      ? "Resource"
-      : segments
-            .map(
-              (segment) => switch (segment) {
-                skir.PathSegment_fieldWrapper(:final value) =>
-                  value.name.titleCase(),
-                skir.PathSegment_itemWrapper(:final value) =>
-                  "Item ${value.id.value}",
-                skir.PathSegment.mapKey => "Key",
-                skir.PathSegment.mapValue => "Value",
-                _ => "Value",
-              },
-            )
-            .join(" > ");
-}

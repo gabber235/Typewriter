@@ -358,20 +358,6 @@ class GraphViewportController {
     transformation.value = target;
   }
 
-  /// Moves the scene so [point] appears at [viewportCenter].
-  void centerViewportPoint({
-    required Offset point,
-    required Offset viewportCenter,
-  }) {
-    final scenePoint = transformation.toScene(point);
-    final sceneCenter = transformation.toScene(viewportCenter);
-    final delta = sceneCenter - scenePoint;
-    animateTo(
-      Matrix4.copy(transformation.value)
-        ..translateByDouble(delta.dx, delta.dy, 0, 1),
-    );
-  }
-
   void _removeAnimationListeners() {
     final valueListener = _valueListener;
     final statusListener = _statusListener;

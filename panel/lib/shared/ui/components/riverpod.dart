@@ -16,14 +16,12 @@ extension AsyncValueExtension<T> on AsyncValue<T> {
   ///
   /// [loading] has the shape of what [builder] makes of the data, see
   /// [Shimmer]. [empty] makes what stands there instead, or null when there is
-  /// something to show. An [error] builder replaces how a failure shows. With
-  /// [shrink] that failure takes no more room than its words need.
+  /// something to show. An [error] builder replaces how a failure shows.
   Widget call({
     required String name,
     required Widget Function(T value) builder,
     required Widget loading,
     Widget? Function(T value)? empty,
-    bool shrink = false,
     bool skipLoadingOnReload = true,
     Widget Function(String title, String details)? error,
   }) {
@@ -35,7 +33,6 @@ extension AsyncValueExtension<T> on AsyncValue<T> {
       skipLoadingOnReload: skipLoadingOnReload,
       error: switch (error) {
         final error? => error,
-        null when shrink => (title, _) => Admonition.danger(child: Text(title)),
         null => (title, details) => ErrorScreen(title: title, details: details),
       },
     );
@@ -141,18 +138,6 @@ extension RefExtension on Ref {
     await Future.delayed(duration);
 
     if (didDispose) throw Exception("Debounce was disposed");
-  }
-
-  /// Replays the latest provider value and closes when this reference disposes.
-  Stream<StateT> streamed<StateT>(ProviderListenable<StateT> provider) {
-    final subject = BehaviorSubject<StateT>();
-    onDispose(subject.close);
-    listen(
-      provider,
-      fireImmediately: true,
-      (previous, next) => subject.add(next),
-    );
-    return subject.stream;
   }
 
   /// Exposes provider updates as a listenable for imperative consumers.
