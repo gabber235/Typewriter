@@ -2,11 +2,11 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
-import com.typewritermc.authoring.root
 import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.configurations.configured
-import com.typewritermc.engine.pages.StaticPageDefinition
 import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.events.PriorityDefinition
+import com.typewritermc.events.PriorityFields
 import com.typewritermc.library.BookImport
 import com.typewritermc.library.Imports
 import com.typewritermc.library.book
@@ -48,7 +48,6 @@ import skirout.editor.v1.collection.LinkTargetCollection
 import skirout.editor.v1.resource_operations.ConfigurationChange
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** What a creator reads, and is offered, for something of a book that is not imported. */
@@ -145,11 +144,14 @@ val BookUsesTest by testSuite {
     }
 
     test("what overrides a style of a book is part of that book") {
-        val styled = catalog.copy(uses = mapOf("pages" to FixtureStaticEntryDefinition.configured(StaticPageDefinition)))
+        val styled = catalog.copy(uses = mapOf("pages" to FixtureStaticEntryDefinition.configured(PriorityDefinition)))
         withSetup(library, catalog = styled) { lib ->
-            val priority = ValuePath.root.field("priority")
             operate(listOf(lib.named("main"))) {
-                configure(StaticPageDefinition.appliedRecord, priority, ConfigurationChange.SetWrapper(DataValue.IntegerWrapper("3")))
+                configure(
+                    PriorityDefinition.appliedRecord,
+                    PriorityFields.priority.path,
+                    ConfigurationChange.SetWrapper(DataValue.IntegerWrapper("3")),
+                )
             }.shouldBeCommitted()
             val override = singleOf(ConfigurationSetDefinition.id)
             val at = ValueLocation.of(override).field("values")

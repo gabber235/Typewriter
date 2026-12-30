@@ -73,7 +73,7 @@ private fun Checker.notDroppable(
     target: CheckedExpression,
     span: TextSpan,
 ) {
-    val one = target is ResourceRead && environment.reference(target.id)?.stored == true
+    val one = target is ResourceRead && environment.reference(target.id)?.row != null
     val instead = if (one) ". For one value, write the value, as in `${written(target.span)} = ...`" else ""
     report(span, "formula_not_droppable", "Only what a variable with fields holds can be dropped$instead")
 }

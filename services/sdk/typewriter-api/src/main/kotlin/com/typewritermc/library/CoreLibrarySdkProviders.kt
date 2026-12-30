@@ -1,7 +1,6 @@
 package com.typewritermc.library
 
 import com.typewritermc.authoring.PlacementSdkProvider
-import com.typewritermc.configuration.default
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.accent
@@ -132,13 +131,6 @@ private fun TagPresentationScope.tagGraphSurface(body: Layout.() -> Unit) {
     }
 }
 
-object PageRules : Authoring {
-    val rules =
-        PageDefinition.rules {
-            priority { default(0) }
-        }
-}
-
 object PageInspectorPresentation : Authoring {
     val pageView =
         PageDefinition.presentation {
@@ -154,10 +146,6 @@ object PageInspectorPresentation : Authoring {
                 book {
                     label("Book")
                     linkInput()
-                }
-                priority {
-                    label("Priority")
-                    numericInput()
                 }
                 remainingFields {
                     exclude(elements)

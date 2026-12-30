@@ -56,7 +56,6 @@ AuthoringDocument exampleLibrary({
       _Filling(kinds[index % kinds.length], id: page.pageId)
         ..text("name", page.name)
         ..text("chapter", page.chapter)
-        ..integer("priority", page.priority)
         ..links("elements", const [])
         ..owner("book", page.bookId!, "pages"),
   ];

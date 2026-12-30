@@ -32,6 +32,7 @@ import skirout.editor.v1.formula.FormulaCompletion
 import skirout.editor.v1.formula.FormulaCompletionKind
 import skirout.editor.v1.formula.FormulaDisplayName
 import skirout.editor.v1.formula.FormulaInputFix
+import skirout.editor.v1.formula.FormulaTextNote
 import skirout.editor.v1.formula.FormulaTextPart
 import skirout.editor.v1.formula.FormulaTextProblem
 import skirout.editor.v1.formula.FormulaTextSpan
@@ -116,6 +117,7 @@ internal class FormulaRoutes(
                         FormulaTextProblem(span = it.span.toSkir(), code = it.code, message = it.message, needsInput = it.needsInput)
                     },
                 parts = explained.parts.map { (part, from) -> FormulaTextPart(span = part.span.toSkir(), type = part.type, from = from) },
+                notes = explained.notes.map { FormulaTextNote(span = it.span.toSkir(), message = it.message, other = it.other) },
             )
         } catch (stale: StaleOperationObservation) {
             ExplainFormulaResponse.createStaleObservationError(actual = AuthoringObservationId(value = stale.actual))

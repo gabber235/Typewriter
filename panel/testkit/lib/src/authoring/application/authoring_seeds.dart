@@ -72,7 +72,6 @@ final class Page {
     required this.name,
     this.bookId,
     this.chapter = "",
-    this.priority = 0,
     this.kind = "page",
   });
 
@@ -82,14 +81,12 @@ final class Page {
   final skir.ResourceId? bookId;
   final String name;
   final String chapter;
-  final int priority;
 
   Page copyWith({
     skir.ResourceId? pageId,
     skir.ResourceId? bookId,
     String? name,
     String? chapter,
-    int? priority,
     String? kind,
   }) => Page(
     kind: kind ?? this.kind,
@@ -97,7 +94,6 @@ final class Page {
     bookId: bookId ?? this.bookId,
     name: name ?? this.name,
     chapter: chapter ?? this.chapter,
-    priority: priority ?? this.priority,
   );
 }
 

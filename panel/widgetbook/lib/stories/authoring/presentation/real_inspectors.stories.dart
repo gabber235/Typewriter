@@ -317,12 +317,12 @@ Widget pageChangedBySomeoneElseUseCase(BuildContext context) {
       bothChange(
         resource,
         mine: (edit) => edit.set(
-          authoredFieldLocation(resource, ["priority"]),
-          skir.DataValue.wrapInteger("5"),
+          authoredFieldLocation(resource, ["name"]),
+          skir.DataValue.wrapStringValue("The keeper asks"),
         ),
         theirs: (edit) => edit.set(
-          authoredFieldLocation(resource, ["priority"]),
-          skir.DataValue.wrapInteger("2"),
+          authoredFieldLocation(resource, ["name"]),
+          skir.DataValue.wrapStringValue("A favour for the keeper"),
         ),
       ),
     ],

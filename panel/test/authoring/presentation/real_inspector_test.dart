@@ -420,12 +420,12 @@ void main() {
         bothChange(
           resource,
           mine: (edit) => edit.set(
-            authoredFieldLocation(resource, ["priority"]),
-            skir.DataValue.wrapInteger("5"),
+            authoredFieldLocation(resource, ["name"]),
+            skir.DataValue.wrapStringValue("Mine"),
           ),
           theirs: (edit) => edit.set(
-            authoredFieldLocation(resource, ["priority"]),
-            skir.DataValue.wrapInteger("2"),
+            authoredFieldLocation(resource, ["name"]),
+            skir.DataValue.wrapStringValue("Theirs"),
           ),
         ),
       ],

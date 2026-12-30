@@ -86,10 +86,12 @@ class SourceFormulaEnvironment(
     override fun reference(target: AuthorResourceId): ReferencedValue? {
         if (at == null) return null
         val type = reads.read(NamedAs(target.toSkir())) ?: return null
-        if (!values.writable(target.toSkir())) return ReferencedValue(type)
+        if (!values.hasRows(target.toSkir())) return ReferencedValue(type)
         val fields = (reads.read(HoldsOf(target.toSkir())) as? VariableHolds.Things)?.fields?.associate { it.name to it.type }
+        val given = values.isGiven(target.toSkir())
         val row = if (fields == null) rowType(target.toSkir()) else type
-        return ReferencedValue(type, values.variableKeys(target).associate { it.name to it.type }, row, fields)
+        val keys = values.variableKeys(target).associate { it.name to it.type }
+        return ReferencedValue(type, keys, row.takeUnless { given }, fields, ofGame = given)
     }
 
     override fun isComputed(target: AuthorResourceId): Boolean =
@@ -141,7 +143,7 @@ data class NamedAs(
     override fun compute(): TypeUse? {
         val values = valuesOf(reads)
         val checked = values.resourceType(resource) ?: return null
-        if (values.writable(resource)) {
+        if (values.hasRows(resource)) {
             return when (val holds = reads.read(HoldsOf(resource))) {
                 is VariableHolds.One -> holds.type
                 is VariableHolds.Things -> thingType(resource)

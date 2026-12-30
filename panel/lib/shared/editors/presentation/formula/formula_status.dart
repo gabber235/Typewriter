@@ -1,7 +1,7 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The line below a formula: what is wrong with it and how to fix that, or else
-/// what it gives.
+/// what a person may not expect of it, or else what it gives.
 ///
 /// It is always there, so nothing below it moves when a person starts to write
 /// or makes a mistake.
@@ -38,6 +38,12 @@ class FormulaStatus extends HookWidget {
         more: advice == null ? 0 : more,
         fix: session.canWrite ? advice?.fix : null,
         onFix: session.take,
+      );
+    } else if (session.notes.isNotEmpty) {
+      line = _Notes(
+        session.notes,
+        key: ValueKey(session.notes.map((it) => it.message).join()),
+        onFix: session.canWrite ? session.take : null,
       );
     } else {
       final empty = session.text.text.trim().isEmpty;
@@ -89,6 +95,37 @@ class _Says extends StatelessWidget {
       maxLines: 2,
     ),
   );
+}
+
+/// What a person may not expect of the formula, each with what to write to get
+/// the other thing.
+class _Notes extends StatelessWidget {
+  const _Notes(this.notes, {required this.onFix, super.key});
+
+  final List<FormulaAdvice> notes;
+  final ValueChanged<FormulaCorrection>? onFix;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = helperTextStyleOf(context).resolve({});
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.space1,
+      children: [
+        for (final (index, note) in notes.indexed) ...[
+          FormulaWords(note.message, style: style, maxLines: 4),
+          if ((onFix, note.fix) case (final onFix?, final fix?))
+            Button(
+              label: fix.does,
+              size: ButtonSize.small,
+              command: index == 0 ? FieldCommands.fixFormula : null,
+              icon: const Icon(Icons.swap_horiz_rounded),
+              onPressed: () => onFix(fix),
+            ),
+        ],
+      ],
+    );
+  }
 }
 
 class _Problem extends StatelessWidget {

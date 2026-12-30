@@ -16,6 +16,7 @@ export "field_finder.dart";
 export "in_place_writer.dart";
 export "incoming_links_table.dart";
 export "link_inputs_editor.dart";
+export "override_target_editor.dart";
 export "player_head.dart";
 export "player_selector.dart";
 export "player_shortcuts.dart";

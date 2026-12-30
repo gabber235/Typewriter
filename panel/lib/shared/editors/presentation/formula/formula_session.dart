@@ -72,6 +72,7 @@ final class FormulaSession extends ChangeNotifier {
 
   List<skir.FormulaTextProblem> _problems = const [];
   List<skir.FormulaTextPart> _parts = const [];
+  List<skir.FormulaTextNote> _notes = const [];
   List<skir.FormulaCompletion> _names = const [];
   List<TextRange> _places = const [];
 
@@ -106,6 +107,24 @@ final class FormulaSession extends ChangeNotifier {
             _problems.any((it) => it.needsInput) =>
       turn,
     _ => null,
+  };
+
+  /// What a person may not expect of the text as it is now, with what to write
+  /// instead. Nothing is wrong with it.
+  List<FormulaAdvice> get notes => switch (_answer) {
+    (:final source, turn: _) when source == text.text && !_busy => [
+      for (final note in _notes)
+        FormulaAdvice(
+          at: _rangeOf(note.span),
+          message: note.message,
+          fix: FormulaCorrection(
+            "Use ${note.other}",
+            at: _rangeOf(note.span),
+            insert: note.other,
+          ),
+        ),
+    ],
+    _ => const [],
   };
 
   /// What the Realm says about the parts of the text.
@@ -417,6 +436,7 @@ final class FormulaSession extends ChangeNotifier {
       if (turn != _turn || _disposed || answer == null) return;
       _problems = answer.problems.toList();
       _parts = answer.parts.toList();
+      _notes = answer.notes.toList();
       _answer = (source: source, turn: turn);
     } on Object {
       // The formula is checked without it once it is saved.

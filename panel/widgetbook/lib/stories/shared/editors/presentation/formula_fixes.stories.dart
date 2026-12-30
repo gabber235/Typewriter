@@ -63,6 +63,7 @@ class _Written extends HookWidget {
               ),
           ],
           parts: const [],
+          notes: const [],
         ),
         fix: fix,
       ),

@@ -15,6 +15,7 @@ import com.typewritermc.formula.check.FieldRead
 import com.typewritermc.formula.check.FunctionCall
 import com.typewritermc.formula.check.FunctionReference
 import com.typewritermc.formula.check.LocalRead
+import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.check.ResourceRead
 import com.typewritermc.formula.check.ThingRead
 import com.typewritermc.formula.check.readType
@@ -156,6 +157,10 @@ internal fun readsBeyondContent(formula: CheckedFormula?): Set<String> {
     return sources.beyond + sources.variables.map { "the variable `${environment.resourceName(it.toResourceId())}`" }
 }
 
+/** Whether [formula] reads something the game says, such as the weather, also through a definition. */
+context(reads: RealmReads)
+internal fun readsTheGame(formula: CheckedFormula?): Boolean = sourcesOf(formula).given.isNotEmpty()
+
 /** Where [formula] gets what it reads. In a rule on [judged], the fields of the `value` it is given are no read of that. */
 context(reads: RealmReads)
 private fun sourcesOf(
@@ -213,6 +218,9 @@ private class FormulaSources(
 
     /** The variables of which it reads what is stored. */
     val variables = linkedSetOf<ResourceId>()
+
+    /** What it reads that the game says, which the realm cannot ask. */
+    val given = linkedSetOf<ResourceId>()
     val content = linkedSetOf<ValueLocation>()
 
     /** The fields read through a reference, of a resource that is not named where it is read. */
@@ -229,9 +237,9 @@ private class FormulaSources(
         when (expression) {
             is FunctionCall -> called(expression.function)
             is FunctionReference -> called(expression.function)
-            is ResourceRead -> exported(expression.id.toSkir())
+            is ResourceRead -> exported(expression.id.toSkir(), expression.asked)
             is FieldRead -> field(expression, partly)
-            is ThingRead -> if (!expression.isKey && !expression.isJudged()) variables += expression.variable.toSkir()
+            is ThingRead -> thing(expression)
             is EveryRow -> variables += expression.variable.toSkir()
             else -> Unit
         }
@@ -246,14 +254,45 @@ private class FormulaSources(
         if (function.live != null) beyond += "the live value `${function.name}`"
     }
 
-    /** What naming [resource] reads: its export. One that exports nothing gives a reference, which reads nothing. */
-    private fun exported(resource: ResourceId) {
-        if (values.writable(resource)) {
-            variables += resource
-        } else {
-            values.export(resource)?.let(::formulasAt)
+    private fun thing(read: ThingRead) {
+        val variable = read.variable.toSkir()
+        when {
+            read.isKey -> Unit
+            read.asked.isOverridden -> beyond += overridden(variable)
+            !read.isJudged() -> variables += variable
         }
     }
+
+    /** What naming [resource] reads: its export. One that exports nothing gives a reference, which reads nothing. */
+    private fun exported(
+        resource: ResourceId,
+        asked: ReadAs?,
+    ) {
+        when {
+            !values.hasRows(resource) -> {
+                values.export(resource)?.let(::formulasAt)
+            }
+
+            values.isGiven(resource) -> {
+                given += resource
+                beyond += "`${nameOf(resource)}`, which only a server knows"
+            }
+
+            asked.isOverridden -> {
+                beyond += overridden(resource)
+            }
+
+            else -> {
+                variables += resource
+            }
+        }
+    }
+
+    private val ReadAs?.isOverridden: Boolean get() = this == ReadAs.CURRENT || this == ReadAs.OVERRIDDEN
+
+    private fun overridden(variable: ResourceId) = "what overrides make of `${nameOf(variable)}`, only what is saved"
+
+    private fun nameOf(resource: ResourceId) = SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())
 
     /**
      * What reading a field of a resource reads: its formula when the resource is named here. Which resource any other

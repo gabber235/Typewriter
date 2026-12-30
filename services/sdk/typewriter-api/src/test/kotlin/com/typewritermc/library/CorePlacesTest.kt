@@ -266,7 +266,7 @@ val CorePlacesTest by testSuite {
             assembly.buildBook {
                 button(
                     literal("Create"),
-                    createResource(type = TagDefinition.id, owner = null) { PageFields.priority(literal(1)) },
+                    createResource(type = TagDefinition.id, owner = null) { BookFields.title(literal("Intro")) },
                 )
             }
         }.message shouldContain "is not a field of"
@@ -274,14 +274,14 @@ val CorePlacesTest by testSuite {
 
     test("a create action preset whose value does not match its field is refused") {
         @Suppress("UNCHECKED_CAST")
-        val wrongPriority = literal("high") as com.typewritermc.expression.Expr<Int, Handled>
+        val wrongName = literal(1) as com.typewritermc.expression.Expr<String, Handled>
         shouldThrow<IllegalArgumentException> {
             assembly.buildBook {
                 button(
                     literal("Create"),
-                    createResource(type = PageDefinition.id, owner = BookFields.pages) { PageFields.priority(wrongPriority) },
+                    createResource(type = PageDefinition.id, owner = BookFields.pages) { PageFields.name(wrongName) },
                 )
             }
-        }.message shouldBe "Invalid [4,[5,[3]]] expression: incompatible_expression_result_type."
+        }.message shouldBe "Invalid [4,3] expression: incompatible_expression_result_type."
     }
 }

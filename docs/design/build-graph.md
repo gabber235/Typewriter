@@ -20,7 +20,6 @@ At `5286a04be74` on `features/v1`, node 10 (#684) and the [live gameplay and edi
 | 11 · being built | See [node 11](#node-11) | Nothing. Both halves are designed: [chains](events-and-handlers.md#chain) and [variables](stored-data.md#variables). |
 | 13 | Imports, in [four pieces](book-composition.md#part-1-in-pieces). The list and the one place that answers what a book sees come first. | The dot form of variables of another book needs 11. |
 | 14 | `PaperWire` and the wire sources, on the text and position types of #684. | Nothing. 14b and 15w follow it. |
-| 15 · designed, next after 11 | An [Override](overrides.md) on a variable: a gate that reads as open while somebody stands on a plate. | 11 has to be merged, since it needs its variables with keys and fields. |
 | 16 · to be designed again | Interactions, dialogues, waits, scenes and playing together get one new design, in a topic of their own. | That design, then 11 and 15. Nodes 16d, 17, 18a, 18b, 18c and 31b wait for it. |
 | 20, 22, 24, 29 | No rough design yet. Their needs are guesses, and all of them are merged. For 29 that holds for the skeleton only. | Their rough design. |
 | Panel | Player controls shipped in #671, and the formula editor and creating event entries in #684. | The redesign P still gates what remains of 2, 9p and 10p. |
@@ -175,7 +174,7 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 13 | [Imports](book-composition.md#imports): books and tags, with excludes, on books and configuration sets, and the check that a book uses only what it imports. The error for a book that a server misses waits until servers select their books | 1b, 4, 12, G; finish 11 | realm, engine, panel | built, except that error |
 | 14 | Packets: `PaperWire`, wire sources and verdicts, version layers against Paper internals | 3, 4, 10A, G | engine, codegen | roughly designed |
 | 14b | Base of per viewer entities: `FakeEntity` with spawn, move, remove, `lookThrough` | 14, G | engine | roughly designed |
-| 15 | [Overrides](overrides.md): a variable or a thing of the game that reads as something else for a while. The entry, three values, one priority, events, the first things of the game and those that are given back | 6, 8, 10A, 11, 12, G; finish 10B (hotbar slot) | engine, realm, codegen, panel | designed, not built. Starts when 11 is merged |
+| 15 | [Overrides](overrides.md): a variable or a thing of the game that reads as something else for a while. The entry, three values, one priority, events, the first things of the game and those that are given back | 6, 8, 10A, 11, 12, G; finish 10B (hotbar slot) | engine, realm, codegen, panel | built (#718) |
 | 15w | Wire displays: sidebar and the action bar block | 14, 15, G | engine | roughly designed |
 | 5 | Commands a player has for a while, content commands, the wrap over other plugins, `/tw fire` | 4, 6, 15, 9a, G | engine, realm, codegen | roughly designed |
 | 16 | Interactions core: steps, `StepRules`, `Running`, `Queued`, clashes, the queue, `Holder`, rejoin. To be rethought as a whole before it is built, with [several players in one interaction](interactions.md#several-players-in-one-interaction) | 7, 8, 11, 15, G | realm, engine | to be designed again, do not build from the records |

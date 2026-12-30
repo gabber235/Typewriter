@@ -28,6 +28,10 @@ import com.typewritermc.engine.minecraft.space.Position
 import com.typewritermc.engine.minecraft.space.Vec3
 import com.typewritermc.engine.minecraft.space.World
 import com.typewritermc.engine.minecraft.text.RichText
+import com.typewritermc.engine.overrides.during
+import com.typewritermc.engine.overrides.name
+import com.typewritermc.engine.overrides.overrideEntry
+import com.typewritermc.engine.overrides.result
 import com.typewritermc.engine.pages.chapter
 import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
@@ -36,6 +40,11 @@ import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.variable
+import com.typewritermc.extensions.basic.entries.manifest.during
+import com.typewritermc.extensions.basic.entries.manifest.footer
+import com.typewritermc.extensions.basic.entries.manifest.header
+import com.typewritermc.extensions.basic.entries.manifest.name
+import com.typewritermc.extensions.basic.entries.manifest.tabListEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.addPotionEffectActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.amount
 import com.typewritermc.extensions.basic.entries.sequence.actions.applyVelocityActionEntry
@@ -89,9 +98,9 @@ import com.typewritermc.types.Color
 import com.typewritermc.types.Icon
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
-import skirout.editor.v1.type_catalog.ScalarKind
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import skirout.editor.v1.type_catalog.ScalarKind
 
 private val moment = ScalarKind.TIMESTAMP.use
 
@@ -316,6 +325,20 @@ internal fun SetupList<Book>.workshop() =
                     criterion(Var.Computed(boundFormula("visits >= 10", mapOf("visits" to visits.id.toSkir()))))
                     handle
                 }
+            elements.overrideEntry<Int>("guest", wholeNumber) {
+                placement = GraphPlacement(x = 0, y = 3, width = 4)
+                name("guests_of_the_fair")
+                variable = visits
+                during(Var.Value(true))
+                result(Var.Computed(Formula("value + 5")))
+            }
+            elements.tabListEntry("tabs") {
+                placement = GraphPlacement(x = 0, y = 6, width = 4)
+                name("harbour_list")
+                during(Var.Value(true))
+                header(Var.Value(RichText("<gold>The harbour</gold>")))
+                footer(Var.Value(RichText("Mind the <blue>wet planks</blue>")))
+            }
             elements.triggerAudienceEntry("harbour") {
                 placement = GraphPlacement(x = 0, y = 0, width = 4)
                 name("in_the_harbour")

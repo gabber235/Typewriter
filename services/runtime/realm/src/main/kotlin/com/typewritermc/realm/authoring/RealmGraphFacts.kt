@@ -1,6 +1,5 @@
 package com.typewritermc.realm.authoring
 
-import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.authoredTypeAt
 import com.typewritermc.authoring.edit.CounterpartBinding
 import com.typewritermc.authoring.edit.RESOURCE_SELECTION_INPUT
@@ -92,7 +91,7 @@ internal class RealmGraphFacts(
 
     override fun isSingleton(id: AuthorResourceId): Boolean {
         val type = typeOf(id.toSkir()) ?: return false
-        return type == catalog.realmRoot || catalog.checked.isNominalSubtype(type, RealmSectionDefinition.id)
+        return singletonKey(type, catalog.checked) != null
     }
 
     override fun linkTargetsOf(ids: List<AuthorResourceId>): Sequence<AuthorResourceId> = linkTargets(ids.toSkir()).toResourceIds()

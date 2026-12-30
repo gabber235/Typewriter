@@ -4,12 +4,19 @@ import com.destroystokyo.paper.event.server.ServerTickEndEvent
 import com.typewritermc.engine.events.TickEnds
 import com.typewritermc.engine.minecraft.item.Hands
 import com.typewritermc.engine.minecraft.item.Inventory
+import com.typewritermc.engine.minecraft.player.CanBeLocked
 import com.typewritermc.engine.minecraft.player.CanBurn
 import com.typewritermc.engine.minecraft.player.CanMove
 import com.typewritermc.engine.minecraft.player.CanSwitchServer
+import com.typewritermc.engine.minecraft.player.GameMode
+import com.typewritermc.engine.minecraft.player.HasGameMode
+import com.typewritermc.engine.minecraft.player.HasHotbar
 import com.typewritermc.engine.minecraft.player.HasInventory
+import com.typewritermc.engine.minecraft.player.HasOwnWorld
 import com.typewritermc.engine.minecraft.player.HasPotionEffects
 import com.typewritermc.engine.minecraft.player.HasRichChat
+import com.typewritermc.engine.minecraft.player.HasTabList
+import com.typewritermc.engine.minecraft.player.Hotbar
 import com.typewritermc.engine.minecraft.player.TargetBlock
 import com.typewritermc.engine.minecraft.space.Location
 import com.typewritermc.engine.minecraft.space.Position
@@ -35,7 +42,7 @@ import com.typewritermc.identity.minecraftSession
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.FluidCollisionMode
-import org.bukkit.GameMode
+import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Player
 import org.bukkit.event.Cancellable
 import org.bukkit.event.EventPriority
@@ -226,6 +233,17 @@ private data class OpenSource<E : TypewriterEvent>(
     val served: Set<Identity?>,
 )
 
+/** What overrides can make another one for a player. */
+internal class PaperShown(
+    world: PaperOwnWorld,
+    body: PaperOwnBody,
+    hotbar: PaperOwnHotbar,
+) : HasOwnWorld by world,
+    HasTabList by world,
+    HasGameMode by body,
+    CanBeLocked by body,
+    HasHotbar by hotbar
+
 /** The live object of an online protagonist on this Paper: a player that can be messaged, moved and changed. */
 class PaperProtagonist private constructor(
     val player: Player,
@@ -233,12 +251,18 @@ class PaperProtagonist private constructor(
     inventory: PaperInventory,
     effects: PaperPotionEffects,
     servers: PaperServerSwitch,
+    shown: PaperShown,
 ) : HasRichChat,
     CanMove by body,
     CanBurn by body,
     HasInventory by inventory,
     HasPotionEffects by effects,
-    CanSwitchServer by servers {
+    CanSwitchServer by servers,
+    HasOwnWorld by shown,
+    HasTabList by shown,
+    HasGameMode by shown,
+    CanBeLocked by shown,
+    HasHotbar by shown {
     internal constructor(
         player: Player,
         plugin: Plugin,
@@ -250,6 +274,7 @@ class PaperProtagonist private constructor(
         PaperInventory(player, plugin, items, stacks),
         PaperPotionEffects(player, plugin),
         PaperServerSwitch(player, plugin),
+        PaperShown(PaperOwnWorld(player, plugin), PaperOwnBody(player, plugin), PaperOwnHotbar(player, plugin, items)),
     )
 
     override fun send(message: String) = player.sendMessage(Component.text(message))
@@ -292,10 +317,25 @@ class PaperPlayerState internal constructor(
     val session: Session get() = player.session
     val name: String get() = player.name
     val health: Double get() = player.health
-    val gameMode: GameMode get() = player.gameMode
+
+    /** The game mode the player gets back when no override gives them another. */
+    val ownGameMode: GameMode get() = player.ownGameMode.typed
+
+    /** Whether it rains in the player's world, whatever they are shown. */
+    val raining: Boolean get() = player.world.hasStorm()
+
+    /** The time of day in the player's world in ticks, whatever they are shown. */
+    val worldTime: Int get() = player.world.time.toInt()
+
+    /** How fast the player walks before anything changes it, whatever Typewriter makes of it. */
+    val walkSpeed: Double get() = player.getAttribute(Attribute.MOVEMENT_SPEED)?.baseValue ?: 0.0
+
     val position: Position get() = player.location.position
     val rotation: Rotation get() = position.let { Rotation(it.yaw, it.pitch) }
     val inventory: Inventory get() = stacks.inventory(player)
+
+    /** The items the player has in their hotbar once nothing was lent to them. One that cannot be fully read is left out. */
+    val ownHotbar: Hotbar get() = stacks.ownHotbar(player)
 
     /** What the player holds in both hands, or null when an item there cannot be fully read. */
     val hands: Hands? get() = stacks.hands(player)

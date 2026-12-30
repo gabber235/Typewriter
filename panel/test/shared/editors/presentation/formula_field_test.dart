@@ -21,6 +21,21 @@ final _means = skir.FormulaExplanation(
     skir.FormulaTextPart(span: _span(0, 13), type: "Int", from: null),
     skir.FormulaTextPart(span: _span(0, 6), type: "Player", from: "start"),
   ],
+  notes: [],
+);
+
+/// What a Realm says about `coins + 1` in changes, while an override changes
+/// what `coins` reads as.
+final _saved = skir.FormulaExplanation(
+  problems: [],
+  parts: [],
+  notes: [
+    skir.FormulaTextNote(
+      span: _span(0, 5),
+      message: "This reads what is saved.",
+      other: "coins.current",
+    ),
+  ],
 );
 
 const _names = {
@@ -80,9 +95,11 @@ final class _Formula {
                   complete: _complete,
                   explain: (source) async {
                     asked.add(source);
-                    return source == "player + bous"
-                        ? _means
-                        : skir.FormulaExplanation.defaultInstance;
+                    return switch (source) {
+                      "player + bous" => _means,
+                      "coins + 1" => _saved,
+                      _ => skir.FormulaExplanation.defaultInstance,
+                    };
                   },
                   watch: _watchers[player],
                 ),
@@ -184,6 +201,23 @@ void main() {
     await formula.panel.activateWithScreenReader("Change it to bonus");
     expect(formula.field.value, "player + bonus");
     expect(formula.saved, ["player + bonus"]);
+  });
+
+  testWidgets("one press writes what a note offers in place of what it is "
+      "about", (tester) async {
+    final formula = await _Formula.show(tester);
+    await formula.field.focus();
+    await formula.edit("coins + 1");
+    await formula.explanation.answered();
+    await formula.rest();
+    expect(formula.underlined, isEmpty);
+    expect(find.text("This reads what is saved."), findsOneWidget);
+
+    await formula.panel.activateWithScreenReader("Use coins.current");
+    await formula.explanation.answered();
+    expect(formula.field.value, "coins.current + 1");
+    expect(formula.saved.last, "coins.current + 1");
+    expect(find.text("This reads what is saved."), findsNothing);
   });
 
   testWidgets("a shortcut says what stands at the caret, and at each place it "

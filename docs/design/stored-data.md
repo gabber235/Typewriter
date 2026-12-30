@@ -420,7 +420,7 @@ A line in the same `Changes` that uses the thing after its drop is an error. Whe
 
 ### Reading as something else for a while
 
-An [Override](overrides.md) makes a variable read as another value while a formula is true, without saving anything. `coins.saved`, `coins.current` and `coins.overridden` give each side. Just `coins` is the current value, except in `Changes` and requirements, where it is the saved one. Designed, not built.
+An [Override](overrides.md) makes a variable read as another value while a formula is true, without saving anything. `coins.saved`, `coins.current` and `coins.overridden` give each side. Just `coins` is the current value, except in `Changes` and requirements, where it is the saved one.
 
 ### In another book
 
@@ -476,7 +476,7 @@ triggers   Praise
 - **Other values** are read as they are when it runs, not as they were at the change.
 - **The book** decides for the player when it runs. A variable without a player has nobody to ask, so its event runs whatever the book says. With two players among the keys, such as `debt(from, to)`, the protagonist that each link fills in decides for the entry behind it, as in [any chain](events-and-handlers.md#firing-and-triggered).
 - **Links** start on the engine that holds the player, after its reads see what the changes wrote, and nowhere when the player is not there. They are told once, with the rows the engine [follows](#where-values-live-at-runtime). What reaches an engine while it renews that follow waits for the rows that cover it. What was sent while it was disconnected is lost. Without a player among the keys the links start once, on the [server the event names](#which-server), and that start is stored together with the change. The links give a `protagonist` only when a key has that name, and otherwise each key goes by its own name, as `from` and `to`. Each change starts them on its own, also when several come in one tick (decided 2026-12-28, built and not merged). A refusal starts the refused links.
-- **What starts it** will be a choice, [Runs When](overrides.md#events): it reads differently, a save changes it, an override begins, or an override ends. For a save, `value` and `previous` are the saved value. For the other three they are what the variable reads as, and a save that reads the same as before does not start the first. Designed, not built. Today it follows saves, as described here.
+- **What starts it** is a choice, [Runs When](overrides.md#events): it reads differently, a save changes it, an override begins, or an override ends. For a save, `value` and `previous` are the saved value. For the other three they are what the variable reads as, and a save that reads the same as before does not start the first.
 
 A creator is told while writing when an event cannot work: it reads something its variable does not give, such as a `protagonist` when no key is called that, or its changes lead back to what starts it. With fields those are the fields its condition reads, so an event on `kills` may write `trophies` of the same thing.
 

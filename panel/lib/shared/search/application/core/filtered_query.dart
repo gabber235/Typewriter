@@ -294,9 +294,10 @@ final class FilteredQuery {
   }
 
   /// [text] with a sign that ends every word in the place of its filters.
-  String _withoutMarks(String text) =>
-      [for (final char in text.split("")) marks.containsKey(char) ? "&" : char]
-          .join();
+  String _withoutMarks(String text) => [
+    for (final char in text.split(""))
+      if (marks.containsKey(char)) "&" else char,
+  ].join();
 
   FilteredQuery _with(String field, int cursor) => FilteredQuery(
     definitions,

@@ -185,7 +185,6 @@ AuthoringDocument realmDocument({
     record(page.pageId, page.kind, {
       "name": skir.DataValue.wrapStringValue(page.name),
       "chapter": skir.DataValue.wrapStringValue(page.chapter),
-      "priority": _integer(page.priority),
       "book": backReference(page.bookId, _bookPages),
     });
   }
@@ -194,7 +193,6 @@ AuthoringDocument realmDocument({
       "name": skir.DataValue.wrapStringValue(scene.name),
       if (scenesInBooks) ...{
         "chapter": skir.DataValue.wrapStringValue(scene.chapter),
-        "priority": _integer(0),
         "book": backReference(scene.bookId, _bookPages),
       },
       "tracks": links(
@@ -432,7 +430,6 @@ CheckedEditorCatalog libraryCatalog({
     "page": {
       "name": text,
       "chapter": text,
-      "priority": integer,
       "book": _template("bookPagesBackLink"),
     },
     "scene": {"name": text, "tracks": _template("sceneTracksCollection")},

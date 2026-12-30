@@ -60,6 +60,7 @@ enum _Shown {
   template("Text with values", "Message", "String", HarbourFormulas.template),
   long("Long", "Reward", "Int", HarbourFormulas.long),
   mistake("With a misspelled name", "Reward", "Int", HarbourFormulas.mistake),
+  saved("Reads what is saved", "Reward", "Int", HarbourFormulas.saved),
   suggesting("While typing a name", "Reward", "Int", "keeper_reward * 2"),
   calling("While writing a call", "Reward", "Int", "max(coins, )"),
   explained("Mouse on a name", "Reward", "Int", "keeper_reward * 2"),
@@ -74,7 +75,7 @@ enum _Shown {
 
   List<Press> get presses => switch (this) {
     short || template || long || empty => const [],
-    mistake => [Press.first<EditableText>()],
+    mistake || saved => [Press.first<EditableText>()],
     suggesting => [
       Press.first<EditableText>(),
       Press.typing("keeper_reward + m"),

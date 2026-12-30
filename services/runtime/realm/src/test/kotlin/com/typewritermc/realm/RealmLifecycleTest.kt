@@ -15,6 +15,7 @@ import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.ProviderOrigin
 import com.typewritermc.discovery.assemble
 import com.typewritermc.discovery.contributionKey
+import com.typewritermc.game.GameDefinition
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ContributionName
 import com.typewritermc.imprint.ContributionSourceId
@@ -448,6 +449,7 @@ val RealmLifecycleTest by testSuite {
                     listOf(
                         RealmRootDefinition.id,
                         ConfigurationsDefinition.id,
+                        GameDefinition.id,
                         LibraryDefinition.id,
                         SavedSearchesDefinition.id,
                         TaxonomyDefinition.id,

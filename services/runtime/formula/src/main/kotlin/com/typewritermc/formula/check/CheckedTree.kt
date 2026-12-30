@@ -40,7 +40,8 @@ data class LocalRead(
 
 /**
  * What naming the resource [id] gives. A variable gives what is kept for its [keys], by the name of each key, and takes a
- * key that is not among them from where the formula runs. With [safe], a null key gives null.
+ * key that is not among them from where the formula runs. With [safe], a null key gives null. [asked] is which value of a
+ * variable it says it wants, if it says so.
  */
 data class ResourceRead(
     val id: ResourceId,
@@ -48,6 +49,7 @@ data class ResourceRead(
     override val span: TextSpan,
     val keys: Map<String, CheckedExpression> = emptyMap(),
     val safe: Boolean = false,
+    val asked: ReadAs? = null,
 ) : CheckedExpression {
     override val parts: List<CheckedExpression> get() = keys.values.toList()
 }
@@ -68,7 +70,7 @@ data class FieldRead(
 
 /**
  * What the thing [target] has stored in its field [name] or, with [isKey], what that key of it says. It is a thing of
- * [variable]. With [safe], no thing gives null.
+ * [variable]. With [safe], no thing gives null. [asked] is which value of the field it says it wants, if it says so.
  */
 data class ThingRead(
     val target: CheckedExpression,
@@ -78,6 +80,7 @@ data class ThingRead(
     val safe: Boolean,
     override val type: TypeUse,
     override val span: TextSpan,
+    val asked: ReadAs? = null,
 ) : CheckedExpression {
     override val parts: List<CheckedExpression> get() = listOf(target)
 }

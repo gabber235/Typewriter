@@ -285,7 +285,7 @@ val EventRuntimeTest by testSuite {
         }
     }
 
-    test("a rule entry decides only on the event it is about, with its page priority") {
+    test("a rule entry decides only on the event it is about, with its priority") {
         val pokes = plainSource(Poke::class)
         EventHarness(
             pokes,

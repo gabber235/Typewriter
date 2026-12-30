@@ -6,6 +6,7 @@ import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaLimits
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedExpression
+import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.identity.Engine
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
@@ -96,18 +97,21 @@ interface EvaluationEnvironment : EvaluationValues {
 
     /**
      * What naming [resource] gives: its exported value, or a Ref to it when it exports nothing. A variable gives what is
-     * kept for [keys], and takes every other key from where the formula runs.
+     * kept for [keys], and takes every other key from where the formula runs. [asked] says which value of it, and without it
+     * this gives the one that fits where the formula stands.
      */
     fun exported(
         resource: ResourceId,
         keys: Map<String, Any?> = emptyMap(),
+        asked: ReadAs? = null,
     ): Any?
 
-    /** The field or key called [name] of [thing], a thing of [variable]. */
+    /** The field or key called [name] of [thing], a thing of [variable]. [asked] is as for [exported]. */
     fun partOf(
         variable: ResourceId,
         thing: Any,
         name: String,
+        asked: ReadAs? = null,
     ): Any? = error("What a thing has is read where stored data is.")
 
     /**

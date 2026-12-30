@@ -7,6 +7,7 @@ import com.typewritermc.events.StoredVariableFields
 import com.typewritermc.formula.Fields
 import com.typewritermc.formula.HeldField
 import com.typewritermc.formula.chain.parameters
+import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.execution.holdsFields
 import com.typewritermc.formula.execution.variableRows
 import com.typewritermc.formula.execution.variablesOfThings
@@ -39,7 +40,7 @@ internal data class HoldsFindings(
     RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
-        if (!valuesOf(reads).writable(resource)) return emptyList()
+        if (!valuesOf(reads).hasRows(resource)) return emptyList()
         val at = valuesOf(reads).variableRows(resource.toResourceId()).path.on(resource)
         val holds = read(at) ?: return emptyList()
         if (!holdsFields(resource)) return listOfNotNull(unfitThing(holds, at))
@@ -59,6 +60,13 @@ internal data class HoldsFindings(
     ): ContentFinding? {
         val name = (read(at) as? DataValue.StringValueWrapper)?.value ?: return null
         if (name.isBlank()) return ContentFinding(FIELD_NAME, "A field needs a name.", at)
+        if (ReadAs.of(name) != null) {
+            return ContentFinding(
+                FIELD_NAME,
+                "`$name` right behind a variable says which value of it you want, so no field can be called that.",
+                at,
+            )
+        }
         val other = taken.putIfAbsent(name, "Another field")
         if (other != null) return ContentFinding(FIELD_NAME, "$other is already called `$name`.", at)
         if (valuesOf(reads).names(at, name).none { isKeyedByThis(it) }) return null
@@ -68,7 +76,7 @@ internal data class HoldsFindings(
 
     context(reads: RealmReads)
     private fun isKeyedByThis(variable: ResourceId): Boolean {
-        if (!valuesOf(reads).writable(variable)) return false
+        if (!valuesOf(reads).hasRows(variable)) return false
         val first = read(StoredVariableFields.keys.path.on(variable))?.parameters()?.firstOrNull() ?: return false
         return first.type.variablesOfThings() == setOf(resource)
     }
@@ -100,7 +108,7 @@ context(reads: RealmReads)
 internal fun thingProblem(types: List<TypeUse>): String? {
     val things = types.flatMapTo(linkedSetOf()) { it.variablesOfThings() }
     if (null in things) return "This is a thing of no variable, so nothing can be stored here."
-    val gone = things.filterNotNull().firstOrNull { valuesOf(reads).writable(it) && !holdsFields(it) } ?: return null
+    val gone = things.filterNotNull().firstOrNull { valuesOf(reads).hasRows(it) && !holdsFields(it) } ?: return null
     return "`${nameOf(gone)}` holds one value, so its name is no type."
 }
 

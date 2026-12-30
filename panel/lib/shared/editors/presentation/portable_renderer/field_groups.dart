@@ -59,7 +59,7 @@ class _NestedFields extends StatelessWidget {
 extension on PortablePresentationScope {
   /// Whether a plain number stands at [reference], one that needs little room.
   bool isPlainNumber(skir.BindingRef reference) {
-    if (this.position(reference)?.holdsFormula ?? false) return false;
+    if (position(reference)?.holdsFormula ?? false) return false;
     return switch (expectedType(reference).withoutNullableWrappers) {
       skir.TypeUse_scalarWrapper(:final value) => switch (value) {
         skir.ScalarKind_integerWrapper() ||

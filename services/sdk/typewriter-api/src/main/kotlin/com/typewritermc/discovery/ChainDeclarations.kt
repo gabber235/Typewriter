@@ -80,8 +80,9 @@ internal fun ChainDeclarations.publishedInputs(types: List<PublishedType>): Chai
     return ChainInputs(
         lists = inputs.map { ChainField(definition = it.definition, field = it.field) },
         fixed = needs.map { ChainInput(definition = it.definition, name = it.name, type = it.type) },
+        // An override fills in the keys of its variable the same way, but such a resource is no link.
         links =
-            types.mapNotNull { type ->
+            types.filter { it.searchKey == null }.mapNotNull { type ->
                 type.effectiveFields.firstOrNull { it.type == filled }?.let { ChainField(definition = type.definition.id, field = it.key) }
             },
         value = InputValueDefinition.id,

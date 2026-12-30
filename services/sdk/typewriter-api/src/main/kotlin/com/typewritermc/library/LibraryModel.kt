@@ -141,7 +141,6 @@ interface Page : CompilationUnit {
     val book: Ref<BookPages.Page, Book>
     val name: String
     val chapter: HierarchyPath
-    val priority: Int
     val elements: List<Ref<PageElements.Page, Element>>
 }
 

@@ -15,6 +15,9 @@ final class HarbourFormulas {
 
   static const mistake = "keeper_rewrad * 2";
 
+  /// Reads what is saved of a variable that an override changes.
+  static const saved = "reputation + 5";
+
   static const long = """
 // The keeper pays more when the sea is rough
 let base = keeper_reward + player.level * 2
@@ -35,6 +38,7 @@ if (coins >= 100) {
     "coins": _Named("Int", from: "coins", now: "65"),
     "keeper_reward": _Named("Int", from: "keeper_reward", now: "40"),
     "player": _Named("Player", from: "steps_ashore", now: "Ada"),
+    "reputation": _Named("Int", from: "reputation", now: "30"),
     "visits": _Named("Int", from: "visits", now: "4"),
     "weather": _Named("Weather", from: "weather", now: "Storm"),
     "Weather": _Named(null, kind: skir.FormulaCompletionKind.type),
@@ -73,6 +77,7 @@ if (coins >= 100) {
       "sneaking": _Named("Boolean", now: "false"),
       "world": _Named("World", now: "harbour"),
     },
+    "reputation": {"current": _Named("Int", now: "45")},
     "Weather": {
       "Calm": _Named("Weather"),
       "Fog": _Named("Weather"),
@@ -81,6 +86,7 @@ if (coins >= 100) {
   };
 
   static final _word = RegExp(r"(?:(\w+)\.)?(\w*)$");
+  static final _saved = RegExp(r"\breputation\b(?!\.)");
   static final _own = RegExp(r"\blet\s+(\w+)");
 
   Future<List<skir.FormulaCompletion>> _complete(
@@ -159,7 +165,20 @@ if (coins >= 100) {
         );
       }
     }
-    return skir.FormulaExplanation(problems: problems, parts: parts);
+    return skir.FormulaExplanation(
+      problems: problems,
+      parts: parts,
+      notes: [
+        for (final read in _saved.allMatches(source))
+          skir.FormulaTextNote(
+            span: skir.FormulaTextSpan(start: read.start, end: read.end),
+            message:
+                "This reads what is saved. Hero of the harbour can change what "
+                "a player sees, which is `reputation.current`.",
+            other: "reputation.current",
+          ),
+      ],
+    );
   }
 
   String _gives(String source) {

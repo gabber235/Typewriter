@@ -253,6 +253,7 @@ class EntryInputHeading extends StatelessWidget {
     required this.input,
     required this.document,
     this.open,
+    this.about,
     super.key,
   });
 
@@ -261,6 +262,9 @@ class EntryInputHeading extends StatelessWidget {
 
   /// Tells that something is not filled in yet.
   final String? open;
+
+  /// What it means that this is not filled in, when nothing is missing.
+  final String? about;
 
   @override
   Widget build(BuildContext context) {
@@ -276,6 +280,7 @@ class EntryInputHeading extends StatelessWidget {
           final type? => document.typeUseName(type),
           null => "This input has no type yet",
         }, style: quiet),
+        if (about case final about?) Text(about, style: quiet),
         if (open != null)
           Row(
             spacing: context.spacing.space1,

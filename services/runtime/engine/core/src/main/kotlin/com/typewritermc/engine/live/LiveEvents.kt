@@ -37,21 +37,17 @@ import kotlin.reflect.KClass
  *
  * It watches the values some handler could run for, and compares each settled answer with the one before. Who else reads
  * a value never matters here, so a new reader cannot look like a change. A value that starts or stops being watched, by
- * a join, a quit or a publication, is told with [Because.Tracking]; one still loading keeps its last answer.
+ * a join, a quit or a publication, is told with [Because.Tracking]; one still loading keeps its last answer. What a
+ * player is shown ends once [shownOn] lets it go.
  */
 internal class LiveEvents(
     private val graph: EngineGraph,
-    plans: List<HandlerPlan<*>>,
-    shapes: List<LiveShape<*>>,
+    private val watched: List<LivePlan>,
     bindings: EventBindings,
     eventShapes: EventShapes,
+    private val shownOn: ShownOn,
     private val fire: (Event) -> Unit,
 ) : AutoCloseable {
-    private val watched =
-        plans.mapNotNull { plan ->
-            val declaration = plan.liveSubscription ?: return@mapNotNull null
-            shapes.firstOrNull { it.declaration == declaration }?.let { shape -> LivePlan(plan, shape) }
-        }
     private val query = WatchedValues(watched, bindings, eventShapes)
     private val observing = if (watched.isEmpty()) null else graph.observe(query)
 
@@ -65,7 +61,14 @@ internal class LiveEvents(
         if (observing == null) return
         val before = answers
         val now = graph.read(query)
-        if (now === before) return
+        if (now !== before) tell(before, now)
+        shownOn.keys.forEach { key -> now[key.owner]?.get(key)?.let { follow(key, it) } }
+    }
+
+    private fun tell(
+        before: Map<Identity, Map<LiveKey<*>, Followed>>,
+        now: Map<Identity, Map<LiveKey<*>, Followed>>,
+    ) {
         answers = now
         (before.keys + now.keys).forEach { subject ->
             val earlier = before[subject].orEmpty()
@@ -93,6 +96,7 @@ internal class LiveEvents(
     ) {
         val answer = told.answer
         val previous = seen[key]?.answer ?: LiveAnswer.Absent(Because.Tracking)
+        if (shownOn.shows(key, previous, answer)) return
         if (answer == LiveAnswer.Absent(Because.Tracking)) seen -= key else seen[key] = told
         val because = ((answer as? LiveAnswer.Absent) ?: (previous as? LiveAnswer.Absent))?.because ?: Because.Value
         StoredSubscription(key.declaration)
@@ -102,6 +106,7 @@ internal class LiveEvents(
 
     override fun close() {
         observing?.close()
+        shownOn.close()
     }
 }
 
@@ -115,6 +120,13 @@ private class Told(
     val answer: LiveAnswer<Live>,
     val arrivals: List<Long?>,
 )
+
+/** The handlers among these on the lifecycle of one of the live types [shapes] describe. */
+internal fun List<HandlerPlan<*>>.live(shapes: List<LiveShape<*>>): List<LivePlan> =
+    mapNotNull { plan ->
+        val declaration = plan.liveSubscription ?: return@mapNotNull null
+        shapes.firstOrNull { it.declaration == declaration }?.let { shape -> LivePlan(plan, shape) }
+    }
 
 /** A handler on the lifecycle of the live type [shape] describes. */
 internal data class LivePlan(

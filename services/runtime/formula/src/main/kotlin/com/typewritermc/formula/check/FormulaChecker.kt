@@ -91,15 +91,18 @@ interface FormulaEnvironment {
 
 /**
  * The value an exported resource gives and the execution inputs that reading it requires. A variable that holds [fields]
- * gives the thing they belong to. [row] is what each of its stored rows is, or null when it stores nothing.
+ * gives the thing they belong to. [row] is what each of its stored rows is, or null when it stores nothing. One that is
+ * [ofGame] is up to the game, so changes cannot write it.
  */
 data class ReferencedValue(
     val type: TypeUse,
     val context: Map<String, TypeUse> = emptyMap(),
     val row: TypeUse? = null,
     val fields: Map<String, TypeUse>? = null,
+    val ofGame: Boolean = false,
 ) {
-    val stored: Boolean get() = row != null
+    /** Whether it has a value for each set of its keys, which overrides can change. */
+    val stored: Boolean get() = row != null || ofGame
 }
 
 /**

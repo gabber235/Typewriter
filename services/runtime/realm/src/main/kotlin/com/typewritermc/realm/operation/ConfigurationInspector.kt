@@ -8,6 +8,7 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.root
 import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.configurations.ConfigurationsDefinition
+import com.typewritermc.configurations.isOn
 import com.typewritermc.elements.ElementDefinition
 import com.typewritermc.formula.values.ConfigurationCursor
 import com.typewritermc.formula.values.ConfigurationDefault
@@ -58,34 +59,25 @@ internal fun AuthoringView.configurationStyles(owner: NamedTypeUse): Map<NamedTy
     if (owner.definition == ConfigurationsDefinition.id) return emptyMap()
     if (owner.definition == ConfigurationSetDefinition.id) {
         val style = owner.arguments.singleOrNull()?.named ?: return emptyMap()
-        val slot =
-            slots.values
-                .asSequence()
-                .flatten()
-                .firstOrNull { it.use.style == style } ?: return emptyMap()
+        val slot = slots.firstOrNull { it.use.style == style } ?: return emptyMap()
         return mapOf(style to slot.origin.owner)
     }
+    // An empty book or page can configure what comes in it.
+    val within =
+        when {
+            owner.definition == BookDefinition.id -> listOf(PageDefinition.id, ElementDefinition.id)
+            catalog.checked.isNominalSubtype(owner.definition, PageDefinition.id) -> listOf(ElementDefinition.id)
+            else -> emptyList()
+        }
     val candidates =
-        if (owner.definition == BookDefinition.id) {
-            // An empty book can configure future pages and elements.
-            slots
-                .filterKeys { consumer ->
-                    consumer == owner ||
-                        catalog.checked.isNominalSubtype(consumer.definition, PageDefinition.id) ||
-                        catalog.checked.isNominalSubtype(consumer.definition, ElementDefinition.id)
-                }.values
-                .flatten()
-        } else {
-            slots[owner].orEmpty()
+        slots.filter { slot ->
+            slot.use.isOn(owner, catalog.checked) || within.any { catalog.checked.isNominalSubtype(slot.use.owner.definition, it) }
         }
     return candidates.distinctBy { it.use.style }.associate { it.use.style to it.origin.owner }
 }
 
 /** Every style with a consumer can get a shared set, wherever that consumer lives. */
-internal fun AuthoringView.sharedStyles(): Set<NamedTypeUse> =
-    catalog.extensions.configurations.values
-        .flatten()
-        .mapTo(linkedSetOf()) { it.use.style }
+internal fun AuthoringView.sharedStyles(): Set<NamedTypeUse> = catalog.extensions.configurations.mapTo(linkedSetOf()) { it.use.style }
 
 /** Only a concrete nested patch opens into more fields. Collections and selected cases are atomic. */
 internal fun CheckedCatalog.contributionType(
@@ -171,7 +163,15 @@ private class ConfigurationInspector(
                 val path = parent.field(member.key)
                 val at = ValueLocation(resource = subject, path = ValuePath.root.field("values").append(path))
                 val expandable = member.type.named?.definition == StandardTypes.Patch.id
-                val layer = if (expandable) null else view.facts.value(at)?.let { InspectorLayer(at = at, value = it) }
+                val layer =
+                    if (expandable) {
+                        null
+                    } else {
+                        view.facts
+                            .value(
+                                at,
+                            )?.let { InspectorLayer(at = at, value = it, during = null, book = null) }
+                    }
                 InspectorField(path = path, type = member.type, layers = listOfNotNull(layer), expandable = expandable, canPin = false)
             }
         return InspectorSection(
@@ -205,11 +205,15 @@ private class ConfigurationInspector(
             var cursor = start
             while (true) {
                 val source = graph.read(cursor) ?: break
-                add(InspectorLayer(at = source.at, value = requireNotNull(view.facts.value(source.at))))
+                add(InspectorLayer(at = source.at, value = requireNotNull(view.facts.value(source.at)), during = null, book = null))
                 cursor = source.inherited.copy(field = start.field)
             }
             val at = ValueLocation(resource = start.sources.section, path = start.field)
             val fallback = graph.read(ConfigurationDefault(style, at))?.stored?.second
-            if (fallback != null && fallback != DataValue.UNFILLED) add(InspectorLayer(at = null, value = fallback))
+            if (fallback != null &&
+                fallback != DataValue.UNFILLED
+            ) {
+                add(InspectorLayer(at = null, value = fallback, during = null, book = null))
+            }
         }
 }

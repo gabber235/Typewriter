@@ -590,7 +590,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`PrincipalId`**: an authenticated party, `kind` plus `id` (user, service, minecraft, realm), derived from the transport credential. See [authoring-writes.md](authoring-writes.md#the-contract).
 
-**Priority (verdict)**: the inherited entry priority a verdict carries; changes apply low to high and the highest decides allow versus deny. See [events-and-handlers.md](events-and-handlers.md#verdicts).
+**Priority (verdict)**: the priority a verdict carries, which its entry gets from a [configuration](configurations.md); changes apply low to high and the highest decides allow versus deny. See [events-and-handlers.md](events-and-handlers.md#verdicts).
 
 **`produces { }`**: `dynamic()` builder declaring the chain context records an entry adds for downstream entries. See [formula-language.md](formula-language.md#dynamic-what-content-means-to-the-type-system).
 

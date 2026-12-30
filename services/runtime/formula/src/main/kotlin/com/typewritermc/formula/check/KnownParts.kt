@@ -29,10 +29,11 @@ data class ReadPart(
             val name: String,
         ) : Root
 
-        /** What the resource [id] keeps for [keys]. */
+        /** What the resource [id] keeps for [keys], or the value of it that is [asked] for. */
         data class Kept(
             val id: ResourceId,
             val keys: Map<String, ReadPart>,
+            val asked: ReadAs?,
         ) : Root
     }
 
@@ -59,13 +60,19 @@ internal fun Checker.partOf(read: CheckedExpression): ReadPart? =
 
         is ThingRead -> {
             // A change can write the field of any thing, whatever that thing is called there.
-            if (!read.isKey && writable != null) null else partOf(read.target)?.below(read.name)
+            if (!read.isKey &&
+                writable != null
+            ) {
+                null
+            } else {
+                partOf(read.target)?.below(listOfNotNull(read.name, read.asked?.word).joinToString("."))
+            }
         }
 
         is ResourceRead -> {
             val keys = read.keys.mapValues { (_, key) -> partOf(key) }
             val known = keys.filterValues { it != null }.mapValues { (_, key) -> checkNotNull(key) }
-            if (known.size < keys.size || canChange(read.id)) null else ReadPart(ReadPart.Root.Kept(read.id, known))
+            if (known.size < keys.size || canChange(read.id)) null else ReadPart(ReadPart.Root.Kept(read.id, known, read.asked))
         }
 
         else -> {

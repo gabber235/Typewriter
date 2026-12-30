@@ -116,17 +116,7 @@ extension LinkInputs on AuthoringDocument {
           EntryInput(key: input.name, name: input.name, type: input.type),
       for (final list in declared.lists)
         if (has(list.definition))
-          for (final item
-              in record.authoredField(list.field)?.authoredItems ??
-                  const <skir.ListItem>[])
-            EntryInput(
-              key: item.id.value,
-              name: item.value.authoredField("name")?.authoredString ?? "",
-              type: switch (item.value.authoredField("type")?.authoredPayload) {
-                skir.DataValue_typeUseWrapper(:final value) => value,
-                _ => null,
-              },
-            ),
+          ...declaredInputs(record.authoredField(list.field)),
     ];
   }
 
@@ -140,22 +130,44 @@ extension LinkInputs on AuthoringDocument {
     final list = record == null ? null : catalog.filledFieldOf(record);
     if (record == null || list == null) return const [];
     final target = record.authoredField("to")?.authoredLink?.target.resource;
-    final inputs = target == null ? const <EntryInput>[] : inputsOf(target);
-    final filled = [
-      ...?record.authoredField(list)?.authoredItems,
-    ].groupListsBy((item) => item.value.authoredField("input")?.authoredString);
-    return [
-      for (final input in inputs)
-        ...switch (filled.remove(input.key)) {
-          final items? => [
-            for (final item in items) LinkInput(input: input, item: item.id),
-          ],
-          null => [LinkInput(input: input, item: null)],
-        },
-      for (final items in filled.values)
-        for (final item in items) LinkInput(input: null, item: item.id),
-    ];
+    return filledInputs(
+      target == null ? const [] : inputsOf(target),
+      record.authoredField(list),
+    );
   }
+}
+
+/// The inputs a creator listed in [list], such as those of an entry or the keys
+/// of a variable.
+List<EntryInput> declaredInputs(skir.DataValue? list) => [
+  for (final item in list?.authoredItems ?? const <skir.ListItem>[])
+    EntryInput(
+      key: item.id.value,
+      name: item.value.authoredField("name")?.authoredString ?? "",
+      type: switch (item.value.authoredField("type")?.authoredPayload) {
+        skir.DataValue_typeUseWrapper(:final value) => value,
+        _ => null,
+      },
+    ),
+];
+
+/// What [list] fills in and leaves open of [inputs], in their order. Values for
+/// inputs that are gone come last.
+List<LinkInput> filledInputs(List<EntryInput> inputs, skir.DataValue? list) {
+  final filled = [
+    ...?list?.authoredItems,
+  ].groupListsBy((item) => item.value.authoredField("input")?.authoredString);
+  return [
+    for (final input in inputs)
+      ...switch (filled.remove(input.key)) {
+        final items? => [
+          for (final item in items) LinkInput(input: input, item: item.id),
+        ],
+        null => [LinkInput(input: input, item: null)],
+      },
+    for (final items in filled.values)
+      for (final item in items) LinkInput(input: null, item: item.id),
+  ];
 }
 
 extension LinkInputEdits on RealmEditingBinding {

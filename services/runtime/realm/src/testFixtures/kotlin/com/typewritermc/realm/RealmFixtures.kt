@@ -957,11 +957,11 @@ internal val ALLOWED: Map<String, Set<String>> =
         "session" to setOf("storage"),
         "authoring" to setOf("catalog"),
         "search" to setOf("authoring", "catalog"),
-        "collection" to setOf("search", "authoring", "catalog"),
+        "collection" to setOf("formula", "search", "authoring", "catalog"),
         "formula" to setOf("search", "authoring", "catalog"),
         "checking" to setOf("formula", "authoring", "catalog"),
         "edit" to setOf("formula", "authoring", "catalog", "storage"),
-        "operation" to setOf("edit", "checking", "authoring", "catalog"),
+        "operation" to setOf("edit", "checking", "formula", "authoring", "catalog"),
         "publication" to setOf("checking", "authoring", "catalog", "storage"),
         "routes" to
             setOf(

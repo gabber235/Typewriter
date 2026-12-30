@@ -225,6 +225,7 @@ internal object TypewriterApi {
     val LiveShape = ClassName(LIVE, "LiveShape")
     val Mirror = ClassName(LIVE, "Mirror")
     val Watched = ClassName(LIVE, "Watched")
+    val Shown = ClassName(LIVE, "Shown")
     val liveExists = MemberName(LIVE, "exists", isExtension = true)
     val livePresent = MemberName(LIVE, "present", isExtension = true)
     val liveReader = MemberName(LIVE, "liveReader")

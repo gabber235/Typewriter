@@ -27,7 +27,8 @@ class PaletteFieldController extends TextEditingController {
     final composing = withComposing && value.isComposingRangeValid
         ? value.composing
         : TextRange.empty;
-    final sign = TextStyle(
+    final plain = style ?? DefaultTextStyle.of(context).style;
+    final sign = plain.copyWith(
       color: context.colors.contentInfo,
       fontVariations: const [FontVariation.weight(600)],
     );
@@ -46,7 +47,7 @@ class PaletteFieldController extends TextEditingController {
           TextSpan(
             text: text.substring(cuts[index], cuts[index + 1]),
             style: typing
-                ? (style ?? const TextStyle()).copyWith(
+                ? (style ?? plain).copyWith(
                     decoration: TextDecoration.underline,
                   )
                 : style,
@@ -86,8 +87,11 @@ class PaletteFieldController extends TextEditingController {
 
 /// Tells the filters in the field whether there is room for their names.
 class PaletteFieldRoom extends InheritedWidget {
-  PaletteFieldRoom({required double width, required super.child, super.key})
-    : _named = width >= _roomForNames;
+  const PaletteFieldRoom({
+    required double width,
+    required super.child,
+    super.key,
+  }) : _named = width >= _roomForNames;
 
   final bool _named;
 
@@ -194,9 +198,11 @@ class PaletteFilterToken extends StatelessWidget {
                 radius: 6,
                 color: colors.contentSecondary,
                 onPressed: onRemove,
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4),
-                  child: Icon(Icons.close_rounded, size: 14),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.space1,
+                  ),
+                  child: const Icon(Icons.close_rounded, size: 14),
                 ),
               ),
             ],

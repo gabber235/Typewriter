@@ -25,6 +25,7 @@ internal class LiveType(
     val generic: Boolean = declaration.typeParameters.isNotEmpty()
     val name: String = declaration.simpleName.asString()
     val watched: Boolean = declaration.isA(TypewriterApi.Watched)
+    val shown: Boolean = declaration.isA(TypewriterApi.Shown)
 
     /** What an engine names this type by: the id it declares, or for a generic one also those of its type arguments. Null when open. */
     val id: String? = if (generic) type.identityText() else declaration.typeId()
@@ -63,6 +64,10 @@ internal class LiveType(
             when {
                 watched -> {
                     "The engine works out what a watched formula gives, so no rule returns it."
+                }
+
+                shown -> {
+                    "The engine works out what overrides make a player see, so no rule returns it."
                 }
 
                 id == null -> {

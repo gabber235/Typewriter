@@ -134,11 +134,10 @@ final class RemoteSession {
       shows: () => container.read(realmConnectionProvider),
     );
     final document = container.read(realmEditingProvider(scope)).document;
-    // The realm's root and sections come with it, and no user can delete them.
+    // Some of it comes with the realm, and no user can delete that.
     final authored = [
       for (final entry in document.entries.values)
-        if (!document.catalog.isRealmRoot(entry.content.configuration) &&
-            !document.catalog.isRealmSection(entry.content.configuration))
+        if (!document.catalog.isCreatedByRealm(entry.content.configuration))
           entry.id,
     ];
     if (authored.isNotEmpty) {

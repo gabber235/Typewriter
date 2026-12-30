@@ -189,6 +189,7 @@ internal fun Checker.member(
 ): CheckedExpression {
     caret?.reach(name, expected) { CaretPlace.Member(target, safe, scope) }
     if (target.type == ERROR) return Invalid(ERROR, span)
+    askedAs(target, name, span)?.let { return it }
     val reader = (target as? FunctionCall)?.function?.orNull
     if (reader != null && name.text == OR_NULL) return target.copy(function = reader, type = target.type.orNull(), span = span)
     if (target.type.isNullable && !safe) {
@@ -198,17 +199,21 @@ internal fun Checker.member(
     val site = CallSite(emptyList(), expected, span, scope, safe, name)
     boundKeyedRead(target, name, site)?.let { return it }
     thingRead(target, name, safe, span)?.let { return it }
-    val field = fieldType(target.type.nonNull(), name.text, name.span)
-    if (field != null) {
-        val type = if (safe && target.type.isNullable) field.orNull() else field
-        return readOrCall(
-            FieldRead(target, name.text, safe, type, span),
-            field.function,
-            CallSite(emptyList(), expected, span, scope, name = name),
-        )
-    }
+    fieldMember(target, name, safe, CallSite(emptyList(), expected, span, scope, name = name))?.let { return it }
     engineMember(target, name, scope, span)?.let { return it }
     return providerMember(target, name, site)
+}
+
+/** The field of [target] called [name], or null when it has none. */
+private fun Checker.fieldMember(
+    target: CheckedExpression,
+    name: Name,
+    safe: Boolean,
+    site: CallSite,
+): CheckedExpression? {
+    val field = fieldType(target.type.nonNull(), name.text, name.span) ?: return null
+    val type = if (safe && target.type.isNullable) field.orNull() else field
+    return readOrCall(FieldRead(target, name.text, safe, type, site.span), field.function, site)
 }
 
 /** [read] itself where a function is wanted or it is none, else what calling the [function] it gives with no arguments gives. */

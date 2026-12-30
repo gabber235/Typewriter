@@ -35,12 +35,15 @@ data class AudienceMember(
     val here: Boolean,
 )
 
+/** An entry that can hang under an audience, and then only counts for who is inside. */
+interface AudienceChild : ManifestEntry
+
 /**
  * A node of an audience tree. A protagonist is inside it only while inside one of the entries naming it as a child; an
  * entry nothing names is a root, and considers every protagonist its book applies to.
  */
-interface AudienceEntry : ManifestEntry {
-    val children: Set<Ref<AudienceTree.Parent, AudienceEntry>>
+interface AudienceEntry : AudienceChild {
+    val children: Set<Ref<AudienceTree.Parent, AudienceChild>>
 }
 
 /** Holds the protagonists its parents hold for whom [criterion] is true. A criterion without a value holds nobody. */
@@ -55,7 +58,7 @@ data class FormulaAudienceEntry(
     override val page: Ref<PageElements.Element, ManifestPage>,
     override val name: String,
     override val placement: GraphPlacement,
-    override val children: Set<Ref<AudienceTree.Parent, AudienceEntry>> = emptySet(),
+    override val children: Set<Ref<AudienceTree.Parent, AudienceChild>> = emptySet(),
     val criterion: Var<Boolean, AudienceContext>,
 ) : AudienceEntry,
     DecidesLive
@@ -75,7 +78,7 @@ data class TriggerAudienceEntry(
     override val page: Ref<PageElements.Element, ManifestPage>,
     override val name: String,
     override val placement: GraphPlacement,
-    override val children: Set<Ref<AudienceTree.Parent, AudienceEntry>> = emptySet(),
+    override val children: Set<Ref<AudienceTree.Parent, AudienceChild>> = emptySet(),
     val onEnter: List<Link> = emptyList(),
     val onExit: List<Link> = emptyList(),
     val fireOnJoin: Boolean = true,
@@ -86,5 +89,5 @@ data class TriggerAudienceEntry(
 interface AudienceTreeContract : LiveNeeds {
     interface Parent : Many<AudienceEntry>
 
-    interface Child : Many<AudienceEntry>
+    interface Child : Many<AudienceChild>
 }

@@ -149,9 +149,11 @@ enum CompiledExport(84110019) {
 /// What a variable stores while the server runs, one for each set of keys. holds says what that is: one
 /// value with its default, or fields that each have one. requirements is the list of rules every written
 /// value must meet, absent when the resource can declare none. keys is the list of parameters that say
-/// which value is meant, absent when there is only one.
+/// which value is meant, absent when there is only one. given says that nothing is ever stored, so only
+/// overrides change what the default gives.
 struct StoredExport(84110020) {
   holds: ValuePath = 0;
   requirements: ValuePath? = 1;
   keys: ValuePath? = 2;
+  given: bool = 3;
 }

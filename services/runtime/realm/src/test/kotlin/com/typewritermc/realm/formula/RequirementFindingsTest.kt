@@ -100,6 +100,28 @@ val RequirementFindingsTest by testSuite {
         }
     }
 
+    test("a rule reads what is saved, not what an override or the game makes of it, also behind a definition") {
+        val page =
+            setup("requirements-overridden") {
+                formulaPage {
+                    variable("cap")
+                    formula("shown_cap", intUse, "cap.overridden ?: 3")
+                    variable("saved", requirements = rule("value <= cap.saved"))
+                    variable("shown", requirements = rule("value <= cap.current"))
+                    variable("hidden", requirements = rule("value <= shown_cap"))
+                    variable("misty", requirements = rule("value <= mist(owner)"), kept = keyed("owner" to player))
+                }
+            }
+        withSetup(page, catalog = chainCatalog) { demo ->
+            settle()
+            problems(demo.named("saved")).map { it.first } shouldBe listOf("requirement_unguarded")
+            val refused = "A requirement cannot read what overrides make of `cap`, only what is saved."
+            for (name in listOf("shown", "hidden")) problems(demo.named(name)) shouldBe listOf("requirement_reads_more" to refused)
+            problems(demo.named("misty")) shouldBe
+                listOf("requirement_reads_more" to "A requirement cannot read `mist`, which only a server knows.")
+        }
+    }
+
     test("a variable that a rule reads is guarded once a rule there reads this one in turn, and the own rows need no guard") {
         val page =
             setup("requirements-guarded") {

@@ -28,7 +28,7 @@ interface AuthoringGraphFacts {
     /** Whether the type of [id] is the member side of some ownership relation. The realm root never is. */
     fun canBeOwned(id: ResourceId): Boolean
 
-    /** The realm root or a section: created by the realm, never deleted, duplicated or moved. */
+    /** The realm root, a section or a value of the game: created by the realm, never deleted, duplicated or moved. */
     fun isSingleton(id: ResourceId): Boolean
 
     /**

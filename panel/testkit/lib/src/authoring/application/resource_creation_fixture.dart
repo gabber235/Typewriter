@@ -585,6 +585,7 @@ final class ResourceCreationFixture {
         // The realm root stays unpublished: the store is an ordinary owner,
         // so every resource it owns is creatable.
         realmRoot: _id("Realm"),
+        gameValue: skir.TypeDefinitionId.defaultInstance,
         endpointBindings: [..._bindings, ...realm.bindings],
         presentations: const [],
         presentationMaterials: const [],

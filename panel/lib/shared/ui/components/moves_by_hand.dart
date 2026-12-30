@@ -88,7 +88,7 @@ class _HandRecognizer extends PanGestureRecognizer {
     if (event.buttons == kSecondaryButton) {
       _click = event;
     } else {
-      this.resolve(GestureDisposition.accepted);
+      resolve(GestureDisposition.accepted);
     }
   }
 
@@ -100,7 +100,7 @@ class _HandRecognizer extends PanGestureRecognizer {
     final moved = (move.position - click.position).distance;
     if (moved < kPrecisePointerPanSlop) return;
     _click = null;
-    this.resolve(GestureDisposition.accepted);
+    resolve(GestureDisposition.accepted);
   }
 
   @override

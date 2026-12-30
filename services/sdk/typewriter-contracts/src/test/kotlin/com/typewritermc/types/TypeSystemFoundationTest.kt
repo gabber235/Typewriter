@@ -593,6 +593,26 @@ val TypeSystemFoundationTest by testSuite {
         partial.schema.dependentFields.map { it.owner.name } shouldContainExactly listOf("value")
     }
 
+    test("pending arguments leave a field that overrides inherited ones known once, as its own type") {
+        val named = recordDefinition("named", field("named", "name", TEXT_TEMPLATE))
+        val told = recordDefinition("told", field("told", "name", TEXT_TEMPLATE)).copy(parents = listOf(named.id.namedTemplate()))
+        val parent = resourceDefinition()
+        val overridden = listOf(named, told, parent).map { FieldOwner(definition = it.id, name = "name") }
+        val variable =
+            variableDefinition(parent.id).let { variable ->
+                val shape = (variable.representation as RepresentationTemplate.RecordWrapper).value
+                val name = field("variable", "name", TEXT_TEMPLATE).copy(overrides = overridden)
+                variable.copy(
+                    parents = variable.parents + told.id.namedTemplate(),
+                    representation = RepresentationTemplate.RecordWrapper(shape.copy(fields = shape.fields + name)),
+                )
+            }
+
+        val type = (catalog(named, told, parent, variable).authoredTypeOf(TypeSelection.of(variable.id)) as Resolution.Ready).value
+
+        type.knownFields.map { it.key to it.declarationOwner } shouldContainExactly listOf("name" to variable.id)
+    }
+
     test("a selection with an argument chosen for every parameter is the complete type") {
         val resource = resourceDefinition()
         val variable = variableDefinition(resource.id)

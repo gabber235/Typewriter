@@ -103,7 +103,7 @@ internal class OperationResolutionFailure(
  */
 internal class ResourceOperationRuntime(
     private val views: AuthoringViewStore,
-    contributions: List<InspectorContribution> = listOf(configurationInspector),
+    contributions: List<InspectorContribution> = listOf(configurationInspector, overrideInspector),
 ) {
     private val inspectors = InspectorContributions(contributions)
 

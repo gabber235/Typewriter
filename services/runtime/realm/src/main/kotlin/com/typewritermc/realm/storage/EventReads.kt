@@ -7,7 +7,9 @@ import com.typewritermc.formula.execution.RowReader
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.stored.Changes
+import com.typewritermc.stored.Place
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.ToldOverrides
 import com.typewritermc.stored.WaitingStart
 import com.typewritermc.stored.WaitingStarts
 import com.typewritermc.stored.WriteRun
@@ -32,13 +34,17 @@ internal fun ExecutionValues.field(
     inputs: Map<String, Any?>,
 ): Any? = read(ValueLocation(resource = entry, path = path), inputs)
 
-/** This publication as the event that runs with [view] reads it at [now], with fields that roll from [rolls], from [rows]. */
+/**
+ * This publication as the event that runs with [view] reads it at [now], with fields that roll from [rolls], from [rows] and
+ * from what was told about some of them [then].
+ */
 internal fun ExecutionValues.seenBy(
     view: StoredView,
     now: Instant,
     rolls: FormulaRun = FormulaRun.Once,
     rows: RowReader = view.fieldRows,
-): ExecutionValues = withStoredRows(now, rolls, rows)
+    then: Map<Place, ToldOverrides?> = emptyMap(),
+): ExecutionValues = withStoredRows(now, rolls, then, rows)
 
 /** What [rows] hold, except that the row at [address] still holds what it did [then]. */
 internal class RowsWithOneAsItWas(

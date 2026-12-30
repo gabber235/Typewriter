@@ -12,7 +12,7 @@ import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.configurations.configured
 import com.typewritermc.configurations.realmConfiguration
-import com.typewritermc.engine.pages.StaticPageDefinition
+import com.typewritermc.events.PriorityDefinition
 import com.typewritermc.formula.values.ConfigurationSources
 import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.library.TagDefinition
@@ -27,7 +27,6 @@ import com.typewritermc.realm.testing.itemIds
 import com.typewritermc.realm.testing.operationPreparation
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.setup.setup
-import com.typewritermc.testing.routes.FixtureStaticEntryDefinition
 import com.typewritermc.types.Ref
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
@@ -105,13 +104,12 @@ val ConfigurationPreparationTest by testSuite {
     }
 
     test("an empty book can pin a declared default for future entries") {
-        val uses = mapOf("local" to FixtureStaticEntryDefinition.configured(StaticPageDefinition))
-        RealmFixture.core(catalog = routeFixtureCatalog.copy(uses = uses)).use { realm ->
+        RealmFixture.core(catalog = routeFixtureCatalog).use { realm ->
             val book = realm.withSetup(setup("book") { library { books.book("story") { handle } } })
             val zero = DataValue.IntegerWrapper("0")
             val pin =
                 AuthoringAction.createConfiguration(
-                    style = StaticPageDefinition.appliedRecord,
+                    style = PriorityDefinition.appliedRecord,
                     field = ValuePath.root.field("priority"),
                     change = ConfigurationChange.PinWrapper(zero),
                 )

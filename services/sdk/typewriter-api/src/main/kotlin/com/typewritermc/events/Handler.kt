@@ -196,7 +196,7 @@ interface AfterHandler<E : Event> : HandlerPlan<E> {
 
 /**
  * A published entry a handler runs for, as the scope its generated accessors read through: `entry.cancel()` reads a
- * formula as a plain value for [subject] and [context]. [priority] is the entry's inherited priority, which its verdict
+ * formula as a plain value for [subject] and [context]. [priority] is the [Priority] set closest to the entry, which its verdict
  * carries.
  */
 class Candidate<out E : Entry>(

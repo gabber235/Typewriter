@@ -24,7 +24,9 @@ import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.FunctionValue
 import com.typewritermc.formula.eval.call
 import com.typewritermc.formula.eval.evaluationTime
+import com.typewritermc.formula.execution.AskedOverrides
 import com.typewritermc.formula.execution.captureChanges
+import com.typewritermc.formula.execution.takenAlong
 import com.typewritermc.formula.execution.variableOfThing
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
@@ -68,6 +70,7 @@ import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import java.time.Clock
+import java.util.UUID
 import kotlin.time.Instant
 
 /**
@@ -302,8 +305,7 @@ internal class FieldRead(
         val environment = SourceEvaluationEnvironment(values, time = time, place = at, run = run)
         if (site?.changes == true) {
             val checked = facts.read(CheckFormula(site.at, defaultsOf))
-            val slots = site.given + checked?.reads?.undeclaredSlots.orEmpty()
-            return changes(slots, checked, environment, instance, contextOf)
+            return changes(facts, WrittenChanges(site, checked), environment, instance, contextOf)
         }
         // Every part of the value is evaluated in this one context.
         val context = inputs(facts, sites).associate { it.name to readable(it, contextOf(it, environment), facts, environment) }
@@ -363,19 +365,33 @@ internal class FieldRead(
         return with(facts) { sites.slots(defaultsOf) { slot, used -> slot.name == PROTAGONIST || slot.name in used } }
     }
 
+    /** The changes at [site], [checked] when there is a formula, with the [slots] that say what they are given. */
+    private class WrittenChanges(
+        val site: FormulaSite,
+        val checked: CheckedFormula?,
+    ) {
+        val slots: List<FunctionParameterUse> = site.given + checked?.reads?.undeclaredSlots.orEmpty()
+    }
+
     /** Capture inputs now. The stored transaction evaluates the changes when the chain completes. */
     context(values: QueryReads<EngineState>)
     private fun changes(
-        slots: List<FunctionParameterUse>,
-        checked: CheckedFormula?,
+        facts: QueryReads<EngineState>,
+        written: WrittenChanges,
         environment: SourceEvaluationEnvironment,
         instance: InstancePath,
         contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
     ): Changes {
+        val checked = written.checked
         if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
-        return captureChanges(at, slots, { bindingOf(it) }, instance) { slot, codec ->
-            codec.fromValueAny(contextOf(slot, environment), environment)
-        }
+        val slots = written.slots
+        val given = slots.associate { it.name to contextOf(it, environment) }
+        val captured =
+            captureChanges(at, slots, { bindingOf(it) }, instance) { slot, codec -> codec.fromValueAny(given[slot.name], environment) }
+        if (facts.read(AskedOverrides(written.site.at, savedAlone = true)).isEmpty()) return captured
+        val locals = slots.associate { it.name to readable(it, given[it.name], facts, environment) }
+        val seed = UUID.randomUUID().toString()
+        return captured.copy(overridden = with(facts) { checked.takenAlong(environment, locals, written.site.at, seed) }, seed = seed)
     }
 
     context(values: QueryReads<EngineState>)

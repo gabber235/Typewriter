@@ -67,8 +67,9 @@ extension LinkWords on CheckedEditorCatalog {
       for (final binding in endpointBindings(beginSelection(type))) {
         final end = binding.template.endpoint;
         final target = binding.template.target.definition;
-        if (target == null || unlinked.contains(end) || !_marks(target))
+        if (target == null || unlinked.contains(end) || !_marks(target)) {
           continue;
+        }
         final key = published(target)?.searchKey;
         if (key == null || places.contains(key)) continue;
         words[key] = LinkWord(

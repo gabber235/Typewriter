@@ -132,6 +132,14 @@ final class _InspectorSections extends HookWidget {
                         ),
                       ),
                     )
+                  else if (section.writer == skir.InspectorWriter.readOnly)
+                    _LayeredValue(
+                      key: ValueKey(field.path),
+                      document: binding.document,
+                      subject: binding.resource,
+                      field: field,
+                      openResource: openResource,
+                    )
                   else
                     _InspectorField(
                       key: ValueKey(field.path),
@@ -192,6 +200,159 @@ extension on skir.InspectorField {
     skir.PathSegment_fieldWrapper(:final value) => value.name.sentenceCase(),
     _ => "Value",
   };
+
+  /// What a person reads for [stored], one of the values of this field.
+  String summary(AuthoringDocument document, skir.DataValue? stored) {
+    if (stored == null) return "Nothing yet";
+    final value = stored.authoredPayload;
+    final formula = stored.authoredActualType == skir.formulaUse
+        ? stored
+        : stored.authoredField("formula");
+    if (formula?.authoredField("source")?.authoredString
+        case final expression?) {
+      return expression;
+    }
+    return switch (value) {
+      skir.DataValue.unfilled => "Not filled in yet",
+      skir.DataValue.null_ => "None",
+      skir.DataValue_stringValueWrapper(:final value) =>
+        value.isEmpty ? "Empty text" : value,
+      skir.DataValue_integerWrapper(:final value) => value,
+      skir.DataValue_floatWrapper(:final value) => value.toString(),
+      skir.DataValue_decimalWrapper(:final value) => value,
+      skir.DataValue_booleanWrapper(:final value) => value ? "On" : "Off",
+      skir.DataValue_listValueWrapper(:final value) ||
+      skir.DataValue_setValueWrapper(
+        :final value,
+      ) => value.items.length == 1 ? "1 item" : "${value.items.length} items",
+      skir.DataValue_mapValueWrapper(:final value) =>
+        value.rows.length == 1 ? "1 entry" : "${value.rows.length} entries",
+      _ => document.typeUseName(type),
+    };
+  }
+}
+
+/// Why something reads as it does: every value that can count, from the one
+/// with the last word down to what is there without any of them.
+final class _LayeredValue extends StatelessWidget {
+  const _LayeredValue({
+    required this.document,
+    required this.subject,
+    required this.field,
+    required this.openResource,
+    super.key,
+  });
+
+  final AuthoringDocument document;
+  final skir.ResourceId subject;
+  final skir.InspectorField field;
+  final ValueChanged<skir.ResourceId>? openResource;
+
+  @override
+  Widget build(BuildContext context) {
+    final quiet = helperTextStyleOf(context).resolve({});
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.space1,
+      children: [
+        Text(field.label, style: context.theme.textTheme.labelMedium),
+        Well(
+          reacts: false,
+          child: Padding(
+            padding: EdgeInsets.all(context.spacing.space3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.space3,
+              children: [
+                for (final layer in field.layers) _layer(context, layer, quiet),
+              ],
+            ),
+          ),
+        ),
+        if (field.layers.length > 1)
+          Text("The top one that applies has the last word.", style: quiet),
+      ],
+    );
+  }
+
+  Widget _layer(
+    BuildContext context,
+    skir.InspectorLayer layer,
+    TextStyle quiet,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        field.summary(document, layer.value),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: context.theme.textTheme.bodyMedium,
+      ),
+      if (layer.during case final during?)
+        FormulaWords(
+          "While ${field.summary(document, during)}",
+          style: quiet,
+          maxLines: 3,
+        ),
+      if (layer.at?.resource case final id? when id != subject)
+        _SourceLink(
+          label: switch (layer.book) {
+            final book? => "${document.nameOf(id)} in ${document.nameOf(book)}",
+            null => document.nameOf(id),
+          },
+          field: field.label,
+          onPressed: openResource == null ? null : () => openResource!(id),
+        )
+      else
+        Text("What is saved, or this default", style: quiet),
+    ],
+  );
+}
+
+/// Where a value comes from, which goes there when it can be opened.
+class _SourceLink extends StatelessWidget {
+  const _SourceLink({
+    required this.label,
+    required this.field,
+    required this.onPressed,
+    this.focusNode,
+  });
+
+  final String label;
+
+  /// The name of the field that the value is for.
+  final String field;
+  final VoidCallback? onPressed;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final linked = onPressed != null;
+    final text = Text(
+      label,
+      overflow: TextOverflow.ellipsis,
+      style: context.theme.textTheme.bodySmall?.copyWith(
+        color: linked
+            ? context.colors.contentPrimary
+            : Surface.secondaryForegroundOf(context),
+      ),
+    );
+    if (!linked) return text;
+    return Pressable(
+      focusNode: focusNode,
+      tooltip: "Go to where $field is set",
+      radius: 4,
+      onPressed: onPressed,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.spacing.space1,
+        children: [
+          Flexible(child: text),
+          const Icon(Icons.arrow_outward_rounded, size: 14),
+        ],
+      ),
+    );
+  }
 }
 
 /// Fields that belong together, which stay closed until someone needs them.
@@ -284,35 +445,6 @@ final class _InspectorField extends HookWidget {
         : "From ${binding.document.catalog.appearanceOf(record).name}";
   }
 
-  String summary(skir.DataValue? stored) {
-    if (stored == null) return "Nothing yet";
-    final value = stored.authoredPayload;
-    final formula = stored.authoredActualType == skir.formulaUse
-        ? stored
-        : stored.authoredField("formula");
-    if (formula?.authoredField("source")?.authoredString
-        case final expression?) {
-      return expression;
-    }
-    return switch (value) {
-      skir.DataValue.unfilled => "Not filled in yet",
-      skir.DataValue.null_ => "None",
-      skir.DataValue_stringValueWrapper(:final value) =>
-        value.isEmpty ? "Empty text" : value,
-      skir.DataValue_integerWrapper(:final value) => value,
-      skir.DataValue_floatWrapper(:final value) => value.toString(),
-      skir.DataValue_decimalWrapper(:final value) => value,
-      skir.DataValue_booleanWrapper(:final value) => value ? "On" : "Off",
-      skir.DataValue_listValueWrapper(:final value) ||
-      skir.DataValue_setValueWrapper(
-        :final value,
-      ) => value.items.length == 1 ? "1 item" : "${value.items.length} items",
-      skir.DataValue_mapValueWrapper(:final value) =>
-        value.rows.length == 1 ? "1 entry" : "${value.rows.length} entries",
-      _ => binding.document.typeUseName(field.type),
-    };
-  }
-
   /// Whether [layer] comes from another resource that can be opened.
   bool _links(skir.InspectorLayer? layer) {
     final id = layer?.at?.resource;
@@ -387,33 +519,12 @@ final class _InspectorField extends HookWidget {
       );
     }
 
-    Widget origin(skir.InspectorLayer layer, {FocusNode? focus}) {
-      final linked = _links(layer);
-      final label = Text(
-        source(layer),
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: linked
-              ? context.colors.contentPrimary
-              : Surface.secondaryForegroundOf(context),
-        ),
-      );
-      if (!linked) return label;
-      return Pressable(
-        focusNode: focus,
-        tooltip: "Go to where ${field.label} is set",
-        radius: 4,
-        onPressed: () => openResource!(layer.at!.resource),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: context.spacing.space1,
-          children: [
-            Flexible(child: label),
-            const Icon(Icons.arrow_outward_rounded, size: 14),
-          ],
-        ),
-      );
-    }
+    Widget origin(skir.InspectorLayer layer, {FocusNode? focus}) => _SourceLink(
+      label: source(layer),
+      field: field.label,
+      focusNode: focus,
+      onPressed: _links(layer) ? () => openResource!(layer.at!.resource) : null,
+    );
 
     final others = field.layers.skip(1).toList();
     return Column(
@@ -436,7 +547,7 @@ final class _InspectorField extends HookWidget {
                     ),
                     // A value from elsewhere is quieter than one set here.
                     child: Text(
-                      summary(first?.value),
+                      field.summary(binding.document, first?.value),
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -505,7 +616,7 @@ final class _InspectorField extends HookWidget {
               children: [
                 Expanded(
                   child: Text(
-                    summary(layer.value),
+                    field.summary(binding.document, layer.value),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium,

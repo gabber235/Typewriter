@@ -31,6 +31,7 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.papermc.paper.persistence.PersistentDataContainerView
 import org.bukkit.Chunk
 import org.bukkit.NamespacedKey
 import org.bukkit.Server
@@ -43,10 +44,11 @@ import org.bukkit.Location as BukkitLocation
 import org.bukkit.World as BukkitWorld
 import org.bukkit.entity.Item as DroppedItem
 
-/** A stack of [item] without a server, of which one slot holds [size]. */
+/** A stack of [item] without a server, of which one slot holds [size], and which an override can have [lent]. */
 private class HeldStack(
     private val item: MinecraftItem,
     private val size: Int = 64,
+    private val lent: Boolean = false,
 ) : ItemStack() {
     private var count = item.amount
 
@@ -64,9 +66,12 @@ private class HeldStack(
 
     override fun isSimilar(stack: ItemStack?): Boolean = stack is HeldStack && stack.now.withAmount(count) == now
 
-    override fun clone(): ItemStack = HeldStack(now, size)
+    override fun clone(): ItemStack = HeldStack(now, size, lent)
 
-    override fun equals(other: Any?): Boolean = other is HeldStack && other.now == now
+    override fun getPersistentDataContainer(): PersistentDataContainerView =
+        standIn("item data") { method, _ -> if (method == "has") lent else throw UnsupportedOperationException(method) }
+
+    override fun equals(other: Any?): Boolean = other is HeldStack && other.now == now && other.lent == lent
 
     override fun hashCode(): Int = now.hashCode()
 
@@ -223,6 +228,14 @@ private class Carrier(
         slots[slot] = to?.let(::HeldStack)
     }
 
+    /** An override shows [item] in [slot]. */
+    fun lend(
+        slot: Int,
+        item: MinecraftItem,
+    ) {
+        slots[slot] = HeldStack(item, lent = true)
+    }
+
     private fun unanswered(method: String): Nothing = throw UnsupportedOperationException("This Paper answers no $method")
 }
 
@@ -347,6 +360,16 @@ val PaperInventoryTest by testSuite {
         player.items.takeFrom(InventorySlot.Storage(0), 4, isTicket) shouldBe
             TakeResult.Refused("That slot holds only 3 of the right item.")
         player.carried shouldBe held
+    }
+
+    test("an item an override lent is never taken, alone or beside the player's own") {
+        val player = Carrier(1 to ticket.withAmount(2))
+        player.lend(0, ticket.withAmount(5))
+
+        player.items.take(3, isTicket) shouldBe NOT_ENOUGH
+        player.items.takeFrom(InventorySlot.Storage(0), 1, isTicket) shouldBe TakeResult.Refused("There is nothing in that slot.")
+        player.items.take(2, isTicket) shouldBe TakeResult.Taken(2)
+        player.carried shouldBe mapOf(0 to ticket.withAmount(5))
     }
 
     test("a removal from one slot takes its amount, or the whole stack without one") {

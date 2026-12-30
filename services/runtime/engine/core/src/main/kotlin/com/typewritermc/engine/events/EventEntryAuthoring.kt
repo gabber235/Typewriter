@@ -77,6 +77,8 @@ object EventEntryAuthoring : Authoring {
     val variableEventView =
         VariableEventEntryDefinition.presentation {
             name()
+            variable()
+            runsWhen { description(literal("What starts it. An override can make the variable read as something else for a while.")) }
             remainingFields {
                 exclude(server)
                 exclude(whenOff)

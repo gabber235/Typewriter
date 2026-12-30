@@ -37,8 +37,8 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.unknownVariant
 import com.typewritermc.types.use
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -142,7 +142,7 @@ internal class RealmAuthoringOwner(
         edit: PreparedEdit,
         attempt: EditAttempt,
     ): CommitPreparedEditResponse =
-        when (val submitted = submit(attempt) { current -> admit(current, edit) }) {
+        when (val submitted = submit(attempt, edit.expectations) { current -> admit(current, edit) }) {
             is Submitted.Committed -> CommitPreparedEditResponse.CommittedWrapper(submitted.receipt)
             is Submitted.Refused -> submitted.response
             is Submitted.Reused -> CommitPreparedEditResponse.InvalidErrorWrapper(submitted.problem)
@@ -155,7 +155,7 @@ internal class RealmAuthoringOwner(
         attempt: EditAttempt,
         standing: FieldEditStanding,
     ): CommitFieldEditResponse =
-        when (val submitted = submit(attempt) { current -> admitField(current, request, standing) }) {
+        when (val submitted = submit(attempt, request.ask.basis.expectations) { current -> admitField(current, request, standing) }) {
             is Submitted.Committed -> CommitFieldEditResponse.CommittedWrapper(submitted.receipt.commit)
             is Submitted.Refused -> submitted.response
             is Submitted.Reused -> CommitFieldEditResponse.InvalidErrorWrapper(submitted.problem)
@@ -167,7 +167,7 @@ internal class RealmAuthoringOwner(
         commit: AuthoringCommitId,
         attempt: EditAttempt,
     ): UndoAuthoringCommitResponse =
-        when (val submitted = submit(attempt) { current -> admitUndo(current, commit, attempt.actor) }) {
+        when (val submitted = submit(attempt, emptyList()) { current -> admitUndo(current, commit, attempt.actor) }) {
             is Submitted.Committed -> UndoAuthoringCommitResponse.CommittedWrapper(submitted.receipt)
             is Submitted.Refused -> submitted.response
             is Submitted.Reused -> UndoAuthoringCommitResponse.InvalidErrorWrapper(submitted.problem)
@@ -200,11 +200,13 @@ internal class RealmAuthoringOwner(
      * Runs [admit] for an attempt that never committed, and saves what it accepts. Kept evidence comes first: an attempt
      * that committed answers with its commit and applies nothing. The lookup runs under admission, so of concurrent
      * resends one applies. Without a receipt, only an open window proves that the attempt never committed. Past that,
-     * the saved values cannot tell either, since they may have changed and changed back.
+     * the saved values cannot tell either, since they may have changed and changed back. [expectations] is what the attempt
+     * was made from.
      */
     private suspend fun <Response : Any> submit(
         attempt: EditAttempt,
-        admit: suspend (AuthoringView) -> Admission<Response>,
+        expectations: List<EditExpectation>,
+        admit: (AuthoringView) -> Admission<Response>,
     ): Submitted<Response> =
         admission.withLock {
             if (!attempt.actor.maySpeakForOthers && attempt.actor.namesOthers) return@withLock Submitted.Forbidden
@@ -228,7 +230,7 @@ internal class RealmAuthoringOwner(
             // names are bound and readers are not blocked. Findings are read once the view lock is released, since the
             // check runtime takes the view lock under its own.
             views.capture().use { lease ->
-                when (val admitted = admit(lease.root)) {
+                when (val admitted = judged(attempt, expectations) { admit(lease.root) }) {
                     is Admission.Refused -> {
                         Submitted.Refused(admitted.response)
                     }
@@ -240,6 +242,29 @@ internal class RealmAuthoringOwner(
                 }
             }
         }
+
+    /**
+     * What [admit] decides about [attempt], with a log line when that takes long: the first read of a view runs the hooks of
+     * everything the save changed, and one of an extension may hang. Closes the view it accepted when this is cancelled.
+     */
+    private suspend fun <Response : Any> judged(
+        attempt: EditAttempt,
+        expectations: List<EditExpectation>,
+        admit: () -> Admission<Response>,
+    ): Admission<Response> {
+        var admitted: Admission<Response>? = null
+        try {
+            return telemetry.mainSpan("realm.commit.judge", JUDGING_FAILED) { scope ->
+                val about = { expectations.map { it.location().resource.value }.distinct().joinToString() }
+                logWhenSlow(scope, 1.seconds, { "Judging commit ${attempt.key.value}, editing ${about()}" }) {
+                    admit().also { admitted = it }
+                }
+            }
+        } catch (failure: Throwable) {
+            (admitted as? Admission.Accepted)?.view?.catalog?.close()
+            throw failure
+        }
+    }
 
     /** The receipt of [commit] with the part of [saved] the caller asked for, recording the graph work of judging it. */
     private fun reply(
@@ -447,6 +472,22 @@ internal class RealmAuthoringOwner(
         current: AuthoringView,
         accepted: Admission.Accepted,
         submission: SubmissionKey,
+    ): Pair<AuthoringMutationPlan, AuthoringView> {
+        // A cancellation can also end this before the span starts or after it, so the view is closed around it.
+        var held = accepted.view
+        try {
+            return repaired(current, accepted, submission) { held = it }
+        } catch (failure: Throwable) {
+            held.catalog.close()
+            throw failure
+        }
+    }
+
+    private suspend fun repaired(
+        current: AuthoringView,
+        accepted: Admission.Accepted,
+        submission: SubmissionKey,
+        replacing: (AuthoringView) -> Unit,
     ): Pair<AuthoringMutationPlan, AuthoringView> =
         telemetry.mainSpan("realm.commit.bind", BINDING_FAILED) { scope ->
             val plan = accepted.plan
@@ -469,6 +510,7 @@ internal class RealmAuthoringOwner(
                     }
 
                     is Proposal.Accepted -> {
+                        replacing(repaired.view)
                         candidate.catalog.close()
                         repaired.plan to repaired.view
                     }
@@ -486,10 +528,7 @@ internal class RealmAuthoringOwner(
                     }
                 }
             } catch (failure: Throwable) {
-                if (failure.findExceptional() != null) {
-                    candidate.catalog.close()
-                    throw failure
-                }
+                if (failure.findExceptional() != null) throw failure
                 scope.event(
                     "realm.commit.bind.skipped",
                     EventProjection.log(LogSeverity.WARN, "Repairs skipped for commit ${submission.value}."),
@@ -560,31 +599,32 @@ private val AuthoringActor.maySpeakForOthers: Boolean get() = principal.kind == 
 
 private val AuthoringActor.namesOthers: Boolean get() = initiatedBy != null || participants.isNotEmpty()
 
+private val JUDGING_FAILED = ErrorSlug.of("realm-commit-judging-failed")
+
 private val BINDING_FAILED = ErrorSlug.of("realm-commit-binding-failed")
 
 /**
- * Logs [message] on [scope] once [after] has passed while [block] still runs. The warning is a child of the caller's
- * scope, so the commit owns it and it ends with [block]; it runs on [Dispatchers.Default], so a [block] that blocks a
- * single threaded dispatcher still gets its line. The one helper for a call that may hang under a lock.
+ * Logs [message] on [scope] once [after] has passed while [block] still runs, also when the caller is cancelled
+ * meanwhile. The warning ends with [block], and nobody waits for it to end. It runs on [Dispatchers.Default], so a [block]
+ * that blocks a single threaded dispatcher still gets its line. The one helper for a call that may hang under a lock.
  */
-internal suspend fun <T> logWhenSlow(
+internal fun <T> logWhenSlow(
     scope: MainSpanScope,
     after: Duration,
     message: () -> String,
     block: () -> T,
-): T =
-    coroutineScope {
-        val warning =
-            launch(Dispatchers.Default) {
-                delay(after)
-                scope.event("realm.slow", EventProjection.log(LogSeverity.WARN, "Still running after $after: ${message()}"))
-            }
-        try {
-            block()
-        } finally {
-            warning.cancel()
+): T {
+    val warning =
+        CoroutineScope(Dispatchers.Default).launch {
+            delay(after)
+            scope.event("realm.slow", EventProjection.log(LogSeverity.WARN, "Still running after $after: ${message()}"))
         }
+    try {
+        return block()
+    } finally {
+        warning.cancel()
     }
+}
 
 /**
  * Locates a required expectation for a missing-guard problem. Required expectations are always

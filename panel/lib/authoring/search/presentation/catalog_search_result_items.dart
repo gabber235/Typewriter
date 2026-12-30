@@ -26,7 +26,7 @@ Widget buildSaveSearchResultItem(SearchResultRowContext row) => SearchResultRow(
   density: SearchResultDensity.row,
   leading: const Icon(Icons.bookmark_add_outlined),
   kindLabel: savedSearchSelector.label,
-  title: saveSearchResultType.label!,
+  title: saveSearchResultType.label,
   footer: SearchResultDescription(
     description:
         'As "${(row.result.payload as SavableSearch).name}". '

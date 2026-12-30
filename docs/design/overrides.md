@@ -2,13 +2,11 @@
 
 A variable can read as something else for a while. An **Override** says: while this is true, read this variable as that. When it stops, the saved value is back, and nothing has to put it back.
 
-Accepted 2026-12-28 as the design of node 15. It replaces Holds, with their grace, adoption and snapshots. Nothing here is built. It builds on [variables](stored-data.md#variables) with keys and fields, so it starts when [node 11](build-graph.md#node-11) is merged. What was tried is under [Tried](#tried), and the order of the work under [Build order](#build-order).
-
-Kotlin in this record is a sketch. The field names a creator sees are part of the design. The sketch of the entry leaves two things to part 1: how `variable` names one field, and how an audience gets a child that is not an audience itself, since its `children` take only an `AudienceEntry` today.
+Accepted 2026-12-28 as the design of node 15, and built on 2026-12-29. It replaces Holds, with their grace, adoption and snapshots. It builds on [variables](stored-data.md#variables) with keys and fields. What was built, and where that differs from the design, is under [Build order](#build-order). What was tried before is under [Tried](#tried).
 
 ## The entry
 
-An Override is an entry on a manifest page, next to the audiences. It always has these four fields:
+An Override is an entry on a manifest page, next to the audiences. It always has these five fields:
 
 | Field | Holds |
 | --- | --- |
@@ -16,29 +14,34 @@ An Override is an entry on a manifest page, next to the audiences. It always has
 | **For** | One line for each key of that variable, see [For](#for) |
 | **During** | A yes or no formula. The override is in force while it is true |
 | **Value** | What the variable reads as. Its type follows the variable. In it, `value` is the value below this override |
+| **Keep Longer** | How long it stays in force after During is no longer true, nothing by default. See [Keep Longer](#keep-longer) |
 
 ```text
 Opened by the plate, by itself
-  Variable   gate
-  For        no keys
-  During     plate.members.size > 0
-  Value      "open"
+  Variable     gate
+  For          no keys
+  During       plate.members.size > 0
+  Value        "open"
+  Keep Longer  3 seconds
 
 Weak in the swamp, under the audience Swamp
-  Variable   damage
-  For        protagonist = protagonist
-  During     true
-  Value      value * 0.5
+  Variable     damage
+  For          protagonist = protagonist
+  During       true
+  Value        value * 0.5
+  Keep Longer  0 seconds
 ```
 
 ```kotlin
-data class OverrideEntry<K, T>(
+data class OverrideEntry<T>(
     /* page, name, placement */
-    val variable: Ref<Overrides.Override, StoredVariable>,
-    val keys: OverrideKeys?,          // shown as For, one field per key of the variable
-    val during: Var<Boolean, OverrideContext>,
-    val value: Var<T, OverrideValueContext<T>>,
-) : ManifestEntry, DecidesLive
+    val variable: Ref<VariableOverrides.Override, Overridable>,  // a variable, or a thing of the game
+    val field: String,                // the id of the one field it changes, empty for a variable of one value
+    val keys: List<FilledInput>,      // shown as For, one line per key that is filled in
+    val during: Var<Boolean, InteractionContext>,
+    val result: Var<T, OverrideContext<T>>,  // shown as Value
+    val keepLonger: Duration,
+) : AudienceChild, VariableOverride<T>, DecidesLive
 ```
 
 - **No links.** An override starts nothing by itself. A [Variable Event](#events) does.
@@ -70,7 +73,7 @@ An Override can stand by itself, or hang under an audience. Under an audience it
 | `debt(from, to)`, under Swamp | `from = protagonist`, `to` is every one | What people in the swamp owe |
 
 - **A key that is left alone means every one**, and the editor says so on the line. On a link an empty input is an error; here it is the usual case.
-- **Under an audience, `protagonist` is who is inside.** The same name and type is filled in, as on a link. A variable with two players asks which of them it is, and at least one key must be the player inside.
+- **Under an audience, a player key that is left alone is the player inside.** A line can also say so with `protagonist`, which only an override under an audience has. With two or more player keys, one line has to read `protagonist`. The editor asks which one is inside until it does.
 - **During and Value read the keys by name**, so `npc` is the NPC it is about.
 - **With fields**, an override changes one field, just as a change writes one field at a time.
 
@@ -99,6 +102,20 @@ The `protagonist` decides whether the book applies, as for [any entry](events-an
 
 What [imports](book-composition.md#imports) give is built for names and links, so nothing here has to wait for it.
 
+### Keep Longer
+
+An override can stay in force for a while after its During is no longer true, such as a gate that closes three seconds after the last one steps off the plate.
+
+- **Nothing happens in between.** The value never flashes back, and [An override ends](#events) comes after the wait.
+- **Coming back starts over.** When During is true again meanwhile, the full time counts from the next time it stops.
+- **It is only about During.** Who leaves the server or the audience, or a line in For that means someone else, ends it at once.
+- **A key that is left alone and is no player** cannot wait, since a server cannot list everything it could be. The override then ends together with its During.
+
+### When a formula has no answer
+
+- **During** that fails or has no answer: the override is not in force. One that waits for something that is loading makes whoever reads the variable wait too.
+- **Value** that fails: whoever reads the variable fails too and names the override. Showing the saved value instead would hide the mistake.
+
 ## Combining
 
 One rule: **start from the saved value, or the default when nothing is saved, and let each override in force change it, from the lowest priority to the highest.** Each sees the value below it as `value`. [Changes to an event](events-and-handlers.md#verdicts) merge the same way.
@@ -114,7 +131,7 @@ So there is no setting for how a variable combines.
 
 ### Priority
 
-The priority is one number for events and overrides together. It is set with a [configuration](configurations.md) for the realm, a book, a page or an entry, where the closest one counts, and moves there from `Page.priority`. When two overrides on one variable have the same priority, the editor warns, and the order is the same every time.
+The priority is one number for events and overrides together. It is set with a [configuration](configurations.md) for the realm, a book, a page or an entry, where the closest one counts, and moves there from `Page.priority`. When two overrides on one variable have the same priority, the editor warns, and the order is the same every time. It does not warn when their lines name two different fixed keys, such as `smith` and `baker`, since they never meet. The setting shows on overrides and on events that can be stopped, because nothing else reads it.
 
 ## Reading
 
@@ -144,13 +161,15 @@ coins += 10 * coin_factor.current      // counts the double weekend
 coins += 10 * coin_factor              // does not: this is the saved factor
 ```
 
-- **The editor adds a note** in `Changes` on a name that an override changes, and one press makes it `.current`. The second and third line above show why it matters.
+- **The editor adds a note** in `Changes` on a name that an override changes, and one press makes it `.current`. The second and third line above show why it matters. What a change writes to gets no note.
+- **Kotlin that reads a variable** with `variableValue(...)` gets the saved value, since it is what Kotlin writes to.
 - **It goes at the end:** `victim.damage.saved`, `club.bank.current`.
 - **`During` cannot read what it changes.** `gate`, `gate.current` and `gate.overridden` lead round in a circle, also through a definition or another variable, so the editor refuses them. `gate.saved` is fine. An audience is checked for this today (`LiveSelfReads`).
 - **The three names are taken.** Right behind a variable they always mean this, before a Definition or a field of that name. A variable cannot have a field with one of these names. When its type has one, that is `stamina.current.current`.
 - **A null override of a nullable value** reads as null through `overridden`, like no override. The [event](#events) does see it, since it looks at the override and not at the value.
 - **While something is loading**, the variable waits. It does not show the saved value first.
-- **A change that asks for `.current`** takes it along from the server that ran the entry, so the realm decides with what the player saw.
+- **A change that asks for `.current`** takes it along from the server that ran the entry, so the realm decides with what the player saw. The server tries the change to see what it asks for, and the realm rolls the same. When something was saved meanwhile and the change then asks for another value, it is refused. So its chain waits for the realm, as with any change that can be refused.
+- **A rule on a variable reads what is saved only.** The realm checks it at every save and does not know what an override makes of a value, so `.current`, `.overridden` and things of the game are errors there. A condition on an event that the realm runs cannot read things of the game either.
 
 ## Events
 
@@ -165,7 +184,9 @@ The **Variable Event** gets one more field, **Runs When**:
 
 With the last two there is a field **Override**. Empty means any: it begins with the first one in force and ends with the last, which is when `overridden` changes between null and a value. With one chosen, only that one counts, also while a higher priority hides it.
 
-A save that reads the same as before, such as clearing a value that equals its default, runs only with A save changes it.
+A save that reads the same as before, such as clearing a value that equals its default, runs only with A save changes it. Making or ending a thing always counts as reading differently.
+
+Only overrides of the variable of the event can be chosen. An event that runs when an override begins or ends waits for an override, so the check against circles of saves does not follow it. A save can still get there: when During reads the variable that the event writes, the two can keep starting each other. The editor does not warn about that yet.
 
 The rest is the [Variable Event](stored-data.md#reacting-to-a-variable) as it is: it gives the keys, `value` and `previous`, its links run for the player, and without a player once on [one server](stored-data.md#which-server).
 
@@ -179,54 +200,78 @@ With Override left empty, for a gate that a plate and a lever both open:
 | They step off the plate | broken | open | Nothing |
 | The lever goes back | broken | open, then broken | It reads differently, An override ends |
 
-A **Deadline Event** reads the moment from what the variable reads as. An override can move that moment. When it ends, the saved moment counts again.
+A **Deadline Event** reads the moment from what the variable reads as. An override can move that moment. When it ends, the saved moment counts again. A moment that ran does not run again when an override moved it away and back.
 
 ### Without a server
 
 Overrides are worked out on servers. The realm runs these events, also when no server is on.
 
 - **A server tells the realm** what a variable reads as and which overrides are in force, for the variables that an event follows or that a realm formula reads as current. The realm keeps that next to the saved row and compares it with what it was told before. Without such a note it reads the saved value.
+- **What a server told counts while that server is on.** It says so every 20 seconds. After a minute of silence, or when it stops, what it told no longer counts. It stays known, so a server that comes back tells only what is different. When several servers say the same, it counts until the last of them stops.
+- **The realm has to know the server and the player first.** Until then the server waits, and after a wipe it tells everything again.
 - **Stopping starts nothing**, and neither does a player who leaves. Everything reads the saved value then. Once a server or the player is back, the difference with what was told before starts the event.
-- **No save is missed** with A save changes it, as today. An override that lasts only a moment can be missed, and so can a value in between while an override is in force.
+- **No save is missed** with "A save changes it", as today. An override that lasts only a moment can be missed, and so can a value in between while an override is in force.
 - **An override on every NPC starts no Variable Event**, since it would run once for each NPC there is. The editor says to choose one in `For`. This holds for every key except a player, where every one means who is online.
-- **An override that changes all the time**, such as one over a distance, would tell the realm all the time. The editor warns. How much is fine is not measured.
+- **An override that changes all the time**, such as one over a distance, would tell the realm all the time. The editor should warn, which is not built. How much is fine is not measured.
 
 ## Things of the game
 
 The weather, a sidebar or the game mode are also one thing that several features want, so they use the same layers. The bottom is what the game itself would show, instead of a saved value.
 
 - **One value** (weather, time, walk speed, game mode) stands in the same list as the variables and uses the Override entry. Its keys are mostly the player.
-- **More than one value** (sidebar, tab list) keeps an entry of its own, with For, During and its own fields.
+- **More than one value** (sidebar, tab list) keeps an entry of its own, with During and its own fields. It has no For, because the player is its only key and During or an audience already says who.
+- **They are in no book.** The realm makes one of each in a section of its own, called **Game**, and every book can read them by their name: `weather`, `time`, `walkSpeed`, `gameMode`, `locked`, `hotbar(slot)`. An extension declares one as a `GameValue`, with a formula that gives what the game itself says. A creator's own name that is nearer wins.
+- **They cannot be written.** A formula in `Changes` that tries is an error that points to an override.
 - **An extension adds its own.** A Variable Event follows variables only.
 
 | Thing | At the bottom | Several at once | When all are gone |
 | --- | --- | --- | --- |
-| Sidebar, tab list, experience bar, compass | What the game shows | The most important wins | The game's own is back |
+| Sidebar, tab list, experience bar, compass | What the game shows | The most important wins | The game's own is back. The tab list becomes empty, so what another plugin showed there does not come back |
 | Weather, time, walk speed | The value of the world or player | The most important wins, or `value * 2` | That value is back |
 | Game mode | The mode the player had, saved | The most important wins | That mode, or the one something else set meanwhile |
-| Camera, being locked in place | The player's body and place, saved | The most important wins | Back in their body, in their place |
+| Being locked in place | Free | The most important wins | Free at once. They never left their place, so nothing is saved |
+| Camera | The player's body and place, saved | The most important wins | Back in their body, in their place |
 | A hotbar slot | The player's item, saved | The most important wins | Their item, also after a crash |
 | Looks and activity of an NPC | What the NPC entry says | The most important wins | The next activity starts where the NPC stands |
 | Hidden players, no scrolling, no action bar | Allowed | It stays while anyone wants it | Allowed again |
 | Potion effect | The player's own effects | The strongest, as in the game | Their own effect, with the time it has left |
 | Boss bars, particles, looping scenes | None | Side by side, no competition | Only that one goes away |
 
-In Kotlin a thing of the game is a [`Live`](live-data.md) value with one owner. Which entries make it and which one wins is the same core code for all of them, so an extension only applies the outcome:
+What a creator can count on, for the ones that are built:
+
+| Name | Holds |
+| --- | --- |
+| `weather` | `Clear` or `Rain`. The game shows thunder to a whole world only |
+| `time` | The time of day in ticks: 0 is the morning, 6000 noon, 18000 midnight. The sky stands still while it is overridden |
+| `walkSpeed` | How fast a player walks before sprinting and potions, 0.1 normally |
+| `gameMode` | `Survival`, `Creative`, `Adventure` or `Spectator`. What something else gives meanwhile waits until the override ends |
+| `locked` | Whether a player is kept where they are. They can look around, and fall when nothing is under them |
+| `hotbar(slot)` | The item in a slot, 1 to 9. For has to say which slot. The player cannot move, drop or put away an item an override shows, and it is never taken as payment |
+
+In Kotlin what a player is shown is one [`Live`](live-data.md) value, `Shown`. The engine works out which overrides are in force and what they make of it, for every thing of the game with the same code, so an extension only applies the outcome:
 
 ```kotlin
-data class Sidebar(
-    @Key val protagonist: Protagonist,
-    val title: String,
-    val lines: List<String>,
-) : Live
+data class PlayerWeather(
+    override val name: String = "weather",
+    override val keys: List<Parameter> = FOR_A_PLAYER,
+    override val holds: OneValue<Weather> = ownOf("ownWeather"),  // what the world itself says
+) : GameValue
 
 @Rule
-suspend fun Changed<Sidebar>.show(player: PaperProtagonist) = player.sidebar.update(new.title, new.lines)
+suspend fun Added<Shown<PlayerWeather, Weather>>.show(player: HasOwnWorld) = player.showWeather(value.value)
+
+@Rule
+suspend fun Changed<Shown<PlayerWeather, Weather>>.show(player: HasOwnWorld) = player.showWeather(new.value)
+
+@Rule
+suspend fun Removed<Shown<PlayerWeather, Weather>>.show(player: HasOwnWorld) = player.showWeather(null)
 ```
+
+An entry with fields of its own, such as the tab list, implements `ShownEntry` and is shown as `Shown<TabListEntry, ShownFields>`, which has every field of the one that wins. Something a player has several of, such as the slots of the hotbar, is `Shown<PlayerHotbar, ShownByKey>`.
 
 ### No snapshots
 
-A snapshot remembers how things were and puts that back later. That is wrong as soon as something else changes meanwhile: a potion snapshot gave back 180 seconds where 120 were left. With layers the bottom was never gone. Only what the game really takes away, such as an item, a place or a game mode, is saved, as ordinary [stored data](stored-data.md), so a crash loses nothing. Content that changes where a player lands after a scene writes that stored place, and the player gets one teleport. A potion effect is given for a short time and renewed, so the game keeps the player's own effect running underneath.
+A snapshot remembers how things were and puts that back later. That is wrong as soon as something else changes meanwhile: a potion snapshot gave back 180 seconds where 120 were left. With layers the bottom was never gone. Only what the game really takes away is saved, so a crash loses nothing. An item and a game mode are saved in the player's own data on the server. The game saves that in the same moment as their inventory and their mode, so after a crash an item is never there twice and never gone, and another server knows nothing of it. A place will be ordinary [stored data](stored-data.md). Content that changes where a player lands after a scene writes that stored place, and the player gets one teleport. A potion effect is given for a short time and renewed, so the game keeps the player's own effect running underneath.
 
 ### Switching
 
@@ -236,7 +281,7 @@ A snapshot remembers how things were and puts that back later. That is wrong as 
 | A tiny gap | The first one stays for up to half a second, then the next takes over |
 | A longer gap | After half a second the bottom is back, then the next one starts |
 
-The wait is only in what is shown. The value changes at once, so a gate does not stay open in a formula. It is half a second by default, set per thing of the game, and none for scrolling and blocked buttons, so a player is free at once.
+The wait is only in what is shown. The value changes at once, so a gate does not stay open in a formula. It is half a second. Something that keeps a player from doing what they want, such as `locked` and later scrolling and blocked buttons, has none, so they are free at once (`EndsAtOnce`).
 
 ## What replaces a Hold
 
@@ -261,14 +306,14 @@ Not answered here, and left to the new design of interactions (16):
 
 ## Build order
 
-Each part works by itself and can be shown to a creator.
+Each part works by itself and can be shown to a creator. All eight are built, in one PR.
 
-1. **An override on a variable**, by itself or under an audience. The entry with its four fields, the one place in the engine that reads a variable, the list that shows only fitting variables of this book, and the check against circles. Variables of [other books](#other-books) follow with the imports of node 13.
+1. **An override on a variable**, by itself or under an audience. The entry with its first four fields, the one place in the engine that reads a variable, the list that shows only fitting variables of this book and the ones it [imports](#other-books), and the check against circles.
 2. **Three values:** `saved`, `current` and `overridden`, the note in `Changes`, and taking the current value along with a change.
 3. **The priority as a configuration**, for events too.
 4. **Events:** Runs When on the Variable Event, and a Deadline Event that sees overrides. Servers tell the realm what an overridden variable reads as.
-5. **Why is it so:** the inspector of a variable lists its layers, from the saved value up, with the book of each one.
-6. **The first things of the game:** weather, time and walk speed in the list, the tab list with its own entry, the wait in what is shown, and Kotlin that hears a change without a player. The sidebar and the action bar need the wire and are 15w.
+5. **Why is it so:** the inspector of a variable lists its layers, the winner first and what is saved at the bottom, with the During and the book of each one.
+6. **The first things of the game:** weather, time and walk speed in the list, the tab list with its own entry, and the wait in what is shown. The sidebar and the action bar need the wire and are 15w. Kotlin that hears a change without a player was planned here too. It is not built, because nothing needs it yet.
 7. **Things that are given back:** game mode, a hotbar slot, being locked in place.
 8. **Keep Longer:** a fifth field on the Override, a duration for which it stays in force after During became false. An override ends after it.
 
@@ -294,13 +339,11 @@ It took one place: `SourceEvaluationEnvironment.exported` reads a variable for e
 
 ## Not proven
 
-- Runs When, and a server that tells the realm. Today the Variable Event hears of saves only.
-- `For` with an NPC, with two players, and with one field.
-- `.saved`, `.current` and `.overridden` in the formula language.
+- `For` with an NPC, since there are no NPCs yet.
 - More than one server. Servers with the same books work out the overrides from the same information, so they agree. A During that reads something that differs per server breaks that, and the editor has to warn.
-- The wait in what is shown, and giving back an item or a game mode on a real server.
-- How fast many overrides are, and overrides that change all the time.
-- How an extension declares that a `Live` value has layers, and which entries make it.
+- Giving back an item or a game mode after a crash of a real server.
+- That an event for an override and a save cannot keep starting each other through a During. Finding it needs a list of which formulas read a variable, which does not exist.
+- How fast many overrides are, and overrides that change all the time. The editor does not warn about those yet.
 - **Imports (13).** Overrides need these from them, whatever shape they get:
   - Variables with their fields, Definitions, audiences, overrides and entries that can be a key, such as an NPC, can be used by a book that imports theirs.
   - A quick answer to the question which books import this one, in the editor and on a server. Then only the overrides of those books are looked at, not every entry of every book.

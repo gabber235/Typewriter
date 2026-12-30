@@ -14,7 +14,6 @@ data class ImportedCollectionPage(
     override val book: Ref<BookPages.Page, Book>,
     override val name: String,
     override val chapter: HierarchyPath,
-    override val priority: Int,
     override val elements: List<Ref<PageElements.Page, Element>>,
     val invalidElement: Ref<PageElements.Page, Element>, // error: Relation endpoint com.typewritermc.library.PageElements.Page requires a collection on its containing field path.
 ) : Page

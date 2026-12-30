@@ -355,7 +355,9 @@ List<ActionShortcut> _editingActions(
       session.put(change(session.text.value));
   return [
     if (session.canWrite) ...[
-      if (session.advice.firstWhereOrNull((it) => it.fix != null)?.fix
+      if ((session.advice.isEmpty ? session.notes : session.advice)
+              .firstWhereOrNull((it) => it.fix != null)
+              ?.fix
           case final fix?)
         ActionShortcut(
           command: FieldCommands.fixFormula,

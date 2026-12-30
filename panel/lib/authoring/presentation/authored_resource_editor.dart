@@ -338,6 +338,12 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
                 edit: edit,
                 prepareValue: commands?.prepareValue,
               ),
+              overrideTargetSlot: (scope) => OverrideTargetEditor(
+                scope: scope,
+                document: edit?.document ?? this.document,
+                edit: edit,
+                prepareValue: commands?.prepareValue,
+              ),
             },
             host: host,
           ),

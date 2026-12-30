@@ -20,6 +20,7 @@ Widget sharedConfigurationsUseCase(BuildContext context) {
       "Uses a configuration",
       "Uses one for a part of it",
       "Uses none",
+      "What a value reads as",
       "Section of configurations",
       "Creating a configuration",
     ],
@@ -30,8 +31,12 @@ Widget sharedConfigurationsUseCase(BuildContext context) {
       shown == "Creating a configuration";
   final forPart = shown == "Uses one for a part of it";
   final fixture = InspectorFixture(
-    applied: shown == "Uses a configuration" || forPart,
+    applied:
+        shown == "Uses a configuration" ||
+        shown == "What a value reads as" ||
+        forPart,
     nested: forPart,
+    layered: shown == "What a value reads as",
   );
   return Story(
     [signedIn(ada, organization: acme), fixture],

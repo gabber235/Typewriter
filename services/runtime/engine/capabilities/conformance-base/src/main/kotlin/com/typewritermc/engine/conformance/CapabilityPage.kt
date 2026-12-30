@@ -32,7 +32,6 @@ data class CapabilityPage(
     override val book: Ref<BookPages.Page, Book>,
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
-    override val priority: Int = 0,
     override val elements: List<Ref<PageElements.Page, CapabilityElement>> = emptyList(),
 ) : Page
 
