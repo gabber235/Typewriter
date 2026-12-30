@@ -23,23 +23,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.commit }}
-      - id: missing
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          layers=$(.github/layers/layers.sh missing base checks jvm services flutter desktop | xargs)
-          echo "layers=$layers" | tee -a "$GITHUB_OUTPUT"
-      - if: steps.missing.outputs.layers != ''
-        uses: ./.github/actions/devenv
+      - uses: ./.github/actions/pack
         with:
           op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-      - if: steps.missing.outputs.layers != ''
-        env:
-          LAYERS: ${{ steps.missing.outputs.layers }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          # shellcheck disable=SC2086
-          devenv shell -- .github/layers/layers.sh push $LAYERS
 
   part:
     name: ${{ matrix.part }}

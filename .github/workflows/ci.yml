@@ -66,6 +66,19 @@ jobs:
           message: ${{ runner.temp }}/late.json
           token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
 
+  # After a change to the toolchain the parts build their own tools, which takes them minutes. This packs
+  # them meanwhile, so that only the first run pays for it. Nothing waits for it.
+  tools:
+    needs: plan
+    if: needs.plan.outputs.parts != '[]' && github.event.pull_request.head.repo.fork != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/pack
+        with:
+          op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+
   # The title becomes the commit when the pull request is squashed.
   title:
     runs-on: ubuntu-latest
@@ -142,10 +155,16 @@ jobs:
           if-no-files-found: ignore
       # Found again by their inputs, so neither this pull request nor the next one makes them twice.
       - if: always() && !cancelled()
-        timeout-minutes: 5
+        # What it packs only saves later jobs time, so it never decides over this one.
+        continue-on-error: true
+        timeout-minutes: 10
         uses: ./.github/actions/keep
         with:
-          layers: ${{ startsWith(matrix.part, 'journeys-') && 'sources builds' || 'sources' }}
+          layers: >-
+            sources
+            ${{ startsWith(matrix.part, 'journeys-') && 'builds' || '' }}
+            ${{ matrix.part == 'kotlin' && 'xtask gradle' || '' }}
+            ${{ matrix.part == 'panel' && 'pub panel-builders' || '' }}
 
   # Skipped when a newer run replaced this one, whose own gate then speaks for the change. It must not
   # be `always()`: that one ran in the replaced run too and called its cancelled jobs a failure.
