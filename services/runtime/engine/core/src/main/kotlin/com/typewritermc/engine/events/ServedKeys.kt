@@ -23,6 +23,7 @@ import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.Param
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.Source
+import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
@@ -196,6 +197,14 @@ internal fun Param.Candidate.matches(
     published: PublishedEntry<*>,
     subscription: Any?,
 ): Boolean = !ofSubscription || published.entry == subscription
+
+/** Whether [published] is an entry that [event] is for. */
+internal fun Param.Candidate.matches(
+    published: PublishedEntry<*>,
+    event: Event,
+): Boolean =
+    matches(published, (event as? SubscribedEvent<*>)?.subscription) &&
+        (!ofSubscription || event !is OfUse || published.id.path == event.path)
 
 /**
  * Whether some handler of [plans] could run for an occurrence of [event] about [subject]: it takes the event, and each

@@ -188,6 +188,7 @@ final class _Filling {
                 target: skir.LinkTarget(
                   resource: target,
                   opposite: link.target.opposite,
+                  inlet: link.target.inlet,
                 ),
               ),
             ),
@@ -214,6 +215,7 @@ final class _Filling {
           second: target,
           firstLocation: _path(field, target),
           secondLocation: projection.secondLocation,
+          inlet: null,
         ),
     ]);
   }
@@ -223,7 +225,11 @@ final class _Filling {
     field,
     skir.DataValue.createLink(
       endpoint: _link(_fields[field]!).endpoint,
-      target: skir.LinkTarget(resource: owner, opposite: _path(list, id)),
+      target: skir.LinkTarget(
+        resource: owner,
+        opposite: _path(list, id),
+        inlet: null,
+      ),
     ),
   );
 

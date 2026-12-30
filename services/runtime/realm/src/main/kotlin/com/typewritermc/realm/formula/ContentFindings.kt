@@ -24,6 +24,7 @@ import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.asked
 import com.typewritermc.formula.values.valuesOf
+import com.typewritermc.library.BookUseDefinition
 import com.typewritermc.realm.authoring.EngineCoverageOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
@@ -146,6 +147,8 @@ internal data class EntryFindings(
         return buildList {
             noEngineRuns(type)?.let(::add)
             addAll(importFindings(resource))
+            addAll(borderFindings(resource))
+            if (authored.typeCatalog.isNominalSubtype(type, BookUseDefinition.id)) addAll(reads.read(UseFindings(resource)))
             if (valuesOf(reads).requirements(resource) != null) addAll(reads.read(RequirementFindings(resource)))
             if (authored.typeCatalog.isNominalSubtype(type, StoredVariableDefinition.id)) {
                 addAll(reads.read(KeyFindings(resource)))

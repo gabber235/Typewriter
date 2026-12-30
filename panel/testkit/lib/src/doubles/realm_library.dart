@@ -75,7 +75,11 @@ AuthoringDocument realmDocument({
             "${spec.kind}Link",
             skir.DataValue.createLink(
               endpoint: spec.first,
-              target: skir.LinkTarget(resource: target, opposite: opposite),
+              target: skir.LinkTarget(
+                resource: target,
+                opposite: opposite,
+                inlet: null,
+              ),
             ),
           ),
         ),
@@ -87,6 +91,7 @@ AuthoringDocument realmDocument({
           second: target,
           firstLocation: path,
           secondLocation: opposite,
+          inlet: null,
         ),
       );
     }
@@ -105,7 +110,11 @@ AuthoringDocument realmDocument({
           "${spec.kind}BackLink",
           skir.DataValue.createLink(
             endpoint: spec.second,
-            target: skir.LinkTarget(resource: owner, opposite: null),
+            target: skir.LinkTarget(
+              resource: owner,
+              opposite: null,
+              inlet: null,
+            ),
           ),
         );
 
@@ -1229,6 +1238,7 @@ AuthoringDocument ownerChainDocument(Book book, {required String id}) {
         second: item,
         firstLocation: editorRootPath.field(kind),
         secondLocation: null,
+        inlet: null,
       ),
     );
   }

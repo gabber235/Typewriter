@@ -96,6 +96,7 @@ fun admissionFacts(
         edges = emptyList(),
         types = types,
         relations = relations,
+        imports = emptyList(),
     )
 }
 

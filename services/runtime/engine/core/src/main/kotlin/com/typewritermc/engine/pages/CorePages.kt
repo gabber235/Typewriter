@@ -7,6 +7,7 @@ import com.typewritermc.elements.Element
 import com.typewritermc.elements.Entry
 import com.typewritermc.library.Book
 import com.typewritermc.library.BookPages
+import com.typewritermc.library.ConnectablePage
 import com.typewritermc.library.GraphPage
 import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
@@ -61,7 +62,8 @@ data class SequencePage(
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
     override val elements: List<Ref<PageElements.Page, Element>> = emptyList(),
-) : GraphPage
+) : GraphPage,
+    ConnectablePage
 
 @TypewriterType(id = "01a0b185a1d5743ca86b82d4d61e1041")
 @TypewriterDisplay(name = "Static", icon = "material-symbols:push-pin", color = "#673AB7")
@@ -88,4 +90,5 @@ data class ManifestPage(
     override val name: String = "",
     override val chapter: HierarchyPath = HierarchyPath.Root,
     override val elements: List<Ref<PageElements.Page, Element>> = emptyList(),
-) : GraphPage
+) : GraphPage,
+    ConnectablePage

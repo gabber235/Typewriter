@@ -23,6 +23,8 @@ import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.RecordValue
+import com.typewritermc.formula.books.BookCopies
+import com.typewritermc.formula.books.useOf
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.chain.chained
@@ -62,9 +64,12 @@ import com.typewritermc.formula.values.toFormulaValue
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.InstancePath
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.UsedBook
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.KeyValue
+import com.typewritermc.stored.OF_USE
 import com.typewritermc.stored.ONLY_KEY
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
@@ -77,12 +82,15 @@ import com.typewritermc.stored.StoredWrite
 import com.typewritermc.stored.ThingTransaction
 import com.typewritermc.stored.ToldOverrides
 import com.typewritermc.stored.ToldValue
+import com.typewritermc.stored.keysOfUse
 import com.typewritermc.stored.serverOn
 import com.typewritermc.stored.toldOverrides
+import com.typewritermc.stored.usePath
 import com.typewritermc.time.Recurrence
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.Ref
+import com.typewritermc.types.Resource
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.completeTypeOf
@@ -127,6 +135,7 @@ class ExecutionValues(
     /** What chains carry through this publication; without it, no formula reads the output of an entry. */
     val outputs: PublishedOutputs? = null,
     override val literals: LiteralNames = LiteralNames.NONE,
+    override val copies: BookCopies? = null,
     override val taken: Map<String, DataValue?>? = null,
     /** What was told of a row at the moment this run is about, which it reads instead of what is told by now. */
     private val toldThen: Map<Place, ToldOverrides?> = emptyMap(),
@@ -244,7 +253,8 @@ class ExecutionValues(
     private fun environment(
         reads: QueryReads<ValueSource>,
         context: Map<String, Any?> = emptyMap(),
-    ) = SourceEvaluationEnvironment(reads, context, time, run = rolls)
+        path: InstancePath = InstancePath(),
+    ) = SourceEvaluationEnvironment(reads, context, time, run = rolls, path = path)
 
     /** The entries that run for each change of a variable, by that variable. */
     val subscribers: Map<ResourceId, List<ResourceId>> by lazy {
@@ -266,18 +276,47 @@ class ExecutionValues(
         read(ValueLocation(resource = entry, path = VariableSubscriberFields.runsWhen.path)) as? RunsWhen ?: RunsWhen.ReadsDifferently
 
     /** The schedule of each entry that has one. One that cannot be read fails only for whoever asks for it. */
-    val calendars: Map<ResourceId, Lazy<PublishedSchedule>> by lazy {
-        entriesOf(CalendarSubscriberDefinition.id).associateWith { entry -> lazy { schedule(entry) } }
+    val calendars: Map<ResourceIdentity<*>, Lazy<PublishedSchedule>> by lazy {
+        entriesOf(CalendarSubscriberDefinition.id).flatMap(::copiesOf).associateWith { entry -> lazy { schedule(entry) } }
     }
 
-    private fun schedule(entry: ResourceId): PublishedSchedule {
-        val at = ValueLocation(resource = entry, path = CalendarSubscriberFields.schedule.path)
-        val recurrence = checkNotNull(read(at) as? Recurrence) { "${nameOf(entry)} has no schedule" }
+    private fun schedule(entry: ResourceIdentity<*>): PublishedSchedule {
+        val at = ValueLocation(resource = entry.resource.toSkir(), path = CalendarSubscriberFields.schedule.path)
+        val recurrence = checkNotNull(read(at, path = entry.path) as? Recurrence) { "${nameOf(at.resource)} has no schedule" }
         return PublishedSchedule(recurrence, DataValue.serializer.toJsonCode((value(at) as Availability.Available).value))
     }
 
     private fun entriesOf(type: TypeDefinitionId): List<ResourceId> =
         records.filterValues { catalog.isNominalSubtype(it.configuration.definition, type) }.keys.sortedBy { it.value }
+
+    /** The path of the copy of its variable that the row at [place] is of, which is empty for one in no reusable book. */
+    fun copyOf(place: Place): InstancePath {
+        val variable = (place.declaration as? Declaration.Content)?.resource ?: return place.usePath
+        return copyOf(variable, place.usePath)
+    }
+
+    /** Where what [place] says of the copy it is of is saved. The use that took the place of a selection has no part in that. */
+    internal fun savedAt(place: Place): Place {
+        val path = place.usePath.segments
+        val saved = copies?.savedPath(path) ?: path
+        return if (saved == path) place else place.copy(keys = place.keys - OF_USE + keysOfUse(InstancePath(saved)))
+    }
+
+    /** Every copy of [resource] that runs, which is itself for one in no reusable book. */
+    fun copiesOf(resource: ResourceId): List<ResourceIdentity<*>> {
+        val paths = copies?.pathsOf(resource) ?: setOf(emptyList())
+        return paths.map { ResourceIdentity<Resource>(resource.toResourceId(), InstancePath(it)) }
+    }
+
+    /**
+     * The copies of [entry] that run for the row of [variable] in the copy [at]. A variable in the book of the entry is that
+     * of the same use, and every use shares one that is outside of it. An entry outside runs for each use of the book.
+     */
+    fun copiesFor(
+        entry: ResourceId,
+        variable: ResourceId,
+        at: InstancePath,
+    ): List<ResourceIdentity<*>> = copiesOf(entry).filter { copies?.follows(entry, it.path.segments, variable, at.segments) != false }
 
     private fun byVariable(
         type: TypeDefinitionId,
@@ -293,17 +332,24 @@ class ExecutionValues(
      * publication alone, so the same row always gives the same moment.
      */
     fun deadline(
-        entry: ResourceId,
+        entry: ResourceIdentity<*>,
         variable: ResourceId,
         row: ReadRow,
     ): Instant? =
         read { reads ->
-            val at = ValueLocation(resource = entry, path = DeadlineSubscriberFields.deadline.path)
-            val environment = environment(reads)
-            when (val answer = reads.answerFor(at, readsRows = false) { reads.whole(variable, row, environment, this) }) {
+            val at = ValueLocation(resource = entry.resource.toSkir(), path = DeadlineSubscriberFields.deadline.path)
+            val environment = environment(reads, path = entry.path)
+            when (
+                val answer =
+                    reads.answerFor(
+                        at,
+                        readsRows = false,
+                        path = entry.path,
+                    ) { reads.whole(variable, row, environment, this) }
+            ) {
                 is Evaluation.Value -> environment.force(answer.value) as Instant?
-                is Evaluation.Failed -> error("The deadline of ${nameOf(entry)} could not be read: ${answer.reason}")
-                Evaluation.NotEvaluated -> error("The deadline of ${nameOf(entry)} could not be read: its formula has a problem")
+                is Evaluation.Failed -> error("The deadline of ${nameOf(at.resource)} could not be read: ${answer.reason}")
+                Evaluation.NotEvaluated -> error("The deadline of ${nameOf(at.resource)} could not be read: its formula has a problem")
             }
         }
 
@@ -353,6 +399,7 @@ class ExecutionValues(
         rolls,
         outputs,
         literals,
+        copies,
         taken,
         toldThen,
         publication ?: this,
@@ -361,7 +408,8 @@ class ExecutionValues(
     fun read(
         at: ValueLocation,
         inputs: Map<String, Any?> = emptyMap(),
-    ): Any? = read { reads -> answered(reads, at, inputs)?.value }
+        path: InstancePath = InstancePath(),
+    ): Any? = read { reads -> answered(reads, at, inputs, path)?.value }
 
     /** What a read gave and the type it has, which a value saved as evidence needs. */
     private class Answered(
@@ -377,12 +425,13 @@ class ExecutionValues(
         reads: QueryReads<ValueSource>,
         at: ValueLocation,
         inputs: Map<String, Any?>,
+        instance: InstancePath,
     ): Answered? {
         val above = reads.read(FormulaAbove(at))
-        if (above != null) return partOf(reads, above.holder, above.declared.held(), above.rest, inputs)
+        if (above != null) return partOf(reads, above.holder, above.declared.held(), above.rest, inputs, instance)
         val (declared, stored) = record(at.resource)?.storedAt(at.resource, at.path, catalog) ?: return null
         val type = declared.held()
-        return if (stored.missing()) Answered(type, null) else partOf(reads, at, type, emptyList(), inputs)
+        return if (stored.missing()) Answered(type, null) else partOf(reads, at, type, emptyList(), inputs, instance)
     }
 
     /** The part at [path] of the value of [type] at [at]. */
@@ -392,18 +441,19 @@ class ExecutionValues(
         type: TypeUse,
         path: List<PathSegment>,
         inputs: Map<String, Any?>,
+        instance: InstancePath,
     ): Answered? {
         val sites = reads.read(FormulasIn(at))
         val site = sites.firstOrNull { it.holder == at }
         val checked = site?.let { reads.read(CheckFormula(it.at)) }
         if (site?.changes == true) {
             check(checked != null && checked.problems.isEmpty()) { "Invalid changes at $at" }
-            return Answered(type, captured(at, site, checked, inputs))
+            return Answered(type, captured(at, site, checked, inputs, instance))
         }
-        val context = context(reads, at, contextTypes(reads, sites, inputs.keys), inputs)
-        val environment = environment(reads, context)
+        val context = context(reads, at, contextTypes(reads, sites, inputs.keys), inputs, instance)
+        val environment = environment(reads, context, instance)
         val part =
-            when (val whole = with(reads) { evaluated(at, context, time, rolls) }) {
+            when (val whole = with(reads) { evaluated(at, context, time, rolls, path = instance) }) {
                 is Evaluation.Value -> environment.part(type, whole.value, path, at)
                 is Evaluation.Failed -> whole
                 Evaluation.NotEvaluated -> Evaluation.NotEvaluated
@@ -423,12 +473,13 @@ class ExecutionValues(
         site: FormulaSite,
         checked: CheckedFormula,
         inputs: Map<String, Any?>,
+        instance: InstancePath,
     ): Changes {
         val slots = site.given + checked.reads.undeclaredSlots
         val given = slots.filter { it.name in inputs || it.mayBeAbsent }
         val missing = checked.reads.context - given.mapTo(mutableSetOf()) { it.name }
         require(missing.isEmpty()) { "Missing runtime context ${missing.joinToString()}" }
-        return captureChanges(at, given, ::binding) { slot, _ -> inputs[slot.name] }
+        return captureChanges(at, given, ::binding, instance) { slot, _ -> inputs[slot.name] }
     }
 
     /** The [inputs] the formulas read at [at] need, of the types [slots] says, as evaluation values. */
@@ -437,8 +488,9 @@ class ExecutionValues(
         at: ValueLocation,
         slots: Map<String, TypeUse>,
         inputs: Map<String, Any?>,
+        instance: InstancePath,
     ): Map<String, Any?> {
-        val environment = environment(reads)
+        val environment = environment(reads, path = instance)
         return slots.mapValues { (name, type) ->
             val slot = FunctionParameterUse(name = name, type = type)
             check(name in inputs || slot.mayBeAbsent) { "Missing runtime context $name at $at" }
@@ -449,8 +501,9 @@ class ExecutionValues(
     fun observe(
         at: ValueLocation,
         inputs: Map<String, Any?> = emptyMap(),
+        path: InstancePath = InstancePath(),
     ): ObservedField {
-        val given = read { reads -> answered(reads, at, inputs) }
+        val given = read { reads -> answered(reads, at, inputs, path) }
         val answer =
             given?.let {
                 val payload = if (it.value == null) DataValue.NULL else binding(it.type).encode(it.value)
@@ -461,7 +514,7 @@ class ExecutionValues(
                 val input = inputs[name]
                 PortableValue(actualType = type, payload = if (input == null) DataValue.NULL else binding(type).encode(input))
             }
-        return ObservedField(given?.value, ExecutionFieldEvidence(at, context, answer))
+        return ObservedField(given?.value, ExecutionFieldEvidence(at, context, answer, path))
     }
 
     /** New required context or a changed context schema needs the enclosing rule's current inputs. */
@@ -475,7 +528,7 @@ class ExecutionValues(
                 val complete = checked.complete(saved.payload) as? CompletenessResult.Complete ?: return null
                 binding(type).decode(complete.value)
             }
-        return observe(evidence.at, inputs)
+        return observe(evidence.at, inputs, evidence.path)
     }
 
     private fun contextTypes(
@@ -549,16 +602,17 @@ class ExecutionValues(
             reads.read(FormulasOf(resource)).singleOrNull { it.holder.path == path && it.changes }
                 ?: error("Changes field is unavailable")
         val checked = CheckedChanges(checkNotNull(reads.read(CheckFormula(site.at))))
-        val environment = SourceEvaluationEnvironment(reads)
+        val environment = SourceEvaluationEnvironment(reads, path = operation.instance)
         val locals = with(reads) { captured(operation.inputs, site, checked, environment) }
         // A named export can itself name a variable. Its memoized answer is valid only until the next assignment.
         val taken = operation.overridden.mapValues { (_, value) -> value.ifEmpty { null }?.let(DataValue.serializer::fromJsonCode) }
         val view = run(tx.now, tx = tx, taken = taken.takeIf { tried })
         GraphWork.counted(record = {}) { work ->
-            val rows = StoredVariableRows(this, tx, reads, environment, locals, view.environment(view.graph.pin(work), locals))
+            val rows =
+                StoredVariableRows(this, tx, reads, environment, locals, view.environment(view.graph.pin(work), locals, operation.instance))
             val left =
                 checked.applyChanges(tx, rows, rows::now, locals, site.at) {
-                    rows.now = view.environment(TrackedGraph<ValueSource>(view).pin(work), locals)
+                    rows.now = view.environment(TrackedGraph<ValueSource>(view).pin(work), locals, operation.instance)
                 }
             val types = if (operation.keeps.isEmpty()) emptyMap() else checked.formula.kept()
             types.filterKeys { it in operation.keeps && it in left }.forEach { (name, type) ->
@@ -623,8 +677,9 @@ class ExecutionValues(
     ) {
         val variable = checkNotNull(write.place.variable())
         val rules = checkNotNull(requirements(variable))
-        val environment = environment(reads)
-        val judged = Requirements(published, reads) { name -> reads.ruleInput(variable, write, name, environment) }
+        val path = copyOf(write.place)
+        val environment = environment(reads, path = path)
+        val judged = Requirements(published, reads, path) { name -> reads.ruleInput(variable, write, name, environment) }
         items(rules).forEach { rule -> judged.refusal(rules.item(rule))?.let { broken(BrokenRequirement(write.place, rule.value, it)) } }
     }
 
@@ -682,12 +737,12 @@ class ExecutionValues(
                 if (overridden != null) {
                     overridden.read().toFormulaValue(holds.type, holds.default, catalog)
                 } else {
-                    view.filled(variable, row.saved)?.let { binding(holds.type).toValueAny(it, environment) }
+                    view.filled(variable, row.saved, environment.path)?.let { binding(holds.type).toValueAny(it, environment) }
                 }
             }
 
             is VariableHolds.Things -> {
-                val filled = view.filled(variable, row.saved) as StoredFields
+                val filled = view.filled(variable, row.saved, environment.path) as StoredFields
                 RecordValue(
                     fieldsType(variable),
                     holds.fields.associate { field ->
@@ -702,21 +757,28 @@ class ExecutionValues(
     private fun QueryReads<ValueSource>.holdsOf(variable: ResourceId): VariableHolds =
         checkNotNull(read(HoldsOf(variable))) { "${nameOf(variable)} holds nothing" }
 
-    /** The [row] of [variable] with the default, as it reads here, of everything in it that was never written. */
+    /** The [row] at [place] with the default, as it reads here, of everything in it that was never written. */
     fun filled(
+        place: Place,
+        row: Any?,
+    ): Any? = filled(checkNotNull(place.variable()), row, copyOf(place))
+
+    private fun filled(
         variable: ResourceId,
         row: Any?,
+        path: InstancePath,
     ): Any? =
         when (val holds = read { it.holdsOf(variable) }) {
             is VariableHolds.One -> {
-                row ?: read(holds.default)
+                row ?: read(holds.default, path = path)
             }
 
             is VariableHolds.Things -> {
                 val stored = (row as StoredFields?)?.values.orEmpty()
                 StoredFields(
                     holds.fields.associate { field ->
-                        field.id to (stored[field.id] ?: read(field.default)?.let(binding(field.type)::encode) ?: DataValue.NULL)
+                        field.id to
+                            (stored[field.id] ?: read(field.default, path = path)?.let(binding(field.type)::encode) ?: DataValue.NULL)
                     },
                 )
             }
@@ -730,7 +792,7 @@ class ExecutionValues(
     ): FollowedValues =
         read { reads ->
             val variable = checkNotNull(place.variable())
-            val environment = environment(reads)
+            val environment = environment(reads, path = copyOf(place))
             val previous = reads.nativeWhole(variable, before, environment)
             followed(changeType(variable), reads.kept(place, after, environment) + (PREVIOUS_VALUE to previous))
         }
@@ -739,7 +801,10 @@ class ExecutionValues(
     fun passed(
         place: Place,
         row: ReadRow,
-    ): FollowedValues = read { reads -> followed(momentType(checkNotNull(place.variable())), reads.kept(place, row, environment(reads))) }
+    ): FollowedValues =
+        read { reads ->
+            followed(momentType(checkNotNull(place.variable())), reads.kept(place, row, environment(reads, path = copyOf(place))))
+        }
 
     /** Each key of the row at [place], and the value it holds as [row], or the thing whose fields those are. */
     private fun QueryReads<ValueSource>.kept(
@@ -754,7 +819,7 @@ class ExecutionValues(
             variableKeys(variable.toResourceId()).associate { key ->
                 key.name to binding(key.type).fromValueAny(keyOf(thing, key, environment), environment)
             }
-        return keys + (KEPT_VALUE to value)
+        return useOf(variable)?.let { mapOf(it.name to UsedBook<Any?>(copyOf(place))) }.orEmpty() + keys + (KEPT_VALUE to value)
     }
 
     /** What [whole] gives, as Kotlin holds it. */
@@ -783,16 +848,21 @@ class ExecutionValues(
     }
 
     /**
-     * The entries that follow [variable], each with the fields whose change starts it, by their ids. Null is every change, as
+     * The entries that follow the row at [place], each with the fields whose change starts it, by their ids. Null is every change, as
      * for one that asks about no field.
      */
-    fun followers(variable: ResourceId): Map<ResourceId, Set<String>?> =
+    fun followers(place: Place): Map<ResourceIdentity<*>, Set<String>?> =
         read { reads ->
+            val variable = checkNotNull(place.variable())
+            val following = subscribers[variable] ?: return@read emptyMap()
             val fields = (reads.holdsOf(variable) as? VariableHolds.Things)?.fields.orEmpty()
-            subscribers[variable].orEmpty().associateWith { entry ->
+            val found = linkedMapOf<ResourceIdentity<*>, Set<String>?>()
+            following.forEach { entry ->
                 val starting = if (fields.isEmpty()) null else reads.read(StartingFields(entry))
-                starting?.let { names -> fields.filter { it.name in names }.mapTo(linkedSetOf()) { it.id } }
+                val ids = starting?.let { names -> fields.filter { it.name in names }.mapTo(linkedSetOf()) { it.id } }
+                copiesFor(entry, variable, copyOf(place)).forEach { found[it] = ids }
             }
+            found
         }
 
     /**
@@ -827,8 +897,11 @@ class ExecutionValues(
         }
     }
 
-    /** Where the row of the variable is that [place] tells about, or [place] itself when that is one. Null is any other row. */
-    fun rowOfVariable(place: Place): Place? = place.takeIf { it.variable() != null } ?: toldAbout(place)
+    /**
+     * Where the row of the variable is that [place] tells about, or [place] itself when that is one. Null is any other row,
+     * and one that is told about with keys its variable has no longer.
+     */
+    fun rowOfVariable(place: Place): Place? = place.takeIf { it.variable() != null } ?: toldAbout(place)?.takeIf(::hasPresentKeys)
 
     /** Whether a call given [inputs] can be refused, on any branch. One whose changes are gone is left to the realm. */
     fun canRefuse(inputs: StoredInputs): Boolean =
@@ -870,7 +943,9 @@ class ExecutionValues(
     /** Whether the row at [place] has the keys its variable has by now. No formula finds one that is from before a key changed. */
     fun hasPresentKeys(place: Place): Boolean {
         val variable = (place.declaration as? Declaration.Content)?.resource ?: return true
-        return variableKeys(variable).mapTo(hashSetOf()) { it.role } == place.keys.keys
+        val path = copyOf(place)
+        val isThere = copies?.isCopied(variable.toSkir()) != true || path.segments in checkNotNull(copies).pathsOf(variable.toSkir())
+        return isThere && rolesOf(variable, path) == place.keys.keys
     }
 
     /** Transaction rows retain native Kotlin values; formula representations exist only inside evaluation. */

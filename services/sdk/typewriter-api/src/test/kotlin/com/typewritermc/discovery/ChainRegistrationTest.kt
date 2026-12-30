@@ -10,8 +10,8 @@ import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
-import skirout.editor.v1.catalog.ChainField
 import skirout.editor.v1.catalog.ChainInput
+import skirout.editor.v1.catalog.TypeField
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.ParameterKey
@@ -136,7 +136,7 @@ val ChainRegistrationTest by testSuite {
 
         assembly.editorCatalog.chainInputs.run { lists to fixed } shouldBe
             (
-                listOf(ChainField(definition = BIND_BOARD, field = "asked")) to
+                listOf(TypeField(definition = BIND_BOARD, field = "asked")) to
                     listOf(ChainInput(definition = BIND_BOARD, name = "protagonist", type = text))
             )
     }

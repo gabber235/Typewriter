@@ -150,6 +150,9 @@ private fun UncertainValue.texts(): List<String> {
 
 private val ResourceIdentity<*>.draft: ResourceId get() = resource.toSkir()
 
+/** The resource that stores the links leaving here: the use of a book for what leaves from an outlet of that book. */
+private val ResourceIdentity<*>.holder: ResourceId get() = path.segments.lastOrNull()?.let { ResourceId(value = it) } ?: draft
+
 context(reads: RealmReads)
 private fun FormulaSite.inputPlans(shown: StoredFormula): List<InputPlan> =
     checked(at, shown).uncertainValues(shown.source).mapNotNull { inputPlan(it, shown) }
@@ -290,7 +293,7 @@ private fun InputPlan.filled(
 context(reads: RealmReads)
 private fun occurrencesOf(link: ChainLink): List<LinkProjection> =
     reads
-        .read(LinkJudgements.rows(listOf(link.source.draft)))
+        .read(LinkJudgements.rows(listOf(link.source.holder)))
         .values
         .mapNotNull { it.projection }
         .filter { it.chainLink(extensions.chains.relations) == link }

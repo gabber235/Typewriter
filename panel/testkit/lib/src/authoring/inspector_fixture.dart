@@ -92,7 +92,7 @@ final class InspectorFixture extends Trait {
       id: skir.ItemId(value: "local"),
       value: skir.DataValue.createLink(
         endpoint: skir.EndpointId(value: "configurations.sets"),
-        target: skir.LinkTarget(resource: local, opposite: null),
+        target: skir.LinkTarget(resource: local, opposite: null, inlet: null),
       ),
     );
     skir.AuthoringRecord style(skir.DataValue prefix) => authoredRecord(local, {

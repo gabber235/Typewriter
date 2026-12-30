@@ -11,6 +11,7 @@ import com.typewritermc.formula.values.ConfigurationDefault
 import com.typewritermc.formula.values.ConfigurationSources
 import com.typewritermc.formula.values.fieldType
 import com.typewritermc.formula.values.valuesOf
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -23,8 +24,10 @@ private fun ConfigurationRoot.cursor(path: ValuePath): ConfigurationCursor {
     val publication = values.read(AppliedContent).values ?: throw FormulaReadException("No publication is active.")
     val section = publication.configurations ?: throw FormulaReadException("No configurations section is published.")
     val id = publication.slots[slot] ?: throw FormulaReadException("This configuration use is not in the active catalog.")
-    val subject = entry?.resource?.resource?.toSkir() ?: section
-    return ConfigurationCursor(ConfigurationSources(section, slot.style.use, subject), id, path)
+    val copy = entry?.resource
+    val subject = copy?.resource?.toSkir() ?: section
+    val sources = ConfigurationSources(section, slot.style.use, subject, copy?.path ?: InstancePath())
+    return ConfigurationCursor(sources, id, path)
 }
 
 context(values: QueryReads<EngineState>)

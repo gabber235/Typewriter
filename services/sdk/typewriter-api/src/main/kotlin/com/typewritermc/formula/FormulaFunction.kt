@@ -3,11 +3,14 @@ package com.typewritermc.formula
 import com.typewritermc.discovery.ReportedAnswer
 import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
 import com.typewritermc.stored.Because
 import com.typewritermc.types.EvaluationValues
+import com.typewritermc.types.Ref
+import com.typewritermc.types.Resource
 import com.typewritermc.types.nullable
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.TypeParameter
@@ -109,6 +112,9 @@ interface FormulaCall : EvaluationValues {
 
     /** [value] as creator text. */
     fun display(value: Any?): String
+
+    /** The one that [ref] means where this call runs. In a use of a reusable book, that is the one of the same use. */
+    fun <R : Resource> identityOf(ref: Ref<*, R>): ResourceIdentity<R> = ResourceIdentity(ref.target)
 
     /** What this engine knows of the live value of [key]. A host without live values fails the call. */
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")

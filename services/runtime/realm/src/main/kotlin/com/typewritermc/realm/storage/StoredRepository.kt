@@ -1738,7 +1738,7 @@ private fun encodeSubscribers(subscribers: Map<StoredAddress, StoredSubscription
             address.encoded to
                 JsonObject(
                     mapOf(
-                        "entries" to JsonArray(subscription.entries.map(::JsonPrimitive)),
+                        "entries" to JsonArray(subscription.entries.map { it.json() }),
                         "before" to JsonPrimitive(encodeChanges(subscription.before)),
                         "after" to JsonPrimitive(encodeChanges(subscription.after)),
                     ),
@@ -1751,7 +1751,7 @@ private fun decodeSubscribers(encoded: String) =
         val subscription = encoded.jsonObject
         StoredAddress.decode(address) to
             StoredSubscription(
-                subscription.getValue("entries").jsonArray.map { it.jsonPrimitive.content },
+                subscription.getValue("entries").jsonArray.map { it.copy() },
                 decodeChanges(subscription.getValue("before").jsonPrimitive.content),
                 decodeChanges(subscription.getValue("after").jsonPrimitive.content),
             )

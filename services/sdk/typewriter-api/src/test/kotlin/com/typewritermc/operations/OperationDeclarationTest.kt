@@ -219,7 +219,7 @@ val OperationDeclarationTest by testSuite {
             LinkOccurrence(
                 id = LinkOccurrenceId(endpoint = EndpointId(value = "source"), location = location),
                 source = ResourceId("owner").toSkir(),
-                target = LinkTarget(resource = ResourceId("target").toSkir(), opposite = null),
+                target = LinkTarget(resource = ResourceId("target").toSkir(), opposite = null, inlet = null),
             )
         val proposed = choice("retained default")
         val inverse = PreparationChoiceId(value = "inverse")
@@ -258,7 +258,7 @@ val OperationDeclarationTest by testSuite {
                     LinkOccurrence(
                         id = LinkOccurrenceId(endpoint = EndpointId(value = "source"), location = location),
                         source = ResourceId("owner").toSkir(),
-                        target = LinkTarget(resource = ResourceId("target").toSkir(), opposite = null),
+                        target = LinkTarget(resource = ResourceId("target").toSkir(), opposite = null, inlet = null),
                     ),
                 candidates = listOf(PreparationCounterpartOption(label = "Create", counterpart = choice(target.namedUse()))),
             )

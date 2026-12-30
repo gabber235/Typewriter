@@ -22,6 +22,7 @@ import com.typewritermc.formula.check.Drop
 import com.typewritermc.formula.check.Elvis
 import com.typewritermc.formula.check.Equals
 import com.typewritermc.formula.check.EveryRow
+import com.typewritermc.formula.check.EveryUse
 import com.typewritermc.formula.check.ExpressionLine
 import com.typewritermc.formula.check.FieldRead
 import com.typewritermc.formula.check.FunctionCall
@@ -45,16 +46,22 @@ import com.typewritermc.formula.check.SafeCast
 import com.typewritermc.formula.check.ThingRead
 import com.typewritermc.formula.check.TypeTest
 import com.typewritermc.formula.check.When
+import com.typewritermc.formula.check.nonNull
 import com.typewritermc.formula.check.rowKey
 import com.typewritermc.formula.check.rowThing
 import com.typewritermc.formula.graph.DeepStacks
 import com.typewritermc.formula.syntax.BinaryOperator
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.InstancePath
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.UsedBook
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
 import com.typewritermc.types.EvaluationValues
+import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
+import com.typewritermc.types.Resource
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.apply
@@ -102,7 +109,7 @@ fun FunctionValue.call(
 
 /** One evaluation: its depth and step counts, which every lambda a provider calls shares. */
 private class Interpreter(
-    private val environment: EvaluationEnvironment,
+    private var environment: EvaluationEnvironment,
     private val at: ValueLocation,
     private val limits: EvaluationLimits,
 ) {
@@ -142,10 +149,6 @@ private class Interpreter(
                 thingRead(node, locals)
             }
 
-            is EveryRow -> {
-                everyRow(node, locals)
-            }
-
             is FunctionCall -> {
                 functionCall(node, locals)
             }
@@ -163,10 +166,21 @@ private class Interpreter(
             }
 
             else -> {
-                control(node, locals)
+                every(node, locals)
             }
         }
     }
+
+    /** A node that lists everything of one kind there is. */
+    private fun every(
+        node: CheckedExpression,
+        locals: Map<String, Any?>,
+    ): Any? =
+        when (node) {
+            is EveryRow -> everyRow(node, locals)
+            is EveryUse -> environment.everyUse(node.book, node.from)
+            else -> control(node, locals)
+        }
 
     /** A node that picks which of its parts run: a branch, a match, a comparison or a logical operator. */
     private fun control(
@@ -249,7 +263,7 @@ private class Interpreter(
     private fun lambda(
         node: Lambda,
         locals: Map<String, Any?>,
-    ): FunctionValue = FunctionValue(node.body, node.contextBindings() + node.parameters, locals.toMap(), at)
+    ): FunctionValue = FunctionValue(node.body, node.contextBindings() + node.parameters, locals.toMap(), at, path = environment.path)
 
     private fun equals(
         node: Equals,
@@ -309,7 +323,15 @@ private class Interpreter(
         val locals = HashMap(function.captured)
         function.self?.let { locals[it] = function }
         function.parameters.zip(arguments).forEach { (parameter, argument) -> bind(parameter, argument, locals) }
-        return evaluate(function.tree, locals)
+        val caller = environment
+        if (function.path == caller.path) return evaluate(function.tree, locals)
+        environment = caller.at(function.path)
+        try {
+            // What comes out is read here, so nothing in it can still wait for the copy it is from.
+            return environment.force(evaluate(function.tree, locals))
+        } finally {
+            environment = caller
+        }
     }
 
     private fun resourceRead(
@@ -318,7 +340,22 @@ private class Interpreter(
     ): Any? {
         val keys = keysOf(node, locals)
         if (node.safe && keys.containsValue(null)) return null
-        return environment.resolve(environment.exported(node.id, keys, node.asked))
+        val use = node.use ?: return environment.resolve(environment.exported(node.id, keys, node.asked))
+        val there = environment.at(pathOf(use, locals) ?: return nullTarget(node.safe))
+        // What comes out is read here, so nothing in it can still wait for the copy it is from.
+        return there.force(there.exported(node.id, keys, node.asked))
+    }
+
+    /** The path of the copies that the use [node] gives makes, or null when it gives none. */
+    private fun pathOf(
+        node: CheckedExpression,
+        locals: Map<String, Any?>,
+    ): InstancePath? {
+        val use = environment.force(evaluate(node, locals)) ?: return null
+
+        @Suppress("UNCHECKED_CAST")
+        val binding = environment.binding(node.type.nonNull()) as NativeBinding<Any>
+        return (binding.fromValueAny(use, environment) as UsedBook<*>).path
     }
 
     private fun keysOf(
@@ -395,7 +432,11 @@ private class Interpreter(
             is ResourceRead -> {
                 val keys = keysOf(target, locals)
                 val within = locals + keys.mapKeys { (key, _) -> rowKey(key) }
-                changes.assign(target.id, keys, node.onlyIfAbsent) { evaluate(node.value, within) }
+                val there =
+                    target.use?.let { use ->
+                        changes.at(checkNotNull(pathOf(use, locals)) { "The checker allows a change only in a use that is there." })
+                    } ?: changes
+                there.assign(target.id, keys, node.onlyIfAbsent) { evaluate(node.value, within) }
             }
 
             is ThingRead -> {
@@ -472,7 +513,18 @@ private class Interpreter(
                 slots.getOrNull(index)?.let { LocalRead(names[index], it.type, node.span) }
             }
         val tree = FunctionCall(node.function, node.typeArguments, arguments, false, type.result, node.span)
-        return FunctionValue(tree, slots.mapIndexed { index, slot -> CheckedBinding.Named(names[index], slot.type) }, emptyMap(), at)
+        return FunctionValue(
+            tree,
+            slots.mapIndexed {
+                index,
+                slot,
+                ->
+                CheckedBinding.Named(names[index], slot.type)
+            },
+            emptyMap(),
+            at,
+            path = environment.path,
+        )
     }
 
     private fun invoke(
@@ -509,7 +561,14 @@ private class Interpreter(
                 is FunctionLine -> {
                     val function = line.function
                     scope[line.name] =
-                        FunctionValue(function.body, function.contextBindings() + function.parameters, scope.toMap(), at, line.name)
+                        FunctionValue(
+                            function.body,
+                            function.contextBindings() + function.parameters,
+                            scope.toMap(),
+                            at,
+                            line.name,
+                            environment.path,
+                        )
                 }
 
                 is ExpressionLine -> {
@@ -654,6 +713,9 @@ private class Interpreter(
         ): Any? = from(value, type.concrete())
 
         override fun display(value: Any?): String = environment.display(value)
+
+        override fun <R : Resource> identityOf(ref: Ref<*, R>): ResourceIdentity<R> =
+            ResourceIdentity(ref.target, keeping { environment.pathOf(ref.target) })
 
         override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = keeping { environment.live(key) }
 

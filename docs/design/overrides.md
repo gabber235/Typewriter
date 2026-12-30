@@ -75,6 +75,7 @@ An Override can stand by itself, or hang under an audience. Under an audience it
 - **A key that is left alone means every one**, and the editor says so on the line. On a link an empty input is an error; here it is the usual case.
 - **Under an audience, a player key that is left alone is the player inside.** A line can also say so with `protagonist`, which only an override under an audience has. With two or more player keys, one line has to read `protagonist`. The editor asks which one is inside until it does.
 - **During and Value read the keys by name**, so `npc` is the NPC it is about.
+- **Which use it is, is a key too.** A variable that a [reusable book](book-composition.md#a-reusable-book) shows has one value per use. An override on `Gate.open` outside that book has `gate` as its first line: `gate = north_gate` for one, or left alone for every gate this book can name. An override inside the book has no such line, since it is always about its own use.
 - **With fields**, an override changes one field, just as a change writes one field at a time.
 
 ### The book
@@ -348,4 +349,3 @@ It took one place: `SourceEvaluationEnvironment.exported` reads a variable for e
   - Variables with their fields, Definitions, audiences, overrides and entries that can be a key, such as an NPC, can be used by a book that imports theirs.
   - A quick answer to the question which books import this one, in the editor and on a server. Then only the overrides of those books are looked at, not every entry of every book.
   - An answer to which overrides count on a server that reads a variable. When a story goes to one server only, another server that reads `gate` would work out a different value, and the realm would be told two. A server gets only the books it selects and never another one by itself (decided 2026-12-28), so the overrides do not go along. How the servers still agree on one value is not decided.
-  - A Variable that a [reusable book](book-composition.md#a-reusable-book) shows has one value per use. For then has the use as one more key: Variable `Gate.open`, For `gate = north_gate`, or empty for every gate. Decided 2026-12-28, not built.

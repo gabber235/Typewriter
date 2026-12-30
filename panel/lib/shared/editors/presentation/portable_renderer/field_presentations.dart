@@ -36,6 +36,22 @@ abstract class ResolvedFieldAssociation with _$ResolvedFieldAssociation {
   }
 }
 
+/// What a person reads for the field [name] without a label. A field that stands
+/// for a resource is named by its id, so it reads as what that is called.
+String _fieldName(String name, PortablePresentationScope scope) =>
+    switch (scope.host) {
+      final PortableCollectionProjectionHost host =>
+        host
+            .projectResource(
+              skir.ResourceId(value: name),
+              context: scope.invocation,
+            )
+            ?.appearance
+            .name,
+      _ => null,
+    } ??
+    name;
+
 /// A prefix keeps the bindings and material in which it was authored.
 @freezed
 abstract class ScopedControlPrefix with _$ScopedControlPrefix {

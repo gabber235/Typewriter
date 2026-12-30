@@ -151,7 +151,7 @@ final class _LargeRealm {
       kind.pageLink,
       skir.DataValue.createLink(
         endpoint: kind.onPage,
-        target: skir.LinkTarget(resource: page, opposite: null),
+        target: skir.LinkTarget(resource: page, opposite: null, inlet: null),
       ),
     );
     skir.AuthoringRecord record(Map<String, skir.DataValue> fields) =>
@@ -177,6 +177,7 @@ final class _LargeRealm {
           second: id,
           firstLocation: null,
           secondLocation: editorRootPath.field("page"),
+          inlet: null,
         ),
       );
     }

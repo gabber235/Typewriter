@@ -58,6 +58,7 @@ fun shard(
                 assembly.relations
                     .filter { it.id in used }
                     .map { RuntimeRelationFact(relation = it.id, ownsResources = it.ownsResources) },
+            imports = emptyList(),
         )
     return facts.copy(types = assembly.checked.runtimeDefinitions(facts.storedTypes()))
 }
@@ -108,6 +109,7 @@ private fun edge(
                 relation = RelationId(value = relation),
                 firstLocation = first,
                 secondLocation = second,
+                inlet = null,
             ),
     )
 }

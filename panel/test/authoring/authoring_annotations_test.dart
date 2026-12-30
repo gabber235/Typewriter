@@ -84,6 +84,7 @@ void main() {
                   second: id,
                   firstLocation: null,
                   secondLocation: null,
+                  inlet: null,
                 ),
             ],
           )..placeCreatedResource(

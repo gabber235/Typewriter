@@ -749,11 +749,18 @@ val CheckRerunsTest by testSuite {
     }
 
     test(
-        "adding or removing an element costs the same graph work on a page of 100 or 500 elements, discovery and link judgement included",
+        "adding or removing an element costs the same graph work on a page of 100 or 500 elements that formulas name, " +
+            "discovery and link judgement included",
     ) {
         suspend fun costs(elements: Int): List<Long> {
             lateinit var costs: List<Long>
-            val page = setup("reruns-page-size-$elements") { formulaPage { repeat(elements) { definition("n$it", intUse, it) } } }
+            val page =
+                setup("reruns-page-size-$elements") {
+                    formulaPage {
+                        repeat(elements) { definition("n$it", intUse, it) }
+                        repeat(elements) { formula("f$it", intUse, "n$it + 1") }
+                    }
+                }
             withSetup(page, catalog = hookCatalog()) {
                 checks
                 settle()

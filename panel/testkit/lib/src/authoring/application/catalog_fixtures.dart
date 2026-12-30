@@ -917,6 +917,7 @@ final class AuthoredDraft {
           second: child.resource,
           firstLocation: editorRootPath.field("elements"),
           secondLocation: null,
+          inlet: null,
         ),
       ],
     ).toDocument();

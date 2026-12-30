@@ -31,11 +31,14 @@ import com.typewritermc.realm.authoring.RelationReads
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.fits
+import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.consequence.Consequence
+import skirout.editor.v1.consequence.Recovery
 import skirout.editor.v1.diagnostic.ValueProblem
+import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.operation.OperationAvailability
 import skirout.editor.v1.operation.OperationCardinality
 import skirout.editor.v1.operation.ResolvedResourceOperation
@@ -52,6 +55,7 @@ import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.NamedTypeUse
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -246,7 +250,7 @@ internal class ResourceOperationRuntime(
                 operation.prepare(invocation.targets, input, session)
                 OperationPreparationResult.Preview(
                     edit.finish(),
-                    operation.consequenceIn(baseline, invocation.targets),
+                    session.consequence ?: operation.consequenceIn(baseline, invocation.targets),
                     session.selection,
                 )
             } catch (needed: NeedsChoices) {
@@ -362,7 +366,7 @@ internal class RuntimeOperationPreparation(
     override val invocation: OperationInvocation,
     override val choices: PreparationChoices,
     private val edit: WorkingViewEditContext,
-    relations: RelationReads = RelationReads(edit.capturedReads),
+    private val relations: RelationReads = RelationReads(edit.capturedReads),
 ) : OperationPreparation,
     EditContext by edit,
     AuthoringGraphFacts by RealmGraphFacts(relations) {
@@ -375,6 +379,10 @@ internal class RuntimeOperationPreparation(
     private val relationEdits = OperationRelationPreparation(relations)
     private val layouts = OperationLayoutPreparation(relations)
     private val cloner = OperationClonePreparation(relations, relationEdits, layouts)
+
+    /** What this very edit leads to, when only the preparation can say that. */
+    var consequence: Consequence? = null
+        private set
 
     override val identities: OperationIdentities =
         object : OperationIdentities {
@@ -422,6 +430,32 @@ internal class RuntimeOperationPreparation(
         ids: List<AuthorResourceId>,
         target: AuthorResourceId,
     ) = relationEdits.unlink(ids.toSkir(), target.toSkir())
+
+    override suspend fun turnIntoBook(
+        ids: List<AuthorResourceId>,
+        title: String,
+        use: TypeDefinitionId,
+        name: String,
+    ): AuthorResourceId {
+        val selected = ids.toSkir()
+        val from = requireNotNull(selected.map(relations::bookOf).distinct().singleOrNull()) { "Select entries of one book." }
+        val made =
+            OperationBookPreparation(
+                this,
+                relations,
+                relationEdits,
+                BookSelection(relations, from, selected),
+                use,
+                BookNames(title, use = name),
+            ).turn()
+        consequence =
+            Consequence(
+                outcome = null,
+                recovery = Recovery.UNDO,
+                readFirst = ExpressionNode.LiteralWrapper(DataValue.StringValueWrapper(made.told)),
+            )
+        return made.use.toResourceId()
+    }
 }
 
 /** [id] bound as a draft of any resource; an unreadable binding fails the read. */

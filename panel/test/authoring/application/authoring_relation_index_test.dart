@@ -31,6 +31,7 @@ void main() {
           secondLocation: skir.ValuePath(
             segments: [skir.PathSegment.createField(name: "book")],
           ),
+          inlet: null,
         ),
       ],
     );
@@ -55,6 +56,7 @@ void main() {
             segments: [skir.PathSegment.createField(name: "pages")],
           ),
           secondLocation: null,
+          inlet: null,
         ),
       ],
     );

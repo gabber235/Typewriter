@@ -341,6 +341,7 @@ AuthoringDocument _withQuests({
           second: id(npc),
           firstLocation: null,
           secondLocation: null,
+          inlet: null,
         ),
     ],
   );

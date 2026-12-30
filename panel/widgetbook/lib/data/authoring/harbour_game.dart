@@ -117,7 +117,7 @@ AuthoringDocument _write() {
       location: at,
     ),
     source: at.resource,
-    target: skir.LinkTarget(resource: to, opposite: null),
+    target: skir.LinkTarget(resource: to, opposite: null, inlet: null),
   );
   for (final id in audiences) {
     final page = skir.ValueLocation(

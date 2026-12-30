@@ -96,7 +96,7 @@ void _putOn(AuthoringEdit edit, skir.ResourceId resource, String page) {
         location: skir.ValueLocation(resource: resource, path: path),
       ),
       source: resource,
-      target: skir.LinkTarget(resource: target, opposite: null),
+      target: skir.LinkTarget(resource: target, opposite: null, inlet: null),
     ),
     target,
   );

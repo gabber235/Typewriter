@@ -132,7 +132,12 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                 emit(EditIntent.CreateResourceWrapper(created.copy(record = created.record.copy(fields = fields.value.fields))))
                 references.forEach {
                     connection(
-                        ConnectIntent(source = it, target = it.target.resource, counterpart = explicitOpposite(it)),
+                        ConnectIntent(
+                            source = it,
+                            target = it.target.resource,
+                            counterpart = explicitOpposite(it),
+                            inlet = it.target.inlet,
+                        ),
                     )
                 }
             }
@@ -148,13 +153,25 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                 val value = strip(set.value, set.at, references)
                 if (references.size == 1 && references.single().id.location == set.at) {
                     val ref = references.single()
-                    connection(ConnectIntent(source = ref, target = ref.target.resource, counterpart = explicitOpposite(ref)))
+                    connection(
+                        ConnectIntent(
+                            source = ref,
+                            target = ref.target.resource,
+                            counterpart = explicitOpposite(ref),
+                            inlet = ref.target.inlet,
+                        ),
+                    )
                 } else {
                     clearReferences(set.at)
                     writeAt(set.at, value)
                     references.forEach {
                         connection(
-                            ConnectIntent(source = it, target = it.target.resource, counterpart = explicitOpposite(it)),
+                            ConnectIntent(
+                                source = it,
+                                target = it.target.resource,
+                                counterpart = explicitOpposite(it),
+                                inlet = it.target.inlet,
+                            ),
                         )
                     }
                 }
@@ -167,7 +184,12 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                 emit(EditIntent.InsertWrapper(insert.copy(item = insert.item.copy(value = value))))
                 references.forEach {
                     connection(
-                        ConnectIntent(source = it, target = it.target.resource, counterpart = explicitOpposite(it)),
+                        ConnectIntent(
+                            source = it,
+                            target = it.target.resource,
+                            counterpart = explicitOpposite(it),
+                            inlet = it.target.inlet,
+                        ),
                     )
                 }
             }
@@ -286,7 +308,7 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                         LinkOccurrence(
                             id = LinkOccurrenceId(endpoint = endpoint, location = locations.single()),
                             source = intent.target,
-                            target = LinkTarget(resource = source.source, opposite = source.id.location.path),
+                            target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
                         ),
                     )
                 }
@@ -298,7 +320,7 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                                 LinkOccurrence(
                                     id = LinkOccurrenceId(endpoint = endpoint, location = binding.location),
                                     source = intent.target,
-                                    target = LinkTarget(resource = source.source, opposite = source.id.location.path),
+                                    target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
                                 ),
                             )
                         }
@@ -319,7 +341,7 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
                                                 ),
                                         ),
                                     source = intent.target,
-                                    target = LinkTarget(resource = source.source, opposite = source.id.location.path),
+                                    target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
                                 ),
                             )
                         }
@@ -349,7 +371,7 @@ class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
             LinkOccurrence(
                 id = LinkOccurrenceId(endpoint = endpoint, location = ValueLocation(resource = source.target.resource, path = path)),
                 source = source.target.resource,
-                target = LinkTarget(resource = source.source, opposite = source.id.location.path),
+                target = LinkTarget(resource = source.source, opposite = source.id.location.path, inlet = null),
             ),
         )
     }

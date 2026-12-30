@@ -260,7 +260,7 @@ internal class Kept(
             val told = mutableListOf<Pair<String, Set<String>>>()
             val listening =
                 launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
-                    store.outcomes.collect { told += names.getValue(it.event.entry) to it.event.given.keys }
+                    store.outcomes.collect { told += names.getValue(it.event.entry.resource.value) to it.event.given.keys }
                 }
             body()
             listening.cancelAndJoin()

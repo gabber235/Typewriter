@@ -133,6 +133,7 @@ extension on AuthoringDocument {
                     target: skir.LinkTarget(
                       resource: ids[outer]!,
                       opposite: null,
+                      inlet: null,
                     ),
                   ),
                 ),

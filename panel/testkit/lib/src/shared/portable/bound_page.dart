@@ -241,6 +241,7 @@ PortableExpressionBinding linkListBinding(
                 opposite: skir.ValuePath(
                   segments: [skir.PathSegment.createField(name: "reciprocal")],
                 ),
+                inlet: null,
               ),
             ),
           ),

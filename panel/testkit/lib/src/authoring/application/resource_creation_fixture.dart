@@ -560,6 +560,7 @@ final class ResourceCreationFixture {
     final catalog = CheckedEditorCatalog(
       skir.EditorCatalog(
         chainInputs: skir.ChainInputs.defaultInstance,
+        reuse: skir.ReuseTypes.defaultInstance,
         // Resources read their name, so a test tells them apart as their
         // user does.
         resourceDisplays: [

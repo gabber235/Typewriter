@@ -174,7 +174,10 @@ final class CheckedEditorCatalog {
       return nameOf(value.resource);
     }
     final arguments = type.arguments.toList(growable: false);
-    if (type.definition == thingDefinition && arguments.length == 1) {
+    final standsForArgument =
+        type.definition == thingDefinition ||
+        type.definition == snapshot.reuse.used;
+    if (standsForArgument && arguments.length == 1) {
       return typeUseName(arguments.single, nameOf: nameOf);
     }
     final name = typeDefinitionName(type.definition);

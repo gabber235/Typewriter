@@ -3,6 +3,7 @@ package com.typewritermc.realm.storage
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.execution.Mention
 import com.typewritermc.formula.execution.RowReader
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.ThingDefinition
 import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
@@ -179,7 +180,7 @@ internal data class StoredEvaluation(
  * them is in the change as it was.
  */
 internal data class StoredSubscription(
-    val entries: List<String>,
+    val entries: List<ResourceIdentity<*>>,
     val before: Map<StoredAddress, JsonElement?> = emptyMap(),
     val after: Map<StoredAddress, JsonElement?> = emptyMap(),
 )
@@ -189,7 +190,7 @@ internal data class StoredSubscription(
  * anything of it without them. What an override has [hidden] still reads the same.
  */
 internal data class StoredFollower(
-    val entry: String,
+    val entry: ResourceIdentity<*>,
     val fields: Set<String>? = null,
     val hidden: Set<String> = emptySet(),
 ) {
@@ -204,7 +205,7 @@ internal data class StoredFollower(
  */
 internal data class StoredFollowing(
     val rows: Set<StoredAddress>,
-    val started: List<String>,
+    val started: List<ResourceIdentity<*>>,
     val waiting: List<StoredFollower> = emptyList(),
     val before: Map<StoredAddress, JsonElement?> = emptyMap(),
     val after: Map<StoredAddress, JsonElement?> = emptyMap(),
@@ -221,11 +222,11 @@ internal data class StoredFollowing(
 
 /** The [entry] some work ran, whose links start once its outcome is known. */
 internal sealed interface StoredEvent {
-    val entry: String
+    val entry: ResourceIdentity<*>
 
     /** The engines that hold [owner] are told, with what the links are [given], as [WaitingStart.given] keeps it. */
     class ForPlayer(
-        override val entry: String,
+        override val entry: ResourceIdentity<*>,
         val owner: String,
         private val giving: () -> Map<String, String> = { emptyMap() },
     ) : StoredEvent {
@@ -235,7 +236,7 @@ internal sealed interface StoredEvent {
 
     /** Nobody is there to tell, so the start waits in the row at [waits] until a server takes it. */
     class ForServer(
-        override val entry: String,
+        override val entry: ResourceIdentity<*>,
         val waits: StoredAddress,
         /** That row once this start is in it, given the row before and why the changes were refused. */
         val added: (row: JsonElement?, refusal: String?) -> JsonElement,

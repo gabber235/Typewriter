@@ -5,6 +5,7 @@ import com.typewritermc.authoring.complete
 import com.typewritermc.elements.Cue
 import com.typewritermc.elements.Element
 import com.typewritermc.engine.dataValue
+import com.typewritermc.formula.books.CopiedLink
 import com.typewritermc.formula.execution.ExecutionRecords
 import com.typewritermc.library.Page
 import com.typewritermc.types.NativeBindingRegistry
@@ -19,20 +20,28 @@ import skirout.editor.v1.compiled_content.CompiledEdge
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.compiled_content.RuntimeCompilationFacts
+import skirout.editor.v1.type_catalog.RelationId
+import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.reflect.KClass
 
 /**
  * Hydrated resource roles and compiled links. [values] keeps records, exports and variable addresses
  * from the same publication. [types] holds the type each resource was published with, and [typeArguments] its type
- * arguments as Kotlin classes.
+ * arguments as Kotlin classes. The [resources] are all that run: every copy that a use of a reusable book makes, sharing
+ * one decoded object, and never such a book itself. The [edges] are as published, and [links] are those of the copies.
  */
 class CompiledResourceGraph private constructor(
     val resources: Map<CompiledResourceKey, Any>,
     val edges: List<CompiledEdge>,
     val values: ExecutionRecords,
-    val types: Map<CompiledResourceKey, CheckedType>,
-    val typeArguments: Map<CompiledResourceKey, List<KClass<*>>>,
+    val types: Map<ResourceId, CheckedType>,
+    val typeArguments: Map<ResourceId, List<KClass<*>>>,
 ) {
+    val links: List<CopiedLink> = edges.flatMap(values.copies::copiesOf)
+
+    /** The links of [relation] in every copy. */
+    fun linksOf(relation: RelationId): List<CopiedLink> = edges.filter { it.relation == relation }.flatMap(values.copies::copiesOf)
+
     val elements: Map<CompiledResourceKey, Element> =
         resources
             .mapNotNull { (key, value) ->
@@ -72,7 +81,7 @@ class CompiledResourceGraph private constructor(
                     "Compiled edge uses unknown relation ${edge.relation.value}."
                 }
             }
-            val types = linkedMapOf<CompiledResourceKey, CheckedType>()
+            val types = linkedMapOf<ResourceId, CheckedType>()
             val decoded =
                 records.mapValues { (key, record) ->
                     require(record.value.actualType == record.actualType) {
@@ -90,7 +99,7 @@ class CompiledResourceGraph private constructor(
                                 )
                             }
                         }
-                    types[key] = checked
+                    types[key.source] = checked
                     val complete =
                         when (val result = checked.complete(record.dataValue)) {
                             is CompletenessResult.Complete -> result.value
@@ -105,15 +114,18 @@ class CompiledResourceGraph private constructor(
                         "Compiled resource $key decoded to null."
                     }
                 }
-            val values = ExecutionRecords(records.values, facts.flatMap { it.types }, edges, relations)
+            val imports = facts.associate { it.root.source to it.imports }
+            val values = ExecutionRecords(records.values, facts.flatMap { it.types }, edges, relations, catalog, imports)
             val typeArguments =
-                records.mapValues { (_, record) ->
-                    record.actualType.arguments.mapNotNull { argument ->
-                        (catalog.resolve(argument) as? Resolution.Ready)?.let { bindings.bind(it.value).nativeClass }
-                    }
+                records.entries.associate { (key, record) ->
+                    key.source to
+                        record.actualType.arguments.mapNotNull { argument ->
+                            (catalog.resolve(argument) as? Resolution.Ready)?.let { bindings.bind(it.value).nativeClass }
+                        }
                 }
+            val stored = decoded.mapKeys { (key, _) -> key.source }
             return CompiledResourceGraph(
-                decoded,
+                values.copies.keys.associateWith { stored.getValue(it.source) },
                 edges.toList(),
                 values,
                 types,

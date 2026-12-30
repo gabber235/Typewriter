@@ -45,17 +45,19 @@ internal data class ImportedBooks(
 
 /**
  * What [resource] calls the books it imports, each name with the books that go by it. A book goes by the short names its
- * lines give it, and by its title when a line gives none or when a tag alone brings it in.
+ * lines give it, and by its title when a line gives none or when a tag alone brings it in. The [reusable] books are apart
+ * from the others: the name of one means its uses, where that of another stands before what is in it.
  */
 internal data class ImportedBookNames(
     override val resource: ResourceId,
+    val reusable: Boolean = false,
 ) : ResourceKey(),
     RealmQuery<Map<String, Set<ResourceId>>> {
     context(reads: RealmReads)
     override fun compute(): Map<String, Set<ResourceId>> {
         val given = shortNames()
         val named = linkedMapOf<String, MutableSet<ResourceId>>()
-        reads.read(ImportedBooks(resource)).forEach { book ->
+        reads.read(ImportedBooks(resource)).filter { isReused(it) == reusable }.forEach { book ->
             given[book].orEmpty().ifEmpty { listOf("") }.forEach { short ->
                 val name = short.ifBlank { titleOf(book) }
                 if (name != null) named.getOrPut(name) { linkedSetOf() } += book
@@ -110,7 +112,7 @@ internal fun targets(
 ): Set<ResourceId> = linksAtEnd(of, relation, TraversalDirection.FORWARD).mapTo(linkedSetOf()) { it.second }
 
 context(reads: RealmReads)
-private fun sources(
+internal fun sources(
     of: ResourceId,
     relation: RelationId,
 ): Set<ResourceId> = linksAtEnd(of, relation, TraversalDirection.REVERSE).mapTo(linkedSetOf()) { it.first }

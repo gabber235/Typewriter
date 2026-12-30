@@ -18,7 +18,7 @@ At `5286a04be74` on `features/v1`, node 10 (#684) and the [live gameplay and edi
 | Work | First usable slice | What still gates completion |
 | --- | --- | --- |
 | 11 · being built | See [node 11](#node-11) | Nothing. Both halves are designed: [chains](events-and-handlers.md#chain) and [variables](stored-data.md#variables). |
-| 13 | Imports, in [four pieces](book-composition.md#part-1-in-pieces). The list and the one place that answers what a book sees come first. | The dot form of variables of another book needs 11. |
+| 13, 31a, 31c and 31p · built | [Imports and reusable books](book-composition.md) | Stopping a book (31b) needs 16. The error for a book that a server misses waits until servers select their books. |
 | 14 | `PaperWire` and the wire sources, on the text and position types of #684. | Nothing. 14b and 15w follow it. |
 | 16 · to be designed again | Interactions, dialogues, waits, scenes and playing together get one new design, in a topic of their own. | That design, then 11 and 15. Nodes 16d, 17, 18a, 18b, 18c and 31b wait for it. |
 | 20, 22, 24, 29 | No rough design yet. Their needs are guesses, and all of them are merged. For 29 that holds for the skeleton only. | Their rough design. |
@@ -183,9 +183,9 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 18a | Scenes without the camera: `Playhead`, waits, `ScenePlaying`, potion, skip, and cue tracks, the layer 18 actions, `PlayerDamaged` | 7, 10A, 15, 16, G | realm, engine | waits for the new design of interactions (16) |
 | 18b | Camera: `CameraHold`, segments and aim, the fake entity rig, `PaperEvents.own`, landing, `ClientLoaded`, the slots source | 10B, 14b, 15, 18a, G | engine | waits for the new design of interactions (16) |
 | 18c | Scene ways out: `KeyWayOutEntry`, `NotReadyEntry`, `KeyOffer.press` | 16d, 17, 18b, G | engine | waits for the new design of interactions (16) |
-| 31a | [Use Book](book-composition.md#a-use): reusable books, uses, inlets, outlets, thin copies, own state per use, `PublishScope`, and conditions along the path of uses | 1b, 4, 6, 7, 8, 11, 13, G | realm, engine, contract, panel | designed, not built. Links through an inlet and an outlet, and two copies at once, were tried in an experiment |
+| 31a | [Use Book](book-composition.md#a-use): reusable books, uses, inlets, outlets, thin copies, own state per use, `PublishScope`, and conditions along the path of uses | 1b, 4, 6, 7, 8, 11, 13, G | realm, engine, contract, panel | built, except `PublishScope` |
 | 31b | Book stop: `BookGone`, the stop, `Queued.gaveUp` | 16, 31a, G | engine, realm | waits for the new design of interactions (16) |
-| 31c | [All uses at once](book-composition.md#a-use): `Gate.all`, and an Override or Variable Event for every use | 15, 31a, G | realm, engine | designed, not built |
+| 31c | [All uses at once](book-composition.md#a-use): `Gate.all`, and an Override or Variable Event for every use | 15, 31a, G | realm, engine | built |
 
 ### Panel
 
@@ -201,7 +201,7 @@ These rows track remaining panel work. P gates that work directly or through 2. 
 | 10p | Nested formula editing, rich picker rows and primary and alternative actions shipped in #684. Wider text preview and integration with P remain | 2, 9p, 10C, G | partial (#684) |
 | 12p | Remaining editor work after #629, including formula editing via 2. Verify grouping, nullable controls and item summaries against the merged inspector before scheduling | 2, 12 | open |
 | 13p | The list of imports as its own editor, and what breaks when one is removed | 2, 13 | open |
-| 31p | [Quick to make](book-composition.md#making-one-and-changing-it): turn a selection into a book, uses in a table, View as, a use shown on other pages | 2, 31a | designed, not built |
+| 31p | [Quick to make](book-composition.md#making-one-and-changing-it): turn a selection into a book, uses in a table, View as, a use shown on other pages | 2, 31a | built |
 
 ### Estimated
 

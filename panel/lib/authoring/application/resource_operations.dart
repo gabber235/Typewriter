@@ -73,6 +73,7 @@ skir.OperationInvocation captureResourceOperationInvocation({
         target: skir.LinkTarget(
           resource: child,
           opposite: firstOwns ? link.secondLocation : link.firstLocation,
+          inlet: null,
         ),
       ),
     );

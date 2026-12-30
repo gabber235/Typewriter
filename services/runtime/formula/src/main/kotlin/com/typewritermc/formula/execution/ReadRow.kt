@@ -29,13 +29,11 @@ fun toldOf(place: Place): Identity? = if (place.keys.values.any { it is Owner.Gr
 /** Where servers tell what overrides make of the row of a variable at [place], or null when none can. */
 fun toldPlace(place: Place): Place? = toldOf(place)?.let { toldOverrides(it).place }
 
-/** Where the row of the variable is that [place] tells about, or null when it tells of none that is published with these keys. */
+/** Where the row of the variable is that [place] tells about, or null when it tells of no variable that is published. */
 internal fun ValueReads.toldAbout(place: Place): Place? {
     if (place.declaration != TOLD) return null
     val row = (place.keys.values.single() as Owner.One).identity as Thing<*>
-    if (storedExport(row.variable.toSkir()) == null) return null
-    val roles = variableKeys(row.variable).map { it.role }
-    return if (row.keys.map { it.called }.toSet() == roles.toSet()) rowOf(row) else null
+    return if (storedExport(row.variable.toSkir()) == null) null else rowOf(row)
 }
 
 private val TOLD: Declaration = toldOverrides(Thing<Any?>(ResourceId("told"), emptyList())).place.declaration

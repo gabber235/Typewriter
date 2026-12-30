@@ -185,6 +185,14 @@ abstract class PortableGraphPlacement with _$PortableGraphPlacement {
     required int width,
     required int height,
   }) = _PortableGraphPlacement;
+
+  const PortableGraphPlacement._();
+
+  bool overlaps(PortableGraphPlacement other) =>
+      x < other.x + other.width &&
+      other.x < x + width &&
+      y < other.y + other.height &&
+      other.y < y + height;
 }
 
 /// The part a resource has in what happens on its graph.
@@ -218,6 +226,10 @@ abstract class PortableResourceMember with _$PortableResourceMember {
     /// The fields through which it leads on, first the one it takes when all
     /// is well.
     @Default(<String>[]) List<String> exits,
+
+    /// Whether this resource has its place somewhere else and is only shown
+    /// here, because a link joins it to a member.
+    @Default(false) bool visiting,
   }) = _PortableResourceMember;
 
   const PortableResourceMember._();

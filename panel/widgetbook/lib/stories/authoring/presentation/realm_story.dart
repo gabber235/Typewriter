@@ -19,6 +19,25 @@ PanelLocation realmSurface(skir.ResourceId resource) => PanelLocation.route(
   ),
 );
 
+/// Has the Realm of [scope] open without a page around it, so that what a story
+/// shows on its own finds the Realm it belongs to like in the panel.
+final class RealmIsOpen extends Trait {
+  const RealmIsOpen(this.scope);
+
+  final AuthoringScope scope;
+
+  @override
+  Slot get slot => const Slot("the Realm a component stands in");
+
+  @override
+  String get description => "the Realm is open";
+
+  @override
+  void applyTo(WorldBuilder world) => world.overrides.add(
+    selectedAuthoringScopeProvider.overrideWithValue(scope),
+  );
+}
+
 /// Builds a component over the panel's editing of the story Realm, the one
 /// every surface of that Realm edits through, for components no route shows
 /// on their own.

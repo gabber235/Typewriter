@@ -23,6 +23,7 @@ import com.typewritermc.formula.eval.unread
 import com.typewritermc.formula.formulaForm
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.scalarValue
@@ -142,11 +143,13 @@ fun Deferred.value(
     context: Map<String, Any?> = emptyMap(),
     time: (() -> Instant)? = null,
     run: FormulaRun? = null,
-): Any? = evaluated(at, context, time, run, defaultsOf).orThrowDependency(at)
+    path: InstancePath = InstancePath(),
+): Any? = evaluated(at, context, time, run, defaultsOf, path).orThrowDependency(at)
 
 /**
  * What evaluating the value at [at] gives, with the [context] values the formula there declares. [time] is called only
- * when something there reads the clock, and [run] is used only when something there rolls.
+ * when something there reads the clock, and [run] is used only when something there rolls. Whoever asks runs in the copies
+ * of [path], so it gets the value of the copy meant there, which the use can have filled in.
  */
 context(reads: QueryReads<ValueSource>)
 fun evaluated(
@@ -155,9 +158,22 @@ fun evaluated(
     time: (() -> Instant)? = null,
     run: FormulaRun? = null,
     defaultsOf: NamedTypeUse? = null,
+    path: InstancePath = InstancePath(),
 ): Evaluation<Any?> {
-    val inputs = declared(at, context, defaultsOf)
-    return asked(time, run) { now, rolled -> Evaluate(at, inputs, defaultsOf, now, rolled) }
+    val (there, within) = valuesOf(reads).seenFrom(at, path)
+    val inputs = declared(there, context, defaultsOf)
+    return asked(time, run) { now, rolled -> Evaluate(there, inputs, defaultsOf, now, rolled, within) }
+}
+
+/** Where what is written at [at] is for whoever runs in the copies of [path], and the path it has itself. */
+private fun ValueReads.seenFrom(
+    at: ValueLocation,
+    path: InstancePath,
+): Pair<ValueLocation, InstancePath> {
+    val copies = copies?.takeIf { path.segments.isNotEmpty() } ?: return at to InstancePath()
+    val own = copies.pathOf(at.resource, path.segments)
+    val given = copies.givenBy(at.resource, own)?.takeIf { export(at.resource) == at } ?: return at to InstancePath(own)
+    return given to InstancePath(copies.pathOf(given.resource, own))
 }
 
 /**

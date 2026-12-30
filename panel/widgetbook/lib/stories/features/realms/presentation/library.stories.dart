@@ -3,6 +3,7 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/authoring/libraries.dart";
+import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
@@ -110,7 +111,7 @@ Widget treeInContentUseCase(BuildContext context) {
     [
       signedIn(ada, organization: acme),
       if (empty) emptyBook else everydayBook,
-      const _RealmIsOpen(),
+      RealmIsOpen(showcaseScope),
     ],
     at: PanelLocation.component(
       Center(
@@ -126,23 +127,6 @@ Widget treeInContentUseCase(BuildContext context) {
         ),
       ),
     ),
-  );
-}
-
-/// Has the showcase Realm open without a page around it, so that what a story
-/// shows on its own can be dragged and changed like in the panel.
-final class _RealmIsOpen extends Trait {
-  const _RealmIsOpen();
-
-  @override
-  Slot get slot => const Slot("the Realm a component stands in");
-
-  @override
-  String get description => "the showcase Realm is open";
-
-  @override
-  void applyTo(WorldBuilder world) => world.overrides.add(
-    selectedAuthoringScopeProvider.overrideWithValue(showcaseScope),
   );
 }
 

@@ -74,6 +74,7 @@ skir.DataValue fixtureValue(Map<String, Object?> source) {
           target: skir.LinkTarget(
             resource: skir.ResourceId(value: link["resource"]! as String),
             opposite: null,
+            inlet: null,
           ),
         ),
       );

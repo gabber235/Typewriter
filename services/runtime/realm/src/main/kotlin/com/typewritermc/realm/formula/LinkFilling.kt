@@ -7,7 +7,6 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
-import com.typewritermc.formula.FilledInputDefinition
 import com.typewritermc.formula.InputValue
 import com.typewritermc.formula.InputValueDefinition
 import com.typewritermc.formula.VarComputedDefinition
@@ -21,13 +20,14 @@ import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.syntax.writtenName
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.checked
+import com.typewritermc.library.InletDefinition
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.fieldsOf
+import com.typewritermc.realm.authoring.filledListOf
+import com.typewritermc.realm.authoring.replacedInputs
 import com.typewritermc.realm.authoring.tracked
-import com.typewritermc.types.StandardTypes
-import com.typewritermc.types.catalog.CheckedCatalog
-import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.function
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
@@ -38,9 +38,9 @@ import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
-import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
+import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * The values each link of [drawn] gets for the inputs it leaves empty: what the entry it starts from already reads under
@@ -55,11 +55,11 @@ internal fun AuthoringViewStore.fillingIntents(
     val declared = DeclaredChains(proposed.catalog.extensions.chains, proposed.catalog.checked)
     val asking =
         drawn.filter { link ->
-            val target = proposed.resources[link.second]
+            val target = proposed.resources[link.asking]
             val definition = target?.configuration?.definition
             link.contract in proposed.catalog.extensions.chains.relations &&
                 definition != null &&
-                declared.inputs(definition, target.fields).isNotEmpty()
+                (definition == InletDefinition.id || declared.inputs(definition, target.fields).isNotEmpty())
         }
     if (asking.isEmpty()) return emptyList()
     val after = forkAt(proposed).pin(work)
@@ -72,12 +72,17 @@ private fun filling(
     proposed: AuthoringView,
 ): List<EditIntent> {
     val record = link.linkRecord(proposed) ?: return emptyList()
-    return reads.read(InputsOf(link.second)).filter { it.key !in record.filled }.mapNotNull { input ->
+    val current = tracked().replacedInputs(link)
+    val filled = record.filled.mapTo(hashSetOf()) { current(it) }
+    return reads.read(InputsOf(link.asking)).filter { it.key !in filled }.mapNotNull { input ->
         record.filling(input, listOf(writtenName(input.name)), proposed) { checked ->
             checked.problems.isEmpty() && checked.names.singleOrNull()?.meaning is NameMeaning.Output
         }
     }
 }
+
+/** What asks this link for inputs: the inlet it goes through, or else what it leads to. */
+internal val LinkProjection.asking: ResourceId get() = inlet ?: second
 
 /** The record [at] which one link sits beside its [list] of what it fills in, where that already has the inputs [filled]. */
 internal class LinkRecord(
@@ -129,20 +134,5 @@ internal fun LinkProjection.linkRecord(proposed: AuthoringView): LinkRecord? {
     val list = proposed.catalog.checked.filledListOf(record) ?: return null
     return LinkRecord(at, list, record.filledIn().mapTo(hashSetOf()) { it.input })
 }
-
-/** The field of the link stored as [record] that lists what it fills in, or null when a link of its type fills in nothing. */
-private fun CheckedCatalog.filledListOf(record: DataValue): String? {
-    val type = (record as? DataValue.NamedWrapper)?.value?.actualType ?: return null
-    val list = StandardTypes.list.namedUse(listOf(FilledInputDefinition.id.use())).use
-    return fieldsOf(type.use).entries.firstOrNull { it.value == list }?.key
-}
-
-private fun CheckedCatalog.fieldsOf(type: TypeUse): Map<String, TypeUse> =
-    (resolve(type) as? Resolution.Ready)
-        ?.value
-        ?.schema
-        ?.fields
-        .orEmpty()
-        .associate { it.key to it.type }
 
 private const val FORMULA = "formula"

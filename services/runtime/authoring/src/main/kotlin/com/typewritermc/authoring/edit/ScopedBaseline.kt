@@ -183,6 +183,7 @@ class ScopedBaseline private constructor(
             second = second.first,
             firstLocation = first.second,
             secondLocation = second.second,
+            inlet = occurrence.target.inlet,
         )
     }
 

@@ -307,6 +307,7 @@ String _canonical(skir.DataValue value, int depth) {
     skir.DataValue_linkWrapper(:final value) => _framed("link", [
       value.endpoint.value,
       value.target.resource.value,
+      value.target.inlet?.value ?? "null",
       _pathKey(value.target.opposite),
     ]),
     skir.DataValue_typeUseWrapper(:final value) => _framed("type", [

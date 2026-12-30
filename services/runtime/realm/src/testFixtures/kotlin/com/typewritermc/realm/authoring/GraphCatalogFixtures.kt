@@ -86,7 +86,7 @@ internal fun graphRecord(
                                         EDGE_LINK_USE,
                                         DataValue.createLink(
                                             endpoint = EDGE_SOURCE,
-                                            target = LinkTarget(resource = target, opposite = null),
+                                            target = LinkTarget(resource = target, opposite = null, inlet = null),
                                         ),
                                     ),
                             )
@@ -99,7 +99,10 @@ internal fun graphRecord(
                 } else {
                     DataValue.named(
                         BAD_LINK_USE,
-                        DataValue.createLink(endpoint = BAD_ENDPOINT, target = LinkTarget(resource = badTarget, opposite = null)),
+                        DataValue.createLink(
+                            endpoint = BAD_ENDPOINT,
+                            target = LinkTarget(resource = badTarget, opposite = null, inlet = null),
+                        ),
                     )
                 },
             "buttons" to DataValue.named(BUTTON_LIST_USE, DataValue.listValue(emptyList())),

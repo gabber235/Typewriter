@@ -134,7 +134,11 @@ final class CompiledSearchFixture {
             location: skir.ValueLocation(resource: ids[source]!, path: path),
           ),
           source: ids[source]!,
-          target: skir.LinkTarget(resource: ids[target]!, opposite: null),
+          target: skir.LinkTarget(
+            resource: ids[target]!,
+            opposite: null,
+            inlet: null,
+          ),
         ),
         ids[target]!,
       );

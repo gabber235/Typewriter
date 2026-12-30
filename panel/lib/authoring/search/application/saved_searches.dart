@@ -212,7 +212,7 @@ extension StoredFilters on CheckedEditorCatalog {
   skir.DataValue _link(String relation, skir.ResourceId target) =>
       skir.DataValue.createLink(
         endpoint: skir.EndpointId(value: "$relation:first"),
-        target: skir.LinkTarget(resource: target, opposite: null),
+        target: skir.LinkTarget(resource: target, opposite: null, inlet: null),
       );
 
   skir.DataValue _ends(Iterable<skir.EndpointId> ends) =>

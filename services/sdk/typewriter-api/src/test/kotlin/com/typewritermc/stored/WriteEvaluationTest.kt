@@ -52,7 +52,7 @@ val WriteEvaluationTest by testSuite {
     test("a realm evaluation loads only the first actual read of each place") {
         val reads = mutableListOf<Place>()
         val ledger =
-            WriteEvaluation(load = { key ->
+            WriteEvaluation(saved = { key ->
                 reads += key
                 3
             })
@@ -107,7 +107,7 @@ val WriteEvaluationTest by testSuite {
 
     test("a write is judged once, with every place it wrote, on its final value and in the order it first wrote them") {
         val judged = mutableListOf<StoredWrite>()
-        val ledger = WriteEvaluation(load = { 5.takeIf { _ -> it == coins.place } }, accept = { judged += it })
+        val ledger = WriteEvaluation(saved = { 5.takeIf { _ -> it == coins.place } }, accept = { judged += it })
         ledger.evaluate(
             object : Write {
                 override fun WriteContext.run() {
@@ -124,7 +124,7 @@ val WriteEvaluationTest by testSuite {
 
     test("a refused final value takes every other change of its write with it") {
         val ledger =
-            WriteEvaluation(load = { null }, accept = { written ->
+            WriteEvaluation(saved = { null }, accept = { written ->
                 written.filter { it.place == coins.place }.forEach { require((it.value as Int) >= 0, "Insufficient funds") }
             })
         val result =
@@ -165,7 +165,7 @@ val WriteEvaluationTest by testSuite {
 
     fun ledger(limit: Int = 100) =
         WriteEvaluation(
-            load = stored::get,
+            saved = stored::get,
             run = WriteRun("write", Instant.EPOCH),
             mentions =
                 object : Mentions {

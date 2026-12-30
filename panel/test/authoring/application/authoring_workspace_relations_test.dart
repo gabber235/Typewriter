@@ -127,7 +127,11 @@ void main() {
                 location: authoredFieldLocation(_child, ["absent"]),
               ),
               source: _child,
-              target: skir.LinkTarget(resource: _parent, opposite: null),
+              target: skir.LinkTarget(
+                resource: _parent,
+                opposite: null,
+                inlet: null,
+              ),
             ),
             _parent,
           );
@@ -166,7 +170,11 @@ void main() {
                 ),
               ),
               source: _child,
-              target: skir.LinkTarget(resource: missing, opposite: null),
+              target: skir.LinkTarget(
+                resource: missing,
+                opposite: null,
+                inlet: null,
+              ),
             ),
             missing,
           );

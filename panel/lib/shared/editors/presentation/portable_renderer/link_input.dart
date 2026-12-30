@@ -186,7 +186,7 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
         final linked = _LinkedResource(
           control: control,
           scope: scope,
-          target: link?.target.resource,
+          target: link?.target,
           targetScope: selectedRows[link?.target.resource]?.scope,
           focusNode: row.recoveryFocus,
           enabled: scope.canExecuteAction,
@@ -337,7 +337,7 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
     final content = _LinkedResource(
       control: control,
       scope: scope,
-      target: link?.target.resource,
+      target: link?.target,
       targetScope: selectedRows[link?.target.resource]?.scope,
       enabled: enabled,
       onChoose: () => _chooseLink(
@@ -406,7 +406,7 @@ final class _LinkedResource extends StatelessWidget {
   final PortablePresentationScope scope;
 
   /// Null while nothing is linked.
-  final skir.ResourceId? target;
+  final skir.LinkTarget? target;
 
   /// The scope [target] has in the collection it was chosen from, when it was.
   final PortablePresentationScope? targetScope;
@@ -462,7 +462,7 @@ final class _LinkedResource extends StatelessWidget {
             Button.icon(
               size: ButtonSize.small,
               label: "Go to it",
-              onPressed: () => open(target),
+              onPressed: () => open(target.resource),
               icon: const Icon(Icons.arrow_outward_rounded),
             ),
           if (onClear case final onClear?)
@@ -502,7 +502,28 @@ final class _LinkedResource extends StatelessWidget {
     color: Surface.secondaryForegroundOf(context),
   );
 
+  /// A link into a use of a book also tells which inlet it goes in through.
   Widget _linked(
+    BuildContext context,
+    skir.LinkTarget target,
+    _PortableControlStyle style,
+  ) => switch (target.inlet) {
+    null => _named(context, target.resource, style),
+    final inlet => Row(
+      spacing: context.spacing.space2,
+      children: [
+        Expanded(child: _named(context, target.resource, style)),
+        Icon(
+          Icons.login_rounded,
+          size: 16,
+          color: Surface.secondaryForegroundOf(context),
+        ),
+        Expanded(child: _named(context, inlet, style)),
+      ],
+    ),
+  };
+
+  Widget _named(
     BuildContext context,
     skir.ResourceId target,
     _PortableControlStyle style,

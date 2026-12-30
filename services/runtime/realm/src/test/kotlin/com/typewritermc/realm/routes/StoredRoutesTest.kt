@@ -9,6 +9,7 @@ import com.typewritermc.engine.stored.SubmissionId
 import com.typewritermc.engine.stored.playtestContent
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.RealmServiceRouteScope
 import com.typewritermc.realm.session.EngineOwners
@@ -35,6 +36,8 @@ import com.typewritermc.stored.Kept
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.types.Resource
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
@@ -323,7 +326,7 @@ private fun StoredRepository.refuseOccurrence(
     val occurrence = StoredDependent(entry, lifetimes, after = mapOf(source to JsonPrimitive(1)))
     advanceInvalidation(event, dependencyPage(event, 10), listOf(occurrence)) shouldBe true
     val refused = view("published", lifetimes)
-    refused.follow(StoredEvent.ForPlayer(entry, owner))
+    refused.follow(StoredEvent.ForPlayer(ResourceIdentity<Resource>(ResourceId(entry)), owner))
     refused.require(false, reason)
     complete(work(100).single { it.key == entry }, refused.result()) shouldBe true
 }

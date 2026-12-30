@@ -140,8 +140,14 @@ private data class ShownOfEntries(
         val seen =
             reads
                 .read(EntriesOf(entries, null))
-                .sortedWith(compareByDescending<PublishedEntry<*>> { it.priority }.thenByDescending { it.id.resource.value })
-                .firstOrNull { reads.read(InForce(it.id, player)) } ?: return NOTHING_SHOWN
+                .sortedWith(
+                    compareByDescending<PublishedEntry<*>> {
+                        it.priority
+                    }.thenByDescending { it.id.resource.value }.thenByDescending {
+                        it.id.path.segments
+                            .joinToString("/")
+                    },
+                ).firstOrNull { reads.read(InForce(it.id, player)) } ?: return NOTHING_SHOWN
         return try {
             shown(player, fieldsOf(seen.id))
         } catch (failure: FormulaReadException) {
@@ -160,7 +166,7 @@ private data class ShownOfEntries(
         val owner = "the entry ${entry.resource.value}"
         return ShownFields(
             (fields - ShownEntryFields.during.path).associateWith {
-                valueAt(at.append(it), reads, owner, contextOf = askedOf(player, owner))
+                valueAt(at.append(it), reads, owner, entry.path, askedOf(player, owner))
             },
         )
     }
@@ -177,7 +183,7 @@ private data class InForce(
         val at = ValueLocation.of(entry.resource.toSkir()).append(ShownEntryFields.during.path)
         val owner = "the entry ${entry.resource.value}"
         return try {
-            valueAt(at, reads, owner, contextOf = askedOf(player, owner)) == true
+            valueAt(at, reads, owner, entry.path, askedOf(player, owner)) == true
         } catch (_: FormulaReadException) {
             return false
         }

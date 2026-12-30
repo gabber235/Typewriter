@@ -109,6 +109,24 @@ val EditorViewsTest by testSuite {
         panel.follows("first").last() shouldBe FollowState.NONE
     }
 
+    test("VIEW-26 a pane that stops following hears no pick anymore, until it follows again") {
+        val panel = ViewHarness.start(testScope)
+        panel.open("inspector")
+        panel.follow("inspector")
+        panel.pick("while following", "1")
+
+        panel.unfollow("inspector")
+        panel.pick("after stopping", "2")
+
+        panel.picks("inspector") shouldBe listOf("1" to "while following")
+        panel.follows("inspector").last() shouldBe FollowState.NONE
+        panel.watchesLeft() shouldBe 0
+
+        panel.follow("inspector")
+        panel.pick("following again", "3")
+        panel.picks("inspector") shouldBe listOf("1" to "while following", "3" to "following again")
+    }
+
     test("VIEW-5 a pick whose check outlasts its pane opens nothing in the pane that replaced it") {
         val panel = ViewHarness.start(testScope)
         panel.open("first")
@@ -378,6 +396,11 @@ private class ViewHarness(
 
     suspend fun follow(view: String) {
         request("user", follows(view, gateway)) shouldBe WatchViewResponse.DONE
+        sessions.store.advance(1.seconds)
+    }
+
+    suspend fun unfollow(view: String) {
+        request("user", about(view, WatchViewRequest.Action.createUnfollow(gateway = gateway))) shouldBe WatchViewResponse.DONE
         sessions.store.advance(1.seconds)
     }
 

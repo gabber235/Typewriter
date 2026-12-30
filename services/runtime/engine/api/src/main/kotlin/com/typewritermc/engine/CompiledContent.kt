@@ -2,8 +2,13 @@ package com.typewritermc.engine
 
 import com.typewritermc.authoring.descendants
 import com.typewritermc.events.VARIABLE_ROW
+import com.typewritermc.library.BOOK_IN_USE
+import com.typewritermc.library.Book
+import com.typewritermc.library.BookDefinition
+import com.typewritermc.library.ReusableDefinition
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.derived
+import com.typewritermc.types.field
 import com.typewritermc.types.use
 import kotlinx.serialization.Serializable
 import skirout.editor.v1.compilation_root.CompilationProjectionId
@@ -44,6 +49,7 @@ fun CompiledResource.storedTypes(): List<TypeUse> =
         .descendants()
         .mapNotNull { located -> (located.value as? DataValue.NamedWrapper)?.actualType?.use }
         .plus(listOfNotNull(rowType()))
+        .plus(listOfNotNull(if (isReusableBook) TypeDefinitionId.derived(key.source, BOOK_IN_USE).use() else null))
         .plus(actualType.use)
         .toList()
 
@@ -55,6 +61,14 @@ private fun CompiledResource.rowType(): TypeUse? =
                 key.source,
                 VARIABLE_ROW,
             ).use()
+    }
+
+/** Whether this is a book that only runs where another book uses it, whose name is then a type. */
+private val CompiledResource.isReusableBook: Boolean
+    get() {
+        if (actualType.definition != BookDefinition.id) return false
+        val reuse = (value.payload as? DataValue.RecordWrapper)?.value?.field(Book::reuse.name) as? DataValue.NamedWrapper
+        return reuse?.value?.actualType?.definition == ReusableDefinition.id
     }
 
 /**

@@ -7,7 +7,7 @@ import "package:typewriter_testkit/src/doubles/realm.dart";
 extension RealmDestinations on AuthoringDocument {
   /// The owners all of [subjects] can move to: none that holds one already.
   Set<skir.ResourceId> newOwnersOf(Iterable<skir.ResourceId> subjects) =>
-      _common(subjects, (subject) {
+      _common(withLoad(subjects), (subject) {
         final owner = _ownerField(subject);
         if (owner == null) return const {};
         return {
@@ -104,11 +104,13 @@ extension RealmDestinations on AuthoringDocument {
     return null;
   }
 
-  /// The relations someone links resources with: all but ownership and the
-  /// places where content names a resource.
+  /// The relations someone links resources with: all but ownership, the places
+  /// where content names a resource, and what books say they import.
   Map<skir.RelationId, skir.RelationContract> get _linking => {
     for (final relation in catalog.snapshot.relations)
-      if (!relation.ownsResources && relation.id != _contentReferences)
+      if (!relation.ownsResources &&
+          relation.id != _contentReferences &&
+          !relation.families.contains(_importRules))
         relation.id: relation,
   };
 
@@ -116,6 +118,9 @@ extension RealmDestinations on AuthoringDocument {
   static final _contentReferences = skir.RelationId(
     value: "4e4373d69e5a4445870fd0f8f472b2b0",
   );
+
+  /// `ImportRule` in Kotlin.
+  static final _importRules = skir.RelationFamilyId(value: "library.imports");
 
   /// The field of [resource] that names its owner.
   skir.ValueLocation? _ownerField(skir.ResourceId resource) {
@@ -230,11 +235,13 @@ extension RealmEdits on AuthoringEdit {
     skir.ResourceId destination, {
     Offset? anchor,
   }) {
-    final occupants = toDocument().relations.ownedBy(destination);
-    for (final subject in subjects) {
+    final document = toDocument();
+    final occupants = document.relations.ownedBy(destination);
+    final moved = document.withLoad(subjects);
+    for (final subject in moved) {
       linkDropped(toDocument()._ownerField(subject)!, [destination]);
     }
-    _place(subjects, occupants, anchor);
+    _place(moved, occupants, anchor);
   }
 
   /// Links each of [subjects] with [target], in a field of the subject when one
@@ -303,7 +310,11 @@ extension RealmEdits on AuthoringEdit {
             ),
           ),
           source: holder,
-          target: skir.LinkTarget(resource: target, opposite: opposite),
+          target: skir.LinkTarget(
+            resource: target,
+            opposite: opposite,
+            inlet: null,
+          ),
         ),
         target,
       );
@@ -366,7 +377,11 @@ extension RealmEdits on AuthoringEdit {
         location: skir.ValueLocation(resource: source, path: at),
       ),
       source: source,
-      target: skir.LinkTarget(resource: target, opposite: opposite),
+      target: skir.LinkTarget(
+        resource: target,
+        opposite: opposite,
+        inlet: null,
+      ),
     );
     return switch ((link.firstLocation, link.secondLocation)) {
       (final first?, final second) => held(

@@ -60,7 +60,7 @@ data class FormulaSite(
     val given: List<FunctionParameterUse> get() = expected.context.filterNot { it.isEngine }
 
     /** Where in its entry it sits. */
-    val place: FormulaPlace get() = if (changes) FormulaPlace.Changes else FormulaPlace.Field(at.path.ownField)
+    val place: FormulaPlace get() = if (changes) FormulaPlace.Changes else FormulaPlace.of(at.path)
 }
 
 /**

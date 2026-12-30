@@ -39,6 +39,7 @@ void main() {
           target: skir.LinkTarget(
             resource: _detached,
             opposite: link.secondLocation,
+            inlet: null,
           ),
         ),
       ),

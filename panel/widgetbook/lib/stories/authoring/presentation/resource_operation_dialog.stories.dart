@@ -112,7 +112,7 @@ final class _AnswersActions extends Trait {
         ),
       ),
       source: compiledEntryFirstId,
-      target: skir.LinkTarget(resource: page, opposite: null),
+      target: skir.LinkTarget(resource: page, opposite: null, inlet: null),
     );
   }
 }

@@ -34,6 +34,10 @@ abstract class PortableLinkTargetChoice with _$PortableLinkTargetChoice {
     required List<PortableNewCounterpartChoice> creatable,
     @Default([]) List<skir.ValueLocation> collections,
     String? disabledReason,
+
+    /// The inlet of the book that [resource] is a use of, which the link goes
+    /// through. It then fits what is behind that inlet.
+    skir.ResourceId? inlet,
   }) = _PortableLinkTargetChoice;
 }
 

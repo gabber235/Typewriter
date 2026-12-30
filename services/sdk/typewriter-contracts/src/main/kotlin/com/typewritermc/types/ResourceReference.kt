@@ -79,15 +79,17 @@ data class Ref<Endpoint : RelationshipEndpoint<*, *>, out T : Resource>(
     val target: ResourceId,
     @Serializable(with = OppositePathSerializer::class)
     val opposite: ValuePath? = null,
+    /** With one, [target] is a use of a reusable book, and this leads to what that inlet leads to in the copy of the use. */
+    val inlet: ResourceId? = null,
 ) {
-    /** Equal by [target] alone: [opposite] is how the link is stored, not which resource it names. */
-    override fun equals(other: Any?): Boolean = other is Ref<*, *> && other.target == target
+    /** Equal by [target] and [inlet]: [opposite] is how the link is stored, not what it names. */
+    override fun equals(other: Any?): Boolean = other is Ref<*, *> && other.target == target && other.inlet == inlet
 
-    override fun hashCode(): Int = target.hashCode()
+    override fun hashCode(): Int = 31 * target.hashCode() + inlet.hashCode()
 }
 
 /**
- * Stores a link as its target and, when it has one, its opposite path. When a link's target type has a star, as in
+ * Stores a link as its target and, when it has them, its opposite path and inlet. When a link's target type has a star, as in
  * `Ref<E, Board<*>>`, no serializer exists for it, so this serializer never asks for one of either type argument.
  */
 @OptIn(ExperimentalSerializationApi::class)
@@ -96,6 +98,7 @@ object RefSerializer : KSerializer<Ref<*, *>> {
         buildClassSerialDescriptor(checkNotNull(Ref::class.qualifiedName)) {
             element("target", ResourceId.serializer().descriptor)
             element("opposite", OppositePathSerializer.descriptor.nullable, isOptional = true)
+            element("inlet", ResourceId.serializer().descriptor.nullable, isOptional = true)
         }
 
     override fun serialize(
@@ -106,21 +109,26 @@ object RefSerializer : KSerializer<Ref<*, *>> {
         if (value.opposite != null || shouldEncodeElementDefault(descriptor, 1)) {
             encodeNullableSerializableElement(descriptor, 1, OppositePathSerializer, value.opposite)
         }
+        if (value.inlet != null || shouldEncodeElementDefault(descriptor, 2)) {
+            encodeNullableSerializableElement(descriptor, 2, ResourceId.serializer(), value.inlet)
+        }
     }
 
     override fun deserialize(decoder: Decoder): Ref<*, *> =
         decoder.decodeStructure(descriptor) {
             var target: ResourceId? = null
             var opposite: ValuePath? = null
+            var inlet: ResourceId? = null
             while (true) {
                 when (val index = decodeElementIndex(descriptor)) {
                     0 -> target = decodeSerializableElement(descriptor, 0, ResourceId.serializer())
                     1 -> opposite = decodeNullableSerializableElement(descriptor, 1, OppositePathSerializer)
+                    2 -> inlet = decodeNullableSerializableElement(descriptor, 2, ResourceId.serializer())
                     CompositeDecoder.DECODE_DONE -> break
                     else -> throw SerializationException("Unexpected index $index in a stored link.")
                 }
             }
-            Ref<Nothing, Nothing>(target ?: throw MissingFieldException("target", descriptor.serialName), opposite)
+            Ref<Nothing, Nothing>(target ?: throw MissingFieldException("target", descriptor.serialName), opposite, inlet)
         }
 }
 

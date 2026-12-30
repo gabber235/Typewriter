@@ -90,6 +90,10 @@ data class Book(
     /** Whom the book's content applies to: an element runs for a protagonist only while this holds for it. */
     val condition: Var<Boolean, BookContext> = Var.Value(true),
     override val imports: Imports = Imports(),
+    /** Whether the book runs itself or once for each of its uses. */
+    val reuse: Reuse = Reuse.Once,
+    /** The inlets and outlets of a book that is used many times, on every page of it. */
+    val points: List<Ref<BookPoints.Book, Point>> = emptyList(),
 ) : Importer
 
 /** What a book's condition reads: the protagonist it is asked about and the engine asking. */

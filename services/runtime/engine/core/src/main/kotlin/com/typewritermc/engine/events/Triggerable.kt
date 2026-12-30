@@ -22,6 +22,8 @@ import com.typewritermc.formula.FilledInput
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Produces
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.books.CopiedLink
+import com.typewritermc.formula.chain.identity
 import com.typewritermc.formula.chain.ownField
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
@@ -327,7 +329,8 @@ private suspend fun Values<*>.ways(links: Collection<RecordScope<Link>>): List<W
             }
             // A creator can take the link away between listing the links and reading this one.
             val target = link.readAt<Ref<*, Triggerable>?>(link.pathOf(LinkFields.to)) ?: return@mapNotNull null
-            Way(link.recordPath, ResourceIdentity(target.target, resource.path))
+            wayAlong(link.recordPath, chain().applied.chains?.lead(resource, link.pathOf(LinkFields.to)))
+                ?: Way(link.recordPath, ResourceIdentity(target.target, resource.path))
         }
     chain().published.chains?.requireLinked(resource, ways)
     return ways
@@ -357,10 +360,21 @@ internal suspend fun Attempt.advance(
     if (this is Refused) refused(Refusal(message, RefusalStage.Changes)) else next()
 }
 
-/** The link an entry stores [at] a place in itself, leading [to] an entry in the same instance. */
+/** The way along the link stored [at] a place, which the publication says is this [link], or null when it says nothing. */
+@Suppress("UNCHECKED_CAST")
+internal fun wayAlong(
+    at: ValuePath,
+    link: CopiedLink?,
+): Way? = link?.let { Way(at, it.to.identity as ResourceIdentity<Triggerable>, it::input) }
+
+/**
+ * The link an entry stores [at] a place in itself, leading [to] an entry or an outlet, in the same copy or through the
+ * border of one. What it fills in for one [input] is for the input that this gives.
+ */
 internal data class Way(
     val at: ValuePath,
     val to: ResourceIdentity<Triggerable>,
+    val input: (String) -> String = { it },
 ) {
     /** The field of the entry it is one of the links of. */
     val field: String? get() = at.ownField

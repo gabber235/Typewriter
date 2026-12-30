@@ -22,6 +22,7 @@ import com.typewritermc.engine.CompilationResult
 import com.typewritermc.engine.LoadedCompiledArtifact
 import com.typewritermc.engine.LoadedPublishedContent
 import com.typewritermc.engine.PUBLISHED_CONTENT_FORMAT_REVISION
+import com.typewritermc.engine.events.CompiledContent
 import com.typewritermc.engine.events.PublishedChains
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
@@ -35,7 +36,10 @@ import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
+import com.typewritermc.engine.runtime.AdmittedPublication
 import com.typewritermc.engine.runtime.ResourceGraphContentGateway
+import com.typewritermc.engine.values.EngineFormulas
+import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
@@ -220,9 +224,12 @@ fun RealmFixture.previewTypeChange(
 class EnginePublication(
     val resources: Map<ResourceId, Any>,
     val exports: Map<ResourceId, CompiledExport>,
+    /** What the engine runs. */
+    val content: CompiledContent,
+) {
     /** What the realm evaluates stored writes with while this publication is current. */
-    val execution: ExecutionValues,
-)
+    val execution: ExecutionValues get() = content.values.execution
+}
 
 /**
  * Publishes the realm's saved content into an engine: the Realm assesses and compiles it as a publication does, and an
@@ -269,20 +276,19 @@ suspend fun RealmFixture.publishToEngine(): EnginePublication =
         val gateway = ResourceGraphContentGateway(view.catalog.checked, view.catalog.nativeBindings, view.catalog.relations)
         gateway.apply(content)
         val graph = checkNotNull(gateway.graph)
-        val execution =
-            ExecutionValues(
-                graph.values.records,
-                graph.values.exports,
-                view.catalog.checked,
-                view.catalog.nativeBindings,
-                view.catalog.extensions.functions,
-                view.catalog.formulaTypeNames,
-                view.catalog.formulaExtensions,
-                outputs =
-                    PublishedChains(graph, view.catalog.extensions.chains, view.catalog.checked, view.catalog.nativeBindings).available,
-                literals = view.catalog.extensions.literals,
+        val bindings = view.catalog.nativeBindings
+        val chains = PublishedChains(graph, view.catalog.extensions.chains, view.catalog.checked, bindings)
+        val formulas =
+            EngineFormulas(view.catalog.extensions.functions, view.catalog.formulaTypeNames, view.catalog.extensions.literals)
+        val admitted = AdmittedPublication(PublicationId(value = "publication:engine"), graph, view.catalog.checked, bindings, emptyList())
+        val values =
+            PublishedValues(
+                admitted,
+                formulas,
+                view.catalog.extensions.configurations,
+                chains.available,
             )
-        EnginePublication(graph.resources.mapKeys { (key, _) -> key.source }, graph.values.exports, execution)
+        EnginePublication(graph.resources.mapKeys { (key, _) -> key.source }, graph.values.exports, CompiledContent(graph, values, chains))
     }
 
 /** A static page holding what [block] declares, returning its handles by name. */

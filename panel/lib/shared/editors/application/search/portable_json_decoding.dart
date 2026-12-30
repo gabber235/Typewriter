@@ -264,6 +264,7 @@ skir.DataValue _decodePortableJsonLink(
     target: skir.LinkTarget(
       resource: skir.ResourceId(value: source),
       opposite: null,
+      inlet: null,
     ),
   );
 }

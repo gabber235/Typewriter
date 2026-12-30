@@ -100,7 +100,7 @@ private fun Checker.rememberedKey(
 private val ReferencedValue.first: Map.Entry<String, TypeUse>? get() = (given?.slots() ?: givenKeys).entries.firstOrNull()
 
 /** The function a Definition gives, whose parameters a call of its name takes. */
-private val ReferencedValue.given: FunctionTypeUse? get() = type.function.takeUnless { stored }
+internal val ReferencedValue.given: FunctionTypeUse? get() = type.function.takeUnless { stored }
 
 /** Everything a call of this takes, by name. */
 private val ReferencedValue.taken: Map<String, TypeUse> get() = given?.slots() ?: context
@@ -124,7 +124,7 @@ internal fun Checker.keyedCall(
 ): CheckedExpression? {
     if (callee.book == null && call.scope.find(callee.text) != null) return null
     val id = referenceAt[callee.span]?.takeIf { it.output == null }?.target ?: return null
-    val value = environment.reference(id)?.takeIf { it.isKeyed } ?: return null
+    val value = environment.reference(id)?.takeIf { it.isKeyed && !isOutsideUse(id) } ?: return null
     answer(callee, NameMeaning.Resource(id), emptyList())
     return keyedRead(id, value, null, call)
 }
@@ -133,7 +133,7 @@ internal fun Checker.keyedCall(
 private val ReferencedValue.isKeyed: Boolean get() = stored || (context.isNotEmpty() && type != TYPE_VALUE && type.function == null)
 
 /** Reads the variable [id] with the keys [call] gives, the first of them [receiver] when a dot wrote it. */
-private fun Checker.keyedRead(
+internal fun Checker.keyedRead(
     id: ResourceId,
     value: ReferencedValue,
     receiver: CheckedExpression?,
@@ -180,6 +180,8 @@ internal fun Checker.boundKeyedRead(
         readsNull(target)
         return Invalid(ERROR, call.span)
     }
+    if (isInUse(id, type)) return readInUse(id, value, target, name, call)
+    if (needsUse(id, name)) return Invalid(ERROR, call.span)
     if (!takesFirst(id, type)) {
         notFirst(target, name, value, call)
         return Invalid(ERROR, call.span)
@@ -263,13 +265,16 @@ internal fun Checker.offeredKeyedRead(
 }
 
 /**
- * The variables scope calls [name] whose first key a value of [type] can be. When there are none, those with another key
+ * What a use shows as [name], when [type] is that of a use, else the variables scope calls [name] whose first key a value of
+ * [type] can be. When there are none, those with another key
  * it can be, so that a name bound to one says what to write.
  */
 private fun Checker.keptFor(
     type: TypeUse,
     name: String,
 ): List<ResourceId> {
+    val shown = environment.bookOfUse(type)?.let { environment.shownOf(it)[name] }.orEmpty()
+    if (shown.isNotEmpty()) return shown
     val called = environment.inScope(name)
     return called.filter { takesFirst(it, type) }.ifEmpty {
         called.filter { id ->

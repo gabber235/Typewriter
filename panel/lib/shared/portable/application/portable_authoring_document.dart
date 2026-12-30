@@ -97,6 +97,7 @@ abstract interface class PortableAuthoringEdit
     skir.LinkOccurrence source,
     skir.ResourceId target, {
     skir.CounterpartChoice? counterpart,
+    skir.ResourceId? inlet,
   });
 
   void disconnect(skir.LinkOccurrence occurrence);

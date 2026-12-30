@@ -5,15 +5,15 @@ import com.typewritermc.discovery.runExtension
 import com.typewritermc.events.CalendarSubscriberFields
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.execution.PublishedSchedule
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
-import com.typewritermc.types.toResourceId
+import kotlinx.serialization.json.Json
 import skirout.editor.v1.type_catalog.ValuePath
-import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -25,14 +25,14 @@ import kotlin.time.toKotlinInstant
 
 /** How the event [entry] follows its schedule. */
 internal data class CalendarSubscription(
-    val entry: ResourceId,
+    val entry: ResourceIdentity<*>,
 ) {
-    val encoded: String get() = PREFIX + entry.value
+    val encoded: String get() = PREFIX + entry.json()
 
     companion object {
         const val PREFIX = "calendar-event:"
 
-        fun decode(encoded: String) = CalendarSubscription(ResourceId(value = encoded.removePrefix(PREFIX)))
+        fun decode(encoded: String) = CalendarSubscription(Json.parseToJsonElement(encoded.removePrefix(PREFIX)).copy())
     }
 }
 
@@ -81,7 +81,7 @@ internal class CalendarEvents(
             stopped += publication to subscription
             log.log(
                 Level.SEVERE,
-                "The schedule of ${subscription.entry.value} failed, so it stands still until the next publication",
+                "The schedule of ${subscription.entry.resource.value} failed, so it stands still until the next publication",
                 failure,
             )
             null
@@ -122,7 +122,7 @@ internal class CalendarEvents(
 
     /** Where the schedule is written, since no row waits for it. */
     private fun CalendarSubscription.address(): StoredAddress {
-        val declaration = Declaration.Content(entry.toResourceId(), CalendarSubscriberFields.schedule.path)
+        val declaration = Declaration.Content(entry.resource, CalendarSubscriberFields.schedule.path)
         return codec.wire(Place(declaration, emptyMap(), ValuePath.root)).address()
     }
 

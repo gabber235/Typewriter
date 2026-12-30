@@ -11,6 +11,7 @@ import com.typewritermc.imprint.EntryTypeId
 import com.typewritermc.types.actualType
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.named
+import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unknownVariant
 import skirout.editor.v1.checking.ChainOutput
@@ -100,12 +101,14 @@ private fun FormulaPlace.toWire(): WireFormulaPlace =
     when (this) {
         FormulaPlace.Changes -> WireFormulaPlace.CHANGES
         is FormulaPlace.Field -> WireFormulaPlace.FieldWrapper(name.orEmpty())
+        is FormulaPlace.Behind -> WireFormulaPlace.OutletWrapper(outlet.toSkir())
     }
 
 private fun WireFormulaPlace.toFormulaPlace(): FormulaPlace =
     when (this) {
         WireFormulaPlace.CHANGES -> FormulaPlace.Changes
         is WireFormulaPlace.FieldWrapper -> FormulaPlace.Field(value.ifEmpty { null })
+        is WireFormulaPlace.OutletWrapper -> FormulaPlace.Behind(value.toResourceId())
         else -> unknownVariant(this)
     }
 

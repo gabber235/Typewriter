@@ -12,6 +12,7 @@ import com.typewritermc.formula.execution.mentions
 import com.typewritermc.formula.execution.toldPlace
 import com.typewritermc.formula.execution.without
 import com.typewritermc.formula.values.FormulaRun
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
@@ -26,11 +27,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 import skirout.editor.v1.stored.StoredDeclaration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Clock
 
 /**
@@ -57,29 +56,27 @@ internal class VariableEvents(
         }
 
     private fun key(
-        entry: String,
+        entry: ResourceIdentity<*>,
         event: StoredInvalidation,
         address: StoredAddress,
-    ) = PREFIX + JsonArray(listOf(JsonPrimitive(entry), JsonPrimitive(event.id), JsonPrimitive(address.encoded)))
+    ) = PREFIX + JsonArray(listOf(entry.json(), JsonPrimitive(event.id), JsonPrimitive(address.encoded)))
 
     override suspend fun evaluate(
         work: StoredWork,
         view: StoredView,
     ) {
         val entry =
-            ResourceId(
-                value =
-                    Json
-                        .parseToJsonElement(work.key.removePrefix(PREFIX))
-                        .jsonArray
-                        .first()
-                        .jsonPrimitive.content,
-            )
+            Json
+                .parseToJsonElement(work.key.removePrefix(PREFIX))
+                .jsonArray
+                .first()
+                .copy()
         val published = load(view.publication, catalog)
         // Beside its row there can be what was told about that.
         val address = work.after.keys.single { it.wire().declaration is StoredDeclaration.ContentWrapper }
+        // Asked before the row is read, which fails for keys of a type that is gone.
         val variable = (address.wire().declaration as StoredDeclaration.ContentWrapper).value.resource
-        if (entry !in published.subscribers[variable].orEmpty()) return
+        if (entry.resource.toSkir() !in published.subscribers[variable].orEmpty()) return
         val run = WriteRun(work.key, clock.instant())
         val now = clock.evaluationTime()
         // The book is asked about the player, while the entry rolls for this change.
@@ -88,11 +85,12 @@ internal class VariableEvents(
         val (given, changes) =
             view.answered {
                 val place = codec.place(address.wire())
+                if (entry !in published.followers(place)) return@answered null
                 val declaration = place.declaration as Declaration.Content
                 val (before, after) =
                     listOf(work.before, work.after).map { view.left(published, execution, place, work, it[address]) }
                 // Who follows what is saved reads that, whatever overrides make of it.
-                val readsSaved = published.runsWhen(entry) == RunsWhen.Saved
+                val readsSaved = published.runsWhen(entry.resource.toSkir()) == RunsWhen.Saved
                 val (toldBefore, toldAfter) =
                     listOf(work.before, work.after).map { rows -> if (readsSaved) null else toldPlace(place)?.let { told(it, rows) } }
                 val given =
@@ -137,7 +135,7 @@ internal class VariableEvents(
         if (gone.isEmpty()) return then
         val declaration = place.declaration as Declaration.Content
         val left = then.without(mentions, gone)?.let { published.decode(declaration, it) }
-        return execution.filled(declaration.resource.toSkir(), left)?.let { codec.encodeRow(published, place, it) } ?: DataValue.NULL
+        return execution.filled(place, left)?.let { codec.encodeRow(published, place, it) } ?: DataValue.NULL
     }
 
     private companion object {

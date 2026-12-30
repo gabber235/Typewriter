@@ -15,4 +15,5 @@ export "override_fixture.dart";
 export "presentation/presentation.dart";
 export "realm_answers.dart";
 export "realm_edits.dart";
+export "reused_book_fixture.dart";
 export "session_waits.dart";

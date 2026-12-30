@@ -4,6 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/authoring/application/catalog_fixtures.dart";
 import "package:typewriter_testkit/src/authoring/document_builder.dart";
 import "package:typewriter_testkit/src/authoring/formula_fixture.dart";
+import "package:typewriter_testkit/src/shared/editors/catalog_fixture.dart";
 import "package:typewriter_testkit/src/shared/editors/presentation/compiled_sdk_control_fixture.dart";
 import "package:typewriter_testkit/src/shared/editors/presentation_builders.dart";
 import "package:typewriter_testkit/src/shared/portable/presentation_catalog.dart";
@@ -19,14 +20,19 @@ import "package:typewriter_testkit/src/shared/portable/values.dart";
 /// );
 /// ```
 final class OverrideFixture {
-  OverrideFixture({this.keys = const {}, this.fields = const []});
+  OverrideFixture({this.keys = const {}, this.fields = const [], this.book});
 
   /// The type of each key of the variable, by its name.
   final Map<String, skir.TypeUse> keys;
   final List<String> fields;
 
+  /// The title of the reusable book the variable is in, or null for none. The
+  /// override is always outside of it.
+  final String? book;
+
   final entry = skir.ResourceId(value: "entry:override");
   final variable = skir.ResourceId(value: "entry:variable");
+  final bookId = skir.ResourceId(value: "book:reusable");
 
   /// What a line of the override remembers the key called [name] by.
   skir.ItemId keyId(String name) => skir.ItemId(value: "key:$name");
@@ -38,12 +44,21 @@ final class OverrideFixture {
 
   late final AuthoringDocument document = authoredDoc(
     [
+      if (book case final title?)
+        authoredRecord(bookId, {
+          "title": textValue(title),
+          "reuse": namedRecordOf(typeUse("Reusable"), const {}),
+        }, type: typeUse("Book")),
       authoredRecord(entry, {
         "variable": typedValue(
           "VariableRef",
           skir.DataValue.createLink(
             endpoint: skir.EndpointId(value: "override.variable"),
-            target: skir.LinkTarget(resource: variable, opposite: null),
+            target: skir.LinkTarget(
+              resource: variable,
+              opposite: null,
+              inlet: null,
+            ),
           ),
         ),
         "field": textValue(""),
@@ -95,9 +110,19 @@ final class OverrideFixture {
       }, type: typeUse("Variable")),
     ],
     links: [
+      if (book != null)
+        skir.LinkProjection(
+          contract: skir.RelationId(value: "book.variables"),
+          first: bookId,
+          inlet: null,
+          second: variable,
+          firstLocation: null,
+          secondLocation: editorRootPath.field("book"),
+        ),
       skir.LinkProjection(
         contract: skir.RelationId(value: "overrides"),
         first: entry,
+        inlet: null,
         second: variable,
         firstLocation: editorRootPath.field("variable"),
         secondLocation: null,
@@ -130,8 +155,13 @@ final class OverrideFixture {
                 ),
                 declaredRecord(
                   "Variable",
-                  fields: {"keys": "Inputs", "holds": "Holds"},
+                  fields: {
+                    "keys": "Inputs",
+                    "holds": "Holds",
+                    "book": skir.ScalarKind.text,
+                  },
                 ),
+                declaredRecord("Book", fields: {"title": skir.ScalarKind.text}),
                 declaredRecord("Holds", open: true),
                 declaredRecord("One", parents: ["Holds"]),
                 declaredRecord(
@@ -160,6 +190,20 @@ final class OverrideFixture {
               ],
               relations: [
                 declaredRelation(
+                  "book.variables",
+                  endpointOf(
+                    "book.variables",
+                    "Book",
+                    onDelete: skir.RelationDeletePolicy.cascade,
+                  ),
+                  endpointOf(
+                    "variable.book",
+                    "Variable",
+                    cardinality: skir.EndpointCardinality.many,
+                  ),
+                  families: [skir.resourceOwnershipFamily],
+                ),
+                declaredRelation(
                   "overrides",
                   endpointOf("override.variable", "Override"),
                   endpointOf(
@@ -183,6 +227,20 @@ final class OverrideFixture {
               fixed: const [],
               links: const [],
               value: inputValueDefinition,
+            )
+            ..reuse = skir.ReuseTypes(
+              setting: skir.TypeField(
+                definition: testTypeId("Book"),
+                field: "reuse",
+              ),
+              reusable: testTypeId("Reusable"),
+              use: skir.TypeField.defaultInstance,
+              point: skir.TypeField.defaultInstance,
+              inlet: skir.TypeField.defaultInstance,
+              outlet: skir.TypeField.defaultInstance,
+              used: testTypeId("UsedBook"),
+              inUse: "InUse",
+              ofUse: "of use",
             )
             ..resourceDisplays = compiledSdkControlCatalog.resourceDisplays
             ..presentations = [inspector]

@@ -8,6 +8,7 @@ import com.typewritermc.events.DeadlineLinks
 import com.typewritermc.events.VariableLinks
 import com.typewritermc.events.VariableOverrideFields
 import com.typewritermc.events.VariableOverrides
+import com.typewritermc.formula.books.useAsKey
 import com.typewritermc.formula.chain.ListedParameter
 import com.typewritermc.formula.check.PROTAGONIST_SLOT
 import com.typewritermc.formula.check.shown
@@ -21,12 +22,14 @@ import com.typewritermc.formula.values.PriorityOf
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.library.BookFields
+import com.typewritermc.library.InletTargets
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.Singletons
 import com.typewritermc.realm.authoring.bookOf
 import com.typewritermc.realm.authoring.linksAtEnd
 import com.typewritermc.realm.authoring.tracked
+import com.typewritermc.stored.OF_USE
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
@@ -46,7 +49,7 @@ internal data class OverrideFindings(
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
         val variable = overriddenBy(resource) ?: return emptyList()
-        val keys = keysOf(variable) ?: return emptyList()
+        val keys = keysOf(variable)?.plus(listOfNotNull(useAsKey(variable, resource))) ?: return emptyList()
         val lines = valuesOf(reads).overrideLines(resource)
         return listOfNotNull(field(variable)) +
             lines.mapNotNull { line(it, variable, keys) } +
@@ -55,8 +58,8 @@ internal data class OverrideFindings(
     }
 
     /**
-     * An event the realm runs hears of an override from the servers, which can name every player they have but not everything
-     * else a key can be. So one that is about all of those starts nothing. Neither does a player see something of the game
+     * An event the realm runs hears of an override from the servers, which can name every player they have and every use of a
+     * book, but not everything else a key can be. So one that is about all of those starts nothing. Neither does a player see something of the game
      * that they have several of, such as the slots of their hotbar.
      */
     context(reads: RealmReads)
@@ -65,7 +68,7 @@ internal data class OverrideFindings(
         keys: List<ListedParameter>,
         lines: List<OverrideLine>,
     ): ContentFinding? {
-        val open = keys.filter { key -> key.type != PLAYER && lines.none { it.key == key.id } }.ifEmpty { return null }
+        val open = keys.filter { key -> key.type != PLAYER && key.id != OF_USE && lines.none { it.key == key.id } }.ifEmpty { return null }
         val every = open.joinToString(" and ") { "`${it.name}`" }
         val at = VariableOverrideFields.keys.path.on(resource)
         if (valuesOf(reads).isGiven(variable)) {
@@ -156,7 +159,7 @@ internal data class OverrideFindings(
     ): List<ContentFinding> {
         val inside = lines.filter { it.readsWhoIsInside() }
         val parents = liveParentsOf(resource)
-        if (parents.isEmpty()) {
+        if (!isUnderAudience(resource)) {
             return inside.map {
                 ContentFinding(OVERRIDE_INSIDE, "This override hangs under no audience, so nobody is `$PROTAGONIST_SLOT` here.", it.at)
             }
@@ -216,12 +219,17 @@ internal fun RelationContract.letsOverride(
     second: ResourceId,
 ): Boolean {
     if (id == VariableOverrides.id) {
-        return liveParentsOf(first).isEmpty() || hasPlayerKey(second)
+        return !isUnderAudience(first) || hasPlayerKey(second)
     }
     if (id == ChosenOverrides.id) return overriddenBy(second) == followedBy(first)
     val variable = overriddenBy(second) ?: return true
     return bookOf(first) == bookOf(second) && hasPlayerKey(variable)
 }
+
+/** Whether the override [resource] hangs under an audience, also one that reaches it through an inlet of its reusable book. */
+context(reads: RealmReads)
+private fun isUnderAudience(resource: ResourceId): Boolean =
+    liveParentsOf(resource).isNotEmpty() || linksAtEnd(resource, InletTargets.id, TraversalDirection.REVERSE).isNotEmpty()
 
 context(reads: RealmReads)
 private fun hasPlayerKey(variable: ResourceId): Boolean = keysOf(variable).orEmpty().any { it.type == PLAYER }
@@ -252,7 +260,7 @@ internal fun overridesOf(resource: ResourceId): List<ResourceId> =
 context(reads: RealmReads)
 internal fun bookConditionOf(resource: ResourceId): ValueLocation? {
     val variable = overriddenBy(resource) ?: return null
-    if (!isForPlayer(variable) && liveParentsOf(resource).isEmpty()) return null
+    if (!isForPlayer(variable) && !isUnderAudience(resource)) return null
     return bookOf(resource)?.let { BookFields.condition.path.on(it) }
 }
 

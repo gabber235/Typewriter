@@ -218,6 +218,7 @@ void main() {
             target: skir.LinkTarget(
               resource: _tag3,
               opposite: taxonomyLink.secondLocation,
+              inlet: null,
             ),
           ),
         );

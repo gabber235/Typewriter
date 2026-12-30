@@ -564,7 +564,11 @@ authoredLinkCollection({
             id: RendererWorkspace.knownLinkItem,
             value: skir.DataValue.createLink(
               endpoint: sourceEndpoint,
-              target: skir.LinkTarget(resource: target, opposite: null),
+              target: skir.LinkTarget(
+                resource: target,
+                opposite: null,
+                inlet: null,
+              ),
             ),
           ),
           skir.ListItem(

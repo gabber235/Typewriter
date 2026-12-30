@@ -1415,7 +1415,10 @@ private class LinkNativeBinding(
     override fun encode(value: Ref<*, *>): DataValue =
         DataValue.named(
             application,
-            DataValue.createLink(endpoint = endpoint, target = LinkTarget(resource = value.target.toSkir(), opposite = value.opposite)),
+            DataValue.createLink(
+                endpoint = endpoint,
+                target = LinkTarget(resource = value.target.toSkir(), opposite = value.opposite, inlet = value.inlet?.toSkir()),
+            ),
         )
 
     override fun decode(value: CompleteValue): Ref<*, *> {
@@ -1424,7 +1427,11 @@ private class LinkNativeBinding(
             throw NativeBindingException("wrong_link_endpoint", "The authored link endpoint does not match its native binding.")
         }
         val target = link.value.target
-        return Ref<RelationshipEndpoint<Resource, Resource>, Resource>(target.resource.toResourceId(), target.opposite)
+        return Ref<RelationshipEndpoint<Resource, Resource>, Resource>(
+            target.resource.toResourceId(),
+            target.opposite,
+            target.inlet?.toResourceId(),
+        )
     }
 
     override fun fromValue(

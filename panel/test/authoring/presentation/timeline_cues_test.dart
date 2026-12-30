@@ -71,6 +71,7 @@ void main() {
               target: skir.LinkTarget(
                 resource: camera.trackId,
                 opposite: link.secondLocation,
+                inlet: null,
               ),
             ),
           ),

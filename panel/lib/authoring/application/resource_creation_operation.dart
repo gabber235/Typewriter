@@ -166,20 +166,33 @@ final class _ResourceCreationOperation {
             source: plan.source,
             target: connection.source.source,
             counterpart: skir.CounterpartChoice.wrapExisting(connection.source),
+            inlet: null,
           ),
         );
       }
     }
     final childContext = creationContext.through(endpoint);
+    final bookEndpoint = view.isUse(source.resource, catalog)
+        ? view.bookLinkOf(source.resource, catalog)
+        : null;
     final candidates = <ReferencePickerCandidate<ReferenceChoice>>[];
     final reasons = <String>[];
     for (final target in plan.targets) {
       if (chosenTarget != null && target.resource != chosenTarget) continue;
       if (allowed != null && !allowed.contains(target.resource)) continue;
       if (!childContext.accepts(target.resource, view, catalog)) continue;
+      if (endpoint == bookEndpoint &&
+          !view.canUse(target.resource, source.resource, catalog)) {
+        continue;
+      }
       final record = view.resource(target.resource)!;
       final type = catalog.typeSelectionName(record.configuration);
-      final title = catalog.appearanceOf(record).label;
+      final title = [
+        catalog.appearanceOf(record).label,
+        if (target.inlet case final inlet?)
+          if (view.resource(inlet) case final point?)
+            catalog.appearanceOf(point).label,
+      ].join(", ");
       final display = catalog.selectionDisplay(record.configuration);
       final resolved = <ResolvedReference>[];
       if (target.disabledReason case final reason?) {
@@ -478,6 +491,7 @@ final class _ResourceCreationOperation {
       target: skir.LinkTarget(
         resource: plan.source.source,
         opposite: plan.source.id.location.path,
+        inlet: null,
       ),
     );
     return ResolvedReference(
@@ -485,6 +499,7 @@ final class _ResourceCreationOperation {
         source: plan.source,
         target: location.resource,
         counterpart: skir.CounterpartChoice.wrapExisting(opposite),
+        inlet: null,
       ),
       materializations: [materialize(prepared)],
     );

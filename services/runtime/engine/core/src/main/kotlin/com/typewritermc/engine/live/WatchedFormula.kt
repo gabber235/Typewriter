@@ -15,6 +15,7 @@ import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
@@ -58,7 +59,7 @@ private data class WatchedFormula(
         return try {
             if (declared != at.expected) throw FormulaReadException("The value of $owner is of another type than the handler watches.")
             LiveAnswer.Present(
-                Watched(at, subject, valueAt(at.location, reads, owner, contextOf = askedOf(subject as? Protagonist, owner))),
+                Watched(at, subject, valueAt(at.location, reads, owner, InstancePath(at.copy), askedOf(subject as? Protagonist, owner))),
             )
         } catch (failure: FormulaReadException) {
             val missing = failure.reason as? FormulaFailure.NoValue

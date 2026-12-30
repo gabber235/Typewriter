@@ -129,7 +129,7 @@ internal fun ownershipFavouriteRecord(favourite: ResourceId) =
 private fun childLink(target: ResourceId) =
     DataValue.named(
         CHILD_LINK_USE,
-        DataValue.createLink(endpoint = PAGE_ENDPOINT, target = LinkTarget(resource = target, opposite = null)),
+        DataValue.createLink(endpoint = PAGE_ENDPOINT, target = LinkTarget(resource = target, opposite = null, inlet = null)),
     )
 
 private val PAGE = TypeDefinitionId.qualified("compiler", "page")

@@ -40,8 +40,8 @@ data class LocalRead(
 
 /**
  * What naming the resource [id] gives. A variable gives what is kept for its [keys], by the name of each key, and takes a
- * key that is not among them from where the formula runs. With [safe], a null key gives null. [asked] is which value of a
- * variable it says it wants, if it says so.
+ * key that is not among them from where the formula runs. What is in a reusable book is read in one [use] of it. With [safe],
+ * a null key or use gives null. [asked] is which value of a variable it says it wants, if it says so.
  */
 data class ResourceRead(
     val id: ResourceId,
@@ -50,8 +50,19 @@ data class ResourceRead(
     val keys: Map<String, CheckedExpression> = emptyMap(),
     val safe: Boolean = false,
     val asked: ReadAs? = null,
+    val use: CheckedExpression? = null,
 ) : CheckedExpression {
-    override val parts: List<CheckedExpression> get() = keys.values.toList()
+    override val parts: List<CheckedExpression> get() = listOfNotNull(use) + keys.values
+}
+
+/** `Gate.all`: every use of the reusable [book] that the content of [from], where this is written, can name. */
+data class EveryUse(
+    val book: ResourceId,
+    val from: ResourceId,
+    override val type: TypeUse,
+    override val span: TextSpan,
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = emptyList()
 }
 
 /**

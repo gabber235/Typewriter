@@ -383,7 +383,7 @@ private class ConfigurationWorld(
         endpoint: EndpointId,
     ) = ListItem(
         id = ItemId(value = id.value),
-        value = DataValue.createLink(endpoint = endpoint, target = LinkTarget(resource = id, opposite = null)),
+        value = DataValue.createLink(endpoint = endpoint, target = LinkTarget(resource = id, opposite = null, inlet = null)),
     )
 
     fun order(vararg sets: ResourceId) =
