@@ -386,7 +386,7 @@ fn below(root: u32, processes: &HashMap<u32, Process>) -> Vec<u32> {
         .collect();
     let mut at = 0;
     while let Some(id) = tree.get(at) {
-        tree.extend(children.remove(id).unwrap_or_default());
+        tree.extend(children.remove(id).into_iter().flatten());
         at += 1;
     }
     tree
