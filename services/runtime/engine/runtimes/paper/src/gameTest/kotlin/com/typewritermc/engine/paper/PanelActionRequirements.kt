@@ -103,7 +103,7 @@ val PanelActionRequirements by testSuite(compartment = { GameCompartment }) {
 
     requirement(
         "GAME-D2",
-        "a pick in the game reaches only the pane that follows the player",
+        "a pick in the game reaches only the pane that follows the player, who can be spoken to from that same tab",
     ) {
         openPanelTab {
             pane(ResourcePickedDefinition.id) {
@@ -118,6 +118,13 @@ val PanelActionRequirements by testSuite(compartment = { GameCompartment }) {
 
                     check(following.picks.size == 1) { "the following pane got ${following.picks}" }
                     check(other.picks.isEmpty()) { "the pane that follows nobody got ${other.picks}" }
+
+                    // The pick came from this player's own game, so what the tab sends them back shows up there.
+                    val text = "Picked ${UUID.randomUUID().toString().take(8)}"
+                    probe.selectSlot(player, 0)
+                    val sent = emit(ShowMessage(minecraftSession(player.uuid).protagonist, text))
+                    check(sent.outcome() == EventOutcome.DONE) { "the message got $sent" }
+                    eventually(5.seconds) { player sees chat(text) }
                 }
             }
         }
