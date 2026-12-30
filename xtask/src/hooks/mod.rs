@@ -3,7 +3,7 @@
 //! checking its own commits run the same Rust. Nothing here installs hooks or touches git config.
 
 pub(crate) mod commit_msg;
-mod pre_commit;
+pub(crate) mod pre_commit;
 
 use std::fs;
 use std::path::PathBuf;

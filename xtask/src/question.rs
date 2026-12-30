@@ -1,46 +1,78 @@
-//! `cargo xtask heavy -- <command>`: the machine wide heavy lock for a command xtask has no
-//! command for, such as a focused `flutter test` or `./gradlew` run.
+//! `cargo xtask try "<question>" -- <command>`: runs a command xtask has no command for, for one question
+//! and no longer than it is worth. It takes its turn on the machine like everything else.
 
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
 use std::process::ExitStatus;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
+use clap::Args;
 
 use crate::Context;
 use crate::lock::{self, HeavyLock};
 use crate::process::{self, Group};
 
-/// Runs `command` under the heavy lock with inherited stdio and returns its exit code, so
-/// `heavy` exits with the command's code.
-pub fn run(ctx: &Context, command: &[String]) -> Result<u8> {
-    if is_xtask(command) {
-        bail!("xtask commands take the heavy lock for each heavy step; run them directly");
+#[derive(Args)]
+pub struct TryArgs {
+    /// What you want to know, in a sentence.
+    question: String,
+    /// How long the answer may take, without the wait for a turn.
+    #[arg(long, default_value_t = 10)]
+    minutes: u64,
+    #[arg(last = true, required = true)]
+    command: Vec<String>,
+}
+
+/// Runs the command with inherited stdio and returns its exit code.
+pub fn run(ctx: &Context, args: &TryArgs) -> Result<u8> {
+    if is_xtask(&args.command) {
+        bail!("xtask commands take their own turns; run them directly");
+    }
+    if args.question.split_whitespace().count() < 3 {
+        bail!(
+            "{:?} is no question. Say what you want to know, so the answer is worth its time",
+            args.question
+        );
     }
     process::install_interrupt_handler();
-    run_at(ctx, Path::new(lock::HEAVY_LOCK), command)
+    run_at(ctx, Path::new(lock::HEAVY_LOCK), args)
 }
 
-/// Runs `command` under the lock at `path`.
-fn run_at(ctx: &Context, path: &Path, command: &[String]) -> Result<u8> {
-    // Never named after the command: its arguments can hold secrets, and the name stays in the
-    // lock's history.
-    let mut lock = HeavyLock::acquire_at(path, "heavy")?;
-    let code = run_holding(ctx, command)?;
-    lock.record_outcome(code == 0);
-    Ok(code)
-}
-
-/// Runs `command` while this process holds the heavy lock. A Group, so an interrupt stops the
-/// child instead of leaving it running; the marker turns a nested xtask (for example inside
-/// `sh -c`) into an error instead of a wait on this lock.
-fn run_holding(ctx: &Context, command: &[String]) -> Result<u8> {
+fn run_at(ctx: &Context, path: &Path, args: &TryArgs) -> Result<u8> {
+    // Never named after the command: its arguments can hold secrets, and the name stays in the history.
+    let mut turn = HeavyLock::acquire_at(path, "try")?;
+    let started = Instant::now();
+    let limit = Duration::from_secs(args.minutes * 60);
+    // The marker turns a nested xtask, for example inside `sh -c`, into an error instead of a wait for
+    // this turn.
     let mut group = Group::spawn(
-        ctx.launch(&command[0])
-            .args(&command[1..])
+        ctx.launch(&args.command[0])
+            .args(&args.command[1..])
             .env(lock::HELD_BY_PARENT, "1"),
     )?;
-    Ok(exit_code(group.wait(None)?))
+    let ended = group.wait(Some(started + limit));
+    let seconds = started.elapsed().as_secs();
+    let code = match ended {
+        Ok(status) => exit_code(status),
+        Err(_) if started.elapsed() >= limit && !process::interrupted() => {
+            turn.record_outcome(false);
+            bail!(
+                "no answer to {:?} in {} minutes. Ask something smaller, or allow more with --minutes",
+                args.question,
+                args.minutes
+            );
+        }
+        Err(error) => return Err(error),
+    };
+    turn.record_outcome(code == 0);
+    let answer = if code == 0 {
+        "yes, it passed"
+    } else {
+        "no, it failed"
+    };
+    eprintln!("{} {answer} (exit {code}, {seconds} s)", args.question);
+    Ok(code)
 }
 
 /// The command's own code, or 128 plus the signal that ended it, as a shell reports it.
@@ -89,7 +121,7 @@ mod tests {
     use crate::test_support::refusal;
 
     #[test]
-    fn heavy_refuses_xtask_commands_and_runs_others() {
+    fn an_xtask_command_is_refused_and_others_run() {
         let xtask: [&[&str]; 5] = [
             &["cargo", "xtask", "check", "panel"],
             &["cargo", "+nightly", "xtask", "generate"],
@@ -124,20 +156,47 @@ mod tests {
                 "{command:?}"
             );
         }
-        let message = refusal(run(&["cargo", "xtask", "check"].map(String::from)));
+        let message = refusal(run(&Context::new(), &asking(&["cargo", "xtask", "check"])));
         assert!(message.contains("run them directly"), "{message}");
     }
 
+    fn asking(command: &[&str]) -> TryArgs {
+        TryArgs {
+            question: "Does it still work?".to_owned(),
+            minutes: 1,
+            command: command.iter().map(ToString::to_string).collect(),
+        }
+    }
+
     #[test]
-    fn heavy_exits_with_the_command_code() {
+    fn it_exits_with_the_command_code_and_stops_when_the_time_is_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = dir.path().join("heavy.lock");
         for (script, code) in [("true", 0), ("exit 3", 3), ("kill -TERM $$", 128 + 15)] {
-            let command = ["sh", "-c", script].map(String::from);
             assert_eq!(
-                run_holding(&Context::new(), &command).unwrap(),
+                run_at(&Context::new(), &lock, &asking(&["sh", "-c", script])).unwrap(),
                 code,
                 "{script}"
             );
         }
+        let endless = TryArgs {
+            minutes: 0,
+            ..asking(&["sleep", "60"])
+        };
+        let message = refusal(run_at(&Context::new(), &lock, &endless));
+        assert!(
+            message.contains("no answer to \"Does it still work?\""),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_run_without_a_real_question_is_refused() {
+        let args = TryArgs {
+            question: "test".to_owned(),
+            ..asking(&["true"])
+        };
+        assert!(refusal(run(&Context::new(), &args)).contains("is no question"));
     }
 
     /// An argument can be a secret, and the history is kept for good. The holder it waits for is
@@ -161,7 +220,7 @@ mod tests {
                 "--token",
                 "DUMMY-OWN",
             ];
-            move || run_at(&Context::new(), &path, &command.map(String::from)).unwrap()
+            move || run_at(&Context::new(), &path, &asking(&command)).unwrap()
         });
         let line = path.with_extension("queue");
         while !std::fs::read_dir(&line).is_ok_and(|mut line| line.next().is_some()) {
@@ -177,30 +236,34 @@ mod tests {
         assert!(!history.contains("DUMMY"), "{history}");
     }
 
-    /// Runs twice: as a normal test it runs itself under `heavy` through `sh -c`, the way an
-    /// agent might nest `cargo xtask` inside a heavy command; that nested copy sees the marker
-    /// and checks that taking the heavy lock fails instead of waiting on its parent forever.
+    /// Runs twice: as a normal test it runs itself under `try` through `sh -c`, the way an
+    /// agent might nest `cargo xtask` inside its command; that nested copy sees the marker
+    /// and checks that taking the heavy turn fails instead of waiting on its parent for ever.
     #[test]
-    fn a_heavy_lock_taken_inside_heavy_fails_instead_of_waiting() {
+    fn a_turn_taken_inside_another_fails_instead_of_waiting() {
         if std::env::var_os(lock::HELD_BY_PARENT).is_some() {
             // Refused before the machine's lock file is opened, so the test never touches it.
             let message = refusal(HeavyLock::acquire("check"));
-            assert!(
-                message.contains("already holds the heavy lock"),
-                "{message}"
-            );
+            assert!(message.contains("already has a turn"), "{message}");
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        let _held = HeavyLock::acquire_at(&dir.path().join("heavy.lock"), "heavy").unwrap();
         let test = std::env::current_exe().unwrap();
         let nested = [
-            "sh".into(),
-            "-c".into(),
-            "\"$0\" heavy::tests::a_heavy_lock_taken_inside_heavy_fails_instead_of_waiting --exact --quiet".into(),
-            test.display().to_string(),
+            "sh",
+            "-c",
+            "\"$0\" question::tests::a_turn_taken_inside_another_fails_instead_of_waiting --exact --quiet",
+            &test.display().to_string(),
         ];
 
-        assert_eq!(run_holding(&Context::new(), &nested).unwrap(), 0);
+        assert_eq!(
+            run_at(
+                &Context::new(),
+                &dir.path().join("heavy.lock"),
+                &asking(&nested)
+            )
+            .unwrap(),
+            0
+        );
     }
 }

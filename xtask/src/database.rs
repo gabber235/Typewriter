@@ -14,9 +14,6 @@ use anyhow::{Context as _, Result, bail};
 use crate::process::POLL;
 use crate::{CommandExt as _, Context, display, stack};
 
-pub const DESCRIBE: &str =
-    "surreal start memory on a free port; cd backend && surrealkit test against it";
-
 /// The folder surrealkit runs in; it reads `database/` below it.
 const PROJECT: &str = "backend";
 /// The root login of the throwaway server, which listens on loopback for the step only.

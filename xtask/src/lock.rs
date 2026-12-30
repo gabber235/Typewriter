@@ -25,7 +25,7 @@ pub(crate) const HEAVY_LOCK: &str = "/tmp/typewriter-heavy.lock";
 /// How often a waiter tries the lock again; polling instead of blocking lets it see an interrupt.
 /// Only the run at the front tries it, so the poll is how long the machine idles between builds.
 /// A worktree from before the queue looks every 500 ms, so it wins the lock less often than the front.
-const LOCK_POLL: Duration = Duration::from_millis(100);
+pub(crate) const LOCK_POLL: Duration = Duration::from_millis(100);
 
 /// Set by `cargo xtask heavy` for its child, which runs while the heavy lock is held.
 pub const HELD_BY_PARENT: &str = "TYPEWRITER_HEAVY_LOCK_HELD";
@@ -309,7 +309,7 @@ fn open_lock(path: &Path) -> Result<File> {
 }
 
 /// Whether `file` is now locked by this process.
-fn try_lock(file: &File, path: &Path) -> Result<bool> {
+pub(crate) fn try_lock(file: &File, path: &Path) -> Result<bool> {
     match file.try_lock() {
         Ok(()) => Ok(true),
         Err(TryLockError::WouldBlock) => Ok(false),
@@ -320,7 +320,7 @@ fn try_lock(file: &File, path: &Path) -> Result<bool> {
 }
 
 /// True, or a failure when the harness was interrupted.
-fn still_wanted() -> Result<bool> {
+pub(crate) fn still_wanted() -> Result<bool> {
     if process::interrupted() {
         bail!("interrupted while waiting for a lock");
     }

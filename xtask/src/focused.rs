@@ -14,7 +14,7 @@ use clap::Args;
 use crate::graph::{self, Area};
 use crate::lock::HeavyLock;
 use crate::process::{self, Group};
-use crate::{Context, display, generate};
+use crate::{Context, display, generate, gradle, unit_tests};
 
 #[derive(Args)]
 pub struct TestArgs {
@@ -39,6 +39,16 @@ enum Runner {
 }
 
 impl Runner {
+    /// Named without the files, since the history keeps the name for good, and by tool, since each needs
+    /// something else of the machine.
+    fn turn(&self) -> &'static str {
+        match self {
+            Self::Flutter(_) => "test panel",
+            Self::Gradle => "test kotlin",
+            Self::Cargo(_) => "test rust",
+        }
+    }
+
     fn area(&self) -> Area {
         match self {
             Self::Flutter("panel") => Area::PanelApp,
@@ -85,8 +95,7 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
         let (cwd, program, arguments) = invocation(&runner, &selections, args.name.as_deref());
         let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
         let mut command = ctx.tool(&cwd, program, &arguments);
-        // Named without the files, since the history keeps the name for good.
-        let mut lock = HeavyLock::acquire("test")?;
+        let mut lock = HeavyLock::acquire(runner.turn())?;
         // Created under the lock, since another run in this worktree writes the same file.
         let log = logs.join("test.log");
         let output = File::create(&log)?;
@@ -217,13 +226,7 @@ fn invocation(
 fn select(ctx: &Context, file: &str) -> Result<(Runner, Selection)> {
     let path = ctx.root.join(file);
     ensure!(path.exists(), "there is no {file}");
-    for package in ["panel/testkit", "panel/widgetbook", "panel"] {
-        let Some(inner) = file
-            .strip_prefix(package)
-            .and_then(|rest| rest.strip_prefix('/'))
-        else {
-            continue;
-        };
+    if let Some((package, inner)) = unit_tests::package_of(file) {
         ensure!(
             !inner.starts_with("integration_test"),
             "{file} drives a stack; run `cargo xtask e2e panel-web --only <id>`"
@@ -235,54 +238,15 @@ fn select(ctx: &Context, file: &str) -> Result<(Runner, Selection)> {
         return Ok((Runner::Flutter(package), Selection::Path(inner.to_owned())));
     }
     if file.starts_with("services/") && file.ends_with(".kt") {
-        return Ok((Runner::Gradle, suites(ctx, file)?));
+        let (project, suites) = gradle::suites(ctx, file)?;
+        return Ok((Runner::Gradle, Selection::Suites { project, suites }));
     }
     if file.ends_with(".rs") {
         return crate_of(ctx, file);
     }
-    bail!("{file} is no Dart, Kotlin or Rust test file; `cargo xtask check` runs whole areas")
-}
-
-/// The Gradle project a Kotlin test file belongs to and the suites it declares.
-fn suites(ctx: &Context, file: &str) -> Result<Selection> {
-    let Some((module, _)) = file.split_once("/src/test/") else {
-        bail!("{file} is not in `src/test`; `cargo xtask e2e game --only <id>` runs a game test");
-    };
-    let folder = module.trim_start_matches("services/");
-    let settings = fs::read_to_string(ctx.root.join("services/settings.gradle.kts"))?;
-    let project = match folder.strip_prefix("imprint/") {
-        Some(name) => format!(":imprint:imprint-{name}"),
-        None => settings
-            .lines()
-            .find_map(|line| {
-                let (name, rest) = line
-                    .trim()
-                    .strip_prefix("includeProject(\"")?
-                    .split_once("\", \"")?;
-                (rest.trim_end_matches("\")") == folder).then(|| format!(":{name}"))
-            })
-            .with_context(|| format!("settings.gradle.kts includes no project at {folder}"))?,
-    };
-    let source = fs::read_to_string(ctx.root.join(file))?;
-    let package = source
-        .lines()
-        .find_map(|line| line.strip_prefix("package "))
-        .map(str::trim);
-    let suites: Vec<String> = source
-        .lines()
-        .filter_map(|line| {
-            let (name, value) = line.strip_prefix("val ")?.split_once(" by ")?;
-            value.starts_with("testSuite").then(|| match package {
-                Some(package) => format!("{package}.{name}"),
-                None => name.to_owned(),
-            })
-        })
-        .collect();
-    ensure!(
-        !suites.is_empty(),
-        "{file} declares no `val ... by testSuite`"
-    );
-    Ok(Selection::Suites { project, suites })
+    bail!(
+        "{file} is no Dart, Kotlin or Rust test file; `cargo xtask ready` runs what a change needs"
+    )
 }
 
 /// The crate a Rust file belongs to and the module path of its tests.

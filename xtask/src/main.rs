@@ -18,15 +18,19 @@ mod evidence;
 mod focused;
 mod generate;
 mod gitops;
+mod gradle;
 mod graph;
-mod heavy;
 mod hooks;
 mod junit;
 mod lock;
+mod measured;
 mod night;
+mod open_failures;
 mod panel;
 mod process;
 mod proof;
+mod question;
+mod ready;
 mod results;
 mod review;
 mod secrets;
@@ -38,6 +42,7 @@ mod skirout;
 mod stack;
 #[cfg(test)]
 mod test_support;
+mod unit_tests;
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -55,41 +60,17 @@ use crate::graph::Area;
 #[derive(Parser)]
 #[command(name = "xtask", about = "The Typewriter harness")]
 enum Cli {
-    /// Compare scheduling policies using local verification history.
-    Queue,
-    /// Runs the pull request gate, or the given areas of it.
-    Check {
-        areas: Vec<Area>,
-        /// Prints the CI jobs and the areas each runs as JSON (the CI matrix).
-        #[arg(long, conflicts_with = "print")]
-        list: bool,
-        /// With `--list`, prints the end to end suites instead of the areas, as JSON (the CI
-        /// matrix of the end to end jobs).
-        #[arg(long, requires = "list")]
-        suites: bool,
-        /// Prints each step's command instead of running it.
-        #[arg(long)]
-        print: bool,
-        /// With `--list`, only the areas a change from this ref's merge base with HEAD to the
-        /// working tree affects; empty when it touches only Markdown outside the documentation site.
-        #[arg(long, requires = "list")]
-        base: Option<String>,
-        /// Runs every step, also one that already passed on this machine with the same files.
-        #[arg(long)]
-        rerun: bool,
-    },
-    /// Runs only the tests in the given files, with the sources they read brought up to date and under
-    /// the heavy build lock: `cargo xtask test panel/test/a_test.dart services/sdk/x/src/test/kotlin/ATest.kt`.
+    /// Says whether this change is ready to hand in, and the first thing to fix when it is not. Fixes the
+    /// style, merges the newest base, compiles, and runs the new and edited tests, those that failed here
+    /// before and the short list. What passed with the same files is not run again.
+    Ready(ready::ReadyArgs),
+    /// Runs only the tests in the given files, or repeats what a night found:
+    /// `cargo xtask test panel/test/a_test.dart services/sdk/x/src/test/kotlin/ATest.kt`.
     Test(focused::TestArgs),
-    /// Says for every check the change affects whether it passed with the files as they are now.
-    /// Fails unless all did. Needs no turn on the machine.
-    Status {
-        /// The ref the change is compared with, through its merge base with HEAD. Defaults to the
-        /// base CI uses.
-        #[arg(long)]
-        base: Option<String>,
-    },
-    /// Runs the component test suite, or one fixture of it; `check components` runs it all.
+    /// Runs a command xtask has no command for, to answer one question:
+    /// `cargo xtask try "Does the realm start without a database?" -- ./gradlew :realm:run`.
+    Try(question::TryArgs),
+    /// Runs the component test suite, or one fixture of it.
     Components(components::ComponentTestArgs),
     /// Builds and pushes components and the database image, then restarts workloads.
     Deploy { cluster: Cluster },
@@ -109,23 +90,19 @@ enum Cli {
     /// Shows which secret profiles are satisfied, never a value.
     #[command(subcommand)]
     Secrets(secrets::SecretsCommand),
-    /// The `quality` gate's project rules and the reviewer's investigation tools.
+    /// The project rules of `ready` and the reviewer's investigation tools.
     Review(review::ReviewArgs),
     /// Records end to end runs and stages their public results for the nightly upload.
     #[command(subcommand)]
     Evidence(evidence::EvidenceCommand),
-    /// Publishes and removes documentation previews; `check docs` checks the site.
+    /// Publishes and removes documentation previews.
     #[command(subcommand)]
     Docs(docs::DocsCommand),
-    /// Runs a command xtask has no command for under the machine wide heavy build lock,
-    /// for example `cargo xtask heavy -- flutter test test/foo_test.dart`.
-    Heavy {
-        #[arg(last = true, required = true)]
-        command: Vec<String>,
-    },
-    /// Runs a git hook's rules; devenv registers the hooks that call this.
+    /// Runs a hook's rules: git's, which devenv registers, and those of the coding agents.
     #[command(subcommand)]
     Hook(hooks::HookCommand),
+    /// Reports how the runs of this machine queued.
+    Queue,
     /// Runs one native step of the check graph, which starts it in its own process group.
     #[command(hide = true)]
     Step {
@@ -138,43 +115,12 @@ enum Cli {
 fn main() -> ExitCode {
     let context = Context::new();
     let result = match Cli::parse() {
-        Cli::Check {
-            areas,
-            list,
-            suites,
-            print,
-            base,
-            rerun,
-        } => {
-            let steps = graph::select(&areas);
-            if suites {
-                match base {
-                    Some(base) => review::changed_paths(&context, Some(&base))
-                        .map(|paths| graph::list_suites(&graph::affected_suites(&paths))),
-                    None => {
-                        graph::list_suites(&graph::suites());
-                        Ok(())
-                    }
-                }
-            } else if list {
-                match base {
-                    Some(base) => review::changed_paths(&context, Some(&base))
-                        .map(|paths| graph::list(&graph::affected(steps, &paths))),
-                    None => {
-                        graph::list(&steps);
-                        Ok(())
-                    }
-                }
-            } else if print {
-                graph::advice(&context, &steps);
-                graph::print(&context, &steps);
-                Ok(())
-            } else {
-                graph::run(&context, &steps, graph::Reuse { rerun })
-            }
-        }
+        Cli::Ready(args) => ready::run(&context, &args),
         Cli::Test(args) => focused::run(&context, &args),
-        Cli::Status { base } => graph::status(&context, base.as_deref()),
+        // The command's own exit code passes through.
+        Cli::Try(args) => {
+            return question::run(&context, &args).map_or_else(failed, ExitCode::from);
+        }
         Cli::Components(args) => lock::HeavyLock::acquire("components")
             .and_then(|_lock| components::run(&context, &args, None)),
         Cli::Deploy { cluster } => deploy::deploy(&context, cluster),
@@ -182,17 +128,13 @@ fn main() -> ExitCode {
         Cli::Generate { areas } => graph::generate(&context, &areas),
         Cli::E2e(args) => e2e::run(&context, &args),
         Cli::Stack(command) => stack::command(&context, command),
-        Cli::Queue => lock::study::report(),
         Cli::Doctor => doctor::doctor(&context),
         Cli::Secrets(command) => secrets::command(&context, command),
         Cli::Review(args) => review::run(&context, args),
         Cli::Evidence(command) => evidence::run(&context, command),
         Cli::Docs(command) => docs::run(&context, command),
         Cli::Hook(command) => hooks::run(&context, command),
-        // The command's own exit code passes through.
-        Cli::Heavy { command } => {
-            return heavy::run(&context, &command).map_or_else(failed, ExitCode::from);
-        }
+        Cli::Queue => lock::study::report(),
         Cli::Step { name, generators } => graph::run_native(&context, &name, &generators),
     };
     result.map_or_else(failed, |()| ExitCode::SUCCESS)
@@ -243,6 +185,16 @@ impl Context {
             shared,
             sources,
             launcher: session::launcher(),
+        }
+    }
+
+    /// Another checkout of this repository.
+    pub fn at(&self, root: PathBuf) -> Self {
+        Self {
+            root,
+            shared: self.shared.clone(),
+            sources: self.sources.clone(),
+            launcher: self.launcher,
         }
     }
 
@@ -379,8 +331,9 @@ mod tests {
     fn only_gradle_leaves_the_session() {
         let mut root = TempRoot::new();
         root.ctx.launcher = &["apart", "--"];
-        let shown = |program| display(&root.ctx.tool(".", program, &["check"]));
+        let shown = |program: &str| display(&root.ctx.tool(".", program, &["check"]));
         assert_eq!(shown("./gradlew"), "apart -- ./gradlew check");
+        assert_eq!(shown("services/gradlew"), "apart -- services/gradlew check");
         assert_eq!(shown("cargo"), "cargo check");
         root.ctx.launcher = &[];
         assert_eq!(

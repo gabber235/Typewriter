@@ -1,9 +1,9 @@
 //! What is proven about the code: each step's last result for an exact state of the files it reads.
 //! The results live outside the worktrees, so a result outlives the terminal that showed it, holds for
-//! every worktree with the same files, and can be asked for again (`cargo xtask status`).
+//! every worktree with the same files.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -15,7 +15,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::graph::Step;
 use crate::review::change::{self, git};
-use crate::{CommandExt as _, Context, generate};
+use crate::{CommandExt as _, Context, generate, lock};
 
 /// How long a result is kept. Older ones say little: the machine around them changed too.
 const KEPT: Duration = Duration::from_secs(14 * 24 * 60 * 60);
@@ -68,7 +68,7 @@ impl Inputs {
         }
         loose.retain(|path| ctx.root.join(path).is_file());
         files.extend(hash(ctx, loose)?);
-        if step.compares_with_base() {
+        if step.judges_change {
             files.insert("the base commit".to_owned(), change::base(ctx, base)?);
         }
         Ok(Self(files))
@@ -184,6 +184,27 @@ impl Proofs {
     pub fn find(&self, step: &str, fingerprint: &str) -> Option<Proof> {
         let text = fs::read_to_string(self.file(step, fingerprint)).ok()?;
         serde_json::from_str(&text).ok()
+    }
+
+    /// The right to run `step` for these files, held until the file is dropped. Waits while another worktree
+    /// runs the same, whose result then answers for both.
+    pub fn claim(&self, step: &str, fingerprint: &str) -> Result<File> {
+        let path = self.file(step, fingerprint).with_extension("lock");
+        fs::create_dir_all(path.parent().unwrap_or(&self.folder))?;
+        let file =
+            File::create(&path).with_context(|| format!("cannot open {}", path.display()))?;
+        let mut told = false;
+        while !lock::try_lock(&file, &path)? {
+            if !told {
+                eprintln!(
+                    "{step}: another worktree checks the same files now; its result counts here too"
+                );
+                told = true;
+            }
+            lock::still_wanted()?;
+            std::thread::sleep(lock::LOCK_POLL);
+        }
+        Ok(file)
     }
 
     /// Keeps `proof` as the last result for its inputs and forgets the step's old ones. It appears by

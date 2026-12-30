@@ -24,16 +24,6 @@ use crate::lock::{self, HeavyLock};
 use crate::shared_sources::SharedSources;
 use crate::{CommandExt, Context};
 
-pub const DESCRIBE: &str = "cargo xtask generate: bun services/protocol/generate.ts, dart run \
-                            build_runner build in panel, ./gradlew \
-                            :typewriter-api:writeSdkFixtures, ./gradlew \
-                            :example-realm:writeExampleRealm, build_runner in panel/testkit, \
-                            flutter test \
-                            tool/write_creation_fixtures.dart in panel/testkit, then build_runner \
-                            in panel/widgetbook, then the write_frame_vectors example in \
-                            backend/wasmcloud-utils, each only when its inputs changed or its \
-                            output is missing";
-
 /// One program that writes generated sources.
 struct Generator {
     name: &'static str,
@@ -97,8 +87,7 @@ const CREATION_FIXTURES: &str = "services/runtime/realm/src/test/resources/creat
 const FRAME_VECTORS: &str = "skir-src/transport/v1/fixtures/frames.json";
 
 /// The frame vector writer's own Cargo target. The backend's shared target grows to tens of GB,
-/// while this one holds only the writer's dependencies, built without debug info: under a GB, so
-/// CI can cache it (`frame-vectors` in .github/actions/devenv).
+/// while this one holds only the writer's dependencies, built without debug info: under a GB.
 const FRAME_VECTORS_TARGET: &str = ".xtask/frame-vectors-target";
 
 pub const SDK_EXPRESSION_CORPUS: &str =
@@ -332,7 +321,7 @@ pub const ALL: [&str; 8] = [
 ];
 
 /// Brings the named generators and their dependencies up to date, printing to the terminal.
-/// Takes the heavy lock before the first generator that has to run, so a run with nothing stale
+/// Takes the heavy turn before the first generator that has to run, so a run with nothing stale
 /// never queues behind another build.
 pub fn generate(ctx: &Context, names: &[&str]) -> Result<()> {
     bring_up_to_date(ctx, None, &selection(names)?, Lock::BeforeFirstRun)
@@ -344,7 +333,7 @@ pub fn generate(ctx: &Context, names: &[&str]) -> Result<()> {
 pub const PANEL_APP: [&str; 1] = ["panel/testkit"];
 
 /// Brings only the protocol's generated sources up to date: the Skir types the services and the
-/// backend compile against, all the game suite needs. Takes the heavy lock as [`generate`] does.
+/// backend compile against, all the game suite needs. Takes the heavy turn as [`generate`] does.
 pub fn protocol(ctx: &Context) -> Result<()> {
     generate(ctx, &["protocol"])
 }
@@ -356,7 +345,7 @@ pub fn protocol_files(ctx: &Context) -> Result<Vec<String>> {
 }
 
 /// The generators `names` and those they build on, with output in `log`, or on the terminal, for
-/// a caller that already holds the heavy lock: the graph's heavy step, a Cargo build, a stack's
+/// a caller that already holds the heavy turn: the graph's heavy step, a Cargo build, a stack's
 /// builds.
 pub fn step(ctx: &Context, log: Option<&File>, names: &[&str]) -> Result<()> {
     bring_up_to_date(ctx, log, &selection(names)?, Lock::Held)
@@ -366,12 +355,6 @@ pub fn step(ctx: &Context, log: Option<&File>, names: &[&str]) -> Result<()> {
 /// worktrees generated from the same inputs, so [`step`] would run nothing.
 pub fn is_up_to_date(ctx: &Context, names: &[&str]) -> Result<bool> {
     is_up_to_date_over(ctx, &selection(names)?)
-}
-
-/// Those of the generators `names` and of those they build on whose output is not current, after
-/// taking what other worktrees generated.
-pub fn stale(ctx: &Context, names: &[&str]) -> Result<BTreeSet<&'static str>> {
-    stale_over(ctx, &selection(names)?)
 }
 
 /// The files the generators `names` and those they build on wrote, root relative.
@@ -410,7 +393,7 @@ fn selection(names: &[&str]) -> Result<Vec<&'static Generator>> {
         .collect())
 }
 
-/// Who holds the heavy lock while generators run.
+/// Who holds the heavy turn while generators run.
 enum Lock {
     /// The caller does: the graph's heavy step.
     Held,
