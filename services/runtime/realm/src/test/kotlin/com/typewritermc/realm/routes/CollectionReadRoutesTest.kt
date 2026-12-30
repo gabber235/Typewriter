@@ -6,7 +6,6 @@ import com.typewritermc.realm.search.noteCatalog
 import com.typewritermc.realm.search.records
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.shouldBeCommitted
-import com.typewritermc.types.namedUse
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
@@ -19,7 +18,7 @@ import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.collection.CollectionReadRange
 import skirout.editor.v1.collection.CollectionReadSource
 import skirout.editor.v1.collection.ReadCollectionResponse
-import skirout.editor.v1.collection.ResourceCollection
+import skirout.editor.v1.collection.ResourceFilter
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -43,16 +42,13 @@ val CollectionReadRoutesTest by testSuite {
     test("ranges continue one another past a hundred rows, and each counts every row") {
         val many = (0 until 130).associate { "note-%03d".format(it) to Note("Quest $it", quest = true) } + ("plain" to Note("Quest log"))
         withCollectionReads(noteCatalog, many.records()) { wire ->
-            val quests =
-                CollectionReadSource.ResourcesWrapper(
-                    ResourceCollection(contexts = emptyList(), roots = listOf(QUEST_NOTE), target = QUEST_NOTE.namedUse()),
-                )
-            val everything = wire.read(readRequest(search = "quest", source = quests, limit = 200)).found
+            val quests = ResourceFilter.TypeWrapper(QUEST_NOTE)
+            val everything = wire.read(readRequest(search = "quest", filter = quests, limit = 200)).found
             everything.first shouldHaveSize 130
 
             val ranges =
                 listOf(0, 60, 120, 180).map { from ->
-                    wire.read(readRequest(search = "quest", source = quests, from = from, limit = 60)).found
+                    wire.read(readRequest(search = "quest", filter = quests, from = from, limit = 60)).found
                 }
 
             ranges.map { it.first.size } shouldBe listOf(60, 60, 10, 0)
@@ -84,14 +80,13 @@ val CollectionReadRoutesTest by testSuite {
 
     test("a request no caller may send is refused with the reason") {
         withCollectionReads(noteCatalog, notes.records()) { wire ->
-            val nameless =
-                CollectionReadSource.ResourcesWrapper(ResourceCollection.partial(contexts = listOf(ResourceId(value = ""))))
+            val nameless = ResourceFilter.WithinWrapper(ResourceId(value = ""))
             val refused =
                 mapOf(
                     readRequest(limit = 0) to "between 1 and 200",
                     readRequest(limit = 201) to "between 1 and 200",
                     readRequest().copy(range = CollectionReadRange(from = -1, limit = 10)) to "before the first",
-                    readRequest(source = nameless) to "",
+                    readRequest(filter = nameless) to "must not be blank",
                     readRequest().copy(source = CollectionReadSource.UNKNOWN) to "unknown",
                     readRequest(removed = setOf(ResourceId(value = "never-saved"))) to "removes an unknown resource",
                 )

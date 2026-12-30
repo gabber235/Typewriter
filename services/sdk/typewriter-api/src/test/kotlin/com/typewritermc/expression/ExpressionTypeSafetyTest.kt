@@ -47,7 +47,7 @@ val ExpressionTypeSafetyTest by testSuite {
             testLiteral(
                 DataValue.createLink(
                     endpoint = EndpointId(value = "page.elements"),
-                    target = LinkTarget(resource = ResourceId("page:first").toSkir(), opposite = ValuePath.root),
+                    target = LinkTarget(resource = ResourceId("page:first").toSkir(), opposite = ValuePath.root, inlet = null),
                 ),
             )
         val projected =
@@ -80,6 +80,8 @@ val ExpressionTypeSafetyTest by testSuite {
                 override val pages get() = error("unused")
                 override val condition get() = error("unused")
                 override val imports get() = error("unused")
+                override val reuse get() = error("unused")
+                override val points get() = error("unused")
             }
         val computed: Expr<String, Handled> = expressions.title.orElse(literal("Untitled"))
 

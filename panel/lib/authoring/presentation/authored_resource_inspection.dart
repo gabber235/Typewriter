@@ -20,6 +20,7 @@ final class AuthoredResourceInspection extends StatefulWidget {
     this.routedResource,
     this.part,
     this.partName,
+    this.conflictShownElsewhere = false,
     super.key,
   });
 
@@ -41,6 +42,10 @@ final class AuthoredResourceInspection extends StatefulWidget {
   /// screen itself.
   final String? partName;
 
+  /// Whether the page beside this already asks which values stay, so it is not
+  /// asked twice.
+  final bool conflictShownElsewhere;
+
   @override
   State<AuthoredResourceInspection> createState() =>
       _AuthoredResourceInspectionState();
@@ -50,12 +55,24 @@ final class _AuthoredResourceInspectionState
     extends State<AuthoredResourceInspection> {
   late RealmEditingBinding _binding;
 
+  /// The book whose uses can need a look because of what is edited here.
+  skir.ResourceId? _used;
+
   @override
   void initState() {
     super.initState();
+    _attach();
+  }
+
+  /// A change to a book with uses waits until its author has seen which of them
+  /// need a look.
+  void _attach() {
+    _used = widget.workspace.document.usedBookShapedBy(widget.resource);
     _binding = widget.workspace.attach(
       widget.resource,
-      policy: widget.commitPolicy,
+      policy: _used == null
+          ? widget.commitPolicy
+          : EditorCommitPolicy.applyResource,
     )..addListener(_updated);
   }
 
@@ -72,10 +89,7 @@ final class _AuthoredResourceInspectionState
       _binding
         ..removeListener(_updated)
         ..detach();
-      _binding = widget.workspace.attach(
-        widget.resource,
-        policy: widget.commitPolicy,
-      )..addListener(_updated);
+      _attach();
     }
   }
 
@@ -96,129 +110,153 @@ final class _AuthoredResourceInspectionState
     final needsReview = _binding.phase?.needsReview ?? false;
     final editor = _editor(
       widget.role,
-      enabled:
-          widget.workspace.state.available &&
-          _binding.document.entry(widget.resource) != null,
+      enabled: _binding.document.entry(widget.resource) != null,
       readOnly: !_binding.control.canEdit,
     );
 
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space2,
-      children: [
-        if (needsReview)
-          AuthoringConflictNotice(
-            workspace: widget.workspace,
-            group: _binding.editingGroup,
-          ),
-        if (configuration != null && widget.part == null)
-          AuthoredTypeArgumentEditor(
-            selection: configuration,
-            catalog: _binding.document.catalog,
-            creatorTypes: CreatorTypes(
-              nameOf: _binding.document.nameOf,
-              offered: () => offeredRealmTypes(
-                editing: widget.workspace,
-                offer: widget.commands.offerTypes,
-                at: skir.ValueLocation(
-                  resource: widget.resource,
-                  path: editorRootPath,
-                ),
+    final workspace = widget.role == skir.PresentationRole.workspace;
+    // The workspace takes the page to its edge, and what comes above or below
+    // it brings its own room.
+    Widget beside(Widget child) => workspace
+        ? _RoomAround(
+            room: EdgeInsets.symmetric(
+              horizontal: PageRoom.of(context).left,
+              vertical: context.spacing.space2,
+            ),
+            child: child,
+          )
+        : child;
+    final above = [
+      if (needsReview && !widget.conflictShownElsewhere)
+        AuthoringConflictNotice(
+          workspace: widget.workspace,
+          group: _binding.editingGroup,
+          onDiscard: _binding.control.state.canDiscard
+              ? _binding.control.discard
+              : null,
+        ),
+      if (configuration != null && widget.part == null)
+        AuthoredTypeArgumentEditor(
+          selection: configuration,
+          catalog: _binding.document.catalog,
+          creatorTypes: CreatorTypes(
+            nameOf: _binding.document.nameOf,
+            offered: () => offeredRealmTypes(
+              editing: widget.workspace,
+              offer: widget.commands.offerTypes,
+              at: skir.ValueLocation(
+                resource: widget.resource,
+                path: editorRootPath,
               ),
             ),
-            preview: (requested) => widget.commands.previewTypeArguments(
-              resource: widget.resource,
-              requested: requested,
-            ),
-            commit: (preview) async {
-              final prepared = await widget.commands.prepareTypeArguments(
-                preview,
-              );
-              return switch (prepared) {
-                skir.PrepareTypeArgumentChangeResponse_preparedWrapper(
-                  :final value,
-                ) =>
-                  _binding.stagePrepared(
-                    label: "Change type arguments",
-                    edit: value.edit,
-                  ),
-                skir.PrepareTypeArgumentChangeResponse_needsInputWrapper() =>
-                  const EditStageResult.rejected(
-                    "The type change needs more input",
-                    null,
-                  ),
-                skir.PrepareTypeArgumentChangeResponse_rejectedErrorWrapper() =>
-                  const EditStageResult.rejected(
-                    "The Realm rejected the type change",
-                    null,
-                  ),
-                _ => const EditStageResult.rejected(
-                  "The type change result is unavailable",
+          ),
+          preview: (requested) => widget.commands.previewTypeArguments(
+            resource: widget.resource,
+            requested: requested,
+          ),
+          commit: (preview) async {
+            final prepared = await widget.commands.prepareTypeArguments(
+              preview,
+            );
+            return switch (prepared) {
+              skir.PrepareTypeArgumentChangeResponse_preparedWrapper(
+                :final value,
+              ) =>
+                _binding.stagePrepared(
+                  label: "Change type arguments",
+                  edit: value.edit,
+                ),
+              skir.PrepareTypeArgumentChangeResponse_needsInputWrapper() =>
+                const EditStageResult.rejected(
+                  "The type change needs more input",
                   null,
                 ),
-              };
-            },
-            enabled: !relatedWork && !_binding.saving,
-            disabledMessage: relatedWork
-                ? "Save or discard local edits before changing type arguments"
-                : null,
-            onStatus: (message) {
-              _binding.reportStatus(message);
-            },
-          ),
-        // A section lists its members here, so creating one belongs here too.
-        if (widget.role == skir.PresentationRole.workspace &&
-            configuration != null &&
-            _binding.document.catalog.isRealmSection(configuration))
-          _InspectorSections(
-            key: ObjectKey(_binding),
-            binding: _binding,
-            commands: widget.commands,
-            openResource: widget.openResource,
-            creationOnly: true,
-          ),
-        if (widget.role == skir.PresentationRole.workspace)
-          Expanded(child: editor)
-        else
-          editor,
-        if (widget.role == skir.PresentationRole.inspector &&
-            widget.part == null)
-          IncomingLinksTable(
-            binding: _binding,
-            commands: widget.commands,
-            openResource: widget.openResource,
-          ),
-        if (widget.role == skir.PresentationRole.inspector &&
-            widget.part == null &&
-            configuration != null)
-          _InspectorSections(
-            key: ObjectKey(_binding),
-            binding: _binding,
-            commands: widget.commands,
-            openResource: widget.openResource,
-          ),
-        if (_binding.status case final message?) Text(message),
-        ApplyControls(control: _binding.control),
-        for (final group in _binding.relatedGroups.where(
-          (group) => group.showControls,
-        ))
-          EditingGroupPanel(
-            workspace: widget.workspace.workspace,
-            id: group.id,
-            review: () =>
-                RealmEditingReview(workspace: widget.workspace, id: group.id),
-          ),
+              skir.PrepareTypeArgumentChangeResponse_rejectedErrorWrapper() =>
+                const EditStageResult.rejected(
+                  "The Realm rejected the type change",
+                  null,
+                ),
+              _ => const EditStageResult.rejected(
+                "The type change result is unavailable",
+                null,
+              ),
+            };
+          },
+          enabled: !relatedWork && !_binding.saving,
+          disabledMessage: relatedWork
+              ? "Save or discard local edits before changing type arguments"
+              : null,
+          onStatus: (message) {
+            _binding.reportStatus(message);
+          },
+        ),
+      // A section lists its members here, so creating one belongs here too.
+      if (workspace &&
+          configuration != null &&
+          _binding.document.catalog.isRealmSection(configuration))
+        _InspectorSections(
+          key: ObjectKey(_binding),
+          binding: _binding,
+          commands: widget.commands,
+          openResource: widget.openResource,
+          creationOnly: true,
+        ),
+      if (workspace)
+        ViewAsChoice(document: _binding.document, page: widget.resource),
+    ];
+    final inspectsAll =
+        widget.role == skir.PresentationRole.inspector && widget.part == null;
+    final below = [
+      if (inspectsAll)
+        IncomingLinksTable(
+          binding: _binding,
+          commands: widget.commands,
+          openResource: widget.openResource,
+        ),
+      if (inspectsAll)
+        UsesTable(
+          binding: _binding,
+          commands: widget.commands,
+          openResource: widget.openResource,
+        ),
+      if (inspectsAll && configuration != null)
+        _InspectorSections(
+          key: ObjectKey(_binding),
+          binding: _binding,
+          commands: widget.commands,
+          openResource: widget.openResource,
+        ),
+      if (_used case final used?)
+        UsesToLookAt(
+          before: widget.workspace.workspace.confirmed,
+          after: _binding.document,
+          book: used,
+        ),
+      if (_binding.status case final message?) Text(message),
+      if (!needsReview) ApplyControls(control: _binding.control),
+      for (final group in _binding.relatedGroups.where(
+        (group) => group.showControls,
+      ))
+        EditingGroupPanel(
+          workspace: widget.workspace.workspace,
+          id: group.id,
+          review: () =>
+              RealmEditingReview(workspace: widget.workspace, id: group.id),
+        ),
+    ];
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: workspace ? 0 : context.spacing.space2,
+      children: [
+        ...above.map(beside),
+        if (workspace) Expanded(child: editor) else editor,
+        ...below.map(beside),
       ],
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space3,
-      children: [
-        if (widget.role == skir.PresentationRole.workspace)
-          Expanded(child: content)
-        else
-          content,
-      ],
+      children: [if (workspace) Expanded(child: content) else content],
     );
   }
 
@@ -236,14 +274,12 @@ final class _AuthoredResourceInspectionState
     role: role,
     budget: skir.EvaluationBudget(maxSteps: 10000, maxCollectionItems: 10000),
     invokeCommand: _invokeCommand,
-    watchSearch: widget.commands.watchSearch,
-    reload: widget.commands.reload,
     onStatus: (message) {
       _binding.reportStatus(message);
     },
     openResource: widget.openResource,
     routedResource: widget.routedResource,
-    prepareValue: widget.commands.prepareValue,
+    commands: widget.commands,
     enabled: enabled,
     readOnly: readOnly,
   );
@@ -262,6 +298,49 @@ final class _AuthoredResourceInspectionState
       reload: widget.commands.reload,
       openResource: (resource) => widget.openResource?.call(resource),
       reportStatus: _binding.reportStatus,
+    );
+  }
+}
+
+/// Keeps [room] around its child, and takes none itself while that shows
+/// nothing.
+class _RoomAround extends SingleChildRenderObjectWidget {
+  const _RoomAround({required this.room, required super.child});
+
+  final EdgeInsets room;
+
+  @override
+  _RenderRoomAround createRenderObject(BuildContext context) =>
+      _RenderRoomAround(room);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderRoomAround renderObject,
+  ) => renderObject.room = room;
+}
+
+class _RenderRoomAround extends RenderShiftedBox {
+  _RenderRoomAround(this._room) : super(null);
+
+  EdgeInsets get room => _room;
+  EdgeInsets _room;
+  set room(EdgeInsets room) {
+    if (room == _room) return;
+    _room = room;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child!
+      ..layout(constraints.deflate(_room), parentUsesSize: true);
+    final shows = child.size.height > 0;
+    (child.parentData! as BoxParentData).offset = shows
+        ? _room.topLeft
+        : Offset.zero;
+    size = constraints.constrain(
+      shows ? _room.inflateSize(child.size) : child.size,
     );
   }
 }

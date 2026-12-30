@@ -369,7 +369,7 @@ internal class RealmAuthoringOwner(
                 ),
             )
         }
-        val edited = EditedContent(plan.resources.keys, proposed.stated, plan.relations.created)
+        val edited = EditedContent(plan.resources.keys, proposed.stated, plan.relations.created, plan.relations.removals)
         return Admission.Accepted(plan, candidate, undoes = null, edited = edited) { repairs ->
             current.propose(edit, GraphOperation.COMMIT_JUDGE, repairs)
         }

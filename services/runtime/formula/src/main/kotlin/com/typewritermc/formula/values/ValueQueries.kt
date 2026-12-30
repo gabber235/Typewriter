@@ -12,6 +12,7 @@ import com.typewritermc.formula.InputValueDefinition
 import com.typewritermc.formula.LINK_CONDITION
 import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.VarValueDefinition
+import com.typewritermc.formula.books.useAsKey
 import com.typewritermc.formula.check.CaretPoint
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedFormula
@@ -38,6 +39,7 @@ import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.types.field
 import com.typewritermc.types.named
@@ -123,6 +125,7 @@ private fun FormulaSite.inside(): FormulaSite {
 /**
  * This formula of a requirement, an event or an override [about] a variable, which also reads the keys of that by name. With fields its
  * value is a thing, which has a name of its own, so `value` can be compared and what is asked of a thing can be asked of it.
+ * From outside the reusable book of the variable, it also reads which use it is about.
  */
 context(reads: QueryReads<ValueSource>)
 private fun ValueReads.about(
@@ -132,7 +135,9 @@ private fun ValueReads.about(
     val variable = about.variable
     val isThing = about.asThing && reads.read(HoldsOf(variable)) is VariableHolds.Things
     val own = site.expected.context.map { if (isThing && it.name == KEPT_VALUE) it.copy(type = thingType(variable)) else it }
-    val keys = variableKeys(variable.toResourceId()).map { FunctionParameterUse(name = it.name, type = it.type) }
+    val keys =
+        variableKeys(variable.toResourceId()).map { FunctionParameterUse(name = it.name, type = it.type) } +
+            listOfNotNull(useAsKey(variable, site.at.resource)?.let { FunctionParameterUse(name = it.name, type = it.type) })
     return site.copy(expected = site.expected.copy(context = own + keys.filter { key -> own.none { it.name == key.name } }))
 }
 
@@ -267,7 +272,8 @@ private fun StoredFormula.writable(): Set<com.typewritermc.types.ResourceId> {
  * problems, an impure one, or one whose context [context] does not fill, as a realm leaves it empty, is not evaluated.
  *
  * Without [now], a formula that reads the clock fails with NoTime, and without [run] one that rolls anew where it runs
- * fails with NoRun. [asked] asks again with what is missing.
+ * fails with NoRun. [asked] asks again with what is missing. The value is that of the copy with [path], whose formula
+ * reads what is in the same copy.
  */
 data class Evaluate(
     val at: ValueLocation,
@@ -275,6 +281,7 @@ data class Evaluate(
     val defaultsOf: NamedTypeUse? = null,
     val now: Instant? = null,
     val run: FormulaRun? = null,
+    val path: InstancePath = InstancePath(),
 ) : Query<ValueSource, Evaluation<Any?>> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): Evaluation<Any?> =
@@ -297,10 +304,10 @@ data class Evaluate(
         val locals = slots.filter { it.name in context }.associate { it.name to context[it.name] }
         if (site.body) {
             val parameters = site.expected.parameters.map { CheckedBinding.Named(it.name, it.type) }
-            return Evaluation.Value(FunctionValue(checked.tree, parameters, locals, at))
+            return Evaluation.Value(FunctionValue(checked.tree, parameters, locals, at, path = path))
         }
         val rolls = if (site.runs) run else FormulaRun.Once
-        return with(SourceEvaluationEnvironment(reads, locals, now?.let { { it } }, at, rolls)) { checked.tree.evaluate(locals, at) }
+        return with(SourceEvaluationEnvironment(reads, locals, now?.let { { it } }, at, rolls, path)) { checked.tree.evaluate(locals, at) }
     }
 
     /**
@@ -405,6 +412,7 @@ data class EvaluateConfiguration(
     val context: Map<String, Any?> = emptyMap(),
     val now: Instant? = null,
     val run: FormulaRun? = null,
+    val path: InstancePath = InstancePath(),
 ) : Query<ValueSource, Evaluation<Any?>> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): Evaluation<Any?> {
@@ -413,7 +421,7 @@ data class EvaluateConfiguration(
         val style = cursor.sources.style.named ?: return Evaluation.NotEvaluated
         val fallback = reads.read(ConfigurationDefault(style, at))
         val owner = fallback?.owner ?: style
-        val result = reads.read(Evaluate(fallback?.at ?: at, context, defaultsOf = owner, now = now, run = run))
+        val result = reads.read(Evaluate(fallback?.at ?: at, context, defaultsOf = owner, now = now, run = run, path = path))
         return if (result is Evaluation.Failed) result.copy(defaultsOf = owner) else result
     }
 
@@ -422,15 +430,15 @@ data class EvaluateConfiguration(
         val site = reads.read(FormulasIn(source.at)).firstOrNull { it.holder == source.at }
         val suppliedContext =
             if (site?.inherits == true) {
-                val tail = DeferredQuery(source.at, EvaluateConfiguration(source.inherited, context))
+                val tail = DeferredQuery(source.at, EvaluateConfiguration(source.inherited, context, path = path))
                 context + ("inherited" to tail)
             } else {
                 context
             }
-        val result = evaluated(source.at, suppliedContext, time, run)
+        val result = evaluated(source.at, suppliedContext, time, run, path = path)
         if (result !is Evaluation.Value || source.projection.segments.isEmpty()) return result
         // A part that fails is named where it sits, not as a failure of the contribution around it.
-        val environment = SourceEvaluationEnvironment(reads, context, time, run = run).naming()
+        val environment = SourceEvaluationEnvironment(reads, context, time, run = run, path = path).naming()
         return try {
             var value = result.value
             for (segment in source.projection.segments) {

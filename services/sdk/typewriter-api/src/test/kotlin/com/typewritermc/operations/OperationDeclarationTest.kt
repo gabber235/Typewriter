@@ -11,6 +11,8 @@ import com.typewritermc.authoring.typedPath
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.assemble
 import com.typewritermc.library.frameworkContributions
+import com.typewritermc.presentation.forGood
+import com.typewritermc.presentation.undoable
 import com.typewritermc.testkit.origin
 import com.typewritermc.types.FactoryNativeBindingRegistry
 import com.typewritermc.types.ResourceId
@@ -66,7 +68,6 @@ val OperationDeclarationTest by testSuite {
                         inspector(OperationInspector.ButtonWrapper(variant))
                     }
                     gestures { shortcut(OperationShortcut.DELETE) }
-                    confirm("Remove these?") { action("Remove") }
                     prepare { }
                 }
             val appearance = bind(declaration).single().presentation
@@ -75,16 +76,14 @@ val OperationDeclarationTest by testSuite {
         }
     }
 
-    test("a confirmation is titled with the operation label and confirms with the declared action") {
-        val declaration =
+    test("an operation tells one consequence") {
+        val twice =
             collect<Unit> {
-                confirm("Remove these?") { action("Remove") }
+                consequence { undoable() }
+                consequence { forGood("Nobody can bring it back") }
                 prepare { }
             }
-        val confirmation = requireNotNull(bind(declaration).single().presentation.confirmation)
-
-        confirmation.title shouldBe "Example operation"
-        confirmation.confirmationLabel shouldBe "Remove"
+        twice.failure?.message!! shouldContain "at most one consequence"
     }
 
     test("the core catalog publishes every core operation for any resource with labels from object names") {
@@ -220,7 +219,7 @@ val OperationDeclarationTest by testSuite {
             LinkOccurrence(
                 id = LinkOccurrenceId(endpoint = EndpointId(value = "source"), location = location),
                 source = ResourceId("owner").toSkir(),
-                target = LinkTarget(resource = ResourceId("target").toSkir(), opposite = null),
+                target = LinkTarget(resource = ResourceId("target").toSkir(), opposite = null, inlet = null),
             )
         val proposed = choice("retained default")
         val inverse = PreparationChoiceId(value = "inverse")
@@ -259,7 +258,7 @@ val OperationDeclarationTest by testSuite {
                     LinkOccurrence(
                         id = LinkOccurrenceId(endpoint = EndpointId(value = "source"), location = location),
                         source = ResourceId("owner").toSkir(),
-                        target = LinkTarget(resource = ResourceId("target").toSkir(), opposite = null),
+                        target = LinkTarget(resource = ResourceId("target").toSkir(), opposite = null, inlet = null),
                     ),
                 candidates = listOf(PreparationCounterpartOption(label = "Create", counterpart = choice(target.namedUse()))),
             )

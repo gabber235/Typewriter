@@ -11,7 +11,6 @@ final class ResizablePane extends StatefulWidget {
     required this.minSize,
     required this.maxSize,
     this.axis = Axis.horizontal,
-    this.enabled = true,
     this.resolver,
     super.key,
   });
@@ -19,7 +18,7 @@ final class ResizablePane extends StatefulWidget {
   /// The direction the handle resizes along.
   final Axis axis;
 
-  /// The pane size before any resize.
+  /// The pane size before any resize, and its normal size.
   final double initialSize;
 
   /// The smallest size the handle allows.
@@ -27,9 +26,6 @@ final class ResizablePane extends StatefulWidget {
 
   /// The largest size the handle allows.
   final double maxSize;
-
-  /// Whether the handle resizes at all.
-  final bool enabled;
 
   /// How a drag changes the size; null uses the handle's default.
   final SizeResolver? resolver;
@@ -54,13 +50,13 @@ class _ResizablePaneState extends State<ResizablePane> {
           const Spacer(),
           DragHandle(
             axis: widget.axis,
-            enabled: widget.enabled,
+            semanticLabel: "Resize dimension",
             minSize: widget.minSize,
             maxSize: widget.maxSize,
+            normalSize: widget.initialSize,
             getSize: () => size,
             onSizeChange: (value) => setState(() => size = value),
             sizeResolver: widget.resolver,
-            animationDuration: const Duration(milliseconds: 100),
           ),
           Semantics(
             container: true,

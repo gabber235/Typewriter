@@ -10,6 +10,8 @@ import com.typewritermc.events.KEPT_VALUE
 import com.typewritermc.formula.Deferred
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.RecordValue
+import com.typewritermc.formula.books.bookUsedBy
+import com.typewritermc.formula.books.usedBookType
 import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.CatalogEvaluationEnvironment
@@ -25,14 +27,18 @@ import com.typewritermc.formula.execution.ThingField
 import com.typewritermc.formula.execution.VariableHolds
 import com.typewritermc.formula.execution.VariableKey
 import com.typewritermc.formula.execution.VariablePart
+import com.typewritermc.formula.execution.copyOf
 import com.typewritermc.formula.execution.fieldsType
 import com.typewritermc.formula.execution.keyOf
 import com.typewritermc.formula.execution.madeBy
+import com.typewritermc.formula.execution.rolesOf
 import com.typewritermc.formula.execution.rowOf
 import com.typewritermc.formula.execution.rowType
 import com.typewritermc.formula.execution.takenKey
 import com.typewritermc.formula.execution.thing
 import com.typewritermc.formula.execution.thingType
+import com.typewritermc.formula.execution.useKeyOf
+import com.typewritermc.formula.execution.usePath
 import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.execution.variablePlace
 import com.typewritermc.formula.execution.variableRows
@@ -40,8 +46,12 @@ import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.stableRandom
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.InstancePath
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.Thing
 import com.typewritermc.identity.restsOn
+import com.typewritermc.library.UsedBook
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
@@ -63,13 +73,15 @@ import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import kotlin.random.Random
 import kotlin.time.Instant
+import skirout.kernel.v1.resource_id.ResourceId as SkirResourceId
 
 /**
  * What evaluation asks a source, built per query run, so every read lands on the running query: a field through its
  * stored value, a name through its export's evaluation, and a deferred value through Evaluate at its location, keyed by
  * the [context] values the formula there declares. [time] gives the one time everything here is evaluated at, and is
  * called only when something reads the clock; without it, what reads the clock has no answer. The place is where the formula
- * running here stands and [run] what runs it, which decide what it rolls; without a run, what rolls has no answer.
+ * running here stands and [run] what runs it, which decide what it rolls; without a run, what rolls has no answer. It runs
+ * in the copies of [path], so a name means what is in the same copy.
  */
 class SourceEvaluationEnvironment private constructor(
     private val reads: QueryReads<ValueSource>,
@@ -85,19 +97,23 @@ class SourceEvaluationEnvironment private constructor(
         time: (() -> Instant)? = null,
         place: ValueLocation? = null,
         run: FormulaRun? = null,
-    ) : this(reads, valuesOf(reads), Running(context, time, place, run))
+        path: InstancePath = InstancePath(),
+    ) : this(reads, valuesOf(reads), Running(context, time, place, run, path))
 
-    /** With what, when, where and for what a formula runs here. */
+    /** With what, when, where, for what and in which copies a formula runs here. */
     private data class Running(
         val context: Map<String, Any?>,
         val time: (() -> Instant)?,
         val place: ValueLocation?,
         val run: FormulaRun?,
+        val path: InstancePath,
     )
 
     private val context = running.context
     private val time = running.time
     private val run = running.run
+
+    override val path: InstancePath get() = running.path
 
     override fun resolve(value: Any?): Any? =
         if (value is DeferredQuery) {
@@ -110,9 +126,9 @@ class SourceEvaluationEnvironment private constructor(
         }
 
     override fun evaluateDeferred(value: Deferred): Any? {
-        if (!naming) return with(reads) { value.value(context, time, run) }
+        if (!naming) return with(reads) { value.value(context, time, run, path) }
         val failed =
-            when (val outcome = with(reads) { evaluated(value.at, context, time, run, value.defaultsOf) }) {
+            when (val outcome = with(reads) { evaluated(value.at, context, time, run, value.defaultsOf, path) }) {
                 is Evaluation.Value -> return outcome.value
                 is Evaluation.Failed -> outcome
                 Evaluation.NotEvaluated -> Evaluation.Failed(value.at, FormulaFailure.Dependency(value.at.resource))
@@ -169,13 +185,46 @@ class SourceEvaluationEnvironment private constructor(
     override val now: Instant get() = time?.invoke() ?: throw FailedEvaluation(FormulaFailure.NoTime)
 
     override val random: Random by lazy {
-        val from = ValueLocation.serializer.toJsonCode(checkNotNull(running.place) { "Only a formula at a place can roll" })
+        val place = ValueLocation.serializer.toJsonCode(checkNotNull(running.place) { "Only a formula at a place can roll" })
+        // Each copy of a formula rolls for itself.
+        val from = (listOf(place) + path.segments).joinToString("|")
         when (run) {
             null -> throw FailedEvaluation(FormulaFailure.NoRun)
             FormulaRun.Once -> stableRandom(from)
             is FormulaRun.Of -> stableRandom(run.id, from)
         }
     }
+
+    override fun at(path: InstancePath) = SourceEvaluationEnvironment(reads, values, running.copy(path = path), naming, trying)
+
+    override fun everyUse(
+        book: ResourceId,
+        from: ResourceId,
+    ): List<Any?> =
+        values.copies
+            ?.usesNamedFrom(from.toSkir(), book.toSkir())
+            .orEmpty()
+            .map { used(it, book.toSkir()) }
+
+    /** The [use] of [book] in the copy that is meant where this runs. */
+    private fun used(
+        use: SkirResourceId,
+        book: SkirResourceId,
+    ): Any? {
+        val around = values.copies?.pathOf(use, path.segments).orEmpty()
+        return useAt(InstancePath(around + use.value), usedBookType(book))
+    }
+
+    private fun useAt(
+        path: InstancePath,
+        type: TypeUse,
+    ): Any? = kotlinBinding(type).toValueAny(UsedBook<Any?>(path), this)
+
+    /** Which use the [copy] of [variable] is of, by the name that has outside its book. Nothing for one in no reusable book. */
+    internal fun useOf(
+        variable: ResourceId,
+        copy: InstancePath,
+    ): Map<String, Any?> = values.useKeyOf(variable)?.let { mapOf(it.name to useAt(copy, it.type)) }.orEmpty()
 
     /** The stored value of [field] on [resource] as the walk builds it: a Var or function typed field stays deferred. */
     override fun fieldOf(
@@ -202,6 +251,7 @@ class SourceEvaluationEnvironment private constructor(
         keys: Map<String, Any?>,
         asked: ReadAs?,
     ): Any? {
+        values.bookUsedBy(resource.toSkir())?.let { return used(resource.toSkir(), it) }
         val at = values.export(resource.toSkir()) ?: return refTo(resource)
         val context = if (keys.isEmpty()) context else context + keys
         if (values.hasRows(at.resource)) {
@@ -285,7 +335,7 @@ class SourceEvaluationEnvironment private constructor(
                 is VariableHolds.One -> {
                     val at = checkNotNull(values.export(variable.toSkir()))
                     val keys by lazy { values.variableKeys(variable).associate { it.name to keyOf(it) } }
-                    val saved = { keptAt(place, at) ?: default(at, context + keys) }
+                    val saved = { keptAt(place, at) ?: default(at, context + keys, values.copyOf(variable, thing.usePath)) }
                     listOf(VariablePart(variable, place, holds.type, holds.default, keyOf = keyOf) to saved)
                 }
 
@@ -295,7 +345,7 @@ class SourceEvaluationEnvironment private constructor(
                     if (row == null && values.madeBy(variable) != null) return emptyMap()
                     holds.fields.map { field ->
                         val saved = {
-                            row?.values?.get(field.id)?.toFormulaValue(field.type, field.default, catalog) ?: default(field)
+                            row?.values?.get(field.id)?.toFormulaValue(field.type, field.default, catalog) ?: default(field, thing)
                         }
                         VariablePart(variable, place, field.type, field.default, field.id, keyOf) to saved
                     }
@@ -307,11 +357,17 @@ class SourceEvaluationEnvironment private constructor(
     private fun default(
         at: ValueLocation,
         context: Map<String, Any?>,
+        path: InstancePath = this.path,
     ): Any? {
         val site = if (trying == null) null else reads.read(FormulasIn(at)).firstOrNull { it.holder == at }
         // What is remembered of a Definition was worked out with every name alone read as it is now.
         val tree = site?.let { reads.read(CheckFormula(it.at)) }?.takeIf { it.problems.isEmpty() }?.tree
-        val given = if (tree == null) with(reads) { evaluated(at, context, time, run) } else with(this) { tree.evaluate(context, site.at) }
+        val given =
+            if (tree == null) {
+                with(reads) { evaluated(at, context, time, run, path = path) }
+            } else {
+                with(if (path == this.path) this else at(path)) { tree.evaluate(context, site.at) }
+            }
         return given.orThrowDependency(at)
     }
 
@@ -342,7 +398,7 @@ class SourceEvaluationEnvironment private constructor(
         val row = values.storedFields(place)
         if (row == null && values.madeBy(variable) != null) dropped(variable)
         return readAs(asked, VariablePart(variable, place, field.type, field.default, field.id) { values.keyOf(held, it, this) }) {
-            row?.values?.get(field.id)?.toFormulaValue(field.type, field.default, catalog) ?: default(field)
+            row?.values?.get(field.id)?.toFormulaValue(field.type, field.default, catalog) ?: default(field, held)
         }
     }
 
@@ -360,7 +416,7 @@ class SourceEvaluationEnvironment private constructor(
         val holding = value?.let { storedAs((holds as VariableHolds.One).type, it) }
         val declared = values.variableKeys(variable)
         // A row from before the variable had these keys is nobody's any more.
-        val roles = declared.mapTo(hashSetOf()) { it.role }
+        val roles = values.rolesOf(variable, path)
         return values
             .storedRows(within, holding)
             .filterKeys { it.keys.keys == roles }
@@ -426,8 +482,11 @@ class SourceEvaluationEnvironment private constructor(
         name: String,
     ): ThingField? = (reads.read(HoldsOf(variable.toSkir())) as? VariableHolds.Things)?.fields?.firstOrNull { it.name == name }
 
-    /** What [field] reads while nothing is stored in it. */
-    internal fun default(field: ThingField): Any? = default(field.default, emptyMap())
+    /** What [field] of [thing] reads while nothing is stored in it. */
+    internal fun default(
+        field: ThingField,
+        thing: Thing<*>,
+    ): Any? = default(field.default, emptyMap(), values.copyOf(thing.variable, thing.usePath))
 
     override fun typeName(id: TypeDefinitionId): String? =
         values.typeNames.entries
@@ -440,6 +499,9 @@ class SourceEvaluationEnvironment private constructor(
         val stored = (values.value(at) as? Availability.Available)?.value
         return (stored as? DataValue.StringValueWrapper)?.value ?: id.value
     }
+
+    override fun pathOf(resource: ResourceId): InstancePath =
+        InstancePath(values.copies?.pathOf(resource.toSkir(), path.segments).orEmpty())
 
     override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = values.live(key)
 

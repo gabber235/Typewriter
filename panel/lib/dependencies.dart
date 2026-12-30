@@ -4,25 +4,20 @@
 /// expose one unambiguous namespace. Skir remains a separate named import.
 library;
 
-import "dart:async" show AsyncError, Future;
+import "dart:async" show AsyncError;
 
-import "package:http/http.dart" show read;
 import "package:nats_core/nats_core.dart"
     show
         NatsClosed,
         NatsConnected,
         NatsConnecting,
-        NatsMessage,
         NatsReconnecting,
         NatsSubscription;
-import "package:petitparser/petitparser.dart" show Parser, any, anyOf;
 import "package:responsive_framework/responsive_framework.dart" show Breakpoint;
-import "package:rive/rive.dart" show Factory, File;
 
 export "dart:async" hide AsyncError;
 export "dart:collection";
 export "dart:convert";
-export "dart:io" if (dart.library.js_interop) "dependencies_io_stub.dart";
 export "dart:math";
 export "dart:typed_data";
 export "dart:ui"
@@ -51,9 +46,9 @@ export "package:cupertino_ui/cupertino_ui.dart"
 export "package:dart_casing/dart_casing.dart";
 export "package:dartastic_opentelemetry/dartastic_opentelemetry.dart"
     hide Client, Service, View;
-export "package:dotted_border/dotted_border.dart";
+export "package:desktop_drop/desktop_drop.dart"
+    show DesktopDrop, DropItem, DropTarget;
 export "package:duration/duration.dart";
-export "package:expandable_page_view/expandable_page_view.dart";
 export "package:flutter/foundation.dart";
 export "package:flutter/gestures.dart";
 export "package:flutter/rendering.dart" hide Selectable;
@@ -70,14 +65,10 @@ export "package:hooks_riverpod/hooks_riverpod.dart";
 export "package:hooks_riverpod/legacy.dart";
 export "package:hooks_riverpod/misc.dart";
 export "package:http/http.dart" hide read;
-export "package:iconify_flutter_plus/icons/bi.dart";
-export "package:iconify_flutter_plus/icons/fa6_solid.dart";
-export "package:iconify_flutter_plus/icons/heroicons_solid.dart";
 export "package:iconify_flutter_plus/icons/ic.dart";
 export "package:iconify_flutter_plus/icons/ion.dart";
 export "package:iconify_flutter_plus/icons/lucide.dart";
 export "package:iconify_flutter_plus/icons/material_symbols.dart";
-export "package:iconify_flutter_plus/icons/mingcute.dart";
 export "package:iconify_flutter_plus/icons/ph.dart";
 export "package:intl/date_symbol_data_local.dart" show dateTimeSymbolMap;
 export "package:intl/date_symbols.dart" show DateSymbols;
@@ -86,10 +77,44 @@ export "package:jovial_svg/jovial_svg.dart";
 export "package:json_annotation/json_annotation.dart";
 export "package:json_path/json_path.dart";
 export "package:localstorage/localstorage.dart";
+export "package:lottie/lottie.dart" hide Marker;
 export "package:material_color_utilities/material_color_utilities.dart"
     hide Direction;
+// Hidden because the panel has its own buttons, fields and choices.
 export "package:material_ui/material_ui.dart"
-    hide LoadingIndicator, Page, SearchController, Title;
+    hide
+        BackButton,
+        Checkbox,
+        CheckboxListTile,
+        ChoiceChip,
+        CloseButton,
+        DropdownButton,
+        DropdownButtonFormField,
+        DropdownMenu,
+        DropdownMenuEntry,
+        DropdownMenuItem,
+        ElevatedButton,
+        FilledButton,
+        FilterChip,
+        FloatingActionButton,
+        IconButton,
+        LoadingIndicator,
+        OutlinedButton,
+        Page,
+        Radio,
+        RadioListTile,
+        SearchController,
+        SegmentedButton,
+        Slider,
+        Switch,
+        SwitchListTile,
+        TextButton,
+        TextField,
+        TextFormField,
+        Title,
+        Tooltip,
+        TooltipState,
+        showDialog;
 export "package:nats_core/nats_core.dart"
     hide
         NatsClosed,
@@ -102,13 +127,7 @@ export "package:nats_jetstream/nats_jetstream.dart";
 export "package:oidc/oidc.dart";
 export "package:oidc_default_store/oidc_default_store.dart";
 export "package:okcolor/models/extensions.dart";
-export "package:petitparser/debug.dart";
-export "package:petitparser/petitparser.dart"
-    hide Context, any, anyOf, epsilon, ref;
-export "package:pub_semver/pub_semver.dart";
 export "package:responsive_framework/responsive_framework.dart" hide Breakpoint;
-export "package:rive/rive.dart"
-    hide Animation, Factory, File, PaintingStyle, PathFillType, RenderImage;
 export "package:riverpod/misc.dart";
 export "package:riverpod/riverpod.dart";
 // Generated Riverpod parts require the annotation library support types.
@@ -132,29 +151,6 @@ typedef CoreNatsConnecting = NatsConnecting;
 
 typedef CoreNatsReconnecting = NatsReconnecting;
 
-typedef CoreNatsMessage = NatsMessage;
-
 typedef CoreNatsSubscription = NatsSubscription;
 
 typedef ResponsiveBreakpoint = Breakpoint;
-
-typedef RiveFactory = Factory;
-
-typedef RiveFile = File;
-
-/// Matches one of the supplied characters in a query parser.
-const Parser<String> Function(
-  String chars, {
-  String? message,
-  bool ignoreCase,
-  bool unicode,
-})
-anyOfCharacters = anyOf;
-
-/// Matches a single character in a query parser.
-const Parser<String> Function({String message, bool unicode}) anyCharacter =
-    any;
-
-/// Reads an HTTP response without colliding with provider read methods.
-const Future<String> Function(Uri url, {Map<String, String>? headers})
-httpRead = read;

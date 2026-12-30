@@ -1,6 +1,7 @@
 package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.events.ActionEntry
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.complete
@@ -13,6 +14,7 @@ import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
+import com.typewritermc.expression.literal
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Produces
 import com.typewritermc.formula.Var
@@ -52,3 +54,16 @@ suspend fun Triggered<RemoveItemFromSlotActionEntry>.take(player: HasInventory) 
         is TakeResult.Taken -> complete(RemoveItemFromSlotActionEntryOutputs.removedItems.of(RemovedItems(result.count)))
         is TakeResult.Refused -> refuse(result.message)
     }
+
+object RemoveItemFromSlotActionEntryAuthoring : Authoring {
+    val removeItemFromSlotActionEntryView =
+        RemoveItemFromSlotActionEntryDefinition.presentation {
+            slot { label("Slot") }
+            matches { label("Matches") }
+            amount {
+                label("Amount")
+                description(literal("Without an amount, it takes the whole stack."))
+            }
+            remainingFields()
+        }
+}

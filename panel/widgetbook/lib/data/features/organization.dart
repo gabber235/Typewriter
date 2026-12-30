@@ -72,7 +72,7 @@ List<skir.OrganizationMember> storyMembers(Generator generator, int count) {
     for (var index = 0; index < count; index++)
       switch (index) {
         0 => skir.OrganizationMember(
-          userId: skir.recordId("user:founder"),
+          userId: skir.recordId("user:${ada.id}"),
           name: "Ada Lovelace",
           email: "ada@typewriter.test",
           avatarUrl: _avatar("founder"),
@@ -94,10 +94,14 @@ List<skir.OrganizationMember> storyMembers(Generator generator, int count) {
             name: person.name,
             email: person.email,
             avatarUrl: _avatar(person.id),
-            roles: [
+            // Nobody is a member without a role.
+            roles: switch ([
               for (final role in storyRoles.skip(1))
                 if (generator.chance(0.3)) role,
-            ],
+            ]) {
+              [] => [storyRoles.last],
+              final roles => roles,
+            },
             joinedAt: now.subtract(Duration(days: generator.integer(700))),
           );
         }(),
@@ -107,6 +111,9 @@ List<skir.OrganizationMember> storyMembers(Generator generator, int count) {
 
 /// [count] join codes: one expiring single use code, one that never expires
 /// and accepts as Editor, then codes [generator] makes up.
+///
+/// The first is from Ada, then come the second of [storyMembers], someone who
+/// left, and a deleted account.
 List<skir.JoinCode> storyJoinCodes(Generator generator, int count) {
   final now = clock.now();
   return [
@@ -115,7 +122,9 @@ List<skir.JoinCode> storyJoinCodes(Generator generator, int count) {
         code: skir.recordId(
           "organization_join_code:${index}_${generator.word(length: 12)}",
         ),
-        createdAt: now.subtract(Duration(hours: generator.integer(72, min: 1))),
+        createdAt: now.subtract(
+          Duration(hours: index == 0 ? 3 : generator.integer(400, min: 1)),
+        ),
         expiresAt: switch (index) {
           0 => now.add(const Duration(minutes: 45)),
           1 => null,
@@ -124,21 +133,25 @@ List<skir.JoinCode> storyJoinCodes(Generator generator, int count) {
                 ? null
                 : now.add(Duration(hours: generator.integer(168, min: 1))),
         },
-        singleUse: switch (index) {
-          0 => true,
-          1 => false,
-          _ => generator.chance(0.6),
-        },
+        singleUse: index % 4 == 0,
         autoAccept: skir.JoinCode_AutoAccept(
           roleIds: switch (index) {
             0 => const [],
             1 => [storyRoles[2].roleId],
             _ => [
               for (final role in storyRoles.skip(1))
-                if (generator.chance(0.15)) role.roleId,
+                if (generator.chance(0.4)) role.roleId,
             ],
           },
         ),
+        createdBy: switch (index % 4) {
+          0 => skir.recordId("user:${ada.id}"),
+          1 => skir.recordId("user:long_name"),
+          2 => skir.recordId("user:left"),
+          _ => null,
+        },
+        // One that works once is gone after its use.
+        uses: const [0, 12, 1, 3][index % 4],
       ),
   ];
 }
@@ -192,7 +205,7 @@ List<skir.Organization> storyOrganizations(Generator generator, int count) => [
         1 => "The Very Long Named Interactive Storytelling Guild of Westeros",
         _ => generator.title(words: generator.integer(4, min: 1)),
       };
-      return skir.Organization(
+      return organizationToShow(
         organizationId: skir.recordId("organization:${name.snakeCase()}"),
         name: name,
         logoUrl: index == 0 ? "" : generateOrganizationIconUrl(name),

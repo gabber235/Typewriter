@@ -80,11 +80,12 @@ class OpenOperationButton extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return OperationButton.filledIcon(
-      operation: operation,
+    return Button(
+      label: selection.length > 1 ? "Open (${selection.length})" : "Open",
+      icon: const Icon(Icons.open_in_new),
+      strength: ButtonStrength.solid,
+      command: operation.shortcut.command,
       onPressed: () => operation.executeOn(ref),
-      icon: const Icon(Icons.open_in_new, size: 16),
-      label: Text(selection.length > 1 ? "Open (${selection.length})" : "Open"),
     );
   }
 }

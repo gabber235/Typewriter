@@ -136,7 +136,7 @@ void main() {
         source.selectors.whereType<KeyValueSelectorDefinition>().map(
           (selector) => selector.key,
         ),
-        unorderedEquals(["book:", "shelf:", "type:"]),
+        unorderedEquals(["book:", "shelf:", "type:", "action:"]),
       );
       controller.updateQuery('book:"Lost tales"');
       await panel.settle();
@@ -171,6 +171,13 @@ void main() {
       (controller.snapshot.nodes.single as SearchSectionNode).children,
       hasLength(20),
     );
+    controller.updateQuery("action:Create");
+    await panel.settle();
+    expect(
+      (controller.snapshot.nodes.single as SearchSectionNode).children,
+      hasLength(greaterThan(20)),
+      reason: "nothing else has to fit beside it",
+    );
     controller.updateQuery("type:Entry ZMessage");
     await panel.settle();
     final section = controller.snapshot.nodes.single as SearchSectionNode;
@@ -188,6 +195,19 @@ void main() {
         ),
       ),
     );
+  });
+
+  testWidgets("the source knows the values of its filters", (tester) async {
+    final panel = await tester.pumpPanel(
+      adaServing(authoredDoc([], catalog: shelfCatalog()).document),
+    );
+    final controller = await panel.creationSearch();
+
+    final types = await controller.completeSelector(
+      const SearchSelectorCompletionRequest(selectorId: "type", partial: "qu"),
+    );
+    expect(types.values.map((value) => value.text), ["Quest Book"]);
+    expect(types.exhaustive, isTrue);
   });
 
   testWidgets("every event an entry can be about is a choice of its own", (
@@ -234,9 +254,7 @@ void main() {
     }
   });
 
-  testWidgets("a type that takes any argument still cannot be created", (
-    tester,
-  ) async {
+  testWidgets("a type that takes any argument is not offered", (tester) async {
     final fixture = ResourceCreationFixture(events: true);
     final panel = await tester.pumpPanel(adaServing(fixture.document()));
     final controller = await panel.creationSearch();
@@ -244,9 +262,6 @@ void main() {
     controller.updateQuery("Value entry");
     await panel.settle();
 
-    expect(
-      controller.creationOptions.single.disabledReason,
-      "This type requires concrete type arguments",
-    );
+    expect(controller.creationOptions, isEmpty);
   });
 }

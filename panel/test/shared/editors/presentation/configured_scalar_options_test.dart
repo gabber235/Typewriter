@@ -45,21 +45,18 @@ void main() {
           tester,
           skir.PresentationElement.wrapSelectInput(input),
         );
-        bool menuOpen() => semanticsLabeled("typewritermc:paper").isNotEmpty;
+        bool menuOpen() => find.byType(ChoiceMenu).evaluate().isNotEmpty;
         expect(menuOpen(), isFalse);
 
         if (configured) {
           await panel.press(LogicalKeyboardKey.tab);
           await panel.press(LogicalKeyboardKey.enter);
-          expect(panel.fieldAt(0).isFocused, isTrue);
-          tester.testTextInput.enterText("paper");
-          await panel.press(LogicalKeyboardKey.arrowDown);
           expect(menuOpen(), isTrue);
-          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await panel.press(LogicalKeyboardKey.enter);
         } else {
-          await panel.fieldAt(0).focus();
+          await panel.tapOn(find.byType(Dropdown<String>));
           expect(menuOpen(), isTrue);
-          await panel.tapOn(panel.labeled("typewritermc:paper"));
+          await panel.tapOn(find.widgetWithText(MenuRow, "typewritermc:paper"));
         }
         await panel.settle();
         expect(fixture.value, skir.DataValue.wrapStringValue("paper"));
@@ -123,10 +120,8 @@ void main() {
           skir.PresentationElement.wrapNumericInput(input),
         );
         final glyph = find.text("X");
-        final native = tester.widget<TextField>(find.byType(TextField));
-        final slot = tester.getRect(
-          find.byWidget(native.decoration!.prefixIcon!),
-        );
+        final frame = tester.getRect(find.byType(InputFieldContainer));
+        final value = tester.getRect(find.byType(EditableText));
         final paragraph = tester.renderObject<RenderParagraph>(
           find.descendant(of: glyph, matching: find.byType(RichText)),
         );
@@ -137,8 +132,9 @@ void main() {
             .single
             .toRect()
             .shift(paragraph.localToGlobal(Offset.zero));
-        expect(bounds.center.dx, closeTo(slot.center.dx, 0.5));
-        expect(bounds.center.dy, closeTo(slot.center.dy, 0.5));
+        expect(bounds.left, greaterThan(frame.left));
+        expect(bounds.right, lessThan(value.left));
+        expect(bounds.center.dy, closeTo(value.center.dy, 0.5));
         final style = tester.widget<Text>(glyph).style!;
         expect(style.fontSize, wrapped ? 22 : 18);
         expect(style.color, const Color(0xffd32f2f));
@@ -356,12 +352,12 @@ void main() {
         skir.PresentationElement.wrapDateTimeInput(input),
       );
       expect(find.tooltip("Open picker"), findsNothing);
-      await panel.fieldAt(0).type("2026-11-30 14:30:00");
+      await panel.fieldAt(0).typeAndRest("2026-11-30 14:30:00");
       expect(
         fixture.value,
         skir.DataValue.wrapTimestamp(DateTime.utc(2026, 10, 13, 14, 30)),
       );
-      expect(find.text("The timestamp exceeds the maximum"), findsOneWidget);
+      expect(find.textContaining(" or earlier"), findsOneWidget);
       await panel.press(LogicalKeyboardKey.escape);
 
       final picked =
@@ -420,6 +416,68 @@ void main() {
       expect(fixture.value, skir.DataValue.wrapFloat(1.51));
     },
   );
+  group("a number between 0 and 10 in steps of 2", () {
+    Future<(EditedValue, PanelDriver)> show(WidgetTester tester) async {
+      final fixture = EditedValue.scalar(
+        skir.DataValue.wrapInteger("4"),
+        skir.ScalarKind.createInteger(width: skir.IntegerWidth.signedThirtyTwo),
+      );
+      final input =
+          (skir.NumericControl.mutable()
+                ..control = fixture.control
+                ..options =
+                    (skir.NumericInteractionOptions.mutable()
+                          ..minimum = integerLiteral(0)
+                          ..maximum = integerLiteral(10)
+                          ..step = integerLiteral(2))
+                        .toFrozen())
+              .toFrozen();
+      final panel = await fixture.show(
+        tester,
+        skir.PresentationElement.wrapNumericInput(input),
+      );
+      return (fixture, panel);
+    }
+
+    testWidgets("goes up and down with the arrows", (tester) async {
+      final (fixture, panel) = await show(tester);
+
+      await panel.fieldAt(0).focus();
+      await panel.press(LogicalKeyboardKey.arrowUp);
+      expect(fixture.value, skir.DataValue.wrapInteger("6"));
+      await panel.press(LogicalKeyboardKey.arrowDown);
+      await panel.press(LogicalKeyboardKey.arrowDown);
+      expect(fixture.value, skir.DataValue.wrapInteger("2"));
+    });
+
+    testWidgets("follows a drag on its icon and stops at its limits", (
+      tester,
+    ) async {
+      final (fixture, panel) = await show(tester);
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byIcon(Icons.numbers)),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(20, 0));
+      await drag.moveBy(const Offset(200, 0));
+      await panel.settle();
+      expect(fixture.value, skir.DataValue.wrapInteger("10"));
+      await drag.moveBy(const Offset(-600, 0));
+      await panel.settle();
+      expect(fixture.value, skir.DataValue.wrapInteger("0"));
+      await drag.up();
+    });
+
+    testWidgets("says which numbers it takes", (tester) async {
+      final (_, panel) = await show(tester);
+
+      await panel.fieldAt(0).type("12");
+      await panel.press(LogicalKeyboardKey.tab);
+      expect(find.text("Choose a number from 0 to 10"), findsOneWidget);
+    });
+  });
+
   testWidgets("toggle options preserve native checkbox keyboard operation", (
     tester,
   ) async {
@@ -443,7 +501,7 @@ void main() {
       skir.PresentationElement.wrapToggleInput(input),
     );
     expect(
-      tester.getRect(find.byType(Checkbox)).right,
+      tester.getRect(find.byType(CheckMark)).right,
       lessThanOrEqualTo(tester.getRect(find.text("Visible")).left),
     );
     await panel.press(LogicalKeyboardKey.tab);
@@ -519,8 +577,12 @@ void main() {
         skir.PresentationElement.wrapSelectInput(input),
       );
       expect(semanticsLabeled("first").single.isEnabled, isTrue);
-      expect(semanticsLabeled("second").single.isEnabled, isFalse);
-      expect(find.tooltip("Unavailable in this state"), findsOneWidget);
+      // The reason stands below the option and is read with it.
+      expect(find.text("Unavailable in this state"), findsOneWidget);
+      expect(
+        semanticsLabeled("second\nUnavailable in this state").single.isEnabled,
+        isFalse,
+      );
       await panel.tapOn(find.text("second"));
       expect(fixture.value, skir.DataValue.wrapStringValue("first"));
     },
@@ -573,7 +635,8 @@ void main() {
         tester,
         skir.PresentationElement.wrapSelectInput(input.toFrozen()),
       );
-      expect(panel.fieldAt(0).value, "first");
+      expect(panel.shows("first"), isTrue);
+      expect(panel.shows("second"), isFalse);
       input.optionsConfig =
           (input.optionsConfig!.toFrozen().toMutable()
                 ..presentation = skir.ChoicePresentation.segmented)
@@ -632,6 +695,10 @@ void main() {
           width: skir.IntegerWidth.unsignedThirtyTwo,
         ),
       );
+      final swatch = find.byWidgetPredicate(
+        (widget) =>
+            widget is ColorPreview && widget.color == const Color(0xff00ff00),
+      );
       final input = skir.ColorControl.mutable()
         ..control = fixture.control
         ..content =
@@ -641,7 +708,7 @@ void main() {
         tester,
         skir.PresentationElement.wrapColorInput(input.toFrozen()),
       );
-      expect(find.byType(Checkerboard), findsOneWidget);
+      expect(swatch, findsOneWidget);
       expect(find.byIcon(Icons.palette), findsNothing);
       final leading =
           (skir.PresentationNode.mutable()
@@ -660,7 +727,7 @@ void main() {
         tester,
         skir.PresentationElement.wrapColorInput(input.toFrozen()),
       );
-      expect(find.byType(Checkerboard), findsOneWidget);
+      expect(swatch, findsOneWidget);
       expect(find.text("Tag decoration"), findsOneWidget);
       input.options =
           (skir.ColorInteractionOptions.mutable()..showSwatch = false)
@@ -669,7 +736,7 @@ void main() {
         tester,
         skir.PresentationElement.wrapColorInput(input.toFrozen()),
       );
-      expect(find.byType(Checkerboard), findsNothing);
+      expect(swatch, findsNothing);
       expect(find.text("Tag decoration"), findsOneWidget);
     },
   );

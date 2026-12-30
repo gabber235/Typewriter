@@ -61,4 +61,31 @@ void main() {
     expect(outcome.completed, isTrue);
     expect(outcome.result, isNull);
   });
+
+  testWidgets("only a candidate with details has a dot before them", (
+    tester,
+  ) async {
+    await tester.openFromButton<String>(
+      (context) => showReferencePicker<String>(
+        context,
+        candidates: const [
+          welcome,
+          locked,
+          ReferencePickerCandidate(
+            id: "described",
+            value: "described",
+            label: "Described",
+            description: "Greets a player",
+          ),
+        ],
+      ),
+    );
+    Finder summaryOf(String label) =>
+        find.widgetWithText(SearchResultSummary, label);
+    final dot = paints..circle(radius: 1.5);
+
+    expect(summaryOf("Locked"), dot);
+    expect(summaryOf("Described"), dot);
+    expect(summaryOf("Welcome"), isNot(dot));
+  });
 }

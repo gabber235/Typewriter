@@ -1,7 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-part "timeline_layout.g.dart";
-
 /// Assigns timeline blocks to nonoverlapping lanes.
 ///
 /// Layout is pure derived state. Nested children consume lanes below their
@@ -17,7 +15,9 @@ class TimelineLayoutEngine {
   }) {
     final previewById = {for (final item in previews) item.id: item};
 
-    final tracks = data.tracks
+    final tracks = data
+        .moved(previews)
+        .tracks
         .map((track) => _buildTrackLayout(track, previewById))
         .toList();
 
@@ -77,7 +77,7 @@ class TimelineLayoutEngine {
 
     final (reservedPlacements, height) = _layoutBlocks(
       trackId: trackId,
-      elements: element.children,
+      elements: element.heldUnder(preview),
       previewState: preview != null
           ? TimelinePreviewState.related
           : previewState,
@@ -164,11 +164,14 @@ class TimelineLayoutEngine {
     Map<TimelineIdentifier, TimelinePreview> previewsById,
   ) {
     if (previewsById.isEmpty) return placements;
-    final previewPlacements = placements.where((placement) {
-      final preview = previewsById[placement.block.element.id];
-      return preview != null;
-    }).toList();
-
+    // What comes from another owner has no lane here to keep. It is among the
+    // others as it will be after the drop.
+    bool isHeld(TimelineTrackBlockPlacement placement) =>
+        switch (previewsById[placement.element.id]) {
+          final preview? => preview.into == null,
+          null => false,
+        };
+    final previewPlacements = placements.where(isHeld).toList();
     if (previewPlacements.isEmpty) return placements;
 
     final previewAnchorLanes = _computePreviewAnchorLanes(
@@ -204,10 +207,7 @@ class TimelineLayoutEngine {
       );
     }
 
-    for (final placement in placements) {
-      if (previewsById.containsKey(placement.block.element.id)) {
-        continue;
-      }
+    for (final placement in placements.whereNot(isHeld)) {
       final laneIndex = laneOccupancy.claimFirstAvailableBlock(
         startFrame: placement.element.startFrame,
         endFrame: placement.element.endFrame,
@@ -229,7 +229,7 @@ class TimelineLayoutEngine {
   }
 
   Map<TimelineIdentifier, int> _computePreviewAnchorLanes(
-    List<TimelineTrackBlockPlacement> placements,
+    Iterable<TimelineTrackBlockPlacement> placements,
     Map<TimelineIdentifier, TimelinePreview> previewsById,
   ) {
     final laneOccupancy = _LaneOccupancy();
@@ -257,8 +257,6 @@ class _LaneOccupancy {
   _LaneOccupancy();
 
   final List<List<_FrameRange>> _rangesByLane = [];
-
-  int get laneCount => _rangesByLane.length;
 
   int claimFirstAvailableBlock({
     required int startFrame,
@@ -408,14 +406,17 @@ class TimelineLayoutResult {
 
   final List<TimelineTrackLayout> tracks;
 
+  late final Map<TimelineIdentifier, TimelineTrackLayout> trackById = {
+    for (final track in tracks) track.track.id: track,
+  };
+
   final Map<TimelineIdentifier, TimelineTrackBlockPlacement> placementsById =
       {};
 }
 
-@JsonSerializable(createFactory: false)
 /// Lane geometry inputs for one track before viewport culling.
 class TimelineTrackLayout {
-  const TimelineTrackLayout({
+  TimelineTrackLayout({
     required this.track,
     required this.laneCount,
     required this.placements,
@@ -425,5 +426,20 @@ class TimelineTrackLayout {
   final int laneCount;
   final List<TimelineTrackBlockPlacement> placements;
 
-  Map<String, dynamic> toJson() => _$TimelineTrackLayoutToJson(this);
+  /// The lanes in which nothing stands that has the track as its owner.
+  late final Set<int> nestedLanes = () {
+    final nested = <int>{};
+    void collect(TimelineTrackBlockPlacement placement, int above) {
+      for (final child in placement.children) {
+        final lane = above + child.lane;
+        nested.add(lane);
+        collect(child, lane + 1);
+      }
+    }
+
+    for (final placement in placements) {
+      collect(placement, placement.lane + 1);
+    }
+    return nested..removeAll(placements.map((it) => it.lane));
+  }();
 }

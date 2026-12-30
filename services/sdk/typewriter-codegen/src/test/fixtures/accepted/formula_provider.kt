@@ -47,6 +47,14 @@ object Sample {
 
     fun <T> List<T>.count2(f: (T) -> Boolean): Int = count(f)
 
+    /**
+     * Greets [name] with
+     * [prefix].
+     *
+     * Only the first part is for creators.
+     *
+     * @param name who is greeted
+     */
     fun greeting(
         prefix: String = "hi",
         name: String = "you",
@@ -148,6 +156,8 @@ fun main(args: Array<String>) {
                 )
 
             functions.getValue("greeting").defaulted shouldBe setOf("prefix", "name")
+            functions.getValue("greeting").about shouldBe "Greets `name` with `prefix`."
+            functions.getValue("doubled").about shouldBe null
             call("greeting", NotProvided, NotProvided) shouldBe "hi you"
             call("greeting", "yo", NotProvided) shouldBe "yo you"
             call("greeting", NotProvided, "Ann") shouldBe "hi Ann"

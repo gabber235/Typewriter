@@ -31,7 +31,6 @@ final class EditingWorkDriver<S, E> extends ChangeNotifier
           id: WorkEntryId(driver: id, identity: "preparation"),
           label: "Prepare changes",
           phase: "Preparing changes",
-          retained: true,
           hasWork: true,
           blocksNavigation: true,
         ),
@@ -43,7 +42,6 @@ final class EditingWorkDriver<S, E> extends ChangeNotifier
               ? "Save failed: ${group.phase.message}"
               : group.phase.message,
           details: _details(group),
-          retained: true,
           hasWork: true,
           canReview: reviewFactory != null,
           canSave: workspace.canSave(group.id),
@@ -52,6 +50,7 @@ final class EditingWorkDriver<S, E> extends ChangeNotifier
           blocksNavigation: true,
           saving: group.phase.active,
           needsAttention: group.phase.needsAttention,
+          submission: workspace.submissionId(group.id),
         ),
     ],
   );

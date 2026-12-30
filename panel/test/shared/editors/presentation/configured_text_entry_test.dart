@@ -3,7 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  const amount = InputDecoration(labelText: "Amount");
+  const amount = "Amount";
 
   testWidgets(
     "completion receives the exact draft once when Escape ends editing",
@@ -12,8 +12,8 @@ void main() {
       final panel = await tester.showComponent(
         EditorTextField(
           text: "1",
-          decoration: amount,
-          onCommittedDone: completions.add,
+          semanticLabel: amount,
+          events: FieldEvents(onCommitted: completions.add),
         ),
       );
 
@@ -31,15 +31,16 @@ void main() {
     (tester) async {
       final completions = <TextEditingValue>[];
       final controller = TextEditingController(text: "a");
-      final focus = FocusNode();
+      final field = InputFieldController();
+      final focus = field.inputFocusNode;
       addTearDown(controller.dispose);
-      addTearDown(focus.dispose);
+      addTearDown(field.dispose);
       await tester.showComponent(
         EditorTextField(
           controller: controller,
-          focusNode: focus,
-          decoration: amount,
-          onCommittedDone: completions.add,
+          inputFieldController: field,
+          semanticLabel: amount,
+          events: FieldEvents(onCommitted: completions.add),
         ),
       );
       focus.requestFocus();
@@ -68,7 +69,7 @@ void main() {
         const EditorTextField(
           text: "1.2345",
           displayText: "1.23 kg",
-          decoration: amount,
+          semanticLabel: amount,
         ),
       );
       final field = panel.field("Amount");
@@ -89,8 +90,8 @@ void main() {
     final panel = await tester.showComponent(
       EditorTextField(
         text: "a",
-        decoration: amount,
-        onCommittedDone: completions.add,
+        semanticLabel: amount,
+        events: FieldEvents(onCommitted: completions.add),
       ),
     );
 
@@ -109,9 +110,8 @@ void main() {
       StatefulBuilder(
         builder: (context, setState) => ValidatedTextField<double>(
           value: value,
-          decoration: amount,
-          serialize: double.parse,
-          deserialize: (value) => value.toString(),
+          semanticLabel: amount,
+          format: const FieldFormat.by(read: double.parse),
           display: (value) => "${value.toStringAsFixed(1)} units",
           onChanged: (next) => setState(() => value = next),
         ),
@@ -140,8 +140,8 @@ void main() {
           update = setState;
           return ValidatedTextField<int>(
             value: value,
-            decoration: amount,
-            serialize: int.parse,
+            semanticLabel: amount,
+            format: const FieldFormat.by(read: int.parse),
             onChanged: (_) {},
           );
         },

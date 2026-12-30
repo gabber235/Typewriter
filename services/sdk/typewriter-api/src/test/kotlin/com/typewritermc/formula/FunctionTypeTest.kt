@@ -20,8 +20,10 @@ import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.functionTemplate
 import com.typewritermc.types.integer
 import com.typewritermc.types.integerScalar
+import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.qualified
+import com.typewritermc.types.record
 import com.typewritermc.types.template
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
@@ -106,6 +108,23 @@ val FunctionTypeTest by testSuite {
             .shouldBeInstanceOf<PrepareValueResult.UnavailableErrorWrapper>()
             .value.findings
             .map { it.message } shouldBe listOf("The answer does not match its applied type.")
+    }
+
+    test("a Var starts as the plain default of what it holds") {
+        val runtime = DefaultInitializationRuntime(formulaCatalog, formulaBindings)
+
+        val prepared =
+            runtime.prepareNow(
+                ValuePreparationRequest(
+                    catalog = formulaCatalog.generation,
+                    target = PreparationTarget.ValueWrapper(varOf(int)),
+                    suppliedValue = null,
+                ),
+            )
+
+        prepared.findings shouldBe emptyList()
+        prepared.content shouldBe
+            PreparedContent.ValueWrapper(DataValue.named(varValue(int), DataValue.record(mapOf("value" to DataValue.integer(0)))))
     }
 
     test("a named formula supplied alongside an initializer is retained") {

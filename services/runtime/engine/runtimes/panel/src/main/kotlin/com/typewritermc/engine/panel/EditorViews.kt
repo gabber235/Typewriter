@@ -9,6 +9,7 @@ import com.typewritermc.engine.delivery.toWire
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.held
 import com.typewritermc.engine.observation.Observations
+import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.Origin
 import com.typewritermc.identity.PrincipalId
@@ -23,8 +24,6 @@ import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import com.typewritermc.stored.StoredCodec
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -53,9 +52,8 @@ data class ViewLimits(
  * the one the broker bound into the subject and the tab must be a session of that user, as for [EventGateway]. A view
  * gets only what a part of this engine exposes to its user, asked again at every renewal and before every pick.
  *
- * At most one view of a tab follows a player, so a pick opens in one pane. The player shares with the tab rather than
- * with a view, so another pane or a reload asks no second time, but a pick is only for the view that followed when it
- * happened: it is never kept for a later one.
+ * At most one view of a tab follows a player, so a pick opens in one pane. A pick is only for the view that followed when
+ * it happened: it is never kept for a later one, and a new view follows only once its tab asks.
  *
  * Built once by the panel engine's wiring: each parameter is one collaborator.
  */
@@ -66,17 +64,17 @@ class EditorViews(
     private val exposures: ViewExposures,
     observations: Observations,
     codec: StoredCodec,
-    private val sharing: PlayerSharing,
     evidence: EvidenceGateway,
+    graph: EngineGraph,
     private val messaging: StateFlow<HostedMessagingSession?>,
     private val realm: String,
     private val deployment: CoroutineScope,
     private val limits: ViewLimits = ViewLimits(),
     time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : RuntimeRegistrar {
-    private val parts = OpenView.Parts(exposures, observations, codec, evidence, ::publish) { time.markNow() + limits.lease }
+    private val parts = OpenView.Parts(exposures, observations, codec, evidence, graph, ::publish) { time.markNow() + limits.lease }
 
-    /** The tabs with an open view or a player who shares with them. Changed only under its own lock, which waits for nothing. */
+    /** The tabs with an open view. Changed only under its own lock, which waits for nothing. */
     private val tabs = HashMap<Session, Tab>()
 
     /** Wakes the check for tabs that ended. Claims change under locks this must not take together with its own. */
@@ -152,11 +150,9 @@ class EditorViews(
                         val view = OpenView(id, viewer, watches, parts, deployment, ::end)
                         tab.views[id] = view
                         view.start()
-                        val shared = tab.shared?.takeIf { it.current() }
                         WatchViewResponse.createOpened(
                             gateway = activation.id,
                             leaseMilliseconds = limits.lease.inWholeMilliseconds,
-                            sharing = shared?.player?.toWire(),
                         )
                     }
                 }
@@ -191,77 +187,12 @@ class EditorViews(
             if (view.watches.events.isEmpty()) return refused(invalid("The view hears no event."))
             state.follower?.takeIf { it !== view }?.unfollow()
             state.follower = view
-            state.followed = player
-            view.follow { run(tab, view, player) }
+            view.follow {
+                val reason = picks(player)
+                if (reason == OpenView.NOT_PERMITTED) end(view, reason) else tell(FollowState.EndedWrapper(reason.toWire()))
+            }
         }
         return WatchViewResponse.DONE
-    }
-
-    /** Asks [player] unless they share with [tab] already, and then hands their picks to [view]. */
-    private suspend fun OpenView.Follow.run(
-        tab: Session,
-        view: OpenView,
-        player: Session,
-    ) {
-        val shared = synchronized(tabs) { tabs[tab]?.shared }
-        if (shared != null && shared.player == player && shared.current()) {
-            forward(view, shared)
-        } else {
-            val answer =
-                sharing.ask(player, view.viewer, obstacle = { obstacle(player) }) { expires ->
-                    tell(FollowState.createInvited(player = player.toWire(), expires = expires))
-                }
-            when (answer) {
-                is PlayerSharing.Answer.Not -> return tell(FollowState.EndedWrapper(answer.reason.toWire()))
-                is PlayerSharing.Answer.Shares -> if (keep(tab, view, answer.shared)) forward(view, answer.shared)
-            }
-        }
-    }
-
-    private suspend fun OpenView.Follow.forward(
-        view: OpenView,
-        shared: Shared,
-    ) {
-        val reason = picks(shared)
-        if (reason == OpenView.NOT_PERMITTED) end(view, reason) else tell(FollowState.EndedWrapper(reason.toWire()))
-    }
-
-    /** Remembers that a player shares with [tab], in place of an earlier one, until they stop. False once the tab is gone. */
-    private fun OpenView.Follow.keep(
-        tab: Session,
-        view: OpenView,
-        shared: Shared,
-    ): Boolean {
-        synchronized(tabs) {
-            val state = tabs[tab]
-            if (state == null || state.follower !== view || !current()) {
-                shared.close()
-                return false
-            }
-            state.sharing?.cancel()
-            state.shared = shared
-            state.sharing =
-                deployment.launch(start = CoroutineStart.UNDISPATCHED) {
-                    val reason = shared.use { it.ended() }
-                    stopSharing(tab, shared, reason)
-                }
-        }
-        return true
-    }
-
-    private fun stopSharing(
-        tab: Session,
-        shared: Shared,
-        reason: EventReason,
-    ) = synchronized(tabs) {
-        val state = tabs[tab]
-        if (state?.shared !== shared) return@synchronized
-        state.shared = null
-        state.sharing = null
-        // A view that asks another player by now goes on.
-        if (state.followed != shared.player) return@synchronized
-        state.follower?.follow { tell(FollowState.EndedWrapper(reason.toWire())) }
-        state.follower = null
     }
 
     private fun unfollow(
@@ -310,17 +241,14 @@ class EditorViews(
         id: String,
     ): OpenView? = synchronized(tabs) { tabs[tab]?.views?.get(id) }
 
-    /** Ends the views of each tab whose session ended, and what players shared with it. */
+    /** Ends the views of each tab whose session ended. */
     private suspend fun endWithTabs() {
         holding.observeClaims { changed.trySend(Unit) }.use {
             changed.trySend(Unit)
             for (change in changed) {
                 val held = holding.held
                 val ended = synchronized(tabs) { (tabs.keys - held).mapNotNull(tabs::remove) }
-                ended.forEach { tab ->
-                    tab.sharing?.cancel()
-                    tab.views.values.forEach { it.end(reason = null, deployment) }
-                }
+                ended.forEach { tab -> tab.views.values.forEach { it.end(reason = null, deployment) } }
             }
         }
     }
@@ -339,13 +267,8 @@ class EditorViews(
         val views = HashMap<String, OpenView>()
         val retired = LinkedHashSet<String>()
 
-        /** The one view that hears picks, and the player it follows or asks. */
+        /** The one view that hears picks. */
         var follower: OpenView? = null
-        var followed: Session? = null
-
-        /** The player who shares with this tab, and the job that waits for them to stop. */
-        var shared: Shared? = null
-        var sharing: Job? = null
 
         fun remove(id: String): OpenView? {
             val view = views.remove(id) ?: return null

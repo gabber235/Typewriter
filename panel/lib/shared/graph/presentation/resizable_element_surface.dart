@@ -103,8 +103,8 @@ class RenderResizableElementSurface extends RenderBox
     if (gestureDetector == null) return;
     gestureDetector.layout(BoxConstraints.tight(Size(handleSize, handleSize)));
     (gestureDetector.parentData! as BoxParentData).offset = Offset(
-      size.width - handleSize / 2,
-      size.height - handleSize / 2,
+      size.width - handleSize,
+      size.height - handleSize,
     );
   }
 
@@ -141,7 +141,7 @@ class RenderResizableElementSurface extends RenderBox
     final handleCenter =
         offset +
         handleOffset +
-        Offset(handleSize / 2 + padding, handleSize / 2 + padding);
+        Offset(handleSize + padding, handleSize + padding);
 
     const cornerRadius = 10.0;
     final path = Path()

@@ -104,29 +104,6 @@ abstract class AuthoredBindingAddress with _$AuthoredBindingAddress {
       _ => null,
     };
   }
-
-  String? directFieldOf(AuthoredBindingAddress record) {
-    if (root != record.root || path.length != record.path.length + 1) {
-      return null;
-    }
-    for (var i = 0; i < record.path.length; i++) {
-      final actual = record.path[i];
-      if (actual is! ExactAuthoredPathStep) return null;
-      switch (path[i]) {
-        case ExactAuthoredPathStep(:final segment):
-          if (segment != actual.segment) return null;
-        case AnyAuthoredItem():
-          if (actual.segment is! skir.PathSegment_itemWrapper) return null;
-      }
-    }
-    return switch (path.last) {
-      ExactAuthoredPathStep(
-        segment: skir.PathSegment_fieldWrapper(:final value),
-      ) =>
-        value.name,
-      _ => null,
-    };
-  }
 }
 
 extension AuthoredBindingAliases
@@ -176,10 +153,6 @@ abstract class AuthoredPresentationIndex with _$AuthoredPresentationIndex {
       ),
     ],
   );
-
-  Set<String> fieldsOf(AuthoredBindingAddress record) => {
-    for (final use in uses) ?use.address.directFieldOf(record),
-  };
 }
 
 extension AuthoredPresentationBindings on skir.PresentationNode {

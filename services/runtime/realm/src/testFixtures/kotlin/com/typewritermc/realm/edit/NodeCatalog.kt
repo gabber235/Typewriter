@@ -363,7 +363,7 @@ internal fun occurrence(
 ) = LinkOccurrence(
     id = LinkOccurrenceId(endpoint = endpoint, location = location),
     source = location.resource,
-    target = LinkTarget(resource = target, opposite = opposite),
+    target = LinkTarget(resource = target, opposite = opposite, inlet = null),
 )
 
 /** Connects the occurrence of [endpoint] at [location] to [target], with the inverse [counterpart] or the inferred one. */
@@ -372,7 +372,7 @@ internal fun connection(
     location: ValueLocation,
     target: ResourceId,
     counterpart: CounterpartChoice? = null,
-) = ConnectIntent(source = occurrence(endpoint, location, target), target = target, counterpart = counterpart)
+) = ConnectIntent(source = occurrence(endpoint, location, target), target = target, counterpart = counterpart, inlet = null)
 
 /** The [connection] as an edit intent. */
 internal fun connect(

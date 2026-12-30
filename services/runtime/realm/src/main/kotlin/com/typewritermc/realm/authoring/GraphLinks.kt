@@ -8,8 +8,14 @@ import com.typewritermc.authoring.edit.LinkJudgement
 import com.typewritermc.authoring.edit.LinkSchemaCapabilities
 import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.edit.actual
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.checking.InputIdentity
+import com.typewritermc.formula.books.endOf
+import com.typewritermc.formula.books.linkIn
+import com.typewritermc.formula.books.replacedInputs
+import com.typewritermc.library.Inlet
+import com.typewritermc.library.InletDefinition
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.use
@@ -22,10 +28,12 @@ import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.EndpointId
+import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
+import com.typewritermc.formula.books.LinkEnd as AuthoredEnd
 
 /** One resource's stored links: no catalog, so it changes only when a record holding one of them changes. */
 internal data class LinkSlice(
@@ -102,7 +110,7 @@ internal fun CapturedAuthoringReads.judgeLink(
         observeInput(InputIdentity.Form(ValueLocation.of(end)))
     }
     observeOccurrence(occurrence)
-    val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
+    val known = (ends + passedBy(occurrence.target)).mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
     return ResourceValueMapper.judgeLink(
         occurrence,
         oppositeAt,
@@ -111,6 +119,61 @@ internal fun CapturedAuthoringReads.judgeLink(
         typeCatalog,
     )
 }
+
+/** The uses, inlets and end that a link to [target] passes on its way. */
+private fun CapturedAuthoringReads.passedBy(target: LinkTarget): Set<ResourceId> {
+    if (target.inlet == null) return emptySet()
+    return linkedSetOf<ResourceId>().also { endOf(target, it) }
+}
+
+/** The resource that [inlet] leads to in the end, or null when that is none. */
+internal fun CapturedAuthoringReads.behindInlet(inlet: ResourceId): ResourceId? {
+    val name = Inlet::leadsTo.name
+    observeInput(InputIdentity.Value(ValueLocation.of(inlet).field(name)))
+    val next = view.resources[inlet]?.linkIn(name) ?: return null
+    return when (val end = endOf(next, hashSetOf())) {
+        is AuthoredEnd.At -> end.id
+        is AuthoredEnd.Out -> end.id
+        is AuthoredEnd.Broken -> null
+    }
+}
+
+/**
+ * Which input an id that [link] fills in stands for now. Every inlet it passes can say that one input took the place of
+ * another, so the link keeps what it fills in when the inlet is led to something else.
+ */
+internal fun CapturedAuthoringReads.replacedInputs(link: LinkProjection): (String) -> String {
+    if (link.inlet == null) return { it }
+    val passed = linkedSetOf<ResourceId>()
+    endOf(LinkTarget(resource = link.second, opposite = null, inlet = link.inlet), passed)
+    val replaced =
+        passed.filter { configuredType(it) == InletDefinition.id }.map { inlet ->
+            val at = ValueLocation.of(inlet).field(Inlet::replaced.name)
+            observeInput(InputIdentity.Value(at))
+            view.resources[inlet]?.replacedInputs().orEmpty()
+        }
+    return { input -> replaced.fold(input) { id, inlet -> inlet[id] ?: id } }
+}
+
+/** Where a link to [target] ends. All it [passed] is observed as far as it decides the way. */
+private fun CapturedAuthoringReads.endOf(
+    target: LinkTarget,
+    passed: MutableSet<ResourceId>,
+): AuthoredEnd =
+    typeCatalog.endOf(
+        target,
+        record = { id ->
+            if (passed.add(id)) {
+                observeInput(InputIdentity.Existence(id))
+                observeInput(InputIdentity.Form(ValueLocation.of(id)))
+            }
+            view.resources[id]
+        },
+        field = { id, name ->
+            observeInput(InputIdentity.Value(ValueLocation.of(id).field(name)))
+            view.resources[id]?.linkIn(name)
+        },
+    )
 
 /** The facts judging [occurrence] reads in its holder: its own value and the forms above it that choose its slot. */
 private fun CapturedAuthoringReads.observeOccurrence(occurrence: LinkOccurrence) {

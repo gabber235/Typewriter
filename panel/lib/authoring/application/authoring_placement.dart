@@ -4,15 +4,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "authoring_placement.freezed.dart";
 
-final elementValuePath = editorRootPath;
-
 // The placement type ids mirror the `@TypewriterType` ids declared in
 // services/sdk/typewriter-api/src/main/kotlin/com/typewritermc/authoring/Placement.kt.
 // The catalog names a resource type's placement field but not these types.
-final placementRootTypeRef = skir.TypeDefinitionId(
-  typeId: skir.TypeId.createDeclared(value: "d134aec7caa54a288ab42275756cfe8d"),
-  revision: 1,
-);
 final graphPlacementTypeRef = skir.TypeDefinitionId(
   typeId: skir.TypeId.createDeclared(value: "578f0d42bc964b1fab52c8de5e02f9c5"),
   revision: 1,
@@ -342,8 +336,55 @@ extension PlacementEdits on AuthoringEdit {
       );
 }
 
+/// What a person looks at in the middle of each canvas on screen, in grid
+/// units, by the resource that owns what stands on it.
+final class CanvasCenters {
+  final _centers = <skir.ResourceId, Offset>{};
+  final _last = <skir.ResourceId, Offset>{};
+
+  Offset? operator [](skir.ResourceId? owner) => _centers[owner];
+
+  /// What they look at there, or looked at when they left.
+  Offset? lastOn(skir.ResourceId owner) => _last[owner];
+
+  void report(skir.ResourceId owner, Offset? center) {
+    if (center == null) {
+      _centers.remove(owner);
+    } else {
+      _centers[owner] = _last[owner] = center;
+    }
+  }
+}
+
+final canvasCentersProvider = Provider<CanvasCenters>((_) => CanvasCenters());
+
 extension CreatedResourcePlacement on AuthoringEdit {
-  void placeCreatedResource(ResourceCreationRequest request) {
+  /// The places of [among] that [placed] has to keep clear of. What carries
+  /// others is no obstacle for them, only for another one that carries.
+  Iterable<GraphGridRect> obstaclesFor(
+    Iterable<skir.ResourceId> placed, {
+    required Iterable<skir.ResourceId> among,
+  }) {
+    final checked =
+        catalog ?? (throw StateError("The editor catalog is unavailable"));
+    bool carries(skir.ResourceId id) => switch (resource(id)) {
+      final record? => checked.carries(record.configuration),
+      null => false,
+    };
+    final carrying = placed.any(carries);
+    return [
+      for (final id in among)
+        if (!placed.contains(id) && (carrying || !carries(id)))
+          ?resource(id)?.graphRect(checked),
+    ];
+  }
+
+  /// Puts what was created on its canvas where a person sees it, or near its
+  /// start when that canvas is not in [seen].
+  void placeCreatedResource(
+    ResourceCreationRequest request, {
+    CanvasCenters? seen,
+  }) {
     final checked =
         catalog ?? (throw StateError("The editor catalog is unavailable"));
     final placementPath = checked.placementField(request.configuration);
@@ -357,7 +398,8 @@ extension CreatedResourcePlacement on AuthoringEdit {
     if (original == null) return;
     final document = toDocument();
     final relations = document.relations;
-    final siblings = switch (relations.ownerOf(request.id)) {
+    final owner = relations.ownerOf(request.id);
+    final siblings = switch (owner) {
       final owner? => relations.ownedBy(owner),
       null =>
         document.entries.values
@@ -370,12 +412,9 @@ extension CreatedResourcePlacement on AuthoringEdit {
     };
     final rect = const GraphIncrementalPlacer()
         .placeGroup(
-          obstacles: [
-            for (final id in siblings)
-              if (id != request.id) ?resource(id)?.graphRect(checked),
-          ],
+          obstacles: obstaclesFor([request.id], among: siblings),
           group: [original],
-          anchor: original.center,
+          anchor: seen?[owner] ?? original.center,
         )
         .single;
     moveGraphPlacement(request.id, rect.x, rect.y);

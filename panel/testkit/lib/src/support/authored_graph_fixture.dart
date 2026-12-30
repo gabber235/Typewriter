@@ -237,7 +237,6 @@ final class AuthoredGraphFixture {
               tone: operation == "delete"
                   ? skir.HeaderActionTone.destructive
                   : skir.HeaderActionTone.neutral,
-              confirmation: null,
             ),
           ),
       ];
@@ -260,7 +259,11 @@ final class AuthoredGraphFixture {
       skir.ValuePath opposite,
     ) => skir.DataValue.createLink(
       endpoint: _endpoint(endpoint),
-      target: skir.LinkTarget(resource: target, opposite: opposite),
+      target: skir.LinkTarget(
+        resource: target,
+        opposite: opposite,
+        inlet: null,
+      ),
     );
     skir.AuthoringResource resource(
       skir.ResourceId id,
@@ -348,6 +351,7 @@ final class AuthoredGraphFixture {
             second: id,
             firstLocation: membershipPath(id),
             secondLocation: editorRootPath.field("page"),
+            inlet: null,
           ),
       ],
     );
@@ -371,6 +375,7 @@ final class AuthoredGraphFixture {
           target: skir.LinkTarget(
             resource: id,
             opposite: editorRootPath.field("page"),
+            inlet: null,
           ),
         ),
     };
@@ -431,6 +436,7 @@ final class AuthoredGraphFixture {
                   skir.ResolvedResourceOperation(
                     definition: operation,
                     availability: skir.OperationAvailability.enabled,
+                    consequence: null,
                   ),
               ],
             ),
@@ -538,7 +544,11 @@ final class AuthoredGraphFixture {
             location: skir.ValueLocation(resource: resource, path: path),
           ),
           source: resource,
-          target: skir.LinkTarget(resource: targetId, opposite: null),
+          target: skir.LinkTarget(
+            resource: targetId,
+            opposite: null,
+            inlet: null,
+          ),
         ),
         targetId,
       );
@@ -547,7 +557,7 @@ final class AuthoredGraphFixture {
       invocationId: request.invocation.invocationId,
       inputRevision: request.inputRevision,
       edit: edit.prepare(),
-      confirmation: null,
+      consequence: null,
       selection: skir.OperationSelectionEffect.unchanged,
     );
   }

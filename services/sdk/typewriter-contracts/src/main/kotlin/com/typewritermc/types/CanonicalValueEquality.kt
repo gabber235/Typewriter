@@ -3,6 +3,7 @@ package com.typewritermc.types
 import com.typewritermc.authoring.CompleteValue
 import skirout.editor.v1.type_catalog.CanonicalValueHash
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.LinkValue
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
 import java.security.MessageDigest
@@ -43,7 +44,7 @@ fun DataValue.canonicalValueKey(): String = key(withOpposites = true)
 
 /**
  * Returns the key two authored values share when they are the same value: the [canonicalValueKey] with a link's
- * opposite left out, as `Ref` equality ignores it. Set values and map keys repeat when their identity keys match.
+ * opposite left out, as `Ref` equality ignores it. The inlet of a link counts in both. Set values and map keys repeat when their identity keys match.
  */
 fun DataValue.identityKey(): String = key(withOpposites = false)
 
@@ -84,11 +85,7 @@ private fun DataValue.key(withOpposites: Boolean): String =
         }
 
         is DataValue.LinkWrapper -> {
-            val opposite =
-                value.target.opposite
-                    ?.takeIf { withOpposites }
-                    ?.let(ValuePath.serializer::toJsonCode) ?: "null"
-            listOf(value.endpoint.value, value.target.resource.value, opposite).framed("link")
+            value.key(withOpposites)
         }
 
         is DataValue.TypeUseWrapper -> {
@@ -99,6 +96,11 @@ private fun DataValue.key(withOpposites: Boolean): String =
             scalarKey()
         }
     }
+
+private fun LinkValue.key(withOpposite: Boolean): String {
+    val opposite = target.opposite?.takeIf { withOpposite }?.let(ValuePath.serializer::toJsonCode)
+    return listOf(endpoint.value, target.resource.value, target.inlet?.value ?: "null", opposite ?: "null").framed("link")
+}
 
 private fun DataValue.scalarKey(): String =
     when (this) {

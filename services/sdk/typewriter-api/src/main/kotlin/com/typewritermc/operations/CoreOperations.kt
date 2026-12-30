@@ -1,6 +1,7 @@
 package com.typewritermc.operations
 
 import com.typewritermc.authoring.PlacementAnchor
+import com.typewritermc.presentation.undoable
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterType
 import skirout.editor.v1.operation.OperationAvailability
@@ -17,24 +18,35 @@ object Delete : ResourceOperation<Unit> {
             group(OperationGroup.DESTRUCTIVE)
             inspector(OperationInspector.ButtonWrapper(ButtonVariant.FILLED))
         }
-        confirm("Delete the selected resources and their owned contents?") { title("Delete resources") }
+        consequence {
+            val left = subjects.withLoad().size - subjects.distinct().size
+            when (val inside = subjects.inside.size) {
+                0 -> if (left == 0) undoable() else undoable("What lies on it stays on the page.")
+                1 -> undoable("The one thing inside goes too.")
+                else -> undoable("All $inside things inside go too.")
+            }
+        }
         gestures { shortcut(OperationShortcut.DELETE) }
         availableWhen { if (subjects.any { it.isSingleton }) OperationAvailability.HIDDEN else OperationAvailability.ENABLED }
         return prepare { subjects.delete() }
     }
 }
 
-/** Copies the selected resources with everything they own under their current owners, then selects the copies. */
+/**
+ * Copies the selected resources with everything they own and what lies on them under their current owners, then selects
+ * the copies.
+ */
 object Duplicate : ResourceOperation<Unit> {
     override fun ResourceOperationSpec<Unit>.declare(): PreparedOperation {
         appearance {
             icon("mdi:content-copy")
             group(OperationGroup.ORGANIZE, order = 40)
         }
+        gestures { shortcut(OperationShortcut.DUPLICATE) }
         availableWhen {
-            if (subjects.any { it.isSingleton }) OperationAvailability.HIDDEN else subjects.cloneability.availability()
+            if (subjects.any { it.isSingleton }) OperationAvailability.HIDDEN else subjects.withLoad().cloneability.availability()
         }
-        return prepare { selectAfterStaging(subjects.duplicate()) }
+        return prepare { selectAfterStaging(subjects.withLoad().duplicate()) }
     }
 }
 
@@ -47,7 +59,8 @@ data class MoveToOwnerInput(
 
 /**
  * Moves the selected resources to another owner of the same ownership relation: an element into a page, a page into a
- * book. Priorities and every other field stay as they are; graph members get a free placement in a graph layout.
+ * book. What lies on them comes along. Priorities and every other field stay as they are; graph members get a free
+ * placement in a graph layout.
  */
 object MoveToOwner : ResourceOperation<MoveToOwnerInput> {
     override fun ResourceOperationSpec<MoveToOwnerInput>.declare(): PreparedOperation {
@@ -60,19 +73,20 @@ object MoveToOwner : ResourceOperation<MoveToOwnerInput> {
             MoveToOwnerInputFields.destination {
                 candidates {
                     subjects
+                        .withLoad()
                         .map { it.ownerCandidates().toSet() - setOfNotNull(it.owner) }
                         .reduceOrNull(Set<ResourceId>::intersect)
                         .orEmpty()
                         .asSequence()
                 }
-                accepts { destination -> subjects.all { it.owner != destination && destination in it.ownerCandidates() } }
+                accepts { destination -> subjects.withLoad().all { it.owner != destination && destination in it.ownerCandidates() } }
                 fillOnDrop(hint = "Move here")
             }
         }
         availableWhen {
             if (subjects.any { !it.canBeOwned || it.isSingleton }) OperationAvailability.HIDDEN else OperationAvailability.ENABLED
         }
-        return prepare { subjects.moveTo(destination = input.destination, anchor = input.anchor) }
+        return prepare { subjects.withLoad().moveTo(destination = input.destination, anchor = input.anchor) }
     }
 }
 

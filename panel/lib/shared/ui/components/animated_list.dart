@@ -7,13 +7,6 @@ typedef AnimatedListRemovedItemBuilder<T> = Widget Function(
   Animation<double> animation,
 );
 
-/// Builds an item while it is being removed from an animated table.
-typedef AnimatedTableRemovedItemBuilder<T> = TableRow Function(
-  BuildContext context,
-  T item,
-  Animation<double> animation,
-);
-
 /// The key and synchronized item snapshot managed by an animated collection hook.
 ///
 /// The hook owns the snapshot used to bridge the caller's data and Flutter's
@@ -21,8 +14,7 @@ typedef AnimatedTableRemovedItemBuilder<T> = TableRow Function(
 /// use [items] for its initial item count and builder, and do not mutate the
 /// returned list. Structural changes animate by identity; payload changes for
 /// an existing identity replace the snapshot without a structural animation.
-/// Reordering retains a longest common subsequence; moved items outside that
-/// subsequence animate as removal and insertion.
+/// Items that change places glide there.
 class AnimatedListHookResult<T, S extends State<StatefulWidget>> {
   const AnimatedListHookResult({required this.key, required this.items});
 
@@ -37,38 +29,6 @@ class AnimatedListHookResult<T, S extends State<StatefulWidget>> {
   final List<T> items;
 }
 
-/// Synchronizes [items] with an [AnimatedTable].
-///
-/// The returned key must be assigned to that table and the returned snapshot
-/// must supply its initial count and row builder. [identity] must return a
-/// stable, unique value for every item. Reordering follows
-/// [AnimatedListHookResult]; insertion and removal use the configured durations.
-AnimatedListHookResult<T, AnimatedTableState> useAnimatedTable<T>({
-  required List<T> items,
-  required Object Function(T item) identity,
-  required AnimatedTableRemovedItemBuilder<T> removedItemBuilder,
-  Duration insertDuration = const Duration(milliseconds: 300),
-  Duration removeDuration = const Duration(milliseconds: 300),
-  String? debugLabel,
-}) {
-  return use(
-    _AnimatedListHook<T, AnimatedTableState, TableRow>(
-      items: items,
-      identity: identity,
-      removedItemBuilder: removedItemBuilder,
-      insertDuration: insertDuration,
-      removeDuration: removeDuration,
-      debugLabel: debugLabel,
-      insertItem: (state, index, duration) {
-        state.insertItem(index, duration: duration);
-      },
-      removeItem: (state, index, builder, duration) {
-        state.removeItem(index, builder, duration: duration);
-      },
-    ),
-  );
-}
-
 /// Synchronizes [items] with an [SliverAnimatedRows].
 ///
 /// The returned key must be assigned to that sliver and the returned snapshot
@@ -79,8 +39,8 @@ AnimatedListHookResult<T, SliverAnimatedRowsState> useSliverAnimatedList<T>({
   required List<T> items,
   required Object Function(T item) identity,
   required AnimatedListRemovedItemBuilder<T> removedItemBuilder,
-  Duration insertDuration = const Duration(milliseconds: 300),
-  Duration removeDuration = const Duration(milliseconds: 300),
+  Duration insertDuration = RowTransition.arrival,
+  Duration removeDuration = RowTransition.departure,
   String? debugLabel,
 }) {
   return use(
@@ -97,6 +57,8 @@ AnimatedListHookResult<T, SliverAnimatedRowsState> useSliverAnimatedList<T>({
       removeItem: (state, index, builder, duration) {
         state.removeItem(index, builder, duration: duration);
       },
+      reorder: (state, order, duration) =>
+          state.reorderItems(order, duration: duration),
     ),
   );
 }
@@ -122,6 +84,7 @@ typedef _RemoveItem<S extends State<StatefulWidget>, R> = void Function(
 class _AnimatedListHook<T, S extends State<StatefulWidget>, R>
     extends Hook<AnimatedListHookResult<T, S>> {
   const _AnimatedListHook({
+    required this.reorder,
     required this.items,
     required this.identity,
     required this.removedItemBuilder,
@@ -139,6 +102,7 @@ class _AnimatedListHook<T, S extends State<StatefulWidget>, R>
   final Duration removeDuration;
   final _InsertItem<S> insertItem;
   final _RemoveItem<S, R> removeItem;
+  final void Function(S state, List<int> order, Duration duration) reorder;
   final String? debugLabel;
 
   @override
@@ -180,14 +144,11 @@ class _AnimatedListHookState<T, S extends State<StatefulWidget>, R>
       return;
     }
 
-    final stableIdentities = _longestCommonSubsequence(
-      _identities,
-      next.identities,
-    ).toSet();
+    final wanted = next.identities.toSet();
     final removedItemBuilder = hook.removedItemBuilder;
 
     for (var index = _items.length - 1; index >= 0; index--) {
-      if (stableIdentities.contains(_identities[index])) continue;
+      if (wanted.contains(_identities[index])) continue;
 
       final removedItem = _items.removeAt(index);
       _identities.removeAt(index);
@@ -196,11 +157,22 @@ class _AnimatedListHookState<T, S extends State<StatefulWidget>, R>
       }, hook.removeDuration);
     }
 
-    for (var index = 0; index < next.items.length; index++) {
-      if (stableIdentities.contains(next.identities[index])) continue;
+    final places = {
+      for (final (index, identity) in _identities.indexed) identity: index,
+    };
+    final order = [for (final identity in next.identities) ?places[identity]];
+    if (!order.isSorted((a, b) => a.compareTo(b))) {
+      hook.reorder(
+        state,
+        order,
+        hook.insertDuration == Duration.zero
+            ? Duration.zero
+            : RowTransition.move,
+      );
+    }
 
-      _items.insert(index, next.items[index]);
-      _identities.insert(index, next.identities[index]);
+    for (final (index, identity) in next.identities.indexed) {
+      if (places.containsKey(identity)) continue;
       hook.insertItem(state, index, hook.insertDuration);
     }
 
@@ -236,51 +208,4 @@ void _validateUnique(List<Object> identities) {
       "Animated list item identities must be unique",
     );
   }
-}
-
-List<Object> _longestCommonSubsequence(
-  List<Object> previous,
-  List<Object> next,
-) {
-  final lengths = List.generate(
-    previous.length + 1,
-    (_) => List.filled(next.length + 1, 0),
-  );
-
-  for (
-    var previousIndex = previous.length - 1;
-    previousIndex >= 0;
-    previousIndex--
-  ) {
-    for (var nextIndex = next.length - 1; nextIndex >= 0; nextIndex--) {
-      if (previous[previousIndex] == next[nextIndex]) {
-        lengths[previousIndex][nextIndex] =
-            lengths[previousIndex + 1][nextIndex + 1] + 1;
-      } else {
-        lengths[previousIndex][nextIndex] =
-            lengths[previousIndex + 1][nextIndex] >=
-                lengths[previousIndex][nextIndex + 1]
-            ? lengths[previousIndex + 1][nextIndex]
-            : lengths[previousIndex][nextIndex + 1];
-      }
-    }
-  }
-
-  final stableIdentities = <Object>[];
-  var previousIndex = 0;
-  var nextIndex = 0;
-  while (previousIndex < previous.length && nextIndex < next.length) {
-    if (previous[previousIndex] == next[nextIndex]) {
-      stableIdentities.add(previous[previousIndex]);
-      previousIndex++;
-      nextIndex++;
-    } else if (lengths[previousIndex + 1][nextIndex] >=
-        lengths[previousIndex][nextIndex + 1]) {
-      previousIndex++;
-    } else {
-      nextIndex++;
-    }
-  }
-
-  return stableIdentities;
 }

@@ -46,6 +46,7 @@ internal class RuntimePresentationInteractions(
                     appearance = draft.toFrozen(),
                     icon = icon,
                     secondary = scope.secondary.toList(),
+                    consequence = state.consequence(action),
                 ),
             )
     }
@@ -74,6 +75,7 @@ internal class RuntimePresentationInteractions(
                     semanticLabel = state.lower(semanticLabel, TEXT_SLOT),
                     action = wireAction,
                     appearance = draft.toFrozen(),
+                    consequence = state.consequence(action),
                 ),
             )
     }
@@ -184,6 +186,7 @@ internal class RuntimeButtonScope(
                 icon = state.lower(icon, TEXT_SLOT),
                 label = state.lower(label, TEXT_SLOT),
                 action = state.action(action),
+                consequence = state.consequence(action),
             )
     }
 }
@@ -248,6 +251,7 @@ internal class RuntimeMenuScope(
                     enabledIf = null,
                     disabledReason = null,
                     separator = false,
+                    consequence = state.consequence(action),
                 ).toMutable()
         val glyph = RuntimeGlyphContent(state) { draft.icon = (it as? skirout.editor.v1.presentation.InputAdornment.ContentWrapper)?.value }
         RuntimeMenuItemScope(state, glyph, draft).configure()
@@ -266,6 +270,7 @@ internal class RuntimeMenuScope(
                 enabledIf = null,
                 disabledReason = null,
                 separator = true,
+                consequence = null,
             )
     }
 }

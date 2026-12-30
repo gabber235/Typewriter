@@ -4,49 +4,84 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// What the Realm answers to a type argument preview.
 enum _PreviewOutcome { ready, rejected }
 
+/// How far the person who changes the type argument got.
+enum _Step {
+  arguments("Before choosing"),
+  choosing("Choosing a kind"),
+  composing("The kind needs another kind"),
+  review("Reviewing the change");
+
+  const _Step(this.label);
+
+  final String label;
+
+  List<Press> get presses => switch (this) {
+    arguments => const [],
+    choosing => [Press.on("Choose")],
+    composing => [
+      Press.on("Choose"),
+      Press.typing("Reward chain"),
+      Press.on("Reward chain<not chosen>"),
+    ],
+    review => [Press.on("Empty Reward"), Press.on("See what changes")],
+  };
+}
+
 @widgetbook.UseCase(
-  name: "Reward type arguments",
+  name: "Kind of value",
   type: AuthoredTypeArgumentEditor,
+  path: "Inspector/Fields",
 )
-Widget authoredTypeArgumentEditorUseCase(BuildContext context) => Story(
-  const [],
-  at: PanelLocation.component(
-    _TypeArgumentEditor(
-      twoArguments: context.knobs.boolean(
-        label: "Second argument",
-        initialValue: false,
-      ),
-      chosen: context.knobs.boolean(
-        label: "First argument chosen",
-        initialValue: false,
-      ),
-      outcome: context.knobs.object.dropdown(
-        label: "Realm preview",
-        options: _PreviewOutcome.values,
-        initialOption: _PreviewOutcome.ready,
-        labelBuilder: (outcome) => switch (outcome) {
-          _PreviewOutcome.ready => "Ready",
-          _PreviewOutcome.rejected => "Rejected",
-        },
-      ),
-      enabled: context.knobs.boolean(
-        label: "Realm connected",
-        initialValue: true,
-      ),
-      width: context.knobs.double.slider(
-        label: "Width",
-        initialValue: 480,
-        min: 320,
-        max: 720,
+Widget authoredTypeArgumentEditorUseCase(BuildContext context) {
+  final step = context.knobs.object.dropdown(
+    label: "Step",
+    options: _Step.values,
+    initialOption: _Step.arguments,
+    labelBuilder: (step) => step.label,
+  );
+  final chosen = context.knobs.boolean(
+    label: "First argument chosen",
+    initialValue: false,
+  );
+  return Story(
+    const [],
+    presses: step.presses,
+    at: PanelLocation.component(
+      _TypeArgumentEditor(
+        twoArguments: context.knobs.boolean(
+          label: "Second argument",
+          initialValue: false,
+        ),
+        chosen: chosen || step == _Step.review,
+        outcome: context.knobs.object.dropdown(
+          label: "Realm preview",
+          options: _PreviewOutcome.values,
+          initialOption: _PreviewOutcome.ready,
+          labelBuilder: (outcome) => switch (outcome) {
+            _PreviewOutcome.ready => "Ready",
+            _PreviewOutcome.rejected => "Rejected",
+          },
+        ),
+        enabled: context.knobs.boolean(
+          label: "Realm connected",
+          initialValue: true,
+        ),
+        width: context.knobs.double.slider(
+          label: "Width",
+          initialValue: 480,
+          min: 320,
+          max: 720,
+        ),
       ),
     ),
-  ),
-);
+  );
+}
 
 skir.TypeDefinitionId _definition(String name) => skir.TypeDefinitionId(
   typeId: skir.TypeId.createQualified(namespace: "typewriter", name: name),
@@ -58,7 +93,22 @@ final _reward = _definition("Reward");
 final _coins = _definition("CoinReward");
 final _items = _definition("ItemReward");
 final _experience = _definition("ExperienceReward");
+final _chain = _definition("RewardChain");
 final _resource = skir.ResourceId(value: "variable:quest_reward");
+
+/// The type argument [index] of [owner], which takes any reward.
+skir.TypeParameter _rewardParameter(
+  skir.TypeDefinitionId owner,
+  int index,
+  String name,
+) => skir.TypeParameter(
+  key: skir.ParameterKey(owner: owner, index: index),
+  name: name,
+  bounds: [
+    skir.TypeTemplate.createNamed(definition: _reward, arguments: const []),
+  ],
+  derived: false,
+);
 
 CheckedEditorCatalog _catalog({required bool twoArguments}) {
   final rewardParent = skir.NamedTypeTemplate(
@@ -97,6 +147,7 @@ CheckedEditorCatalog _catalog({required bool twoArguments}) {
   return CheckedEditorCatalog(
     skir.EditorCatalog(
       chainInputs: skir.ChainInputs.defaultInstance,
+      reuse: skir.ReuseTypes.defaultInstance,
       resourceDisplays: const [],
       resourceOperations: const [],
       generation: skir.CatalogGeneration(value: "catalog:rewards"),
@@ -109,17 +160,7 @@ CheckedEditorCatalog _catalog({required bool twoArguments}) {
               "Reward",
               if (twoArguments) "Bonus",
             ].indexed)
-              skir.TypeParameter(
-                key: skir.ParameterKey(owner: _variable, index: index),
-                name: name,
-                bounds: [
-                  skir.TypeTemplate.createNamed(
-                    definition: _reward,
-                    arguments: const [],
-                  ),
-                ],
-                derived: false,
-              ),
+              _rewardParameter(_variable, index, name),
           ],
         ),
         published(_reward, name: "Reward"),
@@ -129,6 +170,12 @@ CheckedEditorCatalog _catalog({required bool twoArguments}) {
           (_experience, "Experience"),
         ])
           published(id, name: name, parents: [rewardParent]),
+        published(
+          _chain,
+          name: "Reward chain",
+          parameters: [_rewardParameter(_chain, 0, "Last reward")],
+          parents: [rewardParent],
+        ),
       ],
       relations: const [],
       realmRoot: skir.TypeDefinitionId.defaultInstance,
@@ -179,7 +226,7 @@ class _TypeArgumentEditor extends HookWidget {
             )
           : pending;
     }, [twoArguments, chosen]);
-    final status = useState("No type change staged");
+    final status = useState("Nothing changed");
     return SizedBox(
       width: width,
       child: Column(
@@ -191,7 +238,7 @@ class _TypeArgumentEditor extends HookWidget {
             selection: selection,
             catalog: catalog,
             enabled: enabled,
-            disabledMessage: "Connect to the Realm to change type arguments",
+            disabledMessage: "Connect to the Realm to choose another kind",
             preview: (requested) async => switch (outcome) {
               _PreviewOutcome.ready =>
                 skir.PreviewTypeArgumentChangeResponse.createReady(

@@ -236,7 +236,7 @@ void main() {
       remote,
     );
     expect(staged, isA<EditStaged>());
-    final saving = workspace.save(operation);
+    final saving = workspace.workspace.save(operation);
     await Future<void>.delayed(Duration.zero);
     expect(seeded.saves, hasLength(1));
     final expectations = seeded.saves.single.edit.expectations;
@@ -318,7 +318,7 @@ void main() {
         )
         .requireAccepted();
     expect(form.dirty, isTrue);
-    final saving = workspace.save(operation);
+    final saving = workspace.workspace.save(operation);
     await Future<void>.delayed(Duration.zero);
     expect(seeded.saves, hasLength(1));
     form.setText("Later name", _firstTitle, "Later").requireAccepted();

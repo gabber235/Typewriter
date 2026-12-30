@@ -3,6 +3,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
+  // A drag hears its own pointer.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group("GraphInteractionController", () {
     test("disposal during notification defers final cleanup until listeners return", () async {
       final payload = GraphDragPayload(
@@ -21,7 +24,7 @@ void main() {
 
       payload
         ..addListener(observe)
-        ..start();
+        ..start(finger: 1);
       await retired.future;
       expect(phases, [GraphDragPhase.dragging, GraphDragPhase.retired]);
       expect(payload.canHover, isFalse);
@@ -31,7 +34,7 @@ void main() {
         ..addListener(() => fail("A retired avatar cannot subscribe again"))
         ..retire()
         ..dispose();
-      expect(payload.start(), isFalse);
+      expect(payload.start(finger: 1), isFalse);
       expect(payload.claim(), isFalse);
     });
 
@@ -40,10 +43,10 @@ void main() {
       addTearDown(controller.dispose);
       final old = GraphDragPayload<GraphDragData>(
         value: const TestGraphDragData(GraphIdentifier("same")),
-      )..start();
+      )..start(finger: 1);
       final replacement = GraphDragPayload<GraphDragData>(
         value: const TestGraphDragData(GraphIdentifier("same")),
-      )..start();
+      )..start(finger: 1);
       controller
         ..beginDrag(old, Offset.zero, inside: true)
         ..beginDrag(replacement, const Offset(40, 50), inside: true);
@@ -65,7 +68,7 @@ void main() {
         ..endDrag(old);
       expect(controller.value?.payload, same(replacement));
       expect(controller.value?.globalPosition, const Offset(40, 50));
-      expect(controller.preview(50).moveDelta, (1, 0));
+      expect(controller.moveDelta(50), (1, 0));
       expect(controller.ownsDrag(replacement), isTrue);
     });
 
@@ -74,7 +77,7 @@ void main() {
       addTearDown(controller.dispose);
       final payload = GraphDragPayload(
         value: const TestGraphDragData(GraphIdentifier("same")),
-      )..start();
+      )..start(finger: 1);
       controller
         ..beginDrag(payload, const Offset(20, 30), inside: true)
         ..cancelMove();
@@ -84,17 +87,20 @@ void main() {
       expect(controller.value?.inside, isFalse);
     });
 
-    test("closure retires authority and blocks late writes", () {
+    test("closure lets a drag go on and blocks late writes", () {
       final controller = GraphInteractionController();
       final payload = GraphDragPayload(
         value: const TestGraphDragData(GraphIdentifier("same")),
-      )..start();
+      )..start(finger: 1);
       controller
         ..beginDrag(payload, Offset.zero, inside: true)
         ..close();
-      final replacement = GraphDragPayload(value: payload.value)..start();
+      final replacement = GraphDragPayload(value: payload.value)
+        ..start(finger: 1);
       addTearDown(replacement.retire);
-      expect(payload.canHover, isFalse);
+      addTearDown(payload.retire);
+      expect(payload.canHover, isTrue);
+      expect(payload.onGraph, isFalse);
       expect(controller.value, isNull);
       expect(
         controller.beginDrag(replacement, Offset.zero, inside: true),
@@ -118,7 +124,7 @@ void main() {
         payload.addListener(() => observations.add(payload.phase));
         expect(payload.canHover, isTrue);
         expect(payload.claim(), isFalse);
-        expect(payload.start(), isTrue);
+        expect(payload.start(finger: 1), isTrue);
         expect(payload.claim(), isTrue);
         expect(payload.claim(), isFalse);
         final accepted = payload.value;
@@ -131,16 +137,16 @@ void main() {
         payload
           ..addListener(() => fail("A retired payload cannot notify again"))
           ..dispose();
-        expect(payload.start(), isFalse);
+        expect(payload.start(finger: 1), isFalse);
       },
     );
 
-    test("moves a group and its contained elements with grid snapping", () {
+    test("moves a carrier and what lies on it with grid snapping", () {
       final controller = GraphInteractionController();
       final data = GraphData(
         cellSize: 50,
         elements: [
-          graphElement("group", x: 1, y: 1, width: 4, height: 4),
+          graphElement("group", x: 1, y: 1, width: 4, height: 4, carries: true),
           graphElement("child", x: 2, y: 2, width: 1, height: 1),
           graphElement("outside", x: 8, y: 8, width: 1, height: 1),
         ],
@@ -155,12 +161,65 @@ void main() {
         )
         ..updateMove(const Offset(75, 24));
 
-      expect(controller.preview(data.cellSize).moveDelta, (2, 0));
+      expect(controller.moveDelta(data.cellSize), (2, 0));
       expect(controller.finishMove(data), const [
         GraphMoveCommitPayload(id: GraphIdentifier("group"), x: 3, y: 1),
         GraphMoveCommitPayload(id: GraphIdentifier("child"), x: 4, y: 2),
       ]);
       expect(controller.movingIds, isEmpty);
+      controller.dispose();
+    });
+
+    test("the keyboard moves a carrier with what lay on it when it began", () {
+      final controller = GraphInteractionController();
+      GraphData graph(int moved) => GraphData(
+        cellSize: 50,
+        elements: [
+          graphElement("area", x: moved, width: 4, height: 4, carries: true),
+          graphElement("on", x: 1 + moved, y: 1),
+          graphElement("beside", x: 4, y: 1),
+        ],
+        edges: const [],
+      );
+      List<(String, int)> step(GraphData data) => [
+        for (final change in controller.moveSelection(
+          data: data,
+          ids: {const GraphIdentifier("area")},
+          dx: 1,
+          dy: 0,
+        ))
+          (change.id.id, change.x),
+      ];
+
+      expect(step(graph(0)), [("area", 1), ("on", 2)]);
+      // Now it lies over the other card, which stays where it is.
+      expect(step(graph(1)), [("area", 2), ("on", 3)]);
+      controller.dispose();
+    });
+
+    test("a card lands on a carrier but beside another card", () {
+      final controller = GraphInteractionController();
+      final data = GraphData(
+        cellSize: 50,
+        elements: [
+          graphElement("area", width: 8, height: 8, carries: true),
+          graphElement("resident", x: 2, y: 2, width: 2),
+          graphElement("card", x: 20, y: 2, width: 2),
+        ],
+        edges: const [],
+      );
+      void hold(Offset by) => controller
+        ..beginMove(
+          data: data,
+          origin: const GraphIdentifier("card"),
+          selectedIds: const {},
+        )
+        ..updateMove(by);
+
+      hold(const Offset(-15 * 50, 0));
+      expect(controller.landing(data), (-15, 0));
+      hold(const Offset(-18 * 50, 0));
+      expect(controller.landing(data), isNot((-18, 0)));
       controller.dispose();
     });
 

@@ -6,6 +6,7 @@ import com.typewritermc.formula.execution.FollowedValues
 import com.typewritermc.formula.execution.RowReader
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.StoredCodec
@@ -14,7 +15,6 @@ import com.typewritermc.stored.WaitingStart
 import com.typewritermc.stored.WaitingStarts
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.stored.waitingStarts
-import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.stored.StoredKeyValue
 import skirout.editor.v1.stored.StoredPlace
@@ -29,10 +29,10 @@ import kotlin.time.toKotlinInstant
 
 /** What the field at [path] of the event [entry] says for [inputs]. */
 internal fun ExecutionValues.field(
-    entry: ResourceId,
+    entry: ResourceIdentity<*>,
     path: ValuePath,
     inputs: Map<String, Any?>,
-): Any? = read(ValueLocation(resource = entry, path = path), inputs)
+): Any? = read(ValueLocation(resource = entry.resource.toSkir(), path = path), inputs, entry.path)
 
 /**
  * This publication as the event that runs with [view] reads it at [now], with fields that roll from [rolls], from [rows] and
@@ -74,7 +74,7 @@ internal fun StoredView.make(
  * changes keep: for the protagonist among that, or on one server when there is none, as for an event about no variable.
  */
 internal fun StoredView.followed(
-    entry: ResourceId,
+    entry: ResourceIdentity<*>,
     given: FollowedValues?,
     run: WriteRun,
     published: ExecutionValues,
@@ -83,16 +83,22 @@ internal fun StoredView.followed(
     val protagonist = given?.protagonist
     if (protagonist != null) {
         val owner = StoredCodec(published.catalog, published.bindings).encode(protagonist).ownerKey()
-        return follow(StoredEvent.ForPlayer(entry.value, owner, giving))
+        return follow(StoredEvent.ForPlayer(entry, owner, giving))
     }
     val codec = StoredCodec(published.catalog, published.bindings)
     follow(
-        StoredEvent.ForServer(entry.value, codec.wire(waitingStarts().place).address()) { row, refusal ->
+        StoredEvent.ForServer(entry, codec.wire(waitingStarts().place).address()) { row, refusal ->
             val waiting = row?.let { codec.record(DataValue.serializer.fromJson(it)) as WaitingStarts } ?: WaitingStarts.NONE
-            val start = WaitingStart(run.id, entry.toResourceId(), run.now.toKotlinInstant(), refusal, given = giving())
-            DataValue.serializer.toJson(codec.encode(waiting.with(start) { it.toSkir() in published.records }))
+            val start = WaitingStart(run.id, entry.resource, run.now.toKotlinInstant(), refusal, given = giving(), path = entry.path)
+            DataValue.serializer.toJson(codec.encode(waiting.with(start, published::isStillThere)))
         },
     )
+}
+
+/** Whether the event of [start] is in this publication, in the use it began in. */
+private fun ExecutionValues.isStillThere(start: WaitingStart): Boolean {
+    val event = start.event.toSkir()
+    return event in records && copiesOf(event).any { it.path == start.path }
 }
 
 /** The player an event runs for, which is the key of its variable that is called so, or null when it has none. */

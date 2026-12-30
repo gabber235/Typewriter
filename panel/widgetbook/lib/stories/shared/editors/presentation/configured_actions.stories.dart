@@ -4,13 +4,15 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// The actions of a quest: buttons, an icon button and a menu that move the
 /// quest between Draft, Saved, Ready and Published.
 @widgetbook.UseCase(
-  name: "Configured actions",
+  name: "Actions and menus",
   type: PortablePresentationRenderer,
+  path: "Inspector/Layout and text",
 )
 Widget configuredActionsUseCase(BuildContext context) => _questStory(
   context,
@@ -23,8 +25,9 @@ Widget configuredActionsUseCase(BuildContext context) => _questStory(
 /// A quest summary: its story line, region, status, objective progress and
 /// Summary and Details tabs.
 @widgetbook.UseCase(
-  name: "Configured displays",
+  name: "Text and status displays",
   type: PortablePresentationRenderer,
+  path: "Inspector/Layout and text",
 )
 Widget configuredDisplaysUseCase(BuildContext context) {
   final configured = context.knobs.boolean(
@@ -41,9 +44,144 @@ Widget configuredDisplaysUseCase(BuildContext context) {
   );
 }
 
+/// What an extension says its action leads to, on everything it can offer to
+/// press. Hold one: the panel chooses for how long, and says whether it comes
+/// back.
+@widgetbook.UseCase(
+  name: "Actions to hold",
+  type: ConsequenceDialog,
+  path: "Inspector/Layout and text",
+)
+Widget heldActionsUseCase(BuildContext context) {
+  const readFirst = "Has to be read first";
+  final leadsTo = context.knobs.object.dropdown(
+    label: "It",
+    options: const [
+      "Comes back with undo",
+      "Can be put right by hand",
+      "Is gone for good",
+      readFirst,
+    ],
+    initialOption: "Is gone for good",
+  );
+  final consequence = skir.Consequence(
+    outcome: textLiteral("Every player starts over."),
+    recovery: switch (leadsTo) {
+      "Comes back with undo" => skir.Recovery.undo,
+      "Can be put right by hand" => skir.Recovery.byHand,
+      _ => skir.Recovery.never,
+    },
+    readFirst: leadsTo == readFirst
+        ? textLiteral(
+            "Players who are online now lose their place in the story. "
+            "Rewards they already got stay with them, so a second round pays "
+            "out twice.",
+          )
+        : null,
+  );
+  return _questStory(
+    context,
+    _QuestPresentation(
+      key: ValueKey(leadsTo),
+      root: () => _heldActions(consequence),
+      readOnly: false,
+    ),
+    presses: [if (leadsTo == readFirst) Press.on("Reset progress")],
+  );
+}
+
+skir.PresentationNode _heldActions(skir.Consequence consequence) {
+  final action = _markAs("Reset");
+  return (_column("quest.held", [
+          presentationNode(
+            "reset",
+            skir.PresentationElement.wrapButton(
+              (skir.ButtonElement.mutable()
+                    ..label = textLiteral("Reset progress")
+                    ..action = action
+                    ..consequence = consequence)
+                  .toFrozen(),
+            ),
+          ),
+          presentationNode(
+            "resetIcon",
+            skir.PresentationElement.wrapIconButton(
+              (skir.IconButtonElement.mutable()
+                    ..icon = textLiteral("material-symbols:restart-alt")
+                    ..semanticLabel = textLiteral("Reset")
+                    ..action = action
+                    ..consequence = consequence)
+                  .toFrozen(),
+            ),
+          ),
+          presentationNode(
+            "more",
+            skir.PresentationElement.wrapMenu(
+              (skir.MenuElement.mutable()
+                    ..label = textLiteral("More")
+                    ..items = [
+                      (skir.MenuItem.mutable()
+                            ..itemId = "hello"
+                            ..label = textLiteral("Say hello")
+                            ..action = _markAs("Greeted"))
+                          .toFrozen(),
+                      (skir.MenuItem.mutable()
+                            ..itemId = "reset"
+                            ..label = textLiteral("Reset everything")
+                            ..action = action
+                            ..consequence = consequence)
+                          .toFrozen(),
+                    ])
+                  .toFrozen(),
+            ),
+          ),
+          _text(
+            "status",
+            skir.ExpressionNode.createInput(
+              binding: _status,
+              path: editorRootPath,
+            ),
+          ),
+        ]).toMutable()
+        ..header =
+            (skir.PresentationHeader.mutable()
+                  ..title = skir.PresentationHeaderTitle.wrapText(
+                    textLiteral("Harbour quest"),
+                  )
+                  ..items = [
+                    skir.HeaderItem.wrapButton(
+                      (skir.HeaderButtonItem.mutable()
+                            ..label = textLiteral("Close quest")
+                            ..icon = textLiteral("material-symbols:lock")
+                            ..placement = skir.HeaderActionPlacement.end
+                            ..action = action
+                            ..consequence = consequence)
+                          .toFrozen(),
+                    ),
+                    skir.HeaderItem.wrapBooleanToggle(
+                      (skir.HeaderBooleanToggleItem.mutable()
+                            ..label = textLiteral("Open to players")
+                            ..checked = skir.ExpressionNode.wrapLiteral(
+                              skir.DataValue.wrapBoolean(true),
+                            )
+                            ..placement = skir.HeaderActionPlacement.beforeTitle
+                            ..action = action
+                            ..consequence = consequence)
+                          .toFrozen(),
+                    ),
+                  ])
+                .toFrozen())
+      .toFrozen();
+}
+
 /// [quest] as a story, as wide as the Width knob chooses.
-Widget _questStory(BuildContext context, Widget quest) => Story(
+Widget _questStory(
+  BuildContext context,
+  Widget quest, {
+  List<Press> presses = const [],
+}) => Story(
   const [],
+  presses: presses,
   at: PanelLocation.component(
     SizedBox(
       width: context.knobs.double.slider(

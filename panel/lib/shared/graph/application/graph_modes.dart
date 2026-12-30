@@ -10,14 +10,15 @@ class GraphMoveMode extends InteractionMode
   const GraphMoveMode();
 
   @override
-  String get name => "Graph Move";
-
-  @override
   CommandMode get commandMode => CommandMode.move;
 
   @override
   Widget buildDisplay(BuildContext context) {
-    return const ModeDisplayChip(label: "Move", color: Colors.deepPurple);
+    return ModeDisplayChip(
+      label: "Move",
+      color: context.colors.contentAccent,
+      backgroundColor: context.colors.accentTint,
+    );
   }
 
   @override
@@ -41,20 +42,13 @@ class GraphMoveMode extends InteractionMode
 /// before sending them to its resize callback. This mode changes interaction
 /// interpretation, not the graph snapshot or selection owner.
 class GraphResizeMode extends InteractionMode
-    with ModeDisplay, ModeShortcut, DirectionalInteractionMode {
-  @override
-  String get name => "Graph Resize";
-
+    with
+        ModeDisplay,
+        ResizeModeDisplay,
+        ModeShortcut,
+        DirectionalInteractionMode {
   @override
   CommandMode get commandMode => CommandMode.resize;
-
-  @override
-  Widget buildDisplay(BuildContext context) {
-    return const ModeDisplayChip(
-      label: "Resize",
-      color: Colors.deepOrangeAccent,
-    );
-  }
 
   @override
   List<ActionShortcut> getShortcuts() => [

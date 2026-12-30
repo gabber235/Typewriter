@@ -171,7 +171,7 @@ internal class RelationReads(
         return LinkOccurrence(
             id = LinkOccurrenceId(endpoint = endpoint, location = ValueLocation.of(subject, inverse)),
             source = subject,
-            target = LinkTarget(resource = membership.source, opposite = membership.id.location.path),
+            target = LinkTarget(resource = membership.source, opposite = membership.id.location.path, inlet = null),
         )
     }
 
@@ -210,7 +210,8 @@ internal class RelationReads(
     /**
      * Link occurrences that would connect [subject] and [target] through each graph link relation, the dragged side
      * first. Bindings live at each relation's first endpoint, so the subject holds the link when it declares a binding
-     * for the relation and the target holds it only otherwise: a tag dropped onto a book is written to the book's tags
+     * for the relation and the target holds it only otherwise. A place whose type is still open, such as the value of an
+     * override, is no binding. A tag dropped onto a book is written to the book's tags
      * while a tag dropped onto a tag gains the target as a parent. [item] names a new collection item.
      */
     fun linkSources(
@@ -225,12 +226,23 @@ internal class RelationReads(
                 listOf(subject to target, target to subject).firstNotNullOfOrNull { (holder, linked) ->
                     val evidence = holder.bindingEvidence(endpoint)
                     when {
-                        evidence.isEmpty() -> null
+                        !holder.canHold(endpoint, evidence) -> null
                         relation.isAcyclic && linked.reaches(holder, relation) -> emptyList()
                         else -> holder.occurrencesLinking(linked, endpoint, evidence, item)
                     }
                 } ?: emptyList()
             }.distinctBy { it.id }
+
+    /** Whether a link of [endpoint] can lie on this resource: one does already, or its fields declare a binding. */
+    private fun ResourceId.canHold(
+        endpoint: EndpointId,
+        evidence: DeclaredLinkEvidence,
+    ): Boolean =
+        evidence.values.isNotEmpty() ||
+            (
+                !evidence.isEmpty() &&
+                    ResourceValueMapper.counterpartBinding(endpoint, this, recordOf(this), catalog.checked) !is CounterpartBinding.Missing
+            )
 
     /**
      * Whether following [relation] from this resource, first to second endpoint, arrives at [other]. A link from
@@ -279,7 +291,7 @@ internal class RelationReads(
                     ?: LinkOccurrence(
                         id = LinkOccurrenceId(endpoint = endpoint, location = at),
                         source = this,
-                        target = LinkTarget(resource = linked, opposite = null),
+                        target = LinkTarget(resource = linked, opposite = null, inlet = null),
                     )
             occurrence.takeIf { accepts(it, linked) }
         }

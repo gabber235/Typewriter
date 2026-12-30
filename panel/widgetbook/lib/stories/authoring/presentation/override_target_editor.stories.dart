@@ -7,7 +7,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// An override of a variable that is kept for each faction, which can have
 /// fields to choose from.
-@widgetbook.UseCase(name: "What it changes", type: OverrideTargetEditor)
+@widgetbook.UseCase(
+  name: "What it changes",
+  type: OverrideTargetEditor,
+  path: "Inspector/Fields",
+)
 Widget overrideTargetEditorStory(BuildContext context) {
   final hasFields = context.knobs.boolean(
     label: "The variable has fields",

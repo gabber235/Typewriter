@@ -1,7 +1,9 @@
 package com.typewritermc.realm.publication
 
+import com.typewritermc.authoring.descendants
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.ResourceGraphCompileResult
+import com.typewritermc.engine.dataValue
 import com.typewritermc.types.fieldMap
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.of
@@ -16,9 +18,11 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 val OwnershipClosureCompilerTest by testSuite {
@@ -88,6 +92,48 @@ val OwnershipClosureCompilerTest by testSuite {
             .toSet() shouldBe setOf(childId, nested)
         unit.shard.facts.resources
             .map { it.key.source } shouldBe listOf(nested)
+    }
+
+    test("what is only for authors is left out of the shard, and changing it changes nothing published") {
+        val remark = ResourceId(value = "remark")
+
+        suspend fun compiled(words: String) =
+            compileOwnershipClosure(
+                mapOf(
+                    pageId to ownershipPageRecord(listOf(remark, childId)),
+                    childId to ownershipChildRecord("first"),
+                    remark to ownershipRemarkRecord(words),
+                ),
+                pageId,
+            ) as ResourceGraphCompileResult.Success
+        val first = compiled("Check this")
+        val second = compiled("Checked")
+
+        first.shard.facts.resources
+            .map { it.key.source }
+            .toSet() shouldBe setOf(pageId, childId)
+        first.shard.facts.edges
+            .map { it.target.source } shouldBe listOf(childId)
+        first.shard.facts.resources
+            .flatMap { it.dataValue.descendants() }
+            .mapNotNull { (it.value as? DataValue.LinkWrapper)?.value?.target?.resource } shouldBe listOf(childId)
+        second.inputFingerprint shouldBe first.inputFingerprint
+        second.shard.digest shouldBe first.shard.digest
+    }
+
+    test("a field that needs something only for authors blocks publication where it names it") {
+        val remark = ResourceId(value = "remark")
+        val result =
+            compileOwnershipClosure(
+                mapOf(pageId to ownershipFavouriteRecord(remark), remark to ownershipRemarkRecord("Check this")),
+                pageId,
+            ) as ResourceGraphCompileResult.Blocked
+
+        result.diagnostics.map { it.code to it.primary } shouldBe
+            listOf(
+                "authoring_only_reference" to
+                    ValueLocation.of(pageId, ValuePath(segments = listOf(PathSegment.createField(name = "favourite")))),
+            )
     }
 
     test("a missing owned resource blocks publication as a finding on the page that links it") {

@@ -109,7 +109,7 @@ void main() {
     await applyOwners([first, second]);
     expect(sends, 0);
     expect(first.document.revision, 1);
-    expect(second.saveState(editorRootPath).phase, EditorSavePhase.conflict);
+    expect(second.phase, isA<EditGroupConflict<ValueEditDocument>>());
     expect(
       second.value(editorRootPath).valueOrNull,
       skir.DataValue.wrapStringValue("Second"),
@@ -232,7 +232,7 @@ void main() {
         .timeout(const Duration(seconds: 2));
     released.release();
     expect(second.hasWork, isTrue);
-    expect(second.saveState(editorRootPath).phase, EditorSavePhase.uncertain);
+    expect(second.phase, isA<EditGroupUncertain<ValueEditDocument>>());
     expect(session.submissions, hasLength(2));
     final control = EditSelectionControl([
       first.bindControl(),

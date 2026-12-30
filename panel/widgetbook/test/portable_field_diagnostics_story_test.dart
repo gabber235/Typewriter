@@ -29,7 +29,7 @@ void main() {
 
     await panel.tapOn(find.tooltip("Collapse"));
     expect(panel.field("Title").exists, isFalse);
-    expect(find.tooltip("1 field diagnostic"), findsOneWidget);
+    expect(find.tooltip("1 problem"), findsOneWidget);
 
     await panel.tapOn(find.tooltip("Expand"));
     expect(panel.field("Title").value, "Fi");
@@ -39,11 +39,11 @@ void main() {
   testWidgets("a quest that starts collapsed shows the marker", (tester) async {
     final panel = await tester.pumpStory(
       portableFieldValidationUseCase,
-      knobs: {"Collapsed header": "true", "Diagnostic severity": "Warning"},
+      knobs: {"Collapsed header": "true", "Severity": "Warning"},
     );
 
     expect(panel.field("Title").exists, isFalse);
-    expect(find.tooltip("1 field diagnostic"), findsOneWidget);
+    expect(find.tooltip("1 problem"), findsOneWidget);
   });
 
   testWidgets("an objective count that is not a number keeps the draft and "
@@ -52,14 +52,15 @@ void main() {
     final objectives = panel.field("Objectives");
 
     await objectives.type("-");
-    await tester.runStory();
-    expect(panel.shows("Enter a valid number"), isTrue);
+    // A person who may still be typing is not corrected at once.
+    await tester.runStory(duration: const Duration(seconds: 2));
+    expect(panel.shows("Write a number, such as 12"), isTrue);
     expect(objectives.value, "-");
     expect(objectives.isFocused, isTrue);
 
     await objectives.type("7");
     await tester.runStory();
-    expect(panel.shows("Enter a valid number"), isFalse);
+    expect(panel.shows("Write a number, such as 12"), isFalse);
     expect(objectives.value, "7");
   });
 
@@ -69,7 +70,7 @@ void main() {
       portableFieldValidationUseCase,
       knobs: {
         "General message": "true",
-        "Presentation role": "Search result",
+        "Shown as": "Search result",
         "Read only": "true",
       },
     );

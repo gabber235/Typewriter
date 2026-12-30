@@ -9,15 +9,21 @@ void main() {
     expect(find.byType(CheckedModeBanner), findsNothing);
   });
 
-  for (final (name, startup) in [
-    ("while startup resolves", startupPending),
-    ("after startup failed", unreachableAtStartup(StartupDependency.telemetry)),
+  for (final (name, startup, screen) in [
+    ("while startup resolves", startupPending, "Connecting to Typewriter"),
+    (
+      "after startup failed",
+      unreachableAtStartup(StartupDependency.telemetry),
+      "Typewriter could not start",
+    ),
   ]) {
     testWidgets("the startup screen shows no debug banner $name", (
       tester,
     ) async {
-      await tester.pumpPanel([signedIn(ada), startup]);
+      final panel = await tester.pumpPanel([signedIn(ada), startup]);
+      await tester.pump(const Duration(milliseconds: 300));
 
+      expect(panel.shows(screen), isTrue);
       expect(find.byType(CheckedModeBanner), findsNothing);
     });
   }

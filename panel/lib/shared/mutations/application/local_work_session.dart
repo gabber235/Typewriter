@@ -26,12 +26,17 @@ abstract interface class LocalWorkCommands {
 
   /// Starts [commit] and returns its feature response, throwing when delivery
   /// remains uncertain.
-  Future<T> execute<T>(PreparedCommit<T> commit);
+  ///
+  /// A failure stays in the unsaved work until a person dealt with it. With
+  /// [told] it leaves no trace there, since the caller tells it.
+  Future<T> execute<T>(PreparedCommit<T> commit, {ToldFailures? told});
 
   /// Adds an externally created submission to the activity journal.
   void track<T>(MutationSubmission<T> submission);
 
-  /// Removes a settled submission from the activity journal.
+  /// Removes a submission from the activity journal once a person knows about
+  /// it. One that is on its way stays, and so does one without an answer that a
+  /// draft waits for.
   void dismiss(Object id);
 
   void setDestination(WorkDriverId driver, WorkDestination? destination);
@@ -118,6 +123,7 @@ final class ScopedWorkSession implements LocalWorkCommands {
     final submission = MutationSubmission<T>(
       id: commit.id,
       label: commit.label,
+      check: commit.check,
       resources: commit.resources,
       replay: commit.replay,
       redelivery: redelivery,
@@ -149,9 +155,15 @@ final class ScopedWorkSession implements LocalWorkCommands {
   /// uncertain result becomes [SubmissionException], preserving replay policy
   /// and the original cause for an explicit recovery decision.
   @override
-  Future<T> execute<T>(PreparedCommit<T> commit) async {
+  Future<T> execute<T>(PreparedCommit<T> commit, {ToldFailures? told}) async {
     final submission = start(commit);
-    return switch (await submission.run()) {
+    final result = await submission.run();
+    if (told != null &&
+        result is! SubmissionConfirmed &&
+        submission.integrationError == null) {
+      dismiss(submission.id);
+    }
+    return switch (result) {
       SubmissionConfirmed(:final value) => value,
       SubmissionRejected(response: final T response) => response,
       _ => throw SubmissionException(submission),
@@ -169,7 +181,9 @@ final class ScopedWorkSession implements LocalWorkCommands {
     if (_submissions.containsKey(submission.id)) return;
     for (final previous in _submissions.values.toList()) {
       if (!previous.sending &&
-          previous.result is SubmissionRejected &&
+          (previous.result is SubmissionRejected ||
+              previous.result is SubmissionNotSubmitted ||
+              previous.result is SubmissionUndelivered) &&
           submission.resources.isNotEmpty &&
           previous.label == submission.label &&
           setEquals(previous.resources, submission.resources)) {
@@ -185,8 +199,8 @@ final class ScopedWorkSession implements LocalWorkCommands {
   void dismiss(Object id) {
     final submission = _submissions[id];
     if (submission == null ||
-        submission.sending ||
-        submission.result is SubmissionUncertain) {
+        submission.delivering ||
+        submission.result is SubmissionUncertain && _isAwaited(id)) {
       return;
     }
     _expiry.remove(id)?.cancel();
@@ -194,6 +208,12 @@ final class ScopedWorkSession implements LocalWorkCommands {
     submission.dispose();
     _publish();
   }
+
+  bool _isAwaited(Object submission) => _drivers.values.any(
+    (owned) => owned.driver.snapshot.entries.any(
+      (entry) => entry.submission == submission,
+    ),
+  );
 
   @override
   void setDestination(WorkDriverId driver, WorkDestination? destination) {

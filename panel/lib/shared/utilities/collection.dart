@@ -7,26 +7,6 @@ extension ListX<T> on List<T> {
     if (isEmpty) throw Exception("List is empty");
     return elementAt(random.nextInt(length));
   }
-
-  /// Combines two lists positionally, recursively masking shared values.
-  List<dynamic> mask(List<dynamic> other) {
-    final result = <dynamic>[];
-    for (var i = 0; i < max(length, other.length); i++) {
-      if (i < length && i < other.length) {
-        result.add(maskObjects(this[i], other[i]));
-      } else if (i < length) {
-        result.add(this[i]);
-      } else {
-        result.add(other[i]);
-      }
-    }
-    return result;
-  }
-
-  /// Yields elements also present in [other], preserving this list's order.
-  Iterable<T> intersection(List<T> other) {
-    return where((e) => other.contains(e));
-  }
 }
 
 /// Immutable updates for nullable list projections.
@@ -55,20 +35,22 @@ extension NullableListX<T> on List<T>? {
 /// Ordering and type filtering operations for iterables.
 extension IterableX<T> on Iterable<T> {
   /// Returns the item with the smallest projected value, or `null` when empty.
-  T? minByOrNull<S>(S Function(T) orderBy, {int Function(S, S)? compare}) =>
-      minBy(this, orderBy, compare: compare);
+  T? minByOrNull<S>(S Function(T) orderBy) => minBy(this, orderBy);
 
   /// Returns the item with the largest projected value, or `null` when empty.
-  T? maxByOrNull<S>(S Function(T) orderBy, {int Function(S, S)? compare}) =>
-      maxBy(this, orderBy, compare: compare);
-
-  /// Yields items whose runtime types are absent from [types].
-  Iterable<T> excluding(List<Type> types) {
-    return where((element) => !types.contains(element.runtimeType));
-  }
+  T? maxByOrNull<S>(S Function(T) orderBy) => maxBy(this, orderBy);
 }
 
 /// Converts an iterable of entries into a map.
 extension EntryMapIterable<K, V> on Iterable<MapEntry<K, V>> {
   Map<K, V> toMap() => Map.fromEntries(this);
+}
+
+extension SpokenNames on List<String> {
+  /// The names in a sentence, such as "Admin, Editor and Writer".
+  String get spoken => switch (this) {
+    [] => "",
+    [final only] => only,
+    [...final first, final last] => "${first.join(", ")} and $last",
+  };
 }

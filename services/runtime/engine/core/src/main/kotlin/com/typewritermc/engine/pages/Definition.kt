@@ -3,6 +3,7 @@ package com.typewritermc.engine.pages
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Var
+import com.typewritermc.library.Fillable
 import com.typewritermc.library.PageElements
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
@@ -20,6 +21,7 @@ data class Definition<T>(
     override val placement: GraphPlacement,
     override val name: String = "",
     val value: Var<T, DefinitionScope>,
-) : StaticEntry
+) : StaticEntry,
+    Fillable
 
 const val DEFINITION_TYPE_ID = "5345a30e76f447d9a5adc49625fe1e4b"

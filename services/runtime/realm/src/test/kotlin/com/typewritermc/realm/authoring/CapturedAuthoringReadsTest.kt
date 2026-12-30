@@ -6,6 +6,7 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.boundPath
+import com.typewritermc.authoring.edit.ViewReadLimits
 import com.typewritermc.authoring.edit.conflicts
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
@@ -16,9 +17,16 @@ import com.typewritermc.configuration.field
 import com.typewritermc.expression.operations.HostFailure
 import com.typewritermc.realm.checking.CheckRunDiagnostics
 import com.typewritermc.realm.checking.outcome
+import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.commitDefinition
+import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.plainType
+import com.typewritermc.realm.testing.plainVar
 import com.typewritermc.realm.testing.shouldBeCommitted
+import com.typewritermc.realm.testing.staticPage
+import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.types.catalog.ResourceType
 import com.typewritermc.types.fields
 import com.typewritermc.types.integer
@@ -31,6 +39,7 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.checking.CheckInstanceId
@@ -100,6 +109,17 @@ val CapturedAuthoringReadsTest by testSuite {
             } shouldBe
                 setOf(existence, form, InputIdentity.Value(REPRESENTATION_VALUE))
             dependenciesOf { it.binding(boundPath<Any>(ValueLocation.of(PROJECTION), TEST_TYPE.use())) } shouldBe setOf(existence, form)
+        }
+    }
+
+    test("the same answer asked for again costs no more of what a reader may read") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val held = commitDefinition("held", plainType(intUse)) { plainVar(it.use, DataValue.integer(1)) }.created()
+            views.capture().use { lease ->
+                val reads = CapturedAuthoringReads(lease.root, limits = ViewReadLimits(maxReads = 100))
+                repeat(200) { reads.owner(held) shouldNotBe null }
+                reads.health().incomplete shouldBe emptyList()
+            }
         }
     }
 

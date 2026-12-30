@@ -3,11 +3,14 @@ package com.typewritermc.formula
 import com.typewritermc.discovery.ReportedAnswer
 import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
 import com.typewritermc.stored.Because
 import com.typewritermc.types.EvaluationValues
+import com.typewritermc.types.Ref
+import com.typewritermc.types.Resource
 import com.typewritermc.types.nullable
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.TypeParameter
@@ -25,14 +28,17 @@ import kotlin.time.Instant
  * `qualified("formula", "<provider>.<function>")`, so it cannot collide with a catalog definition's parameters.
  * [invoke] takes the evaluation values of the context slots, then of the parameters, and returns an evaluation value;
  * a parameter in [defaulted] may be [NotProvided], and the Kotlin default applies. What it [reads] beside them can change
- * its answer.
+ * its answer. [about] says in plain words what it gives, for the person who writes a formula. A generated one has the
+ * first paragraph of the member's own documentation there, with the names of its parameters between backticks.
  */
+@Suppress("LongParameterList") // Each thing a formula can know about one function.
 class FormulaFunction(
     val name: String,
     val typeParameters: List<TypeParameter>,
     val signature: FunctionTypeTemplate,
     val defaulted: Set<String>,
     val reads: FunctionReads = FunctionReads(),
+    val about: String? = null,
     val invoke: FormulaCall.(arguments: List<Any?>) -> Any?,
 ) {
     val live: LiveRead? get() = reads.live
@@ -45,7 +51,7 @@ class FormulaFunction(
         if (live == null && !reported) return@lazy null
         val nullable = signature.copy(result = signature.result as? TypeTemplate.NullableWrapper ?: signature.result.nullable())
         val reading = FunctionReads(live?.let { LiveRead() }, reads.inputs, reported, orNull = true)
-        FormulaFunction(name, typeParameters, nullable, defaulted, reading) { arguments ->
+        FormulaFunction(name, typeParameters, nullable, defaulted, reading, about) { arguments ->
             try {
                 invoke(arguments)
             } catch (failure: FormulaFailureException) {
@@ -106,6 +112,9 @@ interface FormulaCall : EvaluationValues {
 
     /** [value] as creator text. */
     fun display(value: Any?): String
+
+    /** The one that [ref] means where this call runs. In a use of a reusable book, that is the one of the same use. */
+    fun <R : Resource> identityOf(ref: Ref<*, R>): ResourceIdentity<R> = ResourceIdentity(ref.target)
 
     /** What this engine knows of the live value of [key]. A host without live values fails the call. */
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")

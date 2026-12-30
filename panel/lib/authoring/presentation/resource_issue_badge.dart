@@ -29,8 +29,9 @@ class ResourceIssueBadge extends StatelessWidget {
     final errors = issues.any(
       (issue) => issue.diagnostic.severity == skir.DiagnosticSeverity.error,
     );
-    return Tooltip(
-      message: status,
+    return ProblemTip(
+      title: status,
+      problems: [for (final issue in issues) issue.diagnostic],
       child: Semantics(
         label: status,
         // The status already says the count the row repeats visually.
@@ -58,22 +59,4 @@ class ResourceIssueBadge extends StatelessWidget {
       ),
     );
   }
-}
-
-extension IssuePathLabel on skir.ValuePath {
-  String get issueLabel => segments.isEmpty
-      ? "Resource"
-      : segments
-            .map(
-              (segment) => switch (segment) {
-                skir.PathSegment_fieldWrapper(:final value) =>
-                  value.name.titleCase(),
-                skir.PathSegment_itemWrapper(:final value) =>
-                  "Item ${value.id.value}",
-                skir.PathSegment.mapKey => "Key",
-                skir.PathSegment.mapValue => "Value",
-                _ => "Value",
-              },
-            )
-            .join(" > ");
 }

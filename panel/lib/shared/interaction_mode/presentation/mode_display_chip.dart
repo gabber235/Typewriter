@@ -2,26 +2,25 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Renders the compact, shared app bar treatment for an interaction mode.
 ///
-/// [label] is uppercased for presentation. [color] controls the text and
-/// default translucent background; [backgroundColor] overrides that derived
-/// background when a mode needs a stronger visual surface.
+/// [label] is uppercased for presentation. [color] must stay readable on
+/// [backgroundColor], which a mode usually derives with
+/// [ModeTintContext.modeTint].
 class ModeDisplayChip extends StatelessWidget {
   const ModeDisplayChip({
     required this.label,
     required this.color,
-    this.backgroundColor,
+    required this.backgroundColor,
     super.key,
   });
 
   /// Text shown in uppercase inside the chip.
   final String label;
 
-  /// Foreground color and the basis for the default background.
+  /// Text color.
   final Color color;
 
-  /// Optional explicit background color. When null, a theme aware alpha of
-  /// [color] is used.
-  final Color? backgroundColor;
+  /// Opaque fill behind the text.
+  final Color backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -31,16 +30,22 @@ class ModeDisplayChip extends StatelessWidget {
         vertical: context.spacing.space1,
       ),
       decoration: BoxDecoration(
-        color:
-            backgroundColor ??
-            color.withValues(alpha: context.isDarkMode ? .1 : .2),
+        color: backgroundColor,
         borderRadius: context.shapes.smallBorderRadius,
       ),
       child: Text(
         label.toUpperCase(),
-        style: Theme.of(context).textTheme.bodyMedium!
-            .copyWith(fontSize: 12, color: color, fontWeight: FontWeight.w500),
+        style: Theme.of(context).textTheme.labelSmall!.copyWith(color: color),
       ),
     );
   }
+}
+
+/// Derives the background of a [ModeDisplayChip] from the current theme.
+extension ModeTintContext on BuildContext {
+  /// A quiet fill of [seed] over the app bar canvas.
+  Color modeTint(Color seed) => Color.alphaBlend(
+    seed.withValues(alpha: isDarkMode ? 0.16 : 0.12),
+    colors.canvas,
+  );
 }

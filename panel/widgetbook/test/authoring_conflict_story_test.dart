@@ -4,6 +4,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook_workspace/stories/authoring/presentation/authoring_conflict.stories.dart";
+import "package:widgetbook_workspace/stories/authoring/presentation/realm_editing_review.stories.dart";
 import "package:widgetbook_workspace/stories/authoring/presentation/retained_rename.dart";
 
 import "support/stories.dart";
@@ -15,7 +16,7 @@ void main() {
       tester,
     ) async {
       final panel = await tester.pumpStory(
-        authoringConflictComparisonUseCase,
+        realmEditingReviewUseCase,
         knobs: {"Saved Realm": "Renamed elsewhere"},
         run: const Duration(seconds: 2),
       );
@@ -38,7 +39,7 @@ void main() {
     tester,
   ) async {
     final panel = await tester.pumpStory(
-      authoringConflictComparisonUseCase,
+      realmEditingReviewUseCase,
       knobs: {"Saved Realm": "Renamed twice elsewhere"},
       run: const Duration(seconds: 2),
     );
@@ -46,7 +47,7 @@ void main() {
     await panel.tapOn(find.text("Keep mine"));
 
     expect(
-      panel.shows("These changes changed again. Review the current values"),
+      panel.shows("This was saved elsewhere again. Compare the new values"),
       isTrue,
     );
     expect(
@@ -60,7 +61,7 @@ void main() {
     tester,
   ) async {
     final panel = await tester.pumpStory(
-      authoringConflictComparisonUseCase,
+      realmEditingReviewUseCase,
       knobs: {"Saved Realm": "Removed elsewhere"},
       run: const Duration(seconds: 2),
     );
@@ -75,14 +76,16 @@ void main() {
     expect(panel.working.resource(questTag.tagId), isNull);
   });
 
-  testWidgets("a name cleared elsewhere compares as Unfilled", (tester) async {
+  testWidgets("a name cleared elsewhere compares as not filled in", (
+    tester,
+  ) async {
     final panel = await tester.pumpStory(
-      authoringConflictComparisonUseCase,
+      realmEditingReviewUseCase,
       knobs: {"Saved Realm": "Name cleared elsewhere"},
       run: const Duration(seconds: 2),
     );
 
-    expect(panel.shows("Unfilled"), isTrue);
+    expect(panel.shows("Not filled in"), isTrue);
     expect(panel.shows("Main quest"), isTrue);
   });
 
@@ -99,7 +102,7 @@ void main() {
 
     expect(
       panel.shows(
-        "Current saved values are unavailable. Your edits are retained.",
+        "The saved values could not be loaded. Your changes are still here.",
       ),
       isTrue,
     );

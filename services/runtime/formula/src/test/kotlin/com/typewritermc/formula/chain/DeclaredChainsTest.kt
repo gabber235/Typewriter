@@ -168,6 +168,7 @@ val DeclaredChainsTest by testSuite {
                     second = id(target),
                     firstLocation = path,
                     secondLocation = null,
+                    inlet = null,
                 ).chainLink(declarations.relations)
             }
         val published =
@@ -175,7 +176,13 @@ val DeclaredChainsTest by testSuite {
                 CompiledEdge(
                     source = key(source),
                     target = key(target),
-                    origin = CompiledEdgeOrigin.createRelation(relation = TRIGGERS, firstLocation = path, secondLocation = null),
+                    origin =
+                        CompiledEdgeOrigin.createRelation(
+                            relation = TRIGGERS,
+                            firstLocation = path,
+                            secondLocation = null,
+                            inlet = null,
+                        ),
                 ).chainLink(declarations.relations)
             }
 
@@ -308,6 +315,7 @@ val DeclaredChainsTest by testSuite {
                 second = id("end"),
                 firstLocation = ValuePath.root.field("triggers"),
                 secondLocation = null,
+                inlet = null,
             )
         val backwards = owned.copy(contract = TRIGGERS, firstLocation = null, secondLocation = ValuePath.root.field("from"))
 

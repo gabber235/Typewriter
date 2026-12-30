@@ -4,13 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "editor_diagnostic.freezed.dart";
 
-enum EditorDiagnosticCode {
-  invalidPath,
-  invalidRevision,
-  invalidValue,
-  mutationConflict,
-  permissionDenied,
-}
+enum EditorDiagnosticCode { invalidPath, invalidValue, mutationConflict }
 
 @freezed
 abstract class EditorDiagnostic with _$EditorDiagnostic {
@@ -21,13 +15,17 @@ abstract class EditorDiagnostic with _$EditorDiagnostic {
     @Default(skir.DiagnosticSeverity.error) skir.DiagnosticSeverity severity,
     @Default({}) Map<String, String> details,
   }) = _EditorDiagnostic;
-  const EditorDiagnostic._();
-
-  EditorDiagnostic at(skir.ValuePath prefix) =>
-      copyWith(path: path == null ? prefix : prefix.followedBy(path!));
 }
 
 extension EditorValuePathOperations on skir.ValuePath {
+  /// The fields a person passes on the way there, such as "Message, Color".
+  /// Empty for the whole value.
+  String get inWords => [
+    for (final segment in segments)
+      if (segment case skir.PathSegment_fieldWrapper(:final value))
+        value.name.sentenceCase(),
+  ].join(", ");
+
   /// Renders a stable path for diagnostic reports without protocol serialization.
   String get diagnosticLabel =>
       r"$" +

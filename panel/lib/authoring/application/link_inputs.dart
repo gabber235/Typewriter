@@ -129,10 +129,16 @@ extension LinkInputs on AuthoringDocument {
     };
     final list = record == null ? null : catalog.filledFieldOf(record);
     if (record == null || list == null) return const [];
-    final target = record.authoredField("to")?.authoredLink?.target.resource;
+    final target = record.authoredField("to")?.authoredLink?.target;
+    final end = switch (target) {
+      null => null,
+      skir.LinkTarget(:final inlet?) => behindInlet(inlet, catalog),
+      _ => target.resource,
+    };
     return filledInputs(
-      target == null ? const [] : inputsOf(target),
+      end == null ? const [] : inputsOf(end),
       record.authoredField(list),
+      current: inputsThrough(target?.inlet, catalog),
     );
   }
 }
@@ -152,11 +158,19 @@ List<EntryInput> declaredInputs(skir.DataValue? list) => [
 ];
 
 /// What [list] fills in and leaves open of [inputs], in their order. Values for
-/// inputs that are gone come last.
-List<LinkInput> filledInputs(List<EntryInput> inputs, skir.DataValue? list) {
-  final filled = [
-    ...?list?.authoredItems,
-  ].groupListsBy((item) => item.value.authoredField("input")?.authoredString);
+/// inputs that are gone come last. [current] gives the input that a stored one
+/// stands for now.
+List<LinkInput> filledInputs(
+  List<EntryInput> inputs,
+  skir.DataValue? list, {
+  String Function(String input) current = _asStored,
+}) {
+  final filled = [...?list?.authoredItems].groupListsBy(
+    (item) => switch (item.value.authoredField("input")?.authoredString) {
+      final input? => current(input),
+      null => null,
+    },
+  );
   return [
     for (final input in inputs)
       ...switch (filled.remove(input.key)) {
@@ -315,3 +329,5 @@ extension LinkInputEdits on RealmEditingBinding {
         apply: (edit) => edit.remove(values, item),
       );
 }
+
+String _asStored(String input) => input;

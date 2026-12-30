@@ -1,7 +1,9 @@
 package com.typewritermc.operations
 
+import com.typewritermc.authoring.Carrier
 import com.typewritermc.authoring.PlacementAnchor
 import com.typewritermc.types.ResourceId
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 
 /**
  * Catalog and graph facts that operation availability and candidates read, against the invocation's working graph.
@@ -20,6 +22,9 @@ interface AuthoringGraphFacts {
      * without an owner has no candidates, and a resource never becomes the owner of its own ownership closure.
      */
     fun ownerCandidatesOf(id: ResourceId): Sequence<ResourceId>
+
+    /** Everything [ids] own, transitively, without [ids] themselves. Deleting them takes it along. */
+    fun insideOf(ids: List<ResourceId>): Set<ResourceId>
 
     /** Whether the type of [id] is the member side of some ownership relation. The realm root never is. */
     fun canBeOwned(id: ResourceId): Boolean
@@ -51,6 +56,9 @@ interface AuthoringGraphFacts {
 
     /** Whether the ownership closures of [roots] can be copied without breaking an outside reference. */
     fun cloneabilityOf(roots: List<ResourceId>): Cloneability
+
+    /** [ids], then everything that lies on a [Carrier] among them, which moves and is copied along with it. */
+    fun withLoadOf(ids: List<ResourceId>): List<ResourceId>
 }
 
 /**
@@ -66,7 +74,7 @@ interface AuthoringGraphEdits {
 
     /**
      * Transfers ownership of [ids] to [destination], keeping every other field, including priorities. When the
-     * destination is a graph layout, moved members receive a free graph placement near [anchor].
+     * destination is a graph layout, moved members receive the graph placement around [anchor], or a free one without it.
      */
     suspend fun move(
         ids: List<ResourceId>,
@@ -85,6 +93,18 @@ interface AuthoringGraphEdits {
         ids: List<ResourceId>,
         target: ResourceId,
     )
+
+    /**
+     * Moves [ids] into a new reusable book called [title], and puts the first use of it, an entry of the type [use] called
+     * [name], in their place. It keeps what was saved, and what went to or from them goes through it. The creator is told
+     * what became of everything on the edge before the preview is staged. Returns the use.
+     */
+    suspend fun turnIntoBook(
+        ids: List<ResourceId>,
+        title: String,
+        use: TypeDefinitionId,
+        name: String,
+    ): ResourceId
 }
 
 /** Room for one more link of a resource to a resource of its own type. */
@@ -111,6 +131,9 @@ context(facts: AuthoringGraphFacts)
 val ResourceId.owner: ResourceId? get() = facts.ownerOf(this)
 
 context(facts: AuthoringGraphFacts)
+val List<ResourceId>.inside: Set<ResourceId> get() = facts.insideOf(this)
+
+context(facts: AuthoringGraphFacts)
 val ResourceId.canBeOwned: Boolean get() = facts.canBeOwned(this)
 
 context(facts: AuthoringGraphFacts)
@@ -134,6 +157,9 @@ fun List<ResourceId>.linkTargets(): Sequence<ResourceId> = facts.linkTargetsOf(t
 context(facts: AuthoringGraphFacts)
 val List<ResourceId>.cloneability: Cloneability get() = facts.cloneabilityOf(this)
 
+context(facts: AuthoringGraphFacts)
+fun List<ResourceId>.withLoad(): List<ResourceId> = facts.withLoadOf(this)
+
 context(edits: AuthoringGraphEdits)
 suspend fun List<ResourceId>.delete() = edits.delete(this)
 
@@ -145,6 +171,13 @@ suspend fun List<ResourceId>.moveTo(
     destination: ResourceId,
     anchor: PlacementAnchor? = null,
 ) = edits.move(this, destination, anchor)
+
+context(edits: AuthoringGraphEdits)
+suspend fun List<ResourceId>.turnIntoBook(
+    title: String,
+    use: TypeDefinitionId,
+    name: String,
+): ResourceId = edits.turnIntoBook(this, title, use, name)
 
 context(edits: AuthoringGraphEdits)
 suspend fun List<ResourceId>.linkWith(target: ResourceId) = edits.link(this, target)

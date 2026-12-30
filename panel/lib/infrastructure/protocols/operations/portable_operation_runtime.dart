@@ -188,15 +188,18 @@ final class PortableDecimal implements Comparable<PortableDecimal> {
     scale + other.scale,
   ).normalized();
 
-  /// The quotient rounded to [precision] significant digits, half even.
+  /// How many significant digits an inexact result keeps.
+  static const _precision = 34;
+
+  /// The quotient rounded to [_precision] significant digits, half even.
   /// [divisor] must not be zero.
-  PortableDecimal divide(PortableDecimal divisor, {int precision = 34}) {
+  PortableDecimal divide(PortableDecimal divisor) {
     if (divisor.isZero) throw ArgumentError.value(divisor, "divisor");
     if (isZero) return zero;
     final numerator = unscaled.abs() * _ten.pow(divisor.scale);
     final denominator = divisor.unscaled.abs() * _ten.pow(scale);
     var fraction =
-        precision -
+        _precision -
         (numerator.toString().length - denominator.toString().length);
     while (true) {
       final scaledNumerator = fraction >= 0
@@ -206,7 +209,7 @@ final class PortableDecimal implements Comparable<PortableDecimal> {
           ? denominator
           : denominator * _ten.pow(-fraction);
       var quotient = scaledNumerator ~/ scaledDenominator;
-      if (quotient >= _ten.pow(precision)) {
+      if (quotient >= _ten.pow(_precision)) {
         fraction--;
         continue;
       }
@@ -231,22 +234,18 @@ final class PortableDecimal implements Comparable<PortableDecimal> {
     ).normalized();
   }
 
-  /// This value raised to the nonnegative [exponent], exactly.
-  PortableDecimal power(int exponent) =>
-      PortableDecimal(unscaled.pow(exponent), scale * exponent).normalized();
-
-  /// The square root rounded to [precision] significant digits, half even.
+  /// The square root rounded to [_precision] significant digits, half even.
   /// This value must not be negative.
-  PortableDecimal sqrt({int precision = 34}) {
+  PortableDecimal sqrt() {
     if (isNegative) throw ArgumentError.value(this, "value");
     if (isZero) return zero;
     final integerDigits = unscaled.toString().length - scale;
-    var fraction = precision + 2 - (integerDigits / 2).floor();
+    var fraction = _precision + 2 - (integerDigits / 2).floor();
     while (true) {
       if (2 * fraction < scale) fraction = (scale + 1) ~/ 2;
       final radicand = unscaled * _ten.pow(2 * fraction - scale);
       final root = integerSquareRoot(radicand);
-      final dropped = root.toString().length - precision;
+      final dropped = root.toString().length - _precision;
       if (dropped <= 0) {
         if (root * root == radicand) {
           return PortableDecimal._scaled(root, fraction);

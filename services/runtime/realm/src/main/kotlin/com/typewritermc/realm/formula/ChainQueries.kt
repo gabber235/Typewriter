@@ -14,10 +14,12 @@ import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.JoinedInputs
 import com.typewritermc.formula.chain.LeftByChanges
+import com.typewritermc.formula.chain.USE_VALUES
 import com.typewritermc.formula.chain.ValueOrigin
 import com.typewritermc.formula.chain.askedInputs
 import com.typewritermc.formula.chain.chainLink
 import com.typewritermc.formula.chain.chained
+import com.typewritermc.formula.chain.pointOf
 import com.typewritermc.formula.chain.readable
 import com.typewritermc.formula.chain.sequencesOf
 import com.typewritermc.formula.check.FormulaOutput
@@ -29,11 +31,17 @@ import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.BookUseDefinition
+import com.typewritermc.library.InletDefinition
+import com.typewritermc.library.InletTargets
+import com.typewritermc.library.OutletDefinition
+import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.EvidenceEntry
 import com.typewritermc.realm.authoring.LinkJudgements
 import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.behindInlet
 import com.typewritermc.realm.authoring.chainEvidence
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.missedEvidence
@@ -42,6 +50,7 @@ import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.ResourceType
 import com.typewritermc.types.definition
 import com.typewritermc.types.toSkir
+import com.typewritermc.types.unwrapNamed
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
 import skirout.editor.v1.authoring.LinkOccurrenceId
@@ -54,6 +63,7 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
+import com.typewritermc.types.ResourceId as AuthorResourceId
 
 /**
  * What a chain can carry on arrival at [resource]: what its conditions and action inputs can read of the entries before
@@ -62,12 +72,14 @@ import skirout.kernel.v1.resource_id.ResourceId
  */
 internal data class ChainOutputsAt(
     override val resource: ResourceId,
+    /** For what [resource], a use of a book, hangs behind this outlet. */
+    val outlet: AuthorResourceId? = null,
 ) : ResourceKey(),
     RealmQuery<AvailableOutputs?> {
     context(reads: RealmReads)
     override fun compute(): AvailableOutputs? {
-        val sequence = reads.read(SequenceOf(resource))
-        val entry = resource.chained
+        val entry = outlet?.let { resource.pointOf(it) } ?: resource.chained
+        val sequence = reads.read(SequenceOf(entry))
         if (sequence != null) return reads.read(SequenceOutputs(sequence)).at(entry)
         return declaredChains().analyse(listOf(entry), emptyList()) { stopAt(it) }.at(entry)
     }
@@ -83,7 +95,7 @@ internal fun joinedInputs(
     output: OutputName,
     asking: (ResourceId) -> Boolean,
 ): JoinedInputs? {
-    val sequence = reads.read(SequenceOf(reader)) ?: return null
+    val sequence = reads.read(SequenceOf(reader.chained)) ?: return null
     val carried = reads.read(ChainOutputsAt(reader)) ?: return null
     val produced =
         carried.all.keys.singleOrNull { it.producer.resource == output.producer && it.output.key == output.output } ?: return null
@@ -101,8 +113,10 @@ internal data class MissedAlong(
     EvidenceEntry {
     context(reads: RealmReads)
     override fun compute(): List<MissedOutput> {
-        val sequence = reads.read(SequenceOf(resource)) ?: return emptyList()
-        return reads.read(SequenceMisses(sequence))[resource.chained].orEmpty()
+        val points = tracked().linkedOutlets(resource).map { resource.pointOf(it) }
+        return (points + resource.chained).flatMap { from ->
+            reads.read(SequenceOf(from))?.let { reads.read(SequenceMisses(it))[from] }.orEmpty()
+        }
     }
 
     context(reads: RealmReads)
@@ -111,13 +125,16 @@ internal data class MissedAlong(
 
 /** What the links of the sequence named [sequence] do not bring, by the entry each starts from. */
 private data class SequenceMisses(
-    val sequence: ResourceId,
+    val sequence: ResourceIdentity<*>,
 ) : RealmQuery<Map<ResourceIdentity<*>, List<MissedOutput>>> {
     context(reads: RealmReads)
     override fun compute(): Map<ResourceIdentity<*>, List<MissedOutput>> =
         reads
             .read(SequenceLinks(sequence))
-            .mapTo(sortedSetOf(compareBy { it.value })) { it.target.resource.toSkir() }
+            .filter {
+                it.target.path.segments
+                    .isEmpty()
+            }.mapTo(sortedSetOf(compareBy { it.value })) { it.target.resource.toSkir() }
             .flatMap { reader ->
                 reads.read(UncertainReadsOf(reader)).flatMap { (output, called) ->
                     joinedInputs(reader, output) { false }?.unfilled().orEmpty().map { it.source to it.missing(output, called, reader) }
@@ -167,6 +184,10 @@ internal data class ReadableOutputs(
     EvidenceEntry {
     context(reads: RealmReads)
     override fun compute(): List<FormulaOutput> {
+        if (place is FormulaPlace.Behind) {
+            val outlet = place.outlet
+            return reads.read(ChainOutputsAt(resource, outlet))?.readable(resource.pointOf(outlet), given = null).orEmpty()
+        }
         val at = resource.chained
         val arriving = reads.read(ChainOutputsAt(resource)) ?: return emptyList()
         val type = typeAt(at)?.type ?: return arriving.readable(at, given = null)
@@ -176,7 +197,7 @@ internal data class ReadableOutputs(
     /** The fields [at] has links in, null for one only its target stores. */
     context(reads: RealmReads)
     private fun linkedFields(at: ResourceIdentity<*>): Set<String?> {
-        val sequence = reads.read(SequenceOf(resource)) ?: return emptySet()
+        val sequence = reads.read(SequenceOf(at)) ?: return emptySet()
         return reads.read(SequenceLinks(sequence)).filter { it.source == at }.mapTo(hashSetOf()) { it.field }
     }
 
@@ -198,7 +219,10 @@ context(reads: RealmReads)
 internal fun namesGiven(entry: ResourceId): Set<String> =
     typeAt(entry.chained)?.let { declaredChains().names(it.definition, it.type) }.orEmpty()
 
-/** What every link into [resource] fills in. It is all that other entries depend on of one, besides its type and links. */
+/**
+ * What every link into [resource] fills in. It is all that other entries depend on of one, besides its type and links. An
+ * inlet asks for what the entry behind it asks for, and an outlet for what it gives each use.
+ */
 internal data class InputsOf(
     override val resource: ResourceId,
 ) : ResourceKey(),
@@ -206,6 +230,9 @@ internal data class InputsOf(
     context(reads: RealmReads)
     override fun compute(): Set<DeclaredOutput> {
         val type = typeAt(resource.chained) ?: return emptySet()
+        if (type.definition == InletDefinition.id) {
+            return tracked().behindInlet(resource)?.let { reads.read(InputsOf(it)) }.orEmpty()
+        }
         val needed = declaredChains().needed(type.definition)
         return inputListsOf(resource, type.definition).values.flatMapTo(needed) { it.askedInputs() }
     }
@@ -243,7 +270,7 @@ internal fun inputListsOf(
 
 /** What chains carry through the sequence named [sequence], worked out once for all its entries. */
 private data class SequenceOutputs(
-    val sequence: ResourceId,
+    val sequence: ResourceIdentity<*>,
 ) : RealmQuery<ChainOutputs> {
     context(reads: RealmReads)
     override fun compute(): ChainOutputs = declaredChains().analyse(emptyList(), reads.read(SequenceLinks(sequence))) { stopAt(it) }
@@ -251,24 +278,22 @@ private data class SequenceOutputs(
 
 /** The links of the sequence named [sequence]. */
 private data class SequenceLinks(
-    val sequence: ResourceId,
+    val sequence: ResourceIdentity<*>,
 ) : RealmQuery<Set<ChainLink>> {
     context(reads: RealmReads)
-    override fun compute(): Set<ChainLink> = reads.read(Sequences)[sequence.chained].orEmpty()
+    override fun compute(): Set<ChainLink> = reads.read(Sequences)[sequence].orEmpty()
 }
 
-/** The name of the sequence [resource] is in, the least id among what its links connect, or null when it has no links. */
+/** The name of the sequence [at] is in, the least among what its links connect, or null when it has no links. */
 private data class SequenceOf(
-    override val resource: ResourceId,
-) : ResourceKey(),
-    RealmQuery<ResourceId?> {
+    val at: ResourceIdentity<*>,
+) : RealmQuery<ResourceIdentity<*>?> {
     context(reads: RealmReads)
-    override fun compute(): ResourceId? =
+    override fun compute(): ResourceIdentity<*>? =
         reads
-            .read(Sequences)[resource.chained]
+            .read(Sequences)[at]
             ?.flatMap { listOf(it.source, it.target) }
-            ?.minOf { it.resource.value }
-            ?.let { ResourceId(value = it) }
+            ?.minWith(compareBy({ it.resource.value }, { it.path.segments.joinToString() }))
 }
 
 /** Every sequence of the draft: the links that connect entries, under each entry they connect. */
@@ -277,7 +302,8 @@ private data object Sequences : RealmQuery<Map<ResourceIdentity<*>, Set<ChainLin
     override fun compute(): Map<ResourceIdentity<*>, Set<ChainLink>> =
         sequencesOf(
             reads
-                .read(ChainLinks(extensions.chains.relations))
+                // A chain that comes in through an inlet goes on at what the inlet leads to.
+                .read(ChainLinks(extensions.chains.relations + InletTargets.contract.id))
                 .total.values
                 .toSet(),
         )
@@ -318,8 +344,32 @@ internal fun isChained(type: TypeDefinitionId): Boolean {
 
 /** What [at] is in the draft, or null when it is gone. Its type is unknown until a creator chose every argument. */
 context(reads: RealmReads)
-private fun stopAt(at: ResourceIdentity<*>): ChainStop? =
-    typeAt(at)?.copy(inputs = reads.read(InputsOf(at.resource.toSkir())), left = reads.read(LeftByChangesOf(at.resource.toSkir())))
+private fun stopAt(at: ResourceIdentity<*>): ChainStop? {
+    val stop = typeAt(at) ?: return null
+    val resource = at.resource.toSkir()
+    val inBook = at.path.segments.isEmpty()
+    return when (stop.definition) {
+        // Its book knows nothing of whoever links to it, so a chain begins behind it with nothing but the inputs there.
+        InletDefinition.id -> if (inBook) stop.copy(isBorder = true) else stop.copy(inputs = reads.read(InputsOf(resource)))
+
+        // Whoever uses the book knows nothing of the chain inside it but what the outlet gives.
+        OutletDefinition.id -> stop.copy(inputs = reads.read(InputsOf(resource)), isBorder = !inBook)
+
+        else -> stop.copy(inputs = reads.read(InputsOf(resource)), left = reads.read(LeftByChangesOf(resource)))
+    }
+}
+
+/** The outlets that [resource], when it is a use of a book, connects something to. */
+private fun CapturedAuthoringReads.linkedOutlets(resource: ResourceId): List<AuthorResourceId> {
+    val type = configuredType(resource) ?: return emptyList()
+    if (!typeCatalog.isNominalSubtype(type, BookUseDefinition.id)) return emptyList()
+    val given = (authoredValue(ValueLocation.of(resource, ValuePath.root.field(USE_VALUES))) as? Availability.Available)?.value
+    return (given?.unwrapNamed() as? DataValue.RecordWrapper)
+        ?.value
+        ?.fields
+        .orEmpty()
+        .map { AuthorResourceId(it.name) }
+}
 
 /** What [at] is, before any of its fields is read. */
 context(reads: RealmReads)

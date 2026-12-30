@@ -1,0 +1,9 @@
+# The bucket has to exist, and the address has to serve it. Neither does yet, so no cluster lists this component.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: organization-pictures-settings
+  namespace: typewriter
+data:
+  PICTURES_BUCKET: typewriter-organization-pictures
+  PICTURES_ADDRESS: https://pictures.tw.seamlezz.net

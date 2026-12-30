@@ -132,9 +132,19 @@ abstract class PresentationValueEnvironment
         "Presentation duration cannot be negative",
       );
     }
+    final delay = transition.delayMilliseconds;
+    if (delay < 0) {
+      throw const PresentationValueFailure(
+        "Presentation delay cannot be negative",
+      );
+    }
+    final whole = delay + transition.milliseconds;
+    final curve = _curve(transition.curve);
     return PresentationMotion(
-      duration: Duration(milliseconds: transition.milliseconds),
-      curve: _curve(transition.curve),
+      duration: Duration(milliseconds: whole),
+      curve: delay == 0 || whole == delay
+          ? curve
+          : Interval(delay / whole, 1, curve: curve),
     );
   }
 

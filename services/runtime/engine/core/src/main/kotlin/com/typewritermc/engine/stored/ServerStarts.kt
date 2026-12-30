@@ -85,7 +85,7 @@ internal class ServerStarts(
         start: WaitingStart,
         served: Map<StartsOnServer, StartLinks>,
     ): Ours? {
-        val event = published(ResourceIdentity(start.event)) as? StartsOnServer ?: return null
+        val event = published(ResourceIdentity(start.event, start.path)) as? StartsOnServer ?: return null
         val links = served[event] ?: return null
         val late = start.id in missed
         val takes =
@@ -110,7 +110,7 @@ internal class ServerStarts(
                 return true
             }
             val (late, prompt) = mine.partition { it.missed }
-            (late.groupBy { it.start.event }.values.map { it.last() } + prompt).forEach { it.links(it.start) }
+            (late.groupBy { it.start.event to it.start.path }.values.map { it.last() } + prompt).forEach { it.links(it.start) }
             return true
         } finally {
             item.end()

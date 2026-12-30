@@ -48,7 +48,7 @@ void main() {
           const RealmEditModel().validateCommit(workspace.document),
           isEmpty,
         );
-        final saving = workspace.save((result as EditStaged).group);
+        final saving = workspace.workspace.save((result as EditStaged).group);
         await Future<void>.delayed(Duration.zero);
         expect(realmDouble.saves, hasLength(1));
         realmDouble.saves.single.confirm();

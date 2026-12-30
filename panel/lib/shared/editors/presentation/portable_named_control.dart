@@ -35,15 +35,6 @@ abstract class PortableNamedPayload with _$PortableNamedPayload {
     required PortableBindingSetter setBinding,
   }) = _PortableNamedPayload;
   const PortableNamedPayload._();
-
-  FutureOr<PortablePresentationWriteResult> replace(
-    skir.DataValue replacement, {
-    Iterable<skir.ValueLocation> reads = const [],
-  }) => setBinding(
-    reference,
-    skir.DataValue.createNamed(actualType: actualType, payload: replacement),
-    reads: reads,
-  );
 }
 
 final class PortableNamedControlHost extends StatelessWidget {

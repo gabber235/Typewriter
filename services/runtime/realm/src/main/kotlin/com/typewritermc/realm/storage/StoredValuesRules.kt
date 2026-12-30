@@ -2,6 +2,7 @@
 
 package com.typewritermc.realm.storage
 
+import com.typewritermc.authoring.edit.matches
 import com.typewritermc.authoring.root
 import com.typewritermc.events.BoundRuleInputs
 import com.typewritermc.events.Context
@@ -42,6 +43,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import java.time.Clock
@@ -173,10 +175,9 @@ internal class StoredValuesRules(
                 .filter { (_, record) ->
                     execution.catalog.fits(record.configuration, checkNotNull(rule.rule.resourceMatch), owner = null) == Fit.YES
                 }.keys
-                .map { resource ->
-                    val identity = ResourceIdentity<Resource>(com.typewritermc.types.ResourceId(resource.value))
-                    codec.encode(identity).ownerKey()
-                }.sorted()
+                .flatMap(execution::copiesOf)
+                .map { codec.encode(it).ownerKey() }
+                .sorted()
         resources.forEach { if (repository.lifetime(it) == null) repository.admit(it) }
         val fixed = parts[3].jsonObject.mapKeys { it.key.toInt() }.mapValues { it.value.jsonPrimitive.content }
 
@@ -258,14 +259,7 @@ internal class StoredValuesRules(
         val resource = values.getValue("resource") as ResourceIdentity<Resource>
         val execution =
             load(view.publication, catalog).withStoredRows(clock.evaluationTime(), stored = view.fieldRows)
-        val published =
-            execution.records[
-                skirout.kernel.v1.resource_id
-                    .ResourceId(value = resource.resource.value),
-            ]
-        if (published == null ||
-            execution.catalog.fits(published.configuration, checkNotNull(rule.rule.resourceMatch), owner = null) != Fit.YES
-        ) {
+        if (!execution.has(resource, checkNotNull(rule.rule.resourceMatch))) {
             view.retire(work.key)
             return
         }
@@ -302,7 +296,7 @@ internal class StoredValuesRules(
                         override suspend fun read(
                             scope: RecordRoot,
                             path: ValuePath,
-                        ): Any? = fields.read(at(scope, path), fieldInputs())
+                        ): Any? = fields.read(at(scope, path), fieldInputs(), resource.path)
 
                         override suspend fun has(
                             scope: RecordRoot,
@@ -325,7 +319,7 @@ internal class StoredValuesRules(
                 .forEach { (input, value) -> values[input.name] = value }
         }
         val expected = rule.output(values)
-        val applicable = fields.bookApplies(resource.resource.toSkir(), fieldInputs())
+        val applicable = fields.bookApplies(resource, fieldInputs())
         val result = if (arguments == null || !applicable) null else rule.rule.run(scope, arguments)
         if (result == null) {
             view.produce(work.key, expected, null)
@@ -390,6 +384,16 @@ internal class StoredValuesRules(
         private const val SCAN = "stored-values-scan:"
         private const val WORK = "stored-values-work:"
     }
+}
+
+/** Whether the copy [resource] still runs and is of what a rule about [match] looks at. */
+private fun ExecutionValues.has(
+    resource: ResourceIdentity<*>,
+    match: ResourceMatch,
+): Boolean {
+    val source = resource.resource.toSkir()
+    val published = records[source] ?: return false
+    return resource in copiesOf(source) && published.matches(match, catalog)
 }
 
 /** Cursor traversal never materializes the product of independent identity domains. */

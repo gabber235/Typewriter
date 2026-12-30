@@ -49,15 +49,6 @@ final class AuthoringEdit implements PortableAuthoringEdit {
         .._initializationFindings.addAll(document.initializationFindings)
         .._inheritedFindings = document.initializationFindings.length;
 
-  factory AuthoringEdit.fromState(
-    skir.AuthoringState source, {
-    CheckedEditorCatalog? catalog,
-  }) => AuthoringEdit(
-    generation: source.generation,
-    resources: source.resources,
-    links: source.links,
-    catalog: catalog,
-  );
   @override
   final skir.CatalogGeneration generation;
   final CheckedEditorCatalog? catalog;
@@ -91,18 +82,6 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     }
   }
 
-  @override
-  bool stageExpressionEdit(
-    Iterable<skir.ValueLocation> reads,
-    bool Function(PortableAuthoringEdit edit) edit,
-  ) {
-    final branch = fork();
-    if (!edit(branch)) return false;
-    branch.observeExpressionReads(reads);
-    _adopt(branch);
-    return true;
-  }
-
   AuthoringEdit fork() =>
       AuthoringEdit._(
           generation: generation,
@@ -125,8 +104,6 @@ final class AuthoringEdit implements PortableAuthoringEdit {
   ) async =>
       _recordResult(await _setWithInitialization(location, value, prepare));
 
-  @override
-  int get operationCount => _intents.length;
   String? _failure;
   void requireValid() {
     if (_failure case final message?) throw StateError(message);
@@ -141,14 +118,14 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     return result;
   }
 
-  AuthoringDocument toDocument({int revision = 0}) => AuthoringDocument(
+  AuthoringDocument toDocument() => AuthoringDocument(
     catalog: catalog ?? (throw StateError("The editor catalog is unavailable")),
     entries: {
       for (final entry in _resources.entries)
         entry.key: skir.AuthoringResource(id: entry.key, content: entry.value),
     },
     links: List.unmodifiable(_links),
-    revision: revision,
+    revision: 0,
     initializationFindings: initializationFindings,
   );
   @override
@@ -156,9 +133,6 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.ValueLocation location,
     skir.DataValue value,
   ) => _recordResult(_set(location, value));
-  @override
-  PortablePathResult<skir.AuthoringRecord> unset(skir.ValueLocation location) =>
-      _recordResult(_unset(location));
 
   PortablePathResult<skir.AuthoringRecord> _unset(skir.ValueLocation location) {
     final record = _resources[location.resource];
@@ -505,18 +479,6 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     };
   }
 
-  PortablePathResult<skir.AuthoringRecord> clear(
-    skir.ValueLocation location, {
-    skir.TypeUse? expected,
-  }) => _recordResult(
-    _set(
-      location,
-      expected is skir.TypeUse_nullableWrapper
-          ? skir.DataValue.null_
-          : skir.DataValue.unfilled,
-    ),
-  );
-
   PortablePathResult<skir.AuthoringRecord> _insert(
     skir.ValueLocation location,
     skir.ItemId? after,
@@ -711,7 +673,8 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.LinkOccurrence source,
     skir.ResourceId target, {
     skir.CounterpartChoice? counterpart,
-  }) => _connect(source, target, counterpart: counterpart);
+    skir.ResourceId? inlet,
+  }) => _connect(source, target, counterpart: counterpart, inlet: inlet);
 
   @override
   void disconnect(skir.LinkOccurrence occurrence) =>

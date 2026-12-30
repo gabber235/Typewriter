@@ -21,24 +21,39 @@ class Checkerboard extends StatelessWidget {
   );
 }
 
+/// Shows one color, over a checkerboard only when it is see through.
+class ColorPreview extends StatelessWidget {
+  const ColorPreview({
+    required this.color,
+    required this.size,
+    required this.borderRadius,
+    super.key,
+  });
+
+  final Color color;
+  final double size;
+  final BorderRadius borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final filled = SizedBox.square(
+      dimension: size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: color, borderRadius: borderRadius),
+      ),
+    );
+    return color.a == 1
+        ? filled
+        : Checkerboard(borderRadius: borderRadius, child: filled);
+  }
+}
+
 class _CheckerboardPainter extends CustomPainter {
   const _CheckerboardPainter();
 
   @override
-  void paint(Canvas canvas, Size size) {
-    const cell = 8.0;
-    final light = Paint()..color = const Color(0xFFF1F1F1);
-    final dark = Paint()..color = const Color(0xFFBDBDBD);
-    for (var y = 0.0; y < size.height; y += cell) {
-      for (var x = 0.0; x < size.width; x += cell) {
-        final alternate = (x ~/ cell + y ~/ cell).isOdd;
-        canvas.drawRect(
-          Rect.fromLTWH(x, y, cell, cell),
-          alternate ? dark : light,
-        );
-      }
-    }
-  }
+  void paint(Canvas canvas, Size size) =>
+      paintCheckers(canvas, Offset.zero & size);
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;

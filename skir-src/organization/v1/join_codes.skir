@@ -1,4 +1,4 @@
-// Organization join codes are the organization owned invitation projection. Watchers receive a current snapshot, then sequenced changes for creation, consumption, and revocation.
+// Organization join codes are the organization owned invitation projection. Watchers receive a current snapshot, then sequenced changes for creation, use, consumption, and revocation.
 // Codes are read as active while unexpired. A single use code is removed when a join submission consumes it.
 
 import { Duration } from "kernel/v1/duration.skir";
@@ -10,6 +10,8 @@ import { RecordId } from "kernel/v1/record_id.skir";
 
 // JoinCode is the persisted invitation identity and its admission policy.
 // A null expiry means the code does not expire. Auto accepted roles are validated as assignable before the code is created.
+// The creator is an id only: consumers find the name among the organization's members, and a creator missing there has left.
+// A null creator means their account no longer exists. Uses counts the people the code let in or whose request to join it recorded.
 struct JoinCode(82010001) {
   code: RecordId;
   created_at: timestamp;
@@ -18,6 +20,8 @@ struct JoinCode(82010001) {
   auto_accept: struct {
     role_ids: [RecordId];
   };
+  created_by: RecordId?;
+  uses: int32;
 }
 
 // Current active codes and the organization sequence at the same read point.
@@ -29,6 +33,7 @@ struct OrganizationJoinCodesSnapshot(82010002) {
 enum OrganizationJoinCodesChange(82010003) {
   add: JoinCode;
   remove: RecordId;
+  update: JoinCode;
 }
 
 // Changes to the active code projection. Consumers apply changes only when sequence advances and refresh on a gap.

@@ -37,7 +37,7 @@ final class EditorReconciliationResult {
 /// is the unsaved draft, and `remote` is the newer canonical observation. An
 /// unchanged remote path keeps the local edit. A remote value equal to local
 /// confirms that edit. When both changed, `atomic` and `orderedList` conflict,
-/// `record` descends by field, and `set` merges membership. Invalid paths are
+/// and `record` descends by field. Invalid paths are
 /// retained as diagnostics instead of being silently discarded.
 final class EditorReconciler {
   const EditorReconciler();
@@ -111,7 +111,6 @@ final class EditorReconciler {
   }) => switch (policy) {
     EditorMergePolicy.atomic ||
     EditorMergePolicy.orderedList => _conflict(path, base, local, remote),
-    EditorMergePolicy.set => _mergeSet(path, base, local, remote),
     EditorMergePolicy.record => _mergeRecord(
       path,
       base,
@@ -192,38 +191,6 @@ final class EditorReconciler {
       ),
       dirtyPaths: dirty,
       conflicts: conflicts,
-    );
-  }
-
-  _MergeResult _mergeSet(
-    skir.ValuePath path,
-    skir.DataValue base,
-    skir.DataValue local,
-    skir.DataValue remote,
-  ) {
-    final baseItems = base.authoredItems;
-    final localItems = local.authoredItems;
-    final remoteItems = remote.authoredItems;
-    if (baseItems == null || localItems == null || remoteItems == null) {
-      return _conflict(path, base, local, remote);
-    }
-    final ordered = [...localItems, ...remoteItems];
-    final merged = <skir.ListItem>[];
-    for (final candidate in ordered) {
-      if (merged.any((item) => item.value == candidate.value)) continue;
-      final inBase = baseItems.any((item) => item.value == candidate.value);
-      final inLocal = localItems.any((item) => item.value == candidate.value);
-      final inRemote = remoteItems.any((item) => item.value == candidate.value);
-
-      final localChanged = inLocal != inBase;
-
-      final present = localChanged ? inLocal : inRemote;
-      if (present) merged.add(candidate);
-    }
-    return _MergeResult(
-      value: skir.DataValue.createSetValue(items: merged),
-      dirtyPaths: {path},
-      conflicts: const {},
     );
   }
 

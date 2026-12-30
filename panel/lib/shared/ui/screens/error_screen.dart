@@ -1,204 +1,100 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Presents a full size recoverable error state for a route or application shell.
+/// Stands where something went wrong, with what broke in plain words and
+/// [action] to get out of it.
 ///
-/// [message] is selectable so users can copy diagnostic context. [child] is
-/// reserved for a recovery action or other caller owned follow up control.
-class ErrorScreen extends StatelessWidget {
+/// [details] is what the machine says about it. It helps whoever fixes it and
+/// nobody else, so it stands apart and can be copied. A small place shows its
+/// first lines instead of the advice.
+class ErrorScreen extends StatelessWidget implements ArrivesInParts {
   const ErrorScreen({
-    this.title = "",
-    this.message = "",
-    this.child,
+    this.title = defaultTitle,
+    this.text,
+    this.details,
+    this.behind,
+    this.action,
     super.key,
   });
 
-  const factory ErrorScreen.small({
-    required String title,
-    required String message,
-    Widget? child,
-    bool withIcon,
-    Key? key,
-  }) = SmallErrorScreen;
-
-  /// Heading shown when the caller gives no title, so one failure always
-  /// reads the same.
+  /// Heading shown when nobody knows more, so one failure always reads the
+  /// same.
   static const defaultTitle = "Typewriter hit an error";
 
-  /// Error heading. An empty value shows [defaultTitle].
+  static const _advice =
+      "Try again in a moment. If it keeps happening, tell us on Discord.";
+
   final String title;
-
-  /// Diagnostic or user facing detail shown below the heading.
-  final String message;
-
-  /// Optional recovery content rendered after the error detail.
-  final Widget? child;
+  final String? text;
+  final String? details;
+  final Widget? behind;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Spacer(),
-          Expanded(
-            flex: 6,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.zoomIn,
-              child: const RiveAsset(
-                asset: "assets/robot_island.riv",
-                stateMachineName: "Motion",
-              ),
-            ),
-          ),
-          SizedBox(height: context.spacing.space6),
-          Padding(
-            padding: EdgeInsets.all(context.spacing.space2),
-            child: Column(
-              spacing: context.spacing.space2,
-              children: [
-                Text(
-                      title.isEmpty ? ErrorScreen.defaultTitle : title,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                        fontSize: context.responsive(
-                          mobile: 24,
-                          tablet: 32,
-                          desktop: 40,
-                        ),
-                        fontWeight: FontWeight.bold,
-                        color: colors.error,
-                      ),
-                    )
-                    .animate()
-                    .fadeIn(duration: 300.ms, delay: 100.ms)
-                    .slideY(begin: 0.1, end: 0),
-                Text(
-                      "Something went wrong, please report this to the Typewriter discord.",
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                        fontSize: context.responsive(
-                          mobile: 14,
-                          tablet: 16,
-                          desktop: 20,
-                        ),
-                        color: colors.onSurfaceVariant,
-                      ),
-                    )
-                    .animate()
-                    .fadeIn(duration: 300.ms, delay: 200.ms)
-                    .slideY(begin: 0.1, end: 0),
-                if (message.isNotEmpty)
-                  SelectableText(
-                        message,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                          fontSize: context.responsive(
-                            mobile: 12,
-                            tablet: 14,
-                            desktop: 18,
-                          ),
-                          color: colors.onSurface,
-                        ),
-                      )
-                      .animate()
-                      .fadeIn(duration: 300.ms, delay: 300.ms)
-                      .slideY(begin: 0.1, end: 0),
-              ],
-            ),
-          ),
-          SizedBox(height: context.spacing.space6),
-          if (child != null)
-            child!
-                .animate()
-                .fadeIn(duration: 300.ms, delay: 300.ms)
-                .slideY(begin: 0.1, end: 0),
-          Spacer(),
-        ],
-      ),
+    final details = this.details?.trim().nullIfEmpty;
+    return PlaceBuilder(
+      builder: (context, place) {
+        final roomy = StandIn.isRoomy(place);
+        return StandIn(
+          title: title,
+          act: TypewriterAct.failed,
+          text: text ?? (roomy ? null : details) ?? _advice,
+          more: roomy && details != null ? _Details(details) : null,
+          behind: behind,
+          actions: [
+            ?action,
+            if (!roomy && details != null) _CopyDetails(details),
+          ],
+        );
+      },
     );
   }
 }
 
-/// Compact error state for inline content and constrained panels.
-///
-/// Unlike [ErrorScreen], this variant does not claim the available page height.
-class SmallErrorScreen extends ErrorScreen {
-  const SmallErrorScreen({
-    required super.title,
-    required super.message,
-    this.withIcon = false,
-    super.child,
-    super.key,
-  });
+class _Details extends StatelessWidget {
+  const _Details(this.details);
 
-  /// Whether to include the animated error illustration.
-  final bool withIcon;
+  final String details;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      spacing: context.spacing.space2,
-      children: [
-        if (withIcon)
-          MouseRegion(
-            cursor: SystemMouseCursors.zoomIn,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final size = constraints.maxWidth == double.infinity
-                    ? constraints.maxHeight
-                    : constraints.maxWidth;
-                return SizedBox(
-                  width: size,
-                  height: size,
-                  child: const RiveAsset(
-                    asset: "assets/robot_island.riv",
-                    stateMachineName: "Motion",
-                  ),
-                );
-              },
+  Widget build(BuildContext context) => Well(
+    reacts: false,
+    child: Padding(
+      padding: EdgeInsets.all(context.spacing.space2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(context.spacing.space2),
+            constraints: const BoxConstraints(maxHeight: 160),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                details,
+                style: Theme.of(context).textTheme.bodySmall!.technical
+                    .copyWith(color: context.colors.contentSecondary),
+              ),
             ),
           ),
-        Text(
-              title.isEmpty ? ErrorScreen.defaultTitle : title,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                fontSize: context.responsive(
-                  mobile: 14,
-                  tablet: 16,
-                  desktop: 18,
-                ),
-                fontWeight: FontWeight.bold,
-                color: context.colors.danger,
-              ),
-            )
-            .animate()
-            .fadeIn(duration: 300.ms, delay: 100.ms)
-            .slideY(begin: 0.1, end: 0),
-        Text(
-              message,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                fontSize: context.responsive(
-                  mobile: 10,
-                  tablet: 12,
-                  desktop: 14,
-                ),
-                color: context.colors.contentSecondary,
-              ),
-            )
-            .animate()
-            .fadeIn(duration: 300.ms, delay: 200.ms)
-            .slideY(begin: 0.1, end: 0),
-        if (child != null)
-          child!
-              .animate()
-              .fadeIn(duration: 300.ms, delay: 300.ms)
-              .slideY(begin: 0.1, end: 0),
-      ],
-    );
-  }
+          _CopyDetails(details),
+        ],
+      ),
+    ),
+  );
+}
+
+class _CopyDetails extends StatelessWidget {
+  const _CopyDetails(this.details);
+
+  final String details;
+
+  @override
+  Widget build(BuildContext context) => Button(
+    label: "Copy details",
+    icon: const Icones(MaterialSymbols.content_copy_rounded),
+    strength: ButtonStrength.plain,
+    size: ButtonSize.small,
+    doneLabel: "Copied",
+    onPressed: () => Clipboard.setData(ClipboardData(text: details)),
+  );
 }

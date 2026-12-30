@@ -40,12 +40,14 @@ void main() {
         transition: skir.PresentationTransition(
           milliseconds: 750,
           curve: skir.PresentationCurve.wrapElasticOut(0.9),
+          delayMilliseconds: 0,
         ),
       ),
     ],
     fallback: skir.PresentationTransition(
       milliseconds: 300,
       curve: skir.PresentationCurve.emphasized,
+      delayMilliseconds: 0,
     ),
   );
   final label = presentationText("label", textLiteral("Cover"));
@@ -118,6 +120,92 @@ void main() {
     },
   );
 
+  testWidgets("what is interrupted goes on from where it is", (tester) async {
+    skir.PresentationTransitionPolicy motion() =>
+        skir.PresentationTransitionPolicy(
+          rules: [
+            skir.PresentationStateTransitionRule(
+              match: hovered,
+              transition: skir.PresentationTransition(
+                milliseconds: 300,
+                curve: skir.PresentationCurve.linear,
+                delayMilliseconds: 200,
+              ),
+            ),
+          ],
+          fallback: skir.PresentationTransition(
+            milliseconds: 300,
+            curve: skir.PresentationCurve.easeOut,
+            delayMilliseconds: 0,
+          ),
+        );
+    final interact = await tester.showInteractiveNode(
+      presentationNode(
+        "transform",
+        skir.PresentationElement.createTransform(
+          child: presentationNode(
+            "stack",
+            skir.PresentationElement.wrapChildren(
+              skir.ChildrenElement.createStack(
+                alignment: null,
+                children: [
+                  skir.StackChild.wrapFlow(label),
+                  skir.StackChild.createPositioned(
+                    child: presentationText("spine", textLiteral("Spine")),
+                    top: stateNumber(0, match: hovered, value: 80),
+                    start: null,
+                    end: null,
+                    bottom: null,
+                    width: null,
+                    height: null,
+                    transition: motion(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          origin: skir.PresentationAlignment.topStart,
+          perspective: 0,
+          scale: null,
+          rotateX: null,
+          rotateY: null,
+          rotateZ: null,
+          translateX: stateNumber(0, match: hovered, value: 100),
+          translateY: null,
+          transition: motion(),
+        ),
+      ),
+      scope: scope,
+    );
+    (double, double) at() => (
+      tester.getTopLeft(find.text("Cover")).dx,
+      tester.getTopLeft(find.text("Spine")).dy,
+    );
+    final (x, y) = at();
+
+    interact(const PresentationInteraction(hovered: true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    interact(const PresentationInteraction());
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(at(), (x, y), reason: "it has not begun yet");
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(at(), (x, y), reason: "it has not begun yet");
+    await tester.pumpAndSettle();
+
+    interact(const PresentationInteraction(hovered: true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final (acrossThen, downThen) = at();
+    expect(acrossThen, closeTo(x + 50, 0.5));
+    interact(const PresentationInteraction());
+    await tester.pump();
+    expect(at().$1, closeTo(acrossThen, 0.5));
+    expect(at().$2, closeTo(downThen, 0.5));
+    await tester.pumpAndSettle();
+    expect(at(), (x, y));
+  });
+
   testWidgets("an overconstrained positioned child shows a diagnostic", (
     tester,
   ) async {
@@ -163,6 +251,7 @@ void main() {
             child: presentationNode(
               "surface",
               skir.PresentationElement.createContainer(
+                shape: skir.PresentationContainerShape.rounded,
                 child: label,
                 border: null,
                 backgroundColor: skir.PresentationColor.wrapValue(
@@ -196,6 +285,7 @@ void main() {
     final root = presentationNode(
       "surface",
       skir.PresentationElement.createContainer(
+        shape: skir.PresentationContainerShape.rounded,
         child: label,
         border: null,
         backgroundColor: null,
@@ -228,6 +318,75 @@ void main() {
       [shadow.blurRadius, shadow.spreadRadius, shadow.offset.dy],
       [8, 1, 2],
     );
+  });
+
+  testWidgets("a sheet has no lower right corner, where it is folded over", (
+    tester,
+  ) async {
+    await tester.showInteractiveNode(
+      presentationNode(
+        "sheet",
+        skir.PresentationElement.createContainer(
+          shape: skir.PresentationContainerShape.sheet,
+          child: label,
+          border: null,
+          backgroundColor: null,
+          radius: skir.PresentationRadius.none,
+          foregroundColor: null,
+          transition: null,
+          shadows: const [],
+        ),
+      ),
+      scope: scope,
+    );
+
+    final sheet = tester.widget<ClipPath>(
+      find.ancestor(of: _surface, matching: find.byType(ClipPath)).first,
+    );
+    const size = Size(200, 100);
+    final shape = sheet.clipper!.getClip(size);
+    expect(shape.contains(const Offset(197, 97)), isFalse);
+    expect(shape.contains(const Offset(3, 97)), isTrue);
+    expect(shape.contains(const Offset(197, 3)), isTrue);
+  });
+
+  testWidgets("words longer than their sheet stop at its edge", (tester) async {
+    final words = [for (var line = 0; line < 40; line++) "line $line"];
+    await tester.showComponent(
+      Center(
+        child: SizedBox(
+          width: 200,
+          height: 120,
+          child: PortablePresentationNodeRenderer(
+            node: presentationNode(
+              "sheet",
+              skir.PresentationElement.createContainer(
+                shape: skir.PresentationContainerShape.sheet,
+                child: presentationNode(
+                  "words",
+                  skir.PresentationElement.wrapMarkdown(
+                    (skir.TextContent.mutable()
+                          ..value = textLiteral(words.join("\n\n")))
+                        .toFrozen(),
+                  ),
+                ),
+                border: null,
+                backgroundColor: null,
+                radius: skir.PresentationRadius.none,
+                foregroundColor: null,
+                transition: null,
+                shadows: const [],
+              ),
+            ),
+            scope: scope,
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.text("line 0").hitTestable(), findsOneWidget);
+    expect(find.text("line 39").hitTestable(), findsNothing);
   });
 
   testWidgets(
@@ -385,6 +544,24 @@ void main() {
       );
       expect(light.resolve(color, scope).toARGB32(), Colors.white.toARGB32());
       expect(dark.resolve(color, scope).toARGB32(), Colors.black.toARGB32());
+    });
+
+    test("a motion that waits stands still at first", () {
+      final motion = light.motion(
+        skir.PresentationTransitionPolicy(
+          rules: const [],
+          fallback: skir.PresentationTransition(
+            milliseconds: 300,
+            curve: skir.PresentationCurve.linear,
+            delayMilliseconds: 100,
+          ),
+        ),
+        scope,
+      );
+      expect(motion.duration, const Duration(milliseconds: 400));
+      expect(motion.curve.transform(0.25), 0);
+      expect(motion.curve.transform(0.625), closeTo(0.5, 0.001));
+      expect(motion.curve.transform(1), 1);
     });
 
     test("numbers and motions use the first matching state rule", () {

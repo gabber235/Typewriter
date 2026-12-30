@@ -60,13 +60,17 @@ interface FormulaNames {
 /** What a completion names, in the order equally fitting ones are offered. */
 enum class CompletionKind { Local, Value, Function, Type, Keyword }
 
-/** One thing to write at the caret: [insert] takes the place of [replace], and [detail] says its type. */
+/**
+ * One thing to write at the caret: [insert] takes the place of [replace], [detail] says its type and [about] what it is
+ * for.
+ */
 data class FormulaCompletion(
     val label: String,
     val kind: CompletionKind,
     val detail: String?,
     val insert: String,
     val replace: TextSpan,
+    val about: String? = null,
 )
 
 /**
@@ -106,21 +110,22 @@ private data class Offer(
     val written: String = writtenName(label),
     val words: List<String> = listOf(label),
     val throughNull: Boolean = false,
+    val about: String? = null,
 ) {
     fun at(point: CaretPoint): FormulaCompletion {
         val dot = point.dot
         return when {
             throughNull && dot != null -> {
-                FormulaCompletion(label, kind, detail, "?.$written", TextSpan(dot, point.word.end))
+                FormulaCompletion(label, kind, detail, "?.$written", TextSpan(dot, point.word.end), about)
             }
 
             // A hole without braces ends where a plain name does.
             point.inShortHole && (written != label || '.' in written) -> {
-                FormulaCompletion(label, kind, detail, "{$written}", point.word)
+                FormulaCompletion(label, kind, detail, "{$written}", point.word, about)
             }
 
             else -> {
-                FormulaCompletion(label, kind, detail, written, point.word)
+                FormulaCompletion(label, kind, detail, written, point.word, about)
             }
         }
     }
@@ -369,7 +374,7 @@ private fun Checker.functionOffer(
         }
     val type = result?.let(::shown)
     val detail = if (asked.isEmpty()) type else listOfNotNull("($parameters)", type).joinToString(" -> ")
-    return Offer(name, CompletionKind.Function, result, detail)
+    return Offer(name, CompletionKind.Function, result, detail, about = function.about)
 }
 
 /**
@@ -387,7 +392,11 @@ private fun Checker.memberOffers(
     if (target.type == ERROR || (throughNull && unwritten)) return emptyList()
     val receiver = target.type.nonNull()
     val fields = fieldsOf(receiver).map { (name, type) -> Offer(name, CompletionKind.Value, type) }
-    val known = fields.mapTo(hashSetOf()) { it.label }
+    val shown =
+        environment.bookOfUse(receiver)?.let(environment::shownOf).orEmpty().mapNotNull { (name, entries) ->
+            entries.singleOrNull()?.let { resourceOffer(name, it) }
+        }
+    val known = (fields + shown).mapTo(hashSetOf()) { it.label }
     val given =
         (target as? ResourceRead)
             ?.let { entry -> outputs.filter { it.name.producer == entry.id && it.isReadable && it.called !in known } }
@@ -404,7 +413,7 @@ private fun Checker.memberOffers(
     val rows = everyRowOffer(target)?.takeIf { ALL !in known }
     val asked = if (keeps(target)) ReadAs.entries.map { askedOffer(it, target.type) } else emptyList()
     val functions = (names.functionNames() - known).mapNotNull { name -> takingOffer(name, receiver) }
-    return (fields + given + listOfNotNull(engine) + kept + functions).map { it.copy(throughNull = throughNull) } + asked +
+    return (fields + shown + given + listOfNotNull(engine) + kept + functions).map { it.copy(throughNull = throughNull) } + asked +
         listOfNotNull(rows)
 }
 
@@ -427,7 +436,7 @@ private fun Checker.keptOffer(
 
 /** Every stored row of [target] when that is a variable. */
 private fun Checker.everyRowOffer(target: CheckedExpression): Offer? {
-    val row = (target as? ResourceRead)?.let { environment.reference(it.id)?.row } ?: return null
+    val row = (target as? ResourceRead)?.takeIf { it.use == null }?.let { environment.reference(it.id)?.row } ?: return null
     return Offer(ALL, CompletionKind.Value, StandardTypes.list.use(listOf(normalize(row))))
 }
 
@@ -484,7 +493,7 @@ fun heldTypes(): List<HeldType> =
         val target = environment.inScope(name).singleOrNull() ?: return@mapNotNull null
         val value = environment.reference(target) ?: return@mapNotNull null
         when {
-            value.fields != null -> HeldType(name, target, value.type)
+            value.fields != null || value.isBook -> HeldType(name, target, value.type)
             value.type == TYPE_VALUE && environment.typeValue(target) != null -> HeldType(name, target, thing = null)
             else -> null
         }

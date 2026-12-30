@@ -25,7 +25,8 @@ interface Observations {
 
     /**
      * Each allowed occurrence of the shared event [event] about [subject] on the other engine that has [subject], from
-     * when the watch reached its source there. A source of this engine itself is not observed: its rules hear that.
+     * when the watch reached its source there. A source of this engine itself is not observed: its rules hear that. The
+     * watch goes on when [subject] moves to another engine.
      */
     fun <E : Event> watchElsewhere(
         event: KClass<E>,
@@ -61,6 +62,9 @@ sealed interface Observation<out V> {
     enum class Reason {
         /** Nobody holds the subject, or whoever does has nothing that produces it. */
         NO_PRODUCER,
+
+        /** No other engine holds the subject of a watched event now, also while they are between two engines. */
+        NOT_HELD,
 
         /** It names or holds something with no form outside its engine. */
         NOT_PORTABLE,

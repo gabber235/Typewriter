@@ -7,7 +7,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Inspector", type: AuthoredResourceEditor)
+@widgetbook.UseCase(
+  name: "Resource inspector",
+  type: AuthoredResourceInspection,
+  path: "Inspector/Whole inspector",
+)
 Widget authoredResourceEditorUseCase(BuildContext context) {
   final title = context.knobs.object.segmented(
     label: "Title",
@@ -40,70 +44,16 @@ Widget authoredResourceEditorUseCase(BuildContext context) {
   );
 }
 
-/// A Realm of one quest message with a text title, typed by a catalog that
-/// also declares four concrete page types below an open Page.
-({
-  skir.ResourceId resource,
-  AuthoringEdit draft,
-  CheckedEditorCatalog catalog,
-  skir.TypeDefinitionId page,
-})
-messageFixture({bool unfilled = false}) {
+/// A Realm of one quest message with a text title.
+({skir.ResourceId resource, AuthoringEdit draft}) messageFixture({
+  bool unfilled = false,
+}) {
   final generation = skir.CatalogGeneration(value: "catalog:widgetbook");
   final definition = skir.TypeDefinitionId(
     typeId: skir.TypeId.wrapQualified(
       skir.QualifiedTypeId(namespace: "widgetbook", name: "Message"),
     ),
     revision: 1,
-  );
-  skir.TypeDefinitionId pageDefinition(String name) => skir.TypeDefinitionId(
-    typeId: skir.TypeId.wrapQualified(
-      skir.QualifiedTypeId(namespace: "widgetbook", name: name),
-    ),
-    revision: 1,
-  );
-  final page = pageDefinition("Page");
-  final sequence = pageDefinition("SequencePage");
-  final staticPage = pageDefinition("StaticPage");
-  final scene = pageDefinition("ScenePage");
-  final manifest = pageDefinition("ManifestPage");
-  final pageParent = skir.NamedTypeTemplate(
-    definition: page,
-    arguments: const [],
-  );
-  skir.PublishedType pageType(
-    skir.TypeDefinitionId id, {
-    required bool open,
-    skir.TypeDisplay? display,
-  }) => skir.PublishedType(
-    name: "",
-    extension_: "",
-    searchKey: null,
-    placementField: null,
-    display: display ?? defaultTypeDisplay(""),
-    definition: skir.TypeDefinition(
-      id: id,
-      parameters: const [],
-      representation: skir.RepresentationTemplate.createRecord(
-        fields: const [],
-        form: open ? skir.RecordForm.open : skir.RecordForm.concrete,
-      ),
-      parents: id == page ? const [] : [pageParent],
-    ),
-    status: skir.DeclarationStatus.ready,
-    effectiveFields: const [],
-    ancestorTemplates: id == page ? const [] : [pageParent],
-  );
-  skir.TypeDisplay pageDisplay(
-    String name,
-    String description,
-    String icon,
-    int argb,
-  ) => skir.TypeDisplay(
-    name: name,
-    description: description,
-    icon: skir.Icon.wrapIconify(icon),
-    color: skir.Color(argb: argb.toSigned(32)),
   );
   final presentationId = skir.PresentationId(
     namespace: "widgetbook",
@@ -116,6 +66,7 @@ messageFixture({bool unfilled = false}) {
   final checked = CheckedEditorCatalog(
     skir.EditorCatalog(
       chainInputs: skir.ChainInputs.defaultInstance,
+      reuse: skir.ReuseTypes.defaultInstance,
       resourceDisplays: const [],
       resourceOperations: const [],
       generation: generation,
@@ -152,47 +103,6 @@ messageFixture({bool unfilled = false}) {
             ),
           ],
           ancestorTemplates: const [],
-        ),
-        pageType(page, open: true),
-        pageType(
-          sequence,
-          open: false,
-          display: pageDisplay(
-            "Sequence",
-            "A linear sequence of entries",
-            "material-symbols:account-tree",
-            0xff2196f3,
-          ),
-        ),
-        pageType(
-          staticPage,
-          open: false,
-          display: pageDisplay(
-            "Static",
-            "A fixed collection of entries",
-            "material-symbols:push-pin",
-            0xff673ab7,
-          ),
-        ),
-        pageType(
-          scene,
-          open: false,
-          display: pageDisplay(
-            "Scene",
-            "A spatial scene of connected entries",
-            "material-symbols:movie",
-            0xffff9800,
-          ),
-        ),
-        pageType(
-          manifest,
-          open: false,
-          display: pageDisplay(
-            "Manifest",
-            "A manifest of reusable entries",
-            "material-symbols:schema",
-            0xff4caf50,
-          ),
         ),
       ],
       relations: const [],
@@ -274,8 +184,6 @@ messageFixture({bool unfilled = false}) {
   );
   return (
     resource: resource,
-    page: page,
-    catalog: checked,
     draft: AuthoringEdit(
       generation: generation,
       resources: [skir.AuthoringResource(id: resource, content: record)],

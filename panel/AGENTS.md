@@ -14,5 +14,12 @@
   `ActionShortcut`. When none means the same, add one to its group. A widget that reads raw key events
   asks a fixed command with `read`. Never name a key in a widget, its tooltip included.
 - Give every new component a Widgetbook story.
+- When a page has a heading, let the line below it tell a hidden action, a consequence or the state now,
+  such as "2 of 3 servers are online". When title and controls explain the page, leave the line out.
+- When a text counts, write none, one and several apart. When data loads, failed or is not allowed, never
+  call it empty.
+- When a page is empty, tell what belongs there and name the action that starts it. When something
+  fails, tell what happened, what it means for the person's work and what to do next.
+- When a term is unfamiliar, explain it at the first decision that needs it.
 - Start widget tests with `tester.pumpPanel([traits], at: ...)`, never with your own app or provider
   overrides. Act through its drivers and wait with `eventually`.

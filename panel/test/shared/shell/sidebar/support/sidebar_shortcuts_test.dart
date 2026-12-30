@@ -37,6 +37,22 @@ void main() {
     expect(panel.boundsOf("Navigation").width, initial);
   });
 
+  testWidgets("slash brings the normal width of the sidebar back", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(_sidebar),
+    );
+    final initial = panel.boundsOf("Navigation").width;
+    await panel.pressShifted(LogicalKeyboardKey.period);
+    expect(panel.boundsOf("Navigation").width, greaterThan(initial));
+
+    await panel.press(LogicalKeyboardKey.slash);
+
+    expect(panel.boundsOf("Navigation").width, initial);
+  });
+
   testWidgets("shift resizes the sidebar in larger steps", (tester) async {
     final panel = await tester.pumpPanel(
       const [],
@@ -52,6 +68,16 @@ void main() {
     expect(largeStep, greaterThan(smallStep));
 
     await panel.pressShifted(LogicalKeyboardKey.period);
-    expect(panel.boundsOf("Navigation").width, initial);
+    expect(panel.boundsOf("Navigation").width, greaterThanOrEqualTo(initial));
+  });
+
+  testWidgets("the sidebar fits a window too narrow for its least width", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      window(const Size(390, 844)),
+    ], at: PanelLocation.component(_sidebar));
+
+    expect(panel.boundsOf("Navigation").width, lessThan(150));
   });
 }

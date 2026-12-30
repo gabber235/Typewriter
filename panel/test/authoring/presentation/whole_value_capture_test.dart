@@ -59,6 +59,7 @@ AuthoringDocument _gift({
       appearance: null,
       action: action,
       secondary: secondary,
+      consequence: null,
     ),
   );
   final layouts = {
@@ -70,6 +71,7 @@ AuthoringDocument _gift({
           icon: textLiteral("mdi:crosshairs-gps"),
           label: textLiteral("Use targeted block"),
           action: ask("UseTargetedSpot", _spot),
+          consequence: null,
         ),
       ]),
       remaining,
@@ -265,7 +267,7 @@ void main() {
 
   /// Whether [button] itself reads that it waits, beside its name.
   bool waits(Finder button) =>
-      panel.tester.getSemantics(button).label.contains("Loading");
+      panel.tester.getSemantics(button).label.contains("in progress");
 
   testWidgets("a place below a Var is filled whole by either action, which "
       "keeps the focus, and is taken back", (tester) async {
@@ -378,7 +380,7 @@ void main() {
     await panel.activateWithKeyboard(find.text("Use held item"));
     await panel.settle();
     expect(read(_itemPlace), _itemOf("Plain", "Cake"));
-    await panel.field("title").submit("Bun");
+    await panel.field("Title").submit("Bun");
     expect(read(_itemPlace), _itemOf("Plain", "Bun"));
   });
 
@@ -414,8 +416,8 @@ void main() {
       _gift(kinds: const ["Plain"], item: _itemOf("Plain", "Bread")),
     );
     for (final (button, event, x) in [
-      (find.text("Use position"), "UseSpot", 8.0),
-      (find.tooltip("Use targeted block"), "UseTargetedSpot", 9.0),
+      (_button("Use position"), "UseSpot", 8.0),
+      (_button("Use targeted block"), "UseTargetedSpot", 9.0),
     ]) {
       final server = Completer<void>();
       final asked = answer({event: _at(x)}, after: server.future);
@@ -515,28 +517,28 @@ void main() {
       configures: "spot",
     );
     final asked = answer({"UseSpot": _at(8)});
-    await panel.tapOn(find.tooltip("Edit Spot"));
+    await panel.tapOn(find.tooltip("Change Spot"));
     final button = inDialog(find.text("Use position"));
 
     await panel.activateWithKeyboard(button);
     await panel.settle();
     expect(asked, [_spotPlace]);
     expect(read(_spotPlace), _at(8));
-    expect(double.parse(panel.field("x").value), 8);
+    expect(double.parse(panel.field("X").value), 8);
     expect(panel.holdsFocus(button), isTrue);
 
     await panel.undoLastFill();
     expect(read(_spotPlace), _at(1));
-    expect(double.parse(panel.field("x").value), 1);
+    expect(double.parse(panel.field("X").value), 1);
 
-    await panel.field("x").submit("5");
+    await panel.field("X").submit("5");
     await panel.activateWithKeyboard(button);
     await panel.settle();
     expect(asked, [_spotPlace]);
     expect(read(_spotPlace), _at(1));
-    expect(double.parse(panel.field("x").value), 5);
+    expect(double.parse(panel.field("X").value), 5);
     expect(
-      inDialog(find.textContaining("This value is not the saved one")),
+      inDialog(find.textContaining("You changed this value")),
       findsWidgets,
     );
   });
@@ -551,7 +553,7 @@ void main() {
       overridden: false,
     );
     final asked = answer({"UseSpot": _at(8)});
-    await panel.tapOn(find.tooltip("Override Spot"));
+    await panel.tapOn(find.tooltip("Set Spot here"));
 
     expect(
       inDialog(find.tooltip("Only a field of a saved resource can be filled")),
@@ -577,7 +579,7 @@ void main() {
       ),
       configures: "item",
     );
-    await panel.tapOn(find.tooltip("Edit Item"));
+    await panel.tapOn(find.tooltip("Change Item"));
 
     expect(
       inDialog(find.tooltip("This field takes another kind of value")),
@@ -593,7 +595,15 @@ void main() {
     );
 
     expect(find.text("Plain"), findsNothing);
-    await panel.field("title").submit("Cake");
+    await panel.field("Title").submit("Cake");
     expect(read(_itemPlace), _itemOf("Plain", "Cake"));
   });
 }
+
+/// The button itself, whose label is drawn letter by letter while it works.
+Finder _button(String name) => find.descendant(
+  of: find.byWidgetPredicate(
+    (widget) => widget is Button && widget.label == name,
+  ),
+  matching: find.byType(GestureDetector),
+);

@@ -1,0 +1,104 @@
+package com.typewritermc.testing.example
+
+import com.typewritermc.authoring.chosen
+import com.typewritermc.engine.events.condition
+import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.name
+import com.typewritermc.engine.pages.DefinitionDefinition
+import com.typewritermc.engine.pages.name
+import com.typewritermc.engine.pages.sequencePage
+import com.typewritermc.extensions.basic.events.PlayerJoin
+import com.typewritermc.extensions.basic.events.PlayerJoinDefinition
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.Var
+import com.typewritermc.library.book
+import com.typewritermc.library.library
+import com.typewritermc.library.title
+import com.typewritermc.setup.setup
+import com.typewritermc.types.named
+import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.string.shouldContain
+import kotlinx.coroutines.runBlocking
+import skirout.editor.v1.type_catalog.RecordForm
+import skirout.editor.v1.type_catalog.RepresentationTemplate
+import java.io.File
+import java.nio.file.Path
+
+val ExampleRealmTest by testSuite {
+    fun artifacts(name: String) = System.getProperty("typewriter.example.$name").split(File.pathSeparator).map(Path::of)
+    val shipped = exampleCatalog(artifacts("artifacts"))
+
+    test("the example content is written without a problem and only uses published types") {
+        runBlocking {
+            val saved = savedContent(shipped, exampleContent)
+
+            saved.catalog.types.map { it.definition.id } shouldContainAll
+                saved.state.resources.map { it.content.configuration.definition }
+        }
+    }
+
+    test("every type a creator can make has an example") {
+        runBlocking { savedContent(shipped, exampleContent).withoutExample().shouldBeEmpty() }
+    }
+
+    test("every type the conformance extension adds has an example") {
+        runBlocking {
+            savedContent(exampleCatalog(artifacts("artifacts") + artifacts("conformance")), conformanceContent)
+                .withoutExample()
+                .filter { it.startsWith("Synthetic") }
+                .shouldBeEmpty()
+        }
+    }
+
+    test("every value a creator can hold has an example") {
+        runBlocking {
+            val saved = everyValue(shipped)
+            val held =
+                saved.state.resources
+                    .map { it.content.configuration }
+                    .filter { it.definition == DefinitionDefinition.id }
+                    .mapNotNull { it.chosen(0)?.named?.definition }
+
+            saved.catalog.valueTypes
+                .filter { it.definition.id !in held }
+                .map { it.display.name }
+                .shouldBeEmpty()
+        }
+    }
+
+    test("content with a problem is refused by the place it is in") {
+        runBlocking {
+            val broken =
+                setup("broken") {
+                    library {
+                        books.book("story") {
+                            title("Story")
+                            pages.sequencePage("start") {
+                                name("Start")
+                                elements.eventEntry<PlayerJoin>("joined", PlayerJoinDefinition.id.use()) {
+                                    name("joined")
+                                    condition(Var.Computed(Formula("event.nothing")))
+                                }
+                            }
+                        }
+                    }
+                }
+
+            shouldThrow<IllegalStateException> { savedContent(shipped, broken) }.message shouldContain "joined"
+        }
+    }
+}
+
+/** The types a creator can make a resource of that no saved resource is made of. */
+private fun SavedContent.withoutExample(): List<String> {
+    val made = state.resources.map { it.content.configuration.definition }.toSet()
+    return catalog.types
+        .filter { type ->
+            val shape = type.definition.representation as? RepresentationTemplate.RecordWrapper
+            type.searchKey != null && shape?.value?.form == RecordForm.CONCRETE && type.definition.id !in made
+        }.map { it.display.name }
+}

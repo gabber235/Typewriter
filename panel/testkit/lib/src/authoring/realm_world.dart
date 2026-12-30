@@ -68,10 +68,11 @@ extension RealmWorld on World {
     return form;
   }
 
-  /// What the panel's save activity shows across all local work.
-  MutationActivityPhase get saveActivity {
+  /// Whether the panel tells that some work did not get saved.
+  bool get tellsOfUnsavedWork {
     final work = container.read(localWorkProvider);
-    return MutationActivityPhase.resolve(work.submissions, work.entries.values);
+    return work.submissionsNeedingCare.isNotEmpty ||
+        work.entries.values.any((entry) => entry.needsAttention);
   }
 
   /// The panel's publication view of the seeded Realm.
@@ -103,14 +104,15 @@ extension RealmWorld on World {
       .singleWhere((entry) => entry.id.driver.domain == domain);
 
   /// The panel's search over the seeded Realm, disposed with the test. It
-  /// searches [query] once on its own.
-  SourceController realmSearch({String query = ""}) {
+  /// searches [query] once on its own, in [place] or everywhere.
+  SourceController realmSearch({String query = "", SearchPlace? place}) {
     final scope = requireRealm.scope;
     final controller = SourceController(
       source: RealmAuthoringSearchSource(
         ref: container.read(_refProvider),
         organizationId: scope.organizationId,
         realmId: scope.realmId,
+        place: place,
       ),
       baseSelectors: const [],
       initialQuery: query,

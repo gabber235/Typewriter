@@ -53,8 +53,8 @@ Color parseColorHex(String source, {required bool includeAlpha}) {
   if (!validLength || !RegExp(r"^[0-9A-Fa-f]+$").hasMatch(value)) {
     throw FormatException(
       includeAlpha
-          ? "Enter six RGB or eight ARGB hexadecimal digits"
-          : "Enter six RGB hexadecimal digits",
+          ? "Write a color such as #FF8800, or #80FF8800 to see half through it"
+          : "Write a color such as #FF8800",
     );
   }
 

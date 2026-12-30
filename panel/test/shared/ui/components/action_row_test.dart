@@ -24,17 +24,16 @@ void main() {
       );
 
       await tester.tap(find.text("Action 0"));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
 
-      // The spinner's label joins the action's own in what the user hears.
-      expect(find.bySemanticsLabel(RegExp("Loading")), findsOneWidget);
+      expect(find.bySemanticsLabel("Action 0, in progress"), findsOneWidget);
 
-      await tester.tap(find.text("Action 0"), warnIfMissed: false);
+      await tester.tap(find.bySemanticsLabel("Action 0, in progress"));
       await tester.pump();
       finish.complete();
       await panel.settle();
 
-      expect(find.bySemanticsLabel(RegExp("Loading")), findsNothing);
+      expect(find.bySemanticsLabel("Action 0, in progress"), findsNothing);
       expect(runs, 1);
     },
   );
@@ -58,5 +57,226 @@ void main() {
         .single;
 
     expect(chip.isTappable, isTrue);
+  });
+
+  group("the row", () {
+    ActionShortcut offers(Command command, String label, {int priority = 0}) =>
+        ActionShortcut(
+          command: command,
+          label: label,
+          priority: priority,
+          onInvoke: (_) {},
+        );
+
+    /// A page around a focused item, each with its actions.
+    Future<void> show(WidgetTester tester, {double width = 1000}) =>
+        tester.pumpPanel(
+          const [],
+          at: PanelLocation.component(
+            ManagedActionSet(
+              shortcuts: [
+                offers(GeneralCommands.search, "Search", priority: -12),
+                offers(GeneralCommands.showShortcuts, "All", priority: -11),
+                offers(ItemCommands.create, "New book", priority: 100),
+                offers(ItemCommands.copy, "Copy selection", priority: 100),
+                offers(BoardCommands.moveItems, "Move", priority: 100),
+              ],
+              child: ActionSurface([
+                offers(ItemCommands.delete, "Details"),
+              ], rowWidth: width),
+            ),
+          ),
+        );
+
+    testWidgets("puts what is closest to the user furthest to the right", (
+      tester,
+    ) async {
+      await show(tester);
+
+      final places = [
+        for (final label in ["Search", "New book", "Copy selection", "Details"])
+          tester.getRect(find.text(label)).left,
+      ];
+      expect(places, [...places]..sort());
+      final row = tester.getRect(find.byType(ActionRow));
+      expect(places.first - row.left, lessThan(80));
+      // The key of the last action closes the row.
+      expect(row.right - tester.getRect(find.text("Del")).right, lessThan(80));
+    });
+
+    testWidgets("leaves out the furthest first, but never the way to all", (
+      tester,
+    ) async {
+      await show(tester, width: 400);
+
+      expect(find.text("All").hitTestable(), findsOneWidget);
+
+      expect(find.text("Search").hitTestable(), findsNothing);
+      expect(find.text("New book").hitTestable(), findsNothing);
+      expect(find.text("Details").hitTestable(), findsOneWidget);
+    });
+
+    testWidgets("keeps back what another mode offers", (tester) async {
+      await show(tester);
+
+      expect(find.text("Move"), findsNothing);
+    });
+  });
+
+  group("keys that must be held", () {
+    const hold = ButtonHold.heavy("You can undo this.", about: "HELLO");
+    final runs = <String>[];
+    setUp(runs.clear);
+
+    ActionShortcut delete({ButtonHold? as, bool show = true}) => ActionShortcut(
+      command: ItemCommands.delete,
+      label: "Delete",
+      priority: 1,
+      hold: as ?? hold,
+      show: show,
+      onInvoke: (_) => runs.add("delete"),
+    );
+
+    Future<PanelDriver> show(
+      WidgetTester tester,
+      List<ActionShortcut> actions, {
+      double? rowWidth,
+    }) => tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(ActionSurface(actions, rowWidth: rowWidth)),
+    );
+
+    Future<void> wait(WidgetTester tester, int milliseconds) async {
+      for (var spent = 0; spent < milliseconds; spent += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    testWidgets("run the action once they were down long enough", (
+      tester,
+    ) async {
+      await show(tester, [delete()]);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 800);
+      expect(runs, isEmpty);
+      expect(find.text("Hold to delete HELLO"), findsOneWidget);
+      expect(find.text("You can undo this."), findsOneWidget);
+      await wait(tester, 800);
+      expect(runs, ["delete"]);
+
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 1600);
+      expect(runs, hasLength(1), reason: "until the key was let go");
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+      expect(find.text("Hold to delete HELLO"), findsNothing);
+    });
+
+    testWidgets("say to go on when they came up too soon", (tester) async {
+      await show(tester, [delete()]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 300);
+      expect(find.text("Keep holding to delete HELLO"), findsOneWidget);
+      await wait(tester, 2500);
+      expect(find.text("Keep holding to delete HELLO"), findsNothing);
+      expect(runs, isEmpty);
+    });
+
+    testWidgets("show their action also where the row leaves it out", (
+      tester,
+    ) async {
+      await show(tester, [delete(show: false)], rowWidth: 200);
+      expect(find.text("Delete"), findsNothing);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 300);
+      expect(find.text("Delete"), findsOneWidget);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 3000);
+      expect(find.text("Delete"), findsNothing);
+    });
+
+    testWidgets("let go when the action is about something else", (
+      tester,
+    ) async {
+      final shown = ValueNotifier(hold);
+      addTearDown(shown.dispose);
+      await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (context, hold, _) => ActionSurface([delete(as: hold)]),
+          ),
+        ),
+      );
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 600);
+      shown.value = const ButtonHold.heavy(
+        "You can undo this.",
+        about: "GOODBYE",
+      );
+      await wait(tester, 2000);
+      expect(runs, isEmpty);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets("end when their action goes away", (tester) async {
+      final there = ValueNotifier(true);
+      addTearDown(there.dispose);
+      await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          ValueListenableBuilder(
+            valueListenable: there,
+            builder: (context, there, _) =>
+                there ? ActionSurface([delete()]) : const ActionRow(),
+          ),
+        ),
+      );
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+      await wait(tester, 600);
+      there.value = false;
+      await wait(tester, 2000);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+      expect(runs, isEmpty);
+      expect(find.text("Delete"), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("are not needed for a pointer, which holds the row itself", (
+      tester,
+    ) async {
+      await show(tester, [delete()]);
+
+      await tester.tap(find.text("Delete"));
+      await wait(tester, 300);
+      expect(runs, isEmpty);
+      await tester.hold(find.text("Delete"));
+
+      expect(runs, ["delete"]);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets("are not needed for a screen reader either", (tester) async {
+      await show(tester, [delete()]);
+      final chip = find.semantics.byPredicate(
+        (node) => node.isButton && node.spoken.startsWith("Delete"),
+      );
+      expect(
+        chip.evaluate().single.getSemanticsData().hint,
+        "Hold to delete HELLO. You can undo this.",
+      );
+
+      tester.semantics.tap(chip);
+      await tester.pumpAndSettle();
+      expect(runs, ["delete"]);
+    });
   });
 }

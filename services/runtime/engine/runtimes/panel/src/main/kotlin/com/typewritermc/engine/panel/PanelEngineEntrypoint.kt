@@ -36,8 +36,6 @@ val panelModule =
             )
         } bind RuntimeRegistrar::class
         single { ViewExposures(get(), live = getAll(), picks = getAll(), shapes = getAll()) }
-        single { MemberNames(get<HostedRuntimeHost>().messaging, get<HostedRuntimeIdentity>().serviceId) }
-        single { PlayerSharing(get(), get(), get(), get<EventRuntime>().graph) }
         single {
             EditorViews(
                 get(),
@@ -45,8 +43,8 @@ val panelModule =
                 get(),
                 get(),
                 get(),
-                get(),
                 get<EvidenceGateway>(),
+                get<EventRuntime>().graph,
                 get<HostedRuntimeHost>().messaging,
                 get<HostedRuntimeIdentity>().realmId,
                 get(),

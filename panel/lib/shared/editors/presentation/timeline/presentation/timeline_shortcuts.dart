@@ -3,27 +3,24 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Builds context sensitive navigation, zoom, and edit mode shortcuts.
 ///
 /// Edit mode activation requires [canCommit] and a focused selectable element.
-/// The returned actions start previews or change viewport state; committing is
-/// keyboard mode completion uses [TimelineCommitIntent]. Pointer surfaces
+/// The returned actions start previews or change viewport state; keyboard mode
+/// completion uses [TimelineCommitIntent]. Pointer surfaces
 /// finish previews directly, with both paths delegating to the timeline caller.
 List<ActionShortcut> buildTimelineShortcuts({
   required bool canCommit,
   required Object currentInteractionMode,
   required TimelineController controller,
   required TimelineStyle style,
-  required TimelineViewport viewport,
-  required TimelineLayoutResult layout,
+  required TimelineSizing sizing,
+  required TimelineIdentifier? Function() focusedTrack,
   required TimelinePlacementResult placement,
   required GlobalKey planeGlobalKey,
-  required List<MoveTimelinePreview> Function(TimelineIdentifier id)
-  resolveMovePreviews,
-  required List<TimelinePreview> Function(
-    TimelineIdentifier id,
-    TimelineInteractionMode mode,
-  )
-  resolveResizePreviews,
-  required ValueNotifier<double> totalDelta,
+  required MoveTimelinePreview? Function(TimelineIdentifier id)
+  resolveMovePreview,
+  required TimelineResize? Function(TimelineEdge edge) resolveResize,
+  required ObjectRef<int> movedFrames,
 }) {
+  final TimelineSizing(:layout, :viewport) = sizing;
   // Edits start from normal mode only, so starting one never drops another
   // that was not saved yet.
   final canStartEdit = canCommit && currentInteractionMode is NormalMode;
@@ -34,8 +31,8 @@ List<ActionShortcut> buildTimelineShortcuts({
         controller: controller,
         placement: placement,
         viewport: viewport,
-        resolveResizePreviews: resolveResizePreviews,
-        totalDelta: totalDelta,
+        resolveResize: resolveResize,
+        movedFrames: movedFrames,
       );
 
   return [
@@ -48,8 +45,8 @@ List<ActionShortcut> buildTimelineShortcuts({
           controller: controller,
           placement: placement,
           viewport: viewport,
-          resolveMovePreviews: resolveMovePreviews,
-          totalDelta: totalDelta,
+          resolveMovePreview: resolveMovePreview,
+          movedFrames: movedFrames,
         ),
         priority: 10,
       ),
@@ -87,7 +84,7 @@ List<ActionShortcut> buildTimelineShortcuts({
       ),
     ),
     ActionShortcut(
-      command: BoardCommands.zoomReset,
+      command: BoardCommands.showAll,
       priority: -2,
       onInvoke: (_) => _invokeTimelineZoomReset(
         controller: controller,
@@ -96,6 +93,39 @@ List<ActionShortcut> buildTimelineShortcuts({
         layout: layout,
       ),
     ),
+    for (final (command, by) in const [
+      (BoardCommands.tallerTracks, TimelineSizing.step),
+      (BoardCommands.lowerTracks, 1 / TimelineSizing.step),
+    ])
+      ActionShortcut(
+        command: command,
+        priority: -2,
+        onInvoke: (_) => sizing.all(by, around: focusedTrack()),
+      ),
+    ActionShortcut(
+      command: BoardCommands.normalTracks,
+      priority: -2,
+      onInvoke: (_) => sizing.normalAll(around: focusedTrack()),
+    ),
+    for (final (command, size)
+        in <(ItemCommand, void Function(TimelineIdentifier))>[
+          (
+            BoardCommands.tallerTrack,
+            (track) => sizing.one(track, TimelineSizing.step),
+          ),
+          (
+            BoardCommands.lowerTrack,
+            (track) => sizing.one(track, 1 / TimelineSizing.step),
+          ),
+          (BoardCommands.normalTrack, sizing.normal),
+        ])
+      ActionShortcut(
+        command: command,
+        priority: -2,
+        onInvoke: (_) {
+          if (focusedTrack() case final track?) size(track);
+        },
+      ),
     if (currentInteractionMode is NormalMode)
       ActionShortcut.direction(
         command: BoardCommands.slideTimeline,
@@ -118,20 +148,23 @@ Object? _invokeTimelineMoveModeActivate({
   required TimelineController controller,
   required TimelinePlacementResult placement,
   required TimelineViewport viewport,
-  required List<MoveTimelinePreview> Function(TimelineIdentifier id)
-  resolveMovePreviews,
-  required ValueNotifier<double> totalDelta,
+  required MoveTimelinePreview? Function(TimelineIdentifier id)
+  resolveMovePreview,
+  required ObjectRef<int> movedFrames,
 }) {
   final identifier = _focusedTimelineId();
-  if (identifier == null) return null;
+  final preview = identifier == null ? null : resolveMovePreview(identifier);
+  if (preview == null) return null;
 
-  ref.read(currentInteractionModeProvider.notifier).setMode(TimelineMoveMode());
-  controller.startInteractionSession(previews: resolveMovePreviews(identifier));
-  totalDelta.value = 0;
+  ref
+      .read(currentInteractionModeProvider.notifier)
+      .setMode(const TimelineMoveMode());
+  controller.startInteractionSession(previews: [preview]);
+  movedFrames.value = 0;
 
   final element = placement.placementById[identifier];
   if (element != null) {
-    controller.centerOn(viewport, element);
+    controller.reveal(viewport, element);
   }
   return null;
 }
@@ -142,27 +175,31 @@ void _startResizeMode({
   required TimelineController controller,
   required TimelinePlacementResult placement,
   required TimelineViewport viewport,
-  required List<TimelinePreview> Function(
-    TimelineIdentifier id,
-    TimelineInteractionMode mode,
-  )
-  resolveResizePreviews,
-  required ValueNotifier<double> totalDelta,
+  required TimelineResize? Function(TimelineEdge edge) resolveResize,
+  required ObjectRef<int> movedFrames,
 }) {
   final identifier = _focusedTimelineId();
   if (identifier == null) return;
+  final resize = resolveResize(
+    TimelineEdge(
+      identifier,
+      atStart: edge == TimelineInteractionMode.resizeStart,
+    ),
+  );
+  if (resize == null) return;
 
   ref
       .read(currentInteractionModeProvider.notifier)
       .setMode(TimelineResizeMode(mode: edge));
   controller.startInteractionSession(
-    previews: resolveResizePreviews(identifier, edge),
+    previews: [resize.own],
+    neighbour: resize.neighbour,
   );
-  totalDelta.value = 0;
+  movedFrames.value = 0;
 
   final element = placement.placementById[identifier];
   if (element != null) {
-    controller.centerOn(viewport, element);
+    controller.reveal(viewport, element);
   }
 }
 

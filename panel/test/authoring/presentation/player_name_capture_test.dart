@@ -72,6 +72,7 @@ void main() {
                   appearance: null,
                   action: action ?? copyName,
                   secondary: const [],
+                  consequence: null,
                 ),
               ),
             ),
@@ -345,7 +346,7 @@ void main() {
 
       expect(said.join(), contains("The player left"));
       expect(titleOf(binding.document, fixture), "Original");
-      expect(find.byType(SnackBarAction), findsNothing);
+      expect(find.textContaining("Filled"), findsNothing);
     });
   });
 }

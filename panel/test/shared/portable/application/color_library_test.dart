@@ -4,7 +4,7 @@ import "package:typewriter_testkit/testing.dart";
 
 void main() {
   test("sanitizes stored colors and remembered format", () {
-    final storage = MemoryColorLibraryStorage(
+    final storage = _MemoryColorLibraryStorage(
       '{"recent":["FF112233","invalid","ff112233","AA445566"],'
       '"favorites":["FF000001","FF000001","FF000002"],'
       '"format":"hsl"}',
@@ -21,7 +21,7 @@ void main() {
   });
 
   test("orders and limits recent colors", () {
-    final storage = MemoryColorLibraryStorage();
+    final storage = _MemoryColorLibraryStorage();
     final container = ProviderContainer(
       overrides: [colorLibraryStorageProvider.overrideWithValue(storage)],
     );
@@ -43,7 +43,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         colorLibraryStorageProvider.overrideWithValue(
-          MemoryColorLibraryStorage(),
+          _MemoryColorLibraryStorage(),
         ),
       ],
     );
@@ -59,8 +59,12 @@ void main() {
     );
 
     final first = container.read(colorLibraryProvider).favorites.first;
-    library.moveFavorite(0, 3);
-    expect(container.read(colorLibraryProvider).favorites[3], first);
+    final reordered = [
+      ...container.read(colorLibraryProvider).favorites.skip(1),
+      first,
+    ];
+    library.replaceFavorites(reordered);
+    expect(container.read(colorLibraryProvider).favorites, reordered);
     library.removeFavorite(first);
     expect(
       container.read(colorLibraryProvider).favorites,
@@ -87,4 +91,16 @@ void main() {
     );
     expect(container.read(colorLibraryProvider).format, ColorFieldFormat.rgb);
   });
+}
+
+final class _MemoryColorLibraryStorage implements ColorLibraryStorage {
+  _MemoryColorLibraryStorage([this.value]);
+
+  String? value;
+
+  @override
+  String? read() => value;
+
+  @override
+  void write(String value) => this.value = value;
 }

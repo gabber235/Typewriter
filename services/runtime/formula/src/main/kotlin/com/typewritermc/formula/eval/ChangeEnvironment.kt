@@ -6,6 +6,7 @@ import com.typewritermc.formula.check.CheckedChanges
 import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.execution.StoredFields
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.stored.GuardedTransaction
 import com.typewritermc.stored.Settable
 import com.typewritermc.types.ResourceId
@@ -54,6 +55,9 @@ fun interface VariableRows {
         variable: ResourceId,
         keys: Map<String, Any?>,
     ): VariableBinding?
+
+    /** These rows as what runs in the copies of [path] means them. */
+    fun at(path: InstancePath): VariableRows = this
 
     /** The field called [name] of [thing], or null when that is one of its keys. */
     fun field(
@@ -111,6 +115,17 @@ internal class ChangeEnvironment(
     ) = base().isA(value, type)
 
     override fun display(value: Any?) = base().display(value)
+
+    override fun pathOf(resource: ResourceId) = base().pathOf(resource)
+
+    override val path: InstancePath get() = base().path
+
+    override fun at(path: InstancePath) = ChangeEnvironment(transaction, variables.at(path), { base().at(path) }, changed)
+
+    override fun everyUse(
+        book: ResourceId,
+        from: ResourceId,
+    ): List<Any?> = base().everyUse(book, from)
 
     override val now: Instant get() = base().now
 

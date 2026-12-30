@@ -2,6 +2,7 @@ package com.typewritermc.engine.stored
 
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.compiled_content.InstancePath
 import skirout.editor.v1.stored.StoredOutcome
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.kernel.v1.resource_id.ResourceId
@@ -148,4 +149,11 @@ val StoredFollowTest by testSuite {
 }
 
 private fun outcome(change: Long) =
-    StoredOutcome(change = change, entry = ResourceId(value = "entry"), owner = DataValue.NULL, refused = null, given = emptyList())
+    StoredOutcome(
+        change = change,
+        entry = ResourceId(value = "entry"),
+        owner = DataValue.NULL,
+        refused = null,
+        given = emptyList(),
+        path = InstancePath(segments = emptyList()),
+    )

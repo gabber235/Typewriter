@@ -297,7 +297,7 @@ class ChainOutputs private constructor(
                 }
             val ways =
                 ChainWays(
-                    starts.associateWith { AvailableOutputs.NONE } + unstarted,
+                    starts.associateWith { AvailableOutputs.NONE.arrivingAt(it, inputsOf(it)) } + unstarted,
                     given + waiting.associateWith { emptySet() },
                     links.associateWith { link -> link.field?.let { droppedOf(link.source, it) }.orEmpty() },
                     inputsOf,

@@ -9,12 +9,10 @@ final class SectionSearchSource extends DelegatingSearchSource {
     required super.source,
     required this.id,
     required this.title,
-    this.subtitle,
   }) : assert(id.isNotEmpty);
 
   final String id;
   final String Function(SearchQueryContext context) title;
-  final String? subtitle;
   String _activeTitle = "";
 
   void _selectContext(SearchQueryContext context) {
@@ -50,7 +48,6 @@ final class SectionSearchSource extends DelegatingSearchSource {
           SearchNode.section(
             id: id,
             title: _activeTitle,
-            subtitle: subtitle,
             children: snapshot.nodes,
           ),
         ],
@@ -64,13 +61,5 @@ extension SectionSearchSourceX on SearchSource {
   SearchSource inSection({
     required String id,
     required String Function(SearchQueryContext context) title,
-    String? subtitle,
-  }) {
-    return SectionSearchSource(
-      source: this,
-      id: id,
-      title: title,
-      subtitle: subtitle,
-    );
-  }
+  }) => SectionSearchSource(source: this, id: id, title: title);
 }

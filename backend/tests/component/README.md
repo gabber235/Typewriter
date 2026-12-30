@@ -132,7 +132,8 @@ Raw byte APIs remain available for malformed payload and protocol tests.
 Domain modules hold the requests, doubles, builders and expectations of one area: `access`
 (policy requests and grants), `broker` (connections holding a grant), `callout` (signed
 authorization requests and identity provider keys), `identity` (Authentik and service roles),
-`organization` (founding, join codes and requests, members) and `service` (hosts and their
+`organization` (founding, join codes and requests, members), `pictures` (a bucket in memory and
+PNG files) and `service` (hosts and their
 execution).
 
 What a test file may keep and what grows this kit follows the typewriter-testing skill

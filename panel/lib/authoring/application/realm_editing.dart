@@ -28,7 +28,6 @@ final class RealmEditing implements Listenable {
   EditingState<AuthoringDocument> get state => workspace.state;
   AuthoringDocument get document => workspace.document;
   bool get hasPendingWork => workspace.hasPendingWork;
-  bool get isPreparing => workspace.isPreparing;
 
   /// Captures both sides without awaiting, so an autosave cannot split the pair.
   OperationWorkspaceCapture captureOperationContext() {
@@ -72,10 +71,34 @@ final class RealmEditing implements Listenable {
     resource,
     workspace.createGroup(
       label: "Edit ${resource.value}",
-      key: resource,
+      // The same resource can be open with and without an apply button.
+      key: (resource, policy),
       policy: policy,
     ),
   );
+
+  /// Edits [resources] as one: what changes in the first changes in all.
+  RealmEditingBinding attachTogether(List<skir.ResourceId> resources) =>
+      RealmEditingBinding(
+        this,
+        resources.first,
+        workspace.createGroup(
+          label: "Change ${resources.length} together",
+          key: EqualUnmodifiableListView(resources),
+          policy: EditorCommitPolicy.autosaveChanges,
+        ),
+        alsoIn: resources.skip(1).toList(growable: false),
+      );
+
+  /// Whether an edit has a document to change that is the saved one's kind.
+  bool get canChange =>
+      workspace.state.working != null &&
+      workspace.state.confirmed != null &&
+      workspace.model.sameContract(
+        workspace.state.confirmed!,
+        workspace.state.working!,
+      );
+
   EditStageResult edit({
     required String label,
     required void Function(AuthoringEdit edit) apply,
@@ -173,7 +196,7 @@ final class RealmEditing implements Listenable {
       final current = workspace.inspectUnsubmitted(reviewed.group);
       if (!reviewed.matches(current)) {
         return const EditStageResult.rejected(
-          "These changes changed again. Review the current values",
+          "This was saved elsewhere again. Compare the new values",
           null,
         );
       }
@@ -200,8 +223,6 @@ final class RealmEditing implements Listenable {
 
   void acceptConfirmed(AuthoringDocument observation) =>
       workspace.acceptConfirmed(observation);
-  void acceptFailure(Object error) => workspace.acceptFailure(error);
-  Future<void> save(EditGroupId id) => workspace.save(id);
 
   /// Saves the edits that save on their own without waiting for their delay,
   /// and tells whether all of them are saved. Drafts the user applies stay.
@@ -209,17 +230,12 @@ final class RealmEditing implements Listenable {
     Iterable<EditGroup<AuthoringDocument>> waiting() => state.groups.values
         .where((group) => group.policy == EditorCommitPolicy.autosaveChanges);
     for (final group in waiting().toList()) {
-      if (!group.phase.blocked) await save(group.id);
+      if (!group.phase.blocked) await workspace.save(group.id);
     }
     return waiting().isEmpty;
   }
 
-  Future<void> retry(EditGroupId id) => workspace.retry(id);
-  bool discard(EditGroupId id) => workspace.discard(id);
   bool disposeEmptyGroup(EditGroupId id) => workspace.disposeEmptyGroup(id);
-  bool canSave(EditGroupId id) => workspace.canSave(id);
-  bool canRetry(EditGroupId id) => workspace.canRetry(id);
-  bool canDiscard(EditGroupId id) => workspace.canDiscard(id);
   bool hasWorkFor(skir.ResourceId resource) => workspace.hasWorkFor(resource);
   Future<void> refreshConfirmed() => workspace.refreshConfirmed();
   @override

@@ -1,5 +1,8 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+/// What assistive technology reads while the first results load.
+const searchLoadingSemanticLabel = "Loading results";
+
 /// Projects the controller snapshot into an interactive, scrollable result
 /// tree.
 ///
@@ -15,22 +18,33 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Once the results take a new order the person asked for, the list follows the
 /// result that had the keyboard. [onFocusLost] is called when there is none.
 ///
+/// In the command palette the keyboard stays in the query and the result that
+/// Enter opens is marked, so the list scrolls to it when the mark moves, and
+/// back to the top for another query.
+///
 /// The controller is told which rows are on screen whenever that can have
 /// changed, so a source that holds a part of its results reads on in time.
 class SearchTreeResults extends HookConsumerWidget {
   const SearchTreeResults({
     required this.rowRenderers,
+    required this.loading,
     this.empty,
-    this.loading,
     this.shrinkWrap = false,
     this.openableSections = false,
     this.onFocusLost,
+    this.held = false,
     super.key,
   });
 
+  /// Whether to keep the last results, since something else is about to take
+  /// their place.
+  final bool held;
+
   final Map<String, SearchResultRowBuilder> rowRenderers;
   final Widget? empty;
-  final Widget? loading;
+
+  /// Stands in for the results while the first ones load.
+  final Widget loading;
   final bool shrinkWrap;
   final bool openableSections;
   final VoidCallback? onFocusLost;
@@ -42,13 +56,26 @@ class SearchTreeResults extends HookConsumerWidget {
     final collapsedKey = Object.hashAll(collapsedIds);
     final snapshot = controller.snapshot;
     final openedId = controller.openedSectionId;
-    final viewModel = useMemoized(
+    final found = useMemoized(
       () => buildSearchTreeViewModel(
         nodes: controller.shownNodes,
         isCollapsed: controller.isCollapsed,
       ),
       [controller.shownNodes, openedId, collapsedKey],
     );
+    final layout = SearchResultLayout.of(context);
+    final answered = useRef<String?>(null);
+    if (snapshot.status != .loading) answered.value = controller.query;
+    final waiting = answered.value != controller.query;
+    final overdue = useOverdue(waiting: waiting, about: controller.query);
+    final before = useRef(found);
+    // The last results stay until every source answered the new query. Its
+    // answers come one by one, so the list would empty, fill and shift with
+    // every letter.
+    final stale =
+        layout == SearchResultLayout.palette && (held || waiting && !overdue);
+    if (!stale) before.value = found;
+    final viewModel = before.value;
 
     final visibleRows = useMemoized(SearchVisibleRows.new);
     final reporting = useRef(false);
@@ -107,6 +134,38 @@ class SearchTreeResults extends HookConsumerWidget {
       }
     }
 
+    final marked = useRef(controller.currentPreview?.id);
+    final query = useRef(controller.query);
+    final requeried = query.value != controller.query;
+    final markMoved = marked.value != controller.currentPreview?.id;
+    query.value = controller.query;
+    marked.value = controller.currentPreview?.id;
+    if (layout == SearchResultLayout.palette && !resultsNode.hasFocus) {
+      if (requeried) {
+        afterFrame(() {
+          if (scroll.hasClients) scroll.jumpTo(0);
+        });
+      } else if (controller.currentPreview?.id case final id? when markMoved) {
+        afterFrame(
+          () => keyboard.reveal(
+            id,
+            order: [
+              for (final group in viewModel.groups) ...[
+                ?group.section,
+                ...group.rows,
+              ],
+            ],
+          ),
+        );
+      }
+    }
+
+    final glide = _useRowGlide([
+      for (final group in viewModel.groups) ...[
+        ?group.section?.key,
+        for (final row in group.rows) row.key,
+      ],
+    ], active: layout == SearchResultLayout.palette);
     final groupsStart = useMemoized(GlobalKey.new);
     final overview = useRef<_OverviewPlace?>(null);
     void openSection(BuildContext group, String id) {
@@ -137,9 +196,41 @@ class SearchTreeResults extends HookConsumerWidget {
       afterFrame(() => keyboard.restore(focused));
     }
 
+    // The controller also tells about the mark, the query and commands. None of
+    // that changes the groups, and each row follows its own part of it.
+    final groups = useMemoized(
+      () => [
+        for (final (index, group) in viewModel.groups.indexed)
+          SearchTreeSectionSliver(
+            key: ValueKey(group.section?.key ?? "root_group:$index"),
+            group: group,
+            rowRenderers: rowRenderers,
+            visibleRows: visibleRows,
+            glide: glide,
+            opened: openedId != null && group.section?.id == openedId,
+            onOpenChanged: !openableSections
+                ? null
+                : (context, section) => section.id == openedId
+                      ? closeSection()
+                      : openSection(context, section.id),
+          ),
+      ],
+      [
+        controller,
+        viewModel,
+        rowRenderers,
+        visibleRows,
+        glide,
+        openedId,
+        openableSections,
+        scroll,
+        keyboard,
+      ],
+    );
+
     if (viewModel.rowCount == 0) {
       return switch (snapshot.status) {
-        .loading when loading != null => loading!,
+        .loading => loading,
         .idle ||
         .ready when empty != null && snapshot.errorSummaries.isEmpty => Column(
           mainAxisSize: MainAxisSize.min,
@@ -154,8 +245,11 @@ class SearchTreeResults extends HookConsumerWidget {
     }
 
     final newOrderNotice = controller.newOrderNotice;
-    final list = ClipPath(
-      clipper: VerticalClipper(additionalWidth: 500),
+    final list = ClipRect(
+      // The palette clips what reaches below the list by itself.
+      clipper: VerticalClipper(
+        below: glide != null && newOrderNotice == null ? 500 : 0,
+      ),
       child: NotificationListener<Notification>(
         onNotification: (notification) {
           if (notification is ScrollUpdateNotification ||
@@ -175,29 +269,12 @@ class SearchTreeResults extends HookConsumerWidget {
               if (!guidance.offersNewOrder)
                 SearchGuidanceSliver(guidance: guidance),
             SliverToBoxAdapter(key: groupsStart),
-            for (var i = 0; i < viewModel.groups.length; i++)
-              SearchTreeSectionSliver(
-                key: ValueKey(
-                  viewModel.groups[i].section?.key ?? "root_group:$i",
-                ),
-                group: viewModel.groups[i],
-                rowRenderers: rowRenderers,
-                visibleRows: visibleRows,
-                opened:
-                    openedId != null &&
-                    viewModel.groups[i].section?.id == openedId,
-                onOpenChanged: !openableSections
-                    ? null
-                    : (group, section) => section.id == openedId
-                          ? closeSection()
-                          : openSection(group, section.id),
-              ),
-            SliverToBoxAdapter(child: SizedBox(height: context.spacing.space2)),
+            ...groups,
           ],
         ),
       ),
     );
-    return Focus(
+    final results = Focus(
       focusNode: resultsNode,
       includeSemantics: false,
       child: Column(
@@ -209,7 +286,34 @@ class SearchTreeResults extends HookConsumerWidget {
         ],
       ),
     );
+    return switch (layout) {
+      SearchResultLayout.palette => ExcludeSemantics(
+        excluding: stale,
+        child: IgnorePointer(ignoring: stale, child: results),
+      ),
+      SearchResultLayout.inline => results.fadeInSoftly(context),
+    };
   }
+}
+
+/// Moves results to their new place whenever [keys] change, or returns null
+/// when it is not [active].
+RowGlide? _useRowGlide(List<String> keys, {required bool active}) {
+  final context = useContext();
+  // Results that change behind something else are in place when it goes away.
+  final still =
+      MediaQuery.disableAnimationsOf(context) ||
+      !TickerMode.valuesOf(context).enabled;
+  final vsync = useSingleTickerProvider();
+  final glide = useMemoized(() => RowGlide(vsync: SteadyTickers(vsync)));
+  useEffect(() => glide.dispose, [glide]);
+  final shown = Object.hashAll(keys);
+  final previous = usePrevious(shown);
+  useMemoized(() {
+    if (previous == null || !active) return;
+    glide.start(still ? Duration.zero : const Duration(milliseconds: 420));
+  }, [shown]);
+  return active ? glide : null;
 }
 
 /// Where a list was when one of its groups was opened as a full list.
@@ -262,9 +366,10 @@ class SearchNewOrderNotice extends ConsumerWidget {
               ),
             ),
             SizedBox(width: context.spacing.space2),
-            TextButton(
+            Button(
+              label: searchNewOrderLabel,
+              strength: ButtonStrength.plain,
               onPressed: () => ref.read(searchProvider)!.showNewOrder(),
-              child: const Text(searchNewOrderLabel),
             ),
           ],
         ),
@@ -275,9 +380,8 @@ class SearchNewOrderNotice extends ConsumerWidget {
 
 /// Displays one source error summary above the result groups.
 ///
-/// Warning and error severities select distinct admonition treatments. The
-/// resizing header keeps long messages compact until the user needs their full
-/// content.
+/// The resizing header keeps long messages compact until the user needs their
+/// full content.
 class SearchErrorSummarySliver extends StatelessWidget {
   const SearchErrorSummarySliver({required this.error, super.key});
 
@@ -285,19 +389,10 @@ class SearchErrorSummarySliver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Padding childBuilder() => Padding(
+    Widget childBuilder() => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.0),
-      child: LabeledMessage(
-        label: error.sourceLabel,
-        message: error.message,
-        messageStyle: Theme.of(context).textTheme.bodySmall,
-      ),
+      child: _NoticeMessage(label: error.sourceLabel, message: error.message),
     );
-    final Widget admition = switch (error.severity) {
-      SearchErrorSeverity.warning => Admonition.warning(child: childBuilder()),
-      SearchErrorSeverity.error => Admonition.danger(child: childBuilder()),
-    };
-
     return SliverPadding(
       padding: EdgeInsets.symmetric(vertical: context.spacing.space1),
       sliver: SliverResizingHeader(
@@ -305,10 +400,25 @@ class SearchErrorSummarySliver extends StatelessWidget {
           child: LabeledMessage(label: error.sourceLabel),
         ),
         maxExtentPrototype: Admonition.danger(child: childBuilder()),
-        child: admition,
+        child: Admonition.danger(child: childBuilder()),
       ),
     );
   }
+}
+
+/// A labeled message in the full text color of the notice around it.
+class _NoticeMessage extends StatelessWidget {
+  const _NoticeMessage({required this.label, required this.message});
+
+  final String? label;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) => LabeledMessage(
+    label: label,
+    message: message,
+    messageStyle: Theme.of(context).textTheme.bodySmall,
+  );
 }
 
 /// Displays non blocking guidance supplied by a search source.
@@ -322,11 +432,8 @@ class SearchGuidanceSliver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget childBuilder() => LabeledMessage(
-      label: guidance.title,
-      message: guidance.description,
-      messageStyle: Theme.of(context).textTheme.bodySmall,
-    );
+    Widget childBuilder() =>
+        _NoticeMessage(label: guidance.title, message: guidance.description);
     final Widget admition = Admonition.info(child: childBuilder());
     return SliverPadding(
       padding: EdgeInsets.symmetric(vertical: context.spacing.space1),
@@ -404,7 +511,11 @@ class _SearchTreeGapRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final loading = ref.watch(searchProvider)!.snapshot.status == .loading;
+    final loading = ref.watch(
+      searchProvider.select(
+        (controller) => controller!.snapshot.status == .loading,
+      ),
+    );
     final borderRadius = context.shapes.mediumBorderRadius;
     return Container(
       height: height,
@@ -414,16 +525,45 @@ class _SearchTreeGapRow extends ConsumerWidget {
         bottom: context.spacing.space1,
       ),
       child: loading
-          ? Semantics(
-              label: searchLoadingSemanticLabel,
-              child: ShimmerBox.rectangle(borderRadius: borderRadius),
-            )
+          ? const Shimmer(label: "results", child: _ResultSample())
           : Material(
               color: Theme.of(context).colorScheme.surfaceContainerLowest,
               borderRadius: borderRadius,
             ),
     );
   }
+}
+
+/// A made up result, for the shapes of a [Shimmer].
+class _ResultSample extends StatelessWidget {
+  const _ResultSample();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: context.spacing.space3,
+    children: [
+      SizedBox(width: context.spacing.space1),
+      const Icones(MaterialSymbols.dns, size: 24),
+      Expanded(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Name of a result",
+              maxLines: 1,
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            Text(
+              "What it is and where it belongs",
+              maxLines: 1,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 class _SearchTreeResultRow extends HookConsumerWidget {
@@ -440,12 +580,17 @@ class _SearchTreeResultRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final focused = useState(false);
-    final controller = ref.watch(searchProvider)!;
     final result = row.result;
+    final layout = SearchResultLayout.of(context);
+    final standing = ref.watch(
+      searchProvider.select(
+        (controller) => SearchResultStanding.of(controller!, result, layout),
+      ),
+    );
+    final controller = ref.watch(searchProvider.notifier)!;
     final activator = searchResultShortcutActivator(row.shortcutNumber);
 
-    final commands = controller.commandsFor(result);
-    final commandState = controller.commandState;
+    final commandState = standing.commandState;
     final commandsBusy = commandState is SearchCommandRunning;
     final commandResults = switch (commandState) {
       SearchCommandIdle() => null,
@@ -457,15 +602,15 @@ class _SearchTreeResultRow extends HookConsumerWidget {
 
     final rowContext = SearchResultRowContext(
       result: result,
-      selected: controller.isSelected(result.id),
-      focused: focused.value || controller.currentPreview?.id == result.id,
+      selected: standing.selected,
+      focused: focused.value || standing.marked,
       loading: commandsBusy && commandConcernsThis,
       onTap: () {
         if (controller.selectionMode == .single) {
           controller.activate(result);
           return;
         }
-        controller.toggleSelected(result.id);
+        controller.pressResult(result.id);
       },
       shortcutActivator: activator,
     );
@@ -477,6 +622,10 @@ class _SearchTreeResultRow extends HookConsumerWidget {
     void execute(SearchCommandId commandId) {
       controller.executeCommand(commandId, resultId: result.id);
     }
+
+    final inPalette = layout == SearchResultLayout.palette;
+    final SearchResultStanding(:verb, :commands, :secondary, :busy) = standing;
+    final showActions = SearchActionsScope.maybeOf(context);
 
     Widget? commandIcon(SearchCommand command) {
       if (commandConcernsThis &&
@@ -543,9 +692,14 @@ class _SearchTreeResultRow extends HookConsumerWidget {
     ]).animate(runningAnimation);
 
     return Padding(
-      padding: EdgeInsets.only(
-        left: context.spacing.space3 + row.depth * context.spacing.space4,
-      ),
+      padding: inPalette
+          ? EdgeInsets.fromLTRB(
+              2 + max(0, row.depth - 1) * context.spacing.space4,
+              0,
+              2,
+              4,
+            )
+          : EdgeInsets.only(left: row.depth * context.spacing.space4),
       child: ScaleTransition(
         scale: scale,
         child: ContextMenuRegion(
@@ -554,7 +708,6 @@ class _SearchTreeResultRow extends HookConsumerWidget {
               MenuItem(
                 label: resolved.command.presentation.label,
                 icon: ElasticSwitcher(child: commandIcon(resolved.command)),
-                color: resolved.command.presentation.color,
                 onPressed:
                     commandsBusy || resolved.state is! SearchCommandEnabled
                     ? null
@@ -564,13 +717,11 @@ class _SearchTreeResultRow extends HookConsumerWidget {
           child: ManagedActionSet(
             shortcuts: [
               ActionShortcut(
-                command: FieldCommands.useResult,
+                command: SearchCommands.useResult,
+                label: verb,
                 priority: 0,
-                show: false,
-                onInvoke:
-                    controller.isBusy ||
-                        controller.activationState(result)
-                            is! SearchActivationEnabled
+                show: inPalette && verb != null,
+                onInvoke: busy || verb == null
                     ? null
                     : (_) => controller.activate(result),
               ),
@@ -580,17 +731,28 @@ class _SearchTreeResultRow extends HookConsumerWidget {
               descendantsAreTraversable: true,
               onFocusChange: (hasFocus) {
                 focused.value = hasFocus;
-                if (!hasFocus) return;
-                Scrollable.ensureVisible(
-                  context,
-                  alignment: 0.5,
-                  alignmentPolicy: .explicit,
-                  duration: 300.ms,
-                  curve: Curves.easeOutCubic,
-                );
-                controller.preview(result);
+                if (hasFocus) controller.preview(result);
               },
-              child: child,
+              child: !inPalette
+                  ? child
+                  : SearchResultControls(
+                      verb: verb,
+                      actions: [
+                        for (final resolved in secondary)
+                          SearchResultControl(
+                            label: resolved.command.presentation.label,
+                            icon: resolved.command.presentation.icon,
+                            onPressed:
+                                busy || resolved.state is! SearchCommandEnabled
+                                ? null
+                                : () => execute(resolved.command.id),
+                          ),
+                      ],
+                      onMore: secondary.isEmpty || showActions == null
+                          ? null
+                          : () => showActions(result),
+                      child: child,
+                    ),
             ),
           ),
         ),
@@ -608,10 +770,14 @@ class SearchTreeSectionSliver extends ConsumerWidget {
     required this.group,
     required this.rowRenderers,
     required this.visibleRows,
+    this.glide,
     this.opened = false,
     this.onOpenChanged,
     super.key,
   });
+
+  /// Moves the rows of all groups as one.
+  final RowGlide? glide;
 
   final SearchTreeTopLevelGroup group;
   final Map<String, SearchResultRowBuilder> rowRenderers;
@@ -629,13 +795,12 @@ class SearchTreeSectionSliver extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final section = group.section;
     final onOpenChanged = this.onOpenChanged;
-    return SliverPadding(
-      padding: EdgeInsets.only(bottom: context.spacing.space2),
-      sliver: SliverMainAxisGroup(
-        slivers: [
-          if (section != null)
-            PinnedHeaderSliver(
-              child: SearchTreeSectionHeader(
+    return SliverMainAxisGroup(
+      slivers: [
+        if (section != null)
+          PinnedHeaderSliver(
+            child: _gliding(
+              SearchTreeSectionHeader(
                 row: section,
                 onToggle: () =>
                     ref.read(searchProvider)!.toggleSection(section.id),
@@ -645,13 +810,19 @@ class SearchTreeSectionSliver extends ConsumerWidget {
                     : () => onOpenChanged(context, section),
               ),
             ),
-          SearchTreeAnimatedBody(
-            rows: group.rows,
-            rowRenderers: rowRenderers,
-            visibleRows: visibleRows,
           ),
-        ],
-      ),
+        SearchTreeAnimatedBody(
+          rows: group.rows,
+          rowRenderers: rowRenderers,
+          visibleRows: visibleRows,
+          glide: glide,
+        ),
+      ],
     );
   }
+
+  Widget _gliding(Widget header) => switch (glide) {
+    final glide? => Gliding(glide: glide, child: header),
+    null => header,
+  };
 }

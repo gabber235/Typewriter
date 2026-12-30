@@ -28,11 +28,13 @@ import com.typewritermc.events.VariableOverride
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.chain.chained
 import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.execution.toldOf
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.PROTAGONIST_TYPE_ID
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -58,6 +60,7 @@ import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.LeaveOverrides
+import com.typewritermc.stored.OverrideInForce
 import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.ServerRun
 import com.typewritermc.stored.StoredCodec
@@ -145,7 +148,12 @@ private class HuntingRealm(
         server: ServerRun = LOBBY,
     ) {
         val read =
-            ToldValue(DataValue.serializer.toJsonCode(DataValue.IntegerWrapper("$value")), because.map { hunt.named(it).toResourceId() })
+            ToldValue(
+                DataValue.serializer.toJsonCode(DataValue.IntegerWrapper("$value")),
+                because.map {
+                    OverrideInForce(hunt.named(it).toResourceId(), InstancePath())
+                },
+            )
         val values = if (because.isEmpty()) emptyMap() else mapOf("" to read)
         commit(TellOverrides(server, listOf(ToldOverrides(checkNotNull(toldOf(place("kills", HUNTER))), listOf(server), values))))
     }
@@ -418,7 +426,7 @@ val VariableEventsTest by testSuite {
                     val row = address("kills").let { kills -> StoredAddress(kills.declaration, kills.keys.mapValues { setOf(unknown) }) }
                     val view = store.view("first", emptyMap())
                     view.set(row, store.get(address("kills")))
-                    view.subscribe(row, StoredFollowing(setOf(row), listOf(hunt.named("hundred").value)))
+                    view.subscribe(row, StoredFollowing(setOf(row), listOf(hunt.named("hundred").chained)))
                     store.commit(StoredSubmission("other", 1), view.result()) shouldBe StoredCommit.Decided(Committed)
                     drain()
                     val said = store.refusals(10).map { "Invalid stored payload" in it.reason }

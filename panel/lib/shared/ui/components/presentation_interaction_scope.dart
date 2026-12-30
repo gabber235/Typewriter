@@ -18,6 +18,9 @@ abstract class PresentationInteraction with _$PresentationInteraction {
     /// The resource is the one open in the workspace.
     @Default(false) bool routed,
 
+    /// Somebody writes on the item where it stands.
+    @Default(false) bool writing,
+
     /// A dragged resource hovers this item and at least one drop offer
     /// accepts it.
     @Default(false) bool dropAccepted,

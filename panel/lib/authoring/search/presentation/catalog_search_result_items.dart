@@ -7,15 +7,29 @@ Widget buildAuthoringCreationSearchResultItem(SearchResultRowContext row) {
   final description = option.disabledReason ?? display?.description.trim();
   return SearchResultRow(
     row: row,
-    density: SearchResultDensity.card,
+    density: SearchResultDensity.row,
     accent: display?.searchResultAccent,
     leading: icon?.iconValue == null
         ? const Icon(Icons.add)
         : ResourceIcon(icon: icon),
-    kindLabel: "resource",
+    kindLabel: option.kind,
     title: option.label,
+    available: option.disabledReason == null,
     footer: description == null || description.isEmpty
         ? null
         : SearchResultDescription(description: description),
   );
 }
+
+Widget buildSaveSearchResultItem(SearchResultRowContext row) => SearchResultRow(
+  row: row,
+  density: SearchResultDensity.row,
+  leading: const Icon(Icons.bookmark_add_outlined),
+  kindLabel: savedSearchSelector.label,
+  title: saveSearchResultType.label,
+  footer: SearchResultDescription(
+    description:
+        'As "${(row.result.payload as SavableSearch).name}". '
+        "It also finds what matches later",
+  ),
+);

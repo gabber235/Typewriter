@@ -55,9 +55,9 @@ void main() {
       includeAlpha: true,
     );
 
-    await panel.field("").type("123");
+    await panel.field("").typeAndRest("123");
 
-    expect(find.textContaining("six RGB or eight ARGB"), findsOneWidget);
+    expect(find.textContaining("Write a color such as"), findsOneWidget);
     expect(panel.field("").value, "123");
     expect(color(), initial);
   });
@@ -103,10 +103,9 @@ void main() {
     expect(clipboardText, "#807C4DFF");
 
     await panel.press(LogicalKeyboardKey.keyF);
-    expect(find.tooltip("Remove from favorites"), findsOneWidget);
-
     await panel.press(LogicalKeyboardKey.keyP);
     expect(panel.shows(area), isTrue);
+    expect(find.tooltip("Remove from favorites"), findsOneWidget);
   });
 
   testWidgets("HSV surface keeps the top right hue fully bright", (
@@ -118,8 +117,8 @@ void main() {
       RepaintBoundary(
         key: boundaryKey,
         child: SizedBox(
-          width: 200,
-          height: 100,
+          width: 400,
+          height: 200,
           child: ColorArea(
             color: HSVColor.fromAHSV(1, 0, 0.5, 0.5),
             onChanged: (_) {},
@@ -134,7 +133,11 @@ void main() {
     final pixel = await tester.runAsync(() async {
       final image = await boundary.toImage();
       final bytes = await image.toByteData();
-      final value = bytes!.getUint32((image.width + 198) * 4);
+      // The nearest pixel that the round corner leaves whole.
+      const inset = 4;
+      final value = bytes!.getUint32(
+        (inset * image.width + image.width - inset) * 4,
+      );
       image.dispose();
       return value;
     });
@@ -173,7 +176,69 @@ void main() {
     expect(color.saturation, 0);
     await panel.press(LogicalKeyboardKey.arrowRight);
 
-    expect(color.saturation, closeTo(0.01, 0.001));
+    expect(color.saturation, closeTo(0.02, 0.001));
+  });
+
+  testWidgets("small steps add up in a color too dark to hold them", (
+    tester,
+  ) async {
+    var color = const Color(0xFF140A0A);
+    final panel = await tester.showComponent(
+      StatefulBuilder(
+        builder: (context, setState) => SizedBox(
+          width: 200,
+          height: 100,
+          child: ColorArea(
+            autofocus: true,
+            color: HSVColor.fromColor(color),
+            onChanged: (next) => setState(() => color = next.toColor()),
+          ),
+        ),
+      ),
+    );
+    await panel.press(LogicalKeyboardKey.enter);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyL);
+    for (var step = 0; step < 9; step++) {
+      await tester.pump();
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyL);
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyL);
+    await panel.settle();
+
+    expect(HSVColor.fromColor(color).saturation, closeTo(0.7, 0.03));
+  });
+
+  testWidgets("the keyboard walks out of the swatches at their edge", (
+    tester,
+  ) async {
+    final chosen = <int>[];
+    final panel = await tester.showComponent(
+      SizedBox(
+        width: 100,
+        child: Column(
+          children: [
+            Button(label: "Above", autofocus: true, onPressed: () {}),
+            ColorSwatchGrid(
+              label: "Recent colors",
+              colors: const [0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF],
+              onSelected: chosen.add,
+            ),
+            Button(label: "Below", onPressed: () => chosen.add(0)),
+          ],
+        ),
+      ),
+    );
+
+    await panel.press(LogicalKeyboardKey.arrowDown);
+    await panel.press(LogicalKeyboardKey.keyJ);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(chosen, hasLength(1));
+    expect(chosen.last, isIn([0xFF0000FF, 0xFFFFFFFF]));
+
+    await panel.press(LogicalKeyboardKey.arrowDown);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(chosen.last, 0);
   });
 
   testWidgets("channel slider implements keyboard bounds", (tester) async {
@@ -252,11 +317,12 @@ void main() {
       ),
     );
 
-    await tester.tap(panel.labeled("Color #FFFF0000"));
+    await panel.tapOn(panel.labeled("Color #FFFF0000"));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();
+    await panel.settle();
     expect(colors, [0xFF00FF00, 0xFFFF0000, 0xFF0000FF]);
 
     await panel.press(LogicalKeyboardKey.delete);

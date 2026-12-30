@@ -20,6 +20,12 @@ import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.root
 import com.typewritermc.authoring.rootPosition
+import com.typewritermc.formula.books.LinkEnd
+import com.typewritermc.formula.books.endOf
+import com.typewritermc.formula.books.isA
+import com.typewritermc.formula.chain.outlet
+import com.typewritermc.library.BookUseDefinition
+import com.typewritermc.library.PageElements
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.Resolution
@@ -207,7 +213,7 @@ object ResourceValueMapper {
             }.toList()
 
     /**
-     * Judges [occurrence] on its own: [resources] holds at least its two ends,
+     * Judges [occurrence] on its own: [resources] holds at least its two ends and the inlets and uses between them,
      * and [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be.
      */
     fun judgeLink(
@@ -233,25 +239,23 @@ object ResourceValueMapper {
         catalog: CheckedCatalog?,
     ): LinkJudgement {
         val candidates = byEndpoint[occurrence.id.endpoint].orEmpty()
-        if (candidates.size != 1) {
-            val code = if (candidates.isEmpty()) "unknown_endpoint" else "ambiguous_endpoint"
+        val end = catalog?.endOf(occurrence.target, resources::get)
+        nowhere(occurrence, candidates.size, resources, end)?.let { code ->
             return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = code))
-        }
-        if (occurrence.target.resource !in resources) {
-            return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = "target_resource_missing"))
         }
         val (contract, slot) = candidates.single()
         val (sourceEndpoint, targetEndpoint) = contract.ends(slot)
-        if (catalog != null) {
+        if (catalog != null && end != null) {
             endTypeProblem(
                 occurrence,
                 resources,
+                end,
                 sourceEndpoint,
                 targetEndpoint,
                 catalog,
             )?.let { return LinkJudgement(occurrence, problem = it) }
         }
-        val fit = catalog?.let { slotFit(occurrence, resources, targetEndpoint, it) }
+        val fit = if (catalog == null || end == null) null else slotFit(occurrence, resources, end, targetEndpoint, catalog)
         val expected = targetEndpoint.id
         val oppositeLocation = occurrence.target.opposite?.let { ValueLocation(resource = occurrence.target.resource, path = it) }
         val opposite = oppositeLocation?.let { oppositeAt(it, expected) }
@@ -265,27 +269,52 @@ object ResourceValueMapper {
         return LinkJudgement(occurrence, projection = occurrence.projection(contract, slot, opposite), fit = fit)
     }
 
+    /** Why a link leads nowhere, whatever it leads to: its endpoint, its target or the inlet it goes through is not there. */
+    private fun nowhere(
+        occurrence: LinkOccurrence,
+        relations: Int,
+        resources: Map<ResourceId, AuthoringRecord>,
+        end: LinkEnd?,
+    ): String? =
+        when {
+            relations == 0 -> "unknown_endpoint"
+            relations > 1 -> "ambiguous_endpoint"
+            occurrence.target.resource !in resources -> "target_resource_missing"
+            else -> (end as? LinkEnd.Broken)?.code
+        }
+
     /** The problem of a link whose source or target is not of its endpoints' resource types, or null when both are. */
     private fun endTypeProblem(
         occurrence: LinkOccurrence,
         resources: Map<ResourceId, AuthoringRecord>,
+        end: LinkEnd,
         sourceEndpoint: EndpointDefinition,
         targetEndpoint: EndpointDefinition,
         catalog: CheckedCatalog,
     ): ValueProblem? {
         val code =
             when {
-                !resources.getValue(occurrence.source).matches(sourceEndpoint.resource.widest(), catalog) -> "source_resource_type_mismatch"
+                !occurrence.isBehindOutlet(resources, catalog) &&
+                    !resources.getValue(occurrence.source).matches(sourceEndpoint.resource.widest(), catalog) -> {
+                    "source_resource_type_mismatch"
+                }
 
-                !resources
-                    .getValue(
-                        occurrence.target.resource,
-                    ).matches(targetEndpoint.resource.widest(), catalog) -> "target_resource_type_mismatch"
+                end is LinkEnd.At && !end.record.matches(targetEndpoint.resource.widest(), catalog) -> {
+                    "target_resource_type_mismatch"
+                }
 
-                else -> return null
+                else -> {
+                    return null
+                }
             }
         return ValueProblem(location = occurrence.id.location, code = code)
     }
+
+    /** Whether a use of a book stores this link for one of the outlets in it, so that what leads into that outlet holds it. */
+    private fun LinkOccurrence.isBehindOutlet(
+        resources: Map<ResourceId, AuthoringRecord>,
+        catalog: CheckedCatalog,
+    ): Boolean = id.location.path.outlet != null && resources.getValue(source).isA(BookUseDefinition.id, catalog)
 
     /**
      * Whether the link fits its slot, a judgement against the holder's current schema; the link still projects. A link
@@ -296,6 +325,7 @@ object ResourceValueMapper {
     private fun slotFit(
         occurrence: LinkOccurrence,
         resources: Map<ResourceId, AuthoringRecord>,
+        end: LinkEnd,
         targetEndpoint: EndpointDefinition,
         catalog: CheckedCatalog,
     ): ValueProblem? {
@@ -311,7 +341,7 @@ object ResourceValueMapper {
                     "endpoint_binding_cardinality_mismatch"
                 }
 
-                !resources.getValue(occurrence.target.resource).matches(declared.target, catalog) -> {
+                end is LinkEnd.At && !end.record.matches(declared.target, catalog) && !end.isUseOn(targetEndpoint, catalog) -> {
                     "binding_target_type_mismatch"
                 }
 
@@ -321,6 +351,15 @@ object ResourceValueMapper {
             }
         return ValueProblem(location = occurrence.id.location, code = code)
     }
+
+    /**
+     * Whether this is the use of a book as the element of a page, at the end [endpoint] of the link that says so. What a page
+     * type holds follows from the types it names, but where a use can stand follows from the inlets and outlets of its book.
+     */
+    private fun LinkEnd.At.isUseOn(
+        endpoint: EndpointDefinition,
+        catalog: CheckedCatalog,
+    ): Boolean = endpoint.id == PageElements.contract.second.id && record.isA(BookUseDefinition.id, catalog)
 
     /** The slot a link at [path] of [record] fills, stored there yet or not; null where its type declares no link. */
     fun linkSlot(
@@ -589,6 +628,7 @@ private fun LinkOccurrence.projection(
             second = target.resource,
             firstLocation = id.location.path,
             secondLocation = opposite?.id?.location?.path,
+            inlet = target.inlet,
         )
     } else {
         LinkProjection(
@@ -597,6 +637,7 @@ private fun LinkOccurrence.projection(
             second = source,
             firstLocation = opposite?.id?.location?.path,
             secondLocation = id.location.path,
+            inlet = target.inlet,
         )
     }
 

@@ -31,6 +31,7 @@ import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.execution.toldOf
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
@@ -66,6 +67,7 @@ import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.KeepServerOn
+import com.typewritermc.stored.OverrideInForce
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.ServerRun
@@ -208,7 +210,16 @@ private class ForgingRealm(
     /** Has the server `lobby` tell that `fair` reads as the moment after [passed] because of an override, or as saved without one. */
     fun tellFair(passed: Duration?) {
         val moment = passed?.let { DataValue.timestamp(clock.instant().toKotlinInstant() + it) }
-        val values = moment?.let { mapOf("" to ToldValue(DataValue.serializer.toJsonCode(it), listOf(AuthorResourceId("override")))) }
+        val values =
+            moment?.let {
+                mapOf(
+                    "" to
+                        ToldValue(
+                            DataValue.serializer.toJsonCode(it),
+                            listOf(OverrideInForce(AuthorResourceId("override"), InstancePath())),
+                        ),
+                )
+            }
         val fair = variableValue(ResourceIdentity<Variable<Unit, Any>>(smithy.named.getValue("fair").toResourceId()), Unit).place
         write(TellOverrides(LOBBY, listOf(ToldOverrides(checkNotNull(toldOf(fair)), listOf(LOBBY), values.orEmpty()))))
     }
@@ -811,7 +822,7 @@ val DeadlineEventsTest by testSuite {
                     val told = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { store.outcomes.first() }
                     after(10.minutes)
                     val outcome = withTimeout(10_000) { told.await() }
-                    outcome.event.entry shouldBe smithy.named.getValue("finished").value
+                    outcome.event.entry.resource.value shouldBe smithy.named.getValue("finished").value
                     outcome.event.owner shouldBe owner
                     outcome.event.given.keys shouldBe setOf("protagonist", "value")
                     outcome.refusal shouldBe null

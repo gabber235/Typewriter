@@ -85,7 +85,7 @@ internal fun Checker.fieldType(
 ): TypeUse? {
     val record = recordBehind(type)
     if (record == ERROR) return ERROR
-    if (environment.thingOf(record) != null) return null
+    if (environment.thingOf(record) != null || environment.bookOfUse(record) != null) return null
     definitionBehind(record)?.let { return openFieldType(it, name, at) }
     val field = schema(record)?.fields?.firstOrNull { it.key == name } ?: return null
     return normalize(readType(field.type))

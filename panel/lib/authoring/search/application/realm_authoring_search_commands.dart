@@ -31,7 +31,7 @@ SearchCommand _openAuthoringCommand<T extends Object>({
   required SearchHostEffect Function(T value) effect,
 }) => SearchCommand.single<T>(
   id: id,
-  presentation: const SearchCommandPresentation(label: "Open"),
+  presentation: openAction.presentation,
   matcher: SearchResultMatcher(type),
   execute: (context, value, target) async =>
       SearchCommandResult.completed(hostEffects: [effect(value)]),

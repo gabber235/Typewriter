@@ -1415,7 +1415,10 @@ private class LinkNativeBinding(
     override fun encode(value: Ref<*, *>): DataValue =
         DataValue.named(
             application,
-            DataValue.createLink(endpoint = endpoint, target = LinkTarget(resource = value.target.toSkir(), opposite = value.opposite)),
+            DataValue.createLink(
+                endpoint = endpoint,
+                target = LinkTarget(resource = value.target.toSkir(), opposite = value.opposite, inlet = value.inlet?.toSkir()),
+            ),
         )
 
     override fun decode(value: CompleteValue): Ref<*, *> {
@@ -1424,7 +1427,11 @@ private class LinkNativeBinding(
             throw NativeBindingException("wrong_link_endpoint", "The authored link endpoint does not match its native binding.")
         }
         val target = link.value.target
-        return Ref<RelationshipEndpoint<Resource, Resource>, Resource>(target.resource.toResourceId(), target.opposite)
+        return Ref<RelationshipEndpoint<Resource, Resource>, Resource>(
+            target.resource.toResourceId(),
+            target.opposite,
+            target.inlet?.toResourceId(),
+        )
     }
 
     override fun fromValue(
@@ -1460,8 +1467,11 @@ fun NativeBinding<*>.toValueAny(
     return (this as NativeBinding<Any?>).toValue(value, values)
 }
 
-private val VAR_DEFINITION: TypeDefinitionId = TypeDefinitionId.declared(VAR_TYPE_ID)
-private val VAR_VALUE: TypeDefinitionId = VAR_DEFINITION.member("Value")
+/** The definition of Var. */
+internal val VAR_DEFINITION: TypeDefinitionId = TypeDefinitionId.declared(VAR_TYPE_ID)
+
+/** The case of Var that holds a value as written. */
+internal val VAR_VALUE: TypeDefinitionId = VAR_DEFINITION.member("Value")
 
 /** Where a value handed to a binding stands: it belongs to no resource. */
 private val NATIVE_VALUE = ResourceId("native")

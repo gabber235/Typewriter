@@ -183,6 +183,7 @@ panel/lib/infrastructure/messaging/generated/skirout/
 backend/wasmcloud-utils/src/skirout/
 backend/wasmcloud-utils/src/transport_routes/skirout/
 panel/testkit/lib/src/shared/editors/presentation/compiled_sdk_control_fixture.dart
+panel/testkit/lib/src/authoring/example_realm_data.dart
 services/runtime/realm/src/test/resources/creation/
 skir-src/transport/v1/fixtures/frames.json
 services/protocol/src/main/kotlin/skirout/

@@ -43,18 +43,10 @@ class DateTimeFields extends HookWidget {
         children: [
           Row(
             children: [
-              const Icones(MaterialSymbols.schedule_rounded, size: 18),
-              SizedBox(width: context.spacing.space2),
-              Text("Time", style: Theme.of(context).textTheme.titleSmall),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
               const Expanded(child: _TimeFieldLabel("Hour")),
-              const SizedBox(width: 28),
+              const SizedBox(width: 18),
               const Expanded(child: _TimeFieldLabel("Minute")),
-              const SizedBox(width: 28),
+              const SizedBox(width: 18),
               const Expanded(child: _TimeFieldLabel("Second")),
             ],
           ),
@@ -117,7 +109,11 @@ class _TimeFieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(left: 2),
-    child: Text(label, style: Theme.of(context).textTheme.labelSmall),
+    child: Text(
+      label,
+      style: Theme.of(context).textTheme.labelSmall
+          ?.copyWith(color: context.colors.contentSecondary),
+    ),
   );
 }
 
@@ -128,8 +124,10 @@ class _TimeSeparator extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = DefaultTextStyle.of(context).style.color;
     return SizedBox(
-      width: 28,
-      height: 52,
+      width: 18,
+      // As high as a field, so the dots stay beside the value when an error
+      // makes the row higher.
+      height: controlHeight,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -243,27 +241,29 @@ class _TimeNumberField extends HookWidget {
             value: value,
             controller: controller,
             inputFieldController: inputFieldController,
-            name: label.toLowerCase(),
             readOnly: !enabled,
-            selectAllOnFocus: true,
-            deserialize: (value) => value.toString().padLeft(2, "0"),
-            serialize: (draft) {
-              final parsed = int.tryParse(draft);
-              if (parsed == null || parsed < 0 || parsed > maximum) {
-                throw FormatException("Enter a value from 0 to $maximum");
-              }
-              return parsed;
-            },
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(2),
-            ],
-            textAlign: TextAlign.center,
+            format: FieldFormat.by(
+              name: label.toLowerCase(),
+              write: (value) => value.toString().padLeft(2, "0"),
+              read: (draft) {
+                final parsed = int.tryParse(draft);
+                if (parsed == null || parsed < 0 || parsed > maximum) {
+                  throw FormatException("Enter a value from 0 to $maximum");
+                }
+                return parsed;
+              },
+              entry: TextEntry(
+                selectsAll: true,
+                formatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+              ),
+            ),
             onChanged: updateDraft,
-            decoration: const InputDecoration(
-              hintText: "00",
-              prefixIcon: SizedBox.shrink(),
-              prefixIconConstraints: BoxConstraints(),
+            look: const FieldLook(
+              hint: "00",
+              shape: FieldShape(align: TextAlign.center),
             ),
           ),
         ),

@@ -14,7 +14,10 @@ final panelModules = PanelModuleGraph({
   "shared/hooks": ["shared/utilities"],
   "shared/navigation": ["shared/utilities"],
   "shared/shortcuts": ["shared/hooks"],
-  "infrastructure/session": ["shared/navigation"],
+  "infrastructure/session": [
+    "shared/navigation",
+    "infrastructure/observability",
+  ],
   "infrastructure/messaging": [
     "infrastructure/session",
     "infrastructure/observability",
@@ -37,7 +40,7 @@ final panelModules = PanelModuleGraph({
   "authoring": ["shared/inspector"],
   "features/auth": ["shared/shell"],
   "features/services": ["shared/inspector", "shared/shell"],
-  "features/members": ["shared/shell"],
+  "features/members": ["shared/inspector", "shared/shell"],
   "features/realms": ["authoring", "features/services"],
   "features/organizations": ["features/realms", "features/members"],
   "app": ["features/auth", "features/organizations"],
@@ -129,11 +132,7 @@ final class PanelModuleGraph {
 
 /// The files directly below lib/ that belong to a module. Any other root file
 /// belongs to no module, so the architecture test reports it.
-const _rootFiles = {
-  "main.dart": "app",
-  "dependencies.dart": "dependencies",
-  "dependencies_io_stub.dart": "dependencies",
-};
+const _rootFiles = {"main.dart": "app", "dependencies.dart": "dependencies"};
 
 PanelModule moduleOf(String libraryPath) =>
     panelModules.tryModuleOf(libraryPath) ??

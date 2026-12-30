@@ -19,7 +19,7 @@ void main() {
       find.textContaining("Changes to 'Story Realm' are paused"),
       findsOneWidget,
     );
-    expect(panel.shows("4m ago"), isTrue);
+    expect(panel.shows("Last seen 4m ago"), isTrue);
     expect(panel.shows("Check again"), isTrue);
   });
 
@@ -38,9 +38,10 @@ void main() {
               connectionState: RealmConnectionState.unavailable,
             ),
             onRetry: () => retries++,
-            child: FilledButton(
+            child: Button(
+              label: "Change realm",
+              strength: ButtonStrength.solid,
               onPressed: () => changes++,
-              child: const Text("Change realm"),
             ),
           ),
         ),

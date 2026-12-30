@@ -1,5 +1,7 @@
 package com.typewritermc.formula.execution
 
+import com.typewritermc.formula.books.BookCopies
+import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.contentOwner
 import com.typewritermc.types.ownsResources
 import com.typewritermc.types.relation
@@ -12,13 +14,19 @@ import skirout.editor.v1.type_catalog.ChosenArgument
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.kernel.v1.resource_id.ResourceId
 
-/** Both hosts use the same resource addresses, type arguments and exported paths. */
+/**
+ * Both hosts use the same resource addresses, type arguments and exported paths, and the same [copies] of what is in
+ * reusable books, which [catalog] tells apart. [imports] says which other books each book can use.
+ */
 class ExecutionRecords(
     input: Collection<CompiledResource>,
     types: List<TypeDefinition>,
     edges: Collection<CompiledEdge>,
     relations: Collection<RelationContract>,
+    catalog: CheckedCatalog,
+    imports: Map<ResourceId, Collection<ResourceId>>,
 ) {
     private val ownership = relations.filter { it.ownsResources }.mapTo(hashSetOf()) { it.id }
     private val owners =
@@ -28,9 +36,10 @@ class ExecutionRecords(
             .groupBy({ it.target }, { it.source })
             .mapValues { (_, sources) -> sources.singleOrNull() }
 
-    fun immediateOwner(key: CompiledResourceKey): CompiledResourceKey? = owners[key]
+    /** What owns the resource with this [key], in the same copy. */
+    fun immediateOwner(key: CompiledResourceKey): CompiledResourceKey? = rootOwners[key.source]?.let { key.copy(source = it) }
 
-    /** Keep instance edges out of the root lookup, including edges that cross into an instance. */
+    /** What owns each resource. A publication holds every book once, so the copies of one resource share its owner. */
     val rootOwners =
         owners
             .mapNotNull { (child, owner) ->
@@ -77,4 +86,7 @@ class ExecutionRecords(
                         types = declared.filter { it.id.contentOwner() == record.key.source },
                     )
             }
+
+    /** The copies that uses of reusable books make of these resources. */
+    val copies = BookCopies(records, rootOwners, catalog, imports)
 }

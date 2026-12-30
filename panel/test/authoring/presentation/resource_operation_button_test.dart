@@ -9,10 +9,10 @@ const _icon =
     '<path fill="currentColor" d="M4 4h16v16H4z"/></svg>';
 
 void main() {
-  for (final (variant, buttonType) in [
-    (skir.ButtonVariant.filled, FilledButton),
-    (skir.ButtonVariant.outlined, OutlinedButton),
-    (skir.ButtonVariant.text, TextButton),
+  for (final variant in [
+    skir.ButtonVariant.filled,
+    skir.ButtonVariant.outlined,
+    skir.ButtonVariant.text,
   ]) {
     testWidgets(
       "${variant.kind.name} shows the declared icon on the button and in the "
@@ -26,7 +26,6 @@ void main() {
           icon: _icon,
           group: skir.OperationGroup.destructive,
           order: 0,
-          confirmation: null,
           tone: skir.HeaderActionTone.destructive,
         );
         final operation = ResourceSelectionOperation(
@@ -59,6 +58,7 @@ void main() {
               drop: null,
             ),
             availability: skir.OperationAvailability.enabled,
+            consequence: null,
           ),
         );
         await tester.pumpPanel(
@@ -72,8 +72,12 @@ void main() {
             ),
           ),
         );
-        final buttonFinder = find.byType(buttonType);
-        expect(buttonFinder, findsOneWidget);
+        final buttonFinder = find.byType(Button);
+        expect(
+          tester.widget<Button>(buttonFinder).strength,
+          ButtonStrength.plain,
+          reason: "Taking something away is never the loudest thing to do",
+        );
         expect(
           semanticsButton("Delete").getSemanticsData().hint,
           "Destructive",
@@ -81,9 +85,10 @@ void main() {
         expect(tester.widget<Icones>(find.byType(Icones)).icon, _icon);
         await tester.tap(buttonFinder, buttons: kSecondaryMouseButton);
         await tester.pumpAndSettle();
-        final menu = tester.widget<MenuItemButton>(find.byType(MenuItemButton));
-        expect(menu.leadingIcon, isA<Icones>());
-        expect((menu.leadingIcon! as Icones).icon, _icon);
+        expect(ContextMenuDriver(tester).entries, ["Delete"]);
+        // The button and its menu entry show the same icon.
+        final icons = tester.widgetList<Icones>(find.byType(Icones));
+        expect(icons.map((icon) => icon.icon), [_icon, _icon]);
         expect(tester.takeException(), isNull);
       },
     );
@@ -109,7 +114,6 @@ void main() {
                   icon: _icon,
                   group: skir.OperationGroup.destructive,
                   order: 0,
-                  confirmation: null,
                   tone: tone,
                 ),
                 disabledReason: disabledReason,
@@ -130,7 +134,7 @@ void main() {
         final button = semanticsButton("An operation with a long label");
         expect(button.isEnabled, isFalse);
         expect(find.tooltip("This view is read only"), findsOneWidget);
-        await tester.tap(find.byType(buttonType));
+        await tester.tap(find.byType(Button));
         await tester.pumpAndSettle();
         expect(invocations, 1);
 

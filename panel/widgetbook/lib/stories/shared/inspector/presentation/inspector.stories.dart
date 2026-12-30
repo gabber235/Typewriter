@@ -20,7 +20,11 @@ final _quest = Tag(
 );
 
 /// The inspector beside a Realm's resources, showing what the user selected.
-@widgetbook.UseCase(name: "Default", type: InspectorScaffold)
+@widgetbook.UseCase(
+  name: "Inspector panel",
+  type: InspectorScaffold,
+  path: "Inspector/Whole inspector",
+)
 Widget inspectorUseCase(BuildContext context) {
   final color = context.knobs.object.segmented(
     label: "Tag color",
@@ -42,10 +46,6 @@ Widget inspectorUseCase(BuildContext context) {
         selected([_resource(_lostVillage.bookId), _resource(tag.tagId)]),
       ],
     }, initial: "A Book and a Tag"),
-    ...context.knobs.traits("Window", {
-      "Desktop": const [],
-      "Compact": const [compact],
-    }),
   ]);
 }
 

@@ -9,9 +9,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class TimelineStyle {
   const TimelineStyle({
     required this.rulerHeight,
-    required this.trackPadding,
-    required this.laneHeight,
-    required this.laneGap,
+    required this.lanes,
     required this.headerPadding,
     required this.minHeaderWidth,
     required this.maxHeaderWidth,
@@ -33,24 +31,16 @@ class TimelineStyle {
     final divider = scheme.outlineVariant;
     return TimelineStyle(
       rulerHeight: 56,
-      trackPadding: 10,
-      laneHeight: 52,
-      laneGap: 8,
+      lanes: const TimelineLanes(height: 52, gap: 8, padding: 10),
       headerPadding: 12,
       minHeaderWidth: 100,
       maxHeaderWidth: 420,
       minPixelsPerFrame: 0.01,
       maxPixelsPerFrame: 56,
-      gridMinorMinSpacing: 12,
-      gridMajorMinSpacing: 80,
-      gridTickSteps: [
-        1,
-        2,
-        5,
-        10,
-        20,
-        40,
-        ...List<int>.generate(8, (i) => pow(2, i).toInt() * 100),
+      gridMinorMinSpacing: 10,
+      gridMajorMinSpacing: 50,
+      gridTickSteps: const [
+        1, 5, 10, 20, 100, 200, 1000, 2000, 10000, 20000, //
       ],
       trailingFrames: 40,
       minSegmentWidth: 24,
@@ -62,25 +52,34 @@ class TimelineStyle {
         rulerBackground: scheme.surfaceContainer,
         trackBackground: scheme.surfaceContainerLowest,
         trackAltBackground: scheme.surfaceContainerLow,
-        gridMinor: divider.withValues(alpha: 0.45),
-        gridMajor: divider.withValues(alpha: 0.9),
+        gridMinor: divider.withValues(alpha: 0.3),
+        gridMajor: divider.withValues(alpha: 0.75),
         headerDivider: divider,
         textMuted: scheme.onSurfaceVariant,
       ),
     );
   }
 
+  /// The frames between two lines that are at least [spacing] pixels apart.
+  int tickStep(double pixelsPerFrame, double spacing) =>
+      gridTickSteps.firstWhereOrNull(
+        (step) => step * pixelsPerFrame >= spacing,
+      ) ??
+      gridTickSteps.last;
+
+  /// The lines at this zoom.
+  TimelineGrid gridAt(double pixelsPerFrame) => TimelineGrid(
+    steps: gridTickSteps,
+    pixelsPerFrame: pixelsPerFrame,
+    smallSpacing: gridMinorMinSpacing,
+    largeSpacing: gridMajorMinSpacing,
+  );
+
   /// The height of the timeline ruler area at the top.
   final double rulerHeight;
 
-  /// Vertical padding above and below each track's lanes.
-  final double trackPadding;
-
-  /// The height of each lane (row) in the timeline.
-  final double laneHeight;
-
-  /// The vertical gap between lanes.
-  final double laneGap;
+  /// The measures of the rows, at every height a person gives them.
+  final TimelineLanes lanes;
 
   /// The padding inside the header area.
   final double headerPadding;
@@ -97,13 +96,13 @@ class TimelineStyle {
   /// The maximum number of pixels per frame for zooming in.
   final double maxPixelsPerFrame;
 
-  /// The minimum pixel spacing target for minor grid lines.
+  /// The pixels between small lines from which they come in.
   final double gridMinorMinSpacing;
 
-  /// The minimum pixel spacing target for major grid lines.
+  /// The pixels between lines from which they grow into large ones.
   final double gridMajorMinSpacing;
 
-  /// The available frame steps used to choose grid line intervals.
+  /// The frames between two lines, for every zoom. Each divides the next.
   final List<int> gridTickSteps;
 
   /// Empty frame extent appended after the last element for navigation.
@@ -150,10 +149,10 @@ class TimelinePalette {
   /// The background color for alternating tracks.
   final Color trackAltBackground;
 
-  /// The color for minor grid lines in the ruler.
+  /// The color of a small line.
   final Color gridMinor;
 
-  /// The color for major grid lines in the ruler.
+  /// The color of a large line.
   final Color gridMajor;
 
   /// The color for dividers between headers and content.
@@ -161,4 +160,10 @@ class TimelinePalette {
 
   /// The color for secondary/muted text.
   final Color textMuted;
+
+  /// The color of [tick], somewhere between a small and a large line.
+  Color lineOf(TimelineTick tick) {
+    final color = Color.lerp(gridMinor, gridMajor, tick.large)!;
+    return color.withValues(alpha: color.a * tick.shown);
+  }
 }

@@ -308,8 +308,8 @@ void main() {
   });
 
   group("picks", () {
-    final followSteve = find.text("Follow what Steve selects");
-    final following = find.text("Following what Steve selects. Select to stop");
+    final followSteve = find.text("Follow Steve");
+    final following = find.text("Following Steve");
 
     void wave(PanelDriver panel, String player, String words) => panel
         .world
@@ -328,24 +328,19 @@ void main() {
       return panel;
     }
 
-    testWidgets("need a chosen player who accepts", (tester) async {
+    testWidgets("need a chosen player", (tester) async {
       final said = <String>[];
       final panel = await open(tester, picks(), said: said);
       expect(
-        find.text("Choose a player to follow what they select"),
+        find.byTooltip("Choose a player to follow what they select").last,
         findsOneWidget,
       );
-      expect(panel.world.requireEngines.invited, isEmpty);
 
       await choose(panel, "Steve");
       wave(panel, "Steve", "before the follow");
       await panel.activateWithKeyboard(followSteve);
-      wave(panel, "Steve", "before the answer");
       await panel.settle();
       expect(said, isEmpty);
-
-      panel.world.requireEngines.accept("Steve");
-      await panel.settle();
       expect(following, findsOneWidget);
       wave(panel, "Steve", "hello");
       wave(panel, "Alex", "not me");
@@ -355,9 +350,7 @@ void main() {
 
     testWidgets("open the picked resource", (tester) async {
       final panel = await follow(tester);
-      panel.world.requireEngines
-        ..accept("Steve")
-        ..pick("Steve", other);
+      panel.world.requireEngines.pick("Steve", other);
 
       await panel.eventually(
         () => expect(Uri.decodeComponent(panel.path), endsWith(other.value)),
@@ -368,9 +361,6 @@ void main() {
     testWidgets("that are equal each count once", (tester) async {
       final said = <String>[];
       final panel = await follow(tester, said: said);
-      panel.world.requireEngines.accept("Steve");
-      await panel.settle();
-
       wave(panel, "Steve", "hello");
       wave(panel, "Steve", "hello");
       await panel.settle();
@@ -384,8 +374,7 @@ void main() {
     ) async {
       final said = <String>[];
       final panel = await follow(tester, said: said);
-      final engines = panel.world.requireEngines..accept("Steve");
-      await panel.settle();
+      final engines = panel.world.requireEngines;
       final open = engines.openViews;
 
       wave(panel, "Steve", "first");
@@ -402,9 +391,6 @@ void main() {
     testWidgets("reach only the pane that followed last", (tester) async {
       final said = <String>[];
       final panel = await follow(tester, said: said);
-      panel.world.requireEngines.accept("Steve");
-      await panel.settle();
-
       final second = <String>[];
       await panel.editDraft(draft(picks()), onStatus: second.add);
       await panel.activateWithKeyboard(followSteve);
@@ -414,7 +400,6 @@ void main() {
 
       expect(second, ["for the other pane"]);
       expect(said, isEmpty);
-      expect(panel.world.requireEngines.invited, hasLength(1));
       await panel.closeAbove();
       expect(followSteve, findsOneWidget);
     });
@@ -422,14 +407,11 @@ void main() {
     testWidgets("stop when another player is chosen", (tester) async {
       final said = <String>[];
       final panel = await follow(tester, said: said);
-      panel.world.requireEngines.accept("Steve");
-      await panel.settle();
-
       await choose(panel, "Alex");
       wave(panel, "Steve", "too late");
       await panel.settle();
 
-      expect(find.text("Follow what Alex selects"), findsOneWidget);
+      expect(find.text("Follow Alex"), findsOneWidget);
       expect(said, isEmpty);
     });
   });

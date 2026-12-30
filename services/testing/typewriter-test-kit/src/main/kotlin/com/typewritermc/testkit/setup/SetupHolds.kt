@@ -4,6 +4,7 @@ import com.typewritermc.events.InteractionContext
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.FieldOf
 import com.typewritermc.formula.FieldOfDefinition
+import com.typewritermc.formula.Fields
 import com.typewritermc.formula.FieldsDefinition
 import com.typewritermc.formula.FilledInput
 import com.typewritermc.formula.FilledInputDefinition
@@ -15,6 +16,7 @@ import com.typewritermc.formula.OneValue
 import com.typewritermc.formula.OneValueDefinition
 import com.typewritermc.formula.Var
 import com.typewritermc.testkit.CatalogEncoder
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.listValue
 import com.typewritermc.types.named
@@ -35,13 +37,33 @@ sealed interface SetupChosen {
 class SetupHolds internal constructor(
     override val stored: (encode: (TypeUse, Any) -> DataValue) -> DataValue,
 ) : Holds(),
-    SetupChosen
+    SetupChosen,
+    SetupStored {
+    override fun placeholder(stored: DataValue): Any = Fields()
+
+    override fun stored(
+        owner: ResourceId,
+        encode: (TypeUse, Any) -> DataValue,
+    ): DataValue = stored(encode)
+}
 
 /** What a part of a setup fills in, which reads as an empty list until the setup is applied. */
 class SetupInputs internal constructor(
     override val stored: (encode: (TypeUse, Any) -> DataValue) -> DataValue,
 ) : List<FilledInput> by emptyList(),
     SetupChosen
+
+/** A field whose content decides the last type argument of the resource that holds it, so only that content can say it. */
+interface SetupStored {
+    /** A value the Kotlin object can hold in the place of [stored], which is what the field stores. */
+    fun placeholder(stored: DataValue): Any
+
+    /** What the field of [owner] stores. */
+    fun stored(
+        owner: ResourceId,
+        encode: (TypeUse, Any) -> DataValue,
+    ): DataValue
+}
 
 /** What a part stores for [chosen]. */
 fun CatalogEncoder.encode(chosen: SetupChosen): DataValue = chosen.stored(::encode)

@@ -340,7 +340,7 @@ private val pulse: FormulaFunction =
         fun live(
             signature: FunctionTypeTemplate,
             all: FormulaFunction? = null,
-        ) = FormulaFunction("pulse", emptyList(), signature, emptySet(), FunctionReads(LiveRead(all)), one.invoke)
+        ) = FormulaFunction("pulse", emptyList(), signature, emptySet(), FunctionReads(LiveRead(all)), invoke = one.invoke)
         live(one.signature, all = live(provider("pulse", result = listType(int)).signature))
     }
 
@@ -418,9 +418,11 @@ class CheckerWorld(
     private val resources: List<WorldResource> = checkerResources,
     private val deleted: Set<ResourceId> = emptySet(),
     private val books: Map<String, List<WorldResource>> = emptyMap(),
+    /** What each reusable book shows of its uses. What naming such a book gives is what a use of it is. */
+    private val reused: Map<WorldResource, List<WorldResource>> = emptyMap(),
 ) : FormulaEnvironment,
     FormulaNames {
-    private val present get() = (resources + books.values.flatten()).filterNot { it.id in deleted }
+    private val present get() = (resources + books.values.flatten() + reused.keys + reused.values.flatten()).filterNot { it.id in deleted }
 
     override fun resolve(use: TypeUse): Resolution<CheckedType> = testCatalog.resolve(use)
 
@@ -430,7 +432,7 @@ class CheckerWorld(
         testCatalog.authoredTypeOf(TypeSelection.of(definition))
 
     override fun inScope(name: String): List<ResourceId> =
-        listOf(resources, books.values.flatten())
+        listOf(resources, books.values.flatten() + reused.keys)
             .map { level -> level.filter { it.name == name && it in present }.map(WorldResource::id) }
             .firstOrNull { it.isNotEmpty() }
             .orEmpty()
@@ -451,7 +453,24 @@ class CheckerWorld(
     override fun reference(target: ResourceId): ReferencedValue? =
         present
             .firstOrNull { it.id == target }
-            ?.let { ReferencedValue(it.naming, it.keys.orEmpty(), it.row, it.fields) }
+            ?.let { ReferencedValue(it.naming, it.keys.orEmpty(), it.row, it.fields, isBook = it in reused) }
+
+    override fun bookOfUse(type: TypeUse): ResourceId? = reused.keys.firstOrNull { it.naming == type }?.id
+
+    override fun reusedIn(target: ResourceId): ResourceId? =
+        reused.entries
+            .firstOrNull { (_, held) -> held.any { it.id == target } }
+            ?.key
+            ?.id
+
+    override val standsIn: ResourceId = ResourceId("here")
+
+    override fun shownOf(book: ResourceId): Map<String, List<ResourceId>> =
+        reused.entries
+            .firstOrNull { it.key.id == book }
+            ?.value
+            .orEmpty()
+            .groupBy(WorldResource::name, WorldResource::id)
 
     override fun isComputed(target: ResourceId): Boolean = present.any { it.id == target && it.computed }
 

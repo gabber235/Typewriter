@@ -45,23 +45,11 @@ extension ServicePresentation on skir.Service {
   /// The last heartbeat reported by the service, when available.
   DateTime? get lastSeen => state?.lastSeen;
 
-  /// A short role label for service presentations.
-  String get label => role.label;
-
   /// The time at which a connected service stops being considered fresh.
   DateTime? get connectionDeadline => state?.nextTimeout;
 
-  /// Whether this identity represents a host service.
-  bool get isHost => role is skir.ServiceRole_hostWrapper;
-
   /// Whether this identity represents a custom service.
   bool get isCustom => role is skir.ServiceRole_customWrapper;
-
-  /// Whether this custom service has the reserved realm role.
-  bool get isRealm => switch (role) {
-    skir.ServiceRole_customWrapper(:final value) => value.name == "realm",
-    _ => false,
-  };
 
   /// The icon used for this service role in the panel.
   IconData get icon => switch (role) {

@@ -241,7 +241,7 @@ internal class ResourceOperationRoutes(
                         invocationId = request.invocation.invocationId,
                         inputRevision = request.inputRevision,
                         edit = result.edit,
-                        confirmation = result.confirmation,
+                        consequence = result.consequence,
                         selection =
                             result.selection?.let(OperationSelectionEffect::ReplaceWrapper)
                                 ?: OperationSelectionEffect.UNCHANGED,

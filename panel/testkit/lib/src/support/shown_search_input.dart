@@ -9,6 +9,7 @@ import "package:typewriter_testkit/src/shared/editors/presentation_builders.dart
 import "package:typewriter_testkit/src/shared/editors/catalog_fixture.dart";
 import "package:typewriter_testkit/src/support/portable_operations.dart";
 import "package:typewriter_testkit/src/support/shown_component.dart";
+import "package:typewriter_testkit/src/shared/portable/skir_colors.dart";
 
 /// A search over the static [choices], keyed by item id, that writes the
 /// chosen one to [target].
@@ -192,6 +193,7 @@ final class SearchInputScenario {
                 target: skir.LinkTarget(
                   resource: skir.ResourceId(value: "resource:$name"),
                   opposite: null,
+                  inlet: null,
                 ),
               )
             : skir.DataValue.wrapStringValue(name),
@@ -252,9 +254,10 @@ final class SearchInputScenario {
                       ? ProjectingHost(host, resources: namedResourceProjection)
                       : host,
                 ),
-                TextButton(
+                Button(
+                  label: "Following field",
+                  strength: ButtonStrength.plain,
                   onPressed: () {},
-                  child: const Text("Following field"),
                 ),
               ],
             ),

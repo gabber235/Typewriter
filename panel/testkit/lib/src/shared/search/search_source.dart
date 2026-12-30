@@ -232,9 +232,9 @@ SearchQueryContext sourceQueryContext(
   return context;
 }
 
-/// A search source the test drives: it remembers every search, preview and
-/// selector completion, emits only the snapshots the test gives it, and
-/// answers previews and completions with what the test sets.
+/// A search source the test drives: it remembers every search and selector
+/// completion, emits only the snapshots the test gives it, and answers
+/// completions with what the test sets.
 final class FakeSearchSource
     implements SearchSource, SearchSelectorCompletionSource {
   /// A source offering [selectors] that emits [initialSnapshot], when given,
@@ -252,14 +252,7 @@ final class FakeSearchSource
   int initializeCount = 0;
   int disposeCount = 0;
   final searches = <SearchQueryContext>[];
-  final previewRequests = <SearchPreviewRequest>[];
   final completionRequests = <SearchSelectorCompletionRequest>[];
-  SearchPreviewRequestResult previewResult =
-      const SearchPreviewRequestResult.data(data: "preview");
-
-  /// What later previews answer with while it is set, so a test controls when
-  /// a preview arrives.
-  Future<SearchPreviewRequestResult>? pendingPreview;
   SearchSelectorCompletionResult completionResult =
       const SearchSelectorCompletionResult();
   Object? completionError;
@@ -276,15 +269,11 @@ final class FakeSearchSource
   @override
   void search(SearchQueryContext context) {
     searches.add(context);
+    if (firstAnswer case final snapshot?) emitSnapshot(snapshot);
   }
 
-  @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
-  ) async {
-    previewRequests.add(request);
-    return pendingPreview ?? previewResult;
-  }
+  /// What it says at once to each search, as sources that take a while do.
+  SearchSourceSnapshot? firstAnswer;
 
   @override
   Future<SearchSelectorCompletionResult> completeSelector(
@@ -324,7 +313,7 @@ final class FakeSearchSource
   }
 }
 
-/// A card result row "Resource" of kind book, as wide as a dropdown, whose
+/// A result row "Resource" of kind book, as wide as a dropdown, whose
 /// body is the button "Inner action". [onRow] runs when the row activates
 /// and [onInner] when the button does.
 Widget innerActionRow({
@@ -334,10 +323,14 @@ Widget innerActionRow({
   width: 360,
   child: SearchResultRow(
     row: searchRowContext(onTap: onRow),
-    density: SearchResultDensity.card,
+    density: SearchResultDensity.row,
     title: "Resource",
     leading: const Icon(Icons.book),
     kindLabel: "book",
-    body: TextButton(onPressed: onInner, child: const Text("Inner action")),
+    body: Button(
+      label: "Inner action",
+      strength: ButtonStrength.plain,
+      onPressed: onInner,
+    ),
   ),
 );

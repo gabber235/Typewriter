@@ -50,9 +50,7 @@ final class CommandScan {
       declared: commands.declared,
       ungrouped: {
         for (final command in commands.declared)
-          if (!commands.grouped.contains(command) ||
-              !commands.listed.contains(command.split(".").first))
-            command,
+          if (!commands.grouped.contains(command)) command,
       },
       unused: {
         for (final command in commands.declared)
@@ -97,7 +95,8 @@ final class CommandScan {
 
 CompilationUnit _parse(String source) => parseString(content: source).unit;
 
-/// Collects the commands of each `...Commands` class and of its group.
+/// Collects the commands of each `...Commands` class, and those that stand in
+/// `commandGroups`.
 final class _DeclaredCommands extends RecursiveAstVisitor<void> {
   final declared = <String>{};
   final directions = <String>{};
@@ -106,33 +105,19 @@ final class _DeclaredCommands extends RecursiveAstVisitor<void> {
   final intents = <String, String>{};
   final grouped = <String>{};
 
-  /// The classes whose group is in `commandGroups`.
-  final listed = <String>{};
-
   @override
   void visitVariableDeclaration(VariableDeclaration node) {
     final owner = node.thisOrAncestorOfType<ClassDeclaration>();
     final value = node.initializer;
     if (owner == null) {
-      if (node.name.lexeme == "commandGroups") {
-        listed.addAll([
-          for (final group in (value as ListLiteral).elements)
-            (group as PrefixedIdentifier).prefix.name,
-        ]);
-      }
+      if (node.name.lexeme == "commandGroups") value?.accept(_Names(grouped));
       return;
     }
     final className = owner.namePart.typeName.lexeme;
     // Without resolution a constructor call reads as a method call.
     if (value is! MethodInvocation) return;
     final type = value.methodName.name;
-    if (type == "CommandGroup") {
-      final commands = value.argumentList.arguments.last as ListLiteral;
-      grouped.addAll([
-        for (final command in commands.elements)
-          "$className.${(command as SimpleIdentifier).name}",
-      ]);
-    } else if (type.endsWith("Command")) {
+    if (type.endsWith("Command")) {
       final name = "$className.${node.name.lexeme}";
       declared.add(name);
       if (type == "DirectionCommand") directions.add(name);
@@ -141,6 +126,16 @@ final class _DeclaredCommands extends RecursiveAstVisitor<void> {
       if (sent.found case final intent?) intents[name] = intent;
     }
   }
+}
+
+/// Collects every name such as `ItemCommands.delete`.
+final class _Names extends RecursiveAstVisitor<void> {
+  _Names(this.found);
+
+  final Set<String> found;
+
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) => found.add(node.name);
 }
 
 /// Finds the intent inside `CommandFlutterIntent(ScrollIntent(...))`.

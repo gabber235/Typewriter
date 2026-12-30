@@ -1,55 +1,176 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Organization services workspace.
+/// The servers of an organization and what runs on them.
 ///
 /// The page watches the projected service list for names that include unsaved
-/// identity edits, while topology remains an independent live projection. The
-/// registration control submits a repository request through local work; this
-/// route composes loading and error states around both projections.
+/// identity edits, while topology remains an independent live projection. As
+/// long as there is nothing to show, the page is the guide that connects the
+/// first server.
 @RoutePage()
-class ServicesPage extends ConsumerWidget {
+class ServicesPage extends HookConsumerWidget {
   const ServicesPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final servicesAsync = ref.watch(projectedServicesProvider);
     final topologyAsync = ref.watch(organizationTopologyProvider);
+    // The guide of the first server stays until a person has read its end.
+    final finishing = useState(false);
+    final finder = useMemoized(GraphGuide.new);
+    useEffect(() => finder.dispose, [finder]);
+    final services = servicesAsync.value;
+    final topology = topologyAsync.value;
+    final guiding =
+        finishing.value ||
+        (services != null &&
+            topology != null &&
+            ServicesGraph.isEmpty(services, topology));
 
-    return Pane(
+    return PagePane(
       id: "services",
-      primary: true,
-      borderRadius: context.shapes.largeBorderRadius,
-      margin: EdgeInsets.only(
-        top: context.spacing.space2,
-        left: context.spacing.space2,
-        right: context.isMobile ? context.spacing.space2 : 0,
-      ),
       child: Section(
         margin: EdgeInsets.zero,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Stack(
           children: [
-            const PageHeading(
-              title: "Services",
-              subtext: "Connect services, then inspect every host and runtime from one workspace.",
-            ),
-            Padding(
-              padding: EdgeInsets.all(context.spacing.space4),
-              child: const RegistrationTokenInput(),
-            ),
-            Expanded(
-              child: servicesAsync(
-                name: "Services",
-                builder: (services) => topologyAsync(
-                  name: "Runtime topology",
-                  builder: (topology) =>
-                      ServicesGraph(services: services, topology: topology),
-                ),
+            Positioned.fill(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Heading(
+                    finder: finder,
+                    services: services,
+                    topology: topology,
+                  ),
+                  Expanded(
+                    child: servicesAsync(
+                      name: "Services",
+                      loading: const Shimmer(
+                        label: "services",
+                        child: ServicesSample(),
+                      ),
+                      builder: (services) => topologyAsync(
+                        name: "Runtime topology",
+                        loading: const Shimmer(
+                          label: "services",
+                          child: ServicesSample(),
+                        ),
+                        builder: (topology) => ServicesGraph(
+                          services: services,
+                          topology: topology,
+                          finder: finder,
+                          guide: guiding
+                              ? ConnectServerGuide(
+                                  onConnected: () => finishing.value = true,
+                                  onDone: () => finishing.value = false,
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
+            if (!guiding)
+              PageAction(
+                child: Builder(
+                  builder: (context) => Button(
+                    label: "Connect a server",
+                    icon: const Icon(Icons.add_rounded),
+                    strength: ButtonStrength.solid,
+                    size: ButtonSize.large,
+                    command: ItemCommands.create,
+                    onPressed: () => showConnectServerGuide(context),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Teaches the words of the page, and leads to what needs a person.
+class _Heading extends StatelessWidget {
+  const _Heading({
+    required this.finder,
+    required this.services,
+    required this.topology,
+  });
+
+  final GraphGuide finder;
+
+  /// Null while they load.
+  final List<skir.Service>? services;
+  final skir.OrganizationTopologySnapshot? topology;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = PageHeading.inset(context);
+    return PageHeading(
+      title: "Services",
+      subtext: servicesSummary,
+      padding: EdgeInsets.fromLTRB(side, side, side, context.spacing.space6),
+      trailing: AnimatedSwitcher(
+        duration: context.motion(const Duration(milliseconds: 260)),
+        child: switch ((services, topology)) {
+          (final services?, final topology?) => _Troubled(
+            finder: finder,
+            services: services,
+            topology: topology,
+          ),
+          _ => null,
+        },
+      ),
+      // The marks begin where the text above them does.
+      below: Transform.translate(
+        offset: Offset(-context.spacing.space1, 0),
+        child: const ServicesLegend(),
+      ),
+    );
+  }
+}
+
+/// Counts what needs attention and goes to the next of it with every press.
+class _Troubled extends HookConsumerWidget {
+  const _Troubled({
+    required this.finder,
+    required this.services,
+    required this.topology,
+  });
+
+  final GraphGuide finder;
+  final List<skir.Service> services;
+  final skir.OrganizationTopologySnapshot topology;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final last = useRef<SelectableIdentifier?>(null);
+    final troubled = ServiceFaces(
+      services,
+      topology,
+      ref.watch(serviceConnectionsProvider),
+    ).troubled(ServicesOverview.of(services, topology));
+    if (troubled.isEmpty) return const SizedBox.shrink();
+    return Button(
+      label: troubled.length == 1
+          ? "1 needs attention"
+          : "${troubled.length} need attention",
+      icon: const Icon(Icons.warning_amber_rounded),
+      size: ButtonSize.small,
+      color: context.colors.warning,
+      tooltip: "Go to the next one",
+      onPressed: () {
+        final before = last.value;
+        final at = before == null ? -1 : troubled.indexOf(before);
+        final next = troubled[(at + 1) % troubled.length];
+        last.value = next;
+        ref.read(selectionProvider.notifier).selectAll([next]);
+        finder.goTo(GraphIdentifier(next.id));
+      },
     );
   }
 }

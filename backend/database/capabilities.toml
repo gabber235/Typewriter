@@ -23,6 +23,7 @@ files = [
 depends_on = ["record_id", "color", "url", "user"]
 files = [
     "organization/functions.surql",
+    "organization/organization_picture.surql",
     "organization/organization.surql",
     "organization/organization_role.surql",
     "organization/member_of.surql",

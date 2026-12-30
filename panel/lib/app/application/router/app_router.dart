@@ -10,11 +10,6 @@ part "guards/work_session_loss_guard.dart";
 part "work_session_navigation.dart";
 part "organization_access_redirect.dart";
 
-typedef WorkSessionLossRouteConfirmation = Future<bool> Function(
-  NavigationResolver resolver,
-);
-typedef WorkSessionLossPopConfirmation = Future<bool> Function();
-
 /// Creates the process wide router and its route access owners.
 ///
 /// The provider keeps one router for the application lifetime. Its disposal
@@ -29,7 +24,13 @@ Raw<AppRouter> appRouter(Ref ref) {
   // This stable command owner reads route derived work at admission time.
   // Watching it would make that work a reactive descendant of its own guard.
   final workSessionLoss = ref.read(workSessionLossProvider);
-  final router = AppRouter(access, workSessionLoss);
+  final router = AppRouter(
+    access,
+    workSessionLoss,
+    leftOnPurpose: (organization) => ref
+        .read(organizationFarewellsProvider)
+        .contains(skir.recordId("organization:$organization")),
+  );
   final reevaluation = RouteReevaluationCoordinator(
     access: access,
     reevaluateGuards: router.reevaluateGuards,
@@ -54,8 +55,7 @@ class AppRouter extends NavigationRouter {
   AppRouter(
     this.access,
     this.workSessionLoss, {
-    this.confirmWorkSessionLoss,
-    this.confirmWorkSessionPop,
+    bool Function(String organization)? leftOnPurpose,
   }) : _authGuard = _AuthGuard(access.authentication),
        _unAuthGuard = _UnAuthGuard(
          access.authentication,
@@ -64,6 +64,7 @@ class AppRouter extends NavigationRouter {
        _organizationGuard = _OrganizationGuard(
          access.organizations,
          _IndexRedirectCoordinator(),
+         leftOnPurpose ?? (_) => false,
        );
 
   final RouteAccessCoordinator access;
@@ -71,17 +72,11 @@ class AppRouter extends NavigationRouter {
   final _AuthGuard _authGuard;
   final _UnAuthGuard _unAuthGuard;
   final _OrganizationGuard _organizationGuard;
-  final WorkSessionLossRouteConfirmation? confirmWorkSessionLoss;
-  final WorkSessionLossPopConfirmation? confirmWorkSessionPop;
 
   /// Asks before navigation drops protected work. The dialog needs the
   /// navigator's own context: a guard's resolver context sits above it.
   late final _WorkSessionLossGuard _workSessionLossGuard =
-      _WorkSessionLossGuard(
-        access,
-        workSessionLoss,
-        confirmWorkSessionLoss ?? (_) => _confirmWithDialog(),
-      );
+      _WorkSessionLossGuard(access, workSessionLoss, _confirmWithDialog);
 
   @override
   int get navigationRevision => _navigationRevision;
@@ -101,7 +96,7 @@ class AppRouter extends NavigationRouter {
       final allowed = await workSessionLoss.allowScopeLoss(
         destination: destination,
         forced: _scopeLossIsForced(access, current),
-        confirm: _confirmPop,
+        confirm: _confirmWithDialog,
       );
       if (!allowed || !observation.matches(this)) return true;
     }
@@ -120,12 +115,6 @@ class AppRouter extends NavigationRouter {
           ? null
           : skir.recordId("organization:$organizationId"),
     );
-  }
-
-  Future<bool> _confirmPop() {
-    final supplied = confirmWorkSessionPop;
-    if (supplied != null) return supplied();
-    return _confirmWithDialog();
   }
 
   Future<bool> _confirmWithDialog() {
@@ -263,16 +252,10 @@ class AppRouter extends NavigationRouter {
     final observation = _WorkRouteObservation.capture(this);
     final source = workSessionLoss.currentScope;
     final destination = _workDestinationScope(matches, source);
-    final resolver = NavigationResolver(
-      this,
-      Completer<ResolverResult>(),
-      matches.first,
-      pendingRoutes: matches.skip(1).toList(),
-    );
     final allowed = await workSessionLoss.allowScopeLoss(
       destination: destination,
       forced: _scopeLossIsForced(access, source),
-      confirm: () => _workSessionLossGuard.confirm(resolver),
+      confirm: _confirmWithDialog,
     );
     if (!allowed ||
         !observation.matches(this) ||
@@ -291,6 +274,14 @@ class AppRouter extends NavigationRouter {
   }
 
   @override
+  RouteType get defaultRouteType => RouteType.custom(
+    duration: PageArrival.takes,
+    reverseDuration: PageArrival.takes,
+    transitionsBuilder: (context, arriving, leaving, page) =>
+        PageArrival(arriving: arriving, leaving: leaving, child: page),
+  );
+
+  @override
   List<AutoRoute> get routes => [
     AutoRoute(
       page: AuthRoute.page,
@@ -300,6 +291,8 @@ class AppRouter extends NavigationRouter {
       guards: [_unAuthGuard],
     ),
     AutoRoute(page: IndexRoute.page, path: "/", guards: [_authGuard]),
+    // Greets whoever opens an invite, also before they sign in.
+    AutoRoute(page: InviteRoute.page, path: "/join/:code"),
     AutoRoute(
       page: OrganizationRoute.page,
       path: "/organization/:organizationId",
@@ -307,15 +300,8 @@ class AppRouter extends NavigationRouter {
       guards: [_authGuard, _organizationGuard],
       children: [
         AutoRoute(page: ServicesRoute.page, path: "services", initial: true),
-        AutoRoute(
-          page: MembersRoute.page,
-          path: "members",
-          children: [
-            AutoRoute(page: MemberListRoute.page, path: "", initial: true),
-            AutoRoute(page: JoinRequestsRoute.page, path: "join-requests"),
-            AutoRoute(page: JoinCodesRoute.page, path: "join-codes"),
-          ],
-        ),
+        AutoRoute(page: PeopleRoute.page, path: "people"),
+        AutoRoute(page: OrganizationSettingsRoute.page, path: "settings"),
         AutoRoute(
           page: RealmRoute.page,
           path: "realm/:realmId",
@@ -402,9 +388,12 @@ class LoggerNavigatorObserver extends NavigatorObserver {
 
 /// Provides a compact diagnostic representation for navigator logging.
 extension RouteExtensions on Route {
+  /// The name and parameters of the route. The code of an invite lets people
+  /// in, so it stays out of what somebody may share for help.
   String get display {
     final route = data;
     if (route == null) return "null";
+    if (route.name == InviteRoute.name) return route.name;
     final params = route.params.rawMap.entries
         .map((e) => "${e.key}: ${e.value}")
         .join(", ");

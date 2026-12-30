@@ -85,14 +85,15 @@ extension OpenFromButton on WidgetTester {
     final outcome = FlowOutcome<T>();
     final panel = await showComponent(
       Builder(
-        builder: (context) => FilledButton(
+        builder: (context) => Button(
+          label: label,
+          strength: ButtonStrength.solid,
           onPressed: () async {
             final result = await open(context);
             outcome
               ..result = result
               ..completed = true;
           },
-          child: Text(label),
         ),
       ),
     );

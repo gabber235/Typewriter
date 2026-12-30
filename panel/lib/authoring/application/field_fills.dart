@@ -130,7 +130,7 @@ final class FieldFills {
           group.resources.contains(at.resource),
     );
     for (final group in waiting.toList()) {
-      if (!group.phase.blocked) await editing.save(group.id);
+      if (!group.phase.blocked) await editing.workspace.save(group.id);
     }
     return same();
   }

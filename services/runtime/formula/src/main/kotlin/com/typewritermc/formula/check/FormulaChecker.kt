@@ -61,6 +61,21 @@ interface FormulaEnvironment {
     /** The variable that a value of [type] is a thing of, or null when it is no thing. It never looks at the fields of that thing. */
     fun thingOf(type: TypeUse): ResourceId? = null
 
+    /** The reusable book that a value of [type] is a use of, or null when it is no use. */
+    fun bookOfUse(type: TypeUse): ResourceId? = null
+
+    /** The reusable book that has [target] in it, or null when it is in none. */
+    fun reusedIn(target: ResourceId): ResourceId? = null
+
+    /** What the formula stands in, when it stands in a place. */
+    val standsIn: ResourceId? get() = null
+
+    /** Whether the formula stands inside [book], where a name of it means what is in the same copy. */
+    fun isInside(book: ResourceId): Boolean = false
+
+    /** What the reusable [book] lets others see of each of its uses, by name. */
+    fun shownOf(book: ResourceId): Map<String, List<ResourceId>> = emptyMap()
+
     /** Whether [id] is a content type that is gone. The checker treats it as its error type, with no finding of its own. */
     fun isMissing(id: TypeDefinitionId): Boolean
 
@@ -92,7 +107,7 @@ interface FormulaEnvironment {
 /**
  * The value an exported resource gives and the execution inputs that reading it requires. A variable that holds [fields]
  * gives the thing they belong to. [row] is what each of its stored rows is, or null when it stores nothing. One that is
- * [ofGame] is up to the game, so changes cannot write it.
+ * [ofGame] is up to the game, so changes cannot write it. A reusable book [isBook]: its name is a type, that of its uses.
  */
 data class ReferencedValue(
     val type: TypeUse,
@@ -100,6 +115,7 @@ data class ReferencedValue(
     val row: TypeUse? = null,
     val fields: Map<String, TypeUse>? = null,
     val ofGame: Boolean = false,
+    val isBook: Boolean = false,
 ) {
     /** Whether it has a value for each set of its keys, which overrides can change. */
     val stored: Boolean get() = row != null || ofGame

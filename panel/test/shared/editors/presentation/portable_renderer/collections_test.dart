@@ -120,6 +120,7 @@ void main() {
                   target: skir.LinkTarget(
                     resource: skir.ResourceId(value: "tag:one"),
                     opposite: null,
+                    inlet: null,
                   ),
                 ),
               ),

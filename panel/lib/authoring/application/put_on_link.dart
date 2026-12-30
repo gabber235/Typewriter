@@ -12,32 +12,35 @@ extension PutOnLinkFacts on AuthoringDocument {
   skir.ValueLocation? waysFrom(skir.ResourceId entry) {
     final record = resource(entry);
     if (record == null) return null;
-    for (final field in catalog.fields(record.configuration)) {
-      final list = skir.ValueLocation(
-        resource: entry,
-        path: editorRootPath.field(field.template.key),
-      );
-      final items = linkItemsAt(list);
-      final type = items?.record;
-      if (items == null || type == null) continue;
-      final holder = items.link.segments;
-      final link = holder.length == 1
-          ? type.definition
-          : catalog
-                .namedUse(
-                  catalog.valueTypeAt(
-                    type,
-                    skir.ValuePath(segments: holder.take(holder.length - 1)),
-                  ),
-                )
-                ?.definition;
-      if (catalog.snapshot.chainInputs.links.any(
-        (known) => known.definition == link,
-      )) {
-        return list;
-      }
-    }
-    return null;
+    return [
+      for (final field in catalog.fields(record.configuration))
+        skir.ValueLocation(
+          resource: entry,
+          path: editorRootPath.field(field.template.key),
+        ),
+    ].firstWhereOrNull(isChainList);
+  }
+
+  /// Whether the items of the list at [list] are links of a chain, which can
+  /// have a condition and fill in what their target asks for.
+  bool isChainList(skir.ValueLocation list) {
+    final items = linkItemsAt(list);
+    final type = items?.record;
+    if (items == null || type == null) return false;
+    final holder = items.link.segments;
+    final link = holder.length == 1
+        ? type.definition
+        : catalog
+              .namedUse(
+                catalog.valueTypeAt(
+                  type,
+                  skir.ValuePath(segments: holder.take(holder.length - 1)),
+                ),
+              )
+              ?.definition;
+    return catalog.snapshot.chainInputs.links.any(
+      (known) => known.definition == link,
+    );
   }
 
   /// Whether a chain can go on from [entry].

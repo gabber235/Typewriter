@@ -62,7 +62,7 @@ What `T` is decides what the text may be:
 | `Changes` | Change lines | `quest.coins += 50` |
 | `Type` | A type expression | `Map<Ref<Npc>, Mood>?` |
 
-Each field has a plain mode (the normal editor for `T`) and a formula mode (text). The panel toggles between them.
+Each field has a plain mode (the normal editor for `T`) and a formula mode (text). One button and one key (primary+E) switch between them, and each side keeps what it had: a formula that is only a literal becomes that value, a value becomes the formula that gives it, and otherwise the side that was left comes back as it was.
 
 ### Stored form
 
@@ -116,7 +116,11 @@ The panel selects these editors through presentations, with no special case in e
 
 - `Var` has a default presentation declared next to it in the contracts, built from existing elements: a header toggle (`HeaderBooleanToggleItem`) that switches the concrete form, and a `polymorphic_match` that shows `default_presentation` of `T` for `Value` and `formula_input` for `Computed`. Plain mode is therefore `T`'s own editor.
 - `formula_input` is the one new presentation element: a code editor bound to a `Formula` with the modes expression, template and body. It opens the `WatchFormula` subscription and renders the display text, diagnostics, completions, hover and value.
-- `formula_input` is built on Flutter's own text field, with no editor package: a `TextEditingController` whose `buildTextSpan` colors references and underlines `TextSpan` details from the snapshot, and a completion popup anchored at the caret with keyboard handling through `Shortcuts` and `Actions`. Typing, mobile keyboards, IME, selection and accessibility come from the platform text field; formulas need no line numbers or folding. Packages checked 2026-11-02: `re_editor` leaves completion UI to the caller, `flutter_code_editor` has no web support, `code_forge` needs a separate web package.
+- `formula_input` is built on Flutter's own text field, with no editor package. Typing, mobile keyboards, selection and accessibility come from the platform text field; the `TextEditingController` colors the text in `buildTextSpan`. Packages checked 2026-11-02: `re_editor` leaves completion UI to the caller, `flutter_code_editor` has no web support, `code_forge` needs a separate web package. Several carets are left out, because Flutter's field has one selection.
+- The panel reads a formula itself, with its own lexer and parser (`FormulaReading`), so colors, brackets, indent and unfinished text need no round trip. It must read every formula as the Kotlin parser does: both run the cases in `skir-src/editor/v1/fixtures/formula_syntax_conformance.json`. Names, types and all other meaning come only from the Realm.
+- One field serves short and long formulas. It is one line for `amount * 2`, grows to twelve and then scrolls. A button and a key open the same formula in a large editor with find and replace and the names it can use. Both editors share one session, so the text, the caret and undo go along.
+- A problem is underlined where it is, with a sentence and a fix where one is known, and only once the person rests. Something unfinished at the caret is no problem yet.
+- Not built yet: the template mode without quotes. A text with values in it is written as a quoted text in the same editor.
 - The panel knows the mode before contacting the realm: function types are visible as `TypeUse.function`, and KSP marks types that have a `template` provider in the editor catalog.
 
 A formula stores no editor mode: on load the template editor opens for a `Value` and for a `Computed` whose `source` is exactly one string template literal; any other formula opens in formula mode.
@@ -437,6 +441,8 @@ fun <T> List<T>.sumOf(f: (T) -> Int): Int = fold(0) { total, item -> total + f(i
 
 Stdlib providers may call the existing Kotlin portable kernels (`sdk/typewriter-api/.../expression/operations/`, for example `PortableNumberKernel`, the regex matcher) as a library where their rules matter, such as regex step budgets. Text functions (`length`, `substring`, `indexOf`, and the like) count code points, as the portable text operations do, by calling the portable kernel instead of Kotlin's UTF-16 `String` members, so a creator gets the same answer in formulas and rules. Text positions inside formula source are a separate, internal matter and count UTF-16 units (see [WatchFormula](#watchformula)). Each catalog scalar is the Kotlin type KSP maps it from, and arithmetic is checked (see [Exceptions](#exceptions)).
 
+The first paragraph of a provider's KDoc is what a creator reads beside the suggestion, so it is written for creators: one plain sentence that says what the function gives. `[name]` in it shows as code. Anything meant for developers goes in a later paragraph.
+
 A provider declares an ordered value as `T : Comparable<T>`. Codegen turns that bound into `Ordered`, which the checker accepts for every type that has a `compareTo` of its own kind, so `max`, `clamp` and `sortedBy` work wherever `<` does. A code type gets such a `compareTo` only when its Kotlin type is `Comparable` to itself, which codegen checks.
 
 `follow` walks from one thing to the next (accepted 2026-12-27, built and not merged). It is given the next one, or a list of them, and answers everything it can reach, each once:
@@ -452,7 +458,7 @@ Units and formatting are ordinary providers through existing sugar (`5.seconds` 
 
 ## Book
 
-A `Book` is a `Resource` (`LibraryModel.kt`), not an entry. In V1 it has its pages, tags, `condition` and its list of `imports`. [Books](book-composition.md) describes the rest, which is designed and not built: reusable books, uses, inlets and outlets.
+A `Book` is a `Resource` (`LibraryModel.kt`), not an entry. In V1 it has its pages, tags, `condition` and its list of `imports`. [Books](book-composition.md) describes reusable books, uses, inlets and outlets.
 
 For a formula that means:
 
@@ -676,6 +682,7 @@ struct FormulaCompletion {
   detail: string;                   // the type, such as "Int"
   insert: string;
   replace: TextSpan;                // the text the completion replaces
+  about: string?;                   // what a function gives, in plain words
 }
 
 method FormulaHover(struct { subscription_id: string; position: int32; })
@@ -685,7 +692,7 @@ method CancelFormulaWatch(struct { subscription_id: string; })
 
 Hover is a separate call answered from the subscription's computed state, because the pointer moves far more often than the text changes (the language server protocol separates them too). The snapshot carries no references for saving; the realm fills those while preparing the save.
 
-Snapshots are computed by `scopeAt` and `check` over the unapplied text. All text positions in formulas (`FormulaReference.at`, the cursor, diagnostic and completion ranges) count UTF-16 code units, the native string index of Dart and Kotlin and the language server protocol default. `display` is the text with current names and `references` are its ranges, used for highlighting and saved with the text; until the first snapshot arrives the editor shows the stored `source`. A deleted target keeps its old name, underlined with its error. For a pure formula the snapshot also carries its value, evaluated through the same query graph (`total` shows `= 70`); a stored or live formula shows that it needs a player until live values per protagonist exist. There is one checker, in Kotlin. The panel stays thin and may filter the last completion list locally while the next snapshot arrives.
+Snapshots are computed by `scopeAt` and `check` over the unapplied text. All text positions in formulas (`FormulaReference.at`, the cursor, diagnostic and completion ranges) count UTF-16 code units, the native string index of Dart and Kotlin and the language server protocol default. `display` is the text with current names and `references` are its ranges, used for highlighting and saved with the text; until the first snapshot arrives the editor shows the stored `source`. A deleted target keeps its old name, underlined with its error. For a pure formula the snapshot also carries its value, evaluated through the same query graph (`total` shows `= 70`); a stored or live formula shows that it needs a player until live values per protagonist exist. There is one checker, in Kotlin; the panel parses a formula but never checks its types. It may filter the last completion list locally while the next snapshot arrives.
 
 ### Formula checks
 

@@ -10,6 +10,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart"
+    show AuthoringFieldEdits, authoredFieldLocation;
 
 import "panel.dart";
 import "stack.dart" as stack;
@@ -247,7 +249,7 @@ final class RemoteSession {
     if (staged is! EditStaged) {
       throw TestFailure("$username could not stage \"$label\": $staged");
     }
-    await editing.save(staged.group);
+    await editing.workspace.save(staged.group);
     await until(
       "$username's \"$label\" is saved",
       () => !editing.hasPendingWork,

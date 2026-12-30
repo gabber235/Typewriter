@@ -20,12 +20,12 @@ import { InternalError } from "kernel/v1/errors.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
 
 /// From start up to, but not including, end.
-struct FormulaTextSpan(84160001) {
+struct FormulaTextSpan(84170001) {
   start: int32 = 0;
   end: int32 = 1;
 }
 
-enum FormulaCompletionKind(84160002) {
+enum FormulaCompletionKind(84170002) {
   value = 1;
   function = 2;
   type = 3;
@@ -35,17 +35,19 @@ enum FormulaCompletionKind(84160002) {
 
 /// One thing to write: insert takes the place of replace in the source the caller sent. replace
 /// covers the word at the caret, and the dot before it where only a safe read reaches a member.
-/// detail says the type of what it writes, where that helps to choose.
-struct FormulaCompletion(84160003) {
+/// detail says the type of what it writes, where that helps to choose. about says in plain words what
+/// a function gives, with names of the formula between backticks.
+struct FormulaCompletion(84170003) {
   label: string = 0;
   kind: FormulaCompletionKind = 1;
   detail: string? = 2;
   insert: string = 3;
   replace: FormulaTextSpan = 4;
+  about: string? = 5;
 }
 
 /// The best completions first. Empty where nothing can be written, such as in a comment.
-struct FormulaCompletions(84160004) {
+struct FormulaCompletions(84170004) {
   items: [FormulaCompletion] = 0;
 }
 
@@ -66,10 +68,10 @@ method CompleteFormula(
   catalog_changed_error: CatalogChanged = 3;
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
-} = 941601;
+} = 941701;
 
 /// Types that resources hold, which the catalog does not have. Each stays the type of its resource when that changes.
-struct OfferedTypes(84160005) {
+struct OfferedTypes(84170005) {
   types: [TypeUse] = 0;
 }
 
@@ -87,18 +89,18 @@ method OfferTypes(
   catalog_changed_error: CatalogChanged = 3;
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
-} = 941602;
+} = 941702;
 
 /// Where a reference the Realm keeps stands: stored in the formula's source, shown in the text it
 /// is read as. Both cover the name alone, with its backticks.
-struct FormulaDisplayName(84160006) {
+struct FormulaDisplayName(84170006) {
   stored: FormulaTextSpan = 0;
   shown: FormulaTextSpan = 1;
 }
 
 /// The text a creator reads and edits: the formula's source, with every name the Realm keeps a
 /// reference for written as its target is named now. names holds those in the order of the text.
-struct FormulaDisplay(84160007) {
+struct FormulaDisplay(84170007) {
   text: string = 0;
   names: [FormulaDisplayName] = 1;
 }
@@ -121,11 +123,11 @@ method DisplayFormula(
   catalog_changed_error: CatalogChanged = 3;
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
-} = 941603;
+} = 941703;
 
 /// Something wrong with the text at span. code is stable, message is for the creator. With needs_input the text reads a
 /// value that only some ways to its entry bring, so PrepareInputFixes may have a fix for it.
-struct FormulaTextProblem(84160008) {
+struct FormulaTextProblem(84170008) {
   span: FormulaTextSpan = 0;
   code: string = 1;
   message: string = 2;
@@ -134,7 +136,7 @@ struct FormulaTextProblem(84160008) {
 
 /// The text at span gives a value of type. from names the entry it comes from, where it is
 /// something an entry gives those after it.
-struct FormulaTextPart(84160009) {
+struct FormulaTextPart(84170009) {
   span: FormulaTextSpan = 0;
   type: string = 1;
   from: string? = 2;
@@ -142,14 +144,14 @@ struct FormulaTextPart(84160009) {
 
 /// The text at span reads something its author may not expect, which message tells. Nothing is wrong with it. With other in
 /// its place the formula reads what they may want instead.
-struct FormulaTextNote(84160010) {
+struct FormulaTextNote(84170010) {
   span: FormulaTextSpan = 0;
   message: string = 1;
   other: string = 2;
 }
 
 /// parts can lie in each other; the shortest one around a place says what stands there.
-struct FormulaExplanation(84160011) {
+struct FormulaExplanation(84170011) {
   problems: [FormulaTextProblem] = 0;
   parts: [FormulaTextPart] = 1;
   notes: [FormulaTextNote] = 2;
@@ -169,12 +171,12 @@ method ExplainFormula(
   catalog_changed_error: CatalogChanged = 3;
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
-} = 941604;
+} = 941704;
 
 /// Lets the formula have a value for certain that only some ways to its entry bring. Each entry of asked gets an input
 /// called name for it, and the formula then reads as text. A link that has the value fills it in. Each of waiting is a
 /// link that has not, so its author still says what the value is there. Nothing is saved until edit is committed.
-struct FormulaInputFix(84160012) {
+struct FormulaInputFix(84170012) {
   name: string = 0;
   asked: [ResourceId] = 1;
   waiting: [ValueLocation] = 2;
@@ -184,7 +186,7 @@ struct FormulaInputFix(84160012) {
 
 /// One for each such value, in the order the formula reads them. A value has none where an entry that needs an input
 /// cannot have one.
-struct FormulaInputFixes(84160013) {
+struct FormulaInputFixes(84170013) {
   items: [FormulaInputFix] = 0;
 }
 
@@ -203,4 +205,4 @@ method PrepareInputFixes(
   catalog_changed_error: CatalogChanged = 3;
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
-} = 941605;
+} = 941705;

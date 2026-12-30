@@ -49,6 +49,10 @@ Future<skir.TypeUse?> showTypeUsePicker(
       ),
       DirectTypeUseCandidate(:final type) => _typeUseDisplay(catalog, type),
     },
+    words: (candidate) => switch (candidate) {
+      DirectTypeUseCandidate(:final type) => type.inWords,
+      TypeSelectionCandidate() => null,
+    },
   );
   if (selected == null || !context.mounted) return null;
   return switch (selected) {
@@ -111,8 +115,7 @@ Future<skir.TypeUse?> showTypeArgumentsPicker(
         null => null,
       };
     case TypeArgumentRejected(:final message):
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      Teller.of(context).problem(message);
       return null;
   }
 }
@@ -126,7 +129,7 @@ Future<skir.TypeUse?> _composeTypeUse(
   bool nullable = true,
 }) {
   final selectionOperations = SelectionOperationsRoot.of(context);
-  return showDialog<skir.TypeUse>(
+  return showAdvancedDialog<skir.TypeUse>(
     context: context,
     barrierDismissible: false,
     builder: (context) => SelectionOperationsRoot(
@@ -164,7 +167,8 @@ List<TypeUseCandidate> _typeUseSearchCandidates(CheckedEditorCatalog catalog) {
   for (final scalar in _scalarTypes) {
     for (final type in [
       skir.TypeUse.wrapScalar(scalar),
-      skir.TypeUse.createNullable(value: skir.TypeUse.wrapScalar(scalar)),
+      if (scalar != skir.ScalarKind.unit)
+        skir.TypeUse.createNullable(value: skir.TypeUse.wrapScalar(scalar)),
     ]) {
       candidates.add(TypeUseCandidate.direct(type));
     }
@@ -241,6 +245,7 @@ final class _TypeUseCompositionPickerState
     final selectedDefinition = widget.catalog.selected(_selection);
     final parameters =
         selectedDefinition?.definition.parameters.toList() ?? const [];
+    final alone = parameters.where((it) => !it.derived).length == 1;
     final complete = switch (widget.catalog.completeUse(_selection)) {
       final value? =>
         _nullable
@@ -267,22 +272,21 @@ final class _TypeUseCompositionPickerState
                 if (!item.$2.derived)
                   Padding(
                     padding: EdgeInsets.only(top: context.spacing.space2),
-                    child: OutlinedButton(
-                      onPressed: () => _chooseNested(item.$1, item.$2.name),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(switch (_selection.chosenAt(item.$1)) {
-                          final value? =>
-                            "${item.$2.name}: ${widget.catalog.typeUseName(value, nameOf: widget.creatorTypes?.nameOf)}",
-                          null => "${item.$2.name}: Choose a type",
-                        }),
-                      ),
+                    child: Button(
+                      label: switch (_selection.chosenAt(item.$1)) {
+                        final value? =>
+                          "${item.$2.inWords(alone: alone)}: "
+                              "${widget.catalog.typeUseName(value, nameOf: widget.creatorTypes?.nameOf)}",
+                        null => "${item.$2.inWords(alone: alone)}: Choose",
+                      },
+                      trailing: const Icon(Icons.arrow_drop_down),
+                      onPressed: () =>
+                          _chooseNested(item.$1, item.$2.inWords(alone: alone)),
                     ),
                   ),
               if (widget.nullable)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text("Allow no value"),
+                Switch(
+                  label: const Text("May be left empty"),
                   value: _nullable,
                   onChanged: (value) => setState(() => _nullable = value),
                 ),
@@ -291,15 +295,17 @@ final class _TypeUseCompositionPickerState
         ),
       ),
       actions: [
-        TextButton(
+        Button(
+          label: "Cancel",
+          strength: ButtonStrength.plain,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text("Cancel"),
         ),
-        FilledButton(
+        Button(
+          label: "Choose",
+          strength: ButtonStrength.solid,
           onPressed: complete == null
               ? null
               : () => Navigator.of(context).pop(complete),
-          child: const Text("Choose"),
         ),
       ],
     );
@@ -308,7 +314,7 @@ final class _TypeUseCompositionPickerState
   Future<void> _chooseNested(int index, String name) async {
     final chosen = await showTypeUsePicker(
       context,
-      title: "Choose $name",
+      title: "Search ${name.toLowerCase()}",
       catalog: widget.catalog,
       creatorTypes: widget.creatorTypes,
     );
@@ -317,10 +323,59 @@ final class _TypeUseCompositionPickerState
       case TypeArgumentAccepted(:final selection):
         setState(() => _selection = selection);
       case TypeArgumentRejected(:final message):
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message)));
+        Teller.of(context).problem(message);
     }
   }
+}
+
+/// How a type looks and reads that no extension describes.
+typedef TypeInWords = ({IconData icon, String about});
+
+extension PlainTypesInWords on skir.TypeUse {
+  /// What a creator reads about a plain type, or null for any other.
+  TypeInWords? get inWords => switch (this) {
+    skir.TypeUse_nullableWrapper(:final value) => value.value.inWords,
+    skir.TypeUse_scalarWrapper(:final value) => switch (value) {
+      skir.ScalarKind.unit => (
+        icon: Icons.block_rounded,
+        about: "Holds no value at all",
+      ),
+      skir.ScalarKind.boolean => (
+        icon: Icons.toggle_on_outlined,
+        about: "Whether something is so, such as a door that is open",
+      ),
+      skir.ScalarKind.text => (
+        icon: Icons.notes_rounded,
+        about: "Words, such as a name or a message",
+      ),
+      skir.ScalarKind.bytes => (
+        icon: Icons.data_array_rounded,
+        about: "Data that only an extension can read",
+      ),
+      skir.ScalarKind.decimal => (
+        icon: Icons.payments_outlined,
+        about: "A number that never rounds, such as money",
+      ),
+      skir.ScalarKind.timestamp => (
+        icon: Icons.event_rounded,
+        about: "A moment, such as when a player joined",
+      ),
+      skir.ScalarKind.duration => (
+        icon: Icons.timer_outlined,
+        about: "How long something takes, such as five minutes",
+      ),
+      skir.ScalarKind_integerWrapper() => (
+        icon: Icons.tag_rounded,
+        about: "Counts in whole steps, such as coins or kills",
+      ),
+      skir.ScalarKind_floatWrapper() => (
+        icon: Icons.straighten_rounded,
+        about: "A number with decimals, such as a distance",
+      ),
+      _ => null,
+    },
+    _ => null,
+  };
 }
 
 /// Tells [selection] apart from every other in a search.
@@ -330,3 +385,21 @@ String typeSelectionSearchId(skir.TypeSelection selection) => base64Url
 
 String _typeUseSearchId(skir.TypeUse type) =>
     base64Url.encode(skir.TypeUse.serializer.toBytes(type)).replaceAll("=", "");
+
+extension TypeParameterInWords on skir.TypeParameter {
+  /// What a creator chooses here. Definitions often name a parameter by one
+  /// letter, which tells nobody anything.
+  ///
+  /// The only choice of a type tells which kind of it this is, so it is called
+  /// after what the type is [of], such as an event.
+  String inWords({required bool alone, String? of}) => switch (name) {
+    _ when alone && of != null && name.length == 1 =>
+      "Kind of ${of.toLowerCase()}",
+    "K" => "Kind of key",
+    "V" => "Kind of value",
+    "E" => "Kind of item",
+    _ when name.length == 1 =>
+      alone ? "Kind of value" : "Kind of value ($name)",
+    _ => name.sentenceCase(),
+  };
+}

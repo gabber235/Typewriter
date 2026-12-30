@@ -18,14 +18,17 @@ class AppRequiredWidgets extends HookWidget {
     return RealmNavigationBoundary(
       child: SelectionOperationsRoot(
         source: const AuthoringSelectionOperations(
-          RegisteredSelectionOperations(coreSelectionOperations),
+          RegisteredSelectionOperations([
+            ...coreSelectionOperations,
+            ...peopleOperations,
+          ]),
         ),
         child: GlobalCursorController(
           child: GlobalPaneNavigator(
             child: GlobalActionsManager(
               child: GlobalModeShortcut(
                 child: ShortcutOverviewKey(
-                  child: GlobalOperationShortcuts(child: Shimmer(child: child)),
+                  child: GlobalOperationShortcuts(child: child),
                 ),
               ),
             ),
@@ -43,22 +46,22 @@ class ShortcutOverviewKey extends ConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      RegisteredActionShortcuts(
-        shortcuts: [
-          ActionShortcut(
-            command: GeneralCommands.showShortcuts,
-            priority: -12,
-            onInvoke: (ref) {
-              // This sits above the navigator, which a dialog needs.
-              final page = ref
-                  .read(appRouterProvider)
-                  .navigatorKey
-                  .currentContext;
-              if (page != null) unawaited(showKeyboardShortcuts(page));
-            },
-          ),
-        ],
-        child: child,
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shortcuts = [
+      ActionShortcut(
+        command: GeneralCommands.showShortcuts,
+        label: "All shortcuts",
+        priority: -11,
+        onInvoke: (ref) {
+          // This sits above the navigator, which a dialog needs.
+          final page = ref.read(appRouterProvider).navigatorKey.currentContext;
+          if (page != null) unawaited(showKeyboardShortcuts(page));
+        },
+      ),
+    ];
+    return RegisteredActionShortcuts(
+      shortcuts: shortcuts,
+      child: ActionSet(shortcuts: shortcuts, child: child),
+    );
+  }
 }

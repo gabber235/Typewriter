@@ -130,9 +130,10 @@ class EngineGraph(
             changed += AppliedContent
             changed += ContentTypes
             changed += ChainsPublished
+            changed += PublishedCopies
             val earlier = before.records
             val later = next.records
-            before.stays.forget((earlier.keys - later.keys).mapTo(linkedSetOf()) { ResourceIdentity<Resource>(it.toResourceId()) })
+            before.stays.forget(before.identities - next.identities)
             (earlier.keys + later.keys).forEach { resource ->
                 val was = earlier[resource]
                 val now = later[resource]

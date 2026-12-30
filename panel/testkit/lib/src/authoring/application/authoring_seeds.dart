@@ -72,8 +72,11 @@ final class Page {
     required this.name,
     this.bookId,
     this.chapter = "",
+    this.kind = "page",
   });
 
+  /// The type of the library that it is one of.
+  final String kind;
   final skir.ResourceId pageId;
   final skir.ResourceId? bookId;
   final String name;
@@ -84,7 +87,9 @@ final class Page {
     skir.ResourceId? bookId,
     String? name,
     String? chapter,
+    String? kind,
   }) => Page(
+    kind: kind ?? this.kind,
     pageId: pageId ?? this.pageId,
     bookId: bookId ?? this.bookId,
     name: name ?? this.name,
@@ -92,16 +97,21 @@ final class Page {
   );
 }
 
-/// A scene a fixture document starts with: a section of the realm whose
-/// workspace lays its [tracks] out on a timeline.
+/// A scene a fixture document starts with, whose workspace lays its [tracks]
+/// out on a timeline: a page of the book [bookId] in its [chapter], or without
+/// a book a section of the realm.
 final class Scene {
   const Scene({
     required this.sceneId,
     required this.name,
+    this.bookId,
+    this.chapter = "",
     this.tracks = const [],
   });
 
   final skir.ResourceId sceneId;
+  final skir.ResourceId? bookId;
+  final String chapter;
   final String name;
   final List<Track> tracks;
 }
@@ -111,25 +121,43 @@ final class Track {
   const Track({
     required this.trackId,
     required this.name,
+    this.kind = "track",
     this.cues = const [],
   });
 
   final skir.ResourceId trackId;
+
+  /// The type of the library that it is one of.
+  final String kind;
   final String name;
   final List<Cue> cues;
 }
 
-/// A cue placed on a [Track] from [startFrame] to [endFrame].
+/// A cue placed on a [Track] from [startFrame] to [endFrame], or a moment at
+/// [startFrame] when it has no end. It can hold [cues], whose frames count from
+/// its own first.
 final class Cue {
   const Cue({
     required this.cueId,
     required this.name,
     required this.startFrame,
-    required this.endFrame,
+    this.endFrame,
+    this.kind = "cue",
+    this.says,
+    this.cues = const [],
   });
 
+  /// The type of the library that it is one of.
+  final String kind;
   final skir.ResourceId cueId;
   final String name;
   final int startFrame;
-  final int endFrame;
+  final int? endFrame;
+
+  /// The words that are spoken, for a kind that has them.
+  final String? says;
+  final List<Cue> cues;
+
+  /// This and everything in it.
+  Iterable<Cue> get withHeld => [this, for (final cue in cues) ...cue.withHeld];
 }

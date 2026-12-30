@@ -15,6 +15,7 @@ import com.typewritermc.engine.pages.variableValue
 import com.typewritermc.extensions.basic.time.Cron
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.chain.chained
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.book
 import com.typewritermc.library.library
@@ -148,7 +149,7 @@ private class MarketRealm(
 
     fun waitsFor(): JavaInstant? = slot()?.deadline?.at
 
-    fun slot(): StoredSlot? = store.slots(setOf(CalendarSubscription(rotate).encoded)).values.singleOrNull()
+    fun slot(): StoredSlot? = store.slots(setOf(CalendarSubscription(rotate.chained).encoded)).values.singleOrNull()
 
     suspend fun held(name: String): Any? {
         val values = fixture.execution.load(publication, lease)

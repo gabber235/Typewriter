@@ -90,6 +90,10 @@ data class Book(
     /** Whom the book's content applies to: an element runs for a protagonist only while this holds for it. */
     val condition: Var<Boolean, BookContext> = Var.Value(true),
     override val imports: Imports = Imports(),
+    /** Whether the book runs itself or once for each of its uses. */
+    val reuse: Reuse = Reuse.Once,
+    /** The inlets and outlets of a book that is used many times, on every page of it. */
+    val points: List<Ref<BookPoints.Book, Point>> = emptyList(),
 ) : Importer
 
 /** What a book's condition reads: the protagonist it is asked about and the engine asking. */
@@ -142,6 +146,18 @@ interface Page : CompilationUnit {
     val name: String
     val chapter: HierarchyPath
     val elements: List<Ref<PageElements.Page, Element>>
+}
+
+/**
+ * A page laid out as a graph. It holds its own kind of entries, and annotations of every kind.
+ *
+ * An element says through its own [Element.page] on which pages it can stand, so [elements] is left as wide as it is here.
+ */
+@TypewriterRecordContract
+interface GraphPage :
+    Page,
+    GraphLayout {
+    override val elements: List<Ref<PageElements.Page, Element>>
 }
 
 @ReferenceContract(PAGE_ELEMENTS_RELATION_ID)

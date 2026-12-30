@@ -105,16 +105,21 @@ class TypedPath<Owner, Value> internal constructor(
     internal val expected: TypeUse,
 ) : FieldPath
 
-/** One value of one resource. Two paths to the same place that expect the same type are equal. */
+/**
+ * One value of one resource, or of the [copy] of it that these uses of reusable books make. Two paths to the same place that
+ * expect the same type are equal. Only an engine binds a path in a copy, and nothing stores which one that is.
+ */
 class BoundPath<Value> internal constructor(
     val location: ValueLocation,
     val expected: TypeUse,
+    val copy: List<String> = emptyList(),
 ) {
-    override fun equals(other: Any?): Boolean = other is BoundPath<*> && location == other.location && expected == other.expected
+    override fun equals(other: Any?): Boolean =
+        other is BoundPath<*> && location == other.location && expected == other.expected && copy == other.copy
 
-    override fun hashCode(): Int = 31 * location.hashCode() + expected.hashCode()
+    override fun hashCode(): Int = 31 * (31 * location.hashCode() + expected.hashCode()) + copy.hashCode()
 
-    override fun toString(): String = "${location.resource.value}.${location.path.text}"
+    override fun toString(): String = (copy + "${location.resource.value}.${location.path.text}").joinToString("/")
 }
 
 /**
@@ -161,7 +166,10 @@ class BoundCollectionPath internal constructor(
     val location: ValueLocation,
 )
 
-fun <O, V> TypedPath<O, V>.bind(resource: ResourceId): BoundPath<V> = BoundPath(ValueLocation.of(resource, path), expected)
+fun <O, V> TypedPath<O, V>.bind(
+    resource: ResourceId,
+    copy: List<String> = emptyList(),
+): BoundPath<V> = BoundPath(ValueLocation.of(resource, path), expected, copy)
 
 @GeneratedSdkApi
 fun <O, V> typedPath(

@@ -218,6 +218,7 @@ void main() {
             target: skir.LinkTarget(
               resource: _tag3,
               opposite: taxonomyLink.secondLocation,
+              inlet: null,
             ),
           ),
         );
@@ -360,7 +361,6 @@ final _document = realmDocument(
                   group: group,
                   order: order,
                   tone: skir.HeaderActionTone.neutral,
-                  confirmation: null,
                   inspector: skir.OperationInspector.hidden,
                   shortcut: null,
                 ),

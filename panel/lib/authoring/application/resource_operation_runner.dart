@@ -2,10 +2,10 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Owns one captured invocation through input, confirmation and local admission.
+/// Owns one captured invocation through input, consent and local admission.
 /// Target identity is independent of subsequent changes to global selection.
 /// Realm previews are proposals over a captured saved observation and local
-/// overlay. Confirmation precedes local staging; selection and route recovery
+/// overlay. Consent precedes local staging; selection and route recovery
 /// run only after staging succeeds. Navigation, catalog and access changes
 /// expire prompts, while invocation and input revisions reject unrelated replies.
 final class ResourceOperationRunner {
@@ -17,6 +17,7 @@ final class ResourceOperationRunner {
     required this.commands,
     required this.invocation,
     required this.label,
+    this.tone,
     this.canMutate,
   }) : _router = ref.read(navigationRouterProvider),
        _navigation = ref.read(navigationRouterProvider).navigationRevision {
@@ -35,6 +36,7 @@ final class ResourceOperationRunner {
   final AuthoredResourceCommands commands;
   final skir.OperationInvocation invocation;
   final String label;
+  final skir.HeaderActionTone? tone;
   final bool Function()? canMutate;
   late final ProviderSubscription<AuthoredResourceCommands> _commandsLease;
   final NavigationRouter _router;
@@ -79,8 +81,7 @@ final class ResourceOperationRunner {
       (_router.navigationRevision == _navigation ||
           _navigating && _router.navigationRevision == _navigation + 1);
 
-  bool get mutationAllowed =>
-      isCurrent && workspace.state.available && (canMutate?.call() ?? true);
+  bool get mutationAllowed => isCurrent && (canMutate?.call() ?? true);
 
   Future<void> navigate(
     skir.ResourceId resource,
@@ -119,15 +120,43 @@ final class ResourceOperationRunner {
     await commands.reload();
   }
 
+  /// The input with a place on the page that [targets] go to, when nobody showed
+  /// one.
+  ({skir.DataValue input, skir.ResourceId page})? _settle(
+    skir.CapabilityId capability,
+    List<skir.ResourceId> targets,
+    skir.DataValue? input,
+  ) {
+    final document = workspace.document;
+    final operation = document.catalog.snapshot.resourceOperations
+        .firstWhereOrNull((it) => it.capability == capability);
+    return operation == null || input == null
+        ? null
+        : document.withSettling(
+            operation,
+            input,
+            targets,
+            near: ref.read(canvasCentersProvider).lastOn,
+          );
+  }
+
+  /// Runs [capability] on [targets]. The person already [accepted] what they
+  /// read while they held, or null when nothing asked them yet.
   Future<void> prepare(
     skir.CapabilityId capability,
     List<skir.ResourceId> targets,
-    skir.DataValue? initialInput,
-  ) async {
+    skir.DataValue? initialInput, {
+    ActionConsequence? accepted,
+  }) async {
     if (!mutationAllowed) return;
     _mutating = true;
+    var ahead = initialInput == null
+        ? ref
+              .read(preparedAheadProvider(scope))
+              .take(workspace, capability, targets)
+        : null;
     final call = skir.OperationInvocation(
-      invocationId: invocation.invocationId,
+      invocationId: ahead?.invocation.invocationId ?? invocation.invocationId,
       catalog: invocation.catalog,
       targets: targets,
       origin: skir.OperationOrigin(
@@ -196,23 +225,33 @@ final class ResourceOperationRunner {
         }
         submit = false;
         final submittedInput = input?.revision;
-        final result = await commands.prepareAuthoringAction(
-          skir.PrepareAuthoringActionRequest(
-            invocation: call,
-            action: skir.AuthoringAction.createOperation(
-              capability: capability,
-              input: input?.value,
-              choices: answers.values,
-            ),
-            context: workspace.captureOperationContext().context,
-            inputRevision: revision,
-          ),
-        );
+        final settling = _settle(capability, targets, input?.value);
+        final early = ahead;
+        ahead = null;
+        final result =
+            await (early?.answer ??
+                commands.prepareAuthoringAction(
+                  skir.PrepareAuthoringActionRequest(
+                    invocation: call,
+                    action: skir.AuthoringAction.createOperation(
+                      capability: capability,
+                      input: settling?.input ?? input?.value,
+                      choices: answers.values,
+                    ),
+                    context: workspace.captureOperationContext().context,
+                    inputRevision: revision,
+                  ),
+                ));
         if (!mutationAllowed) return;
         if (input?.revision != submittedInput) continue;
         switch (result) {
           case skir.AuthoringActionResult_needsInputWrapper(:final value):
-            _requireResponse(value.invocationId, value.inputRevision, revision);
+            _requireResponse(
+              call,
+              value.invocationId,
+              value.inputRevision,
+              revision,
+            );
             if (value.normalizedInput case final normalized?) {
               input?.normalize(normalized, submittedRevision: submittedInput!);
             }
@@ -220,10 +259,20 @@ final class ResourceOperationRunner {
             problems = value.problems.toList();
             retryMessage = null;
           case skir.AuthoringActionResult_previewWrapper(:final value):
-            _requireResponse(value.invocationId, value.inputRevision, revision);
-            final confirmationRevision = input?.revision;
-            if (!await _confirm(value.confirmation, value.edit)) return;
-            if (!mutationAllowed || input?.revision != confirmationRevision) {
+            _requireResponse(
+              call,
+              value.invocationId,
+              value.inputRevision,
+              revision,
+            );
+            final askedRevision = input?.revision;
+            final consequence = switch (value.consequence) {
+              final told? => ActionConsequence.resolved(told),
+              null => null,
+            };
+            final losses = _lossesIn(value.edit);
+            if (!await _agreed(consequence, accepted, losses)) return;
+            if (!mutationAllowed || input?.revision != askedRevision) {
               continue;
             }
             final before = workspace.document;
@@ -239,6 +288,11 @@ final class ResourceOperationRunner {
             );
             if (staged is EditStaged) {
               _applySelection(value.selection);
+              if (settling != null && context.mounted) {
+                ref
+                    .read(leftPagesProvider(scope))
+                    .bring(settling.page, targets, context: context);
+              }
               _navigating = true;
               await ref
                   .read(realmSurfaceNavigationProvider)
@@ -299,8 +353,13 @@ final class ResourceOperationRunner {
           .where((search) => search.capabilityId == capability)
           .firstOrNull;
 
-  void _requireResponse(skir.InvocationId id, int received, int submitted) {
-    if (id != invocation.invocationId || received != submitted) {
+  void _requireResponse(
+    skir.OperationInvocation call,
+    skir.InvocationId id,
+    int received,
+    int submitted,
+  ) {
+    if (id != call.invocationId || received != submitted) {
       throw StateError("The operation response belongs to another invocation");
     }
   }
@@ -325,44 +384,50 @@ final class ResourceOperationRunner {
     }
   }
 
-  /// The Realm preview carries the operation's declared confirmation.
-  Future<bool> _confirm(
-    skir.OperationConfirmation? warning,
-    skir.PreparedEdit edit,
+  /// The names of the resources it runs on, as many as a person reads.
+  List<String> _subjects({int most = 5}) {
+    final document = workspace.document;
+    final names = [
+      for (final target in invocation.targets)
+        if (document.resource(target) case final record?)
+          document.catalog.appearanceOf(record).name,
+    ];
+    // One line more would only say that there is one more.
+    return names.length <= most + 1
+        ? names
+        : [...names.take(most), "and ${names.length - most} more"];
+  }
+
+  /// Whether the person says yes to [consequence], which can weigh more now than
+  /// what they [accepted] while they held.
+  ///
+  /// What undo brings back needs no question when nothing asked for a hold, such
+  /// as a drop: the undo is the way back. A formula that stops working somewhere
+  /// else is always told, since nobody sees that happen.
+  Future<bool> _agreed(
+    ActionConsequence? consequence,
+    ActionConsequence? accepted,
+    DeletionLosses losses,
   ) async {
-    if (warning == null) return mutationAllowed;
-    final losses = _lossesIn(edit);
-    final confirmed =
-        await _showOwnedDialog<bool>(
+    if (consequence == null) return mutationAllowed;
+    final heldEnough =
+        accepted != null && accepted.weight.index >= consequence.weight.index;
+    if (consequence.readFirst == null &&
+        losses.formulas.isEmpty &&
+        (consequence.isUndoable || heldEnough)) {
+      return mutationAllowed;
+    }
+    return await _showOwnedDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: Text(warning.title),
-            scrollable: true,
-            content: losses.isEmpty
-                ? Text(warning.message)
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: context.spacing.space3,
-                    children: [
-                      Text(warning.message),
-                      DeletionLossesList(losses: losses),
-                    ],
-                  ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text("Cancel"),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: Text(warning.confirmationLabel),
-              ),
-            ],
+          builder: (context) => ConsequenceDialog(
+            label: label,
+            consequence: consequence,
+            about: _subjects(),
+            details: losses.isEmpty ? null : DeletionLossesList(losses: losses),
+            destructive: tone == skir.HeaderActionTone.destructive,
           ),
         ) ??
         false;
-    return confirmed;
   }
 
   /// What [edit] deletes takes along. An edit that no longer applies tells
@@ -460,32 +525,37 @@ final class ResourceOperationRunner {
             context: context,
             builder: (context) => AlertDialog(
               title: Text(label),
-              content: SizedBox(
-                width: 480,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 12,
-                    children: [
-                      if (retryMessage != null) Text(retryMessage),
-                      if (host != null)
-                        PortablePresentationRenderer(host: host),
-                      for (final problem in problems) Text(problem.message),
-                      for (final choice in choices)
-                        _choiceControl(choice, answers),
-                    ],
+              content: Surface(
+                color: context.colors.surfaceRaised,
+                child: SizedBox(
+                  width: 480,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        if (retryMessage != null) Text(retryMessage),
+                        if (host != null)
+                          PortablePresentationRenderer(host: host),
+                        for (final problem in problems) Text(problem.message),
+                        for (final choice in choices)
+                          _choiceControl(choice, answers),
+                      ],
+                    ),
                   ),
                 ),
               ),
               actions: [
-                TextButton(
+                Button(
+                  label: "Cancel",
+                  strength: ButtonStrength.plain,
                   onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text("Cancel"),
                 ),
-                FilledButton(
+                Button(
+                  label: retryMessage == null ? "Submit" : "Retry",
+                  strength: ButtonStrength.solid,
                   onPressed: () => Navigator.of(context).pop(true),
-                  child: Text(retryMessage == null ? "Submit" : "Retry"),
                 ),
               ],
             ),
@@ -528,21 +598,27 @@ final class ResourceOperationRunner {
       _ => <skir.PreparationChoiceAnswer, String>{},
     };
     if (!options.containsKey(answers[id])) answers.remove(id);
-    return DropdownButtonFormField<skir.PreparationChoiceAnswer>(
-      initialValue: answers[id],
-      decoration: InputDecoration(labelText: title),
-      isExpanded: true,
-      items: [
-        for (final item in options.entries)
-          DropdownMenuItem(value: item.key, child: Text(item.value)),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        ExcludeSemantics(child: SectionTitle(title: title, maxLines: null)),
+        StatefulBuilder(
+          builder: (context, setState) =>
+              Dropdown<skir.PreparationChoiceAnswer>(
+                semanticLabel: title,
+                selected: answers[id],
+                initialization: SelectionInitializationPolicy.explicit,
+                choices: [
+                  for (final MapEntry(key: answer, value: label)
+                      in options.entries)
+                    Choice(value: answer, label: label),
+                ],
+                onSelected: (answer) => setState(() => answers[id] = answer),
+              ),
+        ),
       ],
-      onChanged: (answer) {
-        if (answer == null) {
-          answers.remove(id);
-        } else {
-          answers[id] = answer;
-        }
-      },
     );
   }
 
@@ -569,10 +645,11 @@ final class ResourceOperationRunner {
       title: Text(label),
       content: Text(message),
       actions: [
-        TextButton(
+        Button(
+          label: "Close",
+          strength: ButtonStrength.plain,
           autofocus: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text("Close"),
         ),
       ],
     ),

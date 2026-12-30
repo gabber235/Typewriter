@@ -6,9 +6,12 @@
 library;
 
 export "controller/controller.dart";
+export "filtered_query.dart";
 export "models.dart";
 export "search_access.dart";
+export "search_action.dart";
 export "search_controller.dart";
 export "search_interaction.dart";
+export "search_query.dart";
 export "search_source.dart";
 export "source/source.dart";

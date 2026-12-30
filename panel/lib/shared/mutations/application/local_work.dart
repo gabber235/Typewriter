@@ -126,8 +126,8 @@ class LocalWork extends _$LocalWork implements LocalWorkCommands {
   );
 
   @override
-  Future<T> execute<T>(PreparedCommit<T> commit) =>
-      _activeSession.execute(commit);
+  Future<T> execute<T>(PreparedCommit<T> commit, {ToldFailures? told}) =>
+      _activeSession.execute(commit, told: told);
 
   @override
   void track<T>(MutationSubmission<T> submission) =>

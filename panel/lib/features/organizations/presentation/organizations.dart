@@ -1,102 +1,385 @@
 part of "route.dart";
 
-/// Search and animated list for the user's available organizations.
-///
-/// This entry view only navigates. Membership data remains owned by the
-/// organizations provider, so list animation cannot become a competing cache.
-class _OrganizationsSelector extends HookWidget {
-  const _OrganizationsSelector({required this.organizations});
+/// How long a card takes to come or go before the others may close the gap.
+const _moves = Duration(milliseconds: 300);
 
-  final List<skir.Organization> organizations;
+/// Keeps what a person saw in its place, see [arrangeOrganizations].
+List<OrganizationPlace> _usePlaces(
+  List<skir.Organization> organizations,
+  List<skir.UserJoinRequest> requests,
+) {
+  final places = useRef<List<OrganizationPlace>?>(null);
+  final settled = useState(0);
+  useMemoized(
+    () => places.value = arrangeOrganizations(
+      organizations: organizations,
+      requests: requests,
+      before: places.value,
+    ),
+    [organizations, requests],
+  );
+  final moving = places.value!.any(
+    (place) => place.motion != PlaceMotion.stands,
+  );
+  useEffect(() {
+    if (!moving) return null;
+    final still = Timer(_moves, () {
+      places.value = settleOrganizations(places.value!);
+      settled.value++;
+    });
+    return still.cancel;
+  }, [organizations, requests, moving]);
+  return places.value!;
+}
 
-  Widget spacer(BuildContext context) => SliverGap(context.spacing.space4);
+/// The cards of a person's organizations, next to each other or, on a phone,
+/// below each other.
+class _OrganizationCards extends StatelessWidget {
+  const _OrganizationCards({
+    required this.places,
+    required this.page,
+    required this.onOpen,
+  });
+
+  final List<OrganizationPlace> places;
+
+  /// How wide the page around them is.
+  final double page;
+  final ValueChanged<skir.Organization> onOpen;
+
+  static const _gap = 20.0;
+  static const _narrowest = 208.0;
+  static const _usual = 225.0;
+
+  /// How wide [count] cards next to each other like to be.
+  static double widthOf(int count) => count * (_usual + _gap) - _gap;
+
+  static int _columnsIn(double width, {required bool small}) =>
+      small ? 1 : max(1, ((width + _gap) / (_narrowest + _gap)).floor());
+
+  @override
+  Widget build(BuildContext context) => SliverLayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.crossAxisExtent;
+      final small = context.isMobile;
+      final columns = _columnsIn(width, small: small);
+      final gap = small ? 12.0 : _gap;
+      final height = small ? _lyingHeight : _standingHeight;
+      final cell = Size((width - gap * (columns - 1)) / columns, height);
+      final numbers = {
+        for (final (index, place)
+            in places.whereType<JoinedPlace>().take(9).indexed)
+          place.id: index + 1,
+      };
+      return SliverGrid(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisExtent: height,
+          mainAxisSpacing: gap,
+          crossAxisSpacing: gap,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          childCount: places.length,
+          findChildIndexCallback: (key) {
+            final index = places.indexWhere((it) => ValueKey(it.id) == key);
+            return index < 0 ? null : index;
+          },
+          (context, index) {
+            final place = places[index];
+            return _Place(
+              key: ValueKey(place.id),
+              motion: place.motion,
+              page: page,
+              at: Offset(
+                (page - width) / 2 + (index % columns) * (cell.width + gap),
+                (index ~/ columns) * (cell.height + gap),
+              ),
+              child: _PlaceCard(
+                place: place,
+                number: small ? null : numbers[place.id],
+                onOpen: onOpen,
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
+}
+
+/// Brings a card, takes it away, and lets it glide when its place changes. What
+/// stands below the cards of a [_HomeList] glides with them.
+class _Place extends HookWidget {
+  const _Place({
+    required this.page,
+    required this.at,
+    required this.child,
+    this.motion = PlaceMotion.stands,
+    super.key,
+  });
+
+  final PlaceMotion motion;
+
+  /// How wide the page is. In another window every place is another one, so
+  /// nothing glides then.
+  final double page;
+
+  /// Where it is on the page, from anywhere that stays the same.
+  final Offset at;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final searchQuery = useState("");
-    final normalizedQuery = searchQuery.value.toLowerCase();
-    final filteredOrganizations = organizations.where((organization) {
-      return organization.name.toLowerCase().contains(normalizedQuery);
-    }).toList();
+    final still = MediaQuery.disableAnimationsOf(context);
+    final there = useSpringTo(
+      motion == PlaceMotion.leaves ? 0 : 1,
+      still: still,
+      stiffness: 380,
+      damping: 34,
+    );
+    final deals = useAnimationController(
+      duration: const Duration(milliseconds: 520),
+      initialValue: motion == PlaceMotion.comes && !still ? 0 : 1,
+    );
+    useEffect(() {
+      if (deals.value < 1) unawaited(deals.forward());
+      return null;
+    }, const []);
+    final glide = useAnimationController(
+      duration: const Duration(milliseconds: 380),
+      initialValue: 1,
+    );
+    final last = useRef((at: at, page: page));
+    final from = useRef(Offset.zero);
+    Offset shift() =>
+        from.value * (1 - Curves.easeInOutCubic.transform(glide.value));
+    if (last.value != (at: at, page: page)) {
+      from.value = last.value.page == page && !still
+          ? last.value.at + shift() - at
+          : Offset.zero;
+      last.value = (at: at, page: page);
+    }
+    useEffect(() {
+      if (from.value != Offset.zero) unawaited(glide.forward(from: 0));
+      return null;
+    }, [at, page]);
 
-    return SliverMainAxisGroup(
-      slivers: [
-        SliverStaggerEntrance(
-          sliver: SliverToBoxAdapter(
-            child: Text(
-              "Select organization",
-              style: Theme.of(context).textTheme.headlineMedium,
+    return AnimatedBuilder(
+      animation: Listenable.merge([there.controller, deals, glide]),
+      child: ExcludeInteraction(
+        excluding: motion == PlaceMotion.leaves,
+        child: Rises(child: child),
+      ),
+      builder: (context, child) {
+        final dealt = Curves.easeOutBack.transform(deals.value);
+        final present = clampDouble(there.value, 0, 1);
+        final shown =
+            present * Curves.easeOut.transform(min(1, deals.value * 2.5));
+        final offset = shift() + Offset(-26 * (1 - dealt), 34 * (1 - dealt));
+        final scale = (0.88 + 0.12 * present) * (0.94 + 0.06 * dealt);
+        return Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.translationValues(offset.dx, offset.dy, 0)
+            ..rotateZ(-0.16 * (1 - dealt))
+            ..scaleByDouble(scale, scale, 1, 1),
+          child: Opacity(opacity: shown, child: child),
+        );
+      },
+    );
+  }
+}
+
+/// What the page says to a person who comes in at [time].
+String greetingAt(DateTime time) => switch (time.hour) {
+  < 5 => "Still up? Where to?",
+  < 12 => "Good morning. Where to?",
+  < 18 => "Good afternoon. Where to?",
+  _ => "Good evening. Where to?",
+};
+
+/// The many organizations of a person: a search field with the two ways into
+/// another one beside it, and a grid of cards. On a phone those two are at the
+/// bottom, where a thumb reaches.
+class _OrganizationDesk extends HookWidget {
+  const _OrganizationDesk({
+    required this.places,
+    required this.onOpen,
+    required this.create,
+    required this.join,
+  });
+
+  final List<OrganizationPlace> places;
+  final ValueChanged<skir.Organization> onOpen;
+  final _Choice create;
+  final _Choice join;
+
+  /// The most next to each other.
+  static const _aRow = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = context.isMobile;
+    final spacing = context.spacing;
+    // Noon does not type the page anew.
+    final greeting = useMemoized(() => greetingAt(clock.now()));
+    final wanted = useTextEditingController();
+    useListenable(wanted);
+    final letters = wanted.text.trim().toLowerCase().replaceAll(" ", "_");
+    final found = letters.isEmpty
+        ? places
+        : [
+            for (final place in places)
+              if (place.name.toLowerCase().contains(letters)) place,
+          ];
+    final size = small ? ButtonSize.large : ButtonSize.medium;
+    final buttons = [
+      _OpensCard(
+        choice: join,
+        trigger: Button(
+          label: small ? "Join" : "Join with a link",
+          icon: const Icon(Icons.link_rounded),
+          size: size,
+          onPressed: join.popup.openFocused,
+        ),
+      ),
+      _OpensCard(
+        choice: create,
+        trigger: Button(
+          label: small ? "New" : "New organization",
+          icon: Icon(
+            create.locked ? Icons.lock_outline_rounded : Icons.add_rounded,
+          ),
+          size: size,
+          command: small ? null : ItemCommands.create,
+          onPressed: create.popup.openFocused,
+        ),
+      ),
+    ];
+    final field = EditorTextField(
+      controller: wanted,
+      semanticLabel: "Find an organization",
+      look: const FieldLook(
+        hint: "Find an organization",
+        leading: Icon(Icons.search_rounded),
+      ),
+      onSubmitted: (_) {
+        final first = found.whereType<JoinedPlace>().firstOrNull;
+        if (first != null) onOpen(first.organization);
+      },
+    );
+
+    final cards = LayoutBuilder(
+      builder: (context, place) {
+        final side = max(
+          small ? spacing.space4 : spacing.space8,
+          (place.maxWidth - _OrganizationCards.widthOf(_aRow)) / 2,
+        );
+        return CustomScrollView(
+          primary: true,
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                side,
+                small ? spacing.space4 : spacing.space8,
+                side,
+                small ? spacing.space4 : spacing.space12 * 2,
+              ),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(child: _DeskHeading(greeting)),
+                  SliverToBoxAdapter(
+                    child: Row(
+                      spacing: spacing.space2,
+                      children: [
+                        Expanded(child: field),
+                        if (!small) ...buttons,
+                      ],
+                    ),
+                  ),
+                  SliverGap(spacing.space5),
+                  const SliverToBoxAdapter(child: _ReadingStart()),
+                  if (found.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: spacing.space8),
+                        child: StandIn(
+                          title: "None of yours is called that",
+                          text: "Try fewer letters.",
+                          actions: [
+                            Button(label: "Show all", onPressed: wanted.clear),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    _OrganizationCards(
+                      places: found,
+                      page: place.maxWidth,
+                      onOpen: onOpen,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    if (!small) return cards;
+    return Column(
+      children: [
+        Expanded(child: cards),
+        ColoredBox(
+          color: context.colors.canvas,
+          child: Padding(
+            padding: EdgeInsets.all(spacing.space3),
+            child: Row(
+              spacing: spacing.space2,
+              children: [for (final button in buttons) Expanded(child: button)],
             ),
           ),
         ),
-        spacer(context),
-        SliverStaggerEntrance(
-          sliver: SliverToBoxAdapter(
-            child: EditorTextField(
-              decoration: const InputDecoration(
-                hintText: "Search Organization",
-                prefixIcon: Icon(Icons.search),
-              ),
-              onChanged: (query) => searchQuery.value = query,
-            ),
-          ),
-        ),
-        spacer(context),
-        if (filteredOrganizations.isEmpty)
-          SliverPadding(
-            padding: EdgeInsets.symmetric(vertical: context.spacing.space6),
-            sliver: SliverToBoxAdapter(
-              child: EmptyState(
-                title: "No organizations found.",
-                description: "Try adjusting your search query.",
-              ),
-            ),
-          )
-        else
-          AnimatedSliverList<skir.Organization>(
-            items: filteredOrganizations,
-            identity: (item) => item.organizationId,
-            itemBuilder: (context, item) =>
-                _OrganizationListTile(organization: item),
-          ),
       ],
     );
   }
 }
 
-/// Navigable summary of one organization in the entry list.
-class _OrganizationListTile extends StatelessWidget {
-  const _OrganizationListTile({required this.organization});
+/// The greeting, with the typewriter standing on the search field below it.
+class _DeskHeading extends StatelessWidget {
+  const _DeskHeading(this.greeting);
 
-  final skir.Organization organization;
+  final String greeting;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: context.spacing.space1),
-      child: DepthBox(
-        shape: RoundedRectangleBorder(
-          borderRadius: context.shapes.mediumBorderRadius,
-        ),
-        child: InkWell(
-          onTap: () => _openOrganization(context),
-          borderRadius: context.shapes.mediumBorderRadius,
-          child: ListTile(
-            leading: OrganizationLogo(logoUrl: organization.logoUrl, size: 40),
-            title: Text(organization.name.formatted),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-          ),
+    final small = context.isMobile;
+    final texts = Theme.of(context).textTheme;
+    final figure = TypewriterCharacter.within(Size.square(small ? 84 : 116));
+    final words = Semantics(
+      header: true,
+      child: DefaultTextStyle.merge(
+        textAlign: small ? TextAlign.start : TextAlign.center,
+        child: TypedText.told(
+          greeting,
+          style: small ? texts.headlineSmall : texts.displaySmall,
         ),
       ),
     );
-  }
-
-  void _openOrganization(BuildContext context) {
-    context.pushRoute(
-      OrganizationRoute(organizationId: organization.organizationId.id),
-      onFailure: (error) {
-        debugPrint("Failed to navigate to organization route: $error");
-      },
+    final typewriter = SizedBox.fromSize(
+      size: figure,
+      child: const TypewriterCharacter(),
+    );
+    return SizedBox(
+      height: figure.height,
+      child: Row(
+        children: small
+            ? [Expanded(child: words), typewriter]
+            : [
+                typewriter,
+                Expanded(child: Center(child: words)),
+                // The words stand in the middle of the page.
+                SizedBox(width: figure.width),
+              ],
+      ),
     );
   }
 }

@@ -12,7 +12,6 @@ import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.configuration
 import com.typewritermc.expression.literal
-import com.typewritermc.expression.orElse
 import com.typewritermc.extensions.basic.events.ShowMessageAction
 import com.typewritermc.extensions.basic.events.UsePlayerNameAction
 import com.typewritermc.formula.Parameter
@@ -24,7 +23,6 @@ import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.boundPath
 import com.typewritermc.presentation.emit
 import com.typewritermc.presentation.plainValue
-import com.typewritermc.presentation.resourceHeading
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
@@ -33,7 +31,7 @@ import com.typewritermc.types.TypewriterType
 
 @TypewriterType(id = "01a0b1fc-d60f-743f-aef8-5dce1c4ad200", revision = 1)
 @TypewriterDisplay(
-    name = "Simple Message Action Entry",
+    name = "Simple Message Action",
     description = "This allows you to send a simple message to the player.",
     icon = "flowbite:message-dots-solid",
     color = Color.Hex.RED,
@@ -62,10 +60,7 @@ suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
 object SimpleMessageActionEntryInspector : Authoring {
     val simpleMessageActionEntryView =
         SimpleMessageActionEntryDefinition.presentation {
-            resourceHeading(
-                title = expressions.name.orElse(literal("Unnamed action")),
-                color = literal(SimpleMessageActionEntryDefinition.display.color),
-            )
+            message { label("Message") }
             val text = message.input.plainValue()
             showIf({ text.isPlain }) {
                 val player = context.read(EditorContext.targetProtagonist)

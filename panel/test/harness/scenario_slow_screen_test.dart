@@ -32,9 +32,9 @@ void main() {
       at: PanelLocation.component(
         Scaffold(
           body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showErrorSnackBar(context, "No access"),
-              child: const Text("Enter"),
+            builder: (context) => Button(
+              label: "Enter",
+              onPressed: () => Teller.of(context).problem("No access"),
             ),
           ),
         ),

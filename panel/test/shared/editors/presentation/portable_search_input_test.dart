@@ -125,6 +125,66 @@ void main() {
     },
   );
 
+  testWidgets("a search with filters offers them under its query, and clearing "
+      "takes them out too", (tester) async {
+    final fixture = SearchInputScenario();
+    final values =
+        (fixture.control.provider as skir.SearchProvider_staticValuesWrapper)
+            .value;
+    fixture.control =
+        (fixture.control.toMutable()
+              ..provider = skir.SearchProvider.wrapStaticValues(
+                (values.toMutable()
+                      ..selectors = [
+                        skir.SearchSelectorDefinition(
+                          selectorId: "kind",
+                          key: "kind:",
+                          valueBinding: declareNamedBinding(
+                            "kind",
+                            textTemplate,
+                          ),
+                          values: skir.SearchSelectorValues.createEnumeration(
+                            values: ["Item", "Place"],
+                          ),
+                          caseSensitive: false,
+                          multiplicity: skir.SearchSelectorMultiplicity.single,
+                          color: null,
+                        ),
+                      ])
+                    .toFrozen(),
+              ))
+            .toFrozen();
+    final panel = await fixture.show(tester);
+    await panel.searchInput.open();
+
+    await panel.tapOn(find.text("Kind"));
+    expect(find.text("Place"), findsOneWidget);
+    await panel.press(LogicalKeyboardKey.arrowDown);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(panel.queryBar.filters, ["Kind: Place"]);
+    expect(panel.queryBar.isFocused, isTrue);
+    expect(fixture.writes, isEmpty);
+
+    await panel.tapOn(find.byTooltip("Clear search"));
+    expect(panel.queryBar.filters, isEmpty);
+    expect(panel.queryBar.isFocused, isTrue);
+  });
+
+  testWidgets("the query it starts with is replaced by typing", (tester) async {
+    final fixture = SearchInputScenario();
+    fixture.control =
+        (fixture.control.toMutable()..initialQuery = textLiteral("Ma"))
+            .toFrozen();
+    final panel = await fixture.show(tester);
+    await panel.searchInput.open();
+
+    expect(panel.queryBar.text, "Ma");
+    expect(
+      panel.queryBar.selection,
+      const TextSelection(baseOffset: 0, extentOffset: 2),
+    );
+  });
+
   testWidgets("query and focus survive a host refresh", (tester) async {
     final fixture = SearchInputScenario();
     final panel = await fixture.show(tester);
@@ -282,6 +342,24 @@ void main() {
     expect(fixture.value, skir.DataValue.wrapStringValue("Book"));
   });
 
+  testWidgets(
+    "a result has room for a finger on a touch device",
+    (tester) async {
+      final panel = await SearchInputScenario().show(tester);
+      await panel.searchInput.open();
+
+      final result = find.byType(SearchResultRow).first;
+      expect(
+        tester.getSize(result).height,
+        defaultTargetPlatform == TargetPlatform.macOS ? 36 : 48,
+      );
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.android,
+    }),
+  );
+
   testWidgets("custom values remain explicit choices", (tester) async {
     final fixture = SearchInputScenario();
     fixture.control =
@@ -295,9 +373,10 @@ void main() {
     await panel.searchInput.open();
     await panel.searchInput.query.type("Lantern");
     expect(fixture.writes, isEmpty);
-    await tester.ensureVisible(find.text("Use this custom value"));
     await panel.settle();
-    await tester.tapAt(tester.getCenter(find.text("Use this custom value")));
+    await tester.ensureVisible(find.text("Use “Lantern”"));
+    await panel.settle();
+    await tester.tapAt(tester.getCenter(find.text("Use “Lantern”")));
     await panel.settle();
     expect(fixture.value, skir.DataValue.wrapStringValue("Lantern"));
     expect(panel.searchInput.query.exists, isFalse);

@@ -102,7 +102,7 @@ final class PublicationWorkDriver extends ChangeNotifier implements WorkDriver {
         .firstOrNull;
     if (uncertain != null) {
       return RealmPublicationView.uncertain(
-        "The publication request outcome is unknown. Review the activity journal.",
+        "Look in the game whether your changes are there before you try again.",
         display: display,
       );
     }
@@ -241,7 +241,6 @@ WorkDriverSnapshot publicationWorkSnapshot({
         id: entryId,
         label: "Publish saved content",
         phase: phase,
-        retained: active || attention,
         hasWork: active || attention,
         saving: active,
         needsAttention: attention,
@@ -299,8 +298,4 @@ class RealmPublication extends _$RealmPublication {
       controller.onCancel = () => driver.removeListener(changed);
     });
   }
-
-  Future<List<skir.CompiledResourceStatus>> states(
-    skir.CompilationStatusSelection selection,
-  ) => _driver.repository.states(selection);
 }

@@ -17,6 +17,7 @@ class GraphDragTargetSurface
     required this.dragState,
     required this.graph,
     required this.dragTarget,
+    this.onSignal,
     super.key,
   });
 
@@ -25,6 +26,9 @@ class GraphDragTargetSurface
   final ValueListenable<GraphDragSession?> dragState;
   final Widget graph;
   final Widget dragTarget;
+
+  /// Hears a wheel over the graph before the viewer around it does.
+  final PointerSignalEventListener? onSignal;
 
   @override
   Iterable<GraphDragTargetSlot> get slots => GraphDragTargetSlot.values;
@@ -43,7 +47,7 @@ class GraphDragTargetSurface
       viewport: viewport,
       enabled: enabled,
       dragState: dragState,
-    );
+    )..onSignal = onSignal;
   }
 
   @override
@@ -54,7 +58,8 @@ class GraphDragTargetSurface
     renderObject
       ..viewport = viewport
       ..enabled = enabled
-      ..dragState = dragState;
+      ..dragState = dragState
+      ..onSignal = onSignal;
   }
 }
 
@@ -114,6 +119,13 @@ class RenderGraphDragTargetSurface extends RenderBox
   set dragState(ValueListenable<GraphDragSession?> value) {
     if (_dragState == value) return;
     _dragState = value;
+  }
+
+  PointerSignalEventListener? onSignal;
+
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    if (event is PointerSignalEvent) onSignal?.call(event);
   }
 
   @override

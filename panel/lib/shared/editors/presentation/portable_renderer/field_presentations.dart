@@ -28,11 +28,29 @@ abstract class ResolvedFieldAssociation with _$ResolvedFieldAssociation {
     );
   }
 
-  ResolvedFieldAssociation withFallbackLabel(String? fallback) =>
-      label != null || semanticLabel != null || fallback == null
-      ? this
-      : copyWith(label: fallback, semanticLabel: fallback);
+  /// This one, named after its [field] when nobody gave it a label.
+  ResolvedFieldAssociation withFallbackLabel(String? field) {
+    if (label != null || semanticLabel != null || field == null) return this;
+    final name = field.sentenceCase();
+    return copyWith(label: name, semanticLabel: semanticLabel ?? name);
+  }
 }
+
+/// What a person reads for the field [name] without a label. A field that stands
+/// for a resource is named by its id, so it reads as what that is called.
+String _fieldName(String name, PortablePresentationScope scope) =>
+    switch (scope.host) {
+      final PortableCollectionProjectionHost host =>
+        host
+            .projectResource(
+              skir.ResourceId(value: name),
+              context: scope.invocation,
+            )
+            ?.appearance
+            .name,
+      _ => null,
+    } ??
+    name;
 
 /// A prefix keeps the bindings and material in which it was authored.
 @freezed
@@ -87,11 +105,16 @@ abstract class ActivePresentation with _$ActivePresentation {
 }
 
 @freezed
-abstract class ActiveFieldPresentation with _$ActiveFieldPresentation {
+sealed class ActiveFieldPresentation with _$ActiveFieldPresentation {
   const factory ActiveFieldPresentation({
     required EditorFieldPresentationIdentity identity,
     required AuthoredBindingAddress owner,
   }) = _ActiveFieldPresentation;
+
+  /// The switch of a value that may be left out already stands around what is
+  /// drawn now, so that what is inside draws only the value.
+  const factory ActiveFieldPresentation.opened(Object at) =
+      _OpenedFieldPresentation;
 }
 
 extension PortableFieldPresentationScope on PortablePresentationScope {
@@ -198,16 +221,14 @@ ResolvedFieldAssociation _resolveFieldAssociation({
   required PortablePresentationScope inheritedScope,
   required skir.BoundControl local,
   required PortablePresentationScope localScope,
-  required String fallbackLabel,
+  required String field,
 }) {
   final inheritedValues = inheritedScope.associationFor(inherited);
   final localValues = localScope.associationFor(local);
-  final label = local.label != null ? localValues.label : inheritedValues.label;
-  final semanticLabel = local.semanticLabel != null
-      ? localValues.semanticLabel
-      : inherited.semanticLabel != null
-      ? inheritedValues.semanticLabel
-      : label;
+  final label = localValues.label ?? inheritedValues.label;
+  final semanticLabel =
+      localValues.semanticLabel ??
+      (inherited.semanticLabel != null ? inheritedValues.semanticLabel : label);
   return ResolvedFieldAssociation(
     label: label,
     description: local.description != null
@@ -215,5 +236,5 @@ ResolvedFieldAssociation _resolveFieldAssociation({
         : inheritedValues.description,
     semanticLabel: semanticLabel,
     prefix: local.prefix != null ? localValues.prefix : inheritedValues.prefix,
-  ).withFallbackLabel(fallbackLabel);
+  ).withFallbackLabel(field);
 }

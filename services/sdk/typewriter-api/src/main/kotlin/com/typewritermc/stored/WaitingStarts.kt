@@ -1,6 +1,7 @@
 package com.typewritermc.stored
 
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterType
 import kotlin.time.Duration.Companion.minutes
@@ -16,14 +17,14 @@ data class WaitingStarts(
     val starts: List<WaitingStart>,
 ) : Stored {
     /**
-     * These with [start] added, and only of events that are still [published]. An earlier start of the same event that
+     * These with [start] added, and only of events that are still [published], in the same use. An earlier start of the same event that
      * waited longer than a server that is on ever takes makes way: it was missed, and several missed ones count as one.
      */
     fun with(
         start: WaitingStart,
-        published: (ResourceId) -> Boolean,
+        published: (WaitingStart) -> Boolean,
     ): WaitingStarts =
-        WaitingStarts(starts.filter { published(it.event) && (it.event != start.event || start.at - it.at <= TAKEN_WITHIN) } + start)
+        WaitingStarts(starts.filter { published(it) && (!it.isOfSameEvent(start) || start.at - it.at <= TAKEN_WITHIN) } + start)
 
     companion object {
         val NONE = WaitingStarts(emptyList())
@@ -34,7 +35,8 @@ data class WaitingStarts(
 /**
  * The links of [event] still have to start for what happened [at] a time: its refused links with the reason when its
  * changes were [refused]. The [server] that took it has not said yet that it starts them. The links give [given] on, each
- * value by its name as the text of a portable one. One that is empty is left out.
+ * value by its name as the text of a portable one. One that is empty is left out. An event in a reusable book is that of
+ * the use at [path].
  */
 @TypewriterType(id = "13a66ee760264dfba6fde8f5fd71416c")
 data class WaitingStart(
@@ -44,7 +46,11 @@ data class WaitingStart(
     val refused: String? = null,
     val server: Engine? = null,
     val given: Map<String, String> = emptyMap(),
-)
+    val path: InstancePath = InstancePath(),
+) {
+    /** Whether [other] is of the same event, in the same use of its book. */
+    fun isOfSameEvent(other: WaitingStart): Boolean = event == other.event && path == other.path
+}
 
 /** Gives the starts [ids] to [server]. It refuses them all when another server has one of them, or one is gone. */
 @Transaction

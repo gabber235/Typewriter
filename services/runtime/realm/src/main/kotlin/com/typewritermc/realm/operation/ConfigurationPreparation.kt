@@ -175,7 +175,7 @@ internal class ConfigurationPreparation(
         val link =
             DataValue.createLink(
                 endpoint = ConfigurationSets.contract.first.id,
-                target = LinkTarget(resource = id.toSkir(), opposite = null),
+                target = LinkTarget(resource = id.toSkir(), opposite = null, inlet = null),
             )
         edit.session.append(
             EditIntent.createInsert(at = at, after = after, item = ListItem(id = identities.item("configuration"), value = link)),

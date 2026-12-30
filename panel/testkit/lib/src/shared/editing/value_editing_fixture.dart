@@ -309,3 +309,43 @@ extension HeldEditing on ValueEditingRegistration {
     return editing;
   }
 }
+
+/// What a test does to, and reads from, the one group a [ValueEditing] edits.
+extension EditedGroup on ValueEditing {
+  /// What the group's unsaved work waits for; null once nothing is unsaved.
+  EditGroupPhase<ValueEditDocument>? get phase =>
+      workspace.state.groups[groupId]?.phase;
+
+  /// The paths whose edits are not saved yet.
+  Set<skir.ValuePath> get unsavedPaths => {
+    for (final edit in workspace.edits(groupId)) ...edit.paths,
+  };
+
+  /// Whether the edited value was deleted by someone else.
+  bool get deletedElsewhere => !workspace.document.exists;
+
+  /// Saves the work, or retries it when that is what the group offers.
+  Future<void> save() => workspace.canRetry(groupId)
+      ? workspace.retry(groupId)
+      : workspace.save(groupId);
+
+  bool discard() => workspace.discard(groupId);
+
+  /// Someone else saved [value] at [revision].
+  void acceptRemote({required int revision, required skir.DataValue value}) =>
+      refreshDocument(
+        document.copyWith(revision: revision, confirmedValue: value),
+      );
+
+  /// Someone else saved [document].
+  void refreshDocument(EditorDocument document) => workspace.acceptConfirmed(
+    ValueEditDocument.fromSnapshot(
+      ResultEditorSnapshot(snapshot, document),
+      identity: workspace.confirmed.identity,
+    ),
+  );
+
+  /// Someone else deleted the edited value.
+  void acceptRemoteDeletion() =>
+      workspace.acceptConfirmed(workspace.confirmed.copyWith(exists: false));
+}

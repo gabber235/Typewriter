@@ -350,3 +350,37 @@ void main() {
     expect(index.fieldsOf(second), isEmpty);
   });
 }
+
+extension on AuthoredPresentationIndex {
+  /// The fields of [record] that the layout edits.
+  Set<String> fieldsOf(AuthoredBindingAddress record) => {
+    for (final use in uses) ?use.address.fieldIn(record),
+  };
+}
+
+extension on AuthoredBindingAddress {
+  /// The field of [record] this address names, unless it lies deeper or
+  /// elsewhere.
+  String? fieldIn(AuthoredBindingAddress record) {
+    if (root != record.root || path.length != record.path.length + 1) {
+      return null;
+    }
+    for (var i = 0; i < record.path.length; i++) {
+      final actual = record.path[i];
+      if (actual is! ExactAuthoredPathStep) return null;
+      switch (path[i]) {
+        case ExactAuthoredPathStep(:final segment):
+          if (segment != actual.segment) return null;
+        case AnyAuthoredItem():
+          if (actual.segment is! skir.PathSegment_itemWrapper) return null;
+      }
+    }
+    return switch (path.last) {
+      ExactAuthoredPathStep(
+        segment: skir.PathSegment_fieldWrapper(:final value),
+      ) =>
+        value.name,
+      _ => null,
+    };
+  }
+}

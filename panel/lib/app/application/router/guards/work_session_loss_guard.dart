@@ -6,7 +6,7 @@ final class _WorkSessionLossGuard extends AutoRouteGuard {
 
   final RouteAccessCoordinator access;
   final WorkSessionLossController controller;
-  final WorkSessionLossRouteConfirmation confirm;
+  final Future<bool> Function() confirm;
 
   @override
   Future<void> onNavigation(
@@ -38,7 +38,7 @@ final class _WorkSessionLossGuard extends AutoRouteGuard {
               : skir.recordId("organization:$destinationOrganization"),
         ),
         forced: _scopeLossIsForced(access, current),
-        confirm: () => confirm(resolver),
+        confirm: confirm,
       );
       if (!resolver.isResolved) resolver.next(allowed);
     } on Object catch (error, stackTrace) {

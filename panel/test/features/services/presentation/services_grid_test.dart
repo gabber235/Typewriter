@@ -5,15 +5,16 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 const _unbindSubject = "cloud.to.user.ada.organization.acme.services.unbind";
-const _bindSubject = "cloud.to.user.ada.organization.acme.services.bind";
 
-final _paper = service(
+// Made for each test: a service counts as connected for two minutes after it
+// was last seen, and a slow run of this file takes longer than that.
+skir.Service get _paper => service(
   "paper_eu",
   organization: acme.organizationId,
   createdAt: DateTime.utc(2026, 8, 20),
 );
 
-final _discord = service(
+skir.Service get _discord => service(
   "discord",
   name: "discord_bridge",
   role: skir.ServiceRole.createCustom(name: "discord", version: "1.0.0"),
@@ -54,44 +55,11 @@ void main() {
   test("Realm navigation opens the Realm by its own id", () {
     final route = realmNavigationRoute(
       skir.recordId("organization:test"),
-      skir.recordId("realm_instance:adventure"),
+      skir.recordId("realm:adventure"),
     );
 
     expect(route.rawPathParams["organizationId"], "test");
     expect(route.initialChildren!.single.rawPathParams["realmId"], "adventure");
-  });
-
-  testWidgets("the registration control stacks within a narrow pane", (
-    tester,
-  ) async {
-    final panel = await tester.pumpPanel(
-      [signedIn(ada, organization: acme)],
-      at: const PanelLocation.component(
-        SizedBox(width: 360, child: RegistrationTokenInput()),
-      ),
-    );
-
-    expect(
-      tester.getTopLeft(panel.labeled("Connect").first).dy,
-      greaterThan(panel.field("Enter registration token").rect.top),
-    );
-  });
-
-  testWidgets("a malformed token is refused with a message and never "
-      "sent", (tester) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada, organization: acme),
-      servicesBackend(services: [_paper, _discord], topology: _topology),
-    ]);
-
-    await panel.field("Enter registration token").type("not a token");
-    await panel.tapOn(panel.labeled("Connect").first);
-
-    expect(
-      panel.shows("Token must be 10 uppercase alphanumeric characters"),
-      isTrue,
-    );
-    expect(panel.world.nats.requestsTo(_bindSubject), isEmpty);
   });
 
   testWidgets("the graph shows every custom service and topology resource", (
@@ -106,10 +74,188 @@ void main() {
       panel.services.cards,
       unorderedEquals([
         "Discord service, Discord Bridge, Connected",
-        "Paper host, Paper Eu, Active",
-        "Realm, Paper Eu, Active",
-        "Engine, paper ^1, Active",
+        "Paper host, Paper Eu, Online",
+        "Realm, Paper Eu, Running",
+        "Engine, Paper, Running",
       ]),
+    );
+  });
+
+  testWidgets("a healthy organization asks for no attention", (tester) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+
+    expect(find.textContaining("attention"), findsNothing);
+    expect(panel.container.read(selectionProvider), isEmpty);
+  });
+
+  testWidgets("what runs well says nothing", (tester) async {
+    await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+
+    for (final word in ["Online", "Running", "Connected"]) {
+      expect(find.text(word), findsNothing);
+    }
+  });
+
+  testWidgets("a card tells once what it has in common with what runs on it", (
+    tester,
+  ) async {
+    final failed = childRuntimeState(status: skir.ChildRuntimeStatus.failed);
+    final realm = realmInstance("main", host: "both", state: failed);
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(
+        services: [
+          for (final name in ["both", "engine"])
+            service(name, organization: acme.organizationId),
+        ],
+        topology: topologySnapshot(
+          hosts: [
+            paperHost(
+              "both",
+              state: hostRuntimeState(status: skir.HostRuntimeStatus.failed),
+            ),
+            paperHost("engine"),
+          ],
+          realms: [realm],
+          engines: [
+            engineInstance(
+              "engine",
+              realm: realm,
+              host: "engine",
+              state: failed,
+            ),
+          ],
+        ),
+      ),
+    ]);
+
+    expect(
+      find.descendant(of: find.byType(Graph), matching: find.text("Failed")),
+      findsNWidgets(2),
+    );
+    expect(panel.services.statusOf("Realm", "Main"), "Failed");
+    await tester.tap(find.text("2 need attention"));
+    await panel.settle();
+    expect(
+      panel.container.read(selectionProvider).single,
+      isA<ServiceHostIdentifier>(),
+    );
+  });
+
+  testWidgets("every press goes to the next thing that needs attention, also "
+      "to one that is not on screen", (tester) async {
+    final names = [for (var i = 0; i < 40; i++) "server_$i"];
+    final realm = realmInstance("main", host: "server_0");
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(
+        services: [
+          for (final (age, name) in names.indexed)
+            service(
+              name,
+              organization: acme.organizationId,
+              createdAt: DateTime.utc(2026, 1, 1, 0, age),
+            ),
+        ],
+        topology: topologySnapshot(
+          hosts: [for (final name in names) paperHost(name)],
+          realms: [realm],
+          engines: [
+            for (final name in names.skip(1))
+              engineInstance(
+                name,
+                realm: realm,
+                host: name,
+                state: childRuntimeState(
+                  status: name == "server_1" || name == "server_39"
+                      ? skir.ChildRuntimeStatus.failed
+                      : skir.ChildRuntimeStatus.active,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ]);
+
+    for (final name in ["server_1", "server_39", "server_1"]) {
+      await tester.tap(find.text("2 need attention"));
+      await panel.settle();
+
+      final id = "engine:$name";
+      expect(SelectableScope.primaryFocusedId()?.id, id);
+      expect(panel.container.read(selectionProvider).single.id, id);
+      final graph = tester.getRect(find.byType(Graph));
+      final node = tester.getRect(find.byKey(Key(id)));
+      expect(
+        graph.contains(node.topLeft) && graph.contains(node.bottomRight),
+        isTrue,
+        reason: "$name is on screen",
+      );
+    }
+  });
+
+  testWidgets("the direction keys walk from a host through what it runs", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+    await panel.services.card("Paper host", "Paper Eu").select();
+
+    String? focused() => SelectableScope.primaryFocusedId()?.id;
+    for (final (key, there) in [
+      (LogicalKeyboardKey.arrowDown, "realm:adventure"),
+      (LogicalKeyboardKey.keyJ, "engine:paper_eu"),
+      (LogicalKeyboardKey.arrowUp, "realm:adventure"),
+      (LogicalKeyboardKey.arrowRight, "discord"),
+    ]) {
+      await tester.sendKeyEvent(key);
+      await panel.settle();
+      expect(focused(), there);
+    }
+  });
+
+  testWidgets("nothing asks for attention while the services still load", (
+    tester,
+  ) async {
+    await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesService(services: null, topology: _topology),
+    ], settle: false);
+    // The shapes keep moving, so this never settles.
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(find.byType(ServicesSample), findsOneWidget);
+    expect(find.textContaining("attention"), findsNothing);
+  });
+
+  testWidgets("opening the inspector leaves the graph where it was", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+    final before = panel.services.card("Paper host", "Paper Eu").rect;
+    final width = tester.getSize(find.byType(Graph)).width;
+
+    await panel.services.card("Paper host", "Paper Eu").select();
+
+    expect(tester.getSize(find.byType(Graph)).width, lessThan(width));
+    expect(
+      (panel.services.card("Paper host", "Paper Eu").rect.topLeft -
+              before.topLeft)
+          .distance,
+      lessThan(0.5),
     );
   });
 
@@ -130,7 +276,7 @@ void main() {
       unorderedEquals([
         "Discord service, Discord Bridge, Connected",
         "Realm, Paper Eu, Host offline",
-        "Engine, paper ^1, Host offline",
+        "Engine, Paper, Host offline",
       ]),
     );
   });
@@ -170,7 +316,7 @@ void main() {
     expect(panel.shows("Assigned Realm"), isTrue);
   });
 
-  testWidgets("a selected custom service offers Unbind and no Open", (
+  testWidgets("a selected custom service offers Unlink and no Open", (
     tester,
   ) async {
     final panel = await tester.pumpPanel([
@@ -182,6 +328,97 @@ void main() {
 
     expect(panel.inspector.operations, ["Unlink"]);
   });
+
+  for (final isDark in [false, true]) {
+    final theme = isDark ? "dark" : "light";
+
+    testWidgets("the $theme Unlink menu entry reads as a warning", (
+      tester,
+    ) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        servicesBackend(services: [_discord]),
+        if (isDark) dark,
+      ]);
+
+      await panel.services
+          .card("Discord service", "Discord Bridge")
+          .contextMenu();
+
+      // The inspector behind the menu offers the same operation.
+      Finder inMenu(Finder entry) =>
+          find.descendant(of: find.byType(ContextMenuRegion), matching: entry);
+      final label = inMenu(find.text("Unlink"));
+      for (final highlighted in [false, true]) {
+        if (highlighted) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        final element = tester.element(label);
+        var background = element.colors.surfaceRaised;
+        element.visitAncestorElements((ancestor) {
+          final widget = ancestor.widget;
+          if (widget is! DecoratedBox ||
+              (widget.decoration as BoxDecoration).color == null) {
+            return true;
+          }
+          background = Color.alphaBlend(
+            (widget.decoration as BoxDecoration).color ?? background,
+            background,
+          );
+          return false;
+        });
+        expect(background != element.colors.surfaceRaised, highlighted);
+
+        final ink = tester
+            .renderObject<RenderParagraph>(label)
+            .text
+            .style!
+            .color!;
+        expect(wcagContrast(ink, background), greaterThanOrEqualTo(4.5));
+        expect(
+          ink,
+          element.colors.contentWarning.readableOn(background, contrast: 4.7),
+        );
+        final icon = tester.element(inMenu(find.byIcon(Icons.link_off)));
+        expect(IconTheme.of(icon).color, ink);
+      }
+    });
+
+    testWidgets("a $theme host message uses the theme's danger text", (
+      tester,
+    ) async {
+      const message = "Connection to the service timed out.";
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        servicesBackend(
+          services: [_paper],
+          topology: topologySnapshot(
+            hosts: [
+              paperHost(
+                "paper_eu",
+                state: hostRuntimeState(
+                  status: skir.HostRuntimeStatus.failed,
+                  message: message,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (isDark) dark,
+      ]);
+
+      await panel.services.card("Paper host", "Paper Eu").select();
+
+      expect(
+        tester.paragraphOf(message).text.style?.color,
+        isSameColorAs(
+          tester.element(find.text("RUNTIME HEALTH")).colors.contentDanger,
+        ),
+      );
+    });
+  }
 
   testWidgets("Unlink in the inspector removes the service", (tester) async {
     final panel = await tester.pumpPanel([
@@ -196,7 +433,7 @@ void main() {
     );
     await panel.services.card("Discord service", "Discord Bridge").select();
 
-    await panel.inspector.runConfirmed("Unlink", question: "Unlink 1 item(s)?");
+    await panel.inspector.holdOperation("Unlink");
 
     await panel.eventually(
       () => expect(
@@ -206,7 +443,37 @@ void main() {
     );
   });
 
-  testWidgets("a rejected Unbind keeps the service and tells the author", (
+  testWidgets("holding the unlink keys removes the selected service", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+    panel.world.nats.registerHandler(
+      _unbindSubject,
+      (_) => skir.UnbindServiceResponse.serializer.toBytes(
+        skir.UnbindServiceResponse.createSuccess(),
+      ),
+    );
+    await panel.services.card("Discord service", "Discord Bridge").select();
+
+    final primary = isApple
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(primary);
+    await tester.holdKey(LogicalKeyboardKey.backspace);
+    await tester.sendKeyUpEvent(primary);
+
+    await panel.eventually(
+      () => expect(
+        panel.services.cards,
+        isNot(contains(startsWith("Discord service"))),
+      ),
+    );
+  });
+
+  testWidgets("a rejected Unlink keeps the service and tells the author", (
     tester,
   ) async {
     final panel = await tester.pumpPanel([
@@ -221,11 +488,11 @@ void main() {
     );
     await panel.services.card("Discord service", "Discord Bridge").select();
 
-    await panel.inspector.runConfirmed("Unlink", question: "Unlink 1 item(s)?");
+    await panel.inspector.holdOperation("Unlink");
 
-    expect(panel.shows("Unlink errors"), isTrue);
+    expect(panel.shows("Could not unlink Discord Bridge"), isTrue);
     expect(panel.shows("404: Service not found"), isTrue);
-    expect(panel.shows("Needs attention"), isTrue);
+    expect(panel.shows("1 not saved"), isTrue);
     expect(
       panel.container
           .read(canonicalServicesProvider)
@@ -262,7 +529,7 @@ void main() {
       ),
     ]);
 
-    await panel.services.card("Engine", "paper ^1").select();
+    await panel.services.card("Engine", "Paper").select();
 
     for (final label in [
       "Owner host",

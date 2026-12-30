@@ -152,7 +152,7 @@ class EntryValueReader(
     internal suspend fun droppedFor(scope: Values<*>): String? {
         val now = clock.evaluationTime()
         return reads.run { values, facts ->
-            val environment = SourceEvaluationEnvironment(values, time = { now })
+            val environment = SourceEvaluationEnvironment(values, time = { now }, path = scope.resource.path)
             facts
                 .read(ThingsNeeded(scope.resource))
                 .firstNotNullOfOrNull { name -> (scope.output(name) as? Identity)?.let(environment::goneOf) }
@@ -205,7 +205,7 @@ private fun RecordRoot.valueAt(
 /**
  * The value at [at] in the applied publication, read through [facts] for what is kept: null when nothing is stored there,
  * a plain value as stored, a `Var` as its value through [Evaluate], each context parameter its formula declares given by
- * [contextOf] and what reads the clock evaluated at the [EngineTime]. The answer is kept, so what rolls does so once. A
+ * [contextOf] and what reads the clock evaluated at the [EngineTime]. It is read as the copies of [instance] have it. The answer is kept, so what rolls does so once. A
  * formula with problems or a failed evaluation throws [FormulaReadException], naming [owner].
  */
 context(values: QueryReads<EngineState>)
@@ -213,7 +213,7 @@ internal fun valueAt(
     at: ValueLocation,
     facts: QueryReads<EngineState>,
     owner: String,
-    instance: InstancePath = InstancePath(),
+    instance: InstancePath,
     contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
 ): Any? = entryField(at, owner)?.evaluate(facts, { facts.read(EngineTime) }, FormulaRun.Once, instance = instance, contextOf = contextOf)
 
@@ -302,20 +302,20 @@ internal class FieldRead(
         if (invocation != null && invocation.type != signature) throw FormulaReadException("The signature of $owner changed.")
         val sites = facts.read(FormulasIn(at, defaultsOf))
         val site = sites.firstOrNull { it.holder == at }
-        val environment = SourceEvaluationEnvironment(values, time = time, place = at, run = run)
+        val environment = SourceEvaluationEnvironment(values, time = time, place = at, run = run, path = instance)
         if (site?.changes == true) {
             val checked = facts.read(CheckFormula(site.at, defaultsOf))
             return changes(facts, WrittenChanges(site, checked), environment, instance, contextOf)
         }
         // Every part of the value is evaluated in this one context.
         val context = inputs(facts, sites).associate { it.name to readable(it, contextOf(it, environment), facts, environment) }
-        val whole = SourceEvaluationEnvironment(values, context, time, at, run)
+        val whole = SourceEvaluationEnvironment(values, context, time, at, run, instance)
         val evaluated =
             asked(time, run) { now, rolled ->
                 if (cursor == null) {
-                    Evaluate(at, context, now = now, run = rolled)
+                    Evaluate(at, context, now = now, run = rolled, path = instance)
                 } else {
-                    EvaluateConfiguration(cursor, context, now, rolled)
+                    EvaluateConfiguration(cursor, context, now, rolled, instance)
                 }
             }
         val result = invokeIfRequested(evaluated, invocation, whole)

@@ -3,12 +3,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Initializes the global platform services the panel needs before its first
 /// frame.
 ///
-/// Storage and Rive are initialized together because neither depends on the
-/// other. [bootstrap] and the end to end harness both call this, so scenarios
-/// boot the same panel users run.
-Future<void> initializePanel() async {
-  await Future.wait([initLocalStorage(), RiveNative.init()]);
-}
+/// [bootstrap] and the end to end harness both call this, so scenarios boot the
+/// same panel users run.
+Future<void> initializePanel() => initLocalStorage();
 
 /// The provider retry policy of the application container.
 ///

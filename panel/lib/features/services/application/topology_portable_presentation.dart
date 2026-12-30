@@ -18,10 +18,11 @@ skir.ExpressionBindingId _topologyBinding(String value) =>
 BoundPresentationHost _topologyRuntimePortableHost({
   required String rootId,
   required Map<String, skir.DataValue> values,
-  required Color color,
+  required ServiceKind kind,
   required String title,
   required String identifier,
 }) {
+  final color = kind.color;
   final bindings = [
     for (final entry in values.entries)
       BoundPresentationBinding(
@@ -39,6 +40,7 @@ BoundPresentationHost _topologyRuntimePortableHost({
         color: color.portableExpression,
         identifier: identifier.portableExpression,
       ),
+      _inspectorExplanation(rootId, kind),
       _inspectorSection("$rootId.overview", "Runtime", [
         _inspectorCard("$rootId.health", "STATUS", color, [
           _inspectorRuntimeStatus(
@@ -232,6 +234,7 @@ BoundPresentationHost topologyHostPortableHost({
           identifier: host.hostId.id.portableExpression,
         ),
       if (!configurationOnly) ...[
+        _inspectorExplanation("serviceHost", ServiceKind.host),
         _inspectorSection("serviceHost.service", "Service", [
           if (identityOwner == null)
             _portableFact("serviceHost.name", "Name", _serviceNameBinding)
@@ -318,6 +321,7 @@ BoundPresentationHost topologyHostPortableHost({
                       runSpacing: 6,
                       mainAxisAlignment: skir.MainAxisAlignment.start,
                       crossAxisAlignment: skir.CrossAxisAlignment.start,
+                      folds: false,
                     ),
                     children: [
                       for (final engine in host.supportedEngines)
@@ -608,7 +612,7 @@ extension RealmPortablePresentation on skir.RealmInstance {
         rootId: "realmInstance",
         title: ownerHost.name.formatted,
         identifier: this.realmId.id,
-        color: realmServiceRoleColor,
+        kind: ServiceKind.realm,
         values: {
           _RuntimeInspectorFields.ownerHost: skir.DataValue.wrapStringValue(
             ownerHost.name.formatted,
@@ -635,9 +639,9 @@ extension EnginePortablePresentation on skir.EngineInstance {
   BoundPresentationHost portablePresentationHost() =>
       _topologyRuntimePortableHost(
         rootId: "engineInstance",
-        title: "${target.engineId} engine",
+        title: "${target.displayName} engine",
         identifier: engineId.id,
-        color: engineServiceRoleColor,
+        kind: ServiceKind.engine,
         values: {
           _RuntimeInspectorFields.ownerHost: skir.DataValue.wrapStringValue(
             ownerHost.name.formatted,

@@ -22,4 +22,20 @@ final class FakeTelemetry implements PanelTelemetry {
     required Uri uri,
     required Future<Response> Function(Map<String, String> headers) operation,
   }) => operation(headers);
+
+  /// The trace every attempt runs in.
+  static const attemptTrace = "4bf92f3577b34da6a3ce929d0e0e4736";
+
+  @override
+  Future<T> traceAttempt<T>({
+    required String name,
+    required Future<T> Function(String? traceId) operation,
+    Map<String, Object> attributes = const {},
+  }) async {
+    try {
+      return await operation(attemptTrace);
+    } on Object catch (error, stackTrace) {
+      Error.throwWithStackTrace(TracedFailure(error, attemptTrace), stackTrace);
+    }
+  }
 }

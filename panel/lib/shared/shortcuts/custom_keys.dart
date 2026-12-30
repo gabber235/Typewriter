@@ -27,7 +27,7 @@ class CustomKeys extends _$CustomKeys {
   }
 
   /// Gives every command its default keys again.
-  void resetAll() => use(const KeyBindings());
+  void resetAll() => use(KeyBindings());
 
   /// Leaves out what this version does not understand, such as a command that
   /// no longer exists, so that one bad entry never costs the other keys.

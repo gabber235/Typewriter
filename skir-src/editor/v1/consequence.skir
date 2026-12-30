@@ -1,0 +1,26 @@
+// What a press leads to, in facts. Everything a person can press says it the same way: an operation in a
+// menu, a button in a presentation, an action in a header. The editor decides from it what a person has to
+// do before it happens, so no producer chooses how long to hold or what a warning looks like.
+
+import { ExpressionNode } from "editor/v1/expression.skir";
+
+/// What it takes to get back what was there before.
+enum Recovery(84120001) {
+  /// Undo brings it back.
+  undo = 1;
+  /// Somebody can put it right by hand, but undo cannot.
+  by_hand = 2;
+  /// Nobody can bring it back.
+  never = 3;
+}
+
+/// Told before the press happens. Something that needs no thought carries no consequence.
+struct Consequence(84120002) {
+  /// What happens, such as "Every player starts over." The editor adds by itself what recovery says.
+  /// Without it, the label of what is pressed already says enough.
+  outcome: ExpressionNode? = 0;
+  recovery: Recovery = 1;
+  /// What a person has to read before going on, when an outcome of one line cannot say it. The editor
+  /// shows it after the press and asks there.
+  read_first: ExpressionNode? = 2;
+}

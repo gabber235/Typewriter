@@ -10,9 +10,11 @@ import com.typewritermc.formula.execution.ledger
 import com.typewritermc.formula.execution.mentions
 import com.typewritermc.formula.execution.toldPlace
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Due
 import com.typewritermc.stored.EvaluatedWrite
+import com.typewritermc.stored.OverrideInForce
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.Stored
@@ -244,8 +246,8 @@ private fun ExecutionValues.moments(
     place: Place,
     row: ReadRow,
 ): Map<String, Instant?>? {
-    val variable = (place.declaration as? Declaration.Content)?.resource?.toSkir() ?: return null
-    return waitingFor(variable).ifEmpty { null }?.associate { it.encoded to it.moment(this, row) }
+    if (place.declaration !is Declaration.Content) return null
+    return waitingFor(place).ifEmpty { null }?.associate { it.encoded to it.moment(this, row) }
 }
 
 /**
@@ -304,14 +306,17 @@ private class SubscribedChanges(
             val savedAfter = if (isSaved) changes.next[place] else savedBefore
             val toldAfter = if (isTold) told(changes.next) else toldBefore
             val after = filled(savedAfter, rows)
-            val followers = execution.followers(variable).map { (entry, fields) -> Triple(entry, execution.runsWhen(entry), fields) }
-            val started = followers.filter { (_, runsWhen, fields) -> starts(runsWhen, fields, savedAfter, after, toldAfter) }
+            val followers =
+                execution.followers(place).map { (entry, fields) ->
+                    Triple(entry, execution.runsWhen(entry.resource.toSkir()), fields)
+                }
+            val started = followers.filter { (entry, runsWhen, fields) -> starts(entry, runsWhen, fields, savedAfter, after, toldAfter) }
             val waiting = followers.mapNotNull { (entry, runsWhen, fields) -> waits(entry, runsWhen, fields) }
             view.subscribe(
                 address,
                 StoredFollowing(
                     rows = setOfNotNull(address, toldPlace?.let { codec.wire(it).address() }),
-                    started = started.map { (entry) -> entry.value },
+                    started = started.map { (entry) -> entry },
                     waiting = waiting,
                     before = rows(savedBefore, before, toldBefore),
                     after = rows(savedAfter, after, toldAfter),
@@ -319,30 +324,33 @@ private class SubscribedChanges(
             )
         }
 
-        /** Whether this change starts an event that [runsWhen] says, which follows [fields], or every one without them. */
+        /** Whether this change starts the event [entry], which runs when [runsWhen] says and follows [fields], or all without them. */
         private fun starts(
+            entry: ResourceIdentity<*>,
             runsWhen: RunsWhen,
             fields: Set<String>?,
             savedAfter: Any?,
             after: Filled?,
             toldAfter: ToldOverrides?,
         ): Boolean =
-            when (runsWhen) {
-                RunsWhen.Saved -> isSaved && (fields == null || differs(found, null, after, null, fields) != false)
-                RunsWhen.ReadsDifferently -> made(savedAfter) || differs(found, toldBefore, after, toldAfter, fields) != false
-                is RunsWhen.OverrideBegins -> !toldBefore.has(runsWhen.override) && toldAfter.has(runsWhen.override)
-                is RunsWhen.OverrideEnds -> toldBefore.has(runsWhen.override) && !toldAfter.has(runsWhen.override)
+            with(execution) {
+                when (runsWhen) {
+                    RunsWhen.Saved -> isSaved && (fields == null || differs(found, null, after, null, fields) != false)
+                    RunsWhen.ReadsDifferently -> made(savedAfter) || differs(found, toldBefore, after, toldAfter, fields) != false
+                    is RunsWhen.OverrideBegins -> !toldBefore.has(runsWhen.override, entry) && toldAfter.has(runsWhen.override, entry)
+                    is RunsWhen.OverrideEnds -> toldBefore.has(runsWhen.override, entry) && !toldAfter.has(runsWhen.override, entry)
+                }
             }
 
         /** What the next save has to know of the event [entry], or null for one that no save starts. */
         private fun waits(
-            entry: ResourceId,
+            entry: ResourceIdentity<*>,
             runsWhen: RunsWhen,
             fields: Set<String>?,
         ): StoredFollower? =
             when (runsWhen) {
-                RunsWhen.Saved -> StoredFollower(entry.value, fields)
-                RunsWhen.ReadsDifferently -> StoredFollower(entry.value, fields, toldBefore?.values?.keys.orEmpty())
+                RunsWhen.Saved -> StoredFollower(entry, fields)
+                RunsWhen.ReadsDifferently -> StoredFollower(entry, fields, toldBefore?.values?.keys.orEmpty())
                 is RunsWhen.OverrideBegins, is RunsWhen.OverrideEnds -> null
             }
 
@@ -392,7 +400,7 @@ private class SubscribedChanges(
             rows: ExecutionValues,
         ): Filled? =
             readable("The default of ${place.declaration}, for the events that follow it,") {
-                val filled = rows.filled(variable, row)
+                val filled = rows.filled(place, row)
                 val added =
                     when (filled) {
                         // An empty default is one too, unlike one that cannot be read.
@@ -409,9 +417,22 @@ private class SubscribedChanges(
 
 private fun ExecutionValues.isFollowed(place: Place): Boolean = (place.declaration as Declaration.Content).resource.toSkir() in subscribers
 
-/** Whether [override] is in force in what was told here, or any without one. */
-private fun ToldOverrides?.has(override: Ref<*, *>?): Boolean =
-    this != null && values.values.any { told -> if (override == null) told.overrides.isNotEmpty() else override.target in told.overrides }
+/** Whether the override that the event [of] means by [chosen] is in force in what was told here, or any without one. */
+context(execution: ExecutionValues)
+private fun ToldOverrides?.has(
+    chosen: Ref<*, *>?,
+    of: ResourceIdentity<*>,
+): Boolean =
+    this != null &&
+        values.values.any { told ->
+            told.overrides.any { chosen == null || (it.override == chosen.target && execution.means(of, it)) }
+        }
+
+/** Whether the event [of] is about this copy of an override. One in the same book as the event is that of its own use. */
+private fun ExecutionValues.means(
+    of: ResourceIdentity<*>,
+    told: OverrideInForce,
+): Boolean = copies?.follows(of.resource.toSkir(), of.path.segments, told.override.toSkir(), told.path.segments) ?: true
 
 /** What rows held as they were [found], which is their [previous] value once what ended is taken out of it, and hold [next]. */
 private class RowChanges(

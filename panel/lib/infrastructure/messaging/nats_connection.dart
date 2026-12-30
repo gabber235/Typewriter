@@ -56,6 +56,7 @@ final class NatsConnectionOwner {
     required this._clientFactory,
     required this._sessionFactory,
     required this._onReplacement,
+    this._telemetry = const NoopPanelTelemetry(),
   }) {
     _client = _connect();
   }
@@ -64,12 +65,76 @@ final class NatsConnectionOwner {
   final NatsClientFactory _clientFactory;
   final NatsConnectionSessionFactory _sessionFactory;
   final void Function(NatsClient) _onReplacement;
+  final PanelTelemetry _telemetry;
   late NatsClient _client;
   Future<void> _operations = Future<void>.value();
   Future<void>? _closing;
   bool _closed = false;
 
   NatsClient get client => _client;
+
+  /// The trace of the last attempt to connect, also after it failed. Null
+  /// while tracing is off.
+  String? get traceId => _traceId;
+  String? _traceId;
+  StreamSubscription<NatsConnectionState>? _states;
+  void Function([Object? failure])? _endAttempt;
+
+  /// Traces each attempt of [client] to get a connection, from the moment it
+  /// has none until it has one or gives up. A lost connection that the client
+  /// brings back by itself is one attempt too.
+  void _traceAttempts(NatsClient client) {
+    // The client before this one gave up when it was replaced.
+    _endAttempt?.call(NatsFailureKind.closed);
+    Completer<void>? attempt;
+    void end([Object? failure]) {
+      final running = attempt;
+      attempt = null;
+      if (running == null) return;
+      failure == null ? running.complete() : running.completeError(failure);
+    }
+
+    _endAttempt = end;
+
+    void begin({required bool again}) {
+      if (attempt != null) return;
+      final running = attempt = Completer<void>();
+      _telemetry
+          .traceAttempt(
+            name: again ? "nats reconnect" : "nats connect",
+            attributes: {
+              "messaging.system": "nats",
+              "typewriter.connection_session": client.connectionSession,
+            },
+            operation: (traceId) {
+              _traceId = traceId;
+              return running.future;
+            },
+          )
+          // The connection state tells the failure.
+          .ignore();
+    }
+
+    void follow(NatsConnectionState state) {
+      switch (state) {
+        case NatsConnecting():
+          begin(again: false);
+        case NatsReconnecting():
+          begin(again: true);
+        case NatsConnected():
+          end();
+        case NatsFailed(:final failure):
+          begin(again: false);
+          end(failure);
+        case NatsClosed():
+          end(NatsFailureKind.closed);
+      }
+    }
+
+    unawaited(_states?.cancel());
+    _states = client.connectionStateChanges.listen(follow);
+    follow(client.connectionState);
+  }
 
   /// Opens a fresh transport session and hands it to dependents.
   Future<void> retry() => _enqueue(() async {
@@ -90,7 +155,9 @@ final class NatsConnectionOwner {
   }
 
   NatsClient _connect() {
-    return _clientFactory(_settings.configuration(_sessionFactory()));
+    final client = _clientFactory(_settings.configuration(_sessionFactory()));
+    _traceAttempts(client);
+    return client;
   }
 
   void _checkOpen() {
@@ -107,6 +174,9 @@ final class NatsConnectionOwner {
   Future<void> _close() async {
     _closed = true;
     await _closeClient(_client);
+    // It may close while it still tries.
+    _endAttempt?.call(NatsFailureKind.closed);
+    await _states?.cancel();
   }
 
   Future<void> _closeClient(NatsClient client) async {

@@ -82,7 +82,7 @@ Widget _diagnostic(String message) => Builder(
   builder: (context) => Text(
     message,
     style: context.theme.textTheme.bodyMedium?.copyWith(
-      color: context.colors.danger,
+      color: context.colors.contentDanger,
     ),
   ),
 );

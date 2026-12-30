@@ -5,7 +5,7 @@ use typewriter_component_test::{
     prelude::*,
 };
 use wasmcloud_utils::skir::base::organization::v1::{
-    join_codes::*, join_request::*, organization::*, user::*,
+    join_codes::*, join_request::*, member::*, organization::*, user::*,
 };
 
 /// The role an automatic join code hands out.
@@ -14,6 +14,8 @@ const WRITER: &[&str] = &["writer"];
 const STANDING: &str = "RETURN { requests: count(SELECT id FROM request_to_join WHERE in = $user), members: count(SELECT id FROM member_of WHERE in = $user) }";
 /// The number of join codes left.
 const CODES: &str = "RETURN count(SELECT id FROM organization_join_code)";
+/// How often the only join code was used.
+const USES: &str = "RETURN (SELECT VALUE uses FROM ONLY organization_join_code LIMIT 1)";
 /// What is left of a race of Grace and Hedy for one code.
 const RACE: &str = "RETURN { codes: count(SELECT id FROM organization_join_code), requests: count(SELECT id FROM request_to_join), members: count(SELECT id FROM member_of WHERE in IN [user:user_grace, user:user_hedy]) }";
 
@@ -31,7 +33,7 @@ impl FixtureSpec for UserOrganization {
             )
             .typewriter_streams()
             .otel()
-            .typewriter_database(SchemaPreset::Organization)
+            .typewriter_database(SchemaPreset::Registration)
     }
 }
 
@@ -239,6 +241,65 @@ async fn a_single_use_code_admits_one_of_two_people_racing_for_it(
 }
 
 #[component_test(UserOrganization)]
+async fn two_people_using_a_reusable_code_at_once_are_both_counted(
+    context: &mut TestContext<UserOrganization>,
+) -> TestResult {
+    let acme = found(context, ada(), "acme").await?;
+    let hedy = StackUser::new("hedy");
+    Seed::new().user(grace()).user(&hedy).apply(context).await?;
+    seed_join_code(context, &acme, JoinCode::new("open").expiring()).await?;
+
+    let (first, second) = tokio::join!(
+        join_transaction(context, grace(), "open"),
+        join_transaction(context, &hedy, "open"),
+    );
+
+    assert_eq!([first?, second?], ["request_made", "request_made"]);
+    assert_jm!(context.database()?.query_json(USES).await?, 2);
+    Ok(())
+}
+
+#[component_test(UserOrganization)]
+async fn a_request_through_a_reusable_code_is_counted_once_and_told(
+    context: &mut TestContext<UserOrganization>,
+) -> TestResult {
+    let acme = found(context, ada(), "acme").await?;
+    Seed::new().user(grace()).apply(context).await?;
+    let code = JoinCode::new("open").made_by(ada()).expiring();
+    seed_join_code(context, &acme, code).await?;
+    let mock = context.messaging_mock()?;
+    mock.expect_persisted_publish(to_user(grace(), "join_requests.changed"));
+    mock.expect_persisted_publish(to_organization(&acme, "join_requests.changed"));
+    context.expect_publish(
+        to_organization(&acme, "join_codes.changed"),
+        |event: &OrganizationJoinCodesChanged| {
+            matches!(event.changes.as_slice(), [OrganizationJoinCodesChange::Update(code)]
+                if code.code == join_code_id("open")
+                    && code.uses == 1
+                    && code.created_by == Some(ada().id())
+                    && code.expires_at.is_some())
+        },
+    )?;
+
+    let first = submit_join_request(context, grace(), "open").await?;
+    let again = submit_join_request(context, grace(), "open").await?;
+
+    assert!(
+        matches!(first, SubmitUserJoinRequestResponse::RequestMade(_)),
+        "{first:?}"
+    );
+    assert!(
+        matches!(
+            again,
+            SubmitUserJoinRequestResponse::PendingRequestExistsError(_)
+        ),
+        "{again:?}"
+    );
+    assert_jm!(context.database()?.query_json(USES).await?, 1);
+    Ok(())
+}
+
+#[component_test(UserOrganization)]
 async fn one_person_joining_twice_at_once_becomes_one_member(
     context: &mut TestContext<UserOrganization>,
 ) -> TestResult {
@@ -309,6 +370,13 @@ async fn joining_twice_at_once_answers_both_and_makes_one_member(
     let code = JoinCode::new("automatic").auto_accept(WRITER).expiring();
     seed_join_code(context, &acme, code).await?;
     expect_joined(context, &acme, grace(), "writer")?;
+    context.expect_publish(
+        to_organization(&acme, "join_codes.changed"),
+        |event: &OrganizationJoinCodesChanged| {
+            matches!(event.changes.as_slice(), [OrganizationJoinCodesChange::Update(code)]
+                if code.uses == 1)
+        },
+    )?;
 
     let (first, second) = tokio::join!(
         submit_join_request(context, grace(), "automatic"),
@@ -358,6 +426,9 @@ async fn a_role_an_automatic_code_hands_out_stays_assignable(
     seed_join_code(context, &acme, code).await?;
 
     expect_joined(context, &acme, grace(), "writer")?;
+    context
+        .messaging_mock()?
+        .expect_persisted_publish(to_organization(&acme, "join_codes.changed"));
     let refused = Seed::new()
         .unassignable(&acme, "writer")
         .apply(context)
@@ -619,5 +690,154 @@ async fn cancelling_someone_elses_request_is_refused(
         "{reply:?}"
     );
     assert_jm!(context.database()?.read(STANDING, &[("user", hedy.id())]).await?, { "requests": 1, "members": 0 });
+    Ok(())
+}
+
+#[component_test(UserOrganization)]
+async fn changing_an_organization_tells_every_member(
+    context: &mut TestContext<UserOrganization>,
+) -> TestResult {
+    let acme = found(context, ada(), "acme").await?;
+    Seed::new()
+        .member(&acme, grace(), WRITER)
+        .apply(context)
+        .await?;
+    for member in [ada(), grace()] {
+        context.expect_publish(
+            to_user(member, "organizations.changed"),
+            |event: &UserOrganizationsChanged| {
+                matches!(event.changes.as_slice(), [UserOrganizationsChange::Update(organization)]
+                    if organization.name == "globex" && organization.revision == 2)
+            },
+        )?;
+    }
+
+    let reply: UpdateOrganizationResponse = context
+        .request(
+            from_member(ada(), &acme, "update"),
+            &UpdateOrganizationRequest {
+                expected_revision: 1,
+                name: "globex".to_owned(),
+                logo_url: None,
+                ..Default::default()
+            },
+        )
+        .await?;
+
+    assert!(
+        matches!(&reply, UpdateOrganizationResponse::Success(success) if success.organization.name == "globex"),
+        "{reply:?}"
+    );
+    Ok(())
+}
+
+#[component_test(UserOrganization)]
+async fn an_invalid_organization_name_is_refused(
+    context: &mut TestContext<UserOrganization>,
+) -> TestResult {
+    let acme = found(context, ada(), "acme").await?;
+
+    let reply: UpdateOrganizationResponse = context
+        .request(
+            from_member(ada(), &acme, "update"),
+            &UpdateOrganizationRequest {
+                expected_revision: 1,
+                name: "Not A Name".to_owned(),
+                logo_url: None,
+                ..Default::default()
+            },
+        )
+        .await?;
+
+    assert!(
+        matches!(&reply, UpdateOrganizationResponse::ValidationError(error)
+            if **error == OrganizationUpdateValidationError::NameInvalid),
+        "{reply:?}"
+    );
+    Ok(())
+}
+
+#[component_test(UserOrganization)]
+async fn transferring_an_organization_tells_the_new_founder_and_the_members(
+    context: &mut TestContext<UserOrganization>,
+) -> TestResult {
+    let acme = found(context, ada(), "acme").await?;
+    Seed::new()
+        .member(&acme, grace(), WRITER)
+        .apply(context)
+        .await?;
+    for member in [ada(), grace()] {
+        context.expect_publish(
+            to_user(member, "organizations.changed"),
+            |event: &UserOrganizationsChanged| {
+                matches!(event.changes.as_slice(), [UserOrganizationsChange::Update(organization)]
+                    if organization.founder_id == grace().id())
+            },
+        )?;
+    }
+    context.expect_publish(
+        to_organization(&acme, "members.changed"),
+        |event: &OrganizationMembersChanged| event.changes.len() == 2,
+    )?;
+
+    let reply: TransferOrganizationResponse = context
+        .request(
+            from_member(ada(), &acme, "transfer"),
+            &TransferOrganizationRequest {
+                user_id: grace().id(),
+                ..Default::default()
+            },
+        )
+        .await?;
+
+    assert!(
+        matches!(&reply, TransferOrganizationResponse::Success(success) if success.organization.founder_id == grace().id()),
+        "{reply:?}"
+    );
+    Ok(())
+}
+
+#[component_test(UserOrganization)]
+async fn deleting_an_organization_tells_its_members_and_who_waited_to_join(
+    context: &mut TestContext<UserOrganization>,
+) -> TestResult {
+    let acme = found(context, ada(), "acme").await?;
+    let hedy = StackUser::new("hedy");
+    Seed::new()
+        .member(&acme, grace(), WRITER)
+        .join_request(&hedy, &acme)
+        .apply(context)
+        .await?;
+    let request = context.database()?.join_request(&hedy, &acme).await?;
+    for member in [ada(), grace()] {
+        let gone = acme.id();
+        context.expect_publish(
+            to_user(member, "organizations.changed"),
+            move |event: &UserOrganizationsChanged| {
+                matches!(event.changes.as_slice(), [UserOrganizationsChange::Remove(organization)]
+                    if **organization == gone)
+            },
+        )?;
+    }
+    context.expect_publish(
+        to_user(&hedy, "join_requests.changed"),
+        move |event: &UserJoinRequestsChanged| {
+            matches!(event.changes.as_slice(), [UserJoinRequestsChange::Remove(ended)]
+                if **ended == request)
+        },
+    )?;
+
+    let reply: DeleteOrganizationResponse = context
+        .request(
+            from_member(ada(), &acme, "delete"),
+            &DeleteOrganizationRequest::default(),
+        )
+        .await?;
+
+    assert!(
+        matches!(reply, DeleteOrganizationResponse::Success(_)),
+        "{reply:?}"
+    );
+    assert_jm!(context.database()?.read(STANDING, &[("user", grace().id())]).await?, { "requests": 0, "members": 0 });
     Ok(())
 }

@@ -96,4 +96,8 @@ fun linkValue(
     endpoint: EndpointId,
     target: ResourceId,
     opposite: ValuePath? = null,
-): DataValue = DataValue.named(type, DataValue.createLink(endpoint = endpoint, target = LinkTarget(resource = target, opposite = opposite)))
+): DataValue =
+    DataValue.named(
+        type,
+        DataValue.createLink(endpoint = endpoint, target = LinkTarget(resource = target, opposite = opposite, inlet = null)),
+    )

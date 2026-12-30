@@ -31,16 +31,30 @@ data class StoredWrite(
     val value: Any?,
 )
 
+/** The rows a write starts from. */
+fun interface SavedRows {
+    /** What is saved at [place], or null without a row. */
+    fun at(place: Place): Any?
+
+    /** The rows [within] a place, only those [holding] a value when one is given. */
+    fun within(
+        within: Place,
+        holding: DataValue?,
+    ): Map<Place, Any?> = emptyMap()
+
+    /** Where the row of [place] is kept, when that is not the place code names. */
+    fun placeOf(place: Place): Place = place
+}
+
 /**
  * Evaluates ordered submissions on a private view. After the body of each, [accept] judges every place it wrote, together
  * and in the order it first wrote them, so a rule sees only what the whole write leaves, whichever way it was reached. No
- * extension code runs during database validation.
+ * extension code runs during database validation. A place that code names is kept where [saved] says it is.
  */
 class WriteEvaluation(
-    private val load: (Place) -> Any?,
+    private val saved: SavedRows,
     private val run: WriteRun = WriteRun.first(),
     private val mentions: Mentions = Mentions.None,
-    private val list: (within: Place, holding: DataValue?) -> Map<Place, Any?> = { _, _ -> emptyMap() },
     private val apply: ThingTransaction.(Changes) -> Unit = { require(false, "Changes field is unavailable") },
     private val accept: ThingTransaction.(List<StoredWrite>) -> Unit = {},
 ) {
@@ -51,7 +65,7 @@ class WriteEvaluation(
     private val proposed = mutableMapOf<Place, Any?>()
     private val ended = mutableListOf<Ending>()
 
-    private fun current(place: Place): Any? = proposed.getOrElsePresent(place) { ended.leave(place, load(place)) }
+    private fun current(place: Place): Any? = proposed.getOrElsePresent(place) { ended.leave(place, saved.at(place)) }
 
     /** What is left of [value] at [place] after all of these. */
     private fun List<Ending>.leave(
@@ -63,7 +77,7 @@ class WriteEvaluation(
         }
 
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> read(place: Settable<T>): T? = current(place.place) as T?
+    fun <T : Any> read(place: Settable<T>): T? = current(saved.placeOf(place.place)) as T?
 
     fun evaluate(write: Write): EvaluatedWrite = evaluate { with(write) { run() } }
 
@@ -139,17 +153,17 @@ class WriteEvaluation(
 
         @Suppress("UNCHECKED_CAST")
         override fun <T : Any> read(place: Settable<T>): T? =
-            changes.getOrElsePresent(place.place) { ended.leave(place.place, expect(place.place)) } as T?
+            saved.placeOf(place.place).let { at -> changes.getOrElsePresent(at) { ended.leave(at, expect(at)) } } as T?
 
         override fun <T : Any> set(
             place: Settable<T>,
             value: T,
         ) {
             require(place.keysOf(value) == place.place.keys, "A stored record cannot change its owners")
-            change(place.place, value)
+            change(saved.placeOf(place.place), value)
         }
 
-        override fun clear(place: Settable<*>) = change(place.place, null)
+        override fun clear(place: Settable<*>) = change(saved.placeOf(place.place), null)
 
         private fun change(
             place: Place,
@@ -164,7 +178,7 @@ class WriteEvaluation(
             within: Place,
             holding: DataValue?,
         ): Map<Place, Any> {
-            val stored = list(within, holding)
+            val stored = saved.within(within, holding)
             val written = (proposed.keys + changes.keys).filter(within::covers)
             return buildMap {
                 for (place in stored.keys + written) {

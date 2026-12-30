@@ -1,100 +1,111 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Fills a route or application shell while its initial work is pending.
+/// Stands in for the whole panel while nothing of it can show yet: the shapes
+/// of the panel, and the typewriter at work low in the window.
 ///
-/// The screen communicates progress without owning the operation. Replace it
-/// with the resulting route or an [ErrorScreen] when that work completes.
-class LoadingScreen extends StatelessWidget {
-  const LoadingScreen({this.title = "Waiting for connection", super.key});
+/// Anything smaller shows a [Shimmer] of itself instead.
+class LoadingScreen extends HookWidget implements WaitingCover, ArrivesInParts {
+  const LoadingScreen({super.key});
 
-  /// Heading that identifies the pending operation.
-  final String title;
+  /// The same words for every step of getting there. Which of them takes long
+  /// is nothing a person can do something with.
+  static const _title = "Connecting to Typewriter";
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Spacer(),
-        Expanded(
-          flex: 8,
-          child: const RiveAsset(
-            asset: "assets/tour.riv",
-            stateMachineName: "state_machine",
+    final waited = useMemoized(() => LoadingDelay.waited(context));
+    return LayoutBuilder(
+      builder: (context, place) {
+        final figure = TypewriterCharacter.within(
+          Size(place.maxWidth * 0.8, place.maxHeight * 0.5),
+          most: 520,
+        );
+        return ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const CoverShapes(
+                child: Shimmer(
+                  label: "the panel",
+                  fades: true,
+                  child: PanelSample(),
+                ),
+              ),
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: place.maxHeight * 0.09),
+                  child: ClearPatch(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: context.spacing.space4,
+                      children: [
+                        SizedBox.fromSize(
+                          size: figure,
+                          child: const TypewriterCharacter(
+                            doing: TypewriterAct.loading,
+                            // Any further and it would come through the words below it.
+                            comesFrom: Offset(0, 0.03),
+                          ),
+                        ),
+                        Arriving(
+                          order: 1,
+                          after: waited,
+                          child: TypedText(
+                            _title,
+                            after: waited,
+                            style: _textStyle(context),
+                          ),
+                        ),
+                        _LongerThanUsual(after: waited),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-        SizedBox(height: context.spacing.space6),
-        Text(
-          title,
-          style: Theme.of(context).textTheme.displayLarge!
-              .copyWith(fontSize: 40, fontWeight: FontWeight.bold),
-        ),
-        ConnectionScroller(
-          style: Theme.of(context).textTheme.bodyMedium!
-              .copyWith(fontSize: 20, color: context.colors.contentSecondary),
-        ),
-        SizedBox(height: context.spacing.space6),
-        Spacer(),
-      ],
+        );
+      },
     );
+  }
+
+  TextStyle _textStyle(BuildContext context) {
+    final texts = Theme.of(context).textTheme;
+    return (context.isMobile ? texts.titleLarge : texts.headlineMedium)!
+        .copyWith(color: Surface.foregroundOf(context));
   }
 }
 
-/// Shows rotating connection messages beneath a [LoadingScreen] heading.
-///
-/// The messages are shuffled when this widget is built, so they are
-/// illustrative status copy rather than a progress report.
-class ConnectionScroller extends StatelessWidget {
-  const ConnectionScroller({this.style, super.key});
+/// Admits after a while that this wait is a long one. Its place is there from
+/// the start, so nothing moves for it.
+class _LongerThanUsual extends HookWidget {
+  const _LongerThanUsual({required this.after});
 
-  /// Text style passed to the rotating status messages.
-  final TextStyle? style;
+  /// How long a person waited before this was there.
+  final Duration after;
+
+  static const _usual = Duration(seconds: 4);
 
   @override
   Widget build(BuildContext context) {
-    return TextScroller(
-      texts: [
-        "Establishing interstellar connection",
-        "Tuning communication frequency",
-        "Initiating communication protocol",
-        "Negotiating connection parameters",
-        "Analyzing network traffic",
-        "Establishing telepathic link",
-        "Activating quantum communication",
-        "Setting up virtual private connection",
-        "Checking for network interference",
-        "Hacking into the Matrix",
-        "Summoning the interdimensional portal",
-        "Opening the gateway to the astral plane",
-        "Establishing connection to the other side",
-        "Connecting to the cosmic mind",
-        "Contacting extraterrestrial intelligence",
-        "Dialing up the time-space continuum",
-        "Downloading thoughts from the future",
-        "Establishing link to parallel universe",
-        "Establishing link to the universal consciousness",
-        "Tuning into the cosmic frequency",
-        "Initiating intergalactic communication",
-        "Bending the fabric of reality",
-        "Syncing with the cosmic clock",
-        "Activating the trans-dimensional relay",
-        "Establishing telekinetic connection",
-        "Channeling the universal energy",
-        "Unlocking the secrets of the universe",
-        "Contacting the all-seeing eye",
-        "Teleporting through time and space",
-        "Tuning into the higher dimensions",
-        "Connecting to the great beyond",
-        "Downloading knowledge from the Akashic Records",
-        "Establishing a psychic link",
-        "Activating the cosmic gateway",
-        "Syncing with the universe's frequency",
-        "Tuning into the cosmic vibration",
-        "Connecting to the quantum field",
-        "Establishing a connection to the divine",
-        "Channeling the universal wisdom",
-      ]..shuffle(),
-      style: style,
+    final late = useOverdue(waiting: true, patience: _usual - after);
+    final long = late || after >= _usual;
+    return AnimatedOpacity(
+      opacity: long ? 1 : 0,
+      duration: const Duration(milliseconds: 400),
+      child: Semantics(
+        liveRegion: true,
+        child: ExcludeSemantics(
+          excluding: !long,
+          child: Text(
+            "This takes longer than usual",
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: Surface.secondaryForegroundOf(context)),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -8,7 +8,11 @@ import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.
 import "package:widgetbook_workspace/support/story.dart";
 
 /// A link into an entry that asks for an `amount` and may get a `note`.
-@widgetbook.UseCase(name: "Inputs of the next entry", type: LinkInputsEditor)
+@widgetbook.UseCase(
+  name: "Inputs of the next entry",
+  type: LinkInputsEditor,
+  path: "Inspector/Whole inspector",
+)
 Widget linkInputsEditorStory(BuildContext context) {
   final filled = context.knobs.boolean(
     label: "Amount is filled in",

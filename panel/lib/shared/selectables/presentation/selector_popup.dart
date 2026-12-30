@@ -1,8 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Builds one item in a selector content surface.
-typedef SelectorItemBuilder<T> = Widget Function(T item);
-
 /// Builds selector contents and closes the owning popup through [onSelect].
 typedef SelectorContentBuilder<T> = Widget Function(
   List<T> items,
@@ -10,21 +7,44 @@ typedef SelectorContentBuilder<T> = Widget Function(
   void Function(T) onSelect,
 );
 
-/// Displays asynchronous choices in an anchored desktop popup or a mobile
-/// bottom sheet. Loading and failure states stay visible at the selector
-/// boundary instead of being interpreted as an empty choice list.
-class SelectorPopup<T> extends ConsumerWidget {
+/// What a selector shows of the choice it is on.
+@immutable
+final class SelectorFace {
+  const SelectorFace({
+    required this.label,
+    required this.icon,
+    this.empty = false,
+  });
+
+  final String label;
+  final Widget icon;
+
+  /// Whether [label] asks for a choice instead of naming one.
+  final bool empty;
+}
+
+/// Says where a person is and lets them go somewhere else of the same kind.
+///
+/// It stands in the app bar, such as for the organization, the realm and every
+/// resource on the way to the open one. It reads as a name until it is reached.
+/// The choices open in a popup, or in a sheet on a phone. Loading and failure
+/// stay visible instead of looking like an empty list.
+class SelectorPopup<T> extends StatelessWidget {
   const SelectorPopup({
-    required this.asyncValue,
-    required this.buttonBuilder,
+    required this.choices,
+    required this.face,
     required this.contentBuilder,
+    this.selected,
     this.name = "items",
     this.controller,
     super.key,
   });
 
-  final AsyncValue<List<T>> asyncValue;
-  final Widget Function(T? selected) buttonBuilder;
+  final AsyncValue<List<T>> choices;
+
+  /// The current choice, or null when [face] knows it without.
+  final AsyncValue<T?>? selected;
+  final SelectorFace Function(T? selected) face;
   final SelectorContentBuilder<T> contentBuilder;
   final String name;
 
@@ -32,245 +52,167 @@ class SelectorPopup<T> extends ConsumerWidget {
   final AnchoredPopupController? controller;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final items = asyncValue;
-
-    return items(
-      name: name,
-      builder: (itemsList) {
-        return _SelectorButton<T>(
-          buttonBuilder: buttonBuilder,
-          contentBuilder: contentBuilder,
-          items: itemsList,
-          selected: null,
-          controller: controller,
-        );
-      },
-      loading: (_) => _SelectorLoading(name: name),
-      error: (title, error) => Text(error),
-    );
+  Widget build(BuildContext context) {
+    final selected = this.selected;
+    return selected == null
+        ? _choices(null)
+        : selected(
+            name: name,
+            builder: _choices,
+            loading: _SelectorLoading(name: name),
+            error: _SelectorFailure.new,
+          );
   }
+
+  Widget _choices(T? current) => choices(
+    name: name,
+    builder: (items) => _SelectorButton(
+      face: face(current),
+      controller: controller,
+      content: (close) => contentBuilder(items, current, (_) => close()),
+    ),
+    loading: _SelectorLoading(name: name),
+    error: _SelectorFailure.new,
+  );
 }
 
-/// Selector variant that waits for both choices and the current selection
-/// before opening the shared content surface.
-class SelectorPopupWithSelection<T> extends ConsumerWidget {
-  const SelectorPopupWithSelection({
-    required this.itemsAsync,
-    required this.selectedAsync,
-    required this.buttonBuilder,
-    required this.contentBuilder,
-    this.name = "items",
-    super.key,
-  });
-
-  final AsyncValue<List<T>> itemsAsync;
-  final AsyncValue<T?> selectedAsync;
-  final Widget Function(T? selected) buttonBuilder;
-  final SelectorContentBuilder<T> contentBuilder;
-  final String name;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return selectedAsync(
-      name: name,
-      builder: (selected) {
-        return itemsAsync(
-          name: name,
-          builder: (items) {
-            return _SelectorButton<T>(
-              buttonBuilder: buttonBuilder,
-              contentBuilder: contentBuilder,
-              items: items,
-              selected: selected,
-            );
-          },
-          loading: (_) => _SelectorLoading(name: name),
-          error: (title, error) => Text(error),
-        );
-      },
-      loading: (_) => _SelectorLoading(name: name),
-      error: (title, error) => Text(error),
-    );
-  }
-}
-
-/// Placeholder shown while selector choices load. The shimmer has no text,
-/// so assistive technology hears what is loading instead.
 class _SelectorLoading extends StatelessWidget {
   const _SelectorLoading({required this.name});
 
   final String name;
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      label: "Loading $name",
-      child: ShimmerBox.rectangle(width: 200, height: 40),
-    );
-  }
+  Widget build(BuildContext context) => Shimmer(
+    label: name,
+    child: _SelectorButton(
+      face: const SelectorFace(
+        label: "Some name",
+        icon: Icones(MaterialSymbols.dns),
+      ),
+      controller: null,
+      content: (_) => const SizedBox.shrink(),
+    ),
+  );
 }
 
-class _SelectorButton<T> extends StatelessWidget {
+class _SelectorFailure extends StatelessWidget {
+  const _SelectorFailure(this.title, this.reason);
+
+  final String title;
+  final String reason;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: title,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Icones(
+          MaterialSymbols.error_outline_rounded,
+          size: 16,
+          color: context.colors.contentDanger,
+        ),
+        Flexible(
+          child: Text(
+            reason,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: context.colors.contentDanger),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _SelectorButton extends StatelessWidget {
   const _SelectorButton({
-    required this.buttonBuilder,
-    required this.contentBuilder,
-    required this.items,
-    required this.selected,
-    this.controller,
-    super.key,
+    required this.face,
+    required this.content,
+    required this.controller,
   });
 
-  final Widget Function(T? selected) buttonBuilder;
-  final SelectorContentBuilder<T> contentBuilder;
-  final List<T> items;
-  final T? selected;
+  static const height = 32.0;
+  static const _widest = 220.0;
+
+  /// Below this width only the icon fits.
+  static const _iconOnly = 56.0;
+
+  final SelectorFace face;
+  final Widget Function(VoidCallback close) content;
   final AnchoredPopupController? controller;
 
   @override
   Widget build(BuildContext context) {
     if (context.isMobile) {
-      return _trigger(context, () => _showMobileMenu(context));
+      return _trigger(
+        context,
+        () => showPanelSheet<void>(
+          context: context,
+          builder: (context) => content(Navigator.of(context).pop),
+        ),
+      );
     }
     return AnchoredPopup(
       controller: controller,
-      popupBuilder: (ctx, close) => SelectionOperationsRoot(
-        source: SelectionOperationsRoot.of(context),
-        child: GlobalModeShortcut(
-          child: GlobalOperationShortcuts(
-            child: contentBuilder(items, selected, (_) => close()),
-          ),
-        ),
-      ),
+      offset: const Offset(0, 4),
+      popupBuilder: (_, close) => content(close),
       builder: _trigger,
     );
   }
 
-  Widget _trigger(BuildContext context, VoidCallback show) => Material(
-    shape: RoundedRectangleBorder(
-      borderRadius: context.shapes.mediumBorderRadius,
-    ),
-    child: InkWell(
-      onTap: show,
-      borderRadius: context.shapes.mediumBorderRadius,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        child: buttonBuilder(selected),
-      ),
-    ),
-  );
-
-  void _showMobileMenu(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.colors.surface.withValues(alpha: 0),
-      builder: (ctx) => UncontrolledProviderScope(
-        container: ProviderScope.containerOf(context),
-        child: _MobileMenu<T>(
-          contentBuilder: contentBuilder,
-          items: items,
-          selected: selected,
-        ),
-      ),
-    );
-  }
-}
-
-class _MobileMenu<T> extends StatelessWidget {
-  const _MobileMenu({
-    required this.contentBuilder,
-    required this.items,
-    required this.selected,
-    super.key,
-  });
-
-  final SelectorContentBuilder<T> contentBuilder;
-  final List<T> items;
-  final T? selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Surface(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      foreground: context.colors.contentPrimary,
-      secondaryForeground: context.colors.contentSecondary,
-      child: Material(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ModalHeader(),
-              Expanded(
-                child: contentBuilder(
-                  items,
-                  selected,
-                  (item) => Navigator.of(context).pop(),
+  Widget _trigger(BuildContext context, VoidCallback show) => LayoutBuilder(
+    builder: (context, constraints) {
+      final narrow = constraints.maxWidth < _iconOnly;
+      final quiet = context.colors.contentSecondary;
+      return Pressable(
+        tooltip: narrow ? face.label : null,
+        // A link to the same place, such as in the sidebar, has the bare name.
+        label: face.empty ? face.label : "${face.label}, choose another",
+        radius: 8,
+        color: face.empty ? quiet : null,
+        onPressed: show,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: height,
+            maxWidth: _widest,
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: narrow ? 6 : context.spacing.space2,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconTheme.merge(
+                  data: const IconThemeData(size: 18),
+                  child: face.icon,
                 ),
-              ),
-            ],
+                if (!narrow) ...[
+                  SizedBox(width: context.spacing.space2),
+                  Flexible(
+                    child: Text(
+                      face.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(color: face.empty ? quiet : null),
+                    ),
+                  ),
+                  SizedBox(width: context.spacing.space1),
+                  Icones(
+                    MaterialSymbols.unfold_more_rounded,
+                    size: 16,
+                    color: quiet.withValues(alpha: 0.7),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Search input whose value is owned by the surrounding selector content.
-class SelectorSearchField extends HookWidget {
-  const SelectorSearchField({
-    required this.searchQuery,
-    required this.hintText,
-    super.key,
-  });
-
-  final ValueNotifier<String> searchQuery;
-  final String hintText;
-
-  @override
-  Widget build(BuildContext context) {
-    final focusNode = useFocusNode();
-    return Padding(
-      padding: EdgeInsets.all(context.spacing.space3),
-      child: EditorTextField(
-        focusNode: focusNode,
-        autofocus: EditorTextFieldAutoFocus.surroundingField,
-        onChanged: (value) => searchQuery.value = value,
-        decoration: InputDecoration(
-          hintText: hintText,
-          prefixIcon: Icon(
-            Icons.search,
-            size: 20,
-            color: Theme.of(context).hintColor,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Label for a grouped selector section.
-class SelectorSectionHeader extends StatelessWidget {
-  const SelectorSectionHeader({required this.title, super.key});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        context.spacing.space4,
-        0,
-        context.spacing.space4,
-        context.spacing.space2,
-      ),
-      child: Text(
-        title.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-      ),
-    );
-  }
+      );
+    },
+  );
 }

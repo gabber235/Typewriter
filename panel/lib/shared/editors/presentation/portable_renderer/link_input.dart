@@ -70,7 +70,6 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
           childScope.associationFor(control.control).label ??
               "Linked resources",
         ).toMutable()..initiallyExpanded = true).toFrozen(),
-        contained: true,
         allowAdd: true,
         content: control.content,
         addLabel: "Add link",
@@ -119,8 +118,9 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
                 owner: node,
                 control: rowControl,
                 selectedRows: selectedRows,
-                fallbackHeader: () =>
-                    _generatedEntryHeader("Item ${index + 1}"),
+                fallbackHeader: () => _generatedEntryHeader(
+                  childScope.summaryOf(item.value) ?? "Link ${index + 1}",
+                ),
                 movementControls: [
                   if (control.allowReorder)
                     _SuppliedHeaderControl(
@@ -135,7 +135,7 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
                         icon: _operationGlyph(
                           control.content?.reorderIcon,
                           childScope,
-                          const Icon(Icons.drag_handle),
+                          const Icon(Icons.drag_indicator_rounded, size: 18),
                         ),
                       ),
                     ),
@@ -152,12 +152,7 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (items.isEmpty)
-                  _collectionEmpty(
-                    context,
-                    childScope,
-                    control.content,
-                    "No linked resources",
-                  ),
+                  _collectionEmpty(context, childScope, control.content),
                 sequence,
               ],
             ),
@@ -187,90 +182,19 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
       key: ValueKey(item.id.value),
       row: item.id,
       builder: (context, row) {
-        final style = _controlStyle(context, scope, control.inputAppearance);
         final link = scope.read(reference)?.authoredLink;
-        final enabled = scope.canExecuteAction;
-        final selectedRow = link == null
-            ? null
-            : selectedRows[link.target.resource];
-        final summary = link == null
-            ? Text(
-                _entryPlaceholder(control.inputContent, scope) ??
-                    _operationText(
-                      scope,
-                      control.content?.emptyText,
-                      "No resource selected",
-                    ),
-                overflow: TextOverflow.ellipsis,
-              )
-            : _ResourceReferenceAppearance(
-                resource: link.target.resource,
-                scope: selectedRow?.scope ?? scope,
-                role: skir.PresentationRole.referencePreview,
-                render: (node, targetScope, _) =>
-                    PortablePresentationNodeRenderer(
-                      node: node,
-                      scope: targetScope,
-                    ),
-                fallback: (appearance, problem) => switch (appearance) {
-                  final known? when problem == null => Text(known.label),
-                  _ => _MissingLinkTarget(problem: problem),
-                },
-              );
-        final identityAndChoose = InputDecorator(
-          decoration: style.decoration.copyWith(enabled: enabled),
-          child: DefaultTextStyle.merge(
-            style: style.valueStyle,
-            child: Padding(
-              padding: style.padding ?? EdgeInsets.all(context.spacing.space2),
-              child: Row(
-                children: [
-                  ?_entryLeading(
-                    context,
-                    control.control,
-                    control.inputContent,
-                    scope,
-                    style,
-                    Icons.link,
-                  ),
-                  if (control.inputContent?.leading != skir.InputAdornment.none)
-                    SizedBox(width: context.spacing.space2),
-                  Expanded(child: summary),
-                  ?_entrySuffix(control.inputContent, scope),
-                  _operationAppearance(
-                    control.content,
-                    scope,
-                    (states, buttonStyle) => IconButton(
-                      focusNode: row.recoveryFocus,
-                      statesController: states,
-                      style: buttonStyle,
-                      tooltip: _operationText(
-                        scope,
-                        control.content?.operationTooltip ??
-                            control.content?.chooseLabel,
-                        link == null
-                            ? "Choose linked resource"
-                            : "Change linked resource",
-                      ),
-                      onPressed: enabled
-                          ? () => runDirectLinkChange(
-                              context: context,
-                              scope: scope,
-                              control: control,
-                              location: location,
-                            )
-                          : null,
-                      icon: _operationGlyph(
-                        control.content?.chooseIcon,
-                        scope,
-                        Icon(link == null ? Icons.link : Icons.edit_outlined),
-                      ),
-                    ),
-                    tooltip: false,
-                  ),
-                ],
-              ),
-            ),
+        final linked = _LinkedResource(
+          control: control,
+          scope: scope,
+          target: link?.target,
+          targetScope: selectedRows[link?.target.resource]?.scope,
+          focusNode: row.recoveryFocus,
+          enabled: scope.canExecuteAction,
+          onChoose: () => runDirectLinkChange(
+            context: context,
+            scope: scope,
+            control: control,
+            location: location,
           ),
         );
         final clear = link == null
@@ -294,7 +218,7 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
             owner: address,
             scope: scope,
             layout: CollectionEntryLayout.inline,
-            render: (context, _) => identityAndChoose,
+            render: (context, _) => linked,
           ),
           controls: [...movementControls, ?clear],
           generatedHeader: fallbackHeader,
@@ -363,13 +287,12 @@ extension _DirectLinkCollectionOperations on PortablePresentationNodeRenderer {
     build: (context) => _operationAppearance(
       control.content,
       scope,
-      (states, style) => IconButton(
-        statesController: states,
-        style: style,
-        tooltip: _operationText(
+      (size) => Button.icon(
+        size: size,
+        label: _operationText(
           scope,
           control.content?.operationTooltip ?? control.content?.unlinkLabel,
-          "Clear link",
+          "Remove link",
         ),
         onPressed: scope.canExecuteAction && scope.host is PortableLinkHost
             ? () => runCollectionClear(
@@ -382,10 +305,9 @@ extension _DirectLinkCollectionOperations on PortablePresentationNodeRenderer {
         icon: _operationGlyph(
           control.content?.unlinkIcon,
           scope,
-          const Icon(Icons.link_off),
+          const Icon(Icons.close_rounded),
         ),
       ),
-      tooltip: false,
     ),
   );
 }
@@ -410,155 +332,251 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = _controlStyle(context, scope, control.inputAppearance);
-    final value = scope.read(reference);
-    final link = value?.authoredLink;
+    final link = scope.read(reference)?.authoredLink;
     final enabled = scope.enabled && !scope.readOnly;
-    final selectedRow = link == null
-        ? null
-        : selectedRows[link.target.resource];
-    final summary = link == null
-        ? Text(
-            _entryPlaceholder(control.inputContent, scope) ??
-                _operationText(
-                  scope,
-                  control.content?.emptyText,
-                  "No resource selected",
-                ),
-            overflow: TextOverflow.ellipsis,
-          )
-        : _ResourceReferenceAppearance(
-            resource: link.target.resource,
-            scope: selectedRow?.scope ?? scope,
-            role: skir.PresentationRole.referencePreview,
-            render: (node, targetScope, _) => PortablePresentationNodeRenderer(
-              node: node,
-              scope: targetScope,
-            ),
-            fallback: (appearance, problem) => switch (appearance) {
-              final known? when problem == null => Text(known.label),
-              _ => _MissingLinkTarget(problem: problem),
-            },
-          );
-    final content = InputDecorator(
-      decoration: style.decoration.copyWith(enabled: enabled),
-      child: DefaultTextStyle.merge(
-        style: style.valueStyle,
-        child: Padding(
-          padding: style.padding ?? EdgeInsets.all(context.spacing.space2),
-          child: Row(
-            children: [
-              ?_entryLeading(
-                context,
-                control.control,
-                control.inputContent,
-                scope,
-                style,
-                Icons.link,
-              ),
-              if (control.inputContent?.leading != skir.InputAdornment.none)
-                SizedBox(width: context.spacing.space2),
-              Expanded(child: summary),
-              ?_entrySuffix(control.inputContent, scope),
-              _operationAppearance(
-                control.content,
-                scope,
-                (states, style) => IconButton(
-                  statesController: states,
-                  style: style,
-                  tooltip: _operationText(
-                    scope,
-                    control.content?.operationTooltip ??
-                        control.content?.chooseLabel,
-                    link == null
-                        ? "Choose linked resource"
-                        : "Change linked resource",
-                  ),
-                  onPressed: enabled
-                      ? () => _chooseLink(
-                          context: context,
-                          scope: scope,
-                          control: control,
-                          location: location,
-                        )
-                      : null,
-                  icon: _operationGlyph(
-                    control.content?.chooseIcon,
-                    scope,
-                    Icon(link == null ? Icons.link : Icons.edit_outlined),
-                  ),
-                ),
-                tooltip: false,
-              ),
-              if (link != null)
-                _operationAppearance(
-                  control.content,
-                  scope,
-                  (states, style) => IconButton(
-                    statesController: states,
-                    style: style,
-                    tooltip: _operationText(
-                      scope,
-                      control.content?.operationTooltip ??
-                          control.content?.unlinkLabel,
-                      "Clear link",
-                    ),
-                    onPressed: enabled
-                        ? () {
-                            unawaited(
-                              scope.clearLinkedOccurrence(
-                                reference: reference,
-                                occurrence: skir.LinkOccurrence(
-                                  id: skir.LinkOccurrenceId(
-                                    endpoint: link.endpoint,
-                                    location: location,
-                                  ),
-                                  source: location.resource,
-                                  target: link.target,
-                                ),
-                              ),
-                            );
-                          }
-                        : null,
-                    icon: _operationGlyph(
-                      control.content?.unlinkIcon,
-                      scope,
-                      const Icon(Icons.link_off),
-                    ),
-                  ),
-                  tooltip: false,
-                ),
-            ],
-          ),
-        ),
+    final content = _LinkedResource(
+      control: control,
+      scope: scope,
+      target: link?.target,
+      targetScope: selectedRows[link?.target.resource]?.scope,
+      enabled: enabled,
+      onChoose: () => _chooseLink(
+        context: context,
+        scope: scope,
+        control: control,
+        location: location,
       ),
+      // The row a link stands in takes the whole of it away.
+      onClear: link == null || _CollectionInlineEditor.contains(context)
+          ? null
+          : () => unawaited(
+              scope.clearLinkedOccurrence(
+                reference: reference,
+                occurrence: skir.LinkOccurrence(
+                  id: skir.LinkOccurrenceId(
+                    endpoint: link.endpoint,
+                    location: location,
+                  ),
+                  source: location.resource,
+                  target: link.target,
+                ),
+              ),
+            ),
     );
-    final framedContent = _controlFrame(
+    final appearance = control.appearance;
+    return _controlFrame(
       control.control,
       control.inputAppearance == null
           ? scope
           : scope.withAppearance(control.inputAppearance!),
-      content,
+      // The look of an item is for the link, not for the name above it.
+      appearance == null || _CollectionInlineEditor.contains(context)
+          ? content
+          : _collectionSurface(
+              context,
+              appearance,
+              scope,
+              owner,
+              Padding(
+                padding: appearance.itemPadding == null
+                    ? EdgeInsets.zero
+                    : _presentationInsets(appearance.itemPadding),
+                child: content,
+              ),
+            ),
     );
-    if (_CollectionInlineEditor.contains(context)) return framedContent;
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: _collectionSpacing(context, control.appearance),
-      ),
-      child: _collectionSurface(
-        context,
-        control.appearance,
-        scope,
-        owner,
-        Padding(
-          padding: control.appearance?.itemPadding == null
-              ? EdgeInsets.zero
-              : _presentationInsets(control.appearance!.itemPadding),
-          child: framedContent,
-        ),
+  }
+}
+
+/// What a link points at, on one line: pressing it chooses something else, and
+/// the button at its end goes there.
+final class _LinkedResource extends StatelessWidget {
+  const _LinkedResource({
+    required this.control,
+    required this.scope,
+    required this.target,
+    required this.targetScope,
+    required this.enabled,
+    required this.onChoose,
+    this.onClear,
+    this.focusNode,
+  });
+
+  final skir.LinkControl control;
+  final PortablePresentationScope scope;
+
+  /// Null while nothing is linked.
+  final skir.LinkTarget? target;
+
+  /// The scope [target] has in the collection it was chosen from, when it was.
+  final PortablePresentationScope? targetScope;
+  final bool enabled;
+  final VoidCallback onChoose;
+  final VoidCallback? onClear;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _controlStyle(context, scope, control.inputAppearance);
+    final target = this.target;
+    final open = scope.openResource;
+    final radius =
+        style.look.shape.radius ?? BorderRadius.circular(Well.radius);
+    return Well(
+      enabled: enabled,
+      reacts: enabled,
+      fill: style.look.shape.fill,
+      side: style.look.shape.side,
+      borderRadius: radius,
+      child: Row(
+        children: [
+          Expanded(
+            child: Pressable(
+              focusNode: focusNode,
+              radius: radius.topLeft.x,
+              tooltip: _operationText(
+                scope,
+                control.content?.operationTooltip ??
+                    control.content?.chooseLabel,
+                target == null ? "Choose what to link" : "Link something else",
+              ),
+              onPressed: enabled ? onChoose : null,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: controlHeight),
+                child: Padding(
+                  padding:
+                      style.padding ??
+                      EdgeInsets.symmetric(horizontal: context.spacing.space3),
+                  child: DefaultTextStyle.merge(
+                    style: style.valueStyle,
+                    child: target == null
+                        ? _nothing(context, style)
+                        : _linked(context, target, style),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ?_entrySuffix(control.inputContent, scope),
+          if (target != null && open != null)
+            Button.icon(
+              size: ButtonSize.small,
+              label: "Go to it",
+              onPressed: () => open(target.resource),
+              icon: const Icon(Icons.arrow_outward_rounded),
+            ),
+          if (onClear case final onClear?)
+            _operationAppearance(
+              control.content,
+              scope,
+              (size) => Button.icon(
+                size: size,
+                label: _operationText(
+                  scope,
+                  control.content?.operationTooltip ??
+                      control.content?.unlinkLabel,
+                  "Remove link",
+                ),
+                onPressed: enabled ? onClear : null,
+                icon: _operationGlyph(
+                  control.content?.unlinkIcon,
+                  scope,
+                  const Icon(Icons.close_rounded),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
+
+  Widget _nothing(BuildContext context, _PortableControlStyle style) => _line(
+    context,
+    icon: _leading(context, style) ?? const Icon(Icons.add_link_rounded),
+    label: Text(
+      _entryPlaceholder(control.inputContent, scope) ??
+          _operationText(scope, control.content?.emptyText, "Nothing linked"),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+    color: Surface.secondaryForegroundOf(context),
+  );
+
+  /// A link into a use of a book also tells which inlet it goes in through.
+  Widget _linked(
+    BuildContext context,
+    skir.LinkTarget target,
+    _PortableControlStyle style,
+  ) => switch (target.inlet) {
+    null => _named(context, target.resource, style),
+    final inlet => Row(
+      spacing: context.spacing.space2,
+      children: [
+        Expanded(child: _named(context, target.resource, style)),
+        Icon(
+          Icons.login_rounded,
+          size: 16,
+          color: Surface.secondaryForegroundOf(context),
+        ),
+        Expanded(child: _named(context, inlet, style)),
+      ],
+    ),
+  };
+
+  Widget _named(
+    BuildContext context,
+    skir.ResourceId target,
+    _PortableControlStyle style,
+  ) => _ResourceReferenceAppearance(
+    resource: target,
+    scope: targetScope ?? scope,
+    role: skir.PresentationRole.referencePreview,
+    render: (node, targetScope, _) =>
+        PortablePresentationNodeRenderer(node: node, scope: targetScope),
+    fallback: (appearance, problem) => switch (appearance) {
+      final known? when problem == null => _line(
+        context,
+        icon: IconTheme.merge(
+          data: IconThemeData(color: known.accentColor),
+          child: _leading(context, style) ?? ResourceIcon(icon: known.icon),
+        ),
+        label: Text(known.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      _ => _MissingLinkTarget(problem: problem),
+    },
+  );
+
+  /// The icon the field asks for, which is not the plain one of every link.
+  Widget? _leading(BuildContext context, _PortableControlStyle style) =>
+      control.inputContent?.leading == null
+      ? null
+      : _entryLeading(
+          context,
+          control.control,
+          control.inputContent,
+          scope,
+          style,
+          null,
+        );
+
+  Widget _line(
+    BuildContext context, {
+    required Widget icon,
+    required Widget label,
+    Color? color,
+  }) => IconTheme.merge(
+    data: IconThemeData(size: 18, color: color),
+    child: DefaultTextStyle.merge(
+      style: DefaultTextStyle.of(context).style.copyWith(color: color),
+      child: Row(
+        spacing: context.spacing.space2,
+        children: [
+          if (control.inputContent?.leading != skir.InputAdornment.none) icon,
+          Expanded(child: label),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Stands in for a link whose target cannot be shown, such as a resource that
@@ -571,7 +589,7 @@ final class _MissingLinkTarget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.error;
+    final color = context.colors.contentDanger;
     return Row(
       spacing: context.spacing.space1,
       children: [
@@ -582,7 +600,7 @@ final class _MissingLinkTarget extends StatelessWidget {
         ),
         Flexible(
           child: Text(
-            problem ?? "Missing resource",
+            problem ?? "This no longer exists",
             overflow: TextOverflow.ellipsis,
             style: DefaultTextStyle.of(context).style.copyWith(color: color),
           ),

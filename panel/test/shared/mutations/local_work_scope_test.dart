@@ -84,7 +84,7 @@ void main() {
             in panel.container.read(localWorkProvider).entries.values)
           entry.label,
       ], isEmpty);
-      expect(await source.flush(), isA<MutationUnavailable>());
+      expect(source.workspace.closed, isTrue);
     },
   );
 

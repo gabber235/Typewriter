@@ -57,7 +57,7 @@ val PresentationPaintTest by testSuite {
                 )
             }
 
-        policy.fallback shouldBe PresentationTransition(milliseconds = 120, curve = PresentationCurve.EASE_OUT)
+        policy.fallback shouldBe PresentationTransition(milliseconds = 120, curve = PresentationCurve.EASE_OUT, delayMilliseconds = 0)
         policy.rules
             .single()
             .match.required shouldBe listOf(SELECTED)
@@ -65,7 +65,12 @@ val PresentationPaintTest by testSuite {
             .single()
             .match.excluded shouldBe listOf(HOVERED)
         policy.rules.single().transition shouldBe
-            PresentationTransition(milliseconds = 480, curve = PresentationCurve.ElasticOutWrapper(0.5))
+            PresentationTransition(milliseconds = 480, curve = PresentationCurve.ElasticOutWrapper(0.5), delayMilliseconds = 0)
+    }
+
+    test("a transition can wait before it starts") {
+        transition(DisplayDelay(300), after = DisplayDelay(120)) shouldBe
+            PresentationTransition(milliseconds = 300, curve = PresentationCurve.LINEAR, delayMilliseconds = 120)
     }
 
     test("a transition cannot be given a negative length") {
@@ -74,7 +79,7 @@ val PresentationPaintTest by testSuite {
 
     test("a state transition built from a negative wire transition is refused") {
         shouldThrow<IllegalArgumentException> {
-            stateTransition(fallback = PresentationTransition(milliseconds = -1, curve = PresentationCurve.LINEAR))
+            stateTransition(fallback = PresentationTransition(milliseconds = -1, curve = PresentationCurve.LINEAR, delayMilliseconds = 0))
         }.message shouldBe "Presentation transitions cannot have a negative duration."
     }
 

@@ -60,15 +60,25 @@ skir.ResourceId? routedSection(Ref ref, AuthoringScope scope) {
   );
 }
 
-/// How the surface of a routed resource is laid out: the navigator in its
-/// rail, if any, and whether its type declares a workspace (otherwise the
-/// surface shows its inspector).
-@freezed
-abstract class ResourceSurfaceLayout with _$ResourceSurfaceLayout {
-  const factory ResourceSurfaceLayout({
-    required bool workspace,
-    skir.ResourceId? rail,
-  }) = _ResourceSurfaceLayout;
+/// What the surface of a routed resource shows.
+enum ResourceSurfaceLayout {
+  workspace,
+
+  /// A workspace that is one graph, which runs on to the edge of the page.
+  canvas,
+
+  /// For a type that declares no workspace.
+  inspector,
+}
+
+extension on CheckedEditorCatalog {
+  bool isCanvas(skir.TypeSelection type) =>
+      switch (selectPresentation(type, skir.PresentationRole.workspace)) {
+        SelectedEditorPresentation(:final material) =>
+          material.layout.onlyResources?.layout
+              is skir.ResourcesLayout_graphWrapper,
+        _ => false,
+      };
 }
 
 /// The layout of [resource]'s surface in [scope], or null while the resource
@@ -83,13 +93,15 @@ ResourceSurfaceLayout? resourceSurfaceLayout(
   workingAuthoringDocumentProvider(scope).select(
     (document) => switch (document.value) {
       final value? => switch (value.resource(resource)) {
-        final record? => ResourceSurfaceLayout(
-          workspace: value.catalog.declaresPresentation(
-            record.configuration,
-            skir.PresentationRole.workspace,
-          ),
-          rail: value.railNavigator(resource),
-        ),
+        final record?
+            when value.catalog.declaresPresentation(
+              record.configuration,
+              skir.PresentationRole.workspace,
+            ) =>
+          value.catalog.isCanvas(record.configuration)
+              ? ResourceSurfaceLayout.canvas
+              : ResourceSurfaceLayout.workspace,
+        _? => ResourceSurfaceLayout.inspector,
         null => null,
       },
       null => null,
@@ -106,9 +118,13 @@ abstract class ResourceCreationField with _$ResourceCreationField {
     required skir.ValueLocation owner,
     required skir.TypeDefinitionId type,
 
-    /// The action label, such as "New Page".
+    /// The action label, such as "New page".
     required String label,
   }) = _ResourceCreationField;
+
+  const ResourceCreationField._();
+
+  CreationAim get aim => CreationAim(type: type, owner: owner);
 }
 
 /// The owning link fields of [resource] whose members a person may create, in
@@ -132,87 +148,42 @@ List<ResourceCreationField> resourceCreationFields(
         ResourceCreationField(
           owner: skir.ValueLocation(resource: resource, path: field.path),
           type: memberType,
-          label: "New ${catalog.typeDefinitionName(memberType)}",
+          label: "New ${catalog.typeDefinitionName(memberType).inSentence}",
         ),
   ];
 }
 
-/// A resource a breadcrumb can show, with its appearance.
+/// What the sidebar lists inside a realm: the realm's sections, or while
+/// [navigator] is set what belongs to that resource, such as the pages of a
+/// Book. [owner] is where the way back leads.
 @freezed
-abstract class ResourceCrumbChoice with _$ResourceCrumbChoice {
-  const factory ResourceCrumbChoice({
-    required skir.ResourceId resource,
-    required skir.ResourceAppearance appearance,
-  }) = _ResourceCrumbChoice;
+abstract class RealmSidebarPlace with _$RealmSidebarPlace {
+  const factory RealmSidebarPlace({
+    skir.ResourceId? navigator,
+    skir.ResourceId? owner,
+  }) = _RealmSidebarPlace;
 }
 
-/// One breadcrumb: [resource] and the resources sharing its owner, including
-/// [resource] itself, in ownership order.
-@freezed
-abstract class ResourceCrumb with _$ResourceCrumb {
-  const factory ResourceCrumb({
-    required skir.ResourceId resource,
-    required List<skir.ResourceId> siblings,
-  }) = _ResourceCrumb;
-}
-
-extension ResourceBreadcrumbTrail on AuthoringDocument {
-  /// The breadcrumbs of [routed]: its owners below the root, then itself,
-  /// each with its siblings.
-  List<ResourceCrumb> breadcrumbs(skir.ResourceId routed) {
-    final ownership = relations;
-    return [
-      for (final id in surfaceTrail(routed))
-        ResourceCrumb(
-          resource: id,
-          siblings: [
-            for (final sibling in switch (ownership.ownerOf(id)) {
-              final owner? => ownership.ownedBy(owner),
-              null => [id],
-            })
-              if (entry(sibling) != null) sibling,
-          ],
-        ),
-    ];
-  }
-}
-
-/// The breadcrumbs of [scope]'s routed resource. Selects only the owner
-/// chain, so edits that keep it do not rebuild the crumbs.
+/// The place of [scope]'s sidebar, or null while the realm loads.
 @riverpod
-List<ResourceCrumb> resourceBreadcrumbs(Ref ref, AuthoringScope scope) {
+RealmSidebarPlace? realmSidebarPlace(Ref ref, AuthoringScope scope) {
   final routed = ref.watch(routedResourceProvider(scope));
-  if (routed == null) return const [];
   return ref.watch(
-    workingAuthoringDocumentProvider(scope).select(
-      (document) => switch (document.value) {
-        final value? when value.entry(routed) != null => value.breadcrumbs(
-          routed,
-        ),
-        _ => const <ResourceCrumb>[],
-      },
-    ),
+    workingAuthoringDocumentProvider(scope).select((document) {
+      final value = document.value;
+      if (value == null) return null;
+      final navigator = routed == null || value.entry(routed) == null
+          ? null
+          : value.railNavigator(routed);
+      if (navigator == null) return const RealmSidebarPlace();
+      final trail = value.surfaceTrail(navigator);
+      return RealmSidebarPlace(
+        navigator: navigator,
+        owner: trail.length > 1 ? trail[trail.length - 2] : null,
+      );
+    }),
   );
 }
-
-/// The resources [crumb] can switch to, ordered by label. Each choice reads
-/// its own appearance, so an edit recomputes only the choices it renames.
-@riverpod
-List<ResourceCrumbChoice> resourceCrumbChoices(
-  Ref ref,
-  AuthoringScope scope,
-  ResourceCrumb crumb,
-) =>
-    [
-      for (final sibling in crumb.siblings)
-        if (ref.watch(resourceAppearanceProvider(scope, sibling))
-            case final appearance?)
-          ResourceCrumbChoice(resource: sibling, appearance: appearance),
-    ]..sort(
-      (left, right) => left.appearance.label.toLowerCase().compareTo(
-        right.appearance.label.toLowerCase(),
-      ),
-    );
 
 /// Moves the panel to the surface of a resource through [SurfaceNavigator].
 ///
@@ -256,13 +227,11 @@ class RealmSurfaceNavigation {
     return true;
   }
 
-  /// Opens the surface of [location]'s resource, then reveals its control in
-  /// [presentation].
+  /// Opens the surface of [location]'s resource, then reveals its control.
   Future<bool> reveal(
     AuthoringScope scope,
     skir.ValueLocation location, {
     bool Function()? isCurrent,
-    skir.PresentationRole? presentation,
   }) async {
     if (!await open(scope, location.resource, isCurrent: isCurrent)) {
       return false;
@@ -270,7 +239,7 @@ class RealmSurfaceNavigation {
     if (!ref.mounted || !(isCurrent?.call() ?? true)) return false;
     ref
         .read(realmLocationRevealProvider(scope))
-        .request(location, presentation: presentation, isCurrent: isCurrent);
+        .request(location, isCurrent: isCurrent);
     return true;
   }
 
@@ -408,7 +377,8 @@ final class ResourceCreationNavigationIntent {
       (_router.navigationRevision == _navigation ||
           _revealing && _router.navigationRevision == _navigation + 1);
 
-  /// Opens the created resource's surface and reveals its inspector.
+  /// Opens the created resource's surface and its inspector, ready to
+  /// type its name, or its first field when it has none.
   Future<void> reveal(AuthoringResourceIdentifier resource) async {
     if (!isCurrent) return;
     _revealing = true;
@@ -418,16 +388,37 @@ final class ResourceCreationNavigationIntent {
     if (!opened || !_ref.mounted) return;
     // Opening selected the created resource; later reveals follow that state.
     _selection = _ref.read(selectionProvider);
+    final document = _ref.read(realmEditingProvider(resource.scope)).document;
+    final created = document.resource(resource.resourceId);
+    final name = created == null
+        ? null
+        : document.catalog.nameFieldOf(created.configuration);
     _ref
         .read(realmLocationRevealProvider(resource.scope))
         .request(
           skir.ValueLocation(
             resource: resource.resourceId,
-            path: editorRootPath,
+            path: name ?? editorRootPath,
           ),
           presentation: skir.PresentationRole.inspector,
+          typing: true,
           isCurrent: () => isCurrent,
         );
+    _writeInPlace(resource);
+  }
+
+  /// What is written where it stands starts empty, so its writer goes on there.
+  void _writeInPlace(AuthoringResourceIdentifier created) {
+    final document = _ref.read(realmEditingProvider(created.scope)).document;
+    final record = document.resource(created.resourceId);
+    if (record == null ||
+        record.graphRect(document.catalog) == null ||
+        !document.catalog.isWrittenInPlace(record.configuration)) {
+      return;
+    }
+    _ref
+        .read(writingInPlaceProvider(created.scope).notifier)
+        .start(created.resourceId);
   }
 }
 
@@ -439,12 +430,14 @@ extension ResourceCreationAction on ResourceCreationSession {
     required BuildContext context,
     required ResourceCreationRequest request,
     CreationContext? creationContext,
+    void Function(AuthoringEdit edit, skir.ResourceId created)? also,
   }) async {
     final intent = beginNavigation();
     final resource = await create(
       context: context,
       request: request,
       creationContext: creationContext,
+      also: also,
     );
     if (resource != null) await intent.reveal(resource);
     return resource;

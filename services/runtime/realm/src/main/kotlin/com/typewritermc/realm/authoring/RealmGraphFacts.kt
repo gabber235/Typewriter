@@ -49,6 +49,7 @@ internal class RealmGraphFacts(
         val view: AuthoringView,
     ) {
         val ownerCandidates = hashMapOf<ResourceId, List<ResourceId>>()
+        val withLoad = hashMapOf<List<ResourceId>, List<ResourceId>>()
     }
 
     override fun ownerOf(id: AuthorResourceId): AuthorResourceId? = ownerOf(id.toSkir())?.toResourceId()
@@ -75,6 +76,9 @@ internal class RealmGraphFacts(
                         relations.ownerSources(id, membership, candidate, ::candidateItem).isNotEmpty()
                     }
             }.asSequence()
+
+    override fun insideOf(ids: List<AuthorResourceId>): Set<AuthorResourceId> =
+        (ownershipClosure(ids.toSkir()) - ids.toSkir().toSet()).toResourceIds().toSet()
 
     override fun canBeOwned(id: AuthorResourceId): Boolean {
         val type = typeOf(id.toSkir()) ?: return false
@@ -128,6 +132,11 @@ internal class RealmGraphFacts(
         if (slots.isEmpty()) return LinkCapacity.None
         val current = relations.links.values.associateBy { it.id.location }
         return if (slots.any { it.collection || current[it.at] == null }) LinkCapacity.Available else LinkCapacity.Full
+    }
+
+    override fun withLoadOf(ids: List<AuthorResourceId>): List<AuthorResourceId> {
+        val roots = ids.toSkir()
+        return memo.withLoad.getOrPut(roots) { relations.withLoad(roots) }.toResourceIds()
     }
 
     override fun cloneabilityOf(roots: List<AuthorResourceId>): Cloneability = cloneability(roots.toSkir())

@@ -12,6 +12,12 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.requireValid
+import com.typewritermc.authoring.root
+import com.typewritermc.elements.Area
+import com.typewritermc.elements.area
+import com.typewritermc.engine.pages.StaticPage
+import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.expression.literal
 import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.library.Page
 import com.typewritermc.library.book
@@ -43,9 +49,11 @@ import com.typewritermc.realm.testing.value
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
+import com.typewritermc.testing.routes.FixtureStaticEntry
 import com.typewritermc.testing.routes.chapter
 import com.typewritermc.testing.routes.fixtureGraphEntry
 import com.typewritermc.testing.routes.fixtureGraphPage
+import com.typewritermc.testing.routes.fixtureStaticEntry
 import com.typewritermc.testing.routes.fixtureTimelineEntry
 import com.typewritermc.testing.routes.fixtureTimelinePage
 import com.typewritermc.testing.routes.name
@@ -53,15 +61,30 @@ import com.typewritermc.types.fieldMap
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.AuthoringObservationId
+import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.consequence.Consequence
+import skirout.editor.v1.consequence.Recovery
 import skirout.editor.v1.resource_operations.AuthoringActionResult
 import skirout.editor.v1.resource_operations.OperationSelectionEffect
 import skirout.editor.v1.resource_operations.ResolveDropCandidatesResult
 import skirout.editor.v1.resource_operations.ResolveResourceOperationsResult
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
+
+private class LaidOut(
+    val other: SetupHandle<StaticPage>,
+    val area: SetupHandle<Area>,
+    val inner: SetupHandle<Area>,
+    val onArea: SetupHandle<FixtureStaticEntry>,
+    val onInner: SetupHandle<FixtureStaticEntry>,
+)
 
 val ResourceOperationRoutesTest by testSuite {
     val tagGraph =
@@ -149,6 +172,25 @@ val ResourceOperationRoutesTest by testSuite {
                             handle to elements.fixtureTimelineEntry("timeline-entry") { placement = TimelineEntryPlacement(0) }
                         }
                     Canvas(handle, graph, canvas, timeline, graphEntry, residentEntry, timelineEntry)
+                }
+            }
+        }
+
+    val laidOut =
+        setup("laid-out") {
+            library {
+                books.book("elements") {
+                    title("Library")
+                    val other = pages.staticPage("other") { handle }
+                    pages.staticPage("market") {
+                        val area = elements.area("area") { placement = GraphPlacement(0, 0, 20, 10) }
+                        val inner = elements.area("inner") { placement = GraphPlacement(10, 1, 8, 6) }
+                        val onArea = elements.fixtureStaticEntry("on-area") { placement = GraphPlacement(1, 1, 4, 1) }
+                        val onInner = elements.fixtureStaticEntry("on-inner") { placement = GraphPlacement(11, 2, 4, 1) }
+                        // Only its left side is over the area, so its middle is not.
+                        elements.fixtureStaticEntry("beside") { placement = GraphPlacement(19, 3, 4, 1) }
+                        LaidOut(other, area, inner, onArea, onInner)
+                    }
                 }
             }
         }
@@ -256,6 +298,77 @@ val ResourceOperationRoutesTest by testSuite {
         }
     }
 
+    test("moving an area to another page takes what lies on it along, in the same places on it") {
+        withSetup(laidOut, catalog = routeFixtureCatalog) { page ->
+            val before = resources
+
+            val saved =
+                operations.commit(
+                    operations.prepare(
+                        operations.operation(MoveToOwner),
+                        page.area.resource,
+                        input = operations.input(MoveToOwnerInput(page.other.id), MoveToOwnerInputDefinition.id),
+                    ),
+                )
+
+            val moved = saved.filterValues { it.fieldMap["page"] != null && it.link("page") == page.other.resource }.keys
+            moved shouldBe setOf(page.area, page.inner, page.onArea, page.onInner).mapTo(hashSetOf()) { it.resource }
+            moved
+                .map { id ->
+                    val (was, now) = before.getValue(id).graphPlacement() to saved.getValue(id).graphPlacement()
+                    now.x - was.x to now.y - was.y
+                }.distinct()
+                .size shouldBe 1
+        }
+    }
+
+    test("duplicating an area copies what lies on it") {
+        withSetup(laidOut, catalog = routeFixtureCatalog) { page ->
+            val before = resources
+
+            val saved = operations.commit(operations.prepare(operations.operation(Duplicate), page.inner.resource))
+
+            (saved - before.keys).values.map { it.configuration } shouldContainExactlyInAnyOrder
+                listOf(page.inner, page.onInner).map { before.getValue(it.resource).configuration }
+        }
+    }
+
+    test("deleting an area leaves what lies on it") {
+        withSetup(laidOut, catalog = routeFixtureCatalog) { page ->
+            val before = resources
+
+            val saved = operations.commit(operations.prepare(operations.operation(Delete), page.area.resource))
+
+            before.keys - saved.keys shouldBe setOf(page.area.resource)
+        }
+    }
+
+    test("Delete tells that what lies on an area stays, unless it is deleted too") {
+        withSetup(laidOut, catalog = routeFixtureCatalog) { page ->
+            fun told(vararg targets: ResourceId) =
+                (operations.resolve(*targets) as ResolveResourceOperationsResult.ResolvedWrapper)
+                    .value.operations
+                    .single { it.definition.id.simpleName == "Delete" }
+                    .consequence
+                    ?.outcome
+
+            told(page.inner.resource) shouldBe literal("What lies on it stays on the page.").toNode()
+            told(page.inner.resource, page.onInner.resource) shouldBe null
+        }
+    }
+
+    test("a card without a size does not take the operations of an area away") {
+        withSetup(laidOut, catalog = routeFixtureCatalog) { page ->
+            val offered = operationsOf(page.area.resource)
+            val width = ValueLocation.of(page.onArea.resource, ValuePath.root.field("placement").field("width"))
+            commit(EditIntent.createSetValue(at = width, value = DataValue.IntegerWrapper("0"))).shouldBeCommitted()
+
+            operationsOf(page.area.resource) shouldBe offered
+            val saved = operations.commit(operations.prepare(operations.operation(Delete), page.area.resource))
+            (page.area.resource in saved) shouldBe false
+        }
+    }
+
     test("a preparation the planner rejects is invalid with the broken rule") {
         withSetup(tagGraph, catalog = RealmCatalog(operations = { origin -> listOf(recreateTag(origin)) })) { graph ->
             val result = operations.routes.prepare(operations.prepare(operations.operation("fixture.RecreateTag"), graph.tag.resource))
@@ -287,6 +400,27 @@ val ResourceOperationRoutesTest by testSuite {
             (page.graph.resource in saved) shouldBe false
             (page.graphEntry.resource in saved) shouldBe false
             (page.canvas.resource in saved) shouldBe true
+        }
+    }
+
+    test("Delete tells the same consequence before and after preparing: how much goes along, and that undo brings it back") {
+        withSetup(canvas, catalog = routeFixtureCatalog) { page ->
+            fun told(vararg targets: ResourceId) =
+                (operations.resolve(*targets) as ResolveResourceOperationsResult.ResolvedWrapper)
+                    .value.operations
+                    .single { it.definition.id.simpleName == "Delete" }
+                    .consequence
+
+            told(page.graphEntry.resource) shouldBe Consequence(outcome = null, recovery = Recovery.UNDO, readFirst = null)
+            val withEntry = told(page.graph.resource)
+            withEntry?.outcome shouldBe literal("The one thing inside goes too.").toNode()
+            // What is deleted itself is not counted again.
+            told(page.graph.resource, page.graphEntry.resource)?.outcome shouldBe null
+
+            operations.routes
+                .prepare(operations.prepare(operations.operation(Delete), page.graph.resource))
+                .shouldBeInstanceOf<AuthoringActionResult.PreviewWrapper>()
+                .value.consequence shouldBe withEntry
         }
     }
 

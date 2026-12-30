@@ -14,6 +14,7 @@ import com.typewritermc.events.WhenServerOff
 import com.typewritermc.expression.literal
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
@@ -50,7 +51,9 @@ data class CalendarMoment<S : Any>(
     override val subscription: S,
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
-) : SubscribedEvent<S>
+    override val path: InstancePath = InstancePath(),
+) : SubscribedEvent<S>,
+    OfUse
 
 @Rule
 suspend fun CalendarMoment<CalendarEventEntry>.start(entry: Candidate<CalendarEventEntry>) {

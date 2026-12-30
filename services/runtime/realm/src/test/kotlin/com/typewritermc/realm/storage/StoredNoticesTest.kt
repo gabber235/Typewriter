@@ -1,5 +1,8 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.types.Resource
+import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -41,6 +44,6 @@ private fun outcome(
     change: Long,
     owner: DataValue,
     refusal: String? = null,
-) = StoredOutcome(change, StoredEvent.ForPlayer("entry", owner.ownerKey()), refusal)
+) = StoredOutcome(change, StoredEvent.ForPlayer(ResourceIdentity<Resource>(ResourceId("entry")), owner.ownerKey()), refusal)
 
 private fun StoredNotices.told() = drain().map { notice: WireOutcome -> notice.change to notice.owner }

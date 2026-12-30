@@ -25,7 +25,7 @@ void main() {
 
     final panel = await tester.pumpStory(
       configuredScalarControlsUseCase,
-      knobs: {"Scalar remove icons": "true", "Scalar read only": "true"},
+      knobs: {"Without icons": "true", "Read only": "true"},
     );
 
     expect(panel.field("Checkpoint name").value, "Quest checkpoint");
