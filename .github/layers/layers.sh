@@ -51,6 +51,9 @@ layers_of() {
 
 is_tool() { [[ " ${TOOLS[*]} " == *" $1 "* ]]; }
 
+# Whether a layer lies outside the job's own folders. Flutter does not: it unpacks its SDK into the home.
+needs_root() { is_tool "$1" && [[ $1 != flutter ]]; }
+
 toolchain=(devenv.nix devenv.yaml devenv.lock nix)
 
 # The files that decide what a layer holds; nothing for a layer that only has a newest version.
@@ -146,9 +149,8 @@ pull_layer() {
   echo "${digest#sha256:}  $archive" | sha256sum --check --quiet
   local size
   size=$(($(stat -c %s "$archive") / 1000000))
-  # The rest lies in the job's own folders. Root would own the ones it makes there, and the job could not
-  # write next to what it unpacked.
-  is_tool "$layer" || as=''
+  # Root would own the folders it makes on the way, and the job could not write next to what it unpacked.
+  needs_root "$layer" || as=''
   zstd -dc "$archive" | $as tar -xp --skip-old-files -C "$root" -f -
   rm "$archive"
   echo "$layer: $size MB in $((SECONDS - started)) s ($([[ $found == latest ]] && echo the newest || echo the same inputs))"
