@@ -182,19 +182,7 @@ fn commands(ctx: &Context, request: &Request) -> Result<Vec<Tool>> {
                 // The lints and the packaging too: only the night runs everything.
                 arguments.push("check".to_owned());
             } else {
-                let mut projects = BTreeSet::new();
-                let mut wanted = String::new();
-                for unit in request.units {
-                    let Some((project, class)) = unit.split_once(' ') else {
-                        bail!("{unit:?} is no Kotlin unit, which is `<gradle project> <class>`");
-                    };
-                    projects.insert(project);
-                    wanted.push_str(&format!("{project}\t{class}\n"));
-                }
-                let file = folder.join("kotlin.tsv");
-                fs::write(&file, wanted)?;
-                arguments.push(format!("-Ptypewriter.tests={}", file.display()));
-                arguments.extend(projects.iter().map(|project| format!("{project}:test")));
+                arguments.extend(gradle_tests(ctx, request.units)?);
             }
             let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
             Ok(vec![Tool {
@@ -241,6 +229,29 @@ fn commands(ctx: &Context, request: &Request) -> Result<Vec<Tool>> {
                 .collect()
         }
     }
+}
+
+/// The Gradle arguments that run just the Kotlin `units`, whose list they name. Unlike `--tests` they also
+/// reach the projects of an included build.
+pub fn gradle_tests(ctx: &Context, units: &BTreeSet<String>) -> Result<Vec<String>> {
+    let mut projects = BTreeSet::new();
+    let mut wanted = String::new();
+    for unit in units {
+        let Some((project, class)) = unit.split_once(' ') else {
+            bail!("{unit:?} is no Kotlin unit, which is `<gradle project> <class>`");
+        };
+        projects.insert(project);
+        wanted.push_str(&format!("{project}\t{class}\n"));
+    }
+    let folder = ctx.root.join(".xtask/tests");
+    fs::create_dir_all(&folder).with_context(|| format!("cannot create {}", folder.display()))?;
+    let file = folder.join("kotlin.tsv");
+    fs::write(&file, wanted)?;
+    Ok(
+        std::iter::once(format!("-Ptypewriter.tests={}", file.display()))
+            .chain(projects.iter().map(|project| format!("{project}:test")))
+            .collect(),
+    )
 }
 
 /// `flutter test` in `package`, starting from what any worktree compiled before.

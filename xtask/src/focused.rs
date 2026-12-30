@@ -100,7 +100,8 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
     let mut failed = 0;
     let total = runs.len();
     for (runner, selections) in runs {
-        let (cwd, program, arguments) = invocation(&runner, &selections, args.name.as_deref());
+        let (cwd, program, arguments) =
+            invocation(ctx, &runner, &selections, args.name.as_deref())?;
         let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
         let mut command = ctx.tool(&cwd, program, &arguments);
         let mut lock = HeavyTurn::acquire(runner.turn())?;
@@ -175,11 +176,12 @@ fn unmatched(selections: &[Selection], name: Option<&str>, log: &str) -> Option<
 
 /// The folder, program and arguments that run `selections`.
 fn invocation(
+    ctx: &Context,
     runner: &Runner,
     selections: &[Selection],
     name: Option<&str>,
-) -> (String, &'static str, Vec<String>) {
-    match runner {
+) -> Result<(String, &'static str, Vec<String>)> {
+    Ok(match runner {
         Runner::Flutter(package) => {
             let mut arguments = vec!["test".to_owned(), graph::PANEL_TEST_CONCURRENCY.to_owned()];
             if let Some(name) = name {
@@ -200,12 +202,21 @@ fn invocation(
                 }
             }
             let mut arguments = vec!["--continue".to_owned()];
+            let Some(name) = name else {
+                let units = projects
+                    .iter()
+                    .flat_map(|(project, suites)| {
+                        suites.iter().map(move |suite| format!("{project} {suite}"))
+                    })
+                    .collect();
+                arguments.extend(unit_tests::gradle_tests(ctx, &units)?);
+                return Ok(("services".to_owned(), "./gradlew", arguments));
+            };
             for (project, suites) in projects {
                 arguments.push(format!("{project}:test"));
                 for suite in suites {
                     // `/` sets the element separator of a testBalloon pattern.
-                    let tests = name.map_or_else(|| "*".to_owned(), |name| format!("*{name}*"));
-                    arguments.extend(["--tests".to_owned(), format!("/{suite}/{tests}")]);
+                    arguments.extend(["--tests".to_owned(), format!("/{suite}/*{name}*")]);
                 }
             }
             ("services".to_owned(), "./gradlew", arguments)
@@ -228,7 +239,7 @@ fn invocation(
             };
             (cwd.to_owned(), "cargo", arguments)
         }
-    }
+    })
 }
 
 fn select(ctx: &Context, file: &str) -> Result<(Runner, Selection)> {
@@ -332,7 +343,7 @@ mod tests {
         let [runner] = &runners[..] else {
             panic!("{runners:?}")
         };
-        let (cwd, program, arguments) = invocation(runner, &selections, name);
+        let (cwd, program, arguments) = invocation(&root.ctx, runner, &selections, name).unwrap();
         format!("{cwd}$ {program} {}", arguments.join(" "))
     }
 
@@ -371,18 +382,29 @@ mod tests {
             "services/imprint/model/src/test/kotlin/ModelTest.kt",
             "package com.example\nval ModelTest by testSuite {}\n",
         );
+        let files = [
+            "services/runtime/realm/src/test/kotlin/OwnersTest.kt",
+            "services/imprint/model/src/test/kotlin/ModelTest.kt",
+        ];
+        let list = root.path(".xtask/tests/kotlin.tsv");
         assert_eq!(
-            command(
-                &root,
-                &[
-                    "services/runtime/realm/src/test/kotlin/OwnersTest.kt",
-                    "services/imprint/model/src/test/kotlin/ModelTest.kt"
-                ],
-                None
-            ),
-            "services$ ./gradlew --continue :imprint:imprint-model:test --tests \
-             /com.example.ModelTest/* :realm:test --tests /com.example.realm.OwnersTest/* --tests \
-             /com.example.realm.More/*"
+            command(&root, &files, None),
+            format!(
+                "services$ ./gradlew --continue -Ptypewriter.tests={} :imprint:imprint-model:test \
+                 :realm:test",
+                list.display()
+            )
+        );
+        assert_eq!(
+            fs::read_to_string(list).unwrap(),
+            ":imprint:imprint-model\tcom.example.ModelTest\n\
+             :realm\tcom.example.realm.More\n\
+             :realm\tcom.example.realm.OwnersTest\n"
+        );
+        assert_eq!(
+            command(&root, &files[..1], Some("owns")),
+            "services$ ./gradlew --continue :realm:test --tests \
+             /com.example.realm.OwnersTest/*owns* --tests /com.example.realm.More/*owns*"
         );
     }
 

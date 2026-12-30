@@ -71,7 +71,7 @@ fun Project.testInGroups() {
     check(cases == "short" || cases == "full") { "typewriter.cases is `short` or `full`, not `$cases`" }
     val seed = providers.gradleProperty("typewriter.seed").orNull
     val list = providers.gradleProperty("typewriter.tests").map { layout.projectDirectory.file(it) }
-    // No record names the build logic's own lines, and its tests of the recorder cannot run under it.
+    // A record names no line of the build logic itself.
     val isRecorded = !projectDir.startsWith(servicesDirectory.resolve("build-logic"))
     val record = providers.gradleProperty("typewriter.record").orNull?.takeIf { isRecorded }
     // The tasks named on the command line are those of the outermost build, which an included build does not see.

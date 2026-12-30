@@ -9,7 +9,8 @@ import org.jacoco.core.analysis.CoverageBuilder
 import org.jacoco.core.analysis.IClassCoverage
 import org.jacoco.core.data.ExecutionDataStore
 
-private fun here(): Int = Throwable().stackTrace[1].lineNumber
+/** The line that calls this. Not private: another class would then call it through a hidden function, which has line 1. */
+internal fun here(): Int = Throwable().stackTrace[1].lineNumber
 
 private object MadeOnce {
     val madeAt = here()
