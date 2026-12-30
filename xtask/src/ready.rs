@@ -23,7 +23,7 @@ use crate::short_list::decide;
 use crate::short_list::file::ShortList;
 use crate::short_list::rules::TestRules;
 use crate::unit_tests::{self, Cases, Request};
-use crate::{Context, gradle, open_failures};
+use crate::{Context, gradle, open_failures, spare};
 
 #[derive(Args)]
 pub struct ReadyArgs {
@@ -95,6 +95,7 @@ impl Share {
 pub fn run(ctx: &Context, args: &ReadyArgs) -> Result<()> {
     let started = Instant::now();
     if !args.on_github {
+        spare::tell_news(ctx)?;
         style::fix(ctx, &changed_paths(ctx)?)?;
         if let newest::Newest::Conflicts(files) = newest::merge(ctx)? {
             bail!(
@@ -134,6 +135,12 @@ pub fn run(ctx: &Context, args: &ReadyArgs) -> Result<()> {
         graph::before(&areas),
     )?;
     let failed = graph::run(ctx, &steps, Reuse { rerun: args.rerun })?;
+    if failed.is_empty() && !args.on_github {
+        // Only a favour: the change is ready whether or not the rest runs too.
+        if let Err(error) = spare::leave(ctx) {
+            eprintln!("the rest of the tests will not run in spare time: {error:#}");
+        }
+    }
     verdict(&steps, &failed, started.elapsed().as_secs())
 }
 

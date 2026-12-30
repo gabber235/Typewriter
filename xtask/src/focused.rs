@@ -14,7 +14,7 @@ use clap::Args;
 use crate::graph::{self, Area};
 use crate::lock::HeavyTurn;
 use crate::process::{self, Group};
-use crate::{Context, display, generate, gradle, unit_tests};
+use crate::{Context, display, generate, gradle, spare, unit_tests};
 
 #[derive(Args)]
 pub struct TestArgs {
@@ -84,6 +84,7 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
     if let Some(night) = &args.night {
         return crate::night::repeat::run(ctx, night);
     }
+    spare::tell_news(ctx)?;
     process::install_interrupt_handler();
     let mut runs: BTreeMap<Runner, Vec<Selection>> = BTreeMap::new();
     for file in &args.files {
