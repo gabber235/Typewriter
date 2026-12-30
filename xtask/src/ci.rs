@@ -466,7 +466,8 @@ impl Registry {
                 ("LAYERS_REGISTRY", &format!("http://{}", self.address)),
                 ("LAYERS_REPOSITORY", "test/ci"),
                 ("LAYERS_ROOT", root.to_str().unwrap()),
-                ("LAYERS_SUDO", ""),
+                // No tools are packed here, and what is unpacked as root is not the job's to write to.
+                ("LAYERS_SUDO", "false"),
                 ("HOME", home.to_str().unwrap()),
                 ("RUNNER_TEMP", checkout.to_str().unwrap()),
                 ("RUSTC_WRAPPER", home.join("sccache").to_str().unwrap()),

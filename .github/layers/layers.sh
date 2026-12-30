@@ -23,7 +23,7 @@ repository=${LAYERS_REPOSITORY:-${GITHUB_REPOSITORY:-gabber235/typewriter}-ci}
 repository=${repository,,}
 registry=${LAYERS_REGISTRY:-https://ghcr.io}
 host=${registry#*://}
-# The root archives are unpacked below, and whether writing there needs root.
+# The root archives are unpacked below, and what writes the tools there, which need root.
 root=${LAYERS_ROOT:-/}
 sudo=${LAYERS_SUDO-sudo}
 scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/layers.XXXXXX")
@@ -128,7 +128,7 @@ digest_of() {
 }
 
 pull_layer() {
-  local layer=$1 tag digest found='' started=$SECONDS archive=$scratch/$1.tar.zst
+  local layer=$1 tag digest found='' started=$SECONDS archive=$scratch/$1.tar.zst as=$sudo
   for tag in "$(tag_of "$layer")" latest; do
     if digest=$(digest_of "$layer" "$tag"); then
       found=$tag
@@ -146,7 +146,10 @@ pull_layer() {
   echo "${digest#sha256:}  $archive" | sha256sum --check --quiet
   local size
   size=$(($(stat -c %s "$archive") / 1000000))
-  zstd -dc "$archive" | $sudo tar -xp --skip-old-files -C "$root" -f -
+  # The rest lies in the job's own folders. Root would own the ones it makes there, and the job could not
+  # write next to what it unpacked.
+  is_tool "$layer" || as=''
+  zstd -dc "$archive" | $as tar -xp --skip-old-files -C "$root" -f -
   rm "$archive"
   echo "$layer: $size MB in $((SECONDS - started)) s ($([[ $found == latest ]] && echo the newest || echo the same inputs))"
   echo "$found" > "$scratch/$layer.found"
