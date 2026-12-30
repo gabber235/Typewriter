@@ -59,9 +59,14 @@ fn builds_stack_apart(jobs: &[&str], has_sccache: bool, has_finished_builds: boo
 }
 
 fn builds_stack(env: &[(&str, &str)]) -> bool {
+    answer("builds-stack.sh", env)
+}
+
+/// What a script of the devenv action that decides something prints.
+fn answer(script: &str, env: &[(&str, &str)]) -> bool {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let output = Command::new("bash")
-        .arg(root.join(".github/actions/devenv/builds-stack.sh"))
+        .arg(root.join(".github/actions/devenv").join(script))
         .envs(env.iter().copied())
         .output()
         .unwrap();
@@ -94,6 +99,56 @@ fn no_stack_is_built_apart_for_a_run_without_suites() {
             ("HAS_FINISHED_BUILDS", "false"),
         ]));
     }
+}
+
+/// What `.github/actions/devenv/generates-apart.sh` answers for a run that plans these jobs and
+/// suites, each given by its caches.
+fn generates_apart(seeds: bool, runs_suites: bool, jobs: &[&str], suites: &[&str]) -> bool {
+    let rows = |caches: &[&str]| {
+        let rows: Vec<_> = caches
+            .iter()
+            .map(|caches| serde_json::json!({ "caches": caches }))
+            .collect();
+        serde_json::json!(rows).to_string()
+    };
+    answer(
+        "generates-apart.sh",
+        &[
+            ("SEEDS", &seeds.to_string()),
+            ("RUNS_SUITES", &runs_suites.to_string()),
+            ("JOBS", &rows(jobs)),
+            ("SUITES", &rows(suites)),
+        ],
+    )
+}
+
+const GENERATES: &str = "gradle flutter gradle-outputs";
+
+#[test]
+fn sources_are_generated_apart_when_more_than_one_job_reads_them() {
+    assert!(generates_apart(false, false, &[GENERATES, GENERATES], &[]));
+    assert!(generates_apart(false, true, &[GENERATES, ""], &[GENERATES]));
+
+    assert!(!generates_apart(
+        false,
+        true,
+        &["", "sccache"],
+        &["sccache"]
+    ));
+    assert!(!generates_apart(
+        false,
+        true,
+        &[GENERATES, ""],
+        &["sccache"]
+    ));
+    // A draft pull request plans its suites and starts none.
+    assert!(!generates_apart(false, false, &[GENERATES], &[GENERATES]));
+}
+
+/// The services job saves the compiled builders, which a job that restores its sources never has.
+#[test]
+fn a_seeding_run_generates_in_the_job_that_saves_the_caches() {
+    assert!(!generates_apart(true, false, &[GENERATES, GENERATES], &[]));
 }
 
 fn devenv_package(checkout: &Path) -> Output {

@@ -43,6 +43,8 @@ env:
     || 'origin/develop' }}
   # Whether this run seeds the tool caches.
   SEEDS: ${{ inputs.ref != '' || (github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
+  # Where xtask keeps the sources it generated, and takes them from when their inputs are the same.
+  XTASK_SOURCES: .xtask/sources
 
 jobs:
   # The jobs the change needs, straight from the check graph, and the pull request's title, which
@@ -55,6 +57,7 @@ jobs:
       jobs: ${{ steps.plan.outputs.jobs }}
       suites: ${{ steps.plan.outputs.suites }}
       build-stack: ${{ steps.plan.outputs.build-stack }}
+      generate: ${{ steps.plan.outputs.generate }}
     steps:
       # One commit: xtask fetches the history down to the merge base with BASE_SHA itself.
       - uses: actions/checkout@v7
@@ -87,6 +90,8 @@ jobs:
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
           build_stack=$(JOBS=$jobs SUITES=$suites .github/actions/devenv/builds-stack.sh)
           echo "build-stack=$build_stack" >> "$GITHUB_OUTPUT"
+          generate=$(JOBS=$jobs SUITES=$suites .github/actions/devenv/generates-apart.sh)
+          echo "generate=$generate" >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'pull_request'
         env:
           TITLE: ${{ github.event.pull_request.title }}
@@ -94,10 +99,38 @@ jobs:
           printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
           devenv shell -- cargo xtask hook commit-msg "$RUNNER_TEMP/title"
 
+  # The generated sources, once for every job that reads them (.github/actions/devenv/generates-apart.sh).
+  # xtask restores a generator's sources only for the same inputs, so a job that gets none that fit
+  # generates its own.
+  generate:
+    needs: plan
+    if: needs.plan.outputs.generate == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/devenv
+        with:
+          caches: gradle gradle-outputs flutter frame-vectors panel-builders
+      - run: devenv shell -- cargo xtask generate
+      # One archive, since an artifact of thousands of small files takes minutes.
+      - run: tar -czf "$RUNNER_TEMP/sources.tar.gz" "$XTASK_SOURCES"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: generated-sources
+          path: ${{ runner.temp }}/sources.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+      - if: always()
+        uses: ./.github/actions/devenv-save
+
   check:
     name: check (${{ matrix.job.job }})
-    needs: plan
-    if: needs.plan.outputs.jobs != '[]'
+    needs: [plan, generate]
+    # `!cancelled()` lets it run past a skipped `generate`, not past a failed one.
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.generate.result != 'failure'
+      && needs.plan.outputs.jobs != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -114,6 +147,13 @@ jobs:
           seeds-caches: ${{ env.SEEDS == 'true' && matrix.job.seeds == true }}
           caches: ${{ matrix.job.caches }}
           sccache-of: ${{ matrix.job.job }}
+      - if: needs.generate.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: generated-sources
+          path: ${{ runner.temp }}/sources
+      - if: needs.generate.result == 'success'
+        run: tar -xzf "$RUNNER_TEMP/sources/sources.tar.gz"
       # A CI checkout has no branch for the quality gate to infer its base from.
       - run: devenv shell -- cargo xtask check ${{ join(matrix.job.areas, ' ') }}
         env:
@@ -179,10 +219,10 @@ jobs:
   # come from the devenv e2e profile, not apt.
   e2e:
     name: e2e (${{ matrix.suite.name }})
-    needs: [plan, stack]
-    # `!cancelled()` lets it run past a skipped `stack`, not past a failed one.
+    needs: [plan, stack, generate]
+    # `!cancelled()` lets it run past a skipped `stack` or `generate`, not past a failed one.
     if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.stack.result != 'failure'
+      !cancelled() && needs.plan.result == 'success' && needs.stack.result != 'failure' && needs.generate.result != 'failure'
       && needs.plan.outputs.suites != '[]' && github.event_name != 'push' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     # Setup takes up to 5 minutes and the longest step limit is 30, so a hung suite still saves its logs.
@@ -209,6 +249,13 @@ jobs:
           merge-multiple: true
       - if: needs.stack.result == 'success'
         run: for part in "$RUNNER_TEMP"/stack/*.tar; do tar -xf "$part"; done
+      - if: needs.generate.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: generated-sources
+          path: ${{ runner.temp }}/sources
+      - if: needs.generate.result == 'success'
+        run: tar -xzf "$RUNNER_TEMP/sources/sources.tar.gz"
       # Below the job's limit, so a hung suite fails this step and the steps below still save its logs.
       # Its evidence is uploaded only when it fails, so only the attempts that failed get clips.
       - run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }} --shard ${{ matrix.suite.shard }} --clips failed
@@ -232,7 +279,7 @@ jobs:
   # Skipped jobs pass only when the plan found nothing to check, or no suite to run, or the run is
   # one that runs no suites (a draft or a push).
   gate:
-    needs: [plan, check, stack, e2e]
+    needs: [plan, generate, check, stack, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -241,8 +288,10 @@ jobs:
           JOBS: ${{ needs.plan.outputs.jobs == '[]' && 'skipped' || 'success' }}
           SUITES: ${{ (needs.plan.outputs.suites == '[]' || github.event_name == 'push' || github.event.pull_request.draft) && 'skipped' || 'success' }}
           STACK: ${{ needs.plan.outputs.build-stack == 'true' && 'success' || 'skipped' }}
+          GENERATE: ${{ needs.plan.outputs.generate == 'true' && 'success' || 'skipped' }}
+          GENERATED: ${{ needs.generate.result }}
           CHECK: ${{ needs.check.result }}
           BUILT: ${{ needs.stack.result }}
           E2E: ${{ needs.e2e.result }}
         run: >-
-          test "$PLAN" = success && test "$CHECK" = "$JOBS" && test "$BUILT" = "$STACK" && test "$E2E" = "$SUITES"
+          test "$PLAN" = success && test "$GENERATED" = "$GENERATE" && test "$CHECK" = "$JOBS" && test "$BUILT" = "$STACK" && test "$E2E" = "$SUITES"

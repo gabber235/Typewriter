@@ -25,15 +25,12 @@ pub struct SharedSources {
 }
 
 impl SharedSources {
-    /// Those of `generator` in the machine's `shared` folder. `recipe` stands for the code that runs
+    /// Those of `generator` in the folder `sources`. `recipe` stands for the code that runs
     /// the generator: worktrees whose code differs can write different files for the same inputs, so
     /// they do not share.
-    pub fn at(shared: &Path, generator: &str, recipe: &str) -> Self {
+    pub fn at(sources: &Path, generator: &str, recipe: &str) -> Self {
         Self {
-            folder: shared
-                .join("generated")
-                .join(recipe)
-                .join(generator.replace('/', "-")),
+            folder: sources.join(recipe).join(generator.replace('/', "-")),
         }
     }
 

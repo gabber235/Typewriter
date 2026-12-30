@@ -230,6 +230,9 @@ pub struct Context {
     /// The folder where the worktrees of this machine share what they generated and proved. Its
     /// contents can be deleted at any time. None in CI, whose jobs start on an empty machine.
     pub shared: Option<PathBuf>,
+    /// The folder that keeps generated sources by the digest of their inputs: the machine's shared
+    /// one, or the one `XTASK_SOURCES` names, which CI hands from job to job.
+    pub sources: Option<PathBuf>,
 }
 
 fn shared_folder() -> Option<PathBuf> {
@@ -245,13 +248,19 @@ fn shared_folder() -> Option<PathBuf> {
 
 impl Context {
     fn new() -> Self {
-        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("xtask lives inside the repository")
+            .to_path_buf();
+        let shared = shared_folder();
+        let sources = match std::env::var_os("XTASK_SOURCES") {
+            Some(named) => Some(root.join(named)),
+            None => shared.as_ref().map(|shared| shared.join("generated")),
+        };
         Self {
-            root: manifest
-                .parent()
-                .expect("xtask lives inside the repository")
-                .to_path_buf(),
-            shared: shared_folder(),
+            root,
+            shared,
+            sources,
         }
     }
 
