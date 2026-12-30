@@ -4,6 +4,8 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.formula.books.LostInput
+import com.typewritermc.formula.books.endOf
+import com.typewritermc.formula.books.linkIn
 import com.typewritermc.formula.books.lostInputs
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.graph.GraphWork
@@ -44,7 +46,8 @@ import skirout.kernel.v1.resource_id.ResourceId
 /**
  * What the links that an edit has [drawn] and [removed] say about the inlets and outlets they touch. The first link into an
  * outlet decides what each use can connect there, until the last one is gone. An inlet led to something else keeps what
- * links fill in, for each input that is there again with the same name and type, however long that takes.
+ * links fill in, for each input that is there again with the same name and type, however long that takes. That includes what
+ * the inlets it led through until now stood in for, since a link no longer passes those.
  */
 internal fun AuthoringViewStore.pointIntents(
     saved: AuthoringView,
@@ -64,7 +67,7 @@ internal fun AuthoringViewStore.pointIntents(
     val before = if (led.isEmpty()) emptyMap() else pin(work).use { pinned -> led.associateWith { pinned.reads.read(InputsOf(it)) } }
     val after = forkAt(proposed).pin(work)
     return with(after) {
-        led.mapNotNull { replacing(it, before.getValue(it), proposed) } +
+        led.mapNotNull { replacing(it, before.getValue(it), saved.replacedBehind(it), proposed) } +
             into.mapNotNull { (outlet, links) -> connecting(outlet, links, proposed) }
     }
 }
@@ -77,6 +80,7 @@ context(reads: RealmReads)
 private fun replacing(
     inlet: ResourceId,
     before: Set<DeclaredOutput>,
+    behind: List<LostInput>,
     proposed: AuthoringView,
 ): EditIntent? {
     val now = reads.read(InputsOf(inlet))
@@ -84,10 +88,15 @@ private fun replacing(
     val record = proposed.resources[inlet]?.takeIf { it.configuration.definition == InletDefinition.id } ?: return null
     val stored = record.lostInputs()
     val gone = before.associateBy { it.key }
-    val known = stored.mapTo(hashSetOf()) { it.was }
+    val passed = behind.associateBy { it.was }
+    // What the inlets behind stood in for is followed here from now on.
+    val noted = stored.map { input -> passed[input.now]?.let { input.copy(now = it.now) } ?: input }
+    val own = noted.mapTo(hashSetOf()) { it.was }
+    val all = noted + behind.filter { it.was !in own }
+    val known = all.mapTo(hashSetOf()) { it.was }
     val lost =
         // What a link fills in is by now what it was replaced with, so that says what it is called.
-        stored.map { input -> gone[input.now]?.let { input.copy(name = it.name, type = it.type) } ?: input } +
+        all.map { input -> gone[input.now]?.let { input.copy(name = it.name, type = it.type) } ?: input } +
             before.filter { it.key !in known }.map { LostInput(it.key, it.name, it.type, now = null) }
     val replaced =
         lost
@@ -101,6 +110,20 @@ private fun replacing(
         at = ValueLocation.of(inlet).field(Inlet::replaced.name),
         value = DataValue.named(list, DataValue.listValue(items)),
     )
+}
+
+/** Every input that the inlets behind [inlet] stand in for, in the end with what a link through all of them fills in. */
+private fun AuthoringView.replacedBehind(inlet: ResourceId): List<LostInput> {
+    val first = resources[inlet]?.linkIn(Inlet::leadsTo.name) ?: return emptyList()
+    val passed = linkedSetOf<ResourceId>()
+    catalog.checked.endOf(first, record = { id -> resources[id]?.also { passed += id } })
+    val inlets = passed.mapNotNull { resources[it] }.filter { it.configuration.definition == InletDefinition.id }
+    return inlets.fold(emptyList()) { nearer, next ->
+        val replaced = next.lostInputs().associateBy { it.was }
+        val followed = nearer.map { input -> replaced[input.now]?.let { input.copy(now = it.now) } ?: input }
+        val known = followed.mapTo(hashSetOf()) { it.was }
+        followed + replaced.values.filter { it.was !in known }
+    }
 }
 
 context(reads: RealmReads)

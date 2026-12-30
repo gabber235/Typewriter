@@ -2,6 +2,7 @@ package com.typewritermc.stored
 
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterType
 import kotlin.time.Duration.Companion.seconds
@@ -40,7 +41,17 @@ data class ToldOverrides(
 @TypewriterType(id = "35e844ecbe954387b75c1a36aa42b5fd")
 data class ToldValue(
     val value: String,
-    val overrides: List<ResourceId>,
+    val overrides: List<OverrideInForce>,
+)
+
+/**
+ * The [override] of the copy at [path]. This is no [identity][com.typewritermc.identity.ResourceIdentity] of it, since what is
+ * told does not end with the override but when a server tells something else.
+ */
+@TypewriterType(id = "590c93e70df44028bb394dd7981d6dc5")
+data class OverrideInForce(
+    val override: ResourceId,
+    val path: InstancePath,
 )
 
 /** From now on each variable reads as [told] by [server]. One that is told no values reads as what is saved. */

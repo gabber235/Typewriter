@@ -4,7 +4,9 @@ import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.patch
 import com.typewritermc.authoring.root
+import com.typewritermc.configurations.ConfigurationScope
 import com.typewritermc.engine.audiences.AudienceEntry
 import com.typewritermc.engine.audiences.AudienceMembership
 import com.typewritermc.engine.audiences.FormulaAudienceEntry
@@ -45,8 +47,10 @@ import com.typewritermc.engine.pages.variable
 import com.typewritermc.engine.pages.variableValue
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.events.Param
+import com.typewritermc.events.PriorityDefinition
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.TriggeredEvent
+import com.typewritermc.events.priority
 import com.typewritermc.events.ruleType
 import com.typewritermc.extensions.basic.entries.sequence.actions.SimpleActionEntry
 import com.typewritermc.formula.FilledInputDefinition
@@ -75,6 +79,7 @@ import com.typewritermc.library.reuse
 import com.typewritermc.library.title
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.realm.authoring.readNow
+import com.typewritermc.realm.edit.layer
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.booleanUse
 import com.typewritermc.realm.testing.boundFormula
@@ -249,6 +254,7 @@ private fun gates(
                     handle to haunted.id
                 }
             books.book("city") {
+                named["city"] = handle.id.toSkir()
                 imports(Imports(books = listOf(BookImport(Ref(gate.first.id)))))
                 pages.sequencePage("gates") {
                     named["north"] =
@@ -342,6 +348,20 @@ val ReusedBookOverridesTest by testSuite {
                 rows.mapValues { (_, copies) -> events.read(copies) } shouldBe
                     mapOf("open" to setOf(north), "level" to setOf(north, south), "lit" to setOf(north, south))
             }
+        }
+    }
+
+    test("an override in a reusable book has the priority set closest to its use") {
+        withSetup(gates(), catalog = chainCatalog) { named ->
+            for ((target, priority) in listOf("city" to 10, "north" to 20)) {
+                val scope = ConfigurationScope.Targeted(setOf(Ref(named.getValue(target).toResourceId())))
+                commit(*layer(target, scope, PriorityDefinition, PriorityDefinition.patch { priority(priority) }).toTypedArray())
+                    .shouldBeCommitted()
+            }
+            settle()
+            val glow = named.getValue("glow").toResourceId()
+            val entries = publishToEngine().content.entries(OverrideEntry::class, null).filter { it.id.resource == glow }
+            entries.associate { it.id.path to it.priority } shouldBe named.uses().zip(listOf(20, 10)).toMap()
         }
     }
 

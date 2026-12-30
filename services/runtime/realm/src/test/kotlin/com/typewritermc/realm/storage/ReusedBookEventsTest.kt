@@ -7,17 +7,24 @@ import com.typewritermc.engine.events.EventEntryFields
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.runsWhen
 import com.typewritermc.engine.events.variableEventEntry
+import com.typewritermc.engine.overrides.during
+import com.typewritermc.engine.overrides.name
+import com.typewritermc.engine.overrides.overrideEntry
+import com.typewritermc.engine.overrides.result
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
+import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.engine.pages.variableValue
+import com.typewritermc.events.RunsWhen
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.check.OutputName
@@ -59,6 +66,7 @@ import com.typewritermc.setup.setup
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.OverrideInForce
 import com.typewritermc.stored.ServerRun
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.TellOverrides
@@ -134,6 +142,7 @@ private suspend fun town(
                                 named["rung"] = elements.counter("rung", Var.Value(0))
                                 named["paid"] = elements.counter("paid", Var.Value(0))
                                 named["greeted"] = elements.counter("greeted", Var.Value(0))
+                                named["tolled"] = elements.counter("tolled", Var.Value(0))
                                 named["visits"] =
                                     elements
                                         .variable<Protagonist, Int>("visits", ProtagonistDefinition.id.use(), intUse) {
@@ -150,7 +159,23 @@ private suspend fun town(
                                 shown = setOf(Ref(named.getValue("opened").toResourceId())),
                             )
                         reuse(gates)
+                        val toll =
+                            pages.manifestPage("overrides") {
+                                elements.overrideEntry<Int>("toll", intUse) {
+                                    name("toll")
+                                    variable = SetupHandle(named.getValue("coins").toResourceId())
+                                    during(Var.Value(true))
+                                    result(Var.Value(5))
+                                }
+                            }
+                        named["toll"] = toll.id.toSkir()
                         pages.sequencePage("events") {
+                            elements.variableEventEntry<Unit, Int>("on toll", ScalarKind.UNIT.use, intUse) {
+                                name("on toll")
+                                variable = SetupHandle(named.getValue("coins").toResourceId())
+                                runsWhen(RunsWhen.OverrideBegins(Ref(toll.id)))
+                                changes(Var.Computed(boundFormula("tolled += 1", named)))
+                            }
                             named["open"] =
                                 elements
                                     .eventEntry<FixtureHappening>("open", FixtureHappeningDefinition.id.use()) {
@@ -280,15 +305,21 @@ private class Town(
         use: String,
     ) = submit(codec.encode(BuyFixture(variable(purse, use), variable(goods, use), price)))
 
-    /** Has a server tell that the variable [name] of the gate [use] reads as [value] because of an override. */
+    /** Has a server tell that the variable [name] of the gate [use] reads as [value] because of [overrides], each of a gate. */
     suspend fun tell(
         name: String,
-        use: String,
+        use: String?,
         value: Int,
+        overrides: List<Pair<String, String?>>,
     ) {
         val row = checkNotNull(toldOf(variableValue(variable(name, use), Unit).place))
         val read =
-            ToldValue(DataValue.serializer.toJsonCode(DataValue.IntegerWrapper("$value")), listOf(named.getValue("open").toResourceId()))
+            ToldValue(
+                DataValue.serializer.toJsonCode(DataValue.IntegerWrapper("$value")),
+                overrides.map { (key, gate) ->
+                    OverrideInForce(named.getValue(key).toResourceId(), within(gate))
+                },
+            )
         submit(codec.encode(TellOverrides(LOBBY, listOf(ToldOverrides(row, listOf(LOBBY), mapOf("" to read))))))
     }
 
@@ -347,11 +378,21 @@ val ReusedBookEventsTest by testSuite {
 
     test("an override that a server tells of one use starts the events of that use, and those outside the book") {
         town {
-            tell("opened", "south", 5)
+            tell("opened", "south", 5, listOf("toll" to "south"))
 
             listOf(held("rung", "south"), held("rung", "north"), held("rung")) shouldBe listOf(5, null, null)
             // Changes read what is saved, which is the default of the south gate here.
             listOf(held("last"), held("opened", "south")) shouldBe listOf(1, null)
+        }
+    }
+
+    test("an event that waits for an override of its book starts in the use where that one begins, and in no other") {
+        town {
+            tell("coins", null, 5, listOf("toll" to "north"))
+            listOf(held("tolled", "north"), held("tolled", "south")) shouldBe listOf(1, null)
+
+            tell("coins", null, 6, listOf("toll" to "north", "toll" to "south"))
+            listOf(held("tolled", "north"), held("tolled", "south")) shouldBe listOf(1, 1)
         }
     }
 

@@ -10,6 +10,7 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Thing
 import com.typewritermc.live.ShownByKey
+import com.typewritermc.stored.OverrideInForce
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.ToldValue
@@ -67,7 +68,7 @@ fun toldValues(
     return environment.overriddenAt(valuesOf(reads).rowOf(of as Thing<*>)).mapValues { (_, made) ->
         val (part, overridden) = made
         val stored = environment.storedAs(part.type, overridden.value) ?: DataValue.NULL
-        ToldValue(DataValue.serializer.toJsonCode(stored), overridden.by)
+        ToldValue(DataValue.serializer.toJsonCode(stored), overridden.by.map { OverrideInForce(it.resource, it.path) })
     }
 }
 
