@@ -236,12 +236,6 @@ internal class RealmPublicationCoordinator(
         wakeups.trySend(Unit)
     }
 
-    /**
-     * Interrupts a release that waits for an event to finish its moment, and has no later one wait. A realm that stops
-     * calls it before it stops what finishes that moment, which then goes on when the realm starts again.
-     */
-    fun stopWaiting() = deadlines.stopWaiting()
-
     suspend fun close() {
         synchronized(lock) { closed = true }
         observer?.cancelAndJoin()
@@ -339,7 +333,7 @@ internal class RealmPublicationCoordinator(
                             }
                         }
                     }
-                val next = Prepared(captured, inputs, baseline, successful, status, revision, waiting.kept)
+                val next = Prepared(captured, inputs, baseline, successful, status, revision, waiting)
                 synchronized(lock) {
                     acceptance.withCurrent { current ->
                         if (!closed && current === captured.root && engine.compatible(inputs) && invalidationRevision == revision) {
@@ -422,22 +416,25 @@ internal class RealmPublicationCoordinator(
             announce(PublicationState.COMPILING)
             val content = artifacts.store(id, catalog, inputs.token.value, frozen.candidate.artifacts)
             attempts.phase(id, PublicationState.ACTIVATING)
-            installed =
-                deadlines.holding(frozen.candidate.deadlines) {
+            val kept = frozen.candidate.deadlines.kept
+            val findings =
+                deadlines.holding(kept) {
                     synchronized(lock) {
                         releasing = frozen.copy(phase = PublicationActivationPhase.ACTIVATING)
                         prepared?.let(::updateForPrepared)
                     }
                     announce(PublicationState.ACTIVATING)
-                    deadlines.awaitMoments(frozen.candidate.deadlines)
-                    engine.activate(inputs) {
-                        attempts.install(content, frozen.candidate.publishedRoots(), frozen.candidate.deadlines)
-                        true
+                    deadlines.awaitMoments(kept)
+                    frozen.candidate.deadlines.stillWaiting().ifEmpty {
+                        installed =
+                            engine.activate(inputs) {
+                                attempts.install(content, frozen.candidate.publishedRoots(), kept)
+                                true
+                            }
+                        if (installed) emptyList() else listOf(ENGINE_INPUTS_CHANGED)
                     }
                 }
             if (!installed) {
-                val findings =
-                    listOf(publicationDiagnostic("engine_inputs_changed", "Engine requirements changed. Review saved content again."))
                 attempts.blocked(id, findings)
                 announce(PublicationState.BlockedWrapper(findings))
                 return PublicationResult.Blocked(findings.map { it.blocker(evidence = null) }.blockers())
@@ -547,7 +544,7 @@ internal class RealmPublicationCoordinator(
         val artifacts: List<CompiledArtifact>,
         val status: PublicationStatus,
         val revision: Long,
-        val deadlines: Set<String>,
+        val deadlines: DeadlineAssessment,
     ) {
         /** Each compiled root with the saved record it was compiled from. */
         fun publishedRoots() = artifacts.map { PublishedRoot(root = it.root, record = lease.root.resources.getValue(it.root.resource)) }
@@ -568,6 +565,9 @@ private fun List<PublishedRoot>.records(): (CompilationRoot) -> AuthoringRecord 
     val records = associate { it.root to it.record }
     return { root -> checkNotNull(records[root]) { "The selected publication holds no record for ${root.resource.value}" } }
 }
+
+private val ENGINE_INPUTS_CHANGED =
+    publicationDiagnostic("engine_inputs_changed", "Engine requirements changed. Review saved content again.")
 
 private val log: Logger = Logger.getLogger(RealmPublicationCoordinator::class.java.name)
 

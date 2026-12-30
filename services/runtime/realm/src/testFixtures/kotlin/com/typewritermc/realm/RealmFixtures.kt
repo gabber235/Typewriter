@@ -92,6 +92,9 @@ import com.typewritermc.loader.api.work.WorkRuntime
 import com.typewritermc.presentation.DefaultPresentationRuntime
 import com.typewritermc.presentation.PresentationBuildBinding
 import com.typewritermc.presentation.of
+import com.typewritermc.protocol.transport.RealmActorRouteScope
+import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.generated.authoringEditCommit
 import com.typewritermc.realm.authoring.AuthoringSeed
 import com.typewritermc.realm.catalog.RealmCatalogIncarnation
 import com.typewritermc.realm.catalog.RealmCatalogStore
@@ -100,6 +103,7 @@ import com.typewritermc.realm.edit.SurrealAuthoringStorage
 import com.typewritermc.realm.operation.PreparationEvaluator
 import com.typewritermc.realm.publication.StagedEngineImplementationSource
 import com.typewritermc.realm.routes.PANEL_REPLY_INBOX
+import com.typewritermc.realm.routes.ROUTE_MEMBER
 import com.typewritermc.realm.storage.DatabaseAuthentication
 import com.typewritermc.realm.storage.DatabaseEndpoint
 import com.typewritermc.realm.storage.RealmDatabaseProvider
@@ -107,6 +111,7 @@ import com.typewritermc.realm.storage.SchemaMigrator
 import com.typewritermc.realm.testing.Blocker
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.RealmWire
 import com.typewritermc.realm.testing.codes
 import com.typewritermc.realm.testing.itemIds
 import com.typewritermc.realm.testing.link
@@ -117,6 +122,7 @@ import com.typewritermc.realm.testing.storeSeed
 import com.typewritermc.realm.testing.typesOf
 import com.typewritermc.services.libs.communicator.address.MessageAddress
 import com.typewritermc.services.libs.communicator.client.Communicator
+import com.typewritermc.services.libs.communicator.contract.UnaryContract
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
 import com.typewritermc.services.libs.communicator.transport.InboundMessage
 import com.typewritermc.services.libs.communicator.transport.TransportDelivery
@@ -183,6 +189,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import skirout.editor.v1.authoring.CommitPreparedEditRequest
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.QueryAuthoringStateRequest
 import skirout.editor.v1.authoring.QueryAuthoringStateResponse
@@ -217,8 +224,10 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import kotlin.io.path.extension
@@ -770,6 +779,13 @@ internal class RealmLifecycleFixture(
     val delayScheduler = FakeDelayScheduler(holdDelays = true)
     var databaseOpen = false
         private set
+
+    /** The database the realm connected to last. */
+    lateinit var database: Surreal
+        private set
+
+    /** Runs once the realm stopped everything but its database, the last time that a test can read it. */
+    var beforeDatabaseCloses: () -> Unit = {}
     val artifactWrites: Int
         get() = sharedArtifacts.completedWrites
     private val host =
@@ -787,8 +803,14 @@ internal class RealmLifecycleFixture(
             databaseProvider =
                 TestDatabaseProvider(
                     onConnect = { databaseOpen = true },
-                    onClose = { databaseOpen = false },
-                    initialize = { database -> initialSeed?.let { SurrealAuthoringStorage(database).storeSeed(it.resources) } },
+                    onClose = {
+                        databaseOpen = false
+                        beforeDatabaseCloses()
+                    },
+                    initialize = { connected ->
+                        database = connected
+                        initialSeed?.let { SurrealAuthoringStorage(connected).storeSeed(it.resources) }
+                    },
                 ),
             catalogs = catalogs,
             scope = scope,
@@ -835,10 +857,40 @@ internal class RealmLifecycleFixture(
             session.transport.exchange(
                 to = MessageAddress.of("service.to.realm.organization.organization.realm.$suffix"),
                 payload = requestSerializer.toBytes(request).toByteArray(),
-                replyTo = MessageAddress.of("$PANEL_REPLY_INBOX.${replySequence++}"),
+                replyTo = nextReply(),
             )
         return responseSerializer.fromBytes(reply.toByteArray())
     }
+
+    /** Calls the routes that the realm answers over [session] as an organization member does. */
+    fun wire(session: TestSession): RealmWire =
+        object : RealmWire {
+            private val address = RealmRouteScope(organizationId = "organization", realmId = "realm")
+
+            override suspend fun <Request : Any, Response : Any> call(
+                contract: RealmRouteScope.() -> UnaryContract<RealmRouteScope, Request, Response>,
+                request: Request,
+            ): Response = exchange(address.contract(), address, request)
+
+            override suspend fun commit(request: CommitPreparedEditRequest): CommitPreparedEditResponse {
+                val caller = RealmActorRouteScope(address.organizationId, address.realmId, ROUTE_MEMBER)
+                return exchange(caller.authoringEditCommit, caller, request)
+            }
+
+            private suspend fun <Address : Any, Request : Any, Response : Any> exchange(
+                contract: UnaryContract<Address, Request, Response>,
+                to: Address,
+                request: Request,
+            ): Response {
+                val address = contract.request.address.render(to)
+                val payload = contract.request.codec.encode(request)
+                return contract.replies.codec.decode(
+                    session.transport.exchange(address, payload.toByteArray(), nextReply(), contract.timeout),
+                )
+            }
+        }
+
+    private fun nextReply() = MessageAddress.of("$PANEL_REPLY_INBOX.${replySequence.getAndIncrement()}")
 
     suspend fun start() {
         telemetry.telemetry.mainSpan(
@@ -876,11 +928,11 @@ internal class RealmLifecycleFixture(
         }
     }
 
-    private var replySequence = 0
+    private val replySequence = AtomicInteger()
 }
 
 internal class InMemorySharedArtifacts : SharedArtifactAccess {
-    private val artifacts = mutableMapOf<ArtifactDigest, ByteArray>()
+    private val artifacts = ConcurrentHashMap<ArtifactDigest, ByteArray>()
     var completedWrites = 0
         private set
 

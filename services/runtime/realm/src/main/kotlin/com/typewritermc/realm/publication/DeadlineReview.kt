@@ -27,7 +27,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withTimeoutOrNull
@@ -46,6 +45,8 @@ import kotlin.time.Duration.Companion.seconds
 internal class DeadlineAssessment(
     val findings: List<Diagnostic>,
     val kept: Set<String>,
+    /** Looks which events that go are waited for now, since a value can start to wait after the review. */
+    val stillWaiting: suspend () -> List<Diagnostic>,
 )
 
 /**
@@ -62,7 +63,6 @@ internal class DeadlineReview(
 ) {
     /** The jobs that blocked the last review, by their subscription. */
     private val blocking = MutableStateFlow(emptyMap<String, Int>())
-    private val stopping = MutableStateFlow(false)
 
     /** Emits when the jobs that blocked the last review changed. It looks at them only while there are any. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -85,20 +85,10 @@ internal class DeadlineReview(
 
     /**
      * Waits until no event outside [kept] is running a moment, but no longer than [LIMIT], since one that always fails
-     * would never be done. It fails when the realm stops first, because nobody finishes a moment from then on.
+     * would never be done.
      */
     suspend fun awaitMoments(kept: Set<String>) {
-        withTimeoutOrNull(LIMIT) {
-            combine(stored.schedulesRest(kept), stopping, ::Pair).first { (rest, stopping) ->
-                check(rest || !stopping) { "The realm stopped while an event that goes was still running" }
-                rest
-            }
-        }
-    }
-
-    /** Ends each wait for a moment, now and from now on. */
-    fun stopWaiting() {
-        stopping.value = true
+        withTimeoutOrNull(LIMIT) { stored.schedulesRest(kept).first { it } }
     }
 
     /**
@@ -115,9 +105,10 @@ internal class DeadlineReview(
         val left = waiting().filterKeys { it !in candidates.kept }
         blocking.value = left
         val released = if (left.isEmpty() && candidates.subscriptions.isEmpty()) emptyMap() else released(selected, compiled)
-        val blockers =
-            left.map { (subscription, jobs) -> candidates.stillWaiting(DeadlineSubscription.decode(subscription), jobs, released) }
-        return DeadlineAssessment(blockers + candidates.moved(released), candidates.kept)
+        return DeadlineAssessment(candidates.stillWaiting(left, released) + candidates.moved(released), candidates.kept) {
+            val now = waiting().filterKeys { it !in candidates.kept }
+            if (now.isEmpty()) emptyList() else candidates.stillWaiting(now, released(selected, compiled))
+        }
     }
 
     /** The resources of the selected publication as it released them, by their id. */
@@ -166,7 +157,13 @@ internal class DeadlineReview(
         private fun entriesOf(type: TypeDefinitionId) =
             view.resources.filterValues { view.catalog.checked.isNominalSubtype(it.configuration.definition, type) }
 
+        /** What is said about each event that goes while the jobs in [left] have to be done for it. */
         fun stillWaiting(
+            left: Map<String, Int>,
+            released: Map<ResourceId, DataValue.RecordWrapper>,
+        ): List<Diagnostic> = left.map { (subscription, jobs) -> stillWaiting(DeadlineSubscription.decode(subscription), jobs, released) }
+
+        private fun stillWaiting(
             subscription: DeadlineSubscription,
             jobs: Int,
             released: Map<ResourceId, DataValue.RecordWrapper>,

@@ -326,7 +326,9 @@ internal class Realm(
     /** Closes started resources in reverse dependency order, suppressing failures into [primary] when given. */
     private suspend fun closeStartedResources(primary: Throwable? = null) =
         closeAll(primary) {
-            publication?.stopWaiting()
+            // A release can wait for the moment that an event is running, which these workers finish.
+            attempt { publication?.close() }
+            publication = null
             storedWorkers.forEach { worker -> attempt { worker.cancelAndJoin() } }
             storedWorkers = emptyList()
             attempt { storedRuntime?.close() }
@@ -352,8 +354,6 @@ internal class Realm(
             }
             attempt { routeFactory?.disconnect() }
             routeFactory = null
-            attempt { publication?.close() }
-            publication = null
             attempt { checks?.close() }
             checks = null
             attempt { editorUpdates?.close() }

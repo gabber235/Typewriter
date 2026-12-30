@@ -2,6 +2,8 @@ package com.typewritermc.realm.storage
 
 import com.typewritermc.engine.events.calendarEventEntry
 import com.typewritermc.engine.events.changes
+import com.typewritermc.engine.events.deadline
+import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.schedule
 import com.typewritermc.engine.pages.Variable
@@ -50,6 +52,7 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -80,12 +83,17 @@ private val MARKET_CATALOG =
 
 private const val ROTATE = "offer = random(1, 1_000_000)\nrotations += 1\nlast = scheduled"
 
-/** What the market of one publication does by itself: the event `rotate` makes [changes] on its [schedule]. */
+/**
+ * What the market of one publication does by itself: the event `rotate` makes [changes] on its [schedule], and the event
+ * `sold_out` runs at what [soldOut] makes of the last moment.
+ */
 private enum class Market(
     val schedule: Recurrence?,
     val changes: String = ROTATE,
+    val soldOut: String? = null,
 ) {
     CLOSED(null),
+    SELLING(FixtureRounds(7.days), soldOut = "value + 30.days"),
     WEEKLY(FixtureRounds(7.days)),
     SUNDAY(Cron("0 9 * * SUN", TimeZone("Europe/Amsterdam")), "offer += 5\nrotations += 1\nlast = scheduled"),
     DOUBLED(FixtureRounds(7.days), "rotations += 2\nlast = scheduled"),
@@ -193,27 +201,26 @@ private fun market(
     library {
         books.book("market") {
             title("Market")
-            pages.staticPage("stock") {
-                for (key in listOf("offer", "rotations")) {
-                    named[key] =
-                        elements
-                            .variable<Unit, Int>(key, ScalarKind.UNIT.use, intUse) {
-                                this.name(key)
-                                holds(oneValue(intUse, Var.Value(0)))
-                                if (key == "rotations") {
-                                    requirements(listOf(Requirement(Var.Computed(Formula("value < 1000")), Var.Value("Too many"))))
-                                }
-                            }.id
-                            .toSkir()
-                }
-                named["last"] =
+            val last =
+                pages.staticPage("stock") {
+                    for (key in listOf("offer", "rotations")) {
+                        named[key] =
+                            elements
+                                .variable<Unit, Int>(key, ScalarKind.UNIT.use, intUse) {
+                                    this.name(key)
+                                    holds(oneValue(intUse, Var.Value(0)))
+                                    if (key == "rotations") {
+                                        requirements(listOf(Requirement(Var.Computed(Formula("value < 1000")), Var.Value("Too many"))))
+                                    }
+                                }.id
+                                .toSkir()
+                    }
                     elements
                         .variable<Unit, Instant>("last", ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use) {
                             this.name("last")
                             holds(oneValue(ScalarKind.TIMESTAMP.use, Var.Value(Instant.fromEpochSeconds(0))))
-                        }.id
-                        .toSkir()
-            }
+                        }.also { named["last"] = it.id.toSkir() }
+                }
             pages.sequencePage("events") {
                 beside?.let { schedule ->
                     elements.calendarEventEntry("a_beside") {
@@ -230,6 +237,13 @@ private fun market(
                                 changes(Var.Computed(Formula(market.changes)))
                             }.id
                             .toSkir()
+                }
+                market.soldOut?.let { moment ->
+                    elements.deadlineEventEntry<Unit, Instant>("sold_out", ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use) {
+                        this.name("sold_out")
+                        variable = last
+                        deadline(Var.Computed(Formula(moment)))
+                    }
                 }
             }
         }
@@ -533,33 +547,58 @@ val CalendarEventsTest by testSuite {
         }
     }
 
-    for (end in listOf("cancelled", "stopped with the realm")) {
-        test("a removal that is $end while it waits leaves the event and its running moment as they were") {
-            market("interrupted") {
-                release(Market.WEEKLY)
-                after(0.seconds)
-                val selected = publication
-                time += 7.days
-                admit()
-                val running = store.work(10).single()
-                remove()
-                shouldThrow<Exception> {
-                    coroutineScope {
-                        val outer = this
-                        publish {
-                            launch {
-                                if (end == "cancelled") outer.cancel() else fixture.publisher.stopWaiting()
-                            }
-                        }
-                    }
-                }
-                publication shouldBe selected
-                store.work(10) shouldBe listOf(running)
+    test("a moment that makes a deadline event wait while both are being removed keeps both, and the creator is told why") {
+        market("armed") {
+            release(Market.SELLING)
+            after(0.seconds)
+            val selected = publication
+            time += 7.days
+            admit()
+            remove()
+            val blocked = coroutineScope { publish { launch { drain() } } }.shouldBeInstanceOf<PublicationResult.Blocked>()
+            blocked.blockers.all
+                .single()
+                .details
+                .run { code to message } shouldBe
+                (
+                    "deadline_still_waiting" to
+                        "`sold_out` still has to run for 1 stored value of `last`. " +
+                        "Let them finish or cancel them before it goes or uses another variable."
+                )
+            fixture.results
+                .latestReport()
+                ?.state
+                .shouldBeInstanceOf<PublicationState.BlockedWrapper>()
 
-                restart()
-                after(7.days)
-                held("rotations") shouldBe 2
+            publication shouldBe selected
+            held("rotations") shouldBe 1
+            after(7.days)
+            held("rotations") shouldBe 2
+        }
+    }
+
+    test("a removal that is cancelled while it waits is interrupted, and leaves the event and its running moment as they were") {
+        market("interrupted") {
+            release(Market.WEEKLY)
+            after(0.seconds)
+            val selected = publication
+            time += 7.days
+            admit()
+            val running = store.work(10).single()
+            remove()
+            shouldThrow<CancellationException> {
+                coroutineScope {
+                    val removal = this
+                    publish { launch { removal.cancel() } }
+                }
             }
+            fixture.results.latestReport()?.state shouldBe PublicationState.INTERRUPTED
+            publication shouldBe selected
+            store.work(10) shouldBe listOf(running)
+
+            restart()
+            after(7.days)
+            held("rotations") shouldBe 2
         }
     }
 

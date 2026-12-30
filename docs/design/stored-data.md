@@ -519,7 +519,7 @@ triggers   New offer
 - **Once, with one choice.** Its changes commit together with the end of their work. Trying again gives the same random choice, and the next moment another.
 - **A refusal** keeps its reason, and the next moment comes as usual.
 - **The book** has no player to decide for. **Links** start once, on the server below, and give no `protagonist` (built, not merged; in V1 they start for every player a server holds). A message to everyone goes through Continue For Each Member.
-- **Deleting** the event ends its schedule with one publish. No new moment starts, one that is running finishes first, and then everything in that publication goes in together. A moment that is not done after 5 seconds goes with its event and changes nothing. When the realm stops while it waits, the publication is interrupted like any other, and the event and its moment go on after the restart.
+- **Deleting** the event ends its schedule with one publish. No new moment starts, one that is running finishes first, and then everything in that publication goes in together. A moment that is not done after 5 seconds goes with its event and changes nothing. A realm that is stopped lets the delete finish first. After a crash the publication is interrupted like any other, and the event and its moment go on after the restart.
 
 A schedule is a `Recurrence`, which an extension implements by saying the next moment and the last one that passed. One that fails stands still until the next publication or restart, and holds up nothing else. Basic has two:
 
