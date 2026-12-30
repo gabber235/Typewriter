@@ -165,6 +165,17 @@ val FrameworkCatalogCreationTest by testSuite {
             )
     }
 
+    test("a new book runs by itself, once") {
+        framework
+            .prepareBook()
+            .record.fieldMap
+            .getValue("reuse") shouldBe DataValue.named(ReuseOnceDefinition.use, DataValue.UNIT)
+    }
+
+    test("what a class starts with by itself never starts open for an author") {
+        framework.startsOpenDespiteDefault() shouldBe emptyList()
+    }
+
     test("a new tag starts unnamed, without parents, at the origin of the graph with room for its name") {
         val tag = framework.prepareTag()
 

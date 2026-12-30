@@ -208,6 +208,24 @@ internal class FrameworkFixture {
             ),
         )
 
+    /**
+     * The fields, as `Book.reuse`, that the Kotlin constructor fills in by itself but that a new record leaves open. A
+     * constructor default never counts for an author, so its rules have to say where the field starts.
+     */
+    fun startsOpenDespiteDefault(): List<String> =
+        factories.flatMap { factory ->
+            val native = factory.nativeClass?.takeIf { !it.isAbstract && it.objectInstance == null } ?: return@flatMap emptyList()
+            val definition = definitions.singleOrNull { it.id == factory.definition && it.parameters.isEmpty() }
+            val optional =
+                native.constructors
+                    .flatMap { it.parameters }
+                    .filter { it.isOptional }
+                    .mapNotNull { it.name }
+            if (definition == null || optional.isEmpty()) return@flatMap emptyList()
+            val started = initializer.prepareNow(request(definition.id.namedUse(), emptyMap())).record.fieldMap
+            optional.filter { started[it] == DataValue.UNFILLED }.map { "${native.simpleName}.$it" }
+        }
+
     /** The generated presentation whose provider class is [name], as discovery describes it. */
     fun presentation(name: String): OwnedPresentation = presentations.single { it.provider.javaClass.simpleName == name }
 
