@@ -42,10 +42,8 @@ data class RealmCatalog(
     val without: Set<KClass<out DynamicProvider>> = emptySet(),
     val uses: Map<String, com.typewritermc.configurations.ConfigurationSlot> = emptyMap(),
 ) : FixtureCatalog {
-    override fun activate(generation: String): ActiveCatalog {
-        val store = RealmCatalogStore().apply { replace(incarnation(generation)) }
-        return ActiveCatalog(CountedCatalogLease(store.captureCurrent(), AtomicInteger(1)), store)
-    }
+    override fun activate(generation: String): ActiveCatalog =
+        ActiveCatalog(CountedCatalogLease(AssembledCatalogs.lease(this, generation), AtomicInteger(1)))
 
     /** The catalog discovery assembles from these artifacts, as Realm activation does. */
     fun incarnation(generation: String): RealmCatalogIncarnation {
@@ -92,6 +90,25 @@ data class RealmCatalog(
             id: String,
             type: KClass<*>,
         ) = GeneratedProviderArtifact(ArtifactId(id), type.codeSource(), acceptedSourceParts = setOf(COMMON_SOURCE_PART))
+    }
+}
+
+/**
+ * The catalogs that tests activated last. Assembling one takes longer than most tests do, and nothing changes it after that,
+ * so every realm on the same catalog and generation reads the same one. One that is pushed out closes with its last lease.
+ */
+private object AssembledCatalogs {
+    private const val KEPT = 8
+
+    private val stores = LinkedHashMap<Pair<RealmCatalog, String>, RealmCatalogStore>(KEPT, 0.75f, true)
+
+    @Synchronized
+    fun lease(
+        catalog: RealmCatalog,
+        generation: String,
+    ): RealmCatalogLease {
+        val store = stores.getOrPut(catalog to generation) { RealmCatalogStore().apply { replace(catalog.incarnation(generation)) } }
+        return store.captureCurrent().also { if (stores.size > KEPT) stores.pollFirstEntry().value.close() }
     }
 }
 

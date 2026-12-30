@@ -182,7 +182,7 @@ Collected on 2026-12-22 from the working records of finished topics and from the
 - **Relations:** derive the stored relation table from `LinkJudgements` (`DeclaredRelationStore` still takes a delta).
 - **Evidence:** `CheckEvidence` has no kind for a selection.
 - **View reads:** remove the unused `ViewAnswers.NONE` default, refuse a view read inside a query, gate the work of view reads, and record the readers that use a view's catalog without saying so (`FormulaBinder`, `TypeArgumentOperations`, `ResourceOperationRuntime`, `StoredFormulas`).
-- **Tests:** compare the graph after concurrent reads and merges on several threads, and keep `RealmInvariantsTest` further from its one minute limit.
+- **Tests:** compare the graph after concurrent reads and merges on several threads.
 
 ### Panel and authoring
 
