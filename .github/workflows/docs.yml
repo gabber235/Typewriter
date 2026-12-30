@@ -23,6 +23,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # Reads the packed tools (.github/layers/layers.sh).
+  packages: read
 
 concurrency:
   group: docs-${{ github.event.pull_request.number || inputs.branch || github.event.ref || github.ref }}
@@ -39,11 +41,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/devenv
+      - uses: ./.github/actions/start
+        with:
+          kind: docs
       - if: github.event_name == 'pull_request'
-        run: devenv shell -- cargo xtask docs preview --pr ${{ github.event.number }}
+        run: in-shell cargo xtask docs preview --pr ${{ github.event.number }}
       - if: github.event_name == 'push'
-        run: devenv shell -- cargo xtask docs preview --branch "$GITHUB_REF_NAME"
+        run: in-shell cargo xtask docs preview --branch "$GITHUB_REF_NAME"
 
   unpublish:
     if: >-
@@ -56,8 +60,10 @@ jobs:
       BRANCH: ${{ inputs.branch || github.event.ref }}
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/devenv
+      - uses: ./.github/actions/start
+        with:
+          kind: docs
       - if: github.event_name == 'pull_request'
-        run: devenv shell -- cargo xtask docs unpublish --pr ${{ github.event.number }}
+        run: in-shell cargo xtask docs unpublish --pr ${{ github.event.number }}
       - if: github.event_name != 'pull_request'
-        run: devenv shell -- cargo xtask docs unpublish --branch "$BRANCH"
+        run: in-shell cargo xtask docs unpublish --branch "$BRANCH"

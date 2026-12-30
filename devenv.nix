@@ -28,7 +28,7 @@ in
     pkgs.fluxcd # `cargo xtask cluster ci` bootstraps Flux
     pkgs.crane
     pkgs.ast-grep # project rules (sgconfig.yml), run by `cargo xtask review`
-    pkgs.sccache # CI's Rust compiler cache (`sccache` in .github/actions/devenv)
+    pkgs.sccache # CI's Rust compiler cache (.github/layers/compiler-cache.sh)
     rustc-cache
     # Secrets (secretspec.toml): the CLI maintainers set values with and CI reads its cache token
     # with, at the version of xtask's secretspec crate, and the 1Password CLI its vault provider calls.
@@ -62,7 +62,7 @@ in
     # stdenv puts the derivation's own `lib` folder on every link's rpath. A shell's derivation is
     # never built, so that folder never exists, but its path names the shell: every procedural
     # macro the base shell and the e2e profile link would differ by it, and with it the sccache
-    # key of every crate that uses one (.github/actions/devenv).
+    # key of every crate that uses one (.github/layers).
     NIX_NO_SELF_RPATH = "1";
   };
 
@@ -75,7 +75,7 @@ in
     env.EVIDENCE_FONT = "${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSans.ttf";
     # devenv's Rust module points CARGO_INSTALL_ROOT into each profile's own state folder, and
     # sccache hashes every CARGO_* variable into its keys, so the suites' Rust builds would miss
-    # every entry the base shell's checks wrote (.github/actions/devenv). The base shell's folder
+    # every entry the base shell's checks wrote (.github/layers). The base shell's folder
     # is kept; nothing here uses `cargo install`. What it links matches the base shell's
     # byte for byte through NIX_NO_SELF_RPATH above.
     enterShell = pkgs.lib.mkAfter ''
