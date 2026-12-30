@@ -27,6 +27,9 @@ const PATIENCE: Duration = Duration::from_secs(5 * 60);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Need {
     pub memory_mb: u64,
+    /// How much of that a Gradle daemon holds, which may be there already.
+    #[serde(default)]
+    pub daemon_mb: u64,
     pub cores: u64,
     /// The shortest and the longest it took, or none when nobody knows.
     pub millis: Option<(u64, u64)>,
@@ -37,6 +40,7 @@ impl Need {
     pub fn assumed(machine: &Machine) -> Self {
         Self {
             memory_mb: ASSUMED_MB.min(machine.total_mb / 4),
+            daemon_mb: 0,
             cores: machine.cores / LIGHT,
             millis: None,
         }
@@ -161,6 +165,7 @@ mod tests {
     fn need(gb: u64, cores: u64, minutes: Option<(u64, u64)>) -> Need {
         Need {
             memory_mb: gb * GB,
+            daemon_mb: 0,
             cores,
             millis: minutes.map(|(a, b)| (a * 60_000, b * 60_000)),
         }

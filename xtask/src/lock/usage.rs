@@ -13,7 +13,7 @@ use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
 use super::admission::{Machine, Need};
-use super::room::Daemon;
+use super::room::Idle;
 use super::running::Running;
 
 /// How often memory is read; a shorter peak can be missed.
@@ -46,6 +46,9 @@ pub(super) struct Turn {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Used {
     pub memory_mb: u64,
+    /// How much of that was the Gradle daemon.
+    #[serde(default)]
+    pub daemon_mb: u64,
     /// How many cores it kept busy on average.
     pub cores: u64,
 }
@@ -89,6 +92,12 @@ pub(super) fn need(history: &Path, name: &str) -> Option<Need> {
     let millis = || whole.iter().map(|it| it.held_millis);
     Some(Need {
         memory_mb: (memory_mb + (memory_mb * margin / 100).min(MOST_MARGIN_MB)).max(LEAST_MB),
+        // The least, so nobody counts on more of a daemon than it takes over.
+        daemon_mb: last
+            .iter()
+            .filter_map(|it| Some(it.used?.daemon_mb))
+            .min()
+            .unwrap_or(0),
         cores: cores.get(cores.len() / 2).copied().unwrap_or(1).max(1),
         millis: millis().min().zip(millis().max()),
     })
@@ -250,6 +259,7 @@ struct Own {
     worked: u64,
     holds_mb: u64,
     peak_mb: u64,
+    peak_daemon_mb: u64,
 }
 
 impl Own {
@@ -261,6 +271,7 @@ impl Own {
             worked: 0,
             holds_mb: 0,
             peak_mb: 0,
+            peak_daemon_mb: 0,
         }
     }
 
@@ -271,10 +282,12 @@ impl Own {
         let daemons = processes
             .iter()
             .filter(|(id, it)| {
-                it.java && builds_in(**id).is_some_and(|folder| folder.starts_with(&self.worktree))
+                it.java
+                    && daemon_works_in(**id)
+                        .is_some_and(|folder| folder.starts_with(&self.worktree))
             })
             .map(|(id, _)| *id);
-        let mut pages = 0;
+        let (mut pages, mut daemon_pages) = (0, 0);
         let mut seen = HashSet::new();
         for root in std::iter::once(self.root).chain(daemons) {
             let tree = below(root, &processes);
@@ -282,12 +295,17 @@ impl Own {
             // What a daemon did before this run is not its work.
             let before = self.ticks.insert(root, ticks).unwrap_or(ticks);
             self.worked += u64::saturating_sub(ticks, before);
-            pages += tree
+            let held: u64 = tree
                 .into_iter()
                 .filter(|id| seen.insert(*id))
                 .filter_map(own_pages)
-                .sum::<u64>();
+                .sum();
+            pages += held;
+            if root != self.root {
+                daemon_pages += held;
+            }
         }
+        self.peak_daemon_mb = self.peak_daemon_mb.max(megabytes(daemon_pages));
         self.holds_mb = megabytes(pages);
         self.peak_mb = self.peak_mb.max(self.holds_mb);
     }
@@ -296,6 +314,7 @@ impl Own {
         let seconds = self.worked as f64 / constant(libc::_SC_CLK_TCK) as f64;
         (self.peak_mb > 0).then(|| Used {
             memory_mb: self.peak_mb,
+            daemon_mb: self.peak_daemon_mb,
             cores: (seconds / time.as_secs_f64().max(1.0)).round() as u64,
         })
     }
@@ -312,8 +331,9 @@ fn megabytes(pages: u64) -> u64 {
     pages * constant(libc::_SC_PAGESIZE) / (1024 * 1024)
 }
 
-/// The folder of the last build of process `id`, when that is a Gradle daemon.
-fn builds_in(id: u32) -> Option<PathBuf> {
+/// Where process `id` works, when that is a Gradle daemon: the folder of its build, or Gradle's own while it
+/// has none.
+fn daemon_works_in(id: u32) -> Option<PathBuf> {
     let command = std::fs::read(format!("/proc/{id}/cmdline")).ok()?;
     if !String::from_utf8_lossy(&command).contains("GradleDaemon") {
         return None;
@@ -321,21 +341,33 @@ fn builds_in(id: u32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{id}/cwd")).ok()
 }
 
-/// Every Gradle daemon of this user. None where `/proc` is missing.
-pub(super) fn daemons() -> Vec<Daemon> {
-    let processes = processes().unwrap_or_default();
+/// Gradle keeps what its daemons write in `<its home>/daemon/<version>`, and they wait for work there.
+fn is_waiting_room(folder: &Path) -> bool {
+    folder
+        .parent()
+        .is_some_and(|parent| parent.ends_with("daemon"))
+}
+
+pub(super) fn is_idle_daemon(id: u32) -> bool {
+    daemon_works_in(id).is_some_and(|folder| is_waiting_room(&folder))
+}
+
+/// The Gradle daemons of this machine that build nothing.
+pub(super) fn idle_daemons() -> Vec<Idle> {
+    // Without `/proc` nobody measures memory, so nobody waits for theirs either.
+    let Some(processes) = processes() else {
+        return Vec::new();
+    };
     processes
         .iter()
-        .filter(|(_, it)| it.java)
-        .filter_map(|(id, _)| {
-            let folder = builds_in(*id)?;
+        .filter(|(id, it)| it.java && is_idle_daemon(**id))
+        .map(|(id, _)| {
             let tree = below(*id, &processes);
-            Some(Daemon {
+            Idle {
                 id: *id,
-                folder,
                 holds_mb: megabytes(tree.iter().filter_map(|id| own_pages(*id)).sum()),
                 processes: tree,
-            })
+            }
         })
         .collect()
 }
@@ -528,7 +560,11 @@ mod tests {
             gradle: None,
             cargo_compiles: None,
             memory: None,
-            used: Some(Used { memory_mb, cores }),
+            used: Some(Used {
+                memory_mb,
+                daemon_mb: 0,
+                cores,
+            }),
         }
     }
 

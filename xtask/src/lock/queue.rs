@@ -164,6 +164,7 @@ mod tests {
         Waiting {
             need: Need {
                 memory_mb: 1,
+                daemon_mb: 0,
                 cores: 1,
                 millis: None,
             },

@@ -7,7 +7,7 @@ mod room;
 mod running;
 mod usage;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use self::admission::{Machine, Need, Started};
 use self::queue::{Place, Waiting};
-use self::room::Daemon;
+use self::room::Idle;
 use self::running::{Entry, Running};
 use self::usage::GradleTasks;
 use self::usage::{Sampler, Turn};
@@ -95,7 +95,6 @@ impl HeavyTurn {
         let mut announced: Option<Instant> = None;
         let mut starved: Option<Instant> = None;
         let mut made_room = Instant::now();
-        let ctx = crate::Context::new();
         let place = Place::join(&line_of(path), &waiting(need))?;
         let running = loop {
             // Asked first, so a run that was interrupted never starts its next step.
@@ -121,24 +120,12 @@ impl HeavyTurn {
             // Nothing starts meanwhile, so an idle daemon stays idle until it ends.
             if !may_start && made_room.elapsed() >= MAKE_ROOM {
                 made_room = Instant::now();
-                let mut spared: Vec<PathBuf> = started
-                    .iter()
-                    .map(|(entry, _)| entry.holder.worktree.clone())
-                    .collect();
-                spared.push(ctx.root.clone());
                 let roomier = Machine {
-                    available_mb: machine.available_mb
-                        + daemons
-                            .iter()
-                            .filter(|it| !spared.iter().any(|root| it.folder.starts_with(root)))
-                            .map(|it| it.holds_mb)
-                            .sum::<u64>(),
+                    available_mb: machine.available_mb + room::held_by(&daemons),
                     ..machine
                 };
-                if who_starts(&line, &started, &roomier, &daemons) == Some(own)
-                    && let Err(error) = room::make(&ctx, &spared)
-                {
-                    eprintln!("{holder}: cannot end idle Gradle daemons: {error:#}");
+                if who_starts(&line, &started, &roomier, &[]) == Some(own) {
+                    room::make(&daemons);
                 }
             }
             decides.unlock()?;
@@ -274,7 +261,7 @@ fn who_starts(
     line: &[Option<Waiting>],
     started: &[(Entry, Started)],
     machine: &Machine,
-    daemons: &[Daemon],
+    idle: &[Idle],
 ) -> Option<usize> {
     let elsewhere = |it: &Waiting| {
         started.iter().all(|(entry, _)| {
@@ -284,17 +271,12 @@ fn who_starts(
     let free: Vec<usize> = (0..line.len())
         .filter(|at| line[*at].as_ref().is_none_or(elsewhere))
         .collect();
-    let worktrees: Vec<PathBuf> = line
-        .iter()
-        .flatten()
-        .map(|it| it.worktree.clone())
-        .collect();
-    let kept: HashMap<PathBuf, u64> = room::kept(daemons, &worktrees);
+    let idle = room::held_by(idle);
     let needs: Vec<_> = free
         .iter()
         .map(|at| {
             line[*at].as_ref().map(|it| Need {
-                memory_mb: it.need.memory_mb.saturating_sub(kept[&it.worktree]),
+                memory_mb: it.need.memory_mb - it.need.daemon_mb.min(idle).min(it.need.memory_mb),
                 ..it.need
             })
         })
@@ -342,10 +324,10 @@ fn is_wanted_at(path: &Path) -> Result<bool> {
         || machine_of(path).available_mb < admission::KEPT_FREE_MB)
 }
 
-/// The Gradle daemons of the machine, or none for a test's lock.
-fn daemons_of(path: &Path) -> Vec<Daemon> {
+/// The idle Gradle daemons of the machine, or none for a test's lock.
+fn daemons_of(path: &Path) -> Vec<Idle> {
     match path == Path::new(HEAVY_LOCK) {
-        true => usage::daemons(),
+        true => usage::idle_daemons(),
         false => Vec::new(),
     }
 }
@@ -774,6 +756,7 @@ mod tests {
         };
         let need = Need {
             memory_mb: 1_000,
+            daemon_mb: 0,
             cores: 1,
             millis: None,
         };
@@ -802,10 +785,9 @@ mod tests {
         );
         let line = [second, Some(from("/b", 3))];
         assert_eq!(who_starts(&line, &started, &machine, &[]), Some(1));
-        // What its own daemon holds already is no longer asked of the machine.
-        let own = Daemon {
+        // What an idle daemon holds is no longer asked of the machine, by a run that takes the daemon over.
+        let idle = Idle {
             id: 9,
-            folder: PathBuf::from("/b/services"),
             processes: vec![9],
             holds_mb: need.memory_mb,
         };
@@ -813,8 +795,17 @@ mod tests {
             available_mb: admission::KEPT_FREE_MB + need.memory_mb,
             ..machine
         };
-        assert_eq!(who_starts(&line, &started, &full, &[]), None);
-        assert_eq!(who_starts(&line, &started, &full, &[own]), Some(1));
+        let builds = Waiting {
+            need: Need {
+                daemon_mb: need.memory_mb,
+                ..need
+            },
+            ..from("/b", 3)
+        };
+        let starts = |it: Waiting, idle: &[Idle]| who_starts(&[Some(it)], &started, &full, idle);
+        assert_eq!(starts(builds.clone(), &[]), None);
+        assert_eq!(starts(builds, std::slice::from_ref(&idle)), Some(0));
+        assert_eq!(starts(from("/b", 3), &[idle]), None);
         // The steps of one command know each other.
         assert_eq!(
             who_starts(&[Some(from("/a", 1))], &started, &machine, &[]),
