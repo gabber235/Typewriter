@@ -233,6 +233,17 @@ private data class OpenSource<E : TypewriterEvent>(
     val served: Set<Identity?>,
 )
 
+/** What overrides can make another one for a player. */
+internal class PaperShown(
+    world: PaperOwnWorld,
+    body: PaperOwnBody,
+    hotbar: PaperOwnHotbar,
+) : HasOwnWorld by world,
+    HasTabList by world,
+    HasGameMode by body,
+    CanBeLocked by body,
+    HasHotbar by hotbar
+
 /** The live object of an online protagonist on this Paper: a player that can be messaged, moved and changed. */
 class PaperProtagonist private constructor(
     val player: Player,
@@ -240,20 +251,18 @@ class PaperProtagonist private constructor(
     inventory: PaperInventory,
     effects: PaperPotionEffects,
     servers: PaperServerSwitch,
-    world: PaperOwnWorld,
-    own: PaperOwnBody,
-    hotbar: PaperOwnHotbar,
+    shown: PaperShown,
 ) : HasRichChat,
     CanMove by body,
     CanBurn by body,
     HasInventory by inventory,
     HasPotionEffects by effects,
     CanSwitchServer by servers,
-    HasOwnWorld by world,
-    HasTabList by world,
-    HasGameMode by own,
-    CanBeLocked by own,
-    HasHotbar by hotbar {
+    HasOwnWorld by shown,
+    HasTabList by shown,
+    HasGameMode by shown,
+    CanBeLocked by shown,
+    HasHotbar by shown {
     internal constructor(
         player: Player,
         plugin: Plugin,
@@ -265,9 +274,7 @@ class PaperProtagonist private constructor(
         PaperInventory(player, plugin, items, stacks),
         PaperPotionEffects(player, plugin),
         PaperServerSwitch(player, plugin),
-        PaperOwnWorld(player, plugin),
-        PaperOwnBody(player, plugin),
-        PaperOwnHotbar(player, plugin, items),
+        PaperShown(PaperOwnWorld(player, plugin), PaperOwnBody(player, plugin), PaperOwnHotbar(player, plugin, items)),
     )
 
     override fun send(message: String) = player.sendMessage(Component.text(message))

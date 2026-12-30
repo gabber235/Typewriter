@@ -5,18 +5,31 @@ import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.engine.minecraft.item.Item
 import com.typewritermc.engine.minecraft.player.HasHotbar
 import com.typewritermc.engine.paper.item.MadeStack
+import com.typewritermc.engine.paper.item.PLAYER_SLOTS
 import com.typewritermc.engine.paper.item.PaperItems
+import io.papermc.paper.block.TileStateInventoryHolder
+import io.papermc.paper.event.player.PlayerSwapWithEquipmentSlotEvent
 import org.bukkit.NamespacedKey
+import org.bukkit.block.BlockState
+import org.bukkit.block.Campfire
+import org.bukkit.block.Container
+import org.bukkit.block.Shelf
+import org.bukkit.block.data.Powerable
+import org.bukkit.entity.Allay
 import org.bukkit.entity.ArmorStand
 import org.bukkit.entity.ItemFrame
 import org.bukkit.entity.Player
+import org.bukkit.event.Event
 import org.bukkit.event.EventPriority
+import org.bukkit.event.block.Action
+import org.bukkit.event.entity.EntityPickupItemEvent
 import org.bukkit.event.entity.PlayerDeathEvent
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.player.PlayerDropItemEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerSwapHandItemsEvent
@@ -42,6 +55,7 @@ internal class PaperOwnHotbar(
                 val stack = items[slot + 1]?.let(::made)
                 if (stack == null) player.giveBackSlot(slot) else player.lendSlot(slot, stack)
             }
+            player.removeStrays()
         }
 
     private fun made(item: Item): ItemStack? =
@@ -69,6 +83,8 @@ internal class PaperOwnHotbars(
     private val plugin: Plugin,
     private val events: PaperEvents,
 ) : RuntimeRegistrar {
+    private val deaths = OwnDrops()
+
     context(scope: RuntimeScope)
     override suspend fun register() {
         events.listen(InventoryClickEvent::class) { if (it.movesLent()) it.isCancelled = true }
@@ -76,7 +92,11 @@ internal class PaperOwnHotbars(
         events.listen(PlayerSwapHandItemsEvent::class) { if (it.mainHandItem.isLent || it.offHandItem.isLent) it.isCancelled = true }
         events.listen(PlayerInteractEntityEvent::class) { if (it.putsLentAway()) it.isCancelled = true }
         events.listen(PlayerInteractAtEntityEvent::class) { if (it.putsLentAway()) it.isCancelled = true }
-        events.listen(PlayerDeathEvent::class, EventPriority.LOWEST) { it.dropOwn() }
+        events.listen(PlayerSwapWithEquipmentSlotEvent::class) { if (it.itemInHand.isLent || it.itemToSwap.isLent) it.isCancelled = true }
+        events.listen(PlayerInteractEvent::class) { if (it.putsLentInBlock()) it.setUseInteractedBlock(Event.Result.DENY) }
+        events.listen(EntityPickupItemEvent::class, EventPriority.LOWEST) { it.removeLent() }
+        events.listen(PlayerDeathEvent::class, EventPriority.LOWEST) { deaths.offer(it) }
+        events.listen(PlayerDeathEvent::class, EventPriority.MONITOR, ignoreCancelled = false) { deaths.settle(it) }
         events.listen(PlayerJoinEvent::class, EventPriority.LOWEST) { it.player.giveBackHotbar() }
         events.listen(PlayerQuitEvent::class, EventPriority.MONITOR) { it.player.giveBackHotbar() }
         plugin.onMainThread { plugin.server.onlinePlayers.forEach { it.giveBackHotbar() } }
@@ -98,6 +118,9 @@ internal val ItemStack?.isLent: Boolean
 private fun Player.ownBytes(slot: Int): ByteArray? = persistentDataContainer.get(ownSlot(slot), PersistentDataType.BYTE_ARRAY)
 
 private fun ByteArray.toStack(): ItemStack? = takeIf { it.isNotEmpty() }?.let(ItemStack::deserializeBytes)
+
+/** Whether the player has a lent item in [slot], or had one there that is used up by now. */
+internal fun Player.isLending(slot: Int): Boolean = slot in HOTBAR && persistentDataContainer.has(ownSlot(slot))
 
 /** The item the player gets back in [slot], or the one they have there when nothing was lent. */
 internal fun Player.ownInSlot(slot: Int): ItemStack? {
@@ -129,7 +152,15 @@ internal fun Player.giveBackSlot(slot: Int) {
     there?.let(::makeRoomFor)
 }
 
-private fun Player.giveBackHotbar() = HOTBAR.forEach(::giveBackSlot)
+private fun Player.giveBackHotbar() {
+    HOTBAR.forEach(::giveBackSlot)
+    removeStrays()
+}
+
+/** Takes away each lent item that left its slot in a way nothing here stops, such as an arrow that was shot. */
+private fun Player.removeStrays() {
+    for (slot in PLAYER_SLOTS) if (!isLending(slot) && inventory.getItem(slot).isLent) inventory.setItem(slot, null)
+}
 
 /** Something else gave the player [stack] in a slot that was lent, so it goes to another one, or on the ground when there is none. */
 private fun Player.makeRoomFor(stack: ItemStack) = inventory.addItem(stack).values.forEach { world.dropItem(location, it) }
@@ -151,15 +182,51 @@ private fun InventoryClickEvent.movesLent(): Boolean {
 }
 
 private fun PlayerInteractEntityEvent.putsLentAway(): Boolean =
-    (rightClicked is ItemFrame || rightClicked is ArmorStand) && player.inventory.getItem(hand).isLent
+    (rightClicked is ItemFrame || rightClicked is ArmorStand || rightClicked is Allay) && player.inventory.getItem(hand).isLent
 
-/** The player drops their own items instead of the lent ones. What they are lent is put back once they are alive again. */
-private fun PlayerDeathEvent.dropOwn() {
-    if (keepInventory) return
-    drops.removeIf { it.isLent }
-    for (slot in HOTBAR) {
-        val own = player.ownBytes(slot) ?: continue
-        own.toStack()?.let(drops::add)
-        player.persistentDataContainer.set(ownSlot(slot), PersistentDataType.BYTE_ARRAY, ByteArray(0))
+private fun PlayerInteractEvent.putsLentInBlock(): Boolean {
+    if (action != Action.RIGHT_CLICK_BLOCK) return false
+    val block = clickedBlock?.state ?: return false
+    return if (block.takesHotbar) HOTBAR.any { player.inventory.getItem(it).isLent } else item.isLent && block.takesFromHand
+}
+
+/** Whether a click swaps slots of the hotbar with what is on this block, whatever is in the hand. */
+private val BlockState.takesHotbar: Boolean get() = this is Shelf && (blockData as? Powerable)?.isPowered == true
+
+/** Whether a click puts the item in the hand into this block, such as a decorated pot. A chest opens instead. */
+private val BlockState.takesFromHand: Boolean
+    get() = this is Campfire || (this is TileStateInventoryHolder && this !is Container)
+
+/** A lent item that lies in the world belongs to nobody. */
+private fun EntityPickupItemEvent.removeLent() {
+    if (!item.itemStack.isLent) return
+    isCancelled = true
+    item.remove()
+}
+
+/**
+ * Has a player who dies drop their own items instead of the lent ones. What they are lent is put back once they are alive
+ * again. Another plugin can still cancel the death or keep the inventory, so their own items stay kept until all of them
+ * were asked. An item one of them chose to keep is put in the inventory by the game itself. [read] makes an item of what was kept.
+ */
+internal class OwnDrops(
+    private val read: (ByteArray) -> ItemStack? = ByteArray::toStack,
+) {
+    /** The deaths that drop the player's own items. */
+    private val offered = mutableSetOf<PlayerDeathEvent>()
+
+    fun offer(death: PlayerDeathEvent) {
+        if (death.keepInventory) return
+        offered += death
+        death.drops.removeIf { it.isLent }
+        HOTBAR.mapNotNullTo(death.drops) { slot -> death.player.ownBytes(slot)?.let(read) }
+    }
+
+    fun settle(death: PlayerDeathEvent) {
+        if (!offered.remove(death) || death.isCancelled || death.keepInventory) return
+        for (slot in HOTBAR) {
+            if (death.player.ownBytes(slot) == null) continue
+            death.player.persistentDataContainer.set(ownSlot(slot), PersistentDataType.BYTE_ARRAY, ByteArray(0))
+        }
     }
 }

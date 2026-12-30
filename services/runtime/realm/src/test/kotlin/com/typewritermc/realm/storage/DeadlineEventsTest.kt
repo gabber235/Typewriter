@@ -872,6 +872,18 @@ val DeadlineEventsTest by testSuite {
         }
     }
 
+    test("the moment an override says counts again when its server is back after it was gone too long") {
+        smithy("fair-returned", events = OPENING) { smithy ->
+            smithy.onRealm {
+                act("announce")
+                tellFair(5.minutes)
+                after(2.minutes)
+                whileOn(4.minutes)
+                shared("racks") shouldBe 1
+            }
+        }
+    }
+
     test("a deadline everyone shares changes things once, and leaves its links waiting once for a server") {
         smithy("fair", events = OPENING) { smithy ->
             smithy.onRealm {

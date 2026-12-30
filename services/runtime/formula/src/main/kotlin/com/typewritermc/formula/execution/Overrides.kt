@@ -134,7 +134,7 @@ internal class OverrideReader(
         return isAbout(override) && (formulas.isDuring(override, context) || overrides.goesOn(override, part.place))
     }
 
-    /** Whether the keys are the ones [override] is about. Under an audience one of them is a player inside, whom its lines call `protagonist`. */
+    /** Whether the keys are the ones [override] is about. Under an audience one is a player inside, whom its lines call `protagonist`. */
     private fun isAbout(override: ResourceIdentity<*>): Boolean {
         val lines = linesOf(override)
         if (!overrides.isUnderAudience(override)) return lines.all { (key, at) -> isKey(key, at, null) }
@@ -256,12 +256,14 @@ internal fun ValueReads.rowsOf(
 
     fun rows(inside: Protagonist?): List<Place> {
         val lines = linesOf(override, declared)
+        // Left alone, the only player key is who is inside. Of several, a line says which one is.
+        val open = if (inside != null && declared.count { it.isPlayer } == 1) listOf(inside) else players
         val choices =
             declared.map { key ->
                 val line = lines.firstOrNull { it.first == key }
                 when {
                     line != null -> key.role to listOfNotNull(formulas.key(key, line.second, inside))
-                    key.isPlayer -> key.role to players.map { Owner.One(it) }
+                    key.isPlayer -> key.role to open.map { Owner.One(it) }
                     else -> return emptyList()
                 }
             }

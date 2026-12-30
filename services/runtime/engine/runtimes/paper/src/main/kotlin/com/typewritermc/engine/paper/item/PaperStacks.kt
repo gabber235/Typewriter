@@ -6,7 +6,7 @@ import com.typewritermc.engine.minecraft.item.Hands
 import com.typewritermc.engine.minecraft.item.Inventory
 import com.typewritermc.engine.minecraft.item.InventorySlot
 import com.typewritermc.engine.minecraft.player.Hotbar
-import com.typewritermc.engine.paper.isLent
+import com.typewritermc.engine.paper.isLending
 import com.typewritermc.engine.paper.ownInSlot
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -64,8 +64,7 @@ class PaperStacks internal constructor(
         Hotbar(
             (0..8)
                 .mapNotNull { slot ->
-                    val lent = player.inventory.getItem(slot).isLent
-                    val seen = if (lent) player.ownInSlot(slot)?.let { SeenStack(it, inspect(it)) } else at(player, slot)
+                    val seen = if (player.isLending(slot)) player.ownInSlot(slot)?.let { SeenStack(it, inspect(it)) } else at(player, slot)
                     seen?.item?.let { slot + 1 to it.stack }
                 }.toMap(),
         )

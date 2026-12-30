@@ -21,7 +21,7 @@ interface OverrideContext<T> : InteractionContext {
     val value: T
 }
 
-/** What an override can change: a variable of a creator, or something the game itself has a value for. It has one for each set of [keys]. */
+/** What an override can change: a variable of a creator, or something the game has a value for. It has one for each set of [keys]. */
 interface Overridable : Resource {
     val name: String
 

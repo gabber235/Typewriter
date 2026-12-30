@@ -118,6 +118,7 @@ internal class PaperInventory(
      * refused with [missing], which gets how many items the slots hold and how many of them match. Asking a formula can
      * take longer than a tick, so it is asked between two looks, and only a look at which every item was asked about
      * before takes anything. An answer is for all the formula was told, since a reload can change that for an equal stack.
+     * A lent item is not the player's, so it counts for nothing here.
      */
     private suspend fun take(
         slots: PlayerInventory.() -> List<Int>,
@@ -144,7 +145,7 @@ internal class PaperInventory(
     ): Look {
         player.unable()?.let { return Look.Decided(TakeResult.Refused(it.message)) }
         val inventory = player.inventory
-        val held = inventory.slots().mapNotNull { slot -> stacks.at(player, slot)?.let { slot to it } }
+        val held = inventory.slots().mapNotNull { slot -> stacks.at(player, slot)?.takeUnless { it.stack.isLent }?.let { slot to it } }
         val unasked = held.mapNotNullTo(LinkedHashSet()) { (_, seen) -> seen.item?.takeIf { it !in accepted } }
         if (unasked.isNotEmpty()) return Look.Unasked(unasked)
         val matching =

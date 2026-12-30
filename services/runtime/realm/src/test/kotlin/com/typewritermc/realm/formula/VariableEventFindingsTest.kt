@@ -235,8 +235,12 @@ val VariableEventFindingsTest by testSuite {
     }
 
     test("a condition cannot read a live value, which the realm running the event does not have") {
-        problemsOf("event-live", "crowded" to Following("kills", condition = "guests.members.size > 3")) shouldBe
-            mapOf("crowded" to listOf("variable_event_live" to "The realm runs this event, so its condition cannot read a live value."))
+        val live = listOf("variable_event_live" to "The realm runs this event, so its condition cannot read a live value.")
+        problemsOf(
+            "event-live",
+            "crowded" to Following("kills", condition = "guests.members.size > 3"),
+            "misty" to Following("kills", condition = "mist > 3"),
+        ) shouldBe mapOf("crowded" to live, "misty" to live)
     }
 
     test("an event reads what its variable is kept for by the name of that key") {

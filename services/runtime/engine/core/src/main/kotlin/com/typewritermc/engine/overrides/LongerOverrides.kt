@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 import kotlin.time.toKotlinDuration
 
@@ -97,15 +98,20 @@ internal class LongerOverrides(
                     java.time.Duration
                         .between(now, it)
                         .toKotlinDuration()
-                val job =
-                    scope.launch {
-                        // Nobody waits for this. The override goes on meanwhile.
-                        @Suppress("ForbiddenMethodCall/engineWaits")
-                        delay(left)
-                        again()
-                    }
-                Waiting(it, job)
+                Waiting(it, scope.launch { askAfter(left) })
             }
+    }
+
+    /** Asks once [left] is over, and goes on asking until it is let go, since a clock that was set back is not there yet. */
+    private suspend fun askAfter(left: Duration) {
+        var wait = left
+        while (true) {
+            // Nobody waits for this. The override goes on meanwhile.
+            @Suppress("ForbiddenMethodCall/engineWaits")
+            delay(wait)
+            again()
+            wait = ASKED_AGAIN
+        }
     }
 
     override fun close() {
@@ -117,6 +123,10 @@ internal class LongerOverrides(
         val until: Instant,
         val job: Job,
     )
+
+    private companion object {
+        val ASKED_AGAIN = 1.seconds
+    }
 }
 
 /** An [override] that goes on for [by] after its During. */

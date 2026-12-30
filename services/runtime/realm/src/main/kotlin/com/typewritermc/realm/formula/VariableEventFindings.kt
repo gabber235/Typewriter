@@ -37,8 +37,8 @@ import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * What is wrong with how the entry [resource] follows a variable: a condition that reads what only an engine has, an
- * override of another variable, and changes that lead back to what starts it, which would never come to rest. Read through [EntryFindings], which asks only
- * an entry that can follow a variable.
+ * override of another variable, and changes that lead back to what starts it, which would never come to rest. Read
+ * through [EntryFindings], which asks only an entry that can follow a variable.
  */
 internal data class VariableEventFindings(
     override val resource: ResourceId,
@@ -74,7 +74,7 @@ internal data class VariableEventFindings(
         reads
             .read(FormulasOf(resource))
             .filter { site -> site.holder.path == VariableSubscriberFields.condition.path }
-            .filter { site -> reads.read(CheckFormula(site.at))?.reads?.live == true }
+            .filter { site -> reads.read(CheckFormula(site.at)).let { it?.reads?.live == true || readsTheGame(it) } }
             .map { site -> ContentFinding(EVENT_LIVE, LIVE_MESSAGE, site.at) }
 }
 
@@ -101,7 +101,7 @@ private data class LeadsBack(
     context(reads: RealmReads)
     private fun startedBy(written: Written): List<ResourceId> =
         linksAtEnd(written.variable.toSkir(), VariableLinks.id, TraversalDirection.REVERSE).map { it.first }.filter { follower ->
-            // What is saved never makes an override begin or end by itself.
+            // Such an event waits for an override. That a save can lead there through a During is not looked for.
             if (runsWhen(follower) in RUNS_WHEN_OVERRIDDEN) return@filter false
             val starting = reads.read(StartingFields(follower))
             val fields = written.fields

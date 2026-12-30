@@ -42,18 +42,12 @@ import kotlin.reflect.KClass
  */
 internal class LiveEvents(
     private val graph: EngineGraph,
-    plans: List<HandlerPlan<*>>,
-    shapes: List<LiveShape<*>>,
+    private val watched: List<LivePlan>,
     bindings: EventBindings,
     eventShapes: EventShapes,
     private val shownOn: ShownOn,
     private val fire: (Event) -> Unit,
 ) : AutoCloseable {
-    private val watched =
-        plans.mapNotNull { plan ->
-            val declaration = plan.liveSubscription ?: return@mapNotNull null
-            shapes.firstOrNull { it.declaration == declaration }?.let { shape -> LivePlan(plan, shape) }
-        }
     private val query = WatchedValues(watched, bindings, eventShapes)
     private val observing = if (watched.isEmpty()) null else graph.observe(query)
 
@@ -126,6 +120,13 @@ private class Told(
     val answer: LiveAnswer<Live>,
     val arrivals: List<Long?>,
 )
+
+/** The handlers among these on the lifecycle of one of the live types [shapes] describe. */
+internal fun List<HandlerPlan<*>>.live(shapes: List<LiveShape<*>>): List<LivePlan> =
+    mapNotNull { plan ->
+        val declaration = plan.liveSubscription ?: return@mapNotNull null
+        shapes.firstOrNull { it.declaration == declaration }?.let { shape -> LivePlan(plan, shape) }
+    }
 
 /** A handler on the lifecycle of the live type [shape] describes. */
 internal data class LivePlan(

@@ -56,6 +56,8 @@ import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.BookPages
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.EvaluatedWrite
+import com.typewritermc.stored.Refused
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.ResourceId
@@ -94,6 +96,12 @@ private fun owns(
     owned: String,
 ) = edge(relation).copy(source = key(owner), target = key(owned))
 
+/** What the realm makes of changes, and whether the chain that ran them waits for that. */
+private class DecidedChanges(
+    val write: EvaluatedWrite,
+    val waits: Boolean,
+)
+
 @OptIn(GeneratedSdkApi::class)
 val OverrideTest by testSuite {
     /** An engine with [resources] on which [saved] is stored and nothing else. */
@@ -101,10 +109,11 @@ val OverrideTest by testSuite {
         vararg resources: PublishedResource,
         edges: List<CompiledEdge> = emptyList(),
         vigor: Double = 20.0,
+        vigorOfSam: Double = 20.0,
         saved: Map<String, Any> = emptyMap(),
     ) : AutoCloseable {
         private val beats = Beats()
-        private val writer = VigorWriter(alex to vigor, sam to 20.0)
+        private val writer = VigorWriter(alex to vigor, sam to vigorOfSam)
         private val events = EventHarness(*audienceParts(beats, writer, StepsReached()), held = setOf(alex, sam))
 
         init {
@@ -284,6 +293,20 @@ val OverrideTest by testSuite {
         }
     }
 
+    test("Keep Longer counts nothing for a player outside the audience, also while somebody else is inside") {
+        Reading(
+            variable("stamina", int, 1, listOf(player)),
+            audience("swamp", "vigor < 10", "weak"),
+            override("weak", "stamina", int, formula("0"), during = formula("vigor > 15"), keepLonger = 30.seconds),
+            asks("exhausted", "stamina == 0", "stamina"),
+            vigorOfSam = 5.0,
+        ).use {
+            it.holds("exhausted", alex) shouldBe false
+            it.vigorOfAlex(5.0)
+            it.holds("exhausted", alex) shouldBe false
+        }
+    }
+
     test("under an audience an override counts for who is inside, whichever key that is") {
         val victim = Parameter("victim", Type(ProtagonistDefinition.id.use()))
         Reading(
@@ -331,15 +354,13 @@ val OverrideTest by testSuite {
         }
     }
 
-    /**
-     * What the realm stores of the changes [source], which name [names], when an engine with overrides ran them while
-     * [saved] was stored.
-     */
-    suspend fun stored(
+    /** The changes [source], which name [names], decided on [decided] after an engine with overrides ran them on [saved]. */
+    suspend fun made(
         source: String,
         vararg names: String,
         saved: Map<String, Any> = emptyMap(),
-    ): Map<String, Any?> {
+        decided: Map<String, Any> = saved,
+    ): DecidedChanges {
         val fixture = saidEntry("start")
 
         @Suppress("UNCHECKED_CAST")
@@ -364,14 +385,33 @@ val OverrideTest by testSuite {
         val codec = StoredCodec(values.catalog, values.bindings)
 
         fun row(variable: String) = variableValue(ResourceIdentity<Variable<Unit, Any>>(ResourceId(variable)), Unit).place
-        val rows = saved.entries.associate { (id, value) -> codec.wire(row(id)) to codec.encodeRow(values.execution, row(id), value) }
+
+        fun viewOf(saved: Map<String, Any>) =
+            StoredView(
+                saved.entries.associate { (id, value) -> codec.wire(row(id)) to codec.encodeRow(values.execution, row(id), value) },
+                emptyMap(),
+                0,
+                ready = true,
+            )
         val variables = listOf("coins", "result", "luck", "metal", "factor")
-        val view = StoredView(rows, emptyMap(), 0, ready = true)
-        graph.followStored(view, variables.mapTo(hashSetOf()) { codec.wire(row(it)).copy(keys = emptyList()) })
+        graph.followStored(viewOf(saved), variables.mapTo(hashSetOf()) { codec.wire(row(it)).copy(keys = emptyList()) })
         val changes = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, alex, Context.EMPTY, graph.reader).changes()
-        val result = codec.probe(codec.encode(changes), view, WriteRun.first(Instant.EPOCH), values)
-        result.refusal shouldBe null
-        return result.changes.entries.associate { (place, value) -> (place.declaration as Declaration.Content).resource.value to value }
+        val call = codec.encode(changes)
+        return DecidedChanges(
+            codec.probe(call, viewOf(decided), WriteRun.first(Instant.EPOCH), values),
+            waits = values.execution.canRefuse(codec.inputs(call)),
+        )
+    }
+
+    /** What is stored by the changes [source] when nothing else was saved after they ran. */
+    suspend fun stored(
+        source: String,
+        vararg names: String,
+        saved: Map<String, Any> = emptyMap(),
+    ): Map<String, Any?> {
+        val write = made(source, *names, saved = saved).write
+        write.refusal shouldBe null
+        return write.changes.entries.associate { (place, value) -> (place.declaration as Declaration.Content).resource.value to value }
     }
 
     test("changes read what is saved, also when nothing is and in a definition they use") {
@@ -389,6 +429,22 @@ val OverrideTest by testSuite {
             "factor",
         ) shouldBe mapOf("result" to 21)
         stored("result = luck.current", "result", "luck", saved = mapOf("luck" to 5)) shouldBe mapOf("result" to 10)
+    }
+
+    test("changes that need another current value than they took along are refused, and their chain waits for that") {
+        val late = made("result = factor(metal).current", "result", "factor", "metal", decided = mapOf("metal" to "gold"))
+        late.write.refusal shouldBe Refused("What overrides make of factor did not come along with these changes")
+        late.write.changes shouldBe emptyMap()
+        late.waits shouldBe true
+        made("coins += 1", "coins").waits shouldBe false
+    }
+
+    test("changes that roll read the current value of whatever they roll, every time they run") {
+        repeat(20) {
+            stored("result = if (chance(0.5)) luck.current else factor(\"gold\").current", "result", "luck", "factor") shouldBe
+                mapOf("result" to 2)
+            stored("result = factor(\"${'$'}{random(1, 1000)}\").current", "result", "factor") shouldBe mapOf("result" to 1)
+        }
     }
 
     test("which row the current value is asked of follows what is saved and what the changes wrote before") {

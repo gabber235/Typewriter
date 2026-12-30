@@ -184,6 +184,16 @@ sealed interface FormulaFailure {
         override fun toString() = "This $variable was dropped"
     }
 
+    /**
+     * Changes ask what an override makes of the variable called [variable], and where their entry ran nobody asked that,
+     * since something was stored differently there.
+     */
+    data class NotTakenAlong(
+        val variable: String,
+    ) : FormulaFailure {
+        override fun toString() = "What overrides make of $variable did not come along with these changes"
+    }
+
     /** A value read from [on] could not be read, which has its own finding there. */
     data class Dependency(
         val on: ResourceId,

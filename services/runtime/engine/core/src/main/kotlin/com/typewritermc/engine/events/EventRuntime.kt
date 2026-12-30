@@ -30,6 +30,7 @@ import com.typewritermc.engine.live.Rechecks
 import com.typewritermc.engine.live.ShownOn
 import com.typewritermc.engine.live.ShownValues
 import com.typewritermc.engine.live.WatchedFormulas
+import com.typewritermc.engine.live.live
 import com.typewritermc.engine.observation.EngineObservation
 import com.typewritermc.engine.observation.ObservationTarget
 import com.typewritermc.engine.observation.OwnAnswers
@@ -273,8 +274,7 @@ class EventRuntime(
     private val liveEvents =
         LiveEvents(
             graph,
-            afters + verdicts,
-            parts.values.live,
+            (afters + verdicts).live(parts.values.live),
             bindings,
             shapes,
             ShownOn(parts.values.live, clock, scope, rechecks::request),

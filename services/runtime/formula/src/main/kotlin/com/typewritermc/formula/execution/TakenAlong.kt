@@ -9,6 +9,8 @@ import com.typewritermc.formula.eval.evaluateLocals
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.stableId
+import com.typewritermc.formula.stableRandom
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulasIn
 import com.typewritermc.formula.values.NamedAs
@@ -68,18 +70,19 @@ data class AskedOverrides(
 
 /**
  * What the overrides in force here make of each variable these changes ask that of, by [takenKey], which is no text where
- * none changes it. Only an engine knows,
- * while the realm decides, so the answers go along with the changes. The changes are tried on what this engine has to find
- * which rows they ask about, and nothing of that is kept.
+ * none changes it. Only an engine knows, while the realm decides, so the answers go along with the changes. The changes are
+ * tried on what this engine has to find which rows they ask about, rolling from the [seed] they are made with later, and
+ * nothing of that is kept.
  */
 context(reads: QueryReads<ValueSource>)
 fun CheckedFormula.takenAlong(
     environment: SourceEvaluationEnvironment,
     locals: Map<String, Any?>,
     at: ValueLocation,
+    seed: String,
 ): Map<String, String> {
     val published = valuesOf(reads)
-    val tried = Tried(environment.now, environment.random) { published.stored(it, environment) }
+    val tried = Tried(environment.now, Seeded(seed)) { published.stored(it, environment) }
     val values = TriedValues(published, tried, environment)
     val taken = linkedMapOf<String, String>()
     val trying =
@@ -131,15 +134,35 @@ private class TriedValues(
         if (place in tried.written) tried.written[place] as StoredFields? else values.storedFields(place)
 }
 
+/** What changes roll and how they call new things, the same wherever they run with this [seed]. */
+private class Seeded(
+    private val seed: String,
+) {
+    private val made = mutableMapOf<String, Int>()
+    val random: Random by lazy { stableRandom(seed) }
+
+    fun nextId(origin: String): String = stableId(seed, origin, made.merge(origin, 1, Int::plus).toString())
+}
+
+/** This write, which rolls and names new things as [seed] says. */
+internal fun ThingTransaction.seededWith(seed: String): ThingTransaction {
+    val seeded = Seeded(seed)
+    return object : ThingTransaction by this {
+        override val random: Random get() = seeded.random
+
+        override fun nextId(origin: String): String = seeded.nextId(origin)
+    }
+}
+
 /** Changes that are never made. What they did not write yet is as [stored] gives it. */
 private class Tried(
     override val now: Instant,
-    override val random: Random,
+    private val seeded: Seeded,
     private val stored: (Place) -> Any?,
 ) : ThingTransaction {
     /** What was written in each row, or null in one that was cleared. */
     val written = mutableMapOf<Place, Any?>()
-    private var made = 0
+    override val random: Random get() = seeded.random
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : Any> read(place: Settable<T>): T? = (if (place.place in written) written[place.place] else stored(place.place)) as T?
@@ -165,7 +188,7 @@ private class Tried(
         holding: DataValue?,
     ): Map<Place, Any> = emptyMap()
 
-    override fun nextId(origin: String): String = "tried:$origin:${made++}"
+    override fun nextId(origin: String): String = seeded.nextId(origin)
 
     override fun end(
         thing: Thing<*>,

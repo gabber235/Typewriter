@@ -61,8 +61,11 @@ interface ValueReads {
     /** Whether a name alone reads what is saved, as it does while changes are made and judged. */
     val readsSaved: Boolean get() = false
 
-    /** What overrides made of variables where the changes that run here came from, by [takenKey]. Null is one that none changed. */
-    val taken: Map<String, DataValue?> get() = emptyMap()
+    /**
+     * What overrides made of variables where the changes that run here were tried, by [takenKey]. Null is one that none
+     * changed. There is no map at all where nothing was tried before.
+     */
+    val taken: Map<String, DataValue?>? get() = null
 
     /** What the servers that are on told of [part], or null when none of their overrides changes it. Only the realm asks this. */
     fun told(part: VariablePart): Overridden? = null

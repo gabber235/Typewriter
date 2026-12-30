@@ -37,8 +37,8 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.unknownVariant
 import com.typewritermc.types.use
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -604,28 +604,27 @@ private val JUDGING_FAILED = ErrorSlug.of("realm-commit-judging-failed")
 private val BINDING_FAILED = ErrorSlug.of("realm-commit-binding-failed")
 
 /**
- * Logs [message] on [scope] once [after] has passed while [block] still runs. The warning is a child of the caller's
- * scope, so the commit owns it and it ends with [block]; it runs on [Dispatchers.Default], so a [block] that blocks a
- * single threaded dispatcher still gets its line. The one helper for a call that may hang under a lock.
+ * Logs [message] on [scope] once [after] has passed while [block] still runs, also when the caller is cancelled
+ * meanwhile. The warning ends with [block], and nobody waits for it to end. It runs on [Dispatchers.Default], so a [block]
+ * that blocks a single threaded dispatcher still gets its line. The one helper for a call that may hang under a lock.
  */
-internal suspend fun <T> logWhenSlow(
+internal fun <T> logWhenSlow(
     scope: MainSpanScope,
     after: Duration,
     message: () -> String,
     block: () -> T,
-): T =
-    coroutineScope {
-        val warning =
-            launch(Dispatchers.Default) {
-                delay(after)
-                scope.event("realm.slow", EventProjection.log(LogSeverity.WARN, "Still running after $after: ${message()}"))
-            }
-        try {
-            block()
-        } finally {
-            warning.cancel()
+): T {
+    val warning =
+        CoroutineScope(Dispatchers.Default).launch {
+            delay(after)
+            scope.event("realm.slow", EventProjection.log(LogSeverity.WARN, "Still running after $after: ${message()}"))
         }
+    try {
+        return block()
+    } finally {
+        warning.cancel()
     }
+}
 
 /**
  * Locates a required expectation for a missing-guard problem. Required expectations are always

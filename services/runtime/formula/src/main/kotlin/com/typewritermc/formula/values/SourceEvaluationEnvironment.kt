@@ -74,9 +74,7 @@ import kotlin.time.Instant
 class SourceEvaluationEnvironment private constructor(
     private val reads: QueryReads<ValueSource>,
     private val values: ValueReads,
-    private val context: Map<String, Any?>,
-    private val time: (() -> Instant)?,
-    private val rolls: Rolls,
+    private val running: Running,
     private val naming: Boolean = false,
     /** Told what overrides make of each variable a formula asks that of, while changes are only tried here. */
     private val trying: ((VariablePart, Overridden?) -> Unit)? = null,
@@ -87,14 +85,19 @@ class SourceEvaluationEnvironment private constructor(
         time: (() -> Instant)? = null,
         place: ValueLocation? = null,
         run: FormulaRun? = null,
-    ) : this(reads, valuesOf(reads), context, time, Rolls(place, run))
+    ) : this(reads, valuesOf(reads), Running(context, time, place, run))
 
-    private class Rolls(
+    /** With what, when, where and for what a formula runs here. */
+    private data class Running(
+        val context: Map<String, Any?>,
+        val time: (() -> Instant)?,
         val place: ValueLocation?,
         val run: FormulaRun?,
     )
 
-    private val run = rolls.run
+    private val context = running.context
+    private val time = running.time
+    private val run = running.run
 
     override fun resolve(value: Any?): Any? =
         if (value is DeferredQuery) {
@@ -151,7 +154,7 @@ class SourceEvaluationEnvironment private constructor(
         }
 
     /** This environment, whose failures name the part of a value that failed. */
-    internal fun naming(): SourceEvaluationEnvironment = SourceEvaluationEnvironment(reads, values, context, time, rolls, naming = true)
+    internal fun naming(): SourceEvaluationEnvironment = SourceEvaluationEnvironment(reads, values, running, naming = true)
 
     private inline fun <T> answered(
         at: ValueLocation,
@@ -166,7 +169,7 @@ class SourceEvaluationEnvironment private constructor(
     override val now: Instant get() = time?.invoke() ?: throw FailedEvaluation(FormulaFailure.NoTime)
 
     override val random: Random by lazy {
-        val from = ValueLocation.serializer.toJsonCode(checkNotNull(rolls.place) { "Only a formula at a place can roll" })
+        val from = ValueLocation.serializer.toJsonCode(checkNotNull(running.place) { "Only a formula at a place can roll" })
         when (run) {
             null -> throw FailedEvaluation(FormulaFailure.NoRun)
             FormulaRun.Once -> stableRandom(from)
@@ -230,21 +233,24 @@ class SourceEvaluationEnvironment private constructor(
         // The realm cannot ask the game, so a change is given what a name alone reads where its entry runs.
         val given = values.isGiven(part.variable.toSkir())
         if (asked == ReadAs.SAVED || (asked == null && !given && savedByDefault)) return saved()
-        val taken = takenKey(part)
+        val taken = values.taken
         val changed = if (taken == null) overridden(part, saved) else takenAlong(part, taken)
         if (taken == null) trying?.invoke(part, changed ?: if (given && asked != ReadAs.OVERRIDDEN) Overridden(saved()) else null)
         return if (changed == null && asked != ReadAs.OVERRIDDEN) saved() else changed?.value
     }
 
-    /** What [part] is called in what the entry took along, or null when it took nothing of it. */
-    private fun takenKey(part: VariablePart): String? =
-        if (values.taken.isEmpty()) null else values.takenKey(part).takeIf { it in values.taken }
-
-    /** What the entry took along of [part] as [key], which decides where it asked, also when nothing changed it there. */
+    /**
+     * What the entry took along of [part], which decides, also when nothing changed it there. Reading what is saved instead
+     * of something that did not come along would store a wrong value without a word.
+     */
     private fun takenAlong(
         part: VariablePart,
-        key: String,
-    ): Overridden? = values.taken[key]?.let { Overridden(it.toFormulaValue(part.type, part.default, catalog)) }
+        taken: Map<String, DataValue?>,
+    ): Overridden? {
+        val key = values.takenKey(part)
+        if (key !in taken) throw FailedEvaluation(FormulaFailure.NotTakenAlong(resourceName(part.variable)))
+        return taken[key]?.let { Overridden(it.toFormulaValue(part.type, part.default, catalog)) }
+    }
 
     /**
      * This one while changes are only tried, given [context] and with what is stored in [values]: a name alone reads what is
@@ -254,7 +260,7 @@ class SourceEvaluationEnvironment private constructor(
         values: ValueReads,
         context: Map<String, Any?>,
         told: (VariablePart, Overridden?) -> Unit,
-    ) = SourceEvaluationEnvironment(reads, values, context, time, rolls, trying = told)
+    ) = SourceEvaluationEnvironment(reads, values, running.copy(context = context), trying = told)
 
     /** What the overrides in force make of [part], which is [saved], or null when none is. */
     private fun overridden(

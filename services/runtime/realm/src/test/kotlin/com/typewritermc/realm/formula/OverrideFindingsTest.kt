@@ -136,11 +136,12 @@ val OverrideFindingsTest by testSuite {
         ) shouldBe emptyMap()
     }
 
-    test("a variable of another book cannot be changed, also when that book is imported") {
-        problemsOf("override-elsewhere", "cheap" to Overriding("price", "0")) shouldBe
+    test("a variable of an imported book can be changed, and a circle through it is refused") {
+        problemsOf("override-imported", "cheap" to Overriding("price", "0", during = "raid")) shouldBe emptyMap()
+        problemsOf("override-imported-circle", "cheap" to Overriding("price", "price - 1")) shouldBe
             mapOf(
                 "cheap" to
-                    listOf("override_book" to "`price` is in another book. An override can only change a variable of its own book."),
+                    listOf("live_reads_itself" to "This leads back to `price`, which this override changes, so it has no answer."),
             )
     }
 
@@ -219,7 +220,7 @@ val OverrideFindingsTest by testSuite {
         }
     }
 
-    test("only what fits is offered: variables of this book, and under an audience those with a player among their keys") {
+    test("only what fits is offered: variables of this book and imported ones, and under an audience those with a player as a key") {
         val content = siege("override-offered", "outside" to Overriding("gate"), "inside" to Overriding("stamina", inside = true))
         withSetup(content, catalog = chainCatalog) { named ->
             fun offered(link: ValueLocation) =
@@ -229,7 +230,7 @@ val OverrideFindingsTest by testSuite {
                 }
 
             fun variablesFor(override: String) = offered(ValueLocation.of(named.getValue(override), ValuePath.root.field("variable")))
-            variablesFor("outside") shouldBe setOf("gate", "raid", "east", "west", "stamina", "debt", "Faction")
+            variablesFor("outside") shouldBe setOf("gate", "raid", "east", "west", "stamina", "debt", "Faction", "price")
             variablesFor("inside") shouldBe setOf("stamina", "debt")
 
             val another = ValuePath.root.field("children").item(ItemId(value = "another"))
@@ -528,7 +529,7 @@ private suspend fun RealmFixture.fill(
 
 private val KEYS = ValuePath.root.field("keys")
 
-/** A book `siege` with a variable of every kind, [overrides] and [followers], beside the book `market` it imports, with the variable `price`. */
+/** A book `siege` with a variable of every kind, [overrides] and [followers], beside the book `market` it imports, with `price`. */
 private fun siege(
     name: String,
     vararg overrides: Pair<String, Overriding>,

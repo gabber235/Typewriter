@@ -49,11 +49,13 @@ import com.typewritermc.types.functionUse
 import com.typewritermc.types.integer
 import com.typewritermc.types.toResourceId
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CancellationException
 import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.checking.FindingStatus
@@ -383,9 +385,14 @@ val ScopeLookupTest by testSuite {
         }
     }
 
-    test("a hook that throws a wrapped cancellation is not reported as a hook failure") {
-        val hooked = setup("scope-cancel") { formulaPage { smith("cancel") } }
-        withSetup(hooked, catalog = catalog) { page -> errorCodesOn(page.named("cancel")) shouldNotContain "dynamic_failed" }
+    test("a hook that throws a wrapped cancellation stops the save, and is not reported as a hook failure") {
+        withSetup(setup("scope-cancel") { formulaPage { smith("smith") } }, catalog = catalog) { page ->
+            val saved = resources
+            shouldThrow<CancellationException> { commit(rename(page.named("smith"), "cancel")) }
+
+            resources shouldBe saved
+            allFindingCodes() shouldNotContain "dynamic_failed"
+        }
     }
 
     test("a hook that recurses forever gives one hook failure finding, and other scopes keep working") {

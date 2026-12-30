@@ -154,7 +154,7 @@ private data class Membership(
     }
 }
 
-/** Why no parent of [node] holds [protagonist], or null for one without parents and while one does. One real leave makes it a real leave. */
+/** Why no parent of [node] holds [protagonist], or null without parents and while one does. One real leave makes it a real leave. */
 context(reads: QueryReads<EngineState>)
 internal fun outsideParents(
     protagonist: Protagonist,

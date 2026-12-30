@@ -127,7 +127,7 @@ class ExecutionValues(
     /** What chains carry through this publication; without it, no formula reads the output of an entry. */
     val outputs: PublishedOutputs? = null,
     override val literals: LiteralNames = LiteralNames.NONE,
-    override val taken: Map<String, DataValue?> = emptyMap(),
+    override val taken: Map<String, DataValue?>? = null,
     /** What was told of a row at the moment this run is about, which it reads instead of what is told by now. */
     private val toldThen: Map<Place, ToldOverrides?> = emptyMap(),
     /** The publication this is one run of, which keeps what it worked out for every run. */
@@ -336,7 +336,7 @@ class ExecutionValues(
         rolls: FormulaRun = FormulaRun.Once,
         stored: RowReader? = null,
         tx: ThingTransaction? = null,
-        taken: Map<String, DataValue?> = emptyMap(),
+        taken: Map<String, DataValue?>? = null,
         toldThen: Map<Place, ToldOverrides?> = emptyMap(),
     ) = ExecutionValues(
         records,
@@ -510,11 +510,39 @@ class ExecutionValues(
         }
     }
 
+    /** What the formula at [site] was given when its entry ran, from the [inputs] that were captured there. */
+    context(_: QueryReads<ValueSource>)
+    private fun captured(
+        inputs: Map<String, String>,
+        site: FormulaSite,
+        checked: CheckedChanges,
+        environment: SourceEvaluationEnvironment,
+    ): Map<String, Any?> {
+        val undeclared = checked.formula.reads.undeclaredSlots
+        undeclared.forEach {
+            require(it.name in inputs || it.mayBeAbsent) { "Nothing was captured for ${it.name}" }
+        }
+        return (site.given + undeclared).filter { it.name in inputs || it.mayBeAbsent }.associate { slot ->
+            val input = inputs[slot.name] ?: return@associate slot.name to null
+            val saved = PortableValue.serializer.fromJsonCode(input)
+            require(slot.takes(saved.actualType)) { "Changed captured input type ${slot.name}" }
+            val checkedType = (catalog.resolve(slot.type) as Resolution.Ready).value
+            val complete = checkedType.complete(saved.payload) as? CompletenessResult.Complete
+            requireNotNull(complete) { "Invalid captured input ${slot.name}" }
+            val binding = binding(slot.type)
+            val given = binding.toValueAny(binding.decode(complete.value), environment)
+            slot.name to slot.readable(given, site.at, environment)
+        }
+    }
+
     @OptIn(GeneratedSdkApi::class)
     fun apply(
-        tx: ThingTransaction,
+        write: ThingTransaction,
         operation: Changes,
     ) = read { reads ->
+        // Only changes that a server tried have a seed. Others run here for the first time.
+        val tried = operation.seed.isNotEmpty()
+        val tx = if (tried) write.seededWith(operation.seed) else write
         val resource = ResourceId(value = operation.resource)
         val path = ValuePath.serializer.fromJsonCode(operation.path)
         val site =
@@ -522,26 +550,10 @@ class ExecutionValues(
                 ?: error("Changes field is unavailable")
         val checked = CheckedChanges(checkNotNull(reads.read(CheckFormula(site.at))))
         val environment = SourceEvaluationEnvironment(reads)
-        val undeclared = checked.formula.reads.undeclaredSlots
-        val slots = site.given + undeclared
-        undeclared.forEach {
-            require(it.name in operation.inputs || it.mayBeAbsent) { "Nothing was captured for ${it.name}" }
-        }
-        val locals =
-            slots.filter { it.name in operation.inputs || it.mayBeAbsent }.associate { slot ->
-                val input = operation.inputs[slot.name] ?: return@associate slot.name to null
-                val saved = PortableValue.serializer.fromJsonCode(input)
-                require(slot.takes(saved.actualType)) { "Changed captured input type ${slot.name}" }
-                val checkedType = (catalog.resolve(slot.type) as Resolution.Ready).value
-                val complete = checkedType.complete(saved.payload) as? CompletenessResult.Complete
-                requireNotNull(complete) { "Invalid captured input ${slot.name}" }
-                val binding = binding(slot.type)
-                val given = binding.toValueAny(binding.decode(complete.value), environment)
-                slot.name to with(reads) { slot.readable(given, site.at, environment) }
-            }
+        val locals = with(reads) { captured(operation.inputs, site, checked, environment) }
         // A named export can itself name a variable. Its memoized answer is valid only until the next assignment.
         val taken = operation.overridden.mapValues { (_, value) -> value.ifEmpty { null }?.let(DataValue.serializer::fromJsonCode) }
-        val view = run(tx.now, tx = tx, taken = taken)
+        val view = run(tx.now, tx = tx, taken = taken.takeIf { tried })
         GraphWork.counted(record = {}) { work ->
             val rows = StoredVariableRows(this, tx, reads, environment, locals, view.environment(view.graph.pin(work), locals))
             val left =
@@ -827,7 +839,8 @@ class ExecutionValues(
             val path = ValuePath.serializer.fromJsonCode(changes.path)
             val site = reads.read(FormulasOf(ResourceId(value = changes.resource))).singleOrNull { it.holder.path == path && it.changes }
             val checked = site?.let { reads.read(CheckFormula(it.at)) }?.let(::CheckedChanges) ?: return@read true
-            checked.guarded || checked.drops || checked.writes.any { hasRequirements(it.toSkir()) }
+            // What overrides made of a variable is missing when something was saved after the changes were tried.
+            changes.seed.isNotEmpty() || checked.guarded || checked.drops || checked.writes.any { hasRequirements(it.toSkir()) }
         }
 
     /** Every variable with a requirement, which can refuse a change of it. */

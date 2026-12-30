@@ -35,8 +35,8 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * What is wrong with the override [resource]: a variable of another book or without the chosen field, a line about no key or
- * of the wrong type, an audience above it that no key can be inside, another override with the same priority, and events that
+ * What is wrong with the override [resource]: a variable without the chosen field, a line about no key or of the wrong type,
+ * an audience above it that no key can be inside, another override with the same priority, and events that
  * can never hear of it. Read through [EntryFindings].
  */
 internal data class OverrideFindings(
@@ -48,7 +48,7 @@ internal data class OverrideFindings(
         val variable = overriddenBy(resource) ?: return emptyList()
         val keys = keysOf(variable) ?: return emptyList()
         val lines = valuesOf(reads).overrideLines(resource)
-        return listOfNotNull(anotherBook(variable), field(variable)) +
+        return listOfNotNull(field(variable)) +
             lines.mapNotNull { line(it, variable, keys) } +
             audience(variable, keys, lines) +
             listOfNotNull(samePriority(variable, lines), unheard(variable, keys, lines))
@@ -115,13 +115,6 @@ internal data class OverrideFindings(
     private fun OverrideLine.fixed(): DataValue? {
         val reading = reads.read(FormulasIn(at)).any { reads.read(CheckFormula(it.at))?.reads?.isPure == false }
         return if (reading) null else (valuesOf(reads).value(at) as? Availability.Available)?.value
-    }
-
-    context(reads: RealmReads)
-    private fun anotherBook(variable: ResourceId): ContentFinding? {
-        if (canChange(resource, variable)) return null
-        val message = "`${nameOf(variable)}` is in another book. An override can only change a variable of its own book."
-        return ContentFinding(OVERRIDE_BOOK, message, VariableOverrideFields.variable.path.on(resource))
     }
 
     context(reads: RealmReads)
@@ -213,9 +206,9 @@ internal fun RelationContract.concernsOverrides(): Boolean =
     id == VariableOverrides.id || id == ChosenOverrides.id || LIVE_NEEDS in families
 
 /**
- * Whether a link of this relation from [first] to [second] leaves an override nothing wrong: one to a variable of its book,
- * which has a player among its keys when the override is under an audience, or one to it from an audience, likewise. An event
- * can only choose an override of the variable it follows.
+ * Whether a link of this relation from [first] to [second] leaves an override nothing wrong: one to a variable, which has a
+ * player among its keys when the override is under an audience, or one to it from an audience of its book, likewise. An event
+ * can only choose an override of the variable it follows. Whether a book is imported is checked for every link alike.
  */
 context(reads: RealmReads)
 internal fun RelationContract.letsOverride(
@@ -223,7 +216,7 @@ internal fun RelationContract.letsOverride(
     second: ResourceId,
 ): Boolean {
     if (id == VariableOverrides.id) {
-        return canChange(first, second) && (liveParentsOf(first).isEmpty() || hasPlayerKey(second))
+        return liveParentsOf(first).isEmpty() || hasPlayerKey(second)
     }
     if (id == ChosenOverrides.id) return overriddenBy(second) == followedBy(first)
     val variable = overriddenBy(second) ?: return true
@@ -262,13 +255,6 @@ internal fun bookConditionOf(resource: ResourceId): ValueLocation? {
     if (!isForPlayer(variable) && liveParentsOf(resource).isEmpty()) return null
     return bookOf(resource)?.let { BookFields.condition.path.on(it) }
 }
-
-/** Whether the override [resource] is allowed to change [variable]: one of its own book, or what the game gives, which is in none. */
-context(reads: RealmReads)
-private fun canChange(
-    resource: ResourceId,
-    variable: ResourceId,
-): Boolean = bookOf(variable).let { it == null || it == bookOf(resource) }
 
 private const val OVERRIDE_BOOK = "override_book"
 private const val OVERRIDE_FIELD = "override_field"

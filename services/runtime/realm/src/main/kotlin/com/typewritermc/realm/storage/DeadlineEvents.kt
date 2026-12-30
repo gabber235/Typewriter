@@ -10,6 +10,7 @@ import com.typewritermc.identity.EngineId
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.ServerOn
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.stored.serverOn
@@ -79,9 +80,14 @@ internal class DeadlineEvents(
 ) : StoredWorkPolicy {
     override fun accepts(key: String) = key.startsWith(DeadlineSubscription.PREFIX) || key.startsWith(CHECK)
 
-    /** What a server told counts no longer once it is off, so whatever waited for a moment of that waits for the saved one again. */
+    /**
+     * What a server told counts while that run of it is on, so when that changes, whatever waits for such a moment looks
+     * again which one counts. A server that only says it is still on changes nothing.
+     */
     override suspend fun changed(event: StoredInvalidation): List<StoredDependent> {
-        if (event.changes.none { (address, row) -> row == null && address.declaration == serverOn }) return emptyList()
+        if (event.changes.none { (address, row) -> address.declaration == serverOn && runOf(row) != runOf(event.before[address]) }) {
+            return emptyList()
+        }
         val published = load(repository.publication() ?: return emptyList(), catalog)
         if (published.waiting.keys.none(published.overriding::containsKey)) return emptyList()
         return told()
@@ -93,6 +99,9 @@ internal class DeadlineEvents(
                 checks(published, variable, addresses.associateWith(repository::get))
             }
     }
+
+    /** Which run of a server the [row] says is on, or null without one. */
+    private fun runOf(row: JsonElement?): String? = row?.let { (codec.record(DataValue.serializer.fromJson(it)) as ServerOn).run }
 
     /** Every row servers told something about. */
     private fun told(): Sequence<StoredAddress> =
