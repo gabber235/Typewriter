@@ -7,6 +7,7 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
+import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.LiteralNames
 import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.events.CalendarSubscriberDefinition
@@ -15,6 +16,9 @@ import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.KEPT_VALUE
 import com.typewritermc.events.PREVIOUS_VALUE
+import com.typewritermc.events.RunsWhen
+import com.typewritermc.events.VariableOverrideDefinition
+import com.typewritermc.events.VariableOverrideFields
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
@@ -44,6 +48,7 @@ import com.typewritermc.formula.values.FormulasIn
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.KeptTypes
 import com.typewritermc.formula.values.NamedAs
+import com.typewritermc.formula.values.PriorityOf
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.formula.values.ValueSource
@@ -65,9 +70,15 @@ import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.Settable
+import com.typewritermc.stored.Stored
+import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredInputs
 import com.typewritermc.stored.StoredWrite
 import com.typewritermc.stored.ThingTransaction
+import com.typewritermc.stored.ToldOverrides
+import com.typewritermc.stored.ToldValue
+import com.typewritermc.stored.serverOn
+import com.typewritermc.stored.toldOverrides
 import com.typewritermc.time.Recurrence
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
@@ -116,6 +127,11 @@ class ExecutionValues(
     /** What chains carry through this publication; without it, no formula reads the output of an entry. */
     val outputs: PublishedOutputs? = null,
     override val literals: LiteralNames = LiteralNames.NONE,
+    override val taken: Map<String, DataValue?>? = null,
+    /** What was told of a row at the moment this run is about, which it reads instead of what is told by now. */
+    private val toldThen: Map<Place, ToldOverrides?> = emptyMap(),
+    /** The publication this is one run of, which keeps what it worked out for every run. */
+    private val publication: ExecutionValues? = null,
 ) : ValueSource,
     ValueReads {
     override val catalog: CheckedCatalog = PublishedCatalog(catalog)
@@ -158,6 +174,31 @@ class ExecutionValues(
         val place = about.place(engine)
         return tx.read(Settable<ServerReport>(place) { place.keys })?.let(about::facts)
     }
+
+    override val readsSaved: Boolean get() = transaction != null
+
+    override fun told(part: VariablePart): Overridden? {
+        val told = toldAt(part.place)?.values?.get(part.field) ?: return null
+        return Overridden(told.read().toFormulaValue(part.type, part.default, catalog))
+    }
+
+    /** What servers that are on told of the row of a variable at [place], or null when none of their overrides changes it. */
+    fun toldAt(place: Place): ToldOverrides? {
+        if (place in toldThen) return toldThen[place]
+        if (!hasStoredValues || place.variable() !in overriding) return null
+        val told = toldOf(place)?.let { kept(toldOverrides(it)) } ?: return null
+        return told.takeIf { it.by.any { server -> kept(serverOn(server.engine))?.run == server.run } }
+    }
+
+    /** What is stored at [place], a row that Kotlin declares. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Stored> kept(place: Settable<T>): T? {
+        transaction?.let { return it.read(place) }
+        val codec = StoredCodec(catalog, bindings)
+        return storedRow(codec.wire(place.place))?.let { codec.record(it) as T }
+    }
+
+    private fun ToldValue.read(): DataValue = DataValue.serializer.fromJsonCode(value)
 
     private val graph = TrackedGraph<ValueSource>(this)
 
@@ -207,13 +248,22 @@ class ExecutionValues(
 
     /** The entries that run for each change of a variable, by that variable. */
     val subscribers: Map<ResourceId, List<ResourceId>> by lazy {
-        byVariable(VariableSubscriberDefinition.id, VariableSubscriberFields.variable.path)
+        publication?.subscribers ?: byVariable(VariableSubscriberDefinition.id, VariableSubscriberFields.variable.path)
     }
 
     /** The entries that wait for a moment a variable says, by that variable. */
     val waiting: Map<ResourceId, List<ResourceId>> by lazy {
-        byVariable(DeadlineSubscriberDefinition.id, DeadlineSubscriberFields.variable.path)
+        publication?.waiting ?: byVariable(DeadlineSubscriberDefinition.id, DeadlineSubscriberFields.variable.path)
     }
+
+    /** The overrides of each variable that has one. */
+    val overriding: Map<ResourceId, List<ResourceId>> by lazy {
+        publication?.overriding ?: byVariable(VariableOverrideDefinition.id, VariableOverrideFields.variable.path)
+    }
+
+    /** What starts the entry [entry], which follows a variable. */
+    fun runsWhen(entry: ResourceId): RunsWhen =
+        read(ValueLocation(resource = entry, path = VariableSubscriberFields.runsWhen.path)) as? RunsWhen ?: RunsWhen.ReadsDifferently
 
     /** The schedule of each entry that has one. One that cannot be read fails only for whoever asks for it. */
     val calendars: Map<ResourceId, Lazy<PublishedSchedule>> by lazy {
@@ -239,23 +289,30 @@ class ExecutionValues(
             .toMap()
 
     /**
-     * The moment [entry] waits for while [variable] holds [value], or null when it waits for nothing. It reads this
-     * publication alone, so the same value always gives the same moment.
+     * The moment [entry] waits for while [variable] reads as [row], or null when it waits for nothing. It reads this
+     * publication alone, so the same row always gives the same moment.
      */
     fun deadline(
         entry: ResourceId,
         variable: ResourceId,
-        value: Any,
+        row: ReadRow,
     ): Instant? =
         read { reads ->
             val at = ValueLocation(resource = entry, path = DeadlineSubscriberFields.deadline.path)
             val environment = environment(reads)
-            when (val answer = reads.answerFor(at, readsRows = false) { reads.whole(variable, value, environment, this) }) {
+            when (val answer = reads.answerFor(at, readsRows = false) { reads.whole(variable, row, environment, this) }) {
                 is Evaluation.Value -> environment.force(answer.value) as Instant?
                 is Evaluation.Failed -> error("The deadline of ${nameOf(entry)} could not be read: ${answer.reason}")
                 Evaluation.NotEvaluated -> error("The deadline of ${nameOf(entry)} could not be read: its formula has a problem")
             }
         }
+
+    private val configurations by lazy {
+        records.entries.singleOrNull { it.value.configuration.definition == ConfigurationsDefinition.id }?.key
+    }
+
+    /** The priority of the entry [resource], from the closest configuration that sets it. */
+    fun priorityOf(resource: ResourceId): Int = configurations?.let { read { reads -> reads.read(PriorityOf(it, resource)) } } ?: 0
 
     /** The name a creator gave [resource], or its id when it has none. */
     fun nameOf(resource: ResourceId): String = read { reads -> environment(reads).resourceName(resource.toResourceId()) }
@@ -264,13 +321,14 @@ class ExecutionValues(
 
     /**
      * One run at [now], whose fields roll from [rolls]. It owns its graph and its tracked row callback. Cached publications
-     * never retain a transaction view.
+     * never retain a transaction view. [toldThen] is what was told of a row at the moment the run is about.
      */
     fun withStoredRows(
         now: Instant?,
         rolls: FormulaRun = FormulaRun.Once,
+        toldThen: Map<Place, ToldOverrides?> = emptyMap(),
         stored: RowReader,
-    ): ExecutionValues = run(now, rolls, stored)
+    ): ExecutionValues = run(now, rolls, stored, toldThen = toldThen)
 
     /** The same publication for one run, which reads its rows through [stored] or as [tx] has changed them so far. */
     private fun run(
@@ -278,6 +336,8 @@ class ExecutionValues(
         rolls: FormulaRun = FormulaRun.Once,
         stored: RowReader? = null,
         tx: ThingTransaction? = null,
+        taken: Map<String, DataValue?>? = null,
+        toldThen: Map<Place, ToldOverrides?> = emptyMap(),
     ) = ExecutionValues(
         records,
         exports,
@@ -293,6 +353,9 @@ class ExecutionValues(
         rolls,
         outputs,
         literals,
+        taken,
+        toldThen,
+        publication ?: this,
     )
 
     fun read(
@@ -447,11 +510,39 @@ class ExecutionValues(
         }
     }
 
+    /** What the formula at [site] was given when its entry ran, from the [inputs] that were captured there. */
+    context(_: QueryReads<ValueSource>)
+    private fun captured(
+        inputs: Map<String, String>,
+        site: FormulaSite,
+        checked: CheckedChanges,
+        environment: SourceEvaluationEnvironment,
+    ): Map<String, Any?> {
+        val undeclared = checked.formula.reads.undeclaredSlots
+        undeclared.forEach {
+            require(it.name in inputs || it.mayBeAbsent) { "Nothing was captured for ${it.name}" }
+        }
+        return (site.given + undeclared).filter { it.name in inputs || it.mayBeAbsent }.associate { slot ->
+            val input = inputs[slot.name] ?: return@associate slot.name to null
+            val saved = PortableValue.serializer.fromJsonCode(input)
+            require(slot.takes(saved.actualType)) { "Changed captured input type ${slot.name}" }
+            val checkedType = (catalog.resolve(slot.type) as Resolution.Ready).value
+            val complete = checkedType.complete(saved.payload) as? CompletenessResult.Complete
+            requireNotNull(complete) { "Invalid captured input ${slot.name}" }
+            val binding = binding(slot.type)
+            val given = binding.toValueAny(binding.decode(complete.value), environment)
+            slot.name to slot.readable(given, site.at, environment)
+        }
+    }
+
     @OptIn(GeneratedSdkApi::class)
     fun apply(
-        tx: ThingTransaction,
+        write: ThingTransaction,
         operation: Changes,
     ) = read { reads ->
+        // Only changes that a server tried have a seed. Others run here for the first time.
+        val tried = operation.seed.isNotEmpty()
+        val tx = if (tried) write.seededWith(operation.seed) else write
         val resource = ResourceId(value = operation.resource)
         val path = ValuePath.serializer.fromJsonCode(operation.path)
         val site =
@@ -459,25 +550,10 @@ class ExecutionValues(
                 ?: error("Changes field is unavailable")
         val checked = CheckedChanges(checkNotNull(reads.read(CheckFormula(site.at))))
         val environment = SourceEvaluationEnvironment(reads)
-        val undeclared = checked.formula.reads.undeclaredSlots
-        val slots = site.given + undeclared
-        undeclared.forEach {
-            require(it.name in operation.inputs || it.mayBeAbsent) { "Nothing was captured for ${it.name}" }
-        }
-        val locals =
-            slots.filter { it.name in operation.inputs || it.mayBeAbsent }.associate { slot ->
-                val input = operation.inputs[slot.name] ?: return@associate slot.name to null
-                val saved = PortableValue.serializer.fromJsonCode(input)
-                require(slot.takes(saved.actualType)) { "Changed captured input type ${slot.name}" }
-                val checkedType = (catalog.resolve(slot.type) as Resolution.Ready).value
-                val complete = checkedType.complete(saved.payload) as? CompletenessResult.Complete
-                requireNotNull(complete) { "Invalid captured input ${slot.name}" }
-                val binding = binding(slot.type)
-                val given = binding.toValueAny(binding.decode(complete.value), environment)
-                slot.name to with(reads) { slot.readable(given, site.at, environment) }
-            }
+        val locals = with(reads) { captured(operation.inputs, site, checked, environment) }
         // A named export can itself name a variable. Its memoized answer is valid only until the next assignment.
-        val view = within(tx)
+        val taken = operation.overridden.mapValues { (_, value) -> value.ifEmpty { null }?.let(DataValue.serializer::fromJsonCode) }
+        val view = run(tx.now, tx = tx, taken = taken.takeIf { tried })
         GraphWork.counted(record = {}) { work ->
             val rows = StoredVariableRows(this, tx, reads, environment, locals, view.environment(view.graph.pin(work), locals))
             val left =
@@ -567,11 +643,20 @@ class ExecutionValues(
         when (name) {
             KEPT_VALUE -> {
                 val holdsOne = holdsOf(variable) is VariableHolds.One
-                if (holdsOne) whole(variable, write.value, environment, this@ExecutionValues) else environment.thingValue(write.place)
+                if (holdsOne) {
+                    whole(
+                        variable,
+                        ReadRow(write.value),
+                        environment,
+                        this@ExecutionValues,
+                    )
+                } else {
+                    environment.thingValue(write.place)
+                }
             }
 
             PREVIOUS_VALUE -> {
-                whole(variable, write.previous, environment, this@ExecutionValues)
+                whole(variable, ReadRow(write.previous), environment, this@ExecutionValues)
             }
 
             else -> {
@@ -586,23 +671,33 @@ class ExecutionValues(
      */
     private fun QueryReads<ValueSource>.whole(
         variable: ResourceId,
-        row: Any?,
+        row: ReadRow,
         environment: SourceEvaluationEnvironment,
         view: ExecutionValues,
-    ): Any? =
-        when (val holds = holdsOf(variable)) {
+    ): Any? {
+        val told = row.told?.values.orEmpty()
+        return when (val holds = holdsOf(variable)) {
             is VariableHolds.One -> {
-                view.filled(variable, row)?.let { binding(holds.type).toValueAny(it, environment) }
+                val overridden = told[holds.id]
+                if (overridden != null) {
+                    overridden.read().toFormulaValue(holds.type, holds.default, catalog)
+                } else {
+                    view.filled(variable, row.saved)?.let { binding(holds.type).toValueAny(it, environment) }
+                }
             }
 
             is VariableHolds.Things -> {
-                val filled = view.filled(variable, row) as StoredFields
+                val filled = view.filled(variable, row.saved) as StoredFields
                 RecordValue(
                     fieldsType(variable),
-                    holds.fields.associate { it.name to filled.values.getValue(it.id).toFormulaValue(it.type, it.default, catalog) },
+                    holds.fields.associate { field ->
+                        val value = told[field.id]?.read() ?: filled.values.getValue(field.id)
+                        field.name to value.toFormulaValue(field.type, field.default, catalog)
+                    },
                 )
             }
         }
+    }
 
     private fun QueryReads<ValueSource>.holdsOf(variable: ResourceId): VariableHolds =
         checkNotNull(read(HoldsOf(variable))) { "${nameOf(variable)} holds nothing" }
@@ -630,8 +725,8 @@ class ExecutionValues(
     /** What an event is given for a change of the row at [place] from [before] to [after]. */
     fun changed(
         place: Place,
-        before: Any?,
-        after: Any?,
+        before: ReadRow,
+        after: ReadRow,
     ): FollowedValues =
         read { reads ->
             val variable = checkNotNull(place.variable())
@@ -643,13 +738,13 @@ class ExecutionValues(
     /** What an event is given once a moment has passed that the [row] at [place] says. */
     fun passed(
         place: Place,
-        row: Any?,
+        row: ReadRow,
     ): FollowedValues = read { reads -> followed(momentType(checkNotNull(place.variable())), reads.kept(place, row, environment(reads))) }
 
     /** Each key of the row at [place], and the value it holds as [row], or the thing whose fields those are. */
     private fun QueryReads<ValueSource>.kept(
         place: Place,
-        row: Any?,
+        row: ReadRow,
         environment: SourceEvaluationEnvironment,
     ): Map<String, Any?> {
         val variable = checkNotNull(place.variable())
@@ -665,7 +760,7 @@ class ExecutionValues(
     /** What [whole] gives, as Kotlin holds it. */
     private fun QueryReads<ValueSource>.nativeWhole(
         variable: ResourceId,
-        row: Any?,
+        row: ReadRow,
         environment: SourceEvaluationEnvironment,
     ): Any? {
         val type = holdsOf(variable).let { if (it is VariableHolds.One) it.type else fieldsType(variable) }
@@ -701,16 +796,39 @@ class ExecutionValues(
         }
 
     /**
-     * The ids of the fields that differ between two rows of a variable, which both hold the default of what was not written.
-     * Null is a value without fields, which changes as a whole.
+     * The ids of the fields of [variable] that read differently in two rows, which both hold the default of what was not
+     * written. A value without fields has no text as its id.
      */
     fun changedFields(
-        before: Any?,
-        after: Any?,
-    ): Set<String>? {
-        if (before !is StoredFields || after !is StoredFields) return null
-        return (before.values.keys + after.values.keys).filterTo(linkedSetOf()) { before.values[it] != after.values[it] }
+        variable: ResourceId,
+        before: ReadRow,
+        after: ReadRow,
+    ): Set<String> {
+        val earlier = asRead(variable, before)
+        val later = asRead(variable, after)
+        return (earlier.keys + later.keys).filterTo(linkedSetOf()) { earlier[it] != later[it] }
     }
+
+    /** What each field of [variable] reads as in the [row], which holds every default. */
+    private fun asRead(
+        variable: ResourceId,
+        row: ReadRow,
+    ): Map<String, DataValue?> {
+        val saved =
+            when (val holds = read { it.holdsOf(variable) }) {
+                is VariableHolds.One -> mapOf(holds.id to row.saved?.let(binding(holds.type)::encode))
+                is VariableHolds.Things -> (row.saved as StoredFields).values
+            }
+        return saved.mapValues { (id, value) ->
+            row.told
+                ?.values
+                ?.get(id)
+                ?.read() ?: value
+        }
+    }
+
+    /** Where the row of the variable is that [place] tells about, or [place] itself when that is one. Null is any other row. */
+    fun rowOfVariable(place: Place): Place? = place.takeIf { it.variable() != null } ?: toldAbout(place)
 
     /** Whether a call given [inputs] can be refused, on any branch. One whose changes are gone is left to the realm. */
     fun canRefuse(inputs: StoredInputs): Boolean =
@@ -721,7 +839,8 @@ class ExecutionValues(
             val path = ValuePath.serializer.fromJsonCode(changes.path)
             val site = reads.read(FormulasOf(ResourceId(value = changes.resource))).singleOrNull { it.holder.path == path && it.changes }
             val checked = site?.let { reads.read(CheckFormula(it.at)) }?.let(::CheckedChanges) ?: return@read true
-            checked.guarded || checked.drops || checked.writes.any { hasRequirements(it.toSkir()) }
+            // What overrides made of a variable is missing when something was saved after the changes were tried.
+            changes.seed.isNotEmpty() || checked.guarded || checked.drops || checked.writes.any { hasRequirements(it.toSkir()) }
         }
 
     /** Every variable with a requirement, which can refuse a change of it. */

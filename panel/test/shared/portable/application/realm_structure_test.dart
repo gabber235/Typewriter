@@ -37,6 +37,14 @@ void main() {
     );
   });
 
+  test("a value of the game is not creatable, as the realm creates it", () {
+    final withGame = CheckedEditorCatalog(
+      (catalog.snapshot.toMutable()..gameValue = libraryType("cue")).toFrozen(),
+    );
+    expect(withGame.creatableTypes, isNot(contains(libraryType("cue"))));
+    expect(withGame.creatableTypes, contains(libraryType("track")));
+  });
+
   test("creation templates are keyed by creatable types", () {
     expect(
       catalog.resourceCreationTemplate(libraryType("book")),

@@ -58,7 +58,6 @@ void main() {
           bookId: null,
           name: "Original",
           chapter: "Introduction",
-          priority: 0,
         ),
       ],
     ),

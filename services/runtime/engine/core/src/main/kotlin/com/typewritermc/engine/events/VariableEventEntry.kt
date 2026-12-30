@@ -5,6 +5,7 @@ import com.typewritermc.authoring.orNull
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Rule
+import com.typewritermc.events.RunsWhen
 import com.typewritermc.events.StartsOnServer
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.SubscribedEvent
@@ -29,7 +30,7 @@ import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 
 /**
- * Runs its changes on the realm for every change of [variable], a clear included, while [condition] holds and the book
+ * Runs its changes on the realm for every change of [variable] that [runsWhen] means, while [condition] holds and the book
  * applies to its player, who is the key called `protagonist`. Without one there is nobody to ask. Afterwards it starts its
  * links with the keys, the value and the previous one: for that player, or once on one server. `C` is the record of those.
  *
@@ -42,6 +43,7 @@ data class VariableEventEntry<C, T>(
     override val name: String,
     override val placement: GraphPlacement,
     override val variable: Ref<VariableLinks.Subscriber, StoredVariable>,
+    override val runsWhen: RunsWhen = RunsWhen.ReadsDifferently,
     override val condition: Var<Boolean, VariableContext<T>> = Var.Value(true),
     override val triggers: List<Link> = emptyList(),
     override val changes: Var<Changes, VariableContext<T>> = Var.Value(Changes.NONE),

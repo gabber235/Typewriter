@@ -140,10 +140,19 @@ struct FormulaTextPart(84160009) {
   from: string? = 2;
 }
 
+/// The text at span reads something its author may not expect, which message tells. Nothing is wrong with it. With other in
+/// its place the formula reads what they may want instead.
+struct FormulaTextNote(84160010) {
+  span: FormulaTextSpan = 0;
+  message: string = 1;
+  other: string = 2;
+}
+
 /// parts can lie in each other; the shortest one around a place says what stands there.
-struct FormulaExplanation(84160010) {
+struct FormulaExplanation(84160011) {
   problems: [FormulaTextProblem] = 0;
   parts: [FormulaTextPart] = 1;
+  notes: [FormulaTextNote] = 2;
 }
 
 /// What is wrong with source and what its parts are, read as CompleteFormula reads it.
@@ -165,7 +174,7 @@ method ExplainFormula(
 /// Lets the formula have a value for certain that only some ways to its entry bring. Each entry of asked gets an input
 /// called name for it, and the formula then reads as text. A link that has the value fills it in. Each of waiting is a
 /// link that has not, so its author still says what the value is there. Nothing is saved until edit is committed.
-struct FormulaInputFix(84160011) {
+struct FormulaInputFix(84160012) {
   name: string = 0;
   asked: [ResourceId] = 1;
   waiting: [ValueLocation] = 2;
@@ -175,7 +184,7 @@ struct FormulaInputFix(84160011) {
 
 /// One for each such value, in the order the formula reads them. A value has none where an entry that needs an input
 /// cannot have one.
-struct FormulaInputFixes(84160012) {
+struct FormulaInputFixes(84160013) {
   items: [FormulaInputFix] = 0;
 }
 

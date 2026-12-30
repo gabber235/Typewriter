@@ -123,6 +123,32 @@ final class FormulaExplanations extends ChangeNotifier {
     _ => null,
   };
 
+  /// What the author of the text as it is now may not expect of it.
+  Iterable<skir.FormulaTextNote> get notes => switch (_answer) {
+    (:final source, :final means) when source == text.text => means.notes,
+    _ => const [],
+  };
+
+  /// Writes the other text of [note] in its place, as if the user typed it, so
+  /// it is saved and undone like any other typing.
+  void take(skir.FormulaTextNote note) {
+    final field = focus.context;
+    if (field == null || !notes.contains(note)) return;
+    final range = TextRange(start: note.span.start, end: note.span.end);
+    Actions.invoke(
+      field,
+      ReplaceTextIntent(
+        text.value.copyWith(
+          selection: TextSelection.collapsed(offset: range.end),
+        ),
+        note.other,
+        range,
+        SelectionChangedCause.keyboard,
+      ),
+    );
+    focus.requestFocus();
+  }
+
   /// Asks again after the formula came to mean something else, which its text
   /// need not show.
   void refresh() {

@@ -1,8 +1,11 @@
 package com.typewritermc.engine.paper
 
+import com.typewritermc.authoring.of
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.engine.observation.publicationReports
 import com.typewritermc.engine.pages.Variable
+import com.typewritermc.events.Overridable
+import com.typewritermc.game.GameValueFields
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.PrincipalId
@@ -23,11 +26,14 @@ import com.typewritermc.realm.testing.RemoteSetupEditor
 import com.typewritermc.services.libs.communicator.contract.UnaryContract
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.setup.Setup
+import com.typewritermc.setup.SetupHandle
 import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.Settable
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.testing.gamebridge.SelectPlaytestGate
 import com.typewritermc.testkit.setup.SetupApplier
+import com.typewritermc.types.toSkir
+import com.typewritermc.types.unwrapNamed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,6 +55,7 @@ import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.stored.SubmittedCall
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.PublicationId
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.watch.ContentReport
 import java.nio.file.Path
@@ -100,6 +107,14 @@ internal class StackAuthor private constructor(
 
     /** The value the stack's Realm holds at [at] now, published or not. */
     suspend fun saved(at: ValueLocation): DataValue? = editing.withLock { editor.saved(at) }
+
+    /** The one thing of the game of [type] the stack's Realm has. */
+    suspend fun gameThing(type: TypeDefinitionId): GameThing {
+        val id = editing.withLock { editor.edit("find") { sectionId(type) } }
+        val thing = checkNotNull(id) { "The stack's Realm has no $type; is its extension loaded?" }
+        val keys = saved(ValueLocation.of(thing.toSkir(), GameValueFields.keys.path))?.unwrapNamed() as DataValue.ListValueWrapper
+        return GameThing(SetupHandle(thing), keys.value.items.map { it.id.value })
+    }
 
     /** What this author sees of the value at [at] now. A server fills it only while that still holds. */
     suspend fun seen(at: ValueLocation): FieldEditBasis = editing.withLock { editor.basisOf(at) }
@@ -383,3 +398,9 @@ internal class StackAuthor private constructor(
 
 /** What the game engine has reported to the realm for this deployment. */
 suspend fun <R : ServerReport> reported(report: (Engine) -> Settable<R>): R = StackAuthor.shared().reported(report)
+
+/** Something the game has a value for: its [handle], and the ids of its [keys] in order, by which an override names them. */
+class GameThing(
+    val handle: SetupHandle<Overridable>,
+    val keys: List<String>,
+)

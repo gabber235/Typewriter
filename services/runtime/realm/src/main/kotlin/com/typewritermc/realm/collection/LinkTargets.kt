@@ -4,12 +4,15 @@ import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.edit.matches
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.usableBy
+import com.typewritermc.realm.formula.concernsOverrides
+import com.typewritermc.realm.formula.letsOverride
 import com.typewritermc.realm.search.rankedResources
 import com.typewritermc.realm.search.reachedFrom
 import com.typewritermc.realm.search.resourcesAmong
 import com.typewritermc.types.isAcyclic
 import com.typewritermc.types.widest
 import skirout.editor.v1.authoring_facts.TraversalDirection
+import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.collection.LinkTargetCollection
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -46,7 +49,8 @@ internal fun AuthoringView.readLinkTargets(
 /**
  * The resources of [among], or of the whole view when it is null, that fit the slot at [link] and the other end of its
  * relation. Those a link to would close a cycle of an acyclic relation are left out: the ones that already lead to the
- * link's own resource, and that resource itself. So is what belongs to a book that is not imported there.
+ * link's own resource, and that resource itself. So is what belongs to a book that is not imported there, and what an
+ * override can not be linked to, as its findings would say.
  */
 private fun AuthoringView.legalTargets(
     link: ValueLocation,
@@ -75,5 +79,24 @@ private fun AuthoringView.legalTargets(
                 id !in closing &&
                     accepted.getOrPut(record.configuration) { record.matches(slot.target, types) && record.matches(otherEnd, types) }
             }.keys
-    return usableBy(link.resource, fitting, slot.endpoint)
+    return overridable(relation, usableBy(link.resource, fitting, slot.endpoint)) { other ->
+        if (linksOut) link.resource to other else other to link.resource
+    }
+}
+
+/** Those of [usable] that an override can be linked to through [relation], each at the [ends] a link to it would have. */
+private fun AuthoringView.overridable(
+    relation: RelationContract,
+    usable: Set<ResourceId>,
+    ends: (ResourceId) -> Pair<ResourceId, ResourceId>,
+): Set<ResourceId> {
+    if (!relation.concernsOverrides()) return usable
+    return read { reads ->
+        with(reads) {
+            usable.filterTo(linkedSetOf()) { other ->
+                val (first, second) = ends(other)
+                relation.letsOverride(first, second)
+            }
+        }
+    }
 }

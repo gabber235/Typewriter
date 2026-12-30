@@ -198,6 +198,15 @@ class _CompletedField extends HookWidget {
               field.inputFocusNode.requestFocus();
             },
           ),
+        for (final note in explanations.notes)
+          Padding(
+            padding: EdgeInsets.only(top: context.spacing.space1),
+            child: FormulaFixButton(
+              label: "Use ${note.other}",
+              detail: note.message,
+              onPressed: () => explanations.take(note),
+            ),
+          ),
       ],
     );
   }

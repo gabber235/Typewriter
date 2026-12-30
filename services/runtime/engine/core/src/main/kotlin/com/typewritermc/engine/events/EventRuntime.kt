@@ -27,10 +27,14 @@ import com.typewritermc.engine.live.LiveSubject
 import com.typewritermc.engine.live.LiveWriters
 import com.typewritermc.engine.live.Producer
 import com.typewritermc.engine.live.Rechecks
+import com.typewritermc.engine.live.ShownOn
+import com.typewritermc.engine.live.ShownValues
 import com.typewritermc.engine.live.WatchedFormulas
+import com.typewritermc.engine.live.live
 import com.typewritermc.engine.observation.EngineObservation
 import com.typewritermc.engine.observation.ObservationTarget
 import com.typewritermc.engine.observation.OwnAnswers
+import com.typewritermc.engine.overrides.LongerOverrides
 import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.sources
@@ -233,7 +237,8 @@ class EventRuntime(
         LiveProducers(
             liveProducers(),
             parts.values.computed,
-            parts.values.derived.map { LiveDerive(it, parts.values.live) } + WatchedFormulas.of(parts.values.live),
+            parts.values.derived.map { LiveDerive(it, parts.values.live) } +
+                WatchedFormulas.of(parts.values.live) + ShownValues.of(parts.values.live),
             parts.values.live,
         )
 
@@ -266,7 +271,18 @@ class EventRuntime(
     private val presence = PresenceFollow()
     private val sessions = SessionEvents(graph, parts.handlers, bindings, shapes, ::wants, fire = ::startHere)
 
-    private val liveEvents = LiveEvents(graph, afters + verdicts, parts.values.live, bindings, shapes, fire = ::tellNow)
+    private val liveEvents =
+        LiveEvents(
+            graph,
+            (afters + verdicts).live(parts.values.live),
+            bindings,
+            shapes,
+            ShownOn(parts.values.live, clock, scope, rechecks::request),
+            fire = ::tellNow,
+        )
+
+    private val telling = stored?.telling(graph)
+    private val longer = LongerOverrides(graph, clock, scope, rechecks::request)
 
     /** What the rules here want of the sources of other engines. */
     private val ruleWants =
@@ -395,7 +411,11 @@ class EventRuntime(
     init {
         val sampled = if (chains.ticked) emptyList() else listOf(::sampleOnWorker)
         answering = graph.answerOn(scope, rechecks::during)
-        rechecks.start(scope, sampled + listOf({ demandAnew(graph) }, liveEvents::settle) + listOfNotNull(observation?.let { it::settle }))
+        rechecks.start(
+            scope,
+            sampled + listOf({ demandAnew(graph) }, longer::settle, liveEvents::settle) +
+                listOfNotNull(telling?.let { it::settle }, observation?.let { it::settle }),
+        )
         evidence.moved = ::followEvidence
     }
 
@@ -549,6 +569,8 @@ class EventRuntime(
         rechecks.close()
         answering.close()
         liveEvents.close()
+        telling?.close()
+        longer.close()
         following.close()
         reading.cancel()
         sessions.close()
@@ -1724,7 +1746,7 @@ class EventRuntime(
         }
 
     private companion object {
-        /** The priority of a handler's verdict when no entry gave it: below every page. */
+        /** The priority of a handler's verdict when no entry gave it: below every entry. */
         const val EXTENSION_PRIORITY = Int.MIN_VALUE
 
         val NO_RULE = failed("no_rule", "Nothing on the server reacts to this now.")

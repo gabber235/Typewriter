@@ -49,7 +49,6 @@ import com.typewritermc.testing.routes.fixtureGraphPage
 import com.typewritermc.testing.routes.fixtureTimelineEntry
 import com.typewritermc.testing.routes.fixtureTimelinePage
 import com.typewritermc.testing.routes.name
-import com.typewritermc.testing.routes.priority
 import com.typewritermc.types.fieldMap
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
@@ -98,17 +97,14 @@ val ResourceOperationRoutesTest by testSuite {
                         listOf(
                             pages.fixtureTimelinePage("first") {
                                 chapter(HierarchyPath.parse("intro"))
-                                priority(100)
                                 handle
                             },
                             pages.fixtureTimelinePage("second") {
                                 chapter(HierarchyPath.parse("intro"))
-                                priority(1)
                                 handle
                             },
                             pages.fixtureTimelinePage("other") {
                                 chapter(HierarchyPath.parse("outro"))
-                                priority(77)
                                 handle
                             },
                         )
@@ -120,12 +116,10 @@ val ResourceOperationRoutesTest by testSuite {
                             listOf(
                                 pages.fixtureTimelinePage("resident") {
                                     chapter(HierarchyPath.parse("intro"))
-                                    priority(9)
                                     handle
                                 },
                                 pages.fixtureTimelinePage("peer") {
                                     chapter(HierarchyPath.parse("outro"))
-                                    priority(3)
                                     handle
                                 },
                             )
@@ -147,13 +141,11 @@ val ResourceOperationRoutesTest by testSuite {
                     val (canvas, residentEntry) =
                         pages.fixtureGraphPage("canvas") {
                             name("Page 1")
-                            priority(1)
                             handle to elements.fixtureGraphEntry("resident-entry") { placement = GraphPlacement(0, 0, 2, 2) }
                         }
                     val (timeline, timelineEntry) =
                         pages.fixtureTimelinePage("timeline") {
                             name("Page 2")
-                            priority(2)
                             handle to elements.fixtureTimelineEntry("timeline-entry") { placement = TimelineEntryPlacement(0) }
                         }
                     Canvas(handle, graph, canvas, timeline, graphEntry, residentEntry, timelineEntry)
@@ -208,7 +200,7 @@ val ResourceOperationRoutesTest by testSuite {
         }
     }
 
-    test("moving pages to another book keeps their chapters and priorities") {
+    test("moving pages to another book keeps their chapters") {
         withSetup(shelves, catalog = routeFixtureCatalog) { (destination, moved, residents) ->
             val before = resources
 
@@ -227,7 +219,6 @@ val ResourceOperationRoutesTest by testSuite {
                 val id = page.resource
                 saved.getValue(id).link("book") shouldBe destination.resource
                 saved.getValue(id).value("chapter") shouldBe before.getValue(id).value("chapter")
-                saved.getValue(id).value("priority") shouldBe before.getValue(id).value("priority")
             }
             saved.getValue(destination.resource).links("pages") shouldContainAll (residents + moved).map { it.resource }
         }

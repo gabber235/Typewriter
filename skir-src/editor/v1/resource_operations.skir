@@ -254,6 +254,10 @@ struct InspectorExpansion(84200028) {
 struct InspectorLayer(84200029) {
   at: ValueLocation? = 0;
   value: DataValue = 1;
+  /// A layer with a condition only counts while that holds, and else the next one does.
+  during: DataValue? = 2;
+  /// The book the layer comes from, where that says something.
+  book: ResourceId? = 3;
 }
 
 /// The path is relative to the contributed record. Layers are ordered with the winner first.

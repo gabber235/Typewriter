@@ -273,6 +273,16 @@ interface DynamicBuilder : AuthoredReads {
         keys: FieldPath? = null,
     )
 
+    /**
+     * Declares an export that overrides can change and nothing can write, such as the weather. [holds] is a field holding the
+     * [Holds] that says what it is without an override, and [keys] one holding the list of [Parameter] that say which value
+     * is meant.
+     */
+    fun given(
+        holds: FieldPath,
+        keys: FieldPath,
+    )
+
     /** What the formulas of one own field can see. It wins over every container's contents. */
     fun scope(
         field: FieldPath,

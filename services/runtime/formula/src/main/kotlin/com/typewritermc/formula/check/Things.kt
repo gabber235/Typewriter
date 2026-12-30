@@ -42,30 +42,41 @@ internal fun Checker.writtenBy(
     target: CheckedExpression,
     span: TextSpan,
 ): ResourceId? {
-    when (target) {
-        is ResourceRead -> {
-            if (target.id in writable.orEmpty()) {
-                val fields = environment.reference(target.id)?.fields ?: return target.id
-                val field = fields.keys.firstOrNull() ?: "field"
-                report(
-                    span,
-                    "formula_thing_replaced",
-                    "A thing is changed one field at a time, as in `${written(target.span)}.$field = ...`",
-                )
-                return null
-            }
-        }
-
-        is ThingRead -> {
-            if (!target.isKey) return target.variable
-            report(span, "formula_key_written", "`${target.name}` is a key: it says which one this is, so it never changes")
-            return null
-        }
-
-        else -> {
-            Unit
-        }
+    val asked = (target as? ResourceRead)?.asked ?: (target as? ThingRead)?.asked
+    if (asked != null) {
+        val whole = written(target.span).removeSuffix(".${asked.word}")
+        report(span, "formula_not_writable", "A change is always to what is saved, so write `$whole` without `.${asked.word}`")
+        return null
     }
-    if (target !is Invalid) report(span, "formula_not_writable", "Only a stored variable can be changed here")
+    if (target is ResourceRead && target.id in writable.orEmpty()) return wholeWritten(target, span)
+    if (target is ThingRead && !target.isKey) return target.variable
+    refuse(target, span)
     return null
+}
+
+/** The variable [target] names, or null once it is reported that a thing is not changed as a whole. */
+private fun Checker.wholeWritten(
+    target: ResourceRead,
+    span: TextSpan,
+): ResourceId? {
+    val fields = environment.reference(target.id)?.fields ?: return target.id
+    val field = fields.keys.firstOrNull() ?: "field"
+    val message = "A thing is changed one field at a time, as in `${written(target.span)}.$field = ...`"
+    report(span, "formula_thing_replaced", message)
+    return null
+}
+
+/** Reports why nothing can write [target]. */
+private fun Checker.refuse(
+    target: CheckedExpression,
+    span: TextSpan,
+) {
+    if (target is ThingRead) {
+        report(span, "formula_key_written", "`${target.name}` is a key: it says which one this is, so it never changes")
+    } else if (target is ResourceRead && environment.reference(target.id)?.ofGame == true) {
+        val message = "The game decides what `${written(target.span)}` is, so nothing can write it. An override can change it for a while."
+        report(span, "formula_not_writable", message)
+    } else if (target !is Invalid) {
+        report(span, "formula_not_writable", "Only a stored variable can be changed here")
+    }
 }

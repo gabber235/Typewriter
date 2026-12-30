@@ -41,16 +41,24 @@ val HoldsFindingsTest by testSuite {
                     holding("nameless", fields(number("", "a")), keyed("name" to textUse))
                     holding("twice", fields(number("bank", "a"), number("bank", "b")), keyed("name" to textUse))
                     holding("asKey", fields(number("name", "a")), keyed("name" to textUse))
+                    holding("asWord", fields(number("saved", "a")), keyed("name" to textUse))
                 }
             }
         withSetup(page, catalog = routeFixtureCatalog) { demo ->
             settle()
             for (name in listOf("fine", "empty")) errorsOn(demo.named(name)).shouldBeEmpty()
-            listOf("nameless", "twice", "asKey").associateWith { name -> errorsOn(demo.named(name)).map { it.code to it.message } } shouldBe
+            listOf("nameless", "twice", "asKey", "asWord").associateWith { name ->
+                errorsOn(demo.named(name)).map { it.code to it.message }
+            } shouldBe
                 mapOf(
                     "nameless" to listOf("field_name" to "A field needs a name."),
                     "twice" to listOf("field_name" to "Another field is already called `bank`."),
                     "asKey" to listOf("field_name" to "A key of this variable is already called `name`."),
+                    "asWord" to
+                        listOf(
+                            "field_name" to
+                                "`saved` right behind a variable says which value of it you want, so no field can be called that.",
+                        ),
                 )
         }
     }

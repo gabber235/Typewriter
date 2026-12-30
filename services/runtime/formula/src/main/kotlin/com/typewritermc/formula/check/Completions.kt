@@ -402,9 +402,17 @@ private fun Checker.memberOffers(
     val kept = (names.scopeNames() - known).mapNotNull { name -> keptOffer(name, receiver) }
     known += kept.map { it.label }
     val rows = everyRowOffer(target)?.takeIf { ALL !in known }
+    val asked = if (keeps(target)) ReadAs.entries.map { askedOffer(it, target.type) } else emptyList()
     val functions = (names.functionNames() - known).mapNotNull { name -> takingOffer(name, receiver) }
-    return (fields + given + listOfNotNull(engine) + kept + functions).map { it.copy(throughNull = throughNull) } + listOfNotNull(rows)
+    return (fields + given + listOfNotNull(engine) + kept + functions).map { it.copy(throughNull = throughNull) } + asked +
+        listOfNotNull(rows)
 }
+
+/** Asking a variable that holds a [type] for one value of it. */
+private fun askedOffer(
+    asked: ReadAs,
+    type: TypeUse,
+) = Offer(asked.word, CompletionKind.Value, if (asked == ReadAs.OVERRIDDEN) type.orNull() else type)
 
 /** The one variable or Definition called [name] that takes a [receiver] before its dot. */
 private fun Checker.keptOffer(

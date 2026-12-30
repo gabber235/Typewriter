@@ -100,7 +100,10 @@ val ConfigurationInspectorTest by testSuite {
             fun inspect(id: skirout.kernel.v1.resource_id.ResourceId) =
                 runtime.inspect(id, generation, WorkingObservation(realm.views.read { it.observationId })).single()
 
-            val available = inspect(section)
+            val available =
+                runtime
+                    .inspect(section, generation, WorkingObservation(realm.views.read { it.observationId }))
+                    .single { it.id.subjectType == style.appliedRecord }
             available.id.subjectType shouldBe style.appliedRecord
             available.sources shouldBe emptyList()
             val create =

@@ -21,6 +21,21 @@ final _means = skir.FormulaExplanation(
     skir.FormulaTextPart(span: _span(0, 13), type: "Int", from: null),
     skir.FormulaTextPart(span: _span(0, 6), type: "Player", from: "start"),
   ],
+  notes: [],
+);
+
+/// What a Realm says about `coins + 1` in changes, while an override changes
+/// what `coins` reads as.
+final _saved = skir.FormulaExplanation(
+  problems: [],
+  parts: [],
+  notes: [
+    skir.FormulaTextNote(
+      span: _span(0, 5),
+      message: "This reads what is saved.",
+      other: "coins.current",
+    ),
+  ],
 );
 
 /// A formula field that a Realm explains, with every text it asked about.
@@ -38,9 +53,11 @@ final class _Formula {
             complete: (_, _) async => const [],
             explain: (source) async {
               asked.add(source);
-              return source == "player + boun"
-                  ? _means
-                  : skir.FormulaExplanation.defaultInstance;
+              return switch (source) {
+                "player + boun" => _means,
+                "coins + 1" => _saved,
+                _ => skir.FormulaExplanation.defaultInstance,
+              };
             },
             child: FormulaCompletionField(
               text: "player + boun",
@@ -147,5 +164,22 @@ void main() {
     await mouse.moveTo(Offset.zero);
     await formula.panel.settle();
     expect(formula.explanation.lines, isNull);
+  });
+
+  testWidgets("one press writes what a note offers in place of what it is "
+      "about", (tester) async {
+    final formula = await _Formula.show(tester);
+    await formula.field.focus();
+    await formula.field.edit("coins + 1");
+    await formula.explanation.answered();
+    expect(formula.underlined, isEmpty);
+    expect(find.text("This reads what is saved."), findsOneWidget);
+
+    await formula.panel.tabTo("Use coins.current");
+    await formula.panel.press(LogicalKeyboardKey.enter);
+    await formula.explanation.answered();
+    expect(formula.field.value, "coins.current + 1");
+    expect(formula.field.isFocused, isTrue);
+    expect(find.text("Use coins.current"), findsNothing);
   });
 }

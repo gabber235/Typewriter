@@ -136,13 +136,13 @@ val EntryInputsTest by testSuite {
     test("a live value by its name alone is of the protagonist a variable is of, which the formula remembers") {
         val content =
             chain("inputs-live") {
-                val last = step("last", condition = reading("gameMode == Creative"))
-                val theirs = step("theirs", inputs = mapOf("protagonist" to player), condition = reading("gameMode == Creative"))
+                val last = step("last", condition = reading("health > 10.0"))
+                val theirs = step("theirs", inputs = mapOf("protagonist" to player), condition = reading("health > 10.0"))
                 mapOf(
                     "first" to step("first", inputs = mapOf("protagonist" to player), next = listOf(linkTo(last), linkTo(theirs))),
                     "last" to last,
                     "theirs" to theirs,
-                    "alone" to step("alone", condition = reading("gameMode == Creative")),
+                    "alone" to step("alone", condition = reading("health > 10.0")),
                 )
             }
         withSetup(content, catalog = chainCatalog) { entries ->
@@ -152,18 +152,18 @@ val EntryInputsTest by testSuite {
             errorsOn(alone).map { it.code to it.message } shouldBe
                 listOf(
                     "formula_context_unfillable" to
-                        "`gameMode` needs a `protagonist`, and nothing here gives one. Write whose it is, as in `someone.gameMode`",
+                        "`health` needs a `protagonist`, and nothing here gives one. Write whose it is, as in `someone.health`",
                 )
             errorCodesOn(last) shouldBe emptyList()
-            references(last) shouldBe listOf(TextSpan(0, 8) to first)
+            references(last) shouldBe listOf(TextSpan(0, 6) to first)
             errorCodesOn(theirs) shouldBe emptyList()
-            references(theirs) shouldBe listOf(TextSpan(0, 8) to theirs)
+            references(theirs) shouldBe listOf(TextSpan(0, 6) to theirs)
 
             commit(renameInput(first, "victim")).shouldBeCommitted()
 
             errorCodesOn(last) shouldBe emptyList()
-            displayOf(last) shouldBe "gameMode == Creative"
-            references(last) shouldBe listOf(TextSpan(0, 8) to first)
+            displayOf(last) shouldBe "health > 10.0"
+            references(last) shouldBe listOf(TextSpan(0, 6) to first)
         }
     }
 

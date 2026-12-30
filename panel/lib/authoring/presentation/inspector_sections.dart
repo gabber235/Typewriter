@@ -149,6 +149,14 @@ final class _InspectorSections extends HookWidget {
                         ),
                       ],
                     )
+                  else if (section.writer == skir.InspectorWriter.readOnly)
+                    _LayeredValue(
+                      key: ValueKey(field.path),
+                      document: binding.document,
+                      subject: binding.resource,
+                      field: field,
+                      openResource: openResource,
+                    )
                   else
                     _InspectorField(
                       key: ValueKey(field.path),
@@ -197,6 +205,105 @@ extension on skir.InspectorField {
     skir.PathSegment_fieldWrapper(:final value) => value.name.titleCase(),
     _ => "Value",
   };
+
+  /// What a person reads for [stored], one of the values of this field.
+  String summary(AuthoringDocument document, skir.DataValue? stored) {
+    if (stored == null) return "No value";
+    final value = stored.authoredPayload;
+    final formula = stored.authoredActualType == skir.formulaUse
+        ? stored
+        : stored.authoredField("formula");
+    if (formula?.authoredField("source")?.authoredString
+        case final expression?) {
+      return expression;
+    }
+    return switch (value) {
+      skir.DataValue.unfilled => "Unfinished",
+      skir.DataValue.null_ => "None",
+      skir.DataValue_stringValueWrapper(:final value) =>
+        value.isEmpty ? "Empty text" : value,
+      skir.DataValue_integerWrapper(:final value) => value,
+      skir.DataValue_floatWrapper(:final value) => value.toString(),
+      skir.DataValue_decimalWrapper(:final value) => value,
+      skir.DataValue_booleanWrapper(:final value) => value ? "On" : "Off",
+      skir.DataValue_listValueWrapper(:final value) ||
+      skir.DataValue_setValueWrapper(
+        :final value,
+      ) => "${value.items.length} items",
+      skir.DataValue_mapValueWrapper(:final value) =>
+        "${value.rows.length} entries",
+      _ => document.typeUseName(type),
+    };
+  }
+}
+
+/// Why something reads as it does: every value that can count, from the one
+/// with the last word down to what is there without any of them.
+final class _LayeredValue extends StatelessWidget {
+  const _LayeredValue({
+    required this.document,
+    required this.subject,
+    required this.field,
+    required this.openResource,
+    super.key,
+  });
+
+  final AuthoringDocument document;
+  final skir.ResourceId subject;
+  final skir.InspectorField field;
+  final ValueChanged<skir.ResourceId>? openResource;
+
+  String source(skir.ResourceId id, skir.ResourceId? book) => switch (book) {
+    final book? => "${document.nameOf(id)} in ${document.nameOf(book)}",
+    null => document.nameOf(id),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: context.spacing.space2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: context.spacing.space2,
+        children: [
+          Text(field.label, style: theme.textTheme.labelMedium),
+          for (final layer in field.layers)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  field.summary(document, layer.value),
+                  style: theme.textTheme.bodyLarge,
+                ),
+                if (layer.during case final during?)
+                  Text(
+                    "While ${field.summary(document, during)}",
+                    style: theme.textTheme.bodySmall,
+                  ),
+                if (layer.at?.resource case final id? when id != subject)
+                  InkWell(
+                    onTap: openResource == null
+                        ? null
+                        : () => openResource!(id),
+                    child: Text(
+                      source(id, layer.book),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    "What is saved, or this default",
+                    style: theme.textTheme.bodySmall,
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 final class _InspectorField extends HookWidget {
@@ -232,35 +339,6 @@ final class _InspectorField extends HookWidget {
     return record == null
         ? "Shared source"
         : binding.document.catalog.appearanceOf(record).label;
-  }
-
-  String summary(skir.DataValue? stored) {
-    if (stored == null) return "No value";
-    final value = stored.authoredPayload;
-    final formula = stored.authoredActualType == skir.formulaUse
-        ? stored
-        : stored.authoredField("formula");
-    if (formula?.authoredField("source")?.authoredString
-        case final expression?) {
-      return expression;
-    }
-    return switch (value) {
-      skir.DataValue.unfilled => "Unfinished",
-      skir.DataValue.null_ => "None",
-      skir.DataValue_stringValueWrapper(:final value) =>
-        value.isEmpty ? "Empty text" : value,
-      skir.DataValue_integerWrapper(:final value) => value,
-      skir.DataValue_floatWrapper(:final value) => value.toString(),
-      skir.DataValue_decimalWrapper(:final value) => value,
-      skir.DataValue_booleanWrapper(:final value) => value ? "On" : "Off",
-      skir.DataValue_listValueWrapper(:final value) ||
-      skir.DataValue_setValueWrapper(
-        :final value,
-      ) => "${value.items.length} items",
-      skir.DataValue_mapValueWrapper(:final value) =>
-        "${value.rows.length} entries",
-      _ => binding.document.typeUseName(field.type),
-    };
   }
 
   /// Whether [layer] comes from another resource that can be opened.
@@ -377,7 +455,7 @@ final class _InspectorField extends HookWidget {
                   children: [
                     Text(field.label, style: theme.textTheme.labelMedium),
                     Text(
-                      summary(first?.value),
+                      field.summary(binding.document, first?.value),
                       style: theme.textTheme.bodyLarge,
                     ),
                     if (first != null) origin(first, focus: originLink),
@@ -428,7 +506,10 @@ final class _InspectorField extends HookWidget {
                 padding: EdgeInsets.only(left: context.spacing.space3),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Text(summary(layer.value)), origin(layer)],
+                  children: [
+                    Text(field.summary(binding.document, layer.value)),
+                    origin(layer),
+                  ],
                 ),
               ),
         ],

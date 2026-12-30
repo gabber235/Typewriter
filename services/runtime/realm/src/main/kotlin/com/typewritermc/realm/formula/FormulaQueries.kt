@@ -7,7 +7,6 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.FieldPath
 import com.typewritermc.authoring.GeneratedSdkApi
-import com.typewritermc.authoring.append
 import com.typewritermc.authoring.boundCollectionPath
 import com.typewritermc.authoring.boundPath
 import com.typewritermc.authoring.field
@@ -169,7 +168,18 @@ private class HookRun(
         keys: FieldPath?,
     ) {
         if (item != null) return
-        export = CompiledExport.StoredWrapper(StoredExport(holds = holds.path, requirements = requirements?.path, keys = keys?.path))
+        export =
+            CompiledExport.StoredWrapper(
+                StoredExport(holds = holds.path, requirements = requirements?.path, keys = keys?.path, given = false),
+            )
+    }
+
+    override fun given(
+        holds: FieldPath,
+        keys: FieldPath,
+    ) {
+        if (item != null) return
+        export = CompiledExport.StoredWrapper(StoredExport(holds = holds.path, requirements = null, keys = keys.path, given = true))
     }
 
     override fun exports(block: ExportBuilder.() -> Unit) {

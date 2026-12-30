@@ -183,17 +183,18 @@ private fun SetupEdit.ownerOf(part: SetupPart): ResourceId =
 
 /** The record an author's create would carry for [part], with its owner link left for the insert to fill. */
 private fun SetupEdit.record(part: SetupPart): AuthoringRecord {
-    val held = part.assigned.mapNotNull { (name, value) -> (value as? SetupHolds)?.let { name to it } }.toMap()
+    val chosen = part.assigned.mapNotNull { (name, value) -> (value as? SetupChosen)?.let { name to it } }.toMap()
+    val held = chosen.filterValues { it is SetupHolds }
     val staged =
-        held.entries.fold(declaring(part)) { into, (name, holds) ->
-            into.with(name, encoder(part.id, declaring(part)).encode(holds))
+        chosen.entries.fold(declaring(part)) { into, (name, value) ->
+            into.with(name, encoder(part.id, declaring(part)).encode(value))
         }
     // What such a part holds decides its last type argument, so only its content knows that one.
     val arguments =
         if (held.isEmpty()) part.arguments else part.arguments.dropLast(1) + TypeDefinitionId.derived(part.id.toSkir(), "T").use()
     val plain = part.copy(assigned = part.assigned + held.mapValues { Fields() })
     val written = encoder(part.id, staged).record(part.definition.use(arguments), plain.construct()).copy(types = part.types)
-    val record = held.keys.fold(written) { into, name -> into.with(name, checkNotNull(staged.field(name))) }
+    val record = chosen.keys.fold(written) { into, name -> into.with(name, checkNotNull(staged.field(name))) }
     return part.ownerField?.let { record.with(it.serialized, DataValue.UNFILLED) } ?: record
 }
 

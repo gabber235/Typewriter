@@ -5,7 +5,7 @@ How Typewriter runs things that take time for a protagonist: interactions and th
 **Read this first (2026-12-28).** No part of this record is ready to build from, except [Runtime objects](#runtime-objects).
 
 - **Interactions are designed again as a whole**, in a topic of their own, before node 16 is built: how one starts, how one thing in it leads to the next, how it knows that it is over, and how a creator says all this in a simple way. This covers [Interactions](#interactions), [Clashes](#clashes), [Leaving and rejoining](#leaving-and-rejoining), [Ways out](#ways-out), [Scenes](#scenes) and [Preview and recording](#preview-and-recording). What stands there is input for that design.
-- **Holds are replaced by [overrides](overrides.md)** (node 15), which are designed and not built. Where this record still says Hold, read it with [this table](overrides.md#what-replaces-a-hold).
+- **Holds are replaced by [overrides](overrides.md)** (node 15), which are built. Where this record still says Hold, read it with [this table](overrides.md#what-replaces-a-hold).
 - **Settled** is how an interaction behaves for several players: the table under [Several players in one interaction](#several-players-in-one-interaction). The new design may find another form for it, but not another behaviour.
 
 The new design should first try links with conditions and values, variables with keys, and [configurations](configurations.md) and [overrides](overrides.md). What of those is built is in the [build graph](build-graph.md).

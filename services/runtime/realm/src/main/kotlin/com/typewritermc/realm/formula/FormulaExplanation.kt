@@ -4,18 +4,29 @@ import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.check.CheckedExpression
 import com.typewritermc.formula.check.FormulaPart
 import com.typewritermc.formula.check.FormulaProblem
+import com.typewritermc.formula.check.ReadAs
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.parts
+import com.typewritermc.formula.check.plainReads
 import com.typewritermc.formula.values.checked
+import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.ValueLocation
 
-/** What is wrong with the text of a formula, and what each of its [parts] gives. */
+/** What is wrong with the text of a formula, what each of its [parts] gives, and what its author may not expect of it. */
 internal data class FormulaExplanation(
     val problems: List<FormulaProblem>,
     val parts: List<ExplainedPart>,
+    val notes: List<ExplainedNote> = emptyList(),
+)
+
+/** What the author of a formula may not expect of the text at [span], and the [other] text there that reads what they may want. */
+internal data class ExplainedNote(
+    val span: TextSpan,
+    val message: String,
+    val other: String,
 )
 
 /** One part of a formula, with the name of the entry it comes [from] where an entry gave it. */
@@ -41,8 +52,25 @@ internal fun ValueLocation.explained(
     return FormulaExplanation(
         problems = (typed.deletedNames() + checked.problems + onServers).sortedBy { it.span.start },
         parts = checked.parts().map { part -> ExplainedPart(part, part.producer?.let { nameOf(it.toSkir()) }) },
+        notes = if (site.changes) checked.tree.savedReads(source) else emptyList(),
     )
 }
+
+/** A note for each plain read in these changes of what an override changes: changes read what is saved, if anything is. */
+context(reads: RealmReads)
+private fun CheckedExpression.savedReads(source: String): List<ExplainedNote> =
+    plainReads().filterNot { (named) -> valuesOf(reads).isGiven(named.id.toSkir()) }.mapNotNull { (named, span) ->
+        val by = changedBy(named).ifEmpty { return@mapNotNull null }.joinToString(" and ") { "`${nameOf(it)}`" }
+        val written = source.substring(span.start, span.end)
+        val current = "$written.${ReadAs.CURRENT.word}"
+        // Text takes a name right behind the sign that starts it, and anything longer only between braces.
+        val inText = source.getOrNull(span.start - 1) == '$'
+        ExplainedNote(
+            span,
+            "This reads what is saved. $by can change what a player sees, which is `$current`.",
+            if (inText) "{$current}" else current,
+        )
+    }
 
 /**
  * What is wrong on the servers with each value this formula at [at] writes out by name, where it is written. A value written

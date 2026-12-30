@@ -132,6 +132,7 @@ CheckedEditorCatalog _catalog({required bool twoArguments}) {
       ],
       relations: const [],
       realmRoot: skir.TypeDefinitionId.defaultInstance,
+      gameValue: skir.TypeDefinitionId.defaultInstance,
       presentations: const [],
       presentationMaterials: const [],
       configuration: const [],

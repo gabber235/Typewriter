@@ -5,6 +5,7 @@ import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.id
 import com.typewritermc.authoring.of
 import com.typewritermc.formula.values.ResourceKey
+import com.typewritermc.game.GameValueDefinition
 import com.typewritermc.realm.authoring.OnCycle
 import com.typewritermc.realm.authoring.OwnersOf
 import com.typewritermc.realm.authoring.RealmQuery
@@ -104,13 +105,13 @@ internal data class StructureOf(
         }
 }
 
-/** Each singleton the catalog declares that the realm has none of: the root, when the catalog has one, and each concrete section type. */
+/** Each singleton the catalog declares that the realm has none of. See [singletonKey]. */
 internal data object RealmStructure : RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
         val catalog = codeCatalog.checked
         if (!catalog.declaresRealmRoot()) return emptyList()
-        return (listOf(RealmRootDefinition.id) + catalog.sectionTypes().map { it.definition })
+        return (listOf(RealmRootDefinition.id) + (catalog.sectionTypes() + catalog.gameValueTypes()).map { it.definition })
             .filter { reads.read(Singletons.row(it)).isNullOrEmpty() }
             .map { ContentFinding("singleton_required", "The realm has no ${it.canonicalText}.", REALM_SUBJECT) }
     }
@@ -131,8 +132,13 @@ private fun CheckedCatalog.isA(
 internal fun CheckedCatalog.declaresRealmRoot(): Boolean = readyOrNull(RealmRootDefinition.id.use()) != null
 
 /** Each concrete realm section type this catalog declares: the realm holds exactly one resource of each. */
-internal fun CheckedCatalog.sectionTypes(): List<NamedTypeUse> =
-    readyOrNull(RealmSectionDefinition.id.use())
+internal fun CheckedCatalog.sectionTypes(): List<NamedTypeUse> = concreteTypes(RealmSectionDefinition.id)
+
+/** Each concrete type of a value of the game this catalog declares: the realm holds exactly one resource of each. */
+internal fun CheckedCatalog.gameValueTypes(): List<NamedTypeUse> = concreteTypes(GameValueDefinition.id)
+
+private fun CheckedCatalog.concreteTypes(of: TypeDefinitionId): List<NamedTypeUse> =
+    readyOrNull(of.use())
         ?.let(::concreteForms)
         .orEmpty()
         .map { (it.use as TypeUse.NamedWrapper).value }

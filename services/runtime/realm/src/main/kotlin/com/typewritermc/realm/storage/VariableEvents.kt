@@ -1,12 +1,15 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.events.RunsWhen
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.execution.FollowedValues
+import com.typewritermc.formula.execution.ReadRow
 import com.typewritermc.formula.execution.RowReader
 import com.typewritermc.formula.execution.encodeRow
 import com.typewritermc.formula.execution.mentions
+import com.typewritermc.formula.execution.toldPlace
 import com.typewritermc.formula.execution.without
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.realm.catalog.RealmCatalogLease
@@ -14,6 +17,7 @@ import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.ToldOverrides
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
@@ -45,8 +49,8 @@ internal class VariableEvents(
         event.subscribers.flatMap { (address, subscription) ->
             val owners = event.lifetimes.filterKeys(address.owners::contains)
             if (owners.size != address.owners.size) return@flatMap emptyList()
-            val before = mapOf(address to (subscription.before ?: event.before[address]))
-            val after = mapOf(address to (subscription.after ?: event.changes[address]))
+            val before = mapOf(address to event.before[address]) + subscription.before
+            val after = mapOf(address to event.changes[address]) + subscription.after
             subscription.entries.map { entry ->
                 StoredDependent(key(entry, event, address), owners, after = after, before = before, asksWhatEnded = true)
             }
@@ -72,7 +76,8 @@ internal class VariableEvents(
                         .jsonPrimitive.content,
             )
         val published = load(view.publication, catalog)
-        val address = work.after.keys.single()
+        // Beside its row there can be what was told about that.
+        val address = work.after.keys.single { it.wire().declaration is StoredDeclaration.ContentWrapper }
         val variable = (address.wire().declaration as StoredDeclaration.ContentWrapper).value.resource
         if (entry !in published.subscribers[variable].orEmpty()) return
         val run = WriteRun(work.key, clock.instant())
@@ -86,17 +91,33 @@ internal class VariableEvents(
                 val declaration = place.declaration as Declaration.Content
                 val (before, after) =
                     listOf(work.before, work.after).map { view.left(published, execution, place, work, it[address]) }
-                val given = execution.changed(place, published.decode(declaration, before), published.decode(declaration, after))
+                // Who follows what is saved reads that, whatever overrides make of it.
+                val readsSaved = published.runsWhen(entry) == RunsWhen.Saved
+                val (toldBefore, toldAfter) =
+                    listOf(work.before, work.after).map { rows -> if (readsSaved) null else toldPlace(place)?.let { told(it, rows) } }
+                val given =
+                    execution.changed(
+                        place,
+                        ReadRow(published.decode(declaration, before), toldBefore),
+                        ReadRow(published.decode(declaration, after), toldAfter),
+                    )
                 val applies = given.protagonist == null || StoredFieldReads(asked, view).bookApplies(entry, given.reads)
                 if (!applies) return@answered null
                 // The condition is about this change, so a thing has the fields it had then. The changes find what is there now.
-                val then = published.seenBy(view, now, FormulaRun.Of(work.key), RowsWithOneAsItWas(view.fieldRows, address, after))
+                val rows = RowsWithOneAsItWas(view.fieldRows, address, after)
+                val told = if (readsSaved) emptyMap() else mapOf(place to toldAfter)
+                val then = published.seenBy(view, now, FormulaRun.Of(work.key), rows, told)
                 if (then.field(entry, VariableSubscriberFields.condition.path, given.reads) != true) return@answered null
                 given to (execution.field(entry, VariableSubscriberFields.changes.path, given.reads) as? Changes ?: Changes.NONE)
             } ?: return
         view.followed(entry, given, run, published)
         view.make(changes, run, published)
     }
+
+    private fun told(
+        at: Place,
+        rows: Map<StoredAddress, JsonElement?>,
+    ): ToldOverrides? = rows[codec.wire(at).address()]?.let { codec.record(DataValue.serializer.fromJson(it)) as ToldOverrides }
 
     /**
      * The [row] that the change [work] is about found or left at [place], as it reads by now. Like a stored row, it is without

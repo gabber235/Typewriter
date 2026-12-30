@@ -5,6 +5,9 @@ import com.typewritermc.engine.minecraft.item.FoundItem
 import com.typewritermc.engine.minecraft.item.Hands
 import com.typewritermc.engine.minecraft.item.Inventory
 import com.typewritermc.engine.minecraft.item.InventorySlot
+import com.typewritermc.engine.minecraft.player.Hotbar
+import com.typewritermc.engine.paper.isLending
+import com.typewritermc.engine.paper.ownInSlot
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.PlayerInventory
@@ -55,6 +58,16 @@ class PaperStacks internal constructor(
             unreadable = held.filter { (_, item) -> item == null }.map { (place, _) -> place },
         )
     }
+
+    /** What [player] has in their hotbar once nothing is lent to them, by the number a player gives a slot. */
+    internal fun ownHotbar(player: Player): Hotbar =
+        Hotbar(
+            (0..8)
+                .mapNotNull { slot ->
+                    val seen = if (player.isLending(slot)) player.ownInSlot(slot)?.let { SeenStack(it, inspect(it)) } else at(player, slot)
+                    seen?.item?.let { slot + 1 to it.stack }
+                }.toMap(),
+        )
 
     /** What [player] holds in both hands, or null when an item there cannot be fully read. */
     internal fun hands(player: Player): Hands? {

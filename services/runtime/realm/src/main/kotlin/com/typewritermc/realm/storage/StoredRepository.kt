@@ -644,8 +644,7 @@ internal class StoredRepository(
         val values = rows.associate { it.address to it.value }
         val followers =
             rows.mapNotNull { row ->
-                val following = evaluation.followed[row.address]?.let { it.copy(after = it.before) }
-                following?.startedBy(row.emptied)?.let { row.address to it }
+                evaluation.followed[row.address]?.startedBy(row.emptied)?.let { row.address to it }
             }
         return ChangedRows(values, values, followers.toMap(), led)
     }
@@ -1507,9 +1506,8 @@ internal class StoredRepository(
                 lazy { nextChange() }
             } else {
                 val followers =
-                    different.keys.mapNotNull { address ->
-                        val following = evaluation.followed[address]
-                        following?.startedBy(following.changed)?.let { address to it }
+                    evaluation.followed.mapNotNull { (address, following) ->
+                        following.takeIf { it.rows.any(different::containsKey) }?.started()?.let { address to it }
                     }
                 val before = taken + different.keys.associateWith(evaluation::before)
                 lazyOf(journal(ChangedRows(changes, before, followers.toMap(), led)))
@@ -1719,7 +1717,7 @@ internal fun Value.long(field: String): Long? =
         getObject().get(field).let { if (it.isNone || it.isNull) null else it.getLong() }
     }
 
-private fun Value.boolean(field: String): Boolean = getObject().get(field).getBoolean()
+internal fun Value.boolean(field: String): Boolean = getObject().get(field).getBoolean()
 
 private fun decodeScan(row: Value) =
     StoredScan(checkNotNull(row.string("key")), checkNotNull(row.string("token")), row.string("cursor"), row.boolean("done"))
@@ -1739,11 +1737,11 @@ private fun encodeSubscribers(subscribers: Map<StoredAddress, StoredSubscription
         subscribers.entries.associate { (address, subscription) ->
             address.encoded to
                 JsonObject(
-                    buildMap {
-                        put("entries", JsonArray(subscription.entries.map(::JsonPrimitive)))
-                        subscription.before?.let { put("before", it) }
-                        subscription.after?.let { put("after", it) }
-                    },
+                    mapOf(
+                        "entries" to JsonArray(subscription.entries.map(::JsonPrimitive)),
+                        "before" to JsonPrimitive(encodeChanges(subscription.before)),
+                        "after" to JsonPrimitive(encodeChanges(subscription.after)),
+                    ),
                 )
         },
     ).toString()
@@ -1754,8 +1752,8 @@ private fun decodeSubscribers(encoded: String) =
         StoredAddress.decode(address) to
             StoredSubscription(
                 subscription.getValue("entries").jsonArray.map { it.jsonPrimitive.content },
-                subscription["before"],
-                subscription["after"],
+                decodeChanges(subscription.getValue("before").jsonPrimitive.content),
+                decodeChanges(subscription.getValue("after").jsonPrimitive.content),
             )
     }
 

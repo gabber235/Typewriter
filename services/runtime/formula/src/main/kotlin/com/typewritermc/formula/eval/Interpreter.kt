@@ -318,7 +318,7 @@ private class Interpreter(
     ): Any? {
         val keys = keysOf(node, locals)
         if (node.safe && keys.containsValue(null)) return null
-        return environment.resolve(environment.exported(node.id, keys))
+        return environment.resolve(environment.exported(node.id, keys, node.asked))
     }
 
     private fun keysOf(
@@ -346,7 +346,7 @@ private class Interpreter(
         locals: Map<String, Any?>,
     ): Any? {
         val thing = evaluate(node.target, locals) ?: return nullTarget(node.safe)
-        return environment.resolve(environment.partOf(node.variable, thing, node.name))
+        return environment.resolve(environment.partOf(node.variable, thing, node.name, node.asked))
     }
 
     /**

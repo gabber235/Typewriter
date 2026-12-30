@@ -13,6 +13,7 @@ import com.typewritermc.events.GoesOnForPlayers
 import com.typewritermc.events.StartsOnServer
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.SubscribedEvent
+import com.typewritermc.events.VariableOverride
 import com.typewritermc.events.VariableSubscriber
 import com.typewritermc.time.Recurrence
 
@@ -30,6 +31,7 @@ import com.typewritermc.time.Recurrence
     CompilationUnit::class,
     Entry::class,
     StoredVariable::class,
+    VariableOverride::class,
     VariableSubscriber::class,
     DeadlineSubscriber::class,
     CalendarSubscriber::class,

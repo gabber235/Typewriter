@@ -180,13 +180,25 @@ final class InspectorFixture extends Trait {
                     canPin: override == null,
                     layers: [
                       if (override != null)
-                        skir.InspectorLayer(at: at, value: override),
+                        skir.InspectorLayer(
+                          at: at,
+                          value: override,
+                          during: null,
+                          book: null,
+                        ),
                       if (applied)
                         skir.InspectorLayer(
                           at: skir.ValueLocation(resource: shared, path: path),
                           value: textValue("Welcome"),
+                          during: null,
+                          book: null,
                         ),
-                      skir.InspectorLayer(at: null, value: textValue("Hello")),
+                      skir.InspectorLayer(
+                        at: null,
+                        value: textValue("Hello"),
+                        during: null,
+                        book: null,
+                      ),
                     ],
                   ),
               ],

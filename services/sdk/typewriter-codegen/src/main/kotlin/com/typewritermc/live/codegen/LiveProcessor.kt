@@ -101,7 +101,7 @@ internal class LiveProcessor(
     fun alias(alias: KSTypeAlias) {
         if (alias.typeParameters.isNotEmpty()) return
         val type = alias.type.resolve().liveType() ?: return
-        val id = type.id?.takeIf { type.generic && !type.watched && type.type.isResolvedTypeGraph() } ?: return
+        val id = type.id?.takeIf { type.generic && !type.watched && !type.shown && type.type.isResolvedTypeGraph() } ?: return
         if (!seen.add(checkNotNull(alias.qualifiedName).asString())) return
         val refusal = type.refusal ?: hidden(type, alias)
         when {

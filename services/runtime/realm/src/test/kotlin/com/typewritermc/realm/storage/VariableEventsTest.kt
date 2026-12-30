@@ -5,22 +5,34 @@ import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.runsWhen
 import com.typewritermc.engine.events.variableEventEntry
+import com.typewritermc.engine.overrides.during
+import com.typewritermc.engine.overrides.name
+import com.typewritermc.engine.overrides.overrideEntry
+import com.typewritermc.engine.overrides.result
 import com.typewritermc.engine.pages.SequenceEntryDefinition
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
+import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.engine.pages.variableValue
+import com.typewritermc.events.ChosenOverrides
+import com.typewritermc.events.RunsWhen
+import com.typewritermc.events.VariableOverride
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.toldOf
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.PROTAGONIST_TYPE_ID
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -45,8 +57,14 @@ import com.typewritermc.setup.setup
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.LeaveOverrides
 import com.typewritermc.stored.Requirement
+import com.typewritermc.stored.ServerRun
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.TellOverrides
+import com.typewritermc.stored.ToldOverrides
+import com.typewritermc.stored.ToldValue
+import com.typewritermc.stored.TurnServerOff
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.testing.routes.ClearVariable
@@ -72,6 +90,11 @@ import skirout.kernel.v1.resource_id.ResourceId
 
 private val HUNTER = Protagonist(PrincipalId("minecraft", "hunter"))
 private val CHAMPION = Protagonist(PrincipalId("minecraft", "champion"))
+
+private val LOBBY = ServerRun(Engine(EngineId("lobby")), "first")
+private val ARENA = ServerRun(Engine(EngineId("arena")), "first")
+
+private typealias Overrides = Map<String, Ref<ChosenOverrides.Event, VariableOverride<*>>>
 
 /** The published hunt, and what each of its parts is called there. */
 private class Hunt(
@@ -105,6 +128,7 @@ private class HuntingRealm(
     private val codec = StoredCodec(hunt.published.catalog, hunt.published.bindings)
     val owner = codec.encode(HUNTER).ownerKey()
     val champion = codec.encode(CHAMPION).ownerKey()
+    val servers = listOf(LOBBY, ARENA).map { codec.encode(it.engine).ownerKey() }
 
     /** Commits the changes of the event entry [name] for the hunter. */
     suspend fun act(name: String) {
@@ -114,14 +138,35 @@ private class HuntingRealm(
         commit(values.read(at, mapOf(event)) as Changes)
     }
 
+    /** Has [server] tell that `kills` reads as [value] for the hunter because of the overrides [because], or as saved without them. */
+    suspend fun tell(
+        value: Int,
+        vararg because: String,
+        server: ServerRun = LOBBY,
+    ) {
+        val read =
+            ToldValue(DataValue.serializer.toJsonCode(DataValue.IntegerWrapper("$value")), because.map { hunt.named(it).toResourceId() })
+        val values = if (because.isEmpty()) emptyMap() else mapOf("" to read)
+        commit(TellOverrides(server, listOf(ToldOverrides(checkNotNull(toldOf(place("kills", HUNTER))), listOf(server), values))))
+    }
+
+    suspend fun leave() = commit(LeaveOverrides(LOBBY, listOf(checkNotNull(toldOf(place("kills", HUNTER))))))
+
+    suspend fun stop() = commit(TurnServerOff(LOBBY))
+
     suspend fun clear(name: String) = commit(ClearVariable(HUNTER, hunt.named(name).value))
 
     private suspend fun commit(write: Write) {
         val values = current()
         val seen = store.follow("engine", emptyList(), emptySet()).sequence
-        val view = store.view(checkNotNull(store.publication()), mapOf(owner to checkNotNull(store.lifetime(owner))), seen = seen)
+        val view =
+            store.view(
+                checkNotNull(store.publication()),
+                (servers + owner).associateWith { checkNotNull(store.lifetime(it)) },
+                seen = seen,
+            )
         val active = StoredCodec(values.catalog, values.bindings)
-        view.execute(active, active.encode(write), WriteRun("write:${++writes}", java.time.Instant.EPOCH), values)
+        view.execute(active, active.encode(write), WriteRun("write:${++writes}", java.time.Instant.now()), values)
         store.commit(StoredSubmission("engine", writes), view.result()) shouldBe StoredCommit.Decided(Committed)
     }
 
@@ -158,6 +203,9 @@ private suspend fun hunting(
     trophies: List<Requirement<Int>> = emptyList(),
     start: Var<Int, DefinitionScope> = Var.Value(40),
     rewarded: String = "previous < 100 and value >= 100",
+    reward: String = "everyone += value\ntrophies += 1",
+    /** What starts the events, given the overrides `rage` and `calm` of `kills`. */
+    runs: (Overrides) -> RunsWhen = { RunsWhen.ReadsDifferently },
     book: BookSetup.(Map<String, ResourceId>) -> Unit = {},
     body: suspend (Hunt) -> Unit,
 ) {
@@ -225,6 +273,20 @@ private suspend fun hunting(
                                     .toSkir()
                             kills to everyone
                         }
+                    val chosen =
+                        pages.manifestPage("overrides") {
+                            val overrides =
+                                listOf("rage", "calm").associateWith { key ->
+                                    elements.overrideEntry<Int>(key, intUse) {
+                                        this.name(key)
+                                        variable = stored.first
+                                        during(Var.Value(true))
+                                        result(Var.Computed(Formula("value")))
+                                    }
+                                }
+                            overrides.forEach { (key, override) -> named[key] = override.id.toSkir() }
+                            runs(overrides.mapValues { (_, override) -> Ref(override.id) })
+                        }
                     pages.sequencePage("events") {
                         val acts =
                             mapOf(
@@ -249,8 +311,9 @@ private suspend fun hunting(
                                 .variableEventEntry<Protagonist, Int>("hundred", ProtagonistDefinition.id.use(), intUse) {
                                     this.name("hundred")
                                     variable = stored.first
+                                    runsWhen(chosen)
                                     condition(Var.Computed(Formula(rewarded)))
-                                    changes(Var.Computed(Formula("everyone += value\ntrophies += 1")))
+                                    changes(Var.Computed(Formula(reward)))
                                 }.id
                                 .toSkir()
                         named["round"] =
@@ -258,6 +321,7 @@ private suspend fun hunting(
                                 .variableEventEntry<Unit, Int>("round", skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, intUse) {
                                     this.name("round")
                                     variable = stored.second
+                                    runsWhen(if (chosen == RunsWhen.Saved) chosen else RunsWhen.ReadsDifferently)
                                     changes(Var.Computed(Formula("rounds += value - previous")))
                                 }.id
                                 .toSkir()
@@ -288,6 +352,7 @@ private suspend fun Hunt.onRealm(
                     val realm = HuntingRealm(this, store, runtime) { values(store.publication()) }
                     store.admit(realm.owner)
                     store.admit(realm.champion)
+                    realm.servers.forEach(store::admit)
                     realm.drain()
                     realm.body()
                 }
@@ -353,7 +418,7 @@ val VariableEventsTest by testSuite {
                     val row = address("kills").let { kills -> StoredAddress(kills.declaration, kills.keys.mapValues { setOf(unknown) }) }
                     val view = store.view("first", emptyMap())
                     view.set(row, store.get(address("kills")))
-                    view.subscribe(row, StoredFollowing(listOf(StoredFollower(hunt.named("hundred").value))))
+                    view.subscribe(row, StoredFollowing(setOf(row), listOf(hunt.named("hundred").value)))
                     store.commit(StoredSubmission("other", 1), view.result()) shouldBe StoredCommit.Decided(Committed)
                     drain()
                     val said = store.refusals(10).map { "Invalid stored payload" in it.reason }
@@ -377,14 +442,143 @@ val VariableEventsTest by testSuite {
         }
     }
 
-    test("starting to hold a value is a change, also when it reads the same, and holding it again is not") {
-        hunting("held") { hunt ->
+    test("starting to hold a value that reads the same is no change, unless the event asks for what is saved") {
+        hunting("held-same") { hunt ->
+            hunt.onRealm {
+                act("hold")
+                drain()
+                shared("everyone") shouldBe 0
+                shared("rounds") shouldBe null
+            }
+        }
+        hunting("held-saved", runs = { RunsWhen.Saved }) { hunt ->
             hunt.onRealm {
                 act("hold")
                 drain()
                 shared("rounds") shouldBe 0
                 act("hold")
                 drain() shouldBe 0
+            }
+        }
+    }
+
+    test("an override that changes what a variable reads as starts its event, also when it ends, and a save it hides does not") {
+        hunting("overridden", rewarded = "true", reward = "everyone += value - previous\ntrophies += 1") { hunt ->
+            hunt.onRealm {
+                tell(500, "rage")
+                drain()
+                held("trophies") shouldBe 1
+                shared("everyone") shouldBe 460
+                tell(500, "rage", "calm")
+                act("hunt")
+                drain()
+                held("kills") shouldBe 100
+                held("trophies") shouldBe 1
+
+                tell(0)
+                drain()
+                held("trophies") shouldBe 2
+                shared("everyone") shouldBe 60
+            }
+        }
+    }
+
+    test("an event for what is saved runs for a save an override hides, with the saved values, and never for the override") {
+        hunting("saved", reward = "trophies += value + previous", runs = { RunsWhen.Saved }) { hunt ->
+            hunt.onRealm {
+                tell(500, "rage")
+                drain()
+                held("trophies") shouldBe null
+                act("hunt")
+                drain()
+                held("trophies") shouldBe 140
+            }
+        }
+    }
+
+    test("an event for the begin or the end of an override runs for the first and the last of any, or for the one it names") {
+        val expected =
+            mapOf<String, Pair<(Overrides) -> RunsWhen, List<Int?>>>(
+                "begins" to Pair({ RunsWhen.OverrideBegins() }, listOf(1, 1, 1, 1)),
+                "ends" to Pair({ RunsWhen.OverrideEnds() }, listOf(null, null, null, 1)),
+                "calm-begins" to Pair({ RunsWhen.OverrideBegins(it["calm"]) }, listOf(null, 1, 1, 1)),
+                "rage-ends" to Pair({ RunsWhen.OverrideEnds(it["rage"]) }, listOf(null, null, 1, 1)),
+            )
+        for ((name, expectation) in expected) {
+            val (runs, trophies) = expectation
+            hunting(name, rewarded = "true", runs = runs) { hunt ->
+                hunt.onRealm {
+                    // The value stays the same, since this is about the overrides alone.
+                    val told = listOf(listOf("rage"), listOf("rage", "calm"), listOf("calm"), emptyList())
+                    told.map {
+                        tell(40, *it.toTypedArray())
+                        act("hunt")
+                        drain()
+                        held("trophies")
+                    } shouldBe trophies
+                }
+            }
+        }
+    }
+
+    test("a server that stops or loses its player starts nothing, and what it says when it is back starts what differs from before") {
+        hunting("server", rewarded = "true", reward = "trophies += value") { hunt ->
+            hunt.onRealm {
+                tell(500, "rage")
+                drain()
+                held("trophies") shouldBe 500
+
+                stop()
+                drain()
+                val back = LOBBY.copy(run = "second")
+                tell(500, "rage", server = back)
+                drain()
+                held("trophies") shouldBe 500
+                tell(3, "rage", server = back)
+                drain()
+                held("trophies") shouldBe 503
+            }
+            hunt.onRealm {
+                tell(500, "rage")
+                leave()
+                drain()
+                held("trophies") shouldBe 500
+                // Nothing told counts now, so a save is seen again.
+                act("hunt")
+                drain()
+                held("trophies") shouldBe 600
+            }
+        }
+    }
+
+    test("what a server told counts until the last one that says the same stops") {
+        hunting("servers", rewarded = "true", reward = "trophies += value") { hunt ->
+            hunt.onRealm {
+                for (server in listOf(LOBBY, ARENA)) tell(500, "rage", server = server)
+                stop()
+                act("hunt")
+                drain()
+                held("trophies") shouldBe 500
+            }
+        }
+    }
+
+    test("an event reads the overridden value by name in its condition and with current in its changes, and the saved one with saved") {
+        hunting(
+            "read",
+            rewarded = "kills > kills.saved && kills.overridden == 500",
+            reward = "everyone += kills\ntrophies += kills.current",
+            runs = { RunsWhen.Saved },
+        ) { hunt ->
+            hunt.onRealm {
+                act("hunt")
+                drain()
+                held("trophies") shouldBe null
+                tell(500, "rage")
+                act("lose")
+                drain()
+                held("trophies") shouldBe 500
+                shared("everyone") shouldBe 40
             }
         }
     }

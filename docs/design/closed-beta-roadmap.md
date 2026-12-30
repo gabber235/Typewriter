@@ -85,7 +85,7 @@ Milestones, used the same way in every design record: **alpha** is the first clo
   - Test first in the plan: installing the handler with Paper's channel listener on both servers, with ViaVersion present; compile time against the dev bundle.
 - Layer 15 contents (accepted 2026-12-28, [overrides.md](overrides.md)). Overrides replace Holds:
   - Demo: on a real Paper server, a gate reads as open while somebody stands on a plate, also when the story saves another value meanwhile, and a Variable Event tells everyone in town. Players in a swamp deal half damage. A smith's shop closes at night. The weather changes over the swamp, and leaving it for a moment does not flicker. The server is killed while a game mode is changed, and on rejoin the player has their own back. Telling everyone in town needs `ContinueForEachMember`, which node 11 did not build in its first half, so it is made here when it is still missing.
-  - In layer 15: the eight parts of its [build order](overrides.md#build-order). It starts when 11 is merged.
+  - In layer 15: the eight parts of its [build order](overrides.md#build-order), all built.
   - Split (2026-11-13, [build-graph.md](build-graph.md)): the sidebar and the action bar block need the wire and form 15w.
   - Later: potion effect and title (18a); blocked input (16 or 25); boss bar (conversion track); particle (25); fake block (18); looping cinematic (later, as the vision says); compass, quest item, and item slot binder (23); looks and activity of an NPC (21); the camera (18); when interactions clash (16).
 - Layer 5 contents (2026-11-05, [commands.md](commands.md)):

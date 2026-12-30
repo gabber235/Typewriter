@@ -73,21 +73,40 @@ private class Moved(
     val address: StoredAddress,
     val held: StoredDeadline?,
     val at: Instant?,
+    /** The moments this value already ran for, which are none for a value that is saved anew. */
+    val ran: Set<Instant>,
 )
 
 /** What [evaluation] changes about who waits. One whose moment stays the same is kept as it is, also once it passed. */
 private fun Transaction.moved(evaluation: StoredEvaluation): List<Moved> =
     evaluation.deadlines.flatMap { (address, moments) ->
-        val held = deadlines(listOf(address)).associateBy { it.subscription }
+        val held = held(address)
         moments
-            .map { (subscription, at) -> Moved(subscription, address, held[subscription], at?.truncatedTo(ChronoUnit.MILLIS)) }
-            .filter { it.held?.at != it.at }
+            .map { (subscription, at) ->
+                val before = held[subscription]
+                val ran = if (address in evaluation.changes) emptySet() else before?.ran.orEmpty()
+                Moved(subscription, address, before?.deadline, at?.truncatedTo(ChronoUnit.MILLIS), ran)
+            }.filter { it.held?.at != it.at }
+    }
+
+/** A deadline with the moments its value [ran] for, with overrides that made it another one in between. */
+private class Held(
+    val deadline: StoredDeadline,
+    val ran: Set<Instant>,
+)
+
+private fun Transaction.held(address: StoredAddress): Map<String, Held> =
+    rows("SELECT * FROM $TABLE WHERE address = \$address;", mapOf("address" to address.encoded)).associate { row ->
+        val deadline = row.deadline()
+        val before = row.strings("ran").mapTo(linkedSetOf()) { Instant.ofEpochMilli(it.toLong()) }
+        deadline.subscription to Held(deadline, if (row.boolean("armed")) before else before + deadline.at)
     }
 
 /**
  * Brings the deadlines [evaluation] is about to what it found, as part of the change that [change] gives the number of.
  * One that goes takes its waiting work with it, so work that is already running can no longer settle. A new one that has
- * passed by [now] remembers the deadlines that [led] to it.
+ * passed by [now] remembers the deadlines that [led] to it. An override can make a value say another moment for a while.
+ * The one it said before then comes back without running again.
  */
 internal fun Transaction.arm(
     evaluation: StoredEvaluation,
@@ -97,9 +116,10 @@ internal fun Transaction.arm(
 ) {
     for (moved in moved(evaluation)) {
         moved.held?.let(::disarm)
-        val at = moved.at ?: continue
+        // Without a moment to wait for, one that ran is all there is to remember.
+        val at = moved.at ?: moved.ran.maxOrNull() ?: continue
         val deadline = StoredDeadline(moved.subscription, moved.address, change(), at, if (at > now) emptySet() else led)
-        wait(deadline, evaluation.owners.filterKeys(deadline.address.owners::contains))
+        wait(deadline, evaluation.owners.filterKeys(deadline.address.owners::contains), ran = moved.ran)
     }
 }
 
@@ -107,6 +127,7 @@ private fun Transaction.wait(
     deadline: StoredDeadline,
     owners: Map<String, String> = emptyMap(),
     schedule: String? = null,
+    ran: Set<Instant> = emptySet(),
 ) = put(
     TABLE,
     deadline.key,
@@ -115,7 +136,8 @@ private fun Transaction.wait(
         "subscription" to deadline.subscription,
         "address" to deadline.address.encoded,
         "at" to deadline.at.toEpochMilli(),
-        "armed" to true,
+        "armed" to (deadline.at !in ran),
+        "ran" to ran.map { it.toEpochMilli().toString() },
         "schedule" to schedule,
         "owners" to encodeOwners(owners),
         "owner_keys" to deadline.address.within.toList(),

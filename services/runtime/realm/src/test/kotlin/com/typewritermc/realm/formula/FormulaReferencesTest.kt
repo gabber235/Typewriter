@@ -872,16 +872,17 @@ val FormulaReferencesTest by testSuite {
         }
     }
 
-    test("a cancellation during binding is not treated as a binder failure, and releases its lease") {
+    test("a cancellation while a hook of a commit runs is not treated as a failure of it, and releases its lease") {
         withSetup(page, catalog = catalog) { demo ->
             val openLeases = openCatalogLeases()
             val before = openLeases()
             val saved = record(demo.named("broken"))
             val gated = createEntry("gated")
+            val edit = prepare(gated.edit.intents + setFormula(demo.named("broken"), "gated"))
             val gate = HookGate.arm()
             withContext(Dispatchers.Default) {
                 val committing =
-                    async(Dispatchers.Default) { commit(prepare(gated.edit.intents + setFormula(demo.named("broken"), "gated"))) }
+                    async(Dispatchers.Default) { commit(edit) }
                 gate.awaitHeld()
                 committing.cancel()
                 gate.release()
@@ -898,10 +899,11 @@ val FormulaReferencesTest by testSuite {
     test("a reader is not blocked while a commit runs a slow hook") {
         withSetup(page, catalog = catalog) { demo ->
             val gated = createEntry("gated")
+            val edit = prepare(gated.edit.intents + setFormula(demo.named("broken"), "gated"))
             val gate = HookGate.arm()
             withContext(Dispatchers.Default) {
                 val committing =
-                    async(Dispatchers.Default) { commit(prepare(gated.edit.intents + setFormula(demo.named("broken"), "gated"))) }
+                    async(Dispatchers.Default) { commit(edit) }
                 gate.awaitHeld()
 
                 resources.keys shouldContain demo.total
@@ -914,11 +916,12 @@ val FormulaReferencesTest by testSuite {
     test("a hook slower than a second leaves a log line naming the commit and its edited resources, and the commit completes") {
         withSetup(page, catalog = catalog) { demo ->
             val gated = createEntry("gated")
+            val edit = prepare(gated.edit.intents + setFormula(demo.named("broken"), "gated"))
             val gate = HookGate.arm()
             withContext(Dispatchers.Default) {
                 val committing =
                     async(Dispatchers.Default) {
-                        commit(prepare(gated.edit.intents + setFormula(demo.named("broken"), "gated")), SubmissionKey("slow-commit"))
+                        commit(edit, SubmissionKey("slow-commit"))
                     }
                 gate.awaitHeld()
                 val line = eventually(5.seconds) { logLines().single { "slow-commit" in it } }
@@ -934,10 +937,11 @@ val FormulaReferencesTest by testSuite {
     test("a hook that never returns still gets its log line") {
         withSetup(page, catalog = catalog) { demo ->
             val gated = createEntry("gated")
+            val edit = prepare(gated.edit.intents + setFormula(demo.named("broken"), "gated"))
             val gate = HookGate.arm()
             withContext(Dispatchers.Default) {
                 val committing =
-                    launch(Dispatchers.Default) { commit(prepare(gated.edit.intents + setFormula(demo.named("broken"), "gated"))) }
+                    launch(Dispatchers.Default) { commit(edit) }
                 gate.awaitHeld()
 
                 eventually(5.seconds) { logLines().single { "Still running" in it } }

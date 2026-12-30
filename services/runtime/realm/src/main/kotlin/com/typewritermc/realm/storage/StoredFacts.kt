@@ -174,37 +174,49 @@ internal data class StoredEvaluation(
 }
 
 /**
- * The entries that follow a changed variable, and what a reader had [before] and [after] the change with the default of
- * everything the row did not keep. Null is a row that kept everything, and one whose default could not be read.
+ * The entries that follow a changed variable, and the rows it had [before] and [after] the change that say more than the
+ * change itself does: with the default of everything a row did not keep, and what was told of it. A row that is not among
+ * them is in the change as it was.
  */
 internal data class StoredSubscription(
     val entries: List<String>,
-    val before: JsonElement? = null,
-    val after: JsonElement? = null,
-)
-
-/** The [entry] that follows a variable, started by a change of one of these [fields], or by every change without them. */
-internal data class StoredFollower(
-    val entry: String,
-    val fields: Set<String>? = null,
+    val before: Map<StoredAddress, JsonElement?> = emptyMap(),
+    val after: Map<StoredAddress, JsonElement?> = emptyMap(),
 )
 
 /**
- * The [followers] of a changed variable, and what each is told as [StoredSubscription] says. The write itself [changed] these
- * fields, or the whole value when that is null.
+ * The [entry] that follows a variable, started when what a row pointed to ended and that emptied one of these [fields], or
+ * anything of it without them. What an override has [hidden] still reads the same.
+ */
+internal data class StoredFollower(
+    val entry: String,
+    val fields: Set<String>? = null,
+    val hidden: Set<String> = emptySet(),
+) {
+    /** A value without fields has none that were [emptied]. */
+    fun isStartedBy(emptied: Set<String>): Boolean =
+        if (emptied.isEmpty()) hidden.isEmpty() else (emptied - hidden).any { fields == null || it in fields }
+}
+
+/**
+ * Who follows a changed variable: those the change [started], and those who [wait] for what empties it. What each is told
+ * is as [StoredSubscription] says. The change is one of the [rows], the variable's own and the one servers tell about it in.
  */
 internal data class StoredFollowing(
-    val followers: List<StoredFollower>,
-    val changed: Set<String>? = null,
-    val before: JsonElement? = null,
-    val after: JsonElement? = null,
+    val rows: Set<StoredAddress>,
+    val started: List<String>,
+    val waiting: List<StoredFollower> = emptyList(),
+    val before: Map<StoredAddress, JsonElement?> = emptyMap(),
+    val after: Map<StoredAddress, JsonElement?> = emptyMap(),
 ) {
-    /** The followers a change of the fields [changed] starts, or null without any. */
-    fun startedBy(changed: Set<String>?): StoredSubscription? =
-        followers
-            .filter { it.fields == null || changed == null || it.fields.any(changed::contains) }
-            .ifEmpty { null }
-            ?.let { started -> StoredSubscription(started.map { it.entry }, before, after) }
+    /** Those the change started, or null without any. */
+    fun started(): StoredSubscription? = if (started.isEmpty()) null else StoredSubscription(started, before, after)
+
+    /** Those who start because the fields [emptied] became empty before the change, or null without any. */
+    fun startedBy(emptied: Set<String>): StoredSubscription? =
+        waiting.filter { it.isStartedBy(emptied) }.ifEmpty { null }?.let { started ->
+            StoredSubscription(started.map { it.entry }, before, before)
+        }
 }
 
 /** The [entry] some work ran, whose links start once its outcome is known. */
@@ -250,7 +262,8 @@ internal sealed interface StoredCommit {
     data object OutOfOrder : StoredCommit
 }
 
-private class ViewRows(
+/** Reads rows as formulas do, one with [row] and those of a query with [rows]. */
+internal class ViewRows(
     private val row: (StoredAddress) -> JsonElement?,
     private val rows: (StoredQuery) -> Map<StoredAddress, JsonElement>,
 ) : RowReader {
@@ -486,7 +499,7 @@ internal class StoredView(
         previous[address] = value
     }
 
-    /** Binds a change of [address] to who follows it in this publication. */
+    /** Binds a change of the variable at [address] to who follows it in this publication. */
     @Synchronized
     fun subscribe(
         address: StoredAddress,

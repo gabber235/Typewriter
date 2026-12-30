@@ -197,6 +197,7 @@ messageFixture({bool unfilled = false}) {
       ],
       relations: const [],
       realmRoot: skir.TypeDefinitionId.defaultInstance,
+      gameValue: skir.TypeDefinitionId.defaultInstance,
       presentations: [
         skir.PresentationDescriptor(
           id: presentationId,

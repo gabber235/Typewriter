@@ -1,0 +1,136 @@
+package com.typewritermc.extensions.basic.events
+
+import com.typewritermc.engine.events.testing.EventHarness
+import com.typewritermc.engine.events.testing.protagonist
+import com.typewritermc.engine.minecraft.player.HasOwnWorld
+import com.typewritermc.engine.minecraft.player.OwnWeatherDefinition
+import com.typewritermc.engine.minecraft.player.OwnWeatherGeneratedLiveReader
+import com.typewritermc.engine.minecraft.player.OwnWeatherNativeBindingFactory
+import com.typewritermc.engine.minecraft.player.PlayerWeather
+import com.typewritermc.engine.minecraft.player.PlayerWeatherDefinition
+import com.typewritermc.engine.minecraft.player.PlayerWeatherFields
+import com.typewritermc.engine.minecraft.player.PlayerWeatherNativeBindingFactory
+import com.typewritermc.engine.minecraft.player.Weather
+import com.typewritermc.engine.minecraft.player.WeatherDefinition
+import com.typewritermc.engine.minecraft.player.WeatherNativeBindingFactory
+import com.typewritermc.engine.values.testing.FixtureCatalog
+import com.typewritermc.engine.values.testing.FormulaPublication
+import com.typewritermc.engine.values.testing.PublishedResource
+import com.typewritermc.engine.values.testing.TestClock
+import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.override
+import com.typewritermc.events.RuleAnswer
+import com.typewritermc.events.RuleInput
+import com.typewritermc.events.RuleProvider
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.stored.AddedEventShape
+import com.typewritermc.stored.ChangedEventShape
+import com.typewritermc.stored.RemovedEventShape
+import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.reflect.typeOf
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** Someone who keeps the weather they were shown, where null is their own again. */
+private class Watcher :
+    HasOwnWorld,
+    RuleProvider {
+    val seen = CopyOnWriteArrayList<Weather?>()
+
+    override suspend fun showWeather(weather: Weather?) {
+        seen += weather
+    }
+
+    override suspend fun showTime(ticks: Int?) = Unit
+
+    override suspend fun walkAt(speed: Double?) = Unit
+
+    override val id = "test.watcher"
+    override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
+    override val result = typeOf<Watcher>()
+    override val effectful = true
+
+    override fun peek(values: List<Any?>) = RuleAnswer.Ready(this)
+
+    override suspend fun resolve(values: List<Any?>): Watcher = this
+}
+
+/** A player sees what overrides make of a thing of the game. */
+val ShownWorldTest by testSuite {
+    val catalog =
+        FixtureCatalog(
+            types = listOf(WeatherDefinition, OwnWeatherDefinition, PlayerWeatherDefinition),
+            bindings = listOf(WeatherNativeBindingFactory, OwnWeatherNativeBindingFactory, PlayerWeatherNativeBindingFactory),
+            functions = OwnWeatherGeneratedLiveReader().functions,
+        )
+    val weather =
+        PublishedResource("weather", PlayerWeatherDefinition.id.use(), PlayerWeather(), export = PlayerWeatherFields.holds.path)
+    val rain = override("storm", "weather", WeatherDefinition.id.use(), formula("Rain"))
+    val sun = override("festival", "weather", WeatherDefinition.id.use(), formula("Clear"))
+
+    class Watching : AutoCloseable {
+        private val watcher = Watcher()
+        val seen: List<Weather?> get() = watcher.seen
+        val clock = TestClock()
+        val events =
+            EventHarness(
+                watcher,
+                ShownPlayerWeatherWeatherLiveShape(),
+                AddedShownPlayerWeatherWeather_weatherHandler(),
+                ChangedShownPlayerWeatherWeather_weatherHandler(),
+                RemovedShownPlayerWeatherWeather_weatherHandler(),
+                AddedEventShape(),
+                ChangedEventShape(),
+                RemovedEventShape(),
+                clock = clock,
+            )
+
+        suspend fun publish(vararg overrides: PublishedResource) {
+            events.publish(FormulaPublication(weather, *overrides, catalog = catalog).content())
+            repeat(3) { events.tick() }
+        }
+
+        override fun close() = events.close()
+    }
+
+    test("the next override takes over without the player's own weather in between, which is back half a second after the last") {
+        Watching().use { watching ->
+            watching.publish(rain)
+            watching.publish()
+            watching.seen shouldContainExactly listOf(Weather.Rain)
+
+            watching.publish(sun)
+            watching.seen shouldContainExactly listOf(Weather.Rain, Weather.Clear)
+
+            watching.publish()
+            watching.seen shouldContainExactly listOf(Weather.Rain, Weather.Clear)
+            watching.clock += 500.milliseconds
+            withContext(Dispatchers.Default) {
+                withTimeout(10.seconds) { while (watching.seen.size < 3) delay(10.milliseconds) }
+            }
+            watching.seen shouldContainExactly listOf(Weather.Rain, Weather.Clear, null)
+        }
+    }
+
+    test("a player who comes back is shown it again") {
+        Watching().use { watching ->
+            val alex = protagonist("alex")
+            watching.publish(rain)
+            watching.events.leave(alex)
+            repeat(3) { watching.events.tick() }
+            watching.events.join(alex)
+            repeat(3) { watching.events.tick() }
+
+            watching.seen.last() shouldBe Weather.Rain
+            watching.seen.count { it == Weather.Rain } shouldBe 2
+        }
+    }
+}

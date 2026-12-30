@@ -39,6 +39,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -59,6 +60,24 @@ fun content(
     key: String,
     block: BookSetup.() -> Unit,
 ): AttemptContent = SharedStackContent(key, block)
+
+/** [content] about the things of the game of [types], which the stack's Realm keeps under ids of its own. */
+fun contentAbout(
+    key: String,
+    vararg types: TypeDefinitionId,
+    block: BookSetup.(List<GameThing>) -> Unit,
+): AttemptContent = GameContent(key, types.toList(), block)
+
+private class GameContent(
+    override val key: String,
+    private val types: List<TypeDefinitionId>,
+    private val block: BookSetup.(List<GameThing>) -> Unit,
+) : AttemptContent {
+    override suspend fun write(players: List<GamePlayer>): WrittenContent {
+        val things = types.map { StackAuthor.shared().gameThing(it) }
+        return SharedStackContent(key) { block(things) }.write(players)
+    }
+}
 
 internal fun sharedSetup(
     key: String,

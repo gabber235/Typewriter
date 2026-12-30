@@ -631,6 +631,7 @@ CheckedEditorCatalog _interactionCatalog() {
         ),
       ],
       realmRoot: skir.TypeDefinitionId.defaultInstance,
+      gameValue: skir.TypeDefinitionId.defaultInstance,
       resourceOperations: const [],
       relations: const [],
       presentations: const [],

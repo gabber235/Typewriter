@@ -16,7 +16,6 @@ import com.typewritermc.discovery.GeneratedProviderIndex
 import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.discovery.OwnedPresentation
-import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.assemble
 import com.typewritermc.elements.Element
 import com.typewritermc.elements.ElementDefinition
@@ -127,40 +126,6 @@ val FrameworkCatalogCreationTest by testSuite {
         framework.declarations.map { it.definition.id }.forEach { engine.declaration(it) shouldBe realm.declaration(it) }
     }
 
-    test("page priority survives an unfinished book link") {
-        val concrete = TypeDefinitionId.qualified("test", "UnfinishedPage")
-        val page =
-            TypeDefinition.partial(
-                id = concrete,
-                representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.CONCRETE),
-                parents = listOf(PageDefinition.id.namedTemplate()),
-            )
-        val framework = frameworkContributions()
-        val assembly =
-            framework
-                .copy(
-                    declarations = framework.declarations + OwnedTypeDeclaration(origin("page"), page),
-                ).assemble(CatalogAssemblyContext(CatalogGeneration(value = "page defaults")))
-        val fields =
-            assembly.checked
-                .resolve(concrete.use())
-                .ready()
-                .schema.fields
-        fields.single { it.key == "book" }.fallback shouldBe null
-        val fallback = fields.single { it.key == "priority" }.fallback
-        fallback?.value shouldBe DataValue.integer(BigInteger.ZERO)
-        fallback?.owner?.definition shouldBe PageDefinition.id
-
-        val request =
-            ValuePreparationRequest(
-                catalog = assembly.checked.generation,
-                target = PreparationTarget.RecordWrapper(TypeSelection.of(concrete)),
-                suppliedValue = null,
-            )
-        val draft = DefaultInitializationRuntime(assembly.checked, assembly.bindings).prepareNow(request).record
-        draft.fieldMap.containsKey("priority") shouldBe false
-    }
-
     test("the element graph presentation reaches every concrete element unless a concrete presentation targets it") {
         val concreteId = TypeDefinitionId.qualified("test", "ConcreteEntry")
         val catalog =
@@ -253,10 +218,10 @@ val FrameworkCatalogCreationTest by testSuite {
             listOf("Name" to "name", "Color" to "color", "Direct Parents" to "parents", "Inheritance" to null, "Placement" to "placement")
     }
 
-    test("the page inspector shows book, name, chapter and priority in order") {
+    test("the page inspector shows book, name and chapter in order") {
         val layout = framework.build("PageInspectorPresentation_pageView_Provider", PageDefinition.use)
 
-        layout.sections() shouldContainInOrder listOf("Book" to "book", "Name" to "name", "Chapter" to "chapter", "Priority" to "priority")
+        layout.sections() shouldContainInOrder listOf("Book" to "book", "Name" to "name", "Chapter" to "chapter")
     }
 
     test("the book icon field offers the iconify and svg icon editors") {
