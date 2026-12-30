@@ -1353,7 +1353,7 @@
     "grammar": "changes",
     "source": "quest.coins += 50\nquest.stage = forge_sword",
     "tokens": "Identifier(\"quest\")@0-5 Dot(\".\")@5-6 Identifier(\"coins\")@6-11 PlusAssign(\"+=\")@12-14 Integer(\"50\")@15-17 Newline@17-18 Identifier(\"quest\")@18-23 Dot(\".\")@23-24 Identifier(\"stage\")@24-29 Assign(\"=\")@30-31 Identifier(\"forge_sword\")@32-43 End@43-43",
-    "tree": "block@0-43[assignment(\"=\")@0-17[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] binary(\"+\")@0-17[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] literal(\"integer\")@15-17]] assignment(\"=\")@18-43[member(\".\")@18-29[name(\"quest\")@18-23 name(\"stage\")@24-29] name(\"forge_sword\")@32-43]]",
+    "tree": "block@0-43[assignment(\"+=\")@0-17[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] literal(\"integer\")@15-17] assignment(\"=\")@18-43[member(\".\")@18-29[name(\"quest\")@18-23 name(\"stage\")@24-29] name(\"forge_sword\")@32-43]]",
     "problems": []
   },
   {
@@ -1367,7 +1367,7 @@
     "grammar": "changes",
     "source": "group.members.forEach { it.reputation += 5 }",
     "tokens": "Identifier(\"group\")@0-5 Dot(\".\")@5-6 Identifier(\"members\")@6-13 Dot(\".\")@13-14 Identifier(\"forEach\")@14-21 LeftBrace(\"{\")@22-23 Identifier(\"it\")@24-26 Dot(\".\")@26-27 Identifier(\"reputation\")@27-37 PlusAssign(\"+=\")@38-40 Integer(\"5\")@41-42 RightBrace(\"}\")@43-44 End@44-44",
-    "tree": "call(\"{}\")@0-44[member(\".\")@0-21[member(\".\")@0-13[name(\"group\")@0-5 name(\"members\")@6-13] name(\"forEach\")@14-21] lambda@22-44[block@24-42[assignment(\"=\")@24-42[member(\".\")@24-37[name(\"it\")@24-26 name(\"reputation\")@27-37] binary(\"+\")@24-42[member(\".\")@24-37[name(\"it\")@24-26 name(\"reputation\")@27-37] literal(\"integer\")@41-42]]]]]",
+    "tree": "call(\"{}\")@0-44[member(\".\")@0-21[member(\".\")@0-13[name(\"group\")@0-5 name(\"members\")@6-13] name(\"forEach\")@14-21] lambda@22-44[block@24-42[assignment(\"+=\")@24-42[member(\".\")@24-37[name(\"it\")@24-26 name(\"reputation\")@27-37] literal(\"integer\")@41-42]]]]",
     "problems": []
   },
   {
@@ -1381,14 +1381,14 @@
     "grammar": "changes",
     "source": "a -= 1; a *= 2; a /= 3",
     "tokens": "Identifier(\"a\")@0-1 MinusAssign(\"-=\")@2-4 Integer(\"1\")@5-6 Semicolon(\";\")@6-7 Identifier(\"a\")@8-9 TimesAssign(\"*=\")@10-12 Integer(\"2\")@13-14 Semicolon(\";\")@14-15 Identifier(\"a\")@16-17 DivideAssign(\"/=\")@18-20 Integer(\"3\")@21-22 End@22-22",
-    "tree": "block@0-22[assignment(\"=\")@0-6[name(\"a\")@0-1 binary(\"-\")@0-6[name(\"a\")@0-1 literal(\"integer\")@5-6]] assignment(\"=\")@8-14[name(\"a\")@8-9 binary(\"*\")@8-14[name(\"a\")@8-9 literal(\"integer\")@13-14]] assignment(\"=\")@16-22[name(\"a\")@16-17 binary(\"/\")@16-22[name(\"a\")@16-17 literal(\"integer\")@21-22]]]",
+    "tree": "block@0-22[assignment(\"-=\")@0-6[name(\"a\")@0-1 literal(\"integer\")@5-6] assignment(\"*=\")@8-14[name(\"a\")@8-9 literal(\"integer\")@13-14] assignment(\"/=\")@16-22[name(\"a\")@16-17 literal(\"integer\")@21-22]]",
     "problems": []
   },
   {
     "grammar": "changes",
     "source": "quest.coins +=",
     "tokens": "Identifier(\"quest\")@0-5 Dot(\".\")@5-6 Identifier(\"coins\")@6-11 PlusAssign(\"+=\")@12-14 End@14-14",
-    "tree": "assignment(\"=\")@0-14[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] binary(\"+\")@0-14[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] error(\"Expected a value\")@14-14]]",
+    "tree": "assignment(\"+=\")@0-14[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] error(\"Expected a value\")@14-14]",
     "problems": [
       "14-14: Expected a value"
     ]
@@ -1407,7 +1407,7 @@
     "grammar": "changes",
     "source": "require(quest.coins > 5, \"Too few\")\nquest.coins -= 5",
     "tokens": "Identifier(\"require\")@0-7 LeftParen(\"(\")@7-8 Identifier(\"quest\")@8-13 Dot(\".\")@13-14 Identifier(\"coins\")@14-19 Greater(\">\")@20-21 Integer(\"5\")@22-23 Comma(\",\")@23-24 Text@25-34[Chars(\"Too few\")@26-33] RightParen(\")\")@34-35 Newline@35-36 Identifier(\"quest\")@36-41 Dot(\".\")@41-42 Identifier(\"coins\")@42-47 MinusAssign(\"-=\")@48-50 Integer(\"5\")@51-52 End@52-52",
-    "tree": "block@0-52[call@0-35[name(\"require\")@0-7 argument@8-23[binary(\">\")@8-23[member(\".\")@8-19[name(\"quest\")@8-13 name(\"coins\")@14-19] literal(\"integer\")@22-23]] argument@25-34[literal(\"text\")@25-34]] assignment(\"=\")@36-52[member(\".\")@36-47[name(\"quest\")@36-41 name(\"coins\")@42-47] binary(\"-\")@36-52[member(\".\")@36-47[name(\"quest\")@36-41 name(\"coins\")@42-47] literal(\"integer\")@51-52]]]",
+    "tree": "block@0-52[call@0-35[name(\"require\")@0-7 argument@8-23[binary(\">\")@8-23[member(\".\")@8-19[name(\"quest\")@8-13 name(\"coins\")@14-19] literal(\"integer\")@22-23]] argument@25-34[literal(\"text\")@25-34]] assignment(\"-=\")@36-52[member(\".\")@36-47[name(\"quest\")@36-41 name(\"coins\")@42-47] literal(\"integer\")@51-52]]",
     "problems": []
   },
   {

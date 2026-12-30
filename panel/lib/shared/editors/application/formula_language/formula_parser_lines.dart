@@ -58,31 +58,12 @@ extension FormulaLines on FormulaParser {
     final operator = _advance().kind;
     final right = _expression();
     final end = _spanEnd(target.start, right);
-    final combined = switch (operator) {
-      FormulaTokenKind.plusAssign => "+",
-      FormulaTokenKind.minusAssign => "-",
-      FormulaTokenKind.timesAssign => "*",
-      FormulaTokenKind.divideAssign => "/",
-      _ => null,
-    };
     return FormulaNode(
       FormulaNodeKind.assignment,
       target.start,
       end,
-      text: operator == FormulaTokenKind.questionAssign ? "?=" : "=",
-      children: [
-        target,
-        if (combined == null)
-          right
-        else
-          FormulaNode(
-            FormulaNodeKind.binary,
-            target.start,
-            end,
-            text: combined,
-            children: [target, right],
-          ),
-      ],
+      text: operator.symbol!,
+      children: [target, right],
     );
   }
 

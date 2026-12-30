@@ -98,7 +98,7 @@ private fun Expression.writtenExpression(): String =
         is Member -> node("member", if (safe) "?." else ".", target, name)
         is Index -> node("indexing", "", target, index)
         is Call -> node("call", listOf(callee) + arguments + listOfNotNull(trailing), if (trailing == null) "" else "{}")
-        is Assignment -> node("assignment", if (onlyIfAbsent) "?=" else "=", target, value)
+        is Assignment -> node("assignment", if (onlyIfAbsent) "?=" else "${operation?.symbol.orEmpty()}=", target, value)
         is Binary -> node("binary", operator.symbol, left, right)
         is ChainedComparison -> node("comparison", listOf(first) + rest.map { it.second }, rest.joinToString(" ") { it.first.symbol })
         is Unary -> node("unary", operator.symbol, value)

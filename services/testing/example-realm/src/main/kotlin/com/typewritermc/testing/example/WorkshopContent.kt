@@ -40,6 +40,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.addPotionEffec
 import com.typewritermc.extensions.basic.entries.sequence.actions.amount
 import com.typewritermc.extensions.basic.entries.sequence.actions.applyVelocityActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.burnPlayerActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.continueForEachMemberEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.dropItemActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.duration
 import com.typewritermc.extensions.basic.entries.sequence.actions.effect
@@ -62,6 +63,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.teleportAction
 import com.typewritermc.extensions.basic.entries.sequence.actions.to
 import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.extensions.basic.entries.sequence.actions.velocity
+import com.typewritermc.extensions.basic.entries.sequence.actions.who
 import com.typewritermc.extensions.basic.entries.sequence.events.interval
 import com.typewritermc.extensions.basic.entries.sequence.events.intervalEventEntry
 import com.typewritermc.extensions.basic.entries.sequence.events.name
@@ -281,11 +283,27 @@ internal fun SetupList<Book>.workshop() =
                     formula(Var.Computed(boundFormula("visits >= 10", mapOf("visits" to visits.id.toSkir()))))
                     triggers(listOf(linkTo(call)))
                 }
+                val greeting =
+                    elements.simpleMessageActionEntry("greeting") {
+                        placement = GraphPlacement(x = 10, y = 9, width = 4)
+                        name("the_watch_knows_you")
+                        triggers(emptyList())
+                        message(Var.Value("The watch nods. You have been here before."))
+                        handle
+                    }
+                val each =
+                    elements.continueForEachMemberEntry("each") {
+                        placement = GraphPlacement(x = 5, y = 9, width = 4)
+                        name("greet_everyone_who_came")
+                        who(Var.Computed(Formula("[protagonist]")))
+                        triggers(listOf(linkTo(greeting)))
+                        handle
+                    }
                 elements.variableEventEntry<Protagonist, Int>("visited", ProtagonistDefinition.id.use(), wholeNumber) {
                     placement = GraphPlacement(x = 0, y = 9, width = 4)
                     name("visits_changed")
                     variable = visits
-                    triggers(listOf(linkTo(call)))
+                    triggers(listOf(linkTo(each)))
                 }
                 call
             }
