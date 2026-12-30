@@ -1,13 +1,16 @@
 import "support/remote_session.dart";
 import "support/scenarios.dart";
 
+/// What the list of links says of the one [_invite] makes.
+const _link = "Lets one person ask to join";
+
 /// Makes an invite link that asks first and returns its code, which stays
 /// covered until someone wants to see it.
 Future<String> _invite(Panel panel) async {
   await panel.press("Invite people");
   await panel.press("Copy invite link");
   await panel.expectHidden("Whoever opens the link");
-  await panel.press("Asks first");
+  await panel.expectVisible(_link);
   await panel.press("join code, hidden");
   return panel.read(RegExp(r"(?<=^join code )\S+(?=, shown$)"));
 }
@@ -24,22 +27,23 @@ void main() {
 
       await panel.startElsewhere();
       await panel.signIn("alan");
-      await panel.type("Invite URL or code", code);
+      await panel.type("Invite link or code", code);
       await panel.press("Join");
-      await panel.expectVisible("Awaiting approval");
+      await panel.expectVisible("You asked Acme");
 
       await panel.startElsewhere();
       await panel.signIn("ada");
       await panel.open("Acme", "People");
       await panel.press("alan");
-      await panel.press("writer");
+      await panel.expectVisible("Let in as");
+      await panel.expectVisible("writer");
       await panel.press("Let in");
       await panel.expectHidden("Want to join");
 
       await panel.startElsewhere();
       await panel.signIn("alan");
       await panel.open("Acme", "Realm");
-      await panel.expectVisible("Every book of the realm");
+      await panel.expectVisible("Every story starts with a book");
       await panel.capture("joined-realm");
     },
   );
@@ -56,9 +60,9 @@ void main() {
 
       await panel.startElsewhere();
       await panel.signIn("grace");
-      await panel.type("Invite URL or code", code);
+      await panel.type("Invite link or code", code);
       await panel.press("Join");
-      await panel.expectVisible("Awaiting approval");
+      await panel.expectVisible("You asked Acme");
 
       await panel.startElsewhere();
       await panel.signIn("ada");
@@ -69,7 +73,7 @@ void main() {
 
       await panel.startElsewhere();
       await panel.signIn("grace");
-      await panel.expectHidden("Awaiting approval");
+      await panel.expectHidden("You asked Acme");
       await panel.expectHidden("Acme");
       await panel.visit(acme);
       await panel.expectVisible("You do not have access to this organization.");
@@ -86,14 +90,14 @@ void main() {
       await panel.open("Acme", "People");
       final code = await _invite(panel);
       await panel.hold("Revoke");
-      await panel.expectHidden("Asks first");
+      await panel.expectHidden(_link);
 
       await panel.startElsewhere();
       await panel.signIn("grace");
-      await panel.type("Invite URL or code", code);
+      await panel.type("Invite link or code", code);
       await panel.press("Join");
-      await panel.expectVisible("Failed to submit join request");
-      await panel.expectHidden("Awaiting approval");
+      await panel.expectVisible("This invite no longer works.");
+      await panel.expectHidden("You asked Acme");
       await panel.capture("revoked-code-refused");
     },
   );
@@ -109,14 +113,16 @@ void main() {
 
       await panel.startElsewhere();
       await panel.signIn("barbara");
-      await panel.type("Invite URL or code", code);
+      await panel.type("Invite link or code", code);
       await panel.press("Join");
+      await panel.expectVisible("You asked Acme");
 
       await panel.startElsewhere();
       await panel.signIn("ada");
       await panel.open("Acme", "People");
       await panel.press("barbara");
-      await panel.press("writer");
+      await panel.expectVisible("Let in as");
+      await panel.expectVisible("writer");
       await panel.press("Let in");
 
       await panel.startElsewhere();

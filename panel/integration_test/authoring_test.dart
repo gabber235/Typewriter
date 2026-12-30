@@ -15,7 +15,7 @@ void main() {
       await panel.restart();
       await panel.open("Acme", "Realm");
       await panel.search(title, choose: title);
-      expect(await panel.fieldValue("Title"), title);
+      expect(await panel.fieldValue("Name"), title);
       await panel.capture("book-persisted");
     },
   );
@@ -30,17 +30,15 @@ void main() {
       await panel.open("Acme", "Realm");
       await panel.createBookWithPage(title, page: "Old Chapter");
       await panel.publishRealm(ownPage: "Old Chapter");
-      await panel.press("Close");
-      await panel.open("Library");
+      await panel.dismiss();
+      await panel.press("Back to Library");
       await panel.open(title);
-      await panel.press("Delete");
-      await panel.press("Delete");
+      await panel.hold("Delete");
       await panel.expectHidden(title);
       // The realm publishes the book's page, so the inbox names the page
       // the deletion takes out of the published content.
-      await panel.press("Realm inbox");
-      await panel.expectVisible("Old Chapter");
-      await panel.expectVisible("Removed");
+      await panel.press("See what changed");
+      await panel.row("Old Chapter").expectSays("Removed");
       await panel.capture("book-removed");
     },
   );
@@ -54,11 +52,9 @@ void main() {
       await panel.open("Acme", "Realm");
       await panel.createBookWithPage("Chronicle", page: "Opening");
       await panel.press("New element");
-      await panel.press("Simple Message Action");
-      await panel.submit("name", "Greeting");
-      // The message is a Var: the inspector edits its plain value in the
-      // field "value" under "message".
-      await panel.submit("value", "Welcome");
+      await panel.pick("Simple Message Action");
+      await panel.submit("Name", "Greeting");
+      await panel.submit("Message", "Welcome");
       await panel.expectVisible("Use player name");
       await panel.expectVisible("Show to player");
       final originalX = await panel.fieldValue("X coordinate");
@@ -98,7 +94,7 @@ void main() {
       await panel.submit("Name", tag);
       await panel.open("Library");
       await panel.create("Book", book);
-      await panel.row("Direct Tags").choose("Add item");
+      await panel.row("Tags").choose("Add item");
       await panel.press("Choose what to link");
       await panel.pick(tag);
       await panel.restart();
@@ -118,9 +114,9 @@ void main() {
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
       await panel.create("Book", title);
-      await panel.open("Library");
+      await panel.press("Back to Library");
       await panel.search(title, choose: title);
-      expect(await panel.fieldValue("Title"), title);
+      expect(await panel.fieldValue("Name"), title);
       await panel.capture("search-opened");
     },
   );
@@ -137,13 +133,13 @@ void main() {
       // Edits save within a moment; a slow link keeps this one unsaved
       // while the user tries to leave.
       await stack.natsLatency(const Duration(seconds: 10));
-      await panel.submit("Title", "$title, unsaved");
+      await panel.submit("Name", "$title, unsaved");
       await panel.press("ada");
-      await panel.press("Sign out");
+      await panel.hold("Sign out");
       await panel.expectVisible("Leave this work session?");
       await panel.capture("leave-asked");
       await panel.press("Stay");
-      expect(await panel.fieldValue("Title"), "$title, unsaved");
+      expect(await panel.fieldValue("Name"), "$title, unsaved");
     },
   );
 
@@ -163,7 +159,7 @@ void main() {
       // user's own edit leaves it, the way two people typing at once race.
       await stack.natsLatency(const Duration(seconds: 3));
       final theirs = other.write(book, ["title"], "Theirs");
-      await panel.type("Title", "Mine");
+      await panel.submit("Name", "Mine");
       await theirs;
       await panel.expectVisible("Saved values changed");
       await panel.press("Review changes");
@@ -172,13 +168,13 @@ void main() {
       await panel.capture("comparison");
       await panel.press("Close");
       await panel.press("Discard");
-      expect(await panel.fieldValue("Title"), "Theirs");
+      expect(await panel.fieldValue("Name"), "Theirs");
       await stack.resetFaults();
       await other.expectSaved(book, ["title"], "Theirs");
       await panel.restart();
       await panel.open("Acme", "Realm");
       await panel.search("Theirs", choose: "Theirs");
-      expect(await panel.fieldValue("Title"), "Theirs");
+      expect(await panel.fieldValue("Name"), "Theirs");
       await panel.capture("their-value-kept");
     },
   );

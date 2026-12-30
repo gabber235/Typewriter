@@ -9,10 +9,9 @@ void main() {
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
       await panel.createBookWithPage("Ready", page: "Ready Chapter");
-      await panel.press("Realm inbox");
-      await panel.expectVisible("Ready Chapter");
-      await panel.expectVisible("Added");
-      await panel.press("Close");
+      await panel.press("See what changed");
+      await panel.row("Ready Chapter").expectSays("New");
+      await panel.dismiss();
       await panel.publishRealm(ownPage: "Ready Chapter");
       await panel.capture("published");
     },
@@ -27,12 +26,12 @@ void main() {
       await panel.open("Acme", "Realm");
       await panel.createBookWithPage("Broken", page: "Broken Chapter");
       await panel.search("Broken", choose: "Broken");
-      await panel.submit("Title", "");
-      await panel.press("Realm inbox");
-      await panel.expectVisible("Publish blocked");
+      await panel.submit("Name", "");
+      await panel.press("See what changed");
+      await panel.expectVisible("Fix one problem to publish");
       await panel.expectVisible("Text must not be blank");
-      // Only the inbox says this, while the inspector names the problem too.
-      await panel.expectVisible("Blocks publication");
+      // Only the changes say this, while the inspector names the problem too.
+      await panel.expectVisible("Fix before you publish");
       await panel.capture("publish-blocked");
     },
   );
