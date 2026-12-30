@@ -122,6 +122,18 @@ extension RealmDestinations on AuthoringDocument {
   /// `ImportRule` in Kotlin.
   static final _importRules = skir.RelationFamilyId(value: "library.imports");
 
+  /// `WITHIN_BOOK` in Kotlin: what a book fills in, shows, and lets its inlets
+  /// and outlets do. Both ends of these are in that book.
+  static final _withinBook = {
+    for (final id in const [
+      "94a7d0c3e61f42b58d3b5f17a0e9c286",
+      "d3f06b1e85a9471c960e7c2d4fb8a573",
+      "1c5e9f8207db46a3b2e870d4c36f5a19",
+      "b81d27f64ec0493fa95c60e3d7a1f248",
+    ])
+      skir.RelationId(value: id),
+  };
+
   /// The field of [resource] that names its owner.
   skir.ValueLocation? _ownerField(skir.ResourceId resource) {
     final members = {
@@ -190,8 +202,15 @@ extension RealmDestinations on AuthoringDocument {
     PortableLinkPlanReady(:final plans) => {
       for (final plan in plans)
         for (final target in plan.targets)
-          if (target.automaticCounterpart && target.disabledReason == null)
-            target.resource,
+          if (target.automaticCounterpart &&
+              target.disabledReason == null &&
+              // A drop links with the thing itself, never through a point.
+              target.inlet == null &&
+              !isOutlet(target.resource, catalog))
+            if (!_withinBook.contains(plan.relation.id) ||
+                bookOf(target.resource, catalog) ==
+                    bookOf(field.resource, catalog))
+              target.resource,
     },
     PortableLinkPlanUnavailable() => const {},
   };

@@ -109,20 +109,27 @@ extension ReferencePlanning on PortableAuthoringView {
     );
     // A page does not name the use of a book among what it holds. Where one can
     // stand follows from the inlets and outlets of its book.
-    final standing = relation.ownsResources && isUse(source.resource, catalog);
+    bool isMember(skir.EndpointDefinition end) =>
+        catalog.ownershipRelations.any((it) => it.member.id == end.id);
+    final standing =
+        isMember(sourceEndpoint) && isUse(source.resource, catalog);
     bool accepted(skir.ResourceMatch target) =>
         standing ||
         catalog.fits(sourceRecord.configuration, target) == ResourceFit.yes;
+    final throughPoints =
+        relation.linksResources && leadsToEntries(opposite, catalog);
     final targets = <PortableLinkTargetChoice>[];
     for (final id in among ?? resources.keys) {
       final record = resource(id);
       if (record == null) continue;
-      if (relation.linksResources) {
-        targets.addAll(_pointChoices(id, reference.target, catalog));
+      if (throughPoints) {
+        targets.addAll(
+          _pointChoices(id, source.resource, reference.target, catalog),
+        );
       }
       if (catalog.fits(record.configuration, reference.target) !=
               ResourceFit.yes &&
-          !(relation.ownsResources && isUse(id, catalog))) {
+          !(isMember(opposite) && isUse(id, catalog))) {
         continue;
       }
       final oppositeBindings = catalog
@@ -241,9 +248,11 @@ extension ReferencePlanning on PortableAuthoringView {
   }
 
   /// The inlets of the use [id] that lead to something [target] accepts, or the
-  /// outlet [id] itself, since what is behind one differs per use.
+  /// outlet [id] itself in the book of [from], since what is behind one differs
+  /// per use.
   Iterable<PortableLinkTargetChoice> _pointChoices(
     skir.ResourceId id,
+    skir.ResourceId from,
     skir.ResourceMatch target,
     CheckedEditorCatalog catalog,
   ) sync* {
@@ -255,7 +264,9 @@ extension ReferencePlanning on PortableAuthoringView {
           existing: const [],
           creatable: const [],
         );
-    if (isOutlet(id, catalog)) yield choice();
+    if (isOutlet(id, catalog) && bookOf(id, catalog) == bookOf(from, catalog)) {
+      yield choice();
+    }
     if (!isUse(id, catalog)) return;
     for (final inlet in inletsOf(id, catalog)) {
       final end = behindInlet(inlet, catalog);

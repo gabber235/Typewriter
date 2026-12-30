@@ -239,8 +239,10 @@ internal class RelationReads(
         evidence: DeclaredLinkEvidence,
     ): Boolean =
         evidence.values.isNotEmpty() ||
-            !evidence.isEmpty() &&
-            ResourceValueMapper.counterpartBinding(endpoint, this, recordOf(this), catalog.checked) !is CounterpartBinding.Missing
+            (
+                !evidence.isEmpty() &&
+                    ResourceValueMapper.counterpartBinding(endpoint, this, recordOf(this), catalog.checked) !is CounterpartBinding.Missing
+            )
 
     /**
      * Whether following [relation] from this resource, first to second endpoint, arrives at [other]. A link from
