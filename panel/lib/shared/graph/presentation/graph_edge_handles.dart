@@ -54,9 +54,13 @@ class GraphEdgeHandles extends StatelessWidget {
                   opaque: false,
                   onEnter: (_) => onPoint(line),
                   onExit: (_) => onPoint(null),
-                  child: Opacity(
-                    opacity: line.presence,
-                    child: _Handle(builder: line.edge.handle!),
+                  // It comes with the element that its line leaves.
+                  child: Lands(
+                    along: line.edge.source,
+                    child: Opacity(
+                      opacity: line.presence,
+                      child: _Handle(builder: line.edge.handle!),
+                    ),
                   ),
                 ),
               ),

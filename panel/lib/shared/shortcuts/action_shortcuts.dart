@@ -242,6 +242,61 @@ class ManagedActionSet extends HookConsumerWidget {
   }
 }
 
+/// Answers [shortcuts] wherever the keyboard is on the page, before what has it
+/// does, for something that stays open until a person closes it.
+///
+/// It leaves the keys alone while a person types or is in another mode, and
+/// while a menu, a dialog or another page lies over this one.
+class AnswersAnywhere extends HookConsumerWidget {
+  const AnswersAnywhere({
+    required this.shortcuts,
+    required this.child,
+    super.key,
+  });
+
+  final List<ActionShortcut> shortcuts;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final latest = useRef(shortcuts)..value = shortcuts;
+    useEffect(() {
+      KeyEventResult answer(KeyEvent event) {
+        if (event is KeyUpEvent || !context.mounted || _covered(context)) {
+          return KeyEventResult.ignored;
+        }
+        if (ref.read(activeCommandModeProvider) != CommandMode.normal) {
+          return KeyEventResult.ignored;
+        }
+        final bindings = ref.read(keyBindingsProvider);
+        for (final action in latest.value) {
+          final bound = bindings.read(action.command, event);
+          final invoke = bound == null ? null : action._invokeFor(bound);
+          if (invoke == null) continue;
+          if (event is KeyDownEvent || action.command.repeats) {
+            if (invoke(ref) case final Future<void> running) {
+              unawaited(running);
+            }
+          }
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      }
+
+      FocusManager.instance.addEarlyKeyEventHandler(answer);
+      return () => FocusManager.instance.removeEarlyKeyEventHandler(answer);
+    }, const []);
+    return ActionSet(shortcuts: shortcuts, child: child);
+  }
+
+  static bool _covered(BuildContext context) {
+    final focused = FocusManager.instance.primaryFocus?.context;
+    return PopupFocusHold.routesHolding(context)
+            .any((route) => !route.isCurrent) ||
+        focused?.findAncestorWidgetOfExactType<PopupFocusHold>() != null;
+  }
+}
+
 /// Installs [shortcuts] with the keys their commands have right now.
 ///
 /// A [ModeCommand] gets its keys only while its mode is on. When two of the

@@ -253,7 +253,9 @@ enum CommandPlace {
   picker,
   field,
 
-  /// The bar below a page that a person looks back in time with.
+  /// The bar over a page that a person looks back in time with. Its keys go
+  /// before those of the page for as long as it is open, see
+  /// [AnswersAnywhere].
   replay,
 
   /// The large editor of a formula, which covers the page it came from.

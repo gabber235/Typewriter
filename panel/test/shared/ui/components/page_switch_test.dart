@@ -96,6 +96,36 @@ void main() {
     expect(at("Village").hasFocus, isTrue);
   });
 
+  testWidgets("a page that covers the one before never lets the ground "
+      "between them through", (tester) async {
+    final page = ValueNotifier(0);
+    addTearDown(page.dispose);
+    await tester.filmArrival(
+      SizedBox(
+        width: 600,
+        height: 400,
+        child: ColoredBox(
+          color: Colors.white,
+          child: ValueListenableBuilder(
+            valueListenable: page,
+            builder: (context, page, _) => PageSwitch(
+              page: page,
+              covers: true,
+              child: const ColoredBox(color: Colors.black),
+            ),
+          ),
+        ),
+      ),
+    );
+    final film = await tester.filmChange(() => page.value = 1);
+    final middle = tester.getCenter(find.byType(PageSwitch));
+    for (var frame = 0; frame < film.length; frame++) {
+      for (final place in [middle, middle + const Offset(200, 150)]) {
+        expect(film.lightAt(frame, place), lessThan(4), reason: "$frame");
+      }
+    }
+  });
+
   testWidgets("stepping quickly through pages ends on the last one", (
     tester,
   ) async {

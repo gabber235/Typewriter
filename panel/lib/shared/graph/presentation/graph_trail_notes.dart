@@ -21,6 +21,15 @@ class GraphTrailNotes extends StatelessWidget {
   final GraphViewportController viewport;
   final Widget? Function(BuildContext context, GraphIdentifier id) noteOf;
 
+  /// Where a note begins, from the bottom left of its element.
+  static const _from = Offset(4, 7);
+
+  /// About where the note of [placed] is, in the scene, when it says all that it
+  /// can.
+  static Rect placeOf(BuildContext context, GraphPlacedElement placed) =>
+      placed.bounds.bottomLeft + _from &
+      Size(placed.bounds.width, MediaQuery.textScalerOf(context).scale(88));
+
   /// Smaller than this nobody reads them.
   static const _readable = 0.6;
 
@@ -42,12 +51,19 @@ class GraphTrailNotes extends StatelessWidget {
               if (noteOf(context, id) case final note?)
                 Positioned(
                   key: ValueKey(id),
-                  left: placed.bounds.left - bounds.left + 4,
-                  top: placed.bounds.bottom - bounds.top + 7,
+                  left: placed.bounds.left - bounds.left + _from.dx,
+                  top: placed.bounds.bottom - bounds.top + _from.dy,
                   width: placed.bounds.width,
-                  child: Align(
-                    alignment: AlignmentDirectional.topStart,
-                    child: note,
+                  // It lands as one with its element.
+                  child: Lands(
+                    along: layout.carrierOf(placed)?.id ?? id,
+                    within: (layout.carrierOf(placed) ?? placed).bounds.shift(
+                      -placed.bounds.bottomLeft - _from,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.topStart,
+                      child: note,
+                    ),
                   ),
                 ),
         ],

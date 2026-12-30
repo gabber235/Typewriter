@@ -24,9 +24,10 @@ class ReplayPosition extends ChangeNotifier implements ValueListenable<double> {
   /// its tail comes in.
   static const arrives = 0.8;
 
-  /// How long an event takes when it plays, and all of a long run, in seconds.
+  /// How long an event takes when it plays, and all of a long run with its
+  /// [turns], in seconds.
   static const _pace = 1.15;
-  static const _fastest = 0.3;
+  static const _fastest = 0.1;
   static const _longest = 60.0;
   static const _turn = 0.6;
 
@@ -68,7 +69,8 @@ class ReplayPosition extends ChangeNotifier implements ValueListenable<double> {
     null => false,
   };
 
-  double get _step => clampDouble(_longest / count, _fastest, _pace);
+  double get _step =>
+      clampDouble((_longest - turns.length * _turn) / count, _fastest, _pace);
 
   /// Goes on by itself, after [wait] seconds. From the last event it starts
   /// over.

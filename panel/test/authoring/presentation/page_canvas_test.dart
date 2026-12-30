@@ -814,7 +814,7 @@ void main() {
       }
     });
 
-    testWidgets("says so when what came before is no longer there", (
+    testWidgets("keeps saying that the beginning is gone, and why", (
       tester,
     ) async {
       final panel = await replayed(
@@ -823,11 +823,222 @@ void main() {
           PlayerXRay(paths: [acrossPages().copyWith(cut: true)]),
         ),
       );
-      const gone = "The beginning is gone";
-      expect(find.textContaining(gone), findsOne);
+      final gone = find.bySemanticsLabel("The beginning is gone");
+      expect(gone, findsOne);
 
       await panel.press(LogicalKeyboardKey.arrowRight);
-      expect(find.textContaining(gone), findsNothing);
+      expect(gone, findsOne);
+      await panel.tapOn(gone);
+      expect(
+        find.textContaining(
+          "the last ${skir.evidenceKept.records} events of a player are kept",
+        ),
+        findsOne,
+      );
+    });
+
+    testWidgets("can be closed at every width and size of text, also when it "
+        "offers another run", (tester) async {
+      final room = ValueNotifier((320.0, 1.0));
+      addTearDown(room.dispose);
+      final replay = XRayReplay.of(
+        RememberedPath(path: acrossPages().copyWith(cut: true)),
+        pageOf: ExampleRealm.document.relations.ownerOf,
+        still: true,
+      ).copyWith(again: true);
+      addTearDown(replay.position.end);
+      await tester.pumpPanel(
+        [
+          signedIn(ada, organization: acme),
+          exampleRealm(content: ExampleRealm.document),
+        ],
+        at: PanelLocation.component(
+          ValueListenableBuilder(
+            valueListenable: room,
+            builder: (context, room, _) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(room.$2)),
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: SizedBox(
+                  width: room.$1,
+                  child: XRayReplayBar(
+                    scope: _scope,
+                    replay: replay,
+                    onClose: () {},
+                    onAgain: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (final text in const [1.0, 1.3, 2.0]) {
+        for (final width in const [320.0, 350.0, 390.0, 451.0, 700.0, 1100.0]) {
+          room.value = (width, text);
+          await tester.pumpAndSettle();
+          final reason = "$width wide with text of $text";
+          for (final label in const [
+            "Close the replay",
+            "Happened again",
+            "The beginning is gone",
+          ]) {
+            final button = find.bySemanticsLabel(label);
+            expect(button.hitTestable(), findsOne, reason: "$label, $reason");
+            expect(tester.getRect(button).right, lessThanOrEqualTo(width));
+          }
+          expect(
+            tester.getSize(find.text("Steps ashore").first).width,
+            greaterThan(60),
+            reason: "the title, $reason",
+          );
+          expect(tester.takeException(), isNull, reason: reason);
+        }
+      }
+    });
+
+    testWidgets("answers its keys wherever the keyboard is, except while a "
+        "person types", (tester) async {
+      final panel = await replayed(tester);
+      await tester.tapAt(panel.graph.rectOf("Calm sea").center);
+      await panel.settle();
+
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      expect(panel.shows("2 of 3"), isTrue);
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.press(LogicalKeyboardKey.arrowLeft);
+      expect(panel.shows("1 of 3"), isTrue);
+
+      await panel.tapOn(find.text("Find a page"));
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      expect(panel.shows("1 of 3"), isTrue);
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(find.byType(XRayReplayBar), findsOne);
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(find.byType(XRayReplayBar), findsNothing);
+    });
+
+    testWidgets("comes over the page, so no card moves", (tester) async {
+      tester.reduceMotion();
+      final panel = await openPage(
+        tester,
+        xray: PlayerXRay(paths: [acrossPages()]),
+      );
+      final before = panel.graph.rectOf("Steps ashore");
+      await panel.tapOn(
+        find.bySemanticsLabel("Replay what began at Steps ashore"),
+      );
+      expect(find.byType(XRayReplayBar), findsOne);
+      expect(panel.graph.rectOf("Steps ashore"), before);
+    });
+
+    testWidgets("keeps the event in view above it", (tester) async {
+      tester.reduceMotion();
+      final panel = await openPage(
+        tester,
+        xray: PlayerXRay(paths: [acrossPages()]),
+      );
+      final start = panel.graph.rectOf("Steps ashore");
+      // A person moved the page until the first card is at the bottom.
+      await tester.dragFrom(
+        start.topLeft - const Offset(30, 30),
+        Offset(
+          0,
+          tester.getRect(find.byType(Graph)).bottom - start.bottom - 90,
+        ),
+      );
+      await panel.settle();
+      await panel.tapOn(
+        find.bySemanticsLabel("Replay what began at Steps ashore"),
+      );
+      expect(
+        panel.graph.rectOf("Steps ashore").bottom,
+        lessThan(tester.getRect(find.byType(XRayReplayBar)).top),
+      );
+    });
+
+    testWidgets("names where the run began, also on another page", (
+      tester,
+    ) async {
+      final panel = await replayed(tester);
+      await panel.press(LogicalKeyboardKey.escape);
+      await panel.tapOn(find.text("The keeper's request").first);
+
+      expect(
+        find.bySemanticsLabel("Replay what began at Steps ashore"),
+        findsOne,
+      );
+    });
+
+    testWidgets("has room for a finger and says the time on a phone", (
+      tester,
+    ) async {
+      tester.reduceMotion();
+      final panel = await openPage(
+        tester,
+        phone: true,
+        xray: PlayerXRay(paths: [acrossPages()]),
+      );
+      final replay = find.bySemanticsLabel("Replay what began at Steps ashore");
+      final clear = tester.getRect(
+        find.bySemanticsLabel("Clear what began at Steps ashore"),
+      );
+      final scale =
+          tester.getRect(replay).height / tester.getSize(replay).height;
+      expect(tester.getSize(replay).height, greaterThanOrEqualTo(44));
+      expect(clear.height / scale, greaterThanOrEqualTo(43.9));
+      expect(
+        (tester.getRect(replay).left - clear.right).abs() / scale,
+        greaterThan(11.9),
+      );
+
+      await panel.tapOn(replay);
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      final time = find.descendant(
+        of: find.byType(XRayReplayBar),
+        matching: find.textContaining("later"),
+      );
+      expect(time, findsOne);
+      expect(
+        tester
+            .renderObject<RenderParagraph>(
+              find.descendant(of: time, matching: find.byType(RichText)),
+            )
+            .didExceedMaxLines,
+        isFalse,
+      );
+    });
+
+    testWidgets("can be started with large text, clear of the small map", (
+      tester,
+    ) async {
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      tester.reduceMotion();
+      final panel = await openPage(
+        tester,
+        xray: PlayerXRay(paths: [acrossPages()]),
+      );
+      final replay = find.bySemanticsLabel("Replay what began at Steps ashore");
+      expect(replay.hitTestable(), findsOne);
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(Aging).first).height,
+        lessThan(110),
+        reason: "its words are not one letter to a line",
+      );
+
+      // The note goes under the small map.
+      final start = panel.graph.rectOf("Steps ashore");
+      final graph = tester.getRect(find.byType(Graph));
+      await tester.dragFrom(
+        start.topLeft - const Offset(20, 30),
+        Offset(0, graph.bottom - 250 - start.bottom),
+      );
+      await panel.settle();
+      expect(replay.hitTestable(), findsOne);
     });
 
     testWidgets("puts New element away until it ends", (tester) async {

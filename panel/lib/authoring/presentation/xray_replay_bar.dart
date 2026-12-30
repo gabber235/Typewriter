@@ -2,8 +2,9 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// A page with the [XRayReplayBar] below it while a person looks back at a run.
-/// The bar stays where it is while the page changes above it.
+/// A page with the [XRayReplayBar] over the bottom of it while a person looks
+/// back at a run. The page keeps its place below it, see [PageCover], and the
+/// bar stays where it is while the page changes.
 class XRayReplayDock extends HookConsumerWidget {
   const XRayReplayDock({required this.scope, required this.child, super.key});
 
@@ -29,38 +30,91 @@ class XRayReplayDock extends HookConsumerWidget {
       }
       return null;
     }, [replay == null, still]);
-    final gone = useAnimation(comes) == 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final eased = useMemoized(
+      () => CurveTween(curve: Curves.easeOutCubic).animate(comes),
+      [comes],
+    );
+    final gone = useListenableSelector(comes, () => comes.value == 0);
+    final height = useState(0.0);
+    return Stack(
       children: [
-        Expanded(child: child),
+        Positioned.fill(
+          child: PageCover(
+            height: replay == null && gone ? 0 : height.value,
+            comes: eased,
+            child: child,
+          ),
+        ),
         if (last.value case final shown? when !gone || replay != null)
-          ClipRect(
-            child: AnimatedBuilder(
-              animation: comes,
-              builder: (context, bar) => Align(
-                alignment: Alignment.topCenter,
-                heightFactor: Curves.easeOutCubic.transform(comes.value),
-                child: bar,
-              ),
-              child: ExcludeFocus(
-                excluding: replay == null,
-                child: XRayReplayBar(
-                  key: ObjectKey(shown.position),
-                  scope: scope,
-                  replay: shown,
-                  onClose: ref
-                      .read(xRayReplayingProvider(scope).notifier)
-                      .close,
-                  onAgain: () => ref
-                      .read(xRayReplayingProvider(scope).notifier)
-                      .openNewest(still: still),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: ClipRect(
+              child: AnimatedBuilder(
+                animation: eased,
+                builder: (context, bar) => Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: eased.value,
+                  child: bar,
+                ),
+                child: _TellsHeight(
+                  onHeight: (told) {
+                    if (context.mounted) height.value = told;
+                  },
+                  child: ExcludeFocus(
+                    excluding: replay == null,
+                    child: XRayReplayBar(
+                      key: ObjectKey(shown.position),
+                      scope: scope,
+                      replay: shown,
+                      onClose: ref
+                          .read(xRayReplayingProvider(scope).notifier)
+                          .close,
+                      onAgain: () => ref
+                          .read(xRayReplayingProvider(scope).notifier)
+                          .openNewest(still: still),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
       ],
     );
+  }
+}
+
+/// Tells how high its child is once that is laid out, and again when it changes.
+class _TellsHeight extends SingleChildRenderObjectWidget {
+  const _TellsHeight({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTellsHeight(onHeight);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderTellsHeight).onHeight = onHeight;
+}
+
+class _RenderTellsHeight extends RenderProxyBox {
+  _RenderTellsHeight(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _told;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (_told == size.height) return;
+    final told = _told = size.height;
+    // Nothing can be built again while this is laid out.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (attached && _told == told) onHeight(told);
+    });
   }
 }
 
@@ -97,7 +151,7 @@ class XRayReplayBar extends HookConsumerWidget {
     void turn() => position.plays ? position.pause() : position.play();
     return Material(
       color: context.theme.colorScheme.surfaceContainer,
-      child: ManagedActionSet(
+      child: AnswersAnywhere(
         shortcuts: [
           ActionShortcut.direction(
             command: ReplayCommands.step,
@@ -152,7 +206,8 @@ String _nameOf(WidgetRef ref, AuthoringScope scope, skir.ResourceId? entry) =>
     "Something that is gone";
 
 /// The buttons, and what the moment is about. The words change in their place,
-/// so a person can read them while the run goes by.
+/// so a person can read them while the run goes by. They have a row of their own
+/// where the buttons would leave no room for them.
 class _Controls extends HookConsumerWidget {
   const _Controls({
     required this.scope,
@@ -170,26 +225,19 @@ class _Controls extends HookConsumerWidget {
   /// Goes to a newer run, while there is one.
   final VoidCallback? onAgain;
 
+  /// The room of a button with only an icon, which grows along with the text.
+  static double _buttonFor(TextScaler scaler) => 36 + scaler.scale(8);
+
+  /// The room that the words need beside the buttons, at the usual size of text.
+  static const _roomForWords = 120.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final position = replay.position;
     final plays = useListenableSelector(position, () => position.plays);
     final at = replay.reached;
-    final now = replay.now;
-    final texts = context.theme.textTheme;
-    final quiet = texts.bodySmall!.copyWith(
-      fontSize: 12,
-      height: 1.3,
-      color: context.colors.contentSecondary,
-      fontFeatures: const [.tabularFigures()],
-    );
-    final later = switch (at) {
-      0 => "where it began",
-      _ => switch (now.moment.at.difference(replay.steps[at - 1].moment.at)) {
-        final wait when wait.inMilliseconds < 50 => "right away",
-        final wait => "${wait.lasted} later",
-      },
-    };
+    final cut = replay.path.path.cut;
+    final quiet = _quietOf(context);
     Widget button(String label, IconData icon, VoidCallback? act, Command by) =>
         Button.icon(
           label: label,
@@ -198,116 +246,260 @@ class _Controls extends HookConsumerWidget {
           command: by,
           onPressed: act,
         );
+    final steps = [
+      button(
+        plays ? "Pause" : "Play",
+        plays ? Icons.pause_rounded : Icons.play_arrow_rounded,
+        onTurn,
+        ReplayCommands.play,
+      ),
+      button(
+        "Event before",
+        Icons.skip_previous_rounded,
+        at == 0 ? null : () => position.stepBy(-1),
+        ReplayCommands.step,
+      ),
+      button(
+        "Next event",
+        Icons.skip_next_rounded,
+        at == replay.steps.length - 1 ? null : () => position.stepBy(1),
+        ReplayCommands.step,
+      ),
+    ];
+    final close = button(
+      "Close the replay",
+      Icons.close_rounded,
+      onClose,
+      NavigationCommands.dismiss,
+    );
+    final words = _Moment(scope: scope, replay: replay);
+    final count = Text("${at + 1} of ${replay.steps.length}", style: quiet);
+    final between = SizedBox(width: context.spacing.space2);
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: context.spacing.space2,
         vertical: 6,
       ),
-      child: Row(
-        children: [
-          button(
-            plays ? "Pause" : "Play",
-            plays ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            onTurn,
-            ReplayCommands.play,
-          ),
-          button(
-            "Event before",
-            Icons.skip_previous_rounded,
-            at == 0 ? null : () => position.stepBy(-1),
-            ReplayCommands.step,
-          ),
-          button(
-            "Next event",
-            Icons.skip_next_rounded,
-            at == replay.steps.length - 1 ? null : () => position.stepBy(1),
-            ReplayCommands.step,
-          ),
-          SizedBox(width: context.spacing.space2),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+      child: LayoutBuilder(
+        builder: (context, room) {
+          final scaler = MediaQuery.textScalerOf(context);
+          final button = _buttonFor(scaler);
+          final buttons =
+              (steps.length + 1 + (cut ? 1 : 0)) * button +
+              context.spacing.space2 * 2;
+          // The longest it gets, so nothing moves along with it.
+          final counts = scaler.scale(
+            "${replay.steps.length} of ${replay.steps.length}".length * 7,
+          );
+          final left = room.maxWidth - buttons - counts;
+          // There is always room for a newer run, or the words would move when
+          // one comes.
+          final beside = left - button >= scaler.scale(_roomForWords);
+          final offer = _Again(
+            words:
+                (beside
+                    ? left - scaler.scale(_roomForWords)
+                    : room.maxWidth - buttons) >=
+                _Again.roomFor(context),
+            onPressed: onAgain,
+          );
+          if (beside) {
+            return Row(
               children: [
-                Row(
-                  spacing: 6,
+                ...steps,
+                between,
+                Expanded(child: words),
+                between,
+                offer,
+                if (cut) const _BeginningGone(),
+                count,
+                close,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.spacing.space2,
+                ),
+                child: Row(
                   children: [
-                    if (now.moment.failed)
-                      XRaySign(
-                        XRayMeaning.failed,
-                        color: context.colors.danger,
-                      ),
-                    Flexible(
-                      child: Text(
-                        _nameOf(ref, scope, now.moment.entry),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: texts.bodyMedium!.strong.copyWith(
-                          color: context.colors.contentPrimary,
-                          height: 1.25,
-                        ),
-                      ),
-                    ),
+                    Expanded(child: words),
+                    between,
+                    count,
                   ],
                 ),
-                Text(
-                  // Alone, so there is room for all of it on a phone.
-                  at == 0 && replay.path.path.cut
-                      ? "The beginning is gone"
-                      : "${_nameOf(ref, scope, now.page)}, "
-                            "${now.moment.failed ? "went wrong " : ""}$later",
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: quiet,
-                ),
-              ],
-            ),
-          ),
-          SizedBox(width: context.spacing.space2),
-          _Again(onPressed: onAgain),
-          Text("${at + 1} of ${replay.steps.length}", style: quiet),
-          SizedBox(width: context.spacing.space1),
-          button(
-            "Close the replay",
-            Icons.close_rounded,
-            onClose,
-            NavigationCommands.dismiss,
-          ),
-        ],
+              ),
+              Row(
+                children: [
+                  ...steps,
+                  const Spacer(),
+                  offer,
+                  if (cut) const _BeginningGone(),
+                  close,
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
+TextStyle _quietOf(BuildContext context) =>
+    context.theme.textTheme.bodySmall!.copyWith(
+      fontSize: 12,
+      height: 1.3,
+      color: context.colors.contentSecondary,
+      fontFeatures: const [.tabularFigures()],
+    );
+
+/// What happened at the moment, on which page and how long after what came
+/// before it.
+class _Moment extends ConsumerWidget {
+  const _Moment({required this.scope, required this.replay});
+
+  final AuthoringScope scope;
+  final XRayReplay replay;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final at = replay.reached;
+    final now = replay.now;
+    final quiet = _quietOf(context);
+    final later = switch (at) {
+      0 when replay.path.path.cut => "the first that is left",
+      0 => "where it began",
+      _ => switch (now.moment.at.difference(replay.steps[at - 1].moment.at)) {
+        final wait when wait.inMilliseconds < 50 => "right away",
+        final wait => "${wait.lasted} later",
+      },
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          spacing: 6,
+          children: [
+            if (now.moment.failed)
+              XRaySign(XRayMeaning.failed, color: context.colors.danger),
+            Flexible(
+              child: Text(
+                _nameOf(ref, scope, now.moment.entry),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.theme.textTheme.bodyMedium!.strong.copyWith(
+                  color: context.colors.contentPrimary,
+                  height: 1.25,
+                ),
+              ),
+            ),
+          ],
+        ),
+        LayoutBuilder(
+          builder: (context, room) => Row(
+            children: [
+              // The page also stands on its row and above the page itself, so
+              // it gives way before the time does.
+              Flexible(
+                child: Text(
+                  _nameOf(ref, scope, now.page),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: quiet,
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: room.maxWidth),
+                child: Text(
+                  ", ${now.moment.failed ? "went wrong " : ""}$later",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: quiet,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Says for as long as the replay is open that the run began before its first
+/// event, and why that is all there is.
+class _BeginningGone extends StatelessWidget {
+  const _BeginningGone();
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message:
+        "Only the last ${skir.evidenceKept.records} events of a player are "
+        "kept, so the beginning of this run is gone.",
+    trigger: TooltipTriggerMode.tap,
+    child: Semantics(
+      label: "The beginning is gone",
+      child: SizedBox.square(
+        dimension: 40,
+        child: Icon(
+          Icons.history_toggle_off_rounded,
+          size: 20,
+          color: context.colors.contentSecondary,
+        ),
+      ),
+    ),
+  );
+}
+
 /// Offers the run that came after the one in view, once there is one.
 class _Again extends StatelessWidget {
-  const _Again({required this.onPressed});
+  const _Again({required this.words, required this.onPressed});
 
+  static const _offer = "Happened again";
+
+  /// How wide it is with words, for the size of text of a person.
+  static double roomFor(BuildContext context) {
+    final words = TextPainter(
+      text: TextSpan(text: _offer, style: context.theme.textTheme.labelLarge),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = words.width;
+    words.dispose();
+    // Around them are the icon, the padding and the space after it.
+    return width + 80;
+  }
+
+  /// Whether there is room for more than a sign.
+  final bool words;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    // Beside the moment there is only room for a sign.
-    final words = context.isMobile ? null : "Happened again";
     final offer = onPressed == null
         ? const SizedBox.shrink()
-        : Padding(
+        : words
+        ? Padding(
             padding: EdgeInsets.only(right: context.spacing.space2),
-            child: words == null
-                ? Button.icon(
-                    label: "Happened again",
-                    tooltip: "Happened again. Look at the new one",
-                    icon: const Icon(Icons.update_rounded),
-                    command: ReplayCommands.again,
-                    onPressed: onPressed,
-                  )
-                : Button(
-                    label: words,
-                    tooltip: "Look at the new one",
-                    icon: const Icon(Icons.update_rounded),
-                    command: ReplayCommands.again,
-                    onPressed: onPressed,
-                  ),
+            child: Button(
+              label: _offer,
+              tooltip: "Look at the new one",
+              icon: const Icon(Icons.update_rounded),
+              command: ReplayCommands.again,
+              onPressed: onPressed,
+            ),
+          )
+        : Button.icon(
+            label: _offer,
+            tooltip: "Happened again. Look at the new one",
+            icon: const Icon(Icons.update_rounded),
+            command: ReplayCommands.again,
+            onPressed: onPressed,
           );
     // Without motion it is there at once, which this cannot do.
     if (MediaQuery.disableAnimationsOf(context)) return offer;

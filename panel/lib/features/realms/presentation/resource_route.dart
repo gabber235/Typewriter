@@ -46,6 +46,10 @@ class ResourcePage extends ConsumerWidget {
       scope: scope,
       child: PageSwitch(
         page: resourceId,
+        // The film stays dark while the page changes under it.
+        covers: ref.watch(
+          xRayReplayingProvider(scope).select((it) => it != null),
+        ),
         child: ResourceSurface(
           scope: scope,
           resource: skir.ResourceId(value: resourceId),
@@ -399,24 +403,26 @@ class _AbovePath extends StatelessWidget {
           left: 0,
           right: 0,
           bottom: 0,
-          child: StepsAside(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0, 0.45],
-                  colors: [ground.withValues(alpha: 0), ground],
+          child: StaysAbove(
+            child: StepsAside(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, 0.45],
+                    colors: [ground.withValues(alpha: 0), ground],
+                  ),
                 ),
-              ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  room.left,
-                  context.spacing.space2,
-                  room.right,
-                  room.bottom / 2,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    room.left,
+                    context.spacing.space2,
+                    room.right,
+                    room.bottom / 2,
+                  ),
+                  child: path,
                 ),
-                child: path,
               ),
             ),
           ),

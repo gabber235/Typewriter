@@ -9,9 +9,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// the same from the card.
 class XRayNote extends StatelessWidget {
   const XRayNote({
-    required this.name,
     required this.state,
     required this.visits,
+    required this.nameOf,
     required this.pageOf,
     required this.onGo,
     required this.onClear,
@@ -22,12 +22,13 @@ class XRayNote extends StatelessWidget {
   /// More newer paths than this, and only the beginning of a path has its age.
   static const _spoken = 3;
 
-  /// What the entry is called.
-  final String? name;
   final XRayState? state;
 
   /// The newest first.
   final List<XRayVisit> visits;
+
+  /// What an entry is called, on this page or elsewhere.
+  final String? Function(skir.ResourceId entry) nameOf;
 
   /// What the page is called that an entry elsewhere is on.
   final String? Function(skir.ResourceId entry) pageOf;
@@ -69,6 +70,10 @@ class XRayNote extends StatelessWidget {
       for (final visit in visits)
         if (visit.first) visit.path.trigger,
     ];
+    // The run may have begun on another page.
+    final began = {
+      for (final trigger in begins) nameOf(trigger.entry) ?? "this card",
+    }.join(" and ");
     final shown = state?.told ?? visit?.moment.told;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -106,23 +111,32 @@ class XRayNote extends StatelessWidget {
                 ),
               ),
             ),
-            if (begins.isNotEmpty) ...[
+          ],
+        ),
+        // On a row of its own, so there is room for both at every size.
+        if (begins.isNotEmpty)
+          Wrap(
+            // The first throws the run away, so no finger may take it for the
+            // other one.
+            spacing: _Act.byFinger(context) ? context.spacing.space3 : 2,
+            children: [
               _Act(
                 "Clear",
-                label: "Clear what began at ${name ?? "this card"}",
+                label: "Clear what began at $began",
                 style: style,
                 onPressed: () => onClear(begins),
               ),
               _Act(
                 "Replay",
-                label: "Replay what began at ${name ?? "this card"}",
+                label:
+                    "Replay what began at "
+                    "${nameOf(begins.first.entry) ?? "this card"}",
                 icon: Icons.replay_rounded,
                 style: style,
                 onPressed: () => onReplay(begins.first),
               ),
             ],
-          ],
-        ),
+          ),
         for (final (entries, words, icon) in [
           (visit?.before, "From", Icons.arrow_back_rounded),
           (visit?.after, "On to", Icons.arrow_forward_rounded),
@@ -158,28 +172,37 @@ class _Act extends StatelessWidget {
   final TextStyle style;
   final VoidCallback onPressed;
 
+  /// Whether a finger presses it, also in the narrow window of a phone that a
+  /// person tries out on a desktop.
+  static bool byFinger(BuildContext context) => usesTouch || context.isMobile;
+
   @override
   Widget build(BuildContext context) => Pressable(
     label: label ?? words,
     radius: 6,
     color: FilmColors.bone,
     onPressed: onPressed,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: context.spacing.space1,
-        children: [
-          if (icon case final icon?) Icon(icon, size: 13),
-          Flexible(
-            child: Text(
-              words,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style.strong.copyWith(color: FilmColors.bone),
+    child: ConstrainedBox(
+      constraints: byFinger(context)
+          ? const BoxConstraints(minWidth: 44, minHeight: 44)
+          : const BoxConstraints(),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: context.spacing.space1,
+          children: [
+            if (icon case final icon?) Icon(icon, size: 13),
+            Flexible(
+              child: Text(
+                words,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style.strong.copyWith(color: FilmColors.bone),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

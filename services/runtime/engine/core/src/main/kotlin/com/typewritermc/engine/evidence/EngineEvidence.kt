@@ -17,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
+import skirout.editor.v1.evidence.EVIDENCE_KEPT
 import skirout.editor.v1.evidence.EvidenceCursor
 import java.time.Clock
 import java.time.Instant
@@ -36,7 +37,7 @@ import kotlin.time.toJavaDuration
 /** How much evidence one engine keeps. What does not fit is dropped and counted, and never delays the game. */
 data class EvidenceLimits(
     /** Detailed records per inspected lane. */
-    val records: Int = 512,
+    val records: Int = EVIDENCE_KEPT.records,
     /** Open inspections, including every viewer sharing a lane. Each keeps at most [records] records. */
     val inspections: Int = 32,
     /** Lanes one viewer inspects at once, so one viewer cannot take every window. */

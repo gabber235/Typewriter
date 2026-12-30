@@ -194,15 +194,17 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets("a long run plays faster, within a minute and a half", (
-    tester,
-  ) async {
-    final position = ReplayPosition(200)..play();
+  testWidgets("a long run plays faster, within a minute, also when it goes "
+      "from page to page", (tester) async {
+    final position = ReplayPosition(
+      200,
+      turns: {for (var event = 4; event < 200; event += 4) event},
+    )..play();
     addTearDown(position.end);
     await tester.pumpAndSettle(
-      const Duration(milliseconds: 100),
+      const Duration(milliseconds: 20),
       EnginePhase.sendSemanticsUpdate,
-      const Duration(seconds: 90),
+      const Duration(seconds: 62),
     );
     expect(position.value, 199);
   });

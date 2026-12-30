@@ -371,9 +371,9 @@ class _AuthoredResourcesLayoutState
         .value
         ?.relations;
     return XRayNote(
-      name: _nameOf(member),
       state: state,
       visits: visits,
+      nameOf: _nameOf,
       pageOf: (entry) => switch (relations?.ownerOf(entry)) {
         final page? => _nameOf(page),
         null => null,
