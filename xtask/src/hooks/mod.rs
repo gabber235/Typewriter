@@ -1,7 +1,9 @@
-//! The git hooks' rules. devenv's `git-hooks` module registers `commit-msg` and `pre-commit` on
-//! shell entry (devenv.nix) and each runs `cargo xtask hook <name>`, so the hook, CI and an agent
-//! checking its own commits run the same Rust. Nothing here installs hooks or touches git config.
+//! The hooks' rules: git's, and those of the coding agents ([`agent`]). devenv's `git-hooks` module
+//! registers `commit-msg` and `pre-commit` on shell entry (devenv.nix) and each runs
+//! `cargo xtask hook <name>`, so the hook, CI and an agent checking its own commits run the same Rust.
+//! Nothing here installs hooks or touches git config.
 
+mod agent;
 pub(crate) mod commit_msg;
 pub(crate) mod pre_commit;
 
@@ -22,6 +24,9 @@ pub enum HookCommand {
         #[arg(long, conflicts_with = "file")]
         range: Option<String>,
     },
+    /// Reads what a coding agent is about to run or edit on standard input, as Claude Code and Codex hand it
+    /// to a hook, and refuses what goes around the harness.
+    Agent,
     /// Checks the staged files only: no generated output, Rust and Dart formatted.
     PreCommit,
 }
@@ -39,6 +44,7 @@ pub fn run(ctx: &Context, command: HookCommand) -> Result<()> {
             commit_msg::check(&commit_msg::Scopes::load(ctx)?, &message)
         }
         HookCommand::CommitMsg { .. } => unreachable!("clap requires a file or --range"),
+        HookCommand::Agent => agent::check(),
         HookCommand::PreCommit => pre_commit::check(ctx),
     }
 }
