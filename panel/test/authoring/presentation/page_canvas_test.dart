@@ -920,6 +920,54 @@ void main() {
       expect(find.byType(XRayReplayBar), findsNothing);
     });
 
+    testWidgets("lets Space press the button that has the keyboard, and plays "
+        "anywhere else", (tester) async {
+      final panel = await replayed(tester);
+      final position = tester
+          .widget<XRayReplayBar>(find.byType(XRayReplayBar))
+          .replay
+          .position;
+      void focus(Finder button) => Focus.of(
+        tester.element(
+          find.descendant(of: button, matching: find.byType(Text)).first,
+        ),
+      ).requestFocus();
+
+      await tester.tapAt(panel.graph.rectOf("Calm sea").center);
+      await panel.settle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      expect(position.plays, isTrue, reason: "on a card");
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      expect(position.plays, isFalse);
+
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      expect(position.plays, isTrue, reason: "on nothing");
+      position.pause();
+      await panel.settle();
+
+      focus(find.bySemanticsLabel("Clear what began at Steps ashore"));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      expect(position.plays, isFalse, reason: "on Clear");
+      await panel.settle();
+      expect(find.byType(XRayReplayBar), findsNothing);
+    });
+
+    testWidgets("closes with Space on its own button", (tester) async {
+      final panel = await replayed(tester);
+      final close = find.descendant(
+        of: find.byType(XRayReplayBar),
+        matching: find.byIcon(Icons.close_rounded),
+      );
+      Focus.of(tester.element(close)).requestFocus();
+      await panel.settle();
+
+      await panel.press(LogicalKeyboardKey.space);
+      expect(find.byType(XRayReplayBar), findsNothing);
+    });
+
     testWidgets("comes over the page, so no card moves", (tester) async {
       tester.reduceMotion();
       final panel = await openPage(

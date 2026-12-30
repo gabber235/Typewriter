@@ -132,6 +132,10 @@ class Aging extends HookWidget {
       final since? => now.add(now.difference(since).untilNext),
       null => now,
     }, now: clock.now);
-    return Text(words(now), style: style);
+    return Text(
+      words(now),
+      textWidthBasis: TextWidthBasis.longestLine,
+      style: style,
+    );
   }
 }

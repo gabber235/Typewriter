@@ -246,7 +246,9 @@ class ManagedActionSet extends HookConsumerWidget {
 /// does, for something that stays open until a person closes it.
 ///
 /// It leaves the keys alone while a person types or is in another mode, and
-/// while a menu, a dialog or another page lies over this one.
+/// while a menu, a dialog or another page lies over this one. A key that also
+/// presses what has the keyboard, such as Space on a button, does that. Only an
+/// item of the page, such as a card, gives it up.
 class AnswersAnywhere extends HookConsumerWidget {
   const AnswersAnywhere({
     required this.shortcuts,
@@ -269,6 +271,9 @@ class AnswersAnywhere extends HookConsumerWidget {
           return KeyEventResult.ignored;
         }
         final bindings = ref.read(keyBindingsProvider);
+        if (bindings.read(ItemCommands.activate, event) != null && _pressable) {
+          return KeyEventResult.ignored;
+        }
         for (final action in latest.value) {
           final bound = bindings.read(action.command, event);
           final invoke = bound == null ? null : action._invokeFor(bound);
@@ -287,6 +292,13 @@ class AnswersAnywhere extends HookConsumerWidget {
       return () => FocusManager.instance.removeEarlyKeyEventHandler(answer);
     }, const []);
     return ActionSet(shortcuts: shortcuts, child: child);
+  }
+
+  /// Whether the keyboard is on something that it can press.
+  static bool get _pressable {
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused == null || SelectableScope.focusIsOnItem) return false;
+    return Actions.maybeFind<ActivateIntent>(focused) != null;
   }
 
   static bool _covered(BuildContext context) {

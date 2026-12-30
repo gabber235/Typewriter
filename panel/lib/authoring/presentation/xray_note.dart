@@ -75,9 +75,7 @@ class XRayNote extends StatelessWidget {
       for (final trigger in begins) nameOf(trigger.entry) ?? "this card",
     }.join(" and ");
     final shown = state?.told ?? visit?.moment.told;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+    return _Lines(
       children: [
         if (shown != null)
           ExcludeSemantics(
@@ -85,6 +83,8 @@ class XRayNote extends StatelessWidget {
               shown,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
+              // The film below lies as wide as the words, not as the card.
+              textWidthBasis: TextWidthBasis.longestLine,
               style: style,
             ),
           ),
@@ -153,6 +153,60 @@ class XRayNote extends StatelessWidget {
             ),
       ],
     );
+  }
+}
+
+/// The lines of a note, one below the other, each with the film below it. What
+/// lies under the words, such as a sheet that somebody wrote on, then does not
+/// run through them. The film fades out around them, so it has no edge that
+/// looks like a card.
+class _Lines extends Flex {
+  const _Lines({required super.children})
+    : super(
+        direction: Axis.vertical,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+      );
+
+  @override
+  RenderFlex createRenderObject(BuildContext context) => _RenderLines(
+    direction: direction,
+    crossAxisAlignment: crossAxisAlignment,
+    mainAxisSize: mainAxisSize,
+    textDirection: getEffectiveTextDirection(context),
+  );
+}
+
+class _RenderLines extends RenderFlex {
+  _RenderLines({
+    required super.direction,
+    required super.crossAxisAlignment,
+    required super.mainAxisSize,
+    required super.textDirection,
+  });
+
+  /// How far the film goes on around the words, and how softly it ends.
+  static const _around = EdgeInsets.symmetric(horizontal: 7, vertical: 3);
+  static const _soft = 4.0;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    // All of it first, or that of one line would lie over the one before.
+    final film = Paint()
+      ..color = FilmColors.plate
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, _soft);
+    final all = Path();
+    for (var line = firstChild; line != null; line = childAfter(line)) {
+      final at = (line.parentData! as FlexParentData).offset + offset;
+      all.addRRect(
+        RRect.fromRectAndRadius(
+          _around.inflateRect(at & line.size),
+          const Radius.circular(6),
+        ),
+      );
+    }
+    context.canvas.drawPath(all, film);
+    super.paint(context, offset);
   }
 }
 
