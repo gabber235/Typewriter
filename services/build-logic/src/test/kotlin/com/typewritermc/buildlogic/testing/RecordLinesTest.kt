@@ -4,10 +4,12 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.shouldBe
 import org.jacoco.core.analysis.Analyzer
 import org.jacoco.core.analysis.CoverageBuilder
 import org.jacoco.core.analysis.IClassCoverage
 import org.jacoco.core.data.ExecutionDataStore
+import kotlin.io.path.createTempDirectory
 
 /** The line that calls this. Not private: another class would then call it through a hidden function, which has line 1. */
 internal fun here(): Int = Throwable().stackTrace[1].lineNumber
@@ -41,5 +43,19 @@ val RecordLinesTest by testSuite {
     test("a class made anew by each suite has nothing that only the first suite runs") {
         MadeEachTime().madeAt
         preparation(analysed(MadeEachTime::class.java)).shouldBeEmpty()
+    }
+
+    test("test support counts by every file of its name, and a test itself does not") {
+        val services = createTempDirectory("services").toFile()
+        try {
+            for (path in listOf("a/src/main", "a/src/testFixtures", "b/src/testFixtures", "a/src/test", "a/src/gameTest")) {
+                services.resolve("$path/kotlin/Kit.kt").apply { parentFile.mkdirs() }.writeText("package kit\n")
+            }
+
+            sourcePaths(services).mapValues { (_, paths) -> paths.map { it.substringAfter("/") }.toSet() } shouldBe
+                mapOf("kit/Kit.kt" to setOf("a/src/main/kotlin/Kit.kt", "a/src/testFixtures/kotlin/Kit.kt", "b/src/testFixtures/kotlin/Kit.kt"))
+        } finally {
+            services.deleteRecursively()
+        }
     }
 }
