@@ -195,7 +195,11 @@ void main() {
 
     testWidgets("a removed row stays until its exit finished", (tester) async {
       final source = FakeSearchSource();
-      final panel = await tester.showSearch(source, results: inField);
+      final panel = await tester.showSearch(
+        source,
+        results: inField,
+        motion: true,
+      );
       await panel.search.show(source, [
         resultNode("alpha"),
         resultNode("beta"),
@@ -212,7 +216,11 @@ void main() {
       tester,
     ) async {
       final source = FakeSearchSource();
-      final panel = await tester.showSearch(source, results: inField);
+      final panel = await tester.showSearch(
+        source,
+        results: inField,
+        motion: true,
+      );
       await panel.search.show(source, [resultNode("alpha")], settle: false);
 
       await panel.search.show(source, [
@@ -228,7 +236,11 @@ void main() {
       tester,
     ) async {
       final source = FakeSearchSource();
-      final panel = await tester.showSearch(source, results: inField);
+      final panel = await tester.showSearch(
+        source,
+        results: inField,
+        motion: true,
+      );
       await panel.search.show(source, [
         sectionNode("Books", [resultNode("alpha")]),
       ]);
@@ -243,7 +255,11 @@ void main() {
       tester,
     ) async {
       final source = FakeSearchSource();
-      final panel = await tester.showSearch(source, results: inField);
+      final panel = await tester.showSearch(
+        source,
+        results: inField,
+        motion: true,
+      );
       await panel.search.show(source, [
         resultNode("alpha"),
         resultNode("beta"),

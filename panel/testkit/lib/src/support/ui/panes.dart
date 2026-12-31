@@ -73,7 +73,10 @@ final class PaneNavigator {
 /// Showing panes in the panel.
 extension ShowPanes on WidgetTester {
   /// Shows [panes] in one stack and returns how to navigate between them.
-  Future<PaneNavigator> showPanes(List<Widget> panes) async {
+  Future<PaneNavigator> showPanes(
+    List<Widget> panes, {
+    bool motion = false,
+  }) async {
     final navigator = PaneNavigator._(this);
     await showComponent(
       // Focus starts beside the panes, as when the panel just opened.
@@ -83,6 +86,7 @@ extension ShowPanes on WidgetTester {
           ...panes,
         ],
       ),
+      motion: motion,
     );
     return navigator;
   }

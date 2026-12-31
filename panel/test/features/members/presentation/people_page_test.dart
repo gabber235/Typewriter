@@ -211,9 +211,9 @@ void main() {
         ),
       );
       await panel.eventually(() => expect(row("Grace"), findsOneWidget));
+      await panel.settle();
       expect(inspector(tester).isOpen, isTrue);
       expect(find.textContaining("Could not decline Grace"), findsOneWidget);
-      await panel.settle();
     });
 
     testWidgets("leaves the list and the inspector when the time runs out", (

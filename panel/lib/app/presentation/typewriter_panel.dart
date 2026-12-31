@@ -65,7 +65,7 @@ class TypewriterPanel extends HookConsumerWidget {
         child: EagerInitialization(
           child: RouteAccessBinding(
             access: router.access,
-            builder: (context) => MaterialApp.router(
+            builder: (_) => MaterialApp.router(
               title: "Typewriter",
               debugShowCheckedModeBanner: false,
               theme: buildTheme(Brightness.light),
@@ -76,6 +76,7 @@ class TypewriterPanel extends HookConsumerWidget {
                   InvalidatorNavigatorObserver(() async {
                     // We don't want to invalidate during the build phase, so we wait
                     await WidgetsBinding.instance.endOfFrame;
+                    if (!context.mounted) return;
                     ref
                       ..invalidate(routeParamProvider)
                       ..invalidate(currentRouteProvider);

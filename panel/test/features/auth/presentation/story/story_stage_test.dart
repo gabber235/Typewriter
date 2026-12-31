@@ -11,6 +11,7 @@ void main() {
     WidgetTester tester, {
     String at = "The beginning",
     bool shown = true,
+    bool motion = true,
   }) async {
     final panel = await tester.pumpPanel(
       const [livelyCharacter, _TellsTheGatekeeper()],
@@ -25,6 +26,7 @@ void main() {
         ),
       ),
       settle: false,
+      motion: motion,
     );
     await tester.eventually(() async {
       // The engine reads the picture of the world outside of the test's time.
@@ -125,8 +127,7 @@ void main() {
   testWidgets("without motion it is one picture, with both endings", (
     tester,
   ) async {
-    tester.reduceMotion();
-    final panel = await show(tester);
+    final panel = await show(tester, motion: false);
     await panel.settle();
     final clock = panel.container.read(storyClockProvider);
     expect(clock.at, tale.rests);

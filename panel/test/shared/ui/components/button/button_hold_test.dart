@@ -38,6 +38,7 @@ void main() {
           ),
         ),
       ),
+      motion: !still,
     );
     await tester.pump();
     return runs;
@@ -127,6 +128,7 @@ void main() {
           onPressed: () {},
         ),
       ),
+      motion: true,
     );
     final finger = await tester.startGesture(tester.getCenter(button));
     await wait(tester, 400);

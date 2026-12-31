@@ -10,8 +10,11 @@ void main() {
     }
   }
 
-  Future<PanelDriver> show(WidgetTester tester, Widget button) =>
-      tester.showComponent(Center(child: button));
+  Future<PanelDriver> show(
+    WidgetTester tester,
+    Widget button, {
+    bool motion = false,
+  }) => tester.showComponent(Center(child: button), motion: motion);
 
   testWidgets("a press goes down once and stays down while the action runs", (
     tester,
@@ -20,6 +23,7 @@ void main() {
     await show(
       tester,
       Button(label: "Publish", onPressed: () => answer.future),
+      motion: true,
     );
     double height() => tester.getRect(find.byType(ButtonLabel)).height;
     final rest = height();

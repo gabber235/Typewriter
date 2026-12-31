@@ -65,7 +65,7 @@ void main() {
     final panel = await tester.pumpPanel([
       ...library,
       window(const Size(1600, 1000)),
-    ]);
+    ], motion: true);
     await panel.openSurface(route);
 
     unawaited(

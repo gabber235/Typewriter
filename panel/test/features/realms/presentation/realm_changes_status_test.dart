@@ -136,15 +136,10 @@ void main() {
         "the button usable${reduced ? ", with reduced motion" : ""}", (
       tester,
     ) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          FakeAccessibilityFeatures(disableAnimations: reduced);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
       final panel = await tester.pumpPanel([
         signedIn(ada, organization: acme),
         realm(books: [first]),
-      ]);
+      ], motion: !reduced);
       await panel.reportPublication(
         publicationBlockedBy(["Missing title"], resource: "book:first"),
       );

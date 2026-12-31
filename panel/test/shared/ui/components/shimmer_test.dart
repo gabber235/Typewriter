@@ -66,7 +66,7 @@ void main() {
     tester,
   ) async {
     late ShimmerLight light;
-    await tester.showComponent(const SizedBox.shrink());
+    await tester.showComponent(const SizedBox.shrink(), motion: true);
     await tester.showComponent(
       HookBuilder(
         builder: (context) {

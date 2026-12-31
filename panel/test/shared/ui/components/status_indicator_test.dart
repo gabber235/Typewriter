@@ -63,6 +63,7 @@ void main() {
         valueListenable: tone,
         builder: (_, tone, _) => StatusIndicator(tone: tone, label: "Mark"),
       ),
+      motion: true,
     );
     for (final next in [
       StatusTone.working,
@@ -79,7 +80,7 @@ void main() {
   });
 
   testWidgets("a mark that works keeps turning", (tester) async {
-    await tester.showComponent(const SizedBox.shrink());
+    await tester.showComponent(const SizedBox.shrink(), motion: true);
     await tester.showComponent(
       const StatusIndicator(tone: StatusTone.working, label: "Starting"),
       settle: false,

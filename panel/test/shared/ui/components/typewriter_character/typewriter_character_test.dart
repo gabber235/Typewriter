@@ -28,6 +28,7 @@ void main() {
         ),
       ),
       settle: false,
+      motion: true,
     );
     await tester.eventually(() => expect(_drawing, findsOneWidget));
     for (var frame = 0; frame < 60; frame++) {

@@ -27,6 +27,7 @@ extension ShowSearch on WidgetTester {
     Widget? results,
     List<String>? activated,
     Size size = const Size(600, 500),
+    bool motion = false,
   }) => pumpPanel(
     const [],
     at: PanelLocation.component(
@@ -49,6 +50,7 @@ extension ShowSearch on WidgetTester {
         ),
       ),
     ),
+    motion: motion,
   );
 }
 

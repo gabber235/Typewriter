@@ -16,7 +16,7 @@ void main() {
       tester.getSize(find.byType(ChangingSize)).height;
 
   testWidgets("a new size is reached on the way there", (tester) async {
-    await tester.showComponent(box(40));
+    await tester.showComponent(box(40), motion: true);
     await tester.showComponent(box(80), settle: false);
     await tester.pump(const Duration(milliseconds: 100));
     expect(height(tester), inExclusiveRange(40, 80));

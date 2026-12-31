@@ -206,14 +206,12 @@ void main() {
           await tester.pump(const Duration(milliseconds: 50));
         }
         await pointer.up();
-        await panel.settle();
 
-        final realm = panel.world.requireRealm;
-        expect(realm.saves, hasLength(1));
-        expect(realm.document.relations.ownerOf(dragged.cueId), owner);
+        final document = await panel.savedAfter();
+        expect(document.relations.ownerOf(dragged.cueId), owner);
         if (frames != null) {
-          expect(realm.document.frames(breath.cueId), frames);
-          expect(realm.document.relations.ownerOf(breath.cueId), climbs.cueId);
+          expect(document.frames(breath.cueId), frames);
+          expect(document.relations.ownerOf(breath.cueId), climbs.cueId);
         }
       });
     }

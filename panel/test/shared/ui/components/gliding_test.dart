@@ -63,7 +63,7 @@ void main() {
     testWidgets("what stands below a $name glides while the width moves", (
       tester,
     ) async {
-      await tester.showComponent(page(760, child));
+      await tester.showComponent(page(760, child), motion: true);
       expectCalm(await resize(tester, child, from: 760, to: 420));
       expectCalm(await resize(tester, child, from: 420, to: 760));
     });
@@ -82,7 +82,7 @@ void main() {
 
   testWidgets("a way back halfway goes on from where it is", (tester) async {
     const child = GlidingText(words);
-    await tester.showComponent(page(760, child));
+    await tester.showComponent(page(760, child), motion: true);
     await tester.showComponent(page(420, child), settle: false);
     for (var i = 0; i < 6; i++) {
       await tester.pump(_frame);
@@ -112,7 +112,7 @@ void main() {
         ],
       ),
     );
-    await tester.showComponent(row(320));
+    await tester.showComponent(row(320), motion: true);
     final before = tester.getTopLeft(find.byKey(const Key("last")));
     await tester.showComponent(row(220), settle: false);
     expect(tester.getTopLeft(find.byKey(const Key("last"))), before);

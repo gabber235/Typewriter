@@ -140,6 +140,7 @@ extension ShowAnimatedItems on WidgetTester {
     List<AnimatedItem> items, {
     Duration insertDuration = const Duration(milliseconds: 300),
     Duration removeDuration = const Duration(milliseconds: 300),
+    bool motion = false,
   }) async {
     final source = AnimatedItemSource(items);
     await showComponent(
@@ -148,6 +149,7 @@ extension ShowAnimatedItems on WidgetTester {
         insertDuration: insertDuration,
         removeDuration: removeDuration,
       ),
+      motion: motion,
     );
     return source;
   }

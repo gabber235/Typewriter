@@ -139,6 +139,7 @@ void main() {
                 ),
         ),
       ),
+      motion: true,
     );
 
     controller!.zoomAt(Offset.zero, 1.2);

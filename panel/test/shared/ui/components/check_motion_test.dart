@@ -10,7 +10,7 @@ void main() {
   ) async {
     final ticked = ValueNotifier(true);
     addTearDown(ticked.dispose);
-    await tester._showMarks(ticked, count: 1);
+    await tester._showMarks(ticked, count: 1, motion: true);
 
     ticked.value = false;
     final seen = <int>[];
@@ -31,7 +31,7 @@ void main() {
   ) async {
     final ticked = ValueNotifier(false);
     addTearDown(ticked.dispose);
-    await tester._showMarks(ticked, count: 3);
+    await tester._showMarks(ticked, count: 3, motion: true);
 
     ticked.value = true;
     await tester.pump();
@@ -61,23 +61,27 @@ void main() {
 }
 
 extension on WidgetTester {
-  Future<void> _showMarks(ValueNotifier<bool> ticked, {required int count}) =>
-      showComponent(
-        ValueListenableBuilder(
-          valueListenable: ticked,
-          builder: (context, on, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 12,
-            children: [
-              for (var index = 0; index < count; index++)
-                RepaintBoundary(
-                  key: ValueKey("mark $index"),
-                  child: CheckMark(value: on, color: const Color(0xFF0080FF)),
-                ),
-            ],
-          ),
-        ),
-      );
+  Future<void> _showMarks(
+    ValueNotifier<bool> ticked, {
+    required int count,
+    bool motion = false,
+  }) => showComponent(
+    ValueListenableBuilder(
+      valueListenable: ticked,
+      builder: (context, on, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          for (var index = 0; index < count; index++)
+            RepaintBoundary(
+              key: ValueKey("mark $index"),
+              child: CheckMark(value: on, color: const Color(0xFF0080FF)),
+            ),
+        ],
+      ),
+    ),
+    motion: motion,
+  );
 
   /// How many pixels of each mark show the color of its tile.
   Future<List<int>> _tilePixels() async {

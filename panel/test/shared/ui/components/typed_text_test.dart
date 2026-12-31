@@ -24,7 +24,10 @@ void main() {
   });
 
   testWidgets("a wave runs through the text once it is typed", (tester) async {
-    await tester.mountComponent(const Center(child: TypedText("Connecting")));
+    await tester.mountComponent(
+      const Center(child: TypedText("Connecting")),
+      motion: true,
+    );
     await tester.pump(const Duration(milliseconds: 200));
     expect(tester.hasRunningAnimations, isTrue);
     await tester.pump(const Duration(seconds: 1));
@@ -38,6 +41,7 @@ void main() {
   ) async {
     await tester.mountComponent(
       const Center(child: TypedText.told("Good morning")),
+      motion: true,
     );
     await tester.pump(const Duration(milliseconds: 200));
     expect(tester.hasRunningAnimations, isTrue);
@@ -58,6 +62,7 @@ void main() {
           builder: (context, text, _) => TypedText.told(text),
         ),
       ),
+      motion: true,
     );
     String shown() => tester
         .widget<Text>(
