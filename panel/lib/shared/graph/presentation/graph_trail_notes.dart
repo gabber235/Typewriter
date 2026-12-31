@@ -10,6 +10,7 @@ class GraphTrailNotes extends StatelessWidget {
     required this.layout,
     required this.viewport,
     required this.noteOf,
+    required this.sizes,
     super.key,
   });
 
@@ -21,14 +22,15 @@ class GraphTrailNotes extends StatelessWidget {
   final GraphViewportController viewport;
   final Widget? Function(BuildContext context, GraphIdentifier id) noteOf;
 
+  /// How large each note is, which it tells here once it is laid out.
+  final ValueNotifier<Map<GraphIdentifier, Size>> sizes;
+
   /// Where a note begins, from the bottom left of its element.
   static const _from = Offset(4, 7);
 
-  /// About where the note of [placed] is, in the scene, when it says all that it
-  /// can.
-  static Rect placeOf(BuildContext context, GraphPlacedElement placed) =>
-      placed.bounds.bottomLeft + _from &
-      Size(placed.bounds.width, MediaQuery.textScalerOf(context).scale(88));
+  /// Where a note of [size] is under [placed], in the scene.
+  static Rect placeOf(GraphPlacedElement placed, Size size) =>
+      placed.bounds.bottomLeft + _from & size;
 
   /// Smaller than this nobody reads them.
   static const _readable = 0.6;
@@ -62,7 +64,11 @@ class GraphTrailNotes extends StatelessWidget {
                     ),
                     child: Align(
                       alignment: AlignmentDirectional.topStart,
-                      child: note,
+                      child: TellsSize(
+                        onSize: (size) =>
+                            sizes.value = {...sizes.value, id: size},
+                        child: note,
+                      ),
                     ),
                   ),
                 ),

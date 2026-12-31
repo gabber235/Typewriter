@@ -786,15 +786,20 @@ class _GraphView extends HookConsumerWidget {
       [viewport, editable, selected.length > 1, size.width],
     );
 
-    final worksWith = [
-      for (final id in holds ? interaction.movingIds : selected)
-        ?baseLayout.placementsById[id]?.bounds,
+    final noteSizes = useValueNotifier(const <GraphIdentifier, Size>{});
+    final noted = [
       if (graph.noteOf case final noteOf? when !holds)
         for (final id
             in graph.trail?.elements.keys ?? const <GraphIdentifier>[])
           if (layout.placementsById[id] case final placed?)
-            if (noteOf(context, id) != null)
-              GraphTrailNotes.placeOf(context, placed),
+            if (noteOf(context, id) != null) placed,
+    ];
+    List<Rect> worksWith() => [
+      for (final id in holds ? interaction.movingIds : selected)
+        ?baseLayout.placementsById[id]?.bounds,
+      for (final placed in noted)
+        if (noteSizes.value[placed.id] case final size?)
+          GraphTrailNotes.placeOf(placed, size),
     ];
     // What stands on the film is as dark as the film.
     final plain = Theme.of(context);
@@ -818,6 +823,7 @@ class _GraphView extends HookConsumerWidget {
       area: Size(area.width + edge.left, area.height + edge.bottom),
       cards: worksWith,
       hand: holds ? interaction.hand : null,
+      sizes: noteSizes,
       child: Padding(
         padding: EdgeInsets.only(left: edge.left, bottom: edge.bottom),
         child: StaysAbove(
@@ -895,6 +901,7 @@ class _GraphView extends HookConsumerWidget {
               layout: layout,
               viewport: viewport,
               noteOf: noteOf,
+              sizes: noteSizes,
             ),
           if (!overview && !holds && draft.value == null)
             GraphSignposts(

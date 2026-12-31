@@ -93,6 +93,7 @@ export "steps_aside.dart";
 export "surface.dart";
 export "surface_container.dart";
 export "taught_terms.dart";
+export "tells_size.dart";
 export "text_with_code.dart";
 export "tooltip.dart";
 export "typed_text.dart";

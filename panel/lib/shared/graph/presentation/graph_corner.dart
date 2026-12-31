@@ -12,6 +12,7 @@ class GraphCorner extends HookWidget {
     required this.cards,
     required this.child,
     this.hand,
+    this.sizes,
     super.key,
   });
 
@@ -30,7 +31,10 @@ class GraphCorner extends HookWidget {
   final Size area;
 
   /// What a person works with, in the scene.
-  final List<Rect> cards;
+  final List<Rect> Function() cards;
+
+  /// Tells when [cards] became other ones without a new build.
+  final Listenable? sizes;
 
   /// How far a person moved [cards] while they hold them.
   final ValueListenable<Offset>? hand;
@@ -45,8 +49,8 @@ class GraphCorner extends HookWidget {
     final corner = of(size, area);
     final carries = Carrying.of(context);
     final aside = useListenableSelector(
-      Listenable.merge([viewport.transformation, ?hand]),
-      () => cards.any(
+      Listenable.merge([viewport.transformation, ?hand, ?sizes]),
+      () => cards().any(
         (card) => MatrixUtils.transformRect(
           viewport.transformation.value,
           card.shift(hand?.value ?? Offset.zero),

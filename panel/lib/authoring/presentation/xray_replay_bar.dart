@@ -58,9 +58,9 @@ class XRayReplayDock extends HookConsumerWidget {
                   heightFactor: eased.value,
                   child: bar,
                 ),
-                child: _TellsHeight(
-                  onHeight: (told) {
-                    if (context.mounted) height.value = told;
+                child: TellsSize(
+                  onSize: (told) {
+                    if (context.mounted) height.value = told.height;
                   },
                   child: ExcludeFocus(
                     excluding: replay == null,
@@ -82,39 +82,6 @@ class XRayReplayDock extends HookConsumerWidget {
           ),
       ],
     );
-  }
-}
-
-/// Tells how high its child is once that is laid out, and again when it changes.
-class _TellsHeight extends SingleChildRenderObjectWidget {
-  const _TellsHeight({required this.onHeight, required super.child});
-
-  final ValueChanged<double> onHeight;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderTellsHeight(onHeight);
-
-  @override
-  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderTellsHeight).onHeight = onHeight;
-}
-
-class _RenderTellsHeight extends RenderProxyBox {
-  _RenderTellsHeight(this.onHeight);
-
-  ValueChanged<double> onHeight;
-  double? _told;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    if (_told == size.height) return;
-    final told = _told = size.height;
-    // Nothing can be built again while this is laid out.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (attached && _told == told) onHeight(told);
-    });
   }
 }
 

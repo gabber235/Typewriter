@@ -156,10 +156,10 @@ class XRayNote extends StatelessWidget {
   }
 }
 
-/// The lines of a note, one below the other, each with the film below it. What
-/// lies under the words, such as a sheet that somebody wrote on, then does not
-/// run through them. The film fades out around them, so it has no edge that
-/// looks like a card.
+/// The lines of a note, one below the other, on one patch of film. What lies
+/// under the words, such as a sheet that somebody wrote on, then does not run
+/// through them. The patch follows the ends of the lines in one smooth curve and
+/// fades out, so it has no edge that looks like a card.
 class _Lines extends Flex {
   const _Lines({required super.children})
     : super(
@@ -186,27 +186,47 @@ class _RenderLines extends RenderFlex {
   });
 
   /// How far the film goes on around the words, and how softly it ends.
-  static const _around = EdgeInsets.symmetric(horizontal: 7, vertical: 3);
-  static const _soft = 4.0;
+  static const _around = EdgeInsets.fromLTRB(12, 3, 12, 8);
+  static const _soft = 6.0;
+
+  /// How fast the film rounds off from the end of a long line to a short one.
+  static const _bend = 0.1;
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    // All of it first, or that of one line would lie over the one before.
-    final film = Paint()
-      ..color = FilmColors.plate
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, _soft);
-    final all = Path();
+    final lines = <Rect>[];
     for (var line = firstChild; line != null; line = childAfter(line)) {
       final at = (line.parentData! as FlexParentData).offset + offset;
-      all.addRRect(
-        RRect.fromRectAndRadius(
-          _around.inflateRect(at & line.size),
-          const Radius.circular(6),
-        ),
+      if (!line.size.isEmpty) lines.add(_around.inflateRect(at & line.size));
+    }
+    if (lines.isNotEmpty) {
+      context.canvas.drawPath(
+        _shapeOf(lines),
+        Paint()
+          ..color = FilmColors.plate
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, _soft),
       );
     }
-    context.canvas.drawPath(all, film);
     super.paint(context, offset);
+  }
+
+  /// One shape around all of [lines].
+  static Path _shapeOf(List<Rect> lines) {
+    double away(Rect line, double y) {
+      final beyond = max(0, max(line.top - y, y - line.bottom));
+      return _bend * beyond * beyond;
+    }
+
+    final heights = [
+      for (var y = lines.first.top; y < lines.last.bottom; y += 2) y,
+      lines.last.bottom,
+    ];
+    return Path()..addPolygon([
+      for (final y in heights)
+        Offset(lines.map((line) => line.right - away(line, y)).max, y),
+      for (final y in heights.reversed)
+        Offset(lines.map((line) => line.left + away(line, y)).min, y),
+    ], true);
   }
 }
 
