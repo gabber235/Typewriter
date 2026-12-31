@@ -253,6 +253,10 @@ enum CommandPlace {
   picker,
   field,
 
+  /// The bar over a page that a person looks back in time with. Its keys go
+  /// before those of the page for as long as it is open.
+  replay,
+
   /// The large editor of a formula, which covers the page it came from.
   formulaEditor,
 
@@ -272,14 +276,24 @@ enum CommandPlace {
       this == other || _inside.contains(other) || other._inside.contains(this);
 
   Set<CommandPlace> get _inside => switch (this) {
-    realm => {list, board, timeline, search, sidePanel, picker, field, outline},
+    realm => {
+      list,
+      board,
+      timeline,
+      search,
+      sidePanel,
+      picker,
+      field,
+      outline,
+      replay,
+    },
     sidePanel => {list, board, timeline, search, picker, field, outline},
     outline => {list, search, field},
     list => {search, picker, field},
     picker => {field},
     search || formulaEditor => {field},
     board => {timeline, list},
-    timeline || field || organizations => const {},
+    timeline || field || replay || organizations => const {},
   };
 }
 

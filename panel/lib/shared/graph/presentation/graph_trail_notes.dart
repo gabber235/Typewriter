@@ -10,6 +10,7 @@ class GraphTrailNotes extends StatelessWidget {
     required this.layout,
     required this.viewport,
     required this.noteOf,
+    required this.sizes,
     super.key,
   });
 
@@ -20,6 +21,16 @@ class GraphTrailNotes extends StatelessWidget {
   final GraphLayoutResult layout;
   final GraphViewportController viewport;
   final Widget? Function(BuildContext context, GraphIdentifier id) noteOf;
+
+  /// How large each note is, which it tells here once it is laid out.
+  final ValueNotifier<Map<GraphIdentifier, Size>> sizes;
+
+  /// Where a note begins, from the bottom left of its element.
+  static const _from = Offset(4, 7);
+
+  /// Where a note of [size] is under [placed], in the scene.
+  static Rect placeOf(GraphPlacedElement placed, Size size) =>
+      placed.bounds.bottomLeft + _from & size;
 
   /// Smaller than this nobody reads them.
   static const _readable = 0.6;
@@ -42,12 +53,23 @@ class GraphTrailNotes extends StatelessWidget {
               if (noteOf(context, id) case final note?)
                 Positioned(
                   key: ValueKey(id),
-                  left: placed.bounds.left - bounds.left + 4,
-                  top: placed.bounds.bottom - bounds.top + 7,
+                  left: placed.bounds.left - bounds.left + _from.dx,
+                  top: placed.bounds.bottom - bounds.top + _from.dy,
                   width: placed.bounds.width,
-                  child: Align(
-                    alignment: AlignmentDirectional.topStart,
-                    child: note,
+                  // It lands as one with its element.
+                  child: Lands(
+                    along: layout.carrierOf(placed)?.id ?? id,
+                    within: (layout.carrierOf(placed) ?? placed).bounds.shift(
+                      -placed.bounds.bottomLeft - _from,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.topStart,
+                      child: TellsSize(
+                        onSize: (size) =>
+                            sizes.value = {...sizes.value, id: size},
+                        child: note,
+                      ),
+                    ),
                   ),
                 ),
         ],

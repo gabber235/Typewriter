@@ -1,5 +1,6 @@
 library;
 
+export "answers_anywhere.dart";
 export "global_operation_shortcuts.dart";
 export "selection_box.dart";
 export "selection_operation_shortcuts.dart";

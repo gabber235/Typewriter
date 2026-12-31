@@ -7,10 +7,25 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// same one only updates. Each page has a state of its own, and one that leaves
 /// can no longer be used. The keyboard goes along when it was on the page.
 class PageSwitch extends StatefulWidget {
-  const PageSwitch({required this.page, required this.child, super.key});
+  const PageSwitch({
+    required this.page,
+    required this.child,
+    this.covers = false,
+    super.key,
+  });
 
   final Object page;
   final Widget child;
+
+  /// Whether a page that arrives covers the one before, which stays below it
+  /// until then. Between two dark pages on a light ground nothing flashes that
+  /// way. The pages have to be opaque for it.
+  final bool covers;
+
+  /// Whether [context] is on a page that leaves. The same page may be there
+  /// twice then, when somebody went away and right back.
+  static bool leaves(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Leaves>()?.leaves ?? false;
 
   @override
   State<PageSwitch> createState() => _PageSwitchState();
@@ -40,7 +55,7 @@ class _PageSwitchState extends State<PageSwitch> with TickerProviderStateMixin {
     final hadFocus = before.focus.hasFocus;
     final next = _page();
     before
-      ..leaving = next.arriving
+      ..leaving = widget.covers ? kAlwaysDismissedAnimation : next.arriving
       ..size = (context.findRenderObject()! as RenderBox).size;
     _pages.add(next);
     unawaited(next.arriving.forward().then((_) => _dropBefore(next)));
@@ -87,12 +102,24 @@ class _PageSwitchState extends State<PageSwitch> with TickerProviderStateMixin {
               maxWidth: page.size?.width,
               minHeight: page.size?.height,
               maxHeight: page.size?.height,
-              child: Focus(focusNode: page.focus, child: page.child),
+              child: _Leaves(
+                leaves: page != _pages.last,
+                child: Focus(focusNode: page.focus, child: page.child),
+              ),
             ),
           ),
         ),
     ],
   );
+}
+
+class _Leaves extends InheritedWidget {
+  const _Leaves({required this.leaves, required super.child});
+
+  final bool leaves;
+
+  @override
+  bool updateShouldNotify(_Leaves oldWidget) => leaves != oldWidget.leaves;
 }
 
 class _Page {

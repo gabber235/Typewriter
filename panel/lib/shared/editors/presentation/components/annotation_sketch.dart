@@ -20,6 +20,7 @@ GraphSketch groundSketch(
         .withSaturation(hue.saturation * 0.75)
         .toColor(),
     shape: const ColorWashShape(),
+    written: true,
     labelAt: const Offset(18, 22),
     labelSize: 15,
     mark: mark,
@@ -41,6 +42,7 @@ GraphSketch sheetSketch(
     ),
     ink: context.colors.contentPrimary,
     shape: PaperSheetShape(corner: context.shapes.smallRadius),
+    written: true,
     labelAt: const Offset(14, 20),
     labelSize: 14,
     mark: mark,

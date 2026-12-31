@@ -3,6 +3,7 @@ package com.typewritermc.engine.runtime
 import com.typewritermc.discovery.GENERATED_PROVIDER_INDEX_PATH
 import com.typewritermc.discovery.GeneratedProviderIndex
 import com.typewritermc.discovery.GeneratedProviderKind
+import com.typewritermc.engine.evidence.RealmEditorsMayInspect
 import com.typewritermc.engine.live.Vigor
 import com.typewritermc.engine.live.VigorShape
 import com.typewritermc.engine.runtime.testing.wiredDeploymentContext
@@ -17,6 +18,7 @@ import com.typewritermc.events.EnginePartProvider
 import com.typewritermc.events.MaintainedRule
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleLinkException
+import com.typewritermc.evidence.InspectionAccess
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.live.LiveShape
@@ -141,6 +143,10 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
         } finally {
             scope.cancel()
         }
+    }
+
+    test("one part of every engine says who may see what happens to a player") {
+        registeredParts().filter { InspectionAccess::class in it.binds }.map { it.type } shouldBe listOf(RealmEditorsMayInspect::class)
     }
 
     test("the parts engine core and the SDK register start an engine, which takes the live rules of its extensions") {

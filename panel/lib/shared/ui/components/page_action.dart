@@ -19,8 +19,10 @@ class PageAction extends StatelessWidget {
     return Positioned(
       right: context.spacing.space4 + room.right,
       bottom: context.spacing.space4 + room.bottom,
-      child: StepsAside(
-        child: FloatsOver(child: Rises(child: child)),
+      child: StaysAbove(
+        child: StepsAside(
+          child: FloatsOver(child: Rises(child: child)),
+        ),
       ),
     );
   }

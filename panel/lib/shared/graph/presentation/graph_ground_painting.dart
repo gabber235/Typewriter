@@ -63,7 +63,7 @@ extension _GraphGroundPainting on RenderGraphSurface {
   }
 
   Color _groundOf(GraphPlacedElement placed, GraphSketch sketch) =>
-      Color.lerp(sketch.ground, GraphFilm.of(_glowOf(placed.id)).$1, film)!;
+      Color.lerp(sketch.ground, FilmColors.words, film)!;
 
   /// The titles of carriers from afar. They stand on the upper edge, where no
   /// card on the carrier can cover them, and stay as large on screen. One runs
@@ -80,7 +80,7 @@ extension _GraphGroundPainting on RenderGraphSurface {
                     _titleSize,
                     (room / 8).floorToDouble() * 8,
                     650,
-                    sketch.ink,
+                    Color.lerp(sketch.ink, FilmColors.words, film),
                   )
                   case final words)
                 (

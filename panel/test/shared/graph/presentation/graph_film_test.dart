@@ -80,6 +80,27 @@ void main() {
     });
   }
 
+  test("words on a sheet or an area are read on the film, whatever their own "
+      "colors", () async {
+    for (final (ground, ink) in const [
+      // Dark words on light paper, and light words on dark paper.
+      (Color(0xfff1ead2), Color(0xff20242b)),
+      (Color(0xff2b2a22), Color(0xffe8ecf2)),
+      // Words on a faint wash that is as deep as they are.
+      (Color(0x214caf50), Color(0xff4c9f50)),
+    ]) {
+      final film = GraphFilm.words(ground, ink, 1);
+      final paper = Color.alphaBlend(
+        (await _through(
+          film,
+          ground.withValues(alpha: 1),
+        )).withValues(alpha: ground.a),
+        FilmColors.plate,
+      );
+      expect(_contrast(await _through(film, ink), paper), greaterThan(4.5));
+    }
+  });
+
   test("without any film a color is itself", () async {
     const color = Color(0xffc62828);
     final (ground, ink) = GraphFilm.of(null);
