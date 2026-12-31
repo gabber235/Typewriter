@@ -10,6 +10,7 @@ final canonicalReadModels = CanonicalReadModels([
   skir.PublishedType.serializer.typeDescriptor,
   skir.ResourceAppearance.serializer.typeDescriptor,
   skir.XRaySight.serializer.typeDescriptor,
+  skir.XRayStory.serializer.typeDescriptor,
 ]);
 
 /// The namespace of every read model identity. Authored declarations cannot

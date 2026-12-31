@@ -276,7 +276,8 @@ Widget xRayTellsUseCase(BuildContext context) => Story(
                     child: Padding(
                       padding: EdgeInsets.all(context.spacing.space4),
                       child: XRayStory(
-                        name: cardName(entry),
+                        document: harbourPage,
+                        entry: entry,
                         player: page.player,
                         state: page.states[entry],
                         visits: page.visitsOf(entry),

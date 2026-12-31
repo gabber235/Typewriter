@@ -14,6 +14,32 @@ enum XRaySaying {
       skir.PresentationPartId(owner: anyResourceTypeRef, name: "xray.$name");
 }
 
+extension XRaySightBinding on skir.XRaySight {
+  PortableExpressionBinding toExpressionBinding() =>
+      _bound(this, skir.XRaySight.serializer.typeDescriptor);
+}
+
+extension XRayStoryBinding on skir.XRayStory {
+  PortableExpressionBinding toExpressionBinding() =>
+      _bound(this, skir.XRayStory.serializer.typeDescriptor);
+}
+
+PortableExpressionBinding _bound(
+  Object model,
+  skir.ReflectiveTypeDescriptor<dynamic> descriptor,
+) => PortableExpressionBinding(
+  value: canonicalReadModels.project(
+    model,
+    descriptor,
+    const [],
+    () {},
+    (_) {},
+  ),
+  schema: CompletePortablePresentationBinding(
+    skir.TypeUse.wrapNamed(canonicalReadModels.useOf(descriptor)),
+  ),
+);
+
 /// The words are short, so this only bounds a pathological expression.
 final _budget = skir.EvaluationBudget(maxSteps: 2048, maxCollectionItems: 256);
 
@@ -38,22 +64,7 @@ extension XRayMeaningCatalog on CheckedEditorCatalog {
         configuredValueBindingId: subjectBindingOf(record),
         presentationSubjectAppearanceBindingId: appearanceOf(record)
             .toExpressionBinding(),
-        xraySightBindingId: PortableExpressionBinding(
-          value: canonicalReadModels.project(
-            sight,
-            skir.XRaySight.serializer.typeDescriptor,
-            const [],
-            () {},
-            (_) {},
-          ),
-          schema: CompletePortablePresentationBinding(
-            skir.TypeUse.wrapNamed(
-              canonicalReadModels.useOf(
-                skir.XRaySight.serializer.typeDescriptor,
-              ),
-            ),
-          ),
-        ),
+        xraySightBindingId: sight.toExpressionBinding(),
       },
       budget: _budget,
       queries: PortableExpressionQueries(catalog: this),

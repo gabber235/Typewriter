@@ -22,6 +22,12 @@ final xraySightBindingId = skir.ExpressionBindingId(
   value: "presentation.xray.sight",
 );
 
+/// All that the X-ray tells about a resource, for the card that a person gets
+/// by pointing at it.
+final xrayStoryBindingId = skir.ExpressionBindingId(
+  value: "presentation.xray.story",
+);
+
 /// `Resource`, which every resource type names as its parent, though no catalog
 /// publishes it. What any type can tell about itself belongs to it.
 final anyResourceTypeRef = skir.TypeDefinitionId(

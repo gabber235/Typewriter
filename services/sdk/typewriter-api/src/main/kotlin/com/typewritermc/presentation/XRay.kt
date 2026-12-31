@@ -106,8 +106,9 @@ fun history(name: Expr<String, MissingPolicy>) = layout.aboutValue(XRay.history,
 context(_: XRayScope, layout: Layout)
 fun AboutKey<Resource, String>.nothing() = layout.aboutValue(this, null)
 
-/** The binding through which [xray] reads the Skir [XRaySight] that the panel fills. */
+/** The bindings through which [xray] reads what the panel fills. */
 @GeneratedSdkApi
-object PresentedXRaySight {
-    val binding: ExpressionBindingId = ExpressionBindingId(value = "presentation.xray.sight")
+object PresentedXRay {
+    val sight: ExpressionBindingId = ExpressionBindingId(value = "presentation.xray.sight")
+    val story: ExpressionBindingId = ExpressionBindingId(value = "presentation.xray.story")
 }

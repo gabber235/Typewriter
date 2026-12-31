@@ -114,7 +114,7 @@ internal class RuntimeLayout(
         target +=
             state.node(
                 PresentationElement.createPartValue(
-                    key = state.aboutId(key),
+                    key = state.partId(key),
                     value =
                         if (value == null) {
                             PresentationPartValue.NONE
@@ -133,7 +133,7 @@ internal class RuntimeLayout(
             target +=
                 state.node(
                     PresentationElement.createPartRead(
-                        key = state.aboutId(key),
+                        key = state.partId(key),
                         binding = value,
                         child = child { body(com.typewritermc.expression.inputExpression(value.id)) },
                     ),
@@ -145,6 +145,9 @@ internal class RuntimeLayout(
 
     @GeneratedSdkApi
     override fun xraySight() = state.xraySight()
+
+    @GeneratedSdkApi
+    override fun xrayStory() = state.xrayStory()
 
     override fun divider(configure: DividerAppearanceScope.() -> Unit) {
         val draft =

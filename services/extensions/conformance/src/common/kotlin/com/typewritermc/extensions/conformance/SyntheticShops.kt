@@ -19,6 +19,7 @@ import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.XRay
 import com.typewritermc.presentation.about
 import com.typewritermc.presentation.aboutValue
+import com.typewritermc.presentation.card
 import com.typewritermc.presentation.edge
 import com.typewritermc.presentation.failed
 import com.typewritermc.presentation.happened
@@ -31,6 +32,9 @@ import com.typewritermc.presentation.player
 import com.typewritermc.presentation.presentationPart
 import com.typewritermc.presentation.summary
 import com.typewritermc.presentation.xray
+import com.typewritermc.presentation.xrayCard
+import com.typewritermc.presentation.xrayRow
+import com.typewritermc.presentation.xrayWords
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
@@ -53,6 +57,9 @@ object Shops {
     /** What hangs at the end of the card of a shop. */
     val sign = presentationPart<ShopEntry>("shop.sign")
 
+    /** What the till says about it on the card that a person gets by pointing at a shop in the X-ray. */
+    val till = presentationPart<ShopEntry>("shop.till")
+
     /** How many days what it sells stays good. */
     val fresh = aboutValue<ShopEntry, Int>("shop.fresh")
 }
@@ -72,9 +79,15 @@ object ShopXRay : Authoring {
         ShopEntryDefinition.xray {
             now(player + " is shopping")
             happened(conditional(failed, literal("No sale"), literal("Sold something")))
+            card { xrayCard(more = { Shops.till() }) }
+            Shops.till { xrayRow { xrayWords(literal("Pay at the till")) } }
         }
 
-    val bakery = BakeryEntryDefinition.xray { happened(expressions.price.toText() + " coins for bread") }
+    val bakery =
+        BakeryEntryDefinition.xray {
+            happened(expressions.price.toText() + " coins for bread")
+            Shops.till { xrayRow { xrayWords(literal("The till takes ") + expressions.price.toText() + " coins") } }
+        }
 
     val stall = StallEntryDefinition.xray { XRay.happened.nothing() }
 

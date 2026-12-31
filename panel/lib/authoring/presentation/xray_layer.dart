@@ -7,6 +7,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// and every path that came by. Without an [xray] it is only [child].
 class XRayLayer extends StatelessWidget {
   const XRayLayer({
+    required this.scope,
     required this.xray,
     required this.entry,
     required this.nameOf,
@@ -15,6 +16,7 @@ class XRayLayer extends StatelessWidget {
     super.key,
   });
 
+  final AuthoringScope scope;
   final PageXRay? xray;
   final skir.ResourceId entry;
 
@@ -59,13 +61,21 @@ class XRayLayer extends StatelessWidget {
           ),
         ),
         words: knows
-            ? XRayStory(
-                name: nameOf(entry),
-                player: xray!.player,
-                state: state,
-                visits: visits,
-                nameOf: nameOf,
-                problems: problems,
+            ? Consumer(
+                builder: (context, ref, _) => switch (ref
+                    .watch(workingAuthoringDocumentProvider(scope))
+                    .value) {
+                  final document? => XRayStory(
+                    document: document,
+                    entry: entry,
+                    player: xray!.player,
+                    state: state,
+                    visits: visits,
+                    nameOf: nameOf,
+                    problems: problems,
+                  ),
+                  null => const SizedBox.shrink(),
+                },
               )
             : null,
         child: TooltipVisibility(visible: !knows, child: child),
@@ -74,10 +84,13 @@ class XRayLayer extends StatelessWidget {
   }
 }
 
-/// All that is known about one entry and the player.
-class XRayStory extends StatelessWidget {
+/// All that is known about one entry and the player, as the types of the entry
+/// say it. The panel fills in what it knows and draws what a light means, which
+/// is the same for every entry.
+class XRayStory extends HookWidget {
   const XRayStory({
-    required this.name,
+    required this.document,
+    required this.entry,
     required this.player,
     required this.state,
     required this.visits,
@@ -86,30 +99,50 @@ class XRayStory extends StatelessWidget {
     super.key,
   });
 
-  final String? name;
+  final AuthoringDocument document;
+  final skir.ResourceId entry;
   final String player;
   final XRayState? state;
   final List<XRayVisit> visits;
   final String? Function(skir.ResourceId entry) nameOf;
   final List<PortablePresentationDiagnostic> problems;
 
-  /// So many older paths are told apart. The rest is a number.
-  static const _others = 2;
-
   @override
   Widget build(BuildContext context) {
+    final now = clock.now();
+    useRefreshAt(_nextChange(now), now: clock.now);
+    final record = document.resource(entry);
+    final selection = record == null
+        ? null
+        : document.catalog.selectPresentation(
+            record.configuration,
+            skir.PresentationRole.xray,
+          );
+    final material = switch (selection) {
+      SelectedEditorPresentation(:final material) => material,
+      _ => null,
+    };
+    final host = useMemoized(
+      () => material == null
+          ? null
+          : AuthoredPresentationHost(
+              resource: entry,
+              source: document,
+              material: material,
+              role: skir.PresentationRole.xray,
+              budget: skir.EvaluationBudget(
+                maxSteps: 10000,
+                maxCollectionItems: 1000,
+              ),
+              capabilities: const PortablePresentationCapabilities(),
+              readOnly: true,
+              // This card tells them itself, in words.
+              issues: const ResourceIssues(),
+            ),
+      [document, entry, material],
+    );
+    useEffect(() => host?.dispose, [host]);
     final text = context.theme.textTheme;
-    final quiet = text.bodySmall!.copyWith(
-      color: FilmColors.bone.withValues(alpha: 0.75),
-      height: 1.4,
-    );
-    final plain = text.bodyMedium!.copyWith(
-      color: FilmColors.bone,
-      height: 1.35,
-    );
-    final visit = visits.firstOrNull;
-    final others = visits.skip(1);
-    final gave = {...?visit?.moment.gave, ...?state?.gave};
     return Surface(
       color: FilmColors.card,
       foreground: FilmColors.bone,
@@ -118,106 +151,149 @@ class XRayStory extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: context.spacing.space2,
         children: [
-          if (name case final name?)
-            Text(name, style: text.titleSmall!.copyWith(color: plain.color)),
-          if (state case final state?)
-            _Fact(
-              sign: state.holds ? XRayMeaning.now : null,
-              head: Aging(
-                (now) =>
-                    state.holds ? state.said(now) : "Not true for $player now",
-                since: state.holds ? state.since : null,
-                style: plain.strong,
-              ),
-              told: [if (state.told case final told?) Text(told, style: plain)],
-            ),
-          if (visit case final visit?)
-            _Fact(
-              sign: visit.moment.failed
-                  ? XRayMeaning.failed
-                  : XRayMeaning.happened,
-              head: Aging(
-                visit.told,
-                since: visit.moment.last,
-                style: plain.strong,
-              ),
-              told: [
-                for (final cause in visit.causes)
-                  if (nameOf(cause.entry) case final from?)
-                    Text(
-                      visit.moment.at.difference(cause.last).after(from),
-                      style: quiet,
-                    ),
-                if (visit.moment.told case final told? when told != state?.told)
-                  Text(told, style: plain),
-              ],
-            ),
-          if (gave.isNotEmpty)
-            Table(
-              defaultColumnWidth: const IntrinsicColumnWidth(),
-              children: [
-                for (final MapEntry(key: part, value: gave) in gave.entries)
-                  TableRow(
-                    children: [
-                      Padding(
-                        padding: EdgeInsetsDirectional.only(
-                          end: context.spacing.space4,
-                        ),
-                        child: FormulaWords("`$part`", style: quiet),
-                      ),
-                      Text(
-                        gave,
-                        style: quiet.technical.copyWith(color: plain.color),
-                      ),
-                    ],
+          if (host != null)
+            PortablePresentationRenderer(
+              key: ObjectKey(host),
+              host: host,
+              contextBindings: {
+                xraySightBindingId: _sight.toExpressionBinding(),
+                xrayStoryBindingId: _told(now).toExpressionBinding(),
+              },
+              contentBuilder: (node, scope) => PortablePresentationNodeRenderer(
+                node: node,
+                scope: scope.withSlotBuilders({
+                  "xray.sign.now": (_) => _sign(
+                    context,
+                    state?.holds ?? false ? XRayMeaning.now : null,
                   ),
-              ],
+                  "xray.sign.happened": (_) => _sign(
+                    context,
+                    visits.firstOrNull?.moment.failed ?? false
+                        ? XRayMeaning.failed
+                        : XRayMeaning.happened,
+                  ),
+                  "xray.gave": (_) => _gave(context),
+                }),
+              ),
             ),
-          for (final other in others.take(_others))
-            Aging(
-              (now) =>
-                  "Also ${now.difference(other.moment.last).ago}, from "
-                  "${nameOf(other.path.trigger.entry) ?? "another page"}",
-              since: other.moment.last,
-              style: quiet,
-            ),
-          if (others.length > _others)
-            Text("And ${others.length - _others} more", style: quiet),
           for (final (message, severe) in problems.told)
-            ProblemLine(message, severe: severe, style: plain),
+            ProblemLine(
+              message,
+              severe: severe,
+              style: text.bodyMedium!.copyWith(
+                color: FilmColors.bone,
+                height: 1.35,
+              ),
+            ),
         ],
       ),
     );
   }
-}
 
-class _Fact extends StatelessWidget {
-  const _Fact({required this.sign, required this.head, required this.told});
+  static Widget _sign(BuildContext context, XRayMeaning? meaning) =>
+      meaning == null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: EdgeInsetsDirectional.only(end: context.spacing.space2),
+          child: XRaySign(
+            meaning,
+            color: meaning == XRayMeaning.failed
+                ? FilmColors.broken
+                : FilmColors.bone,
+          ),
+        );
 
-  final XRayMeaning? sign;
-  final Widget head;
-  final List<Widget> told;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: context.spacing.space2,
+  /// What it was given, with names as a formula has them.
+  Widget _gave(BuildContext context) {
+    final gave = {...?visits.firstOrNull?.moment.gave, ...?state?.gave};
+    if (gave.isEmpty) return const SizedBox.shrink();
+    final style = context.theme.textTheme.bodySmall!.copyWith(
+      color: FilmColors.bone,
+      height: 1.4,
+    );
+    return Padding(
+      padding: EdgeInsets.only(top: context.spacing.space2),
+      child: Table(
+        defaultColumnWidth: const IntrinsicColumnWidth(),
         children: [
-          if (sign case final sign?)
-            XRaySign(
-              sign,
-              color: sign == XRayMeaning.failed
-                  ? FilmColors.broken
-                  : FilmColors.bone,
+          for (final MapEntry(key: name, :value) in gave.entries)
+            TableRow(
+              children: [
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    end: context.spacing.space4,
+                  ),
+                  child: FormulaWords("`$name`", style: style),
+                ),
+                Text(value, style: style.technical),
+              ],
             ),
-          Flexible(child: head),
         ],
       ),
-      ...told,
-    ],
-  );
+    );
+  }
+
+  /// When the first of the words about time are no longer true.
+  DateTime _nextChange(DateTime now) =>
+      [
+        if (state case XRayState(holds: true, :final since?)) since,
+        for (final visit in visits.take(1 + _others)) visit.moment.last,
+      ].map((since) => now.add(now.difference(since).untilNext)).minOrNull ??
+      now;
+
+  /// What the card is about first: what is so now, or else what happened.
+  skir.XRaySight get _sight {
+    final moment = state == null ? visits.firstOrNull?.moment : null;
+    return skir.XRaySight(
+      player: player,
+      event: moment?.event ?? "",
+      failed: moment?.failed ?? false,
+      outcome: state?.told ?? moment?.told ?? "",
+    );
+  }
+
+  /// So many older paths are told apart. The rest is a number.
+  static const _others = 2;
+
+  skir.XRayStory _told(DateTime now) {
+    final state = this.state;
+    final visit = visits.firstOrNull;
+    final others = visits.skip(1);
+    final holds = state?.holds ?? false;
+    final happened = visit?.moment.told ?? "";
+    return skir.XRayStory(
+      name: switch (document.resource(entry)) {
+        final record? => document.catalog.appearanceOf(record).name,
+        null => "",
+      },
+      now: skir.XRayNow(
+        known: state != null,
+        holds: holds,
+        when: state == null
+            ? ""
+            : holds
+            ? state.said(now)
+            : "Not true for $player now",
+        words: state?.told ?? "",
+      ),
+      happened: skir.XRayHappened(
+        known: visit != null,
+        failed: visit?.moment.failed ?? false,
+        when: visit?.told(now) ?? "",
+        // The same words twice tell nothing more.
+        words: happened == state?.told ? "" : happened,
+        causes: [
+          for (final cause in visit?.causes ?? const <XRayMoment>[])
+            if (nameOf(cause.entry) case final from?)
+              visit!.moment.at.difference(cause.last).after(from),
+        ],
+      ),
+      others: [
+        for (final other in others.take(_others))
+          "Also ${now.difference(other.moment.last).ago}, from "
+              "${nameOf(other.path.trigger.entry) ?? "another page"}",
+        if (others.length > _others) "And ${others.length - _others} more",
+      ],
+    );
+  }
 }

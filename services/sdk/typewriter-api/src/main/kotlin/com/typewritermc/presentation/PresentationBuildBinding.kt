@@ -17,6 +17,7 @@ import skirout.editor.v1.catalog.PresentationDescriptor
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.catalog.ResourceAppearance
 import skirout.editor.v1.catalog.XRaySight
+import skirout.editor.v1.catalog.XRayStory
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.presentation.ConnectionAxis
 import skirout.editor.v1.presentation.ConnectionExpressionScope
@@ -364,6 +365,10 @@ interface Layout :
     /** What the X-ray knows of the presented resource. Only [xray] reads it, as no other place has one. */
     @GeneratedSdkApi
     fun xraySight(): Expr<XRaySight, Handled>
+
+    /** All that the X-ray tells about the presented resource. Only [XRayCard] reads it, as no other place has one. */
+    @GeneratedSdkApi
+    fun xrayStory(): Expr<XRayStory, Handled>
 
     fun divider(configure: DividerAppearanceScope.() -> Unit = {})
 

@@ -27,10 +27,12 @@ import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.TextSizing
 import com.typewritermc.presentation.TextStyle
 import com.typewritermc.presentation.TransformStyle
+import com.typewritermc.presentation.XRayCard
 import com.typewritermc.presentation.about
 import com.typewritermc.presentation.asPresentationColor
 import com.typewritermc.presentation.behindWhite
 import com.typewritermc.presentation.event
+import com.typewritermc.presentation.everyXRayCard
 import com.typewritermc.presentation.happened
 import com.typewritermc.presentation.history
 import com.typewritermc.presentation.icon
@@ -201,12 +203,15 @@ object AboutElements : Authoring {
 
 /** What the game tells is enough for most entries, and every event has a history of its own. */
 object ElementXRay : Authoring {
+    val card = ElementDefinition.presentation(roles = setOf(PresentationRole.XRAY)) { XRayCard.content() }
+
     val xray =
         ElementDefinition.xray {
             now(outcome)
             otherwise(outcome)
             happened(outcome)
             history(event)
+            everyXRayCard()
         }
 }
 

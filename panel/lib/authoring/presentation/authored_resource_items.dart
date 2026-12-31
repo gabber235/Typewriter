@@ -429,16 +429,18 @@ class _AuthoredResourcesScope extends InheritedWidget {
   }) {
     final scope = context
         .dependOnInheritedWidgetOfExactType<_AuthoredResourcesScope>();
+    if (scope == null) return child;
     return Consumer(
       child: child,
       builder: (context, ref, child) => XRayLayer(
-        xray: switch (scope?.xray) {
+        scope: scope.resources.authoringScope,
+        xray: switch (scope.xray) {
           final xray? => ref.watch(xray),
           null => null,
         },
         entry: id,
-        nameOf: scope?.nameOf ?? (_) => null,
-        problems: scope?.problems.of[id] ?? const [],
+        nameOf: scope.nameOf,
+        problems: scope.problems.of[id] ?? const [],
         child: child!,
       ),
     );
