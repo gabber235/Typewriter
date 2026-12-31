@@ -29,29 +29,18 @@ Future<skir.TypeUse?> showTypeUsePicker(
     searchHint: title,
     candidates: candidates,
     later: creatorTypes?.offered?.call().then(_orNothing),
-    id: (candidate) => switch (candidate) {
-      TypeSelectionCandidate(:final selection) =>
-        "selection:${typeSelectionSearchId(selection)}",
-      DirectTypeUseCandidate(:final type) => "use:${_typeUseSearchId(type)}",
-    },
-    label: (candidate) => switch (candidate) {
-      TypeSelectionCandidate(:final selection) => catalog.typeSelectionName(
-        selection,
+    entry: (candidate) => switch (candidate) {
+      TypeSelectionCandidate(:final selection) => TypeSearchEntry(
+        id: "selection:${typeSelectionSearchId(selection)}",
+        label: catalog.typeSelectionName(selection),
+        display: catalog.selectionDisplay(selection),
       ),
-      DirectTypeUseCandidate(:final type) => catalog.typeUseName(
-        type,
-        nameOf: creatorTypes?.nameOf,
+      DirectTypeUseCandidate(:final type) => TypeSearchEntry(
+        id: "use:${_typeUseSearchId(type)}",
+        label: catalog.typeUseName(type, nameOf: creatorTypes?.nameOf),
+        display: _typeUseDisplay(catalog, type),
+        words: type.inWords,
       ),
-    },
-    display: (candidate) => switch (candidate) {
-      TypeSelectionCandidate(:final selection) => catalog.selectionDisplay(
-        selection,
-      ),
-      DirectTypeUseCandidate(:final type) => _typeUseDisplay(catalog, type),
-    },
-    words: (candidate) => switch (candidate) {
-      DirectTypeUseCandidate(:final type) => type.inWords,
-      TypeSelectionCandidate() => null,
     },
   );
   if (selected == null || !context.mounted) return null;
