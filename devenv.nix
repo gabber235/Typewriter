@@ -29,6 +29,7 @@ in
     pkgs.crane
     pkgs.ast-grep # project rules (sgconfig.yml), run by `cargo xtask review`
     pkgs.sccache # CI's Rust compiler cache (.github/layers/compiler-cache.sh)
+    pkgs.zstd # packs the tools CI jobs start from (.github/layers/layers.sh)
     rustc-cache
     # Secrets (secretspec.toml): the CLI maintainers set values with and CI reads its cache token
     # with, at the version of xtask's secretspec crate, and the 1Password CLI its vault provider calls.
@@ -147,25 +148,29 @@ in
   languages.c.lsp.enable = false;
 
   # Hook rules live in xtask (xtask/src/hooks); devenv installs the hooks on shell entry.
-  # Absolute toolchain paths make commits from an IDE outside the shell work too: RUSTC keeps
-  # cargo off whatever rustc that PATH would offer, and BUN is the bun xtask's build.rs runs to
-  # generate its Skir types (hook entries are not run by a shell, so PATH cannot be extended).
+  # The script brings its own tools, so commits from an IDE outside the shell work too; BUN is the bun
+  # xtask's build.rs runs to generate its Skir types. The compiler comes from PATH, as in the shell: Cargo
+  # takes a compiler named in RUSTC for another one, and then every commit would build xtask again and
+  # replace the program under a check that runs.
   git-hooks.hooks =
     let
       toolchain = config.languages.rust.toolchainPackage;
-      cargo = "env RUSTC=${toolchain}/bin/rustc BUN=${pkgs.bun}/bin/bun ${toolchain}/bin/cargo";
+      hook = pkgs.writeShellScript "typewriter-hook" ''
+        export PATH="${toolchain}/bin:$PATH" BUN="${pkgs.bun}/bin/bun"
+        exec cargo xtask hook "$@"
+      '';
     in
     {
       commit-message = {
         enable = true;
         name = "commit message";
-        entry = "${cargo} xtask hook commit-msg"; # the hook runner passes the message file
+        entry = "${hook} commit-msg"; # the hook runner passes the message file
         stages = [ "commit-msg" ];
       };
       staged-files = {
         enable = true;
         name = "staged files";
-        entry = "${cargo} xtask hook pre-commit";
+        entry = "${hook} pre-commit";
         stages = [ "pre-commit" ];
         pass_filenames = false; # xtask reads the staged index itself
         always_run = true;

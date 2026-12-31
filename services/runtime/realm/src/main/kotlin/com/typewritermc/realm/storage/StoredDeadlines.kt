@@ -217,15 +217,17 @@ internal fun Transaction.running(prefix: String): Map<String, Int> =
         mapOf("prefix" to prefix),
     ).groupingBy { it.getString() }.eachCount()
 
-/** Forgets what every subscription that starts with [prefix] and is not in [kept] waited for. */
+/** Forgets what every subscription that starts with [prefix] and is not in [kept] waited for and was running for. */
 internal fun Transaction.forgetDeadlines(
     prefix: String,
     kept: Set<String>,
 ) {
-    query(
-        "DELETE $TABLE WHERE string::starts_with(subscription, \$prefix) AND subscription NOT IN \$kept;",
-        mapOf("prefix" to prefix, "kept" to kept.toList()),
-    ).take(0)
+    for (table in listOf(TABLE, "stored_work")) {
+        query(
+            "DELETE $table WHERE subscription != NONE AND string::starts_with(subscription, \$prefix) AND subscription NOT IN \$kept;",
+            mapOf("prefix" to prefix, "kept" to kept.toList()),
+        ).take(0)
+    }
 }
 
 /** The next moment of a [schedule] that a publication gave its subscription. */

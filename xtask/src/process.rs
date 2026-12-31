@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufRead as _, BufReader};
 use std::os::unix::process::CommandExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -25,6 +25,15 @@ static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn on_interrupt(_: libc::c_int) {
     INTERRUPTED.store(true, Ordering::SeqCst);
+}
+
+/// This program, to start it once more as a child. Linux still finds it after another `cargo xtask` built
+/// its file again, which a check that runs for minutes has to survive.
+pub fn this_program() -> Result<PathBuf> {
+    if cfg!(target_os = "linux") {
+        return Ok(PathBuf::from("/proc/self/exe"));
+    }
+    std::env::current_exe().context("cannot tell which program this is")
 }
 
 /// Turns SIGINT, SIGTERM and SIGHUP into the flag [`interrupted`] reads, so an interrupted
@@ -180,6 +189,42 @@ pub fn log_tail(log: &Path, count: usize) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The copy of this test program in `COPY` deletes its own file, as a build does, and starts itself again.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_program_starts_itself_again_after_a_build_replaced_its_file() {
+        const COPY: &str = "XTASK_TEST_COPY";
+        let name = "process::tests::a_program_starts_itself_again_after_a_build_replaced_its_file";
+        if let Some(copy) = std::env::var_os(COPY) {
+            std::fs::remove_file(copy).unwrap();
+            let again = Command::new(this_program().unwrap())
+                .args(["--list", "--exact", name])
+                .output()
+                .unwrap();
+            assert!(String::from_utf8_lossy(&again.stdout).contains(name));
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("xtask");
+        // Not written by this process: a child another test starts meanwhile would inherit the open file, and
+        // running it then fails with "Text file busy".
+        let copied = Command::new("cp")
+            .args([&std::env::current_exe().unwrap(), &copy])
+            .status()
+            .unwrap();
+        assert!(copied.success());
+        let run = Command::new(&copy)
+            .args(["--exact", name])
+            .env(COPY, &copy)
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stdout)
+        );
+    }
 
     #[test]
     fn dropping_a_group_stops_every_process_in_it() {

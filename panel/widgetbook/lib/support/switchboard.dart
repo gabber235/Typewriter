@@ -121,29 +121,38 @@ class WorldSwitchboard extends HookWidget {
           .listen(current, (_, now) => show(now), fireImmediately: true)
           .close;
     }, [current]);
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: PanelRoot(
-        child: Surface(
-          color: context.colors.ground,
-          foreground: context.colors.contentPrimary,
-          secondaryForeground: context.colors.contentSecondary,
-          child: ColoredBox(
-            color: context.colors.ground,
-            child: Padding(
-              padding: EdgeInsets.all(context.spacing.space3),
-              child: Center(
-                heightFactor: 1,
-                child: Switchboard(
-                  states: states.names,
-                  state: state.value,
-                  onChanged: (next) => states.go(world, next),
-                ),
-              ),
-            ),
+    return OutsidePanel(
+      child: Padding(
+        padding: EdgeInsets.all(context.spacing.space3),
+        child: Center(
+          heightFactor: 1,
+          child: Switchboard(
+            states: states.names,
+            state: state.value,
+            onChanged: (next) => states.go(world, next),
           ),
         ),
       ),
     );
   }
+}
+
+/// Draws [child] the way the panel does, next to a panel and not in it.
+class OutsidePanel extends StatelessWidget {
+  const OutsidePanel({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: PanelRoot(
+      child: Surface(
+        color: context.colors.ground,
+        foreground: context.colors.contentPrimary,
+        secondaryForeground: context.colors.contentSecondary,
+        child: ColoredBox(color: context.colors.ground, child: child),
+      ),
+    ),
+  );
 }
