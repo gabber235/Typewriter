@@ -643,6 +643,18 @@ final class FakeRealm {
         _operationCandidates(value, working.keys),
       _ => working.keys.toSet(),
     };
+    if (offered == null) {
+      return skir.ReadCollectionResponse.createInvalidError(
+        diagnostics: [
+          skir.AuthoringDiagnostic(
+            code: "collection.invalid",
+            message: "The resource has no link at the asked place.",
+            resource: null,
+            path: null,
+          ),
+        ],
+      );
+    }
     final found =
         [
           for (final MapEntry(key: id, value: record) in working.entries)
@@ -669,7 +681,8 @@ final class FakeRealm {
     );
   }
 
-  Set<skir.ResourceId> _linkTargets(
+  /// Null where the Realm refuses the read, since there is no link to make.
+  Set<skir.ResourceId>? _linkTargets(
     skir.LinkTargetCollection source,
     CheckedEditorCatalog catalog,
     Map<skir.ResourceId, skir.AuthoringRecord> working,
@@ -681,10 +694,13 @@ final class FakeRealm {
           id: skir.AuthoringResource(id: id, content: record),
       },
       links: const [],
-    ).linkPlans(catalog: catalog, source: source.link) as PortableLinkPlanReady;
-    return {
-      for (final plan in plans.plans)
-        for (final target in plan.targets) target.resource,
+    ).linkPlans(catalog: catalog, source: source.link);
+    return switch (plans) {
+      PortableLinkPlanUnavailable() => null,
+      PortableLinkPlanReady(:final plans) => {
+        for (final plan in plans)
+          for (final target in plan.targets) target.resource,
+      },
     };
   }
 

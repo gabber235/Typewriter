@@ -500,6 +500,9 @@ final class AuthoredPresentationHost extends ChangeNotifier
   SavedFormula? savedFormula(skir.ValueLocation at) => _savedFormula(at);
 
   @override
+  List<String> placeOf(skir.ResourceId resource) => authored.placeOf(resource);
+
+  @override
   PortableLinkTargets? openLinkTargets(
     skir.ValueLocation source, {
     required skir.PublishedCollection? collection,

@@ -501,6 +501,70 @@ Widget onItsWayUseCase(BuildContext context) => _inspecting(
   traits: const [realmDocumentLoads],
 );
 
+/// Choosing what a link goes to, from the inspector it stands in: what fits by
+/// its name, or why nothing does.
+@widgetbook.UseCase(
+  name: "Choosing what to link",
+  type: InspectorScaffold,
+  path: "Search/Pickers",
+)
+Widget choosingALinkUseCase(BuildContext context) {
+  final opens = context.knobs.object.dropdown(
+    label: "Opens",
+    options: _links.keys.toList(),
+  );
+  final link = _links[opens]!;
+  return _inspecting(
+    context,
+    options: {opens: link.on},
+    document: link.document(),
+    // A narrow window keeps the fields in a sheet that a person pulls up first.
+    presses: StoryWindow.of(context) != StoryWindow.desktop
+        ? const []
+        : context.knobs.startsOpen([
+            for (final opener in link.openers) Press.on(opener),
+          ]),
+  );
+}
+
+final _links =
+    <
+      String,
+      ({String on, List<String> openers, AuthoringDocument Function() document})
+    >{
+      "The parents of a tag": (
+        on: "Tag: Quest",
+        openers: ["Add item", "Choose what to link"],
+        document: () => ExampleRealm.document,
+      ),
+      "The page of an element": (
+        on: "Simple Message Action: welcome",
+        openers: ["Link something else"],
+        document: () => ExampleRealm.document,
+      ),
+      "The page of an element, with two of one name": (
+        on: "Simple Message Action: welcome",
+        openers: ["Link something else"],
+        document: _twoPagesOfOneName,
+      ),
+      "A link with nothing to choose": (
+        on: "Definition: Book import",
+        openers: ["Choose what to link"],
+        document: () => ExampleRealm.values.document,
+      ),
+    };
+
+AuthoringDocument _twoPagesOfOneName() {
+  final document = ExampleRealm.document;
+  final page = _named(document, "Sequence: The keeper's request");
+  final edit = AuthoringEdit.fromDocument(document)
+    ..set(
+      authoredFieldLocation(page, ["name"]),
+      skir.DataValue.wrapStringValue("Arrival at the quay"),
+    );
+  return edit.toDocument();
+}
+
 skir.ResourceId _named(AuthoringDocument document, String name) =>
     ExampleContent.namesIn(document).firstWhere((it) => it.$1 == name).$2;
 
@@ -515,8 +579,9 @@ Widget _inspecting(
   List<Press> presses = const [],
   String? initial,
   ExampleContent? content,
+  AuthoringDocument? document,
 }) {
-  final document = content?.document ?? exampleRealmWith(adding);
+  document ??= content?.document ?? exampleRealmWith(adding);
   final names = [
     ...several,
     if (several.isEmpty)

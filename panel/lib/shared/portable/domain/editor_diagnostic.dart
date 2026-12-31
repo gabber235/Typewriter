@@ -49,6 +49,18 @@ extension EditorValuePathOperations on skir.ValuePath {
     ],
   );
 
+  /// The fields on this path the way a form names them.
+  String get said => [
+    for (final segment in segments)
+      if (segment case skir.PathSegment_fieldWrapper(:final value))
+        value.name.titleCase(),
+  ].join(", ");
+
+  /// Whether this is an item of the list at [list], and not deeper in one.
+  bool isItemOf(skir.ValuePath list) =>
+      segments.length == list.segments.length + 1 &&
+      skir.ValuePath(segments: segments.take(list.segments.length)) == list;
+
   skir.ValuePath followedBy(skir.ValuePath suffix) =>
       skir.ValuePath(segments: [...segments, ...suffix.segments]);
 

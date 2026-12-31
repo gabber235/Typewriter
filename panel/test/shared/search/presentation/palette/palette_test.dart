@@ -116,6 +116,48 @@ void main() {
     expect(places(), before);
   });
 
+  testWidgets("a palette opened from a page takes the place of the shortcuts "
+      "below that page", (tester) async {
+    final source = FakeSearchSource();
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        Column(
+          children: [
+            Expanded(
+              child: Navigator(
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (context) => Button(
+                    label: "Open",
+                    onPressed: () => showPalette<void>(
+                      context,
+                      PaletteRequest(
+                        contributionBuilder: (_) =>
+                            SearchContribution(session: searchSession(source)),
+                        rowRenderers: searchRows(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const ActionRow(),
+          ],
+        ),
+      ),
+    );
+
+    await panel.tapOn(find.text("Open"));
+
+    final rows = tester.renderObjectList<RenderBox>(find.byType(ActionRow));
+    final bottoms = [
+      for (final row in rows)
+        row.localToGlobal(row.size.bottomLeft(Offset.zero)),
+    ];
+    expect(bottoms, hasLength(2));
+    expect(bottoms.toSet(), hasLength(1), reason: "one bar covers the other");
+  });
+
   testWidgets("the last results stay until the next query is answered, and "
       "leave when that takes long", (tester) async {
     final (:panel, :source, outcome: _) = await tester._openPalette();
