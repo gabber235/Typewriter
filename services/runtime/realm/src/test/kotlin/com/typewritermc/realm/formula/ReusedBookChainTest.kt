@@ -130,6 +130,37 @@ val ReusedBookChainTest by testSuite {
         stepsAfterHappening(content) shouldContainExactlyInAnyOrder listOf("open", "behind north", "open", "behind east")
     }
 
+    test("a chain of a book that runs by itself passes an inlet and ends at an outlet") {
+        val content =
+            setup("points-in-plain-book") {
+                library {
+                    books.book("gate") {
+                        pages.sequencePage("inside") {
+                            val sequence = handle
+                            val opened =
+                                this@book.points.outlet("opened") {
+                                    name("opened")
+                                    page = sequence
+                                    placement = GraphPlacement()
+                                    connects(Type(listType(LinkDefinition.id.use())))
+                                }
+                            val beside = elements.step("beside")
+                            val open = elements.step("open", next = listOf(Link(Ref(opened.id)), Link(Ref(beside.id))))
+                            this@book.points.inlet("open_it") {
+                                name("open_it")
+                                page = sequence
+                                placement = GraphPlacement()
+                                leadsTo = open
+                            }
+                            elements.happening("start", next = listOf(Link(Ref(open.id))))
+                        }
+                    }
+                }
+            }
+
+        stepsAfterHappening(content) shouldContainExactlyInAnyOrder listOf("open", "beside")
+    }
+
     test("what is in a use runs only while the condition of its book and that of every book around it hold") {
         val links = listType(LinkDefinition.id.use())
         val content =

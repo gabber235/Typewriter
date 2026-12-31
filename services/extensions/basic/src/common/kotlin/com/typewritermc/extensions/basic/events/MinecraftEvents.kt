@@ -68,6 +68,7 @@ interface TickSubscription {
 
 /** Every server tick. */
 @TypewriterType(id = EVERY_TICK_TYPE_ID)
+@TypewriterDisplay(name = "Every tick", description = "Twenty times a second.", icon = "mdi:clock-fast")
 data object EveryTick : TickSubscription {
     override val interval: Int get() = 1
 }

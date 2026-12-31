@@ -242,10 +242,13 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     }
     final selection = _selectionFor(element.control.binding, controlScope);
     final checked = controlScope.catalog;
+    final choice = _kindChoice(element.control.binding, controlScope, nested);
     if (selection != null && checked != null) {
+      // A kind with a presentation of its own shows by it within the choice, or
+      // nothing would offer the other kinds.
       final material = element.presentationId == null
           ? _openTypeMaterial(element.control.binding, controlScope, nested) ??
-                _inspectorMaterial(checked, selection)
+                (choice == null ? _inspectorMaterial(checked, selection) : null)
           : checked.presentationMaterial(element.presentationId!, selection);
       if (material != null) {
         if (nested.isPresentedBy(material.provider)) {
@@ -268,8 +271,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         }
       }
     }
-    if (_kindChoice(element.control.binding, controlScope, nested)
-        case final choice?) {
+    if (choice != null) {
       return EditorSelection.ready(
         node: choice,
         scope: nested.withActivePresentation(_kindChoiceId),

@@ -151,7 +151,7 @@ class ItemComponentSamples(
                         amount = 0.1,
                         operation = AttributeOperation.AddMultipliedBase,
                         slot = EquipmentSlotGroup.MainHand,
-                        display = AttributeDisplay.Override(RichText("<red>Heavy")),
+                        display = AttributeDisplay.OwnText(RichText("<red>Heavy")),
                     ),
                 ),
             ),

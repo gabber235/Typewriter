@@ -5,6 +5,17 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
+  test("a duration reads the way its field shows it", () {
+    expect(
+      portableExpressionDisplayText(
+        skir.DataValue.createDuration(
+          value: skir.Duration(milliseconds: 61500),
+        ),
+      ),
+      "1m 1s 500ms",
+    );
+  });
+
   test("two different enum cases never share a canonical key", () {
     final keys = {
       for (final value in [

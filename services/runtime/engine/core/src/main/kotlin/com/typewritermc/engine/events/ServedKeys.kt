@@ -159,7 +159,7 @@ internal fun Source<*, *>.subjectsFor(
 
 /**
  * Whether this handler could run for an occurrence of [event] about [subject]: each required candidate has a published
- * entry that applies to it.
+ * entry that applies to it. Of a candidate the occurrence can only mean one entry for, that one is [meant].
  */
 context(reads: QueryReads<EngineState>)
 internal fun HandlerPlan<*>.couldRun(
@@ -168,13 +168,17 @@ internal fun HandlerPlan<*>.couldRun(
     shape: EventShape<*>?,
     bindings: EventBindings,
     resource: ResourceIdentity<*>? = null,
+    meant: (Param.Candidate) -> PublishedEntry<*>? = { null },
 ): Boolean {
     val layout = bindings.availableLayout(this, shape) ?: return false
     layout.providerIds.forEach { reads.read(ProviderVersion(it)) }
-    val contexts = layout.contexts(subject, reads.read(HeldSubjects), reads.read(ThisEngine), RunReads(EngineStoredReads(reads)))
+    // Who comes and goes changes nothing for a handler that asks for nobody, which counts with thousands of entries.
+    val held = if (layout.asksWhoIsHere(subject)) reads.read(HeldSubjects) else emptySet()
+    val contexts = layout.contexts(subject, held, reads.read(ThisEngine), RunReads(EngineStoredReads(reads)))
     return contexts.any { context ->
         candidateCombinations { param ->
-            reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).filter {
+            val entries = meant(param)?.let(::listOf) ?: reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null))
+            entries.filter {
                 param.matches(it, resource) &&
                     when (val answer = answerOf { reads.read(AppliesTo(it.id, context.subject)) }) {
                         is RuleAnswer.Ready -> answer.value

@@ -27,7 +27,9 @@ import com.typewritermc.events.ruleType
 import com.typewritermc.events.suppliesRuleInput
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.identity.Session
 import com.typewritermc.live.LiveReads
 import com.typewritermc.stored.StoredReads
 import kotlinx.coroutines.flow.StateFlow
@@ -217,6 +219,9 @@ internal class EventBindings(
                 }
             }
 
+        /** Whether a run about [subject] needs somebody else who is here, so it depends on who that is. */
+        fun asksWhoIsHere(subject: Identity?): Boolean = free.any { it.required && !it.accepts(subject) }
+
         fun contexts(
             subject: Identity?,
             held: Set<Identity>,
@@ -236,7 +241,9 @@ internal class EventBindings(
                 } else if (subject != null && shape?.identityTypes?.size == 1) {
                     values[shape.identityTypes.keys.single()] = subject
                 }
-                val selected = subject ?: free.firstOrNull { it.required }?.let { values[it.name] as? Identity }
+                // Whose books count is up to a player among them, also when the event is about something else.
+                val about = listOf(subject) + free.filter { it.required }.map { values[it.name] as? Identity }
+                val selected = about.firstOrNull { it is Protagonist || it is Session } ?: about.firstNotNullOfOrNull { it }
                 BindingContext(this, selected, values)
             }
 

@@ -32,6 +32,11 @@ interface Fillable : Shareable
 @TypewriterType(id = "3f6d0a5b1c9e4d27a8b04e7c62d1f935")
 sealed interface Reuse {
     /** The book itself runs, once, and shows everything it has to the books that import it. */
+    @TypewriterDisplay(
+        name = "Runs once",
+        description = "The book itself runs, and books that import it see everything in it.",
+        icon = "mdi:play-circle-outline",
+    )
     data object Once : Reuse
 }
 
@@ -40,6 +45,11 @@ sealed interface Reuse {
  * this one see only what [shown] lists. Everything else is hidden from them, so it can be rebuilt without breaking a use.
  */
 @TypewriterType(id = "a4c81e7f52b34690bd1f6e9073c5a8d2")
+@TypewriterDisplay(
+    name = "Reusable",
+    description = "The book runs only where other books use it, once for each use.",
+    icon = "mdi:book-sync-outline",
+)
 data class Reusable(
     val filled: List<FilledPerUse> = emptyList(),
     val shown: Set<Ref<BookShows.Book, Shareable>> = emptySet(),

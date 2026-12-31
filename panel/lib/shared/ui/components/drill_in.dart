@@ -137,8 +137,9 @@ class _DrillPage {
   static const _slide = Cubic(0.2, 0.9, 0.2, 1);
 
   /// What leaves is gone before what comes shows, so their texts never mix.
-  static const _leave = Interval(0, 0.35);
-  static const _come = Interval(0.12, 0.6);
+  static const _leave = Interval(0, _turns);
+  static const _come = Interval(_turns, 0.7);
+  static const _turns = 0.28;
 
   (double, double) at(double progress) => (
     lerpDouble(from.$1, to.$1, _slide.transform(progress))!,

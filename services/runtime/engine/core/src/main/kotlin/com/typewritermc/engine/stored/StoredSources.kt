@@ -17,10 +17,12 @@ import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
 import com.typewritermc.events.StartsOnServer
 import com.typewritermc.events.SubscribedEvent
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.identity.Session
 import com.typewritermc.stored.Added
 import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Declaration
@@ -40,6 +42,7 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.editor.v1.typed_value.PortableValue
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
+import kotlin.reflect.KType
 
 /** Demand owns the observation. Closing it retires the last confirmed rows even across a disconnect. */
 internal fun EngineStoredData.sources(
@@ -108,17 +111,22 @@ internal fun EngineStoredData.sources(
         ) { event, resource, _, refused, _ -> CalendarMoment(event, resource, refused) }
 }
 
+/** For whom among [held] an engine follows these values, or null alone when they belong to nobody who comes and goes. */
 internal fun StoredShape<*>.subjects(held: Set<Identity>): Set<Identity?> =
-    if (inputs.isEmpty()) setOf(null) else held.filterTo(linkedSetOf()) { owner -> inputs.any { it.accepts(owner) } }
+    if (belongsToSomebody) held.filterTo(linkedSetOf()) { owner -> inputs.any { it.accepts(owner) } } else setOf(null)
 
-private fun RuleInput.accepts(owner: Identity): Boolean {
-    val keyType = if (type.classifier == Set::class) type.arguments.single().type else type
-    return (keyType?.classifier as? KClass<*>)?.isInstance(owner) == true
-}
+private val StoredShape<*>.belongsToSomebody: Boolean
+    get() = inputs.any { key -> COME_AND_GO.any { (key.held?.classifier as? KClass<*>)?.java?.isAssignableFrom(it.java) == true } }
 
-private fun StoredShape<*>.queries(subject: Identity?): Set<Place> {
-    if (inputs.isEmpty()) return setOf(Place(declaration, emptyMap(), ValuePath.root))
-    val owner = subject ?: return emptySet()
+private val COME_AND_GO = listOf(Protagonist::class, Session::class, Engine::class)
+
+/** The type of an identity this key holds, also of one in a group. */
+private val RuleInput.held: KType? get() = if (type.classifier == Set::class) type.arguments.single().type else type
+
+private fun RuleInput.accepts(owner: Identity): Boolean = (held?.classifier as? KClass<*>)?.isInstance(owner) == true
+
+internal fun StoredShape<*>.queries(subject: Identity?): Set<Place> {
+    val owner = subject ?: return setOf(Place(declaration, emptyMap(), ValuePath.root))
     return inputs.mapNotNullTo(linkedSetOf()) { role ->
         if (role.accepts(owner)) {
             Place(declaration, mapOf(role.name to Owner.One(owner)), ValuePath.root)

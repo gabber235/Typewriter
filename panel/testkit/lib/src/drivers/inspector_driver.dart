@@ -80,6 +80,11 @@ final class InspectorDriver extends ComponentDriver {
   /// The operations the inspector offers as buttons, in reading order.
   List<String> get operations => [for (final button in _buttons) button.spoken];
 
+  /// Where each of those buttons is on screen.
+  List<Rect> get operationPlaces => [
+    for (final button in _buttons) button.screenRect,
+  ];
+
   /// Whether the operation button [label] can be pressed.
   bool isEnabled(String label) => _button(label).isEnabled;
 

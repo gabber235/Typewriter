@@ -51,10 +51,8 @@ fun duringOf(
     val formulas = OverrideFormulas(overrides, environment, values, reads, time, FormulaRun.Once)
     val id = variable.toResourceId()
     return values.rowsOf(override, id, players, overrides, formulas).associateWith { place ->
-        val row = place.thing()
-        val keys = values.variableKeys(id).associate { it.name to values.keyOf(row, it, environment) }
         val use = environment.useOf(id, values.copyOf(id, place.usePath))
-        formulas.isDuring(override, use + keys + formulas.engine)
+        formulas.isDuring(override, use + environment.keysInOverride(place) + formulas.engine)
     }
 }
 
@@ -73,22 +71,24 @@ fun toldValues(
 }
 
 /**
- * What the overrides here make of [value], something of the game that every player has, for [player], as Kotlin holds it.
- * A player who has several gets a [ShownByKey]. Null is that none is in force.
+ * What the overrides here make of [value], something of the game, as Kotlin holds it: for [player], or for nobody when it
+ * has no player among its keys. When there are several it is a [ShownByKey]. Null is that none is in force, or that the
+ * value is not about such a [player].
  */
 context(reads: QueryReads<ValueSource>)
 fun shownTo(
-    player: Protagonist,
+    player: Protagonist?,
     value: ResourceId,
     time: () -> Instant,
 ): Any? {
     val values = valuesOf(reads)
     val environment = SourceEvaluationEnvironment(reads, time = time, run = FormulaRun.Once)
     val keys = values.variableKeys(value.toResourceId())
-    val whose = keys.single { it.isPlayer }
+    val whose = keys.filter { it.isPlayer }.let { if (it.isEmpty()) null else it.single() }
+    if ((whose == null) != (player == null)) return null
     val made =
-        overriddenRows(value, setOf(player), time)
-            .filter { it.keys[whose.role] == Owner.One(player) }
+        overriddenRows(value, setOfNotNull(player), time)
+            .filter { whose == null || it.keys[whose.role] == player?.let(Owner::One) }
             .mapNotNull { row ->
                 environment
                     .overriddenAt(row)

@@ -64,4 +64,35 @@ void main() {
     expect(find.text("Atlas"), findsOneWidget);
     expect(find.text("Library"), findsNothing);
   });
+
+  for (final (from, to) in [(0, 1), (1, 0), (1, 1)]) {
+    testWidgets("a page is gone before the next shows, from $from to $to", (
+      tester,
+    ) async {
+      final next = ValueNotifier(false);
+      addTearDown(next.dispose);
+      await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          ColoredBox(
+            color: Colors.white,
+            child: ValueListenableBuilder(
+              valueListenable: next,
+              builder: (context, next, _) => DrillIn(
+                page: next,
+                depth: next ? to : from,
+                child: StripedPage(before: !next),
+              ),
+            ),
+          ),
+        ),
+      );
+      final place = tester.getRect(find.byType(DrillIn));
+
+      final film = await tester.filmChange(() => next.value = true);
+
+      expect(film.length, greaterThan(10));
+      expect(film.mixedIn(place), isEmpty);
+    });
+  }
 }

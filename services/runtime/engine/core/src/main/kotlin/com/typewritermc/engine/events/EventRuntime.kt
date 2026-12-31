@@ -20,12 +20,12 @@ import com.typewritermc.engine.live.LiveDerive
 import com.typewritermc.engine.live.LiveEvents
 import com.typewritermc.engine.live.LiveProducers
 import com.typewritermc.engine.live.LiveSample
-import com.typewritermc.engine.live.LiveSubject
 import com.typewritermc.engine.live.LiveWriters
 import com.typewritermc.engine.live.Producer
 import com.typewritermc.engine.live.Rechecks
 import com.typewritermc.engine.live.ShownOn
 import com.typewritermc.engine.live.ShownValues
+import com.typewritermc.engine.live.ValueKeys
 import com.typewritermc.engine.live.WatchedFormulas
 import com.typewritermc.engine.live.live
 import com.typewritermc.engine.observation.EngineObservation
@@ -108,7 +108,9 @@ import com.typewritermc.live.liveRuleProviders
 import com.typewritermc.stored.Added
 import com.typewritermc.stored.Because
 import com.typewritermc.stored.Changed
+import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Removed
+import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredShape
 import com.typewritermc.stored.StoredSubscription
 import com.typewritermc.stored.Submissions
@@ -1482,13 +1484,13 @@ class EventRuntime(
     }
 
     private fun Handling.candidates(plan: HandlerPlan<*>): List<Map<Int, PublishedEntry<*>?>> {
-        val live = liveKeyOf(event)
+        val value = keysOf(event)
         return plan.candidateCombinations { param ->
             val about = if (param.ofEvent) event::class else null
             published
                 .entries(param.entry, about)
                 .filter { param.matches(it, event) }
-                .filter { live == null || live.names(it.id, param) }
+                .filter { value == null || value.names(it.id, param) }
         }
     }
 
@@ -1510,19 +1512,33 @@ class EventRuntime(
             }
         }
 
-    /** The live value a lifecycle [event] is about, with its shape, or null for any other event. */
-    private fun liveKeyOf(event: Event): LiveSubject? {
+    /** The keys of the stored or live value a lifecycle [event] is about, or null for any other event. */
+    private fun keysOf(event: Event): ValueKeys? {
         val value =
             when (event) {
                 is Added<*> -> event.value
                 is Changed<*> -> event.new
                 is Removed<*> -> event.value
-                else -> null
-            } as? Live ?: return null
+                else -> return null
+            }
         val declaration = ((event as SubscribedEvent<*>).subscription as StoredSubscription).declaration
-        return parts.values.live
-            .firstOrNull { it.declaration == declaration }
-            ?.let { LiveSubject.of(it, value) }
+        return when (value) {
+            is Live -> {
+                parts.values.live
+                    .firstOrNull { it.declaration == declaration }
+                    ?.let { ValueKeys.of(it, value) }
+            }
+
+            is Stored -> {
+                parts.values.stored
+                    .firstOrNull { (it.declaration as Declaration.Declared).type == declaration }
+                    ?.let { ValueKeys.of(it, value) }
+            }
+
+            else -> {
+                null
+            }
+        }
     }
 
     /** Why [value] keeps the rule from running for [subject] now, or null when it does not. */
