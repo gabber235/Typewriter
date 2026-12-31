@@ -18,13 +18,16 @@ import com.typewritermc.realm.testing.panelState
 import com.typewritermc.realm.testing.realmProviderArtifactsOf
 import com.typewritermc.realm.testing.serve
 import com.typewritermc.setup.Setup
+import skirout.editor.v1.authoring.AuthoringObservationId
 import skirout.editor.v1.authoring.AuthoringState
 import skirout.editor.v1.catalog.EditorCatalog
 import skirout.editor.v1.catalog.PreparationDraft
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.publication.PublicationStatus
 import skirout.editor.v1.publication.PublicationView
+import skirout.editor.v1.publication.PublicationViewId
 import java.nio.file.Path
+import java.util.UUID
 
 /** Saved content and the catalog that types it, as the panel receives them. */
 class SavedContent(
@@ -65,7 +68,7 @@ suspend fun savedContent(
 suspend fun everyValue(catalog: RealmCatalog): SavedContent =
     started(catalog) {
         writeEveryValue()
-        SavedContent(panelCatalog(), panelState())
+        SavedContent(panelCatalog(), exampleState())
     }
 
 /** Saved content that cannot be published, and the review in which the Realm says why. */
@@ -83,7 +86,7 @@ suspend fun troubledRealm(
     content: Setup<*> = troubledContent,
 ): TroubledRealm =
     written(catalog, content) {
-        TroubledRealm(panelState(), panelReview()).also {
+        TroubledRealm(exampleState(), panelReview().copy(id = PublicationViewId(value = "example:review"))).also {
             check(it.review.status is PublicationStatus.BlockedWrapper) { "Nothing blocks the troubled content: ${it.review.status}" }
         }
     }
@@ -98,18 +101,31 @@ private suspend fun <T> written(
         read()
     }
 
+/**
+ * The saved state, under a name that is the same each time: the Realm names every view of its content anew, and nothing in
+ * the content refers to that name.
+ */
+private suspend fun RealmFixture.exampleState(): AuthoringState =
+    panelState().copy(confirmedObservation = AuthoringObservationId(value = "example:saved"))
+
+/** Names what a Realm provisions the same in every run, where a deployed Realm takes random ids. */
+private fun exampleIds(): () -> String {
+    var made = 0
+    return { UUID.nameUUIDFromBytes("example-realm:${made++}".toByteArray()).toString() }
+}
+
 /** A Realm without game servers: one that waits for their reports refuses every item and effect until they come in. */
 private suspend fun <T> started(
     catalog: RealmCatalog,
     work: suspend RealmFixture.() -> T,
 ): T =
-    RealmFixture.core(catalog = catalog).use {
+    RealmFixture.core(catalog = catalog, newId = exampleIds()).use {
         it.serve()
         it.work()
     }
 
 private suspend fun RealmFixture.soundContent(content: Setup<*>): SavedContent {
-    val state = panelState()
+    val state = exampleState()
     val errors = state.findings.flatMap { it.findings }.filter { it.severity == DiagnosticSeverity.ERROR }
     check(errors.isEmpty()) {
         errors.joinToString("\n", prefix = "The example content has problems:\n") { problem ->
