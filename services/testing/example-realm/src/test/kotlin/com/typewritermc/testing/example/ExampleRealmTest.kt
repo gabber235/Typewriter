@@ -28,6 +28,8 @@ import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.runBlocking
+import skirout.editor.v1.authoring.AuthoringState
+import skirout.editor.v1.publication.PublicationView
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import java.io.File
@@ -48,6 +50,18 @@ val ExampleRealmTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
 
             saved.catalog.types.map { it.definition.id } shouldContainAll
                 saved.state.resources.map { it.content.configuration.definition }
+        }
+    }
+
+    // What the panel's tests are built from: another byte would build and run them all again.
+    test("the same content is written as the same bytes each time") {
+        runBlocking {
+            val again = savedContent(shipped, exampleContent)
+            AuthoringState.serializer.toBytes(again.state) shouldBe AuthoringState.serializer.toBytes(example().state)
+
+            val (first, second) = List(2) { troubledRealm(shipped) }
+            AuthoringState.serializer.toBytes(second.state) shouldBe AuthoringState.serializer.toBytes(first.state)
+            PublicationView.serializer.toBytes(second.review) shouldBe PublicationView.serializer.toBytes(first.review)
         }
     }
 
