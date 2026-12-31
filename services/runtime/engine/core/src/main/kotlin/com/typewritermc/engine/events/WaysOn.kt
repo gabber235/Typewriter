@@ -284,7 +284,7 @@ internal class Start(
     val repeat: Int,
 ) {
     /** What began the chain this goes on. It is no value of an entry, so a chain keeps it whatever a creator publishes. */
-    val root: ChainRoot? get() = null
+    val root: ChainRoot? get() = context.get(ChainRoot::class)
 
     /**
      * What two starts in one tick have the same when they are one: the same player [caused][causedBy] the events right
