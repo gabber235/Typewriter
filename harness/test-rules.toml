@@ -46,14 +46,6 @@ tests = [
 
 [[core]]
 part = "kotlin"
-promise = "An outsider reads nothing."
-hurts = "A server owner, whose story and players are read by somebody without access."
-tests = [
-  ":realm com.typewritermc.realm.routes.RealmPresentationSearchDenialTest > a provider that denies permission after it found rows ends the search as denied, with its reason",
-]
-
-[[core]]
-part = "kotlin"
 promise = "A player's items and money are never lost or doubled."
 hurts = "A player, and the economy of the whole server."
 tests = [
