@@ -447,6 +447,5 @@ private data class FilledIn(
 
     fun widthAt(use: SkirResourceId): ValueLocation = ValueLocation.of(use).field(USE_VALUES).field(width.value)
 
-    private fun reuse(value: DataValue): EditIntent =
-        EditIntent.createSetValue(at = ValueLocation.of(gate).field("reuse"), value = value)
+    private fun reuse(value: DataValue): EditIntent = EditIntent.createSetValue(at = ValueLocation.of(gate).field("reuse"), value = value)
 }
