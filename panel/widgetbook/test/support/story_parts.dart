@@ -60,13 +60,24 @@ const phoneWindow = Size(390, 844);
 void renderStories(int part) {
   setUpAll(loadStoryFonts);
 
+  final full = Cases.now == Cases.full;
   final shown = ShownWidgets();
   final rendered = <String>{};
 
   /// Watches a story across delayed states and checks that it neither throws
-  /// nor overflows. Reduced motion keeps animations off, so two frames cover
-  /// the window without real sleeps.
+  /// nor overflows. Full runs keep motion and real picture decoding sleeps on;
+  /// short runs use reduced motion so two frames cover the window.
   Future<void> watch(WidgetTester tester, String story) async {
+    if (full) {
+      for (var second = 0; second < 5; second++) {
+        expect(tester.takeException(), isNull, reason: story);
+        shown.record(tester);
+        await tester.runStory(frame: const Duration(seconds: 1));
+      }
+      expect(tester.takeException(), isNull, reason: story);
+      shown.record(tester);
+      return;
+    }
     expect(tester.takeException(), isNull, reason: story);
     shown.record(tester);
     await tester.pump(const Duration(seconds: 2));
@@ -85,8 +96,19 @@ void renderStories(int part) {
       for (final (index, name) in switchboard().states.indexed) {
         if (index == switchboard().state) continue;
         switchboard().onChanged(index);
-        await tester.pump();
+        if (!full) {
+          // A state that mounts a new Story needs its mount frame and initial
+          // connections before watch jumps seconds ahead.
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
         await watch(tester, "$story, $name");
+        if (full) {
+          // What arrives in steps takes no more than a short one per frame.
+          await tester.runStory(frame: const Duration(milliseconds: 25));
+          shown.record(tester);
+        }
       }
     }
   }
@@ -106,10 +128,10 @@ void renderStories(int part) {
     dark: dark,
     window: window,
     viewport: viewport,
-    motion: false,
-    sleep: false,
-    run: const Duration(milliseconds: 200),
-    frame: const Duration(milliseconds: 200),
+    motion: full,
+    sleep: full,
+    run: full ? const Duration(seconds: 1) : const Duration(milliseconds: 400),
+    frame: const Duration(milliseconds: 100),
   );
 
   for (final MapEntry(key: path, value: story) in storiesOf(part).entries) {

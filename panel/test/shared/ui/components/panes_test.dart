@@ -458,7 +458,7 @@ void main() {
           onGenerateRoute: (_) => route("outgoing"),
         ),
       ),
-    ]);
+    ], motion: true);
 
     await tester.pump();
 

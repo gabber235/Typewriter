@@ -106,7 +106,7 @@ void main() {
   testWidgets("a later month slides up from below and settles on six weeks", (
     tester,
   ) async {
-    final (panel, _) = await tester.showDateTimeField();
+    final (panel, _) = await tester.showDateTimeField(motion: true);
     await panel.tapOn(find.tooltip("Open picker"));
     final shared = panel.labeled("Saturday, August 31, 2024");
     final before = tester.getTopLeft(shared).dy;
@@ -273,7 +273,7 @@ void main() {
   testWidgets("the month and year change at once, however fast", (
     tester,
   ) async {
-    final (panel, _) = await tester.showDateTimeField();
+    final (panel, _) = await tester.showDateTimeField(motion: true);
     await panel.tapOn(find.tooltip("Open picker"));
     await tester.tap(find.tooltip("Next month"));
     await tester.pump();

@@ -46,7 +46,11 @@ void main() {
   }
 
   /// Opens a library of the real definitions with one book that has [tags].
-  Future<PanelDriver> openOne(WidgetTester tester, List<Tag> tags) async {
+  Future<PanelDriver> openOne(
+    WidgetTester tester,
+    List<Tag> tags, {
+    bool motion = false,
+  }) async {
     atADesk();
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
@@ -65,7 +69,7 @@ void main() {
         ),
       ),
       window(const Size(1600, 1000)),
-    ]);
+    ], motion: motion);
     await panel.openSurface(exampleLibraryId);
     await panel.settle();
     return panel;
@@ -256,7 +260,7 @@ void main() {
       "Written together with everybody who plays",
     ];
     final tags = [for (final name in names) tag(name)];
-    final panel = await openOne(tester, tags);
+    final panel = await openOne(tester, tags, motion: true);
     final book = find.byType(AuthoredResourceItem);
     Rect name(String name) => tester.getRect(
       find.descendant(of: book, matching: find.text(name, findRichText: true)),

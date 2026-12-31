@@ -76,7 +76,7 @@ extension StoryTester on WidgetTester {
     List<Press> waiting() => state<PressedAtStartState>(pressed.first).waiting;
     if (waiting().isEmpty) return;
     for (var tries = 0; waiting().isNotEmpty; tries++) {
-      if (tries == 50) {
+      if (tries == 80) {
         throw TestFailure("$path never showed ${waiting().first.name}");
       }
       await runStory(duration: const Duration(milliseconds: 100), sleep: sleep);
@@ -187,11 +187,24 @@ Future<void> loadStoryFonts() async {
 
 /// The knob values to render besides the initial ones: each other option of
 /// each choice knob alone, with the other knobs left at their initial values.
-List<Map<String, String>> storyVariants(Iterable<Knob> knobs) => [
-  for (final knob in knobs)
-    for (final field in knob.fields)
-      for (final option in _otherOptions(field)) {field.name: option},
-];
+/// Full runs also render each other option in every other window of a story
+/// with a Window knob, since the panel lays its states out differently there.
+List<Map<String, String>> storyVariants(Iterable<Knob> knobs) {
+  final others = [
+    for (final knob in knobs)
+      for (final field in knob.fields)
+        for (final option in _otherOptions(field)) (field.name, option),
+  ];
+  final windows = Cases.now == Cases.full
+      ? others.where((other) => other.$1 == "Window")
+      : const <(String, String)>[];
+  return [
+    for (final (name, option) in others) {name: option},
+    for (final (window, size) in windows)
+      for (final (name, option) in others)
+        if (name != window) {window: size, name: option},
+  ];
+}
 
 /// The knobs whose options are data, such as every type that is published or
 /// every command there is. Those of any other knob are states somebody wrote

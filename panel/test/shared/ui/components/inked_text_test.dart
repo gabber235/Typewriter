@@ -33,6 +33,7 @@ void main() {
   testWidgets("showing a text moves nothing", (tester) async {
     final panel = await tester.showComponent(
       const HiddenText("q7Lm2xKe9Rz4", what: "join code"),
+      motion: true,
     );
     final before = tester.getSize(find.byType(HiddenText));
     await tester.tap(find.byType(HiddenText));

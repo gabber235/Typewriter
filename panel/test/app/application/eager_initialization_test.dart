@@ -75,6 +75,7 @@ void main() {
       [signedIn(ada), slowStartup(const Duration(milliseconds: 500))],
       at: _note,
       settle: false,
+      motion: true,
     );
     await tester.pumpTo(start, 510);
     await tester.pump(const Duration(milliseconds: 100));
@@ -111,7 +112,9 @@ void main() {
       await panel.open("/organization/acme/realm/story");
 
       expect(tester.takeException(), isNull);
-      expect(panel.shows("Startup ready"), isTrue);
+      await panel.eventually(
+        () => expect(panel.shows("Startup ready"), isTrue),
+      );
     },
   );
 
@@ -352,6 +355,7 @@ void main() {
         ],
         at: at,
         settle: false,
+        motion: true,
       );
 
       // Its words are there and nothing of them comes a second time.

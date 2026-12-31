@@ -61,7 +61,7 @@ void main() {
   testWidgets("far away a graph turns into shapes, and never stops halfway", (
     tester,
   ) async {
-    final panel = await tester.pumpFocusedNode("a");
+    final panel = await tester.pumpFocusedNode("a", motion: true);
     double detail() => tester
         .renderObject<RenderGraphSurface>(find.byType(GraphSurface))
         .detail;
@@ -674,6 +674,7 @@ void main() {
           ),
         ),
       ),
+      motion: true,
     );
     await panel.settle();
     final graph = tester.getRect(find.byType(Graph));

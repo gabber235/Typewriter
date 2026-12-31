@@ -11,8 +11,9 @@ void main() {
 
   Future<(PanelDriver, ValueNotifier<GraphData>)> show(
     WidgetTester tester,
-    GraphData first,
-  ) async {
+    GraphData first, {
+    bool motion = false,
+  }) async {
     final graph = ValueNotifier(first);
     addTearDown(graph.dispose);
     final panel = await tester.pumpPanel(
@@ -27,6 +28,7 @@ void main() {
           ),
         ),
       ),
+      motion: motion,
     );
     return (panel, graph);
   }
@@ -53,6 +55,7 @@ void main() {
     final (panel, graph) = await show(
       tester,
       data([node("Stays", 0, 0), node("Moves", 0, 4)]),
+      motion: true,
     );
     final stays = panel.graph.rectOf("Stays");
     final from = panel.graph.rectOf("Moves");
@@ -74,5 +77,41 @@ void main() {
     expect(way.top, lessThan(there.top));
     expect(there.top - from.top, closeTo(there.height * 2, 0.5));
     expect(panel.graph.rectOf("Stays"), stays);
+  });
+
+  testWidgets("a selected card without focus stays in sight when a pane opens "
+      "beside the overview in the same frame", (tester) async {
+    final width = ValueNotifier(800.0);
+    addTearDown(width.dispose);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        Align(
+          alignment: Alignment.topLeft,
+          child: ValueListenableBuilder(
+            valueListenable: width,
+            builder: (_, width, _) => SizedBox(
+              width: width,
+              height: 400,
+              child: Graph(
+                framing: GraphFraming.overview,
+                data: data([node("First", 0, 0), node("Last", 30, 0)]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    panel.world.container.read(selectionProvider.notifier).selectAll([
+      GraphSelectableIdentifier(id: "Last"),
+    ]);
+    width.value = 360;
+    await panel.settle();
+
+    final graph = tester.getRect(find.byType(Graph));
+    final card = panel.graph.rectOf("Last");
+    expect(graph.contains(card.topLeft), isTrue);
+    expect(graph.contains(card.bottomRight), isTrue);
   });
 }

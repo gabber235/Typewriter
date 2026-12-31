@@ -1201,9 +1201,14 @@ class _GraphView extends HookConsumerWidget {
             beside: floating(),
           );
         }
-      } else if (focused.value() case final focused?) {
+      } else if (viewport.kept ?? focused.value() case final target?) {
         // The edge that comes in pushes it along.
-        viewport.reveal(focused, latest.value, animate: false);
+        viewport.reveal(
+          target,
+          latest.value,
+          animate: viewport.moving,
+          beside: floating(),
+        );
       }
     });
   }
