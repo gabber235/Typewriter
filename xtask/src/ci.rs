@@ -103,6 +103,7 @@ fn a_ready_pull_request_runs_only_the_quick_part() {
         assert_eq!(parts(&["README.md", file]), ["fast"], "{file}");
     }
     assert!(parts(&["docs/design/a.md", "services/AGENTS.md"]).is_empty());
+    assert!(parts(&[]).is_empty());
 }
 
 #[test]
@@ -181,6 +182,8 @@ fn minutes(limited: &serde_json::Value) -> Option<u32> {
 #[test]
 fn a_replaced_run_has_no_gate_and_a_hung_part_still_fails_one() {
     let ci = workflow("ci.yml");
+    let group = ci["concurrency"]["group"].as_str().unwrap();
+    assert!(group.contains("pull_request.draft"), "{group}");
     // A merge never ends the run of the one before it: under steady merging none would ever finish.
     assert_eq!(
         ci["concurrency"]["cancel-in-progress"],
@@ -216,6 +219,13 @@ fn only_the_pull_request_workflow_also_runs_after_a_merge() {
         let push = &workflow(&name)["on"]["push"];
         if name == "ci.yml" {
             assert_eq!(push["branches"], serde_json::json!(["features/v1"]));
+            // The only sign that a merge broke something.
+            let tell = &workflow(&name)["jobs"]["tell"];
+            assert_eq!(tell["needs"], "gate");
+            assert_eq!(
+                tell["if"],
+                "${{ failure() && github.event_name == 'push' }}"
+            );
             continue;
         }
         // Nobody merges version 1 into `develop`; what runs there belongs to 0.9.

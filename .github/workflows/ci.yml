@@ -25,8 +25,10 @@ permissions:
   # What a job made from the same files, for the next one (.github/layers/layers.sh).
   packages: write
 
+# A push to a draft and marking it ready can arrive together in either order, so a draft's run, which checks
+# nothing, never ends the one that does.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft == true }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -229,7 +231,7 @@ jobs:
           TITLE: ${{ github.event.head_commit.message }}
         run: |
           failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-            --jq '[.jobs[] | select(.conclusion == "failure" and .name != "gate") | .name] | join(", ")')
+            --jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | select(.name != "gate") | .name] | join(", ")')
           jq -n --arg text "features/v1 is broken at ${COMMIT:0:10} (${TITLE%%$'\n'*}): $failed. $RUN" \
             '{content: $text, allowed_mentions: {parse: []}}' > "$RUNNER_TEMP/broken.json"
       - uses: ./.github/actions/discord

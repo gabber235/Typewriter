@@ -10,6 +10,7 @@ set -euo pipefail
 parts=()
 edits_list=false
 while IFS=$'\t' read -r status file; do
+  [[ -n $file ]] || continue
   case $file in
     harness/short-list.toml | harness/quarantine.toml) [[ $status == A ]] || edits_list=true ;;
   esac
