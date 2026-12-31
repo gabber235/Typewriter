@@ -277,7 +277,9 @@ extension UsesOfBook on AuthoringDocument {
     final had = _fieldsOfUses(book);
     final has = after._fieldsOfUses(book);
     final staying = uses.where((use) => after.resource(use) != null);
-    if (after.resource(book) != null && !after._isReusable(book)) {
+    if (after.resource(book) != null &&
+        _isReusable(book) &&
+        !after._isReusable(book)) {
       for (final use in staying) {
         yield "${_said(use)} stops working, because ${after._said(book)} runs once";
       }
@@ -308,10 +310,7 @@ extension UsesOfBook on AuthoringDocument {
 
   /// The name of [id] as a person says it, such as "North gate" for
   /// `north_gate`.
-  String _said(skir.ResourceId id) {
-    final name = nameOf(id);
-    return name.contains(" ") ? name : name.sentenceCase();
-  }
+  String _said(skir.ResourceId id) => nameOf(id).readable;
 
   bool _isReusable(skir.ResourceId book) {
     final reuse = catalog.snapshot.reuse;

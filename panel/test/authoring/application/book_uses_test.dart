@@ -59,6 +59,33 @@ void main() {
     );
   });
 
+  test("a book that already ran once says nothing about it again", () {
+    final edit = AuthoringEdit.fromDocument(gate.document)
+      ..set(
+        valueAt(gate.book, ["reuse"]),
+        namedRecordOf(typeUse("Once"), const {}),
+      );
+    final once = edit.toDocument();
+    edit.set(valueAt(gate.book, ["title"]), textValue("Old gate"));
+
+    expect(once.usesToLookAt(edit.toDocument()), isEmpty);
+  });
+
+  test("a title is told the way its author wrote it", () {
+    final edit = AuthoringEdit.fromDocument(gate.document)
+      ..set(valueAt(gate.book, ["title"]), textValue("TollGate"));
+    final named = edit.toDocument();
+    edit.set(
+      valueAt(gate.book, ["reuse"]),
+      namedRecordOf(typeUse("Once"), const {}),
+    );
+
+    expect(
+      named.usesToLookAt(edit.toDocument()).first,
+      "North stops working, because TollGate runs once",
+    );
+  });
+
   test("a field that must be filled in is named for the uses without it", () {
     expect(
       looks(
