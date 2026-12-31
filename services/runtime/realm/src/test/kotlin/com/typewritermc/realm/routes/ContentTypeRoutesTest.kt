@@ -1,21 +1,33 @@
 package com.typewritermc.realm.routes
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.ValueReplacement
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
+import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.root
 import com.typewritermc.authoring.with
+import com.typewritermc.authoring.writeField
+import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
+import com.typewritermc.engine.overrides.during
+import com.typewritermc.engine.overrides.name
+import com.typewritermc.engine.overrides.overrideEntry
+import com.typewritermc.engine.overrides.result
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.holds
 import com.typewritermc.engine.pages.keys
+import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
+import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
@@ -67,8 +79,10 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.catalog.derived
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toUse
+import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -83,6 +97,7 @@ import skirout.editor.v1.content_types.UnavailableContentType
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
@@ -184,7 +199,7 @@ val ContentTypeRoutesTest by testSuite {
         }
     }
 
-    test("a value of an event has the type of the variable it follows, and waits for the choice that is still open") {
+    test("what follows a variable has the type of its value, and waits for the choice that is still open") {
         val content =
             setup("followed") {
                 library {
@@ -197,34 +212,56 @@ val ContentTypeRoutesTest by testSuite {
                                     holds(oneValue(intUse, Var.Value(0)))
                                 }
                             }
+                        val override =
+                            pages.manifestPage("overrides") {
+                                elements.overrideEntry<Int>("rage", intUse) {
+                                    name("rage")
+                                    variable = kills
+                                    during(Var.Value(true))
+                                    result(Var.Computed(Formula("value")))
+                                }
+                            }
                         pages.sequencePage("events") {
-                            val praise =
+                            val change =
                                 elements.variableEventEntry<Any, Int>("praise", ScalarKind.UNIT.use, intUse) {
                                     name("praise")
                                     variable = kills
                                 }
-                            praise.id.toSkir() to kills.id.toSkir()
+                            val deadline =
+                                elements.deadlineEventEntry<Any, Int>("due", ScalarKind.UNIT.use, intUse) {
+                                    name("due")
+                                    variable = kills
+                                }
+                            listOf(change.id, deadline.id, override.id).map { it.toSkir() } to kills.id.toSkir()
                         }
                     }
                 }
             }
-        withSetup(content, catalog = chainCatalog) { (event, variable) ->
-            val value = TypeDefinitionId.derived(event, "T")
+        withSetup(content, catalog = chainCatalog) { (followers, variable) ->
             val held = TypeDefinitionId.derived(variable, "T")
-
-            meanings(event).getValue(value) shouldBe ContentTypeMeaning.SameAsWrapper(intUse)
-
-            val unlinked = mapOf(event to record(event).with("variable", DataValue.UNFILLED))
-            meanings(event, edited = unlinked).getValue(value) shouldBe waitsFor(event, "variable")
-
             val undecided = mapOf(variable to record(variable).with("holds", DataValue.UNFILLED))
-            val answered = meanings(event, edited = undecided)
-            answered.getValue(value) shouldBe ContentTypeMeaning.SameAsWrapper(held.use())
+            for (follower in followers) {
+                withClue(record(follower).configuration.definition) {
+                    val value = TypeDefinitionId.derived(follower, "T")
+                    meanings(follower).getValue(value) shouldBe ContentTypeMeaning.SameAsWrapper(intUse)
+
+                    val unlinked = mapOf(follower to record(follower).with("variable", DataValue.UNFILLED))
+                    meanings(follower, edited = unlinked).getValue(value) shouldBe waitsFor(follower, "variable")
+                }
+            }
+
+            // An event takes the type of its variable, which waits; an override reads what the variable holds itself.
+            val (change, deadline, override) = followers
+            val answered = meanings(change, deadline, override, edited = undecided)
+            for (event in listOf(change, deadline)) {
+                answered.getValue(TypeDefinitionId.derived(event, "T")) shouldBe ContentTypeMeaning.SameAsWrapper(held.use())
+            }
             answered.getValue(held) shouldBe waitsFor(variable, "holds")
+            answered.getValue(TypeDefinitionId.derived(override, "T")) shouldBe waitsFor(variable, "holds")
         }
     }
 
-    test("what a use of a book fills in has a field for each value the book leaves open, and waits for the book") {
+    test("what a use of a book fills in has a field for each value the book leaves open, and waits for what is still open") {
         val content =
             setup("filled") {
                 library {
@@ -243,18 +280,33 @@ val ContentTypeRoutesTest by testSuite {
                     books.book("city") {
                         imports(Imports(books = listOf(BookImport(Ref(gate.id)))))
                         pages.sequencePage("story") {
-                            elements.use("north", gate, useOf(filled(width.id, intUse, Var.Value(5)))).id.toSkir() to width.id.value
+                            elements.use("north", gate, useOf(filled(width.id, intUse, Var.Value(5)))).id.toSkir() to (gate.id.toSkir() to width.id.value)
                         }
                     }
                 }
             }
-        withSetup(content, catalog = chainCatalog) { (use, width) ->
+        withSetup(content, catalog = chainCatalog) { (use, reused) ->
+            val (gate, width) = reused
             val given = TypeDefinitionId.derived(use, "T").use()
 
             meanings(use).fieldsOf(given).map { (name, _) -> name } shouldBe listOf(width)
 
             val unlinked = mapOf(use to record(use).with("book", DataValue.UNFILLED))
             meanings(use, edited = unlinked).getValue(given.id) shouldBe waitsFor(use, "book")
+
+            // The one value the book leaves open does not say which it is, so the book is the place to go on.
+            val filled = ValuePath.root.field("reuse").field("filled")
+            val rows = record(gate).valueAt(filled)?.unwrapNamed().shouldBeInstanceOf<DataValue.ListValueWrapper>()
+            val entry =
+                filled
+                    .item(
+                        rows.value.items
+                            .single()
+                            .id,
+                    ).field("entry")
+            val halfFinished = mapOf(gate to record(gate).written(entry, DataValue.UNFILLED))
+            meanings(use, edited = halfFinished).getValue(given.id) shouldBe
+                ContentTypeMeaning.WaitsForWrapper(ValueLocation.of(gate, entry))
         }
     }
 
@@ -341,3 +393,12 @@ private fun RealmFixture.linkedAs(
     other: ResourceId,
     alias: ResourceId,
 ): AuthoringRecord = record(alias).with("board", checkNotNull(record(other).fieldMap["board"]))
+
+/** This record with [value] at [path] instead. */
+private fun AuthoringRecord.written(
+    path: ValuePath,
+    value: DataValue,
+): AuthoringRecord {
+    val replaced = DataValue.RecordWrapper(payload).writeField(path, value).shouldBeInstanceOf<ValueReplacement.Replaced>()
+    return copy(fields = replaced.value.shouldBeInstanceOf<DataValue.RecordWrapper>().value.fields)
+}

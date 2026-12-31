@@ -18,7 +18,7 @@ import { InternalError } from "kernel/v1/errors.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
 
 /// Nothing decides this type, for the reason message gives in words a creator reads. at is the resource to fix.
-struct UnavailableContentType {
+struct UnavailableContentType(84130001) {
   code: string = 0;
   message: string = 1;
   at: ResourceId = 2;
@@ -26,20 +26,20 @@ struct UnavailableContentType {
 
 /// same_as leads all the way to a type that is no alias. waits_for is the value that still has to be filled in before
 /// anything can decide the type.
-enum ContentTypeMeaning {
+enum ContentTypeMeaning(84130002) {
   declared: PublishedType = 1;
   same_as: TypeUse = 2;
   waits_for: ValueLocation = 3;
   unavailable: UnavailableContentType = 4;
 }
 
-struct ResolvedContentType {
+struct ResolvedContentType(84130003) {
   id: TypeDefinitionId = 0;
   meaning: ContentTypeMeaning = 1;
 }
 
 /// Each type once.
-struct ResolvedContentTypes {
+struct ResolvedContentTypes(84130004) {
   types: [ResolvedContentType] = 0;
 }
 
@@ -57,4 +57,4 @@ method ResolveContentTypes(
   catalog_changed_error: CatalogChanged = 3;
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
-} = ?;
+} = 941301;

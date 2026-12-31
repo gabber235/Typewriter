@@ -85,8 +85,8 @@ internal data class DerivedTypeOf(
  * The type one bind computes, kept apart until the bind finishes, so a bind that fails adds nothing: the record its fields
  * declare, or the type it answers, which the derived id then aliases.
  *
- * Every value a bind reads comes through here. A bind that cannot go on without a value stops at that read, so when it gave
- * nothing and its last read found nothing filled in, that value is what it waits for.
+ * Every value a bind reads comes through here. When it gave nothing and some value it read is not filled in, it waits for
+ * that value, the last such one, since a bind reads on past what it can do without.
  */
 private class BoundRecord(
     private val reads: CapturedAuthoringReads,
@@ -96,7 +96,7 @@ private class BoundRecord(
     private val fields = mutableListOf<FieldDeclaration>()
     private var answered: TypeUse? = null
 
-    /** Where the last value this read is still missing, or null when that value was there. */
+    /** Where the last value is that this read and nobody filled in yet, or null when every value it read was there. */
     private var missing: ValueLocation? = null
 
     override fun <T> read(path: BoundPath<T>): Availability<T> = reads.read(path).noted()
@@ -113,7 +113,7 @@ private class BoundRecord(
     override fun canonicalValueKey(path: BoundPath<*>): Availability<String> = reads.canonicalValueKey(path).noted()
 
     private fun <T> Availability<T>.noted(): Availability<T> =
-        also { missing = (it as? Availability.Unavailable)?.locations?.firstOrNull() }
+        also { (it as? Availability.Unavailable)?.locations?.firstOrNull()?.let { location -> missing = location } }
 
     override fun field(
         name: String,
