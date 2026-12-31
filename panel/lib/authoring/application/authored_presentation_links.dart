@@ -21,7 +21,9 @@ extension _AuthoredPresentationLinks on AuthoredPresentationHost {
     required PortableInvocationContext context,
   }) {
     if (context.catalogGeneration != authored.generation) {
-      return const PortableLinkPlanUnavailable("The editor catalog changed");
+      return const PortableLinkPlanUnavailable(
+        "The Realm just changed. Close this and open it again.",
+      );
     }
     return authored.linkPlans(
       catalog: authored.catalog,

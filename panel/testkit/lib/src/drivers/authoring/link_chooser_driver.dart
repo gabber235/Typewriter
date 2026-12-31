@@ -152,15 +152,16 @@ final class LinkChooserDriver extends ComponentDriver {
     await tester.pumpAndSettle();
   }
 
-  /// The chooser row that links [target] with the counterpart [choice],
-  /// found by what it announces.
-  Finder choice(skir.ResourceId target, String choice) => find.bySemanticsLabel(
-    RegExp("^${RegExp.escape(target.value)}: ${RegExp.escape(choice)}"),
-  );
+  /// The chooser rows that link [target], or only the one that says [how], found
+  /// by what they announce.
+  Finder choice(skir.ResourceId target, [String how = ""]) =>
+      find.bySemanticsLabel(
+        RegExp("^${RegExp.escape(target.value)}: ${RegExp.escape(how)}"),
+      );
 
-  /// Chooses [target] with the counterpart [counterpart].
-  Future<void> choose(skir.ResourceId target, String counterpart) async {
-    await tester.tap(choice(target, counterpart));
+  /// Chooses [target], by the row that says [how] when it has several.
+  Future<void> choose(skir.ResourceId target, [String how = ""]) async {
+    await tester.tap(choice(target, how));
     await tester.pumpAndSettle();
   }
 
@@ -171,8 +172,8 @@ final class LinkChooserDriver extends ComponentDriver {
 
   /// Whether the first row of [first] stands above the first of [second].
   bool isAbove(skir.ResourceId first, skir.ResourceId second) =>
-      tester.getTopLeft(choice(first, "").first).dy <
-      tester.getTopLeft(choice(second, "").first).dy;
+      tester.getTopLeft(choice(first).first).dy <
+      tester.getTopLeft(choice(second).first).dy;
 
   /// Asks for the order the chooser holds back, through its notice.
   Future<void> showNewOrder() async {
@@ -186,20 +187,15 @@ final class LinkChooserDriver extends ComponentDriver {
   }
 
   /// Scrolls the chooser down, or [up], until it shows the row that links
-  /// [target] with the counterpart [counterpart]; fails once dragging moves
-  /// nothing any more.
-  Future<void> scrollTo(
-    skir.ResourceId target,
-    String counterpart, {
-    bool up = false,
-  }) async {
+  /// [target]; fails once dragging moves nothing any more.
+  Future<void> scrollTo(skir.ResourceId target, {bool up = false}) async {
     final results = find.byType(SearchTreeResults);
     final position = tester
         .state<ScrollableState>(
           find.descendant(of: results, matching: find.byType(Scrollable)).first,
         )
         .position;
-    final row = choice(target, counterpart).hitTestable();
+    final row = choice(target).hitTestable();
     while (row.evaluate().isEmpty) {
       final before = position.pixels;
       await tester.drag(results, Offset(0, up ? 400 : -400));
@@ -210,17 +206,16 @@ final class LinkChooserDriver extends ComponentDriver {
     }
   }
 
-  /// Selects the row that links [target] with [counterpart] by keyboard,
-  /// without choosing it.
-  Future<void> select(skir.ResourceId target, String counterpart) async {
-    Focus.of(tester.element(choice(target, counterpart))).requestFocus();
+  /// Selects the row that links [target] by keyboard, without choosing it.
+  Future<void> select(skir.ResourceId target) async {
+    Focus.of(tester.element(choice(target))).requestFocus();
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pumpAndSettle();
   }
 
-  /// Whether the row that links [target] with [counterpart] shows as selected.
-  bool isSelected(skir.ResourceId target, String counterpart) {
+  /// Whether the row that links [target] shows as selected.
+  bool isSelected(skir.ResourceId target) {
     var selected = false;
     // The card inside the announced row tells whether it is selected.
     bool visit(SemanticsNode node) {
@@ -230,7 +225,7 @@ final class LinkChooserDriver extends ComponentDriver {
       return true;
     }
 
-    visit(tester.getSemantics(choice(target, counterpart)));
+    visit(tester.getSemantics(choice(target)));
     return selected;
   }
 

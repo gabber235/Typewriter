@@ -564,3 +564,38 @@ extension OutlineEditing on RealmEditing {
     );
   }
 }
+
+/// Where a resource lies, in the words of the navigators around it.
+extension OutlinePlaces on AuthoringDocument {
+  /// The names of the folders [member] lies in below [owner], such as the
+  /// chapters of a page.
+  List<String> foldersOf(skir.ResourceId member, skir.ResourceId owner) {
+    final shape = OutlineShape.of(this, owner);
+    final path = shape == null ? null : textAt(member, shape.folder);
+    return [
+      for (final folder in (path ?? "").split("."))
+        if (folder.isNotEmpty) folder.readable,
+    ];
+  }
+
+  /// The names of everything [resource] lies in, outermost first, with the
+  /// folders in between. What the whole Realm lies in tells nobody anything.
+  List<String> placeOf(skir.ResourceId resource) {
+    final names = <String>[];
+    var within = resource;
+    for (final owner in relations.ownerPath(resource).owners) {
+      final record = this.resource(owner);
+      if (record == null ||
+          catalog.isRealmRoot(record.configuration) ||
+          catalog.isRealmSection(record.configuration)) {
+        break;
+      }
+      names.insertAll(0, [
+        catalog.appearanceOf(record).name,
+        ...foldersOf(within, owner),
+      ]);
+      within = owner;
+    }
+    return names;
+  }
+}
