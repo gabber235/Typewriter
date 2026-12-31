@@ -100,15 +100,43 @@ final class Journey {
   /// Clicks the panel control that reads [text] with the browser's own mouse,
   /// as a user does. A Flutter Driver tap would wait for its result in a page
   /// the click may just have left, which the sign in button does.
-  Future<void> tap(String text) async {
-    final center = await _settledCenter(text);
+  Future<void> tap(String text) => _click(find.text(text));
+
+  /// Opens the menu of who is signed in, which names them. Its button may show
+  /// only their picture, so it is found by its type and clicked in the middle.
+  ///
+  /// A finder inside another one, such as `find.descendant`, never reaches the
+  /// panel: on the web Flutter Driver sends it with its quotes broken.
+  Future<void> openUserMenu() => _click(find.byType("UserMenu"));
+
+  /// Holds the panel control that reads [text] down until it acted, which
+  /// takes the control away.
+  Future<void> hold(String text) async {
+    final control = find.text(text);
+    await _pointAt(control);
     final mouse = _driver.webDriver.mouse;
-    await mouse.moveTo(
+    await mouse.down();
+    try {
+      await _driver.runUnsynchronized(
+        () => _driver.waitForAbsent(control, timeout: redirectPatience),
+      );
+    } finally {
+      await mouse.up();
+    }
+  }
+
+  Future<void> _click(SerializableFinder control) async {
+    await _pointAt(control);
+    await _driver.webDriver.mouse.click();
+  }
+
+  Future<void> _pointAt(SerializableFinder control) async {
+    final center = await _settledCenter(control);
+    await _driver.webDriver.mouse.moveTo(
       xOffset: center.dx.round(),
       yOffset: center.dy.round(),
       absolute: true,
     );
-    await mouse.click();
   }
 
   /// Waits until the panel shows [text].
@@ -116,12 +144,11 @@ final class Journey {
     () => _driver.waitFor(find.text(text), timeout: redirectPatience),
   );
 
-  /// Where the control that reads [text] rests, once an opening menu or page
-  /// stopped moving it.
-  Future<DriverOffset> _settledCenter(String text) async {
+  /// Where [control] rests, once an opening menu or page stopped moving it.
+  Future<DriverOffset> _settledCenter(SerializableFinder control) async {
     DriverOffset? last;
-    await until("the panel's \"$text\" stops moving", () async {
-      final seen = await _center(text);
+    await until("${control.serialize()} stops moving", () async {
+      final seen = await _center(control);
       final settled = seen.dx == last?.dx && seen.dy == last?.dy;
       last = seen;
       return settled;
@@ -129,22 +156,18 @@ final class Journey {
     return last!;
   }
 
-  /// The center of the control that reads [text], answered unsynchronized
-  /// because Flutter Driver otherwise waits for animations to end, and the
-  /// character on the sign in page never does.
+  /// The center of [control], answered unsynchronized because Flutter Driver
+  /// otherwise waits for animations to end, and the character on the sign in
+  /// page never does.
   ///
   /// A patch around `FlutterDriver.getCenter`, which throws on the web: a whole
   /// coordinate crosses from the browser as a JSON integer, and
   /// `GetOffsetResult.fromJson` casts it to a double. This sends the same
   /// command and reads any number; it can go once Flutter fixes that cast.
-  Future<DriverOffset> _center(String text) async {
+  Future<DriverOffset> _center(SerializableFinder control) async {
     final center = await _driver.runUnsynchronized(
       () => _driver.sendCommand(
-        GetOffset(
-          find.text(text),
-          OffsetType.center,
-          timeout: redirectPatience,
-        ),
+        GetOffset(control, OffsetType.center, timeout: redirectPatience),
       ),
     );
     return DriverOffset(

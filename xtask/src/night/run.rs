@@ -7,11 +7,11 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result, anyhow, bail};
 
 use super::history::{self, FACTS, Facts, LINES, Lines, Sections};
 use super::incident::{KEPT_SOURCES, Section, step_test};
-use crate::e2e::{self, E2eArgs, Suite};
+use crate::e2e::{self, E2eArgs, Stage, Suite};
 use crate::graph::{self, Area, Reuse};
 use crate::lock::HeavyTurn;
 use crate::measured::{self, Broken, Ran};
@@ -40,12 +40,12 @@ pub fn run(ctx: &Context, section: Section, out: &Path) -> Result<()> {
         .output_text()?
         .trim()
         .to_owned();
-    let facts = facts(section, commit, found.seed, found.trouble, found.ran);
+    fs::write(out.join(LINES), history::render_lines(&found.lines))?;
+    let facts = facts(section, commit, found);
     history::write_json(
         &out.join(FACTS),
         &Sections::from([(section, facts.clone())]),
     )?;
-    fs::write(out.join(LINES), history::render_lines(&found.lines))?;
     let tests: usize = facts.units.values().map(|unit| unit.tests.len()).sum();
     let failed: Vec<String> = facts
         .failures()
@@ -68,24 +68,19 @@ pub fn run(ctx: &Context, section: Section, out: &Path) -> Result<()> {
 
 /// What a section found, as everybody can read it: the facts go to a public branch and into the night's
 /// message.
-fn facts(
-    section: Section,
-    commit: String,
-    seed: Option<String>,
-    trouble: Option<String>,
-    ran: Vec<Ran>,
-) -> Facts {
+fn facts(section: Section, commit: String, found: Found) -> Facts {
     let private = section.holds_secrets();
     let mut facts = Facts {
         commit,
-        seed,
-        trouble: trouble.map(|trouble| match private {
-            true => format!("it stopped early, and {PRIVATE}"),
-            false => trouble,
+        seed: found.seed,
+        trouble: found.trouble.map(|trouble| match (private, found.stage) {
+            (true, Some(stage)) => format!("it stopped while {}, and {PRIVATE}", stage.says()),
+            (true, None) => format!("it stopped early, and {PRIVATE}"),
+            (false, _) => trouble,
         }),
         ..Facts::default()
     };
-    for mut ran in ran {
+    for mut ran in found.ran {
         if private && let Some(broken) = &mut ran.failure {
             broken.message.clear();
         }
@@ -99,19 +94,25 @@ fn facts(
 const PRIVATE: &str = "its text stays on the machine it ran on, because it can hold secrets";
 
 /// Runs the suite of a section that holds secrets with all it prints in a file, since the log of a job is
-/// public too.
-fn run_in_private(ctx: &Context, suite: Suite) -> Result<()> {
+/// public too. Says the last stage it reached and how it ended.
+fn run_in_private(ctx: &Context, suite: Suite) -> Result<(Option<Stage>, Result<()>)> {
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs)?;
-    let log = File::create(logs.join(format!("night-{}.log", suite.name())))?;
+    let path = logs.join(format!("night-{}.log", suite.name()));
+    let log = File::create(&path)?;
     let mut command = Command::new(process::this_program()?);
     command
         .args(["e2e", suite.name()])
         .current_dir(&ctx.root)
         .log_output(Some(&log))?;
     let status = Group::spawn(&mut command)?.wait(None)?;
-    ensure!(status.success(), "{status}");
-    Ok(())
+    let printed = fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
+    let stage = Stage::last_in(&String::from_utf8_lossy(&printed));
+    let ended = match status.success() {
+        true => Ok(()),
+        false => Err(anyhow!("{status}")),
+    };
+    Ok((stage, ended))
 }
 
 #[derive(Default)]
@@ -120,6 +121,8 @@ struct Found {
     lines: Lines,
     seed: Option<String>,
     trouble: Option<String>,
+    /// How far a section that holds secrets came, which can be told when its trouble cannot.
+    stage: Option<Stage>,
 }
 
 /// Every test in its full form. What is too slow for the short list that way runs again in its short
@@ -265,7 +268,9 @@ fn whole(ctx: &Context, section: Section, found: &mut Found) -> Result<()> {
     };
     for suite in suites {
         let ended = if section.holds_secrets() {
-            run_in_private(ctx, *suite)
+            let (stage, ended) = run_in_private(ctx, *suite)?;
+            found.stage = stage;
+            ended
         } else {
             e2e::run(ctx, &E2eArgs::only(*suite, Vec::new()))
         };
@@ -352,16 +357,20 @@ mod tests {
             let facts = facts(
                 section,
                 "c".to_owned(),
-                None,
-                Some("kubectl said: token abc".to_owned()),
-                vec![ran("signs in", 12, true), ran("opens", 5, false)],
+                Found {
+                    trouble: Some("kubectl said: token abc".to_owned()),
+                    ran: vec![ran("signs in", 12, true), ran("opens", 5, false)],
+                    stage: Some(Stage::Release),
+                    ..Found::default()
+                },
             );
             serde_json::to_string(&facts).unwrap()
         };
         let full = found(Section::Full);
         assert!(!full.contains("token abc"), "{full}");
         assert!(!full.contains("\"no\""), "{full}");
-        // Which test failed and how long it took still count.
+        // Where it stopped, which test failed and how long it took still count.
+        assert!(full.contains(Stage::Release.says()), "{full}");
         assert!(full.contains("signs in") && full.contains("12"), "{full}");
         assert!(full.contains("own_check"), "{full}");
         let game = found(Section::JourneysGame);
