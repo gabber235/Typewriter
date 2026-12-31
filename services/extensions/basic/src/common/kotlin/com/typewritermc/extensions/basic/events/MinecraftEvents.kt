@@ -4,8 +4,8 @@ import com.typewritermc.elements.Entry
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Event
 import com.typewritermc.events.SubscribedEvent
-import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.Color
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterRecordContract

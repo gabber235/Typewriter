@@ -62,10 +62,6 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.opentelemetry.context.propagation.ContextPropagators
-import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -82,6 +78,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.PublicationId
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 private const val SERVICE = "engine_host"
 
@@ -167,7 +167,11 @@ val EngineRestartTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
                 val deployment = CoroutineScope(coroutineContext + Job())
                 val started = CompletableDeferred<Unit>()
                 val stored = EngineStoredData(engineDeployment(connection, SERVICE, state), deployment, NobodyHeld, codec)
-                stored.running(ResourceIdentity<Entry>(start.event), event.copy(whenOff = WhenServerOff.RunOnce), deployment) { started.complete(Unit) }
+                stored.running(
+                    ResourceIdentity<Entry>(start.event),
+                    event.copy(whenOff = WhenServerOff.RunOnce),
+                    deployment,
+                ) { started.complete(Unit) }
                 stored.publish(empty)
 
                 val first = Activation.start(deployment, stored, codec)

@@ -257,7 +257,10 @@ val LiveWritersTest by testSuite {
     }
 
     test("the source of a value written per entry goes on with the same key when that entry is moved") {
-        whileMoved { _, shown -> shown.changes.map { (opened, closed) -> opened.values.map { it.placement.x } to closed } shouldBe listOf(listOf(0) to emptySet(), listOf(3) to emptySet()) }
+        whileMoved { _, shown ->
+            shown.changes.map { (opened, closed) -> opened.values.map { it.placement.x } to closed } shouldBe
+                listOf(listOf(0) to emptySet(), listOf(3) to emptySet())
+        }
     }
 
     test("a value written per entry reads that entry as it is after a publication, also for what happened just before") {

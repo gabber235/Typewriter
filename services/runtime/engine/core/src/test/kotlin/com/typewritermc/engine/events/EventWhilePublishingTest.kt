@@ -98,7 +98,8 @@ val EventWhilePublishingTest by testSuite {
 
     test("a source is told of an entry again only when it changed, and of each of two equal uses by itself") {
         val changed = TestSource(VariableChanged::class, VariableEventEntry::class)
-        val (first, second) = listOf("first", "second").map { ResourceIdentity<VariableEventEntry<Any, Int>>(SOLD, InstancePath(listOf(it))) }
+        val first = ResourceIdentity<VariableEventEntry<Any, Int>>(SOLD, InstancePath(listOf("first")))
+        val second = first.copy(path = InstancePath(listOf("second")))
 
         fun EventHarness.publish(vararg moved: Pair<ResourceIdentity<VariableEventEntry<Any, Int>>, Int>) =
             publish(*moved.map { (use, x) -> PublishedEntry(use, sold(x = x), 0) }.toTypedArray())

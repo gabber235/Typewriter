@@ -266,7 +266,7 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **`EventContext<E>`**: formula context of an event entry's fields, adding `event: E`. See [events-and-handlers.md](events-and-handlers.md#event-entries).
 
-**`EventKey<S>`**: one key of a source, the subject an occurrence is for and the subscription it was emitted for (`Unit` for a plain event); a source's demand is the set of keys some handler could run for. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
+**`EventKey`**: one key of a source, the subject an occurrence is for and the subscription it was emitted for (`Unit` for a plain event, the id and use of a published entry, which an edit keeps); a source's demand is the set of keys some handler could run for. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
 
 **`EventEntry<E>`**: the shared entry for an event that cannot be denied: a `condition` formula plus links. An extension writes only the event and its source. See [events-and-handlers.md](events-and-handlers.md#event-entries).
 

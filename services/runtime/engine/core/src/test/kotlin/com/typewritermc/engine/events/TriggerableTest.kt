@@ -67,14 +67,14 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.reflect.typeOf
 import kotlinx.coroutines.CompletableDeferred
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.typed_value.PortableValue
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.reflect.typeOf
 
 /** How an entry's links lead a chain on to the entries they point at. */
 val TriggerableTest by testSuite {

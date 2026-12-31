@@ -10,7 +10,6 @@ import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Sink
 import com.typewritermc.identity.ResourceIdentity
-import com.typewritermc.identity.InstancePath as PathInBook
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toSkir
@@ -23,6 +22,7 @@ import kotlinx.coroutines.test.runTest
 import skirout.editor.v1.compiled_content.InstancePath
 import skirout.editor.v1.stored.StoredOutcome
 import skirout.editor.v1.type_catalog.DataValue
+import com.typewritermc.identity.InstancePath as PathInBook
 
 private fun sold(x: Int) =
     VariableEventEntry<Any, Int>(

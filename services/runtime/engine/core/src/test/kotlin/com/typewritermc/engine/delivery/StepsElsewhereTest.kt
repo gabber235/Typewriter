@@ -56,11 +56,11 @@ import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
+import kotlin.time.Duration.Companion.seconds
 
 /** A link that fills in a player another engine holds takes the chain to that engine. */
 val StepsElsewhereTest by testSuite {
@@ -215,12 +215,14 @@ val StepsElsewhereTest by testSuite {
                 stepEntry("behind"),
             )
 
+            val sold = ResourceIdentity<Entry>(ResourceId("sold"))
+
             fun says(player: Session) = said.fire(Said(player.protagonist, "hello"), Origin(player, player.protagonist.principal))
             val cases =
                 listOf<Pair<Int, () -> Unit>>(
                     1 to { repeat(2) { says(alex) } },
                     2 to { listOf(alex, steve).forEach(::says) },
-                    2 to { repeat(2) { changed.fire(VariableChanged(event, ResourceIdentity<Entry>(ResourceId("sold")), protagonist = null)) } },
+                    2 to { repeat(2) { changed.fire(VariableChanged(event, sold, protagonist = null)) } },
                 )
             for ((times, happens) in cases) {
                 there.steps.names.clear()
