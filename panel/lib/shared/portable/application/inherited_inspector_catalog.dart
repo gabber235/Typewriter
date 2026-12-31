@@ -11,9 +11,8 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
     final declarations = <String>{};
     final ambiguous = <String>{};
     void index(skir.PresentationNode node) {
-      if (node.element case skir.PresentationElement_partWrapper(:final value)
-          when value.body != null) {
-        declaredParts.add(value.key);
+      if (node.element.givenPart case final key?) {
+        declaredParts.add(key);
         declarations.add(node.nodeId);
       }
       final previous = nodes[node.nodeId];
@@ -45,6 +44,15 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
     final ancestry = <String, List<String>>{};
     final ownerRemainders = <String>[];
     final canonicalFields = <String>{};
+    void checkOwner(skir.PresentationPartId key) {
+      final subject = material.subject;
+      if (key.name.trim().isEmpty ||
+          subject is! skir.TypeTemplate_namedWrapper ||
+          !isNominalSubtype(subject.value.definition, key.owner)) {
+        problem ??= "the part key has an incompatible declaring owner";
+      }
+    }
+
     void visit(skir.PresentationNode node, [List<String> parents = const []]) {
       ancestry[node.nodeId] = parents;
       if (node.boundControl != null) {
@@ -63,12 +71,10 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
       switch (node.element) {
         case skir.PresentationElement_partWrapper(:final value):
           admit(node.nodeId);
-          final subject = material.subject;
-          if (value.key.name.trim().isEmpty ||
-              subject is! skir.TypeTemplate_namedWrapper ||
-              !isNominalSubtype(subject.value.definition, value.key.owner)) {
-            problem ??= "the part key has an incompatible declaring owner";
-          }
+          checkOwner(value.key);
+        case skir.PresentationElement_partValueWrapper(:final value):
+          admit(node.nodeId);
+          checkOwner(value.key);
         case skir.PresentationElement_remainingFieldsWrapper():
           admit(node.nodeId);
           ownerRemainders.add(node.nodeId);
@@ -134,12 +140,9 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
     }
     final definitions = <skir.PresentationPartId>{};
     for (final id in ids) {
-      if (nodes[id]?.element
-          case skir.PresentationElement_partWrapper(:final value)
-          when value.body != null) {
-        if (!definitions.add(value.key)) {
-          problem ??= "the material repeats a part definition";
-        }
+      if (nodes[id]?.element.givenPart case final key?
+          when !definitions.add(key)) {
+        problem ??= "the material repeats a part definition";
       }
     }
     return CheckedInheritableLayout(
@@ -275,13 +278,92 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
     );
   }
 
+  /// The materials for [role] that say what [key] is for [owner].
+  List<SelectedEditorPresentation> _partMaterials(
+    skir.TypeSelection owner,
+    skir.PresentationPartId key,
+    skir.PresentationRole role, {
+    skir.PresentationTarget? below,
+  }) => [
+    for (final candidate in _memberMaterials(owner, role))
+      if (below == null || _isMoreSpecific(below, candidate.descriptor.target))
+        if (_inheritableViews[candidate.material] case final view?
+            when (view.diagnostic != null &&
+                    view.declaredParts.contains(key)) ||
+                view.inheritableNodes.any(
+                  (id) => view.nodes[id]?.element.givenPart == key,
+                ))
+          candidate,
+  ];
+
+  /// Whether a type nearer to [owner] than the one [presentation] is for says
+  /// something about a piece of it.
+  bool changesPieces(
+    skir.TypeSelection owner,
+    SelectedEditorPresentation presentation,
+  ) => _piecesChanged[(owner, presentation.descriptor.id)] ??=
+      _memberMaterials(owner, presentation.resolvedRole).any(
+        (candidate) =>
+            candidate.descriptor.pieces &&
+            _isMoreSpecific(
+              candidate.descriptor.target,
+              presentation.descriptor.target,
+            ),
+      );
+
+  /// The value the nearest type gives [key].
+  EditorPartValue partValue(
+    skir.TypeSelection owner,
+    skir.PresentationPartId key,
+    skir.PresentationRole role,
+  ) => _partValues[(owner, key, role)] ??= _resolveValue(owner, key, role);
+
+  EditorPartValue _resolveValue(
+    skir.TypeSelection owner,
+    skir.PresentationPartId key,
+    skir.PresentationRole role,
+  ) {
+    EditorPartValue failed(String problem) =>
+        (value: null, material: null, problem: "${key.name}: $problem");
+    final winners = _rankMemberMaterials(_partMaterials(owner, key, role));
+    if (winners.isEmpty) return (value: null, material: null, problem: null);
+    if (winners.length > 1) {
+      final names = winners.map(
+        (entry) =>
+            "${entry.descriptor.id.namespace}:${entry.descriptor.id.name}",
+      );
+      return failed(
+        "${names.join(" and ")} both say what it is. Say it for this type too",
+      );
+    }
+    final material = winners.single.material;
+    if (_memberProblem(material) case final problem?) return failed(problem);
+    final view = _inheritableViews[material]!;
+    for (final id in view.inheritableNodes) {
+      if (view.nodes[id]?.element
+          case skir.PresentationElement_partValueWrapper(:final value)
+          when value.key == key) {
+        return (value: value.value, material: material, problem: null);
+      }
+    }
+    return failed("it is a layout, not a value");
+  }
+
   /// Resolves one atomic body and the fallback fields suppressed by replacements.
   EditorPartPresentationSelection partPresentation(
     skir.TypeSelection actualOwner,
     skir.PresentationPartId key,
     skir.PresentationRole role, {
     EditorPartDeclaration? local,
-  }) => _resolvePart(actualOwner, key, role, local, const {});
+  }) => local != null
+      ? _resolvePart(actualOwner, key, role, local, const {})
+      : _parts[(actualOwner, key, role)] ??= _resolvePart(
+          actualOwner,
+          key,
+          role,
+          null,
+          const {},
+        );
 
   EditorPartPresentationSelection _resolvePart(
     skir.TypeSelection owner,
@@ -308,24 +390,7 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
         diagnostic: diagnostic("the key does not belong to this record"),
       );
     }
-    final candidates = <SelectedEditorPresentation>[];
-    for (final candidate in _memberMaterials(owner, role)) {
-      if (below != null &&
-          !_isMoreSpecific(below, candidate.descriptor.target)) {
-        continue;
-      }
-      final view = _inheritableViews[candidate.material]!;
-      if ((view.diagnostic != null && view.declaredParts.contains(key)) ||
-          view.inheritableNodes.any(
-            (id) => switch (view.nodes[id]?.element) {
-              skir.PresentationElement_partWrapper(:final value) =>
-                value.key == key && value.body != null,
-              _ => false,
-            },
-          )) {
-        candidates.add(candidate);
-      }
-    }
+    final candidates = _partMaterials(owner, key, role, below: below);
     final winners = local == null
         ? _rankMemberMaterials(candidates)
         : <SelectedEditorPresentation>[];
@@ -342,15 +407,21 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
     if (problem != null) {
       return InvalidEditorPartPresentation(diagnostic: diagnostic(problem));
     }
-    final body =
-        local?.body ??
-        [
-          for (final id in _inheritableViews[material]!.inheritableNodes)
-            if (_inheritableViews[material]!.nodes[id]?.element
-                case skir.PresentationElement_partWrapper(:final value)
-                when value.key == key && value.body != null)
-              value.body!,
-        ].single;
+    final bodies = local != null
+        ? [local.body]
+        : [
+            for (final id in _inheritableViews[material]!.inheritableNodes)
+              if (_inheritableViews[material]!.nodes[id]?.element
+                  case skir.PresentationElement_partWrapper(:final value)
+                  when value.key == key && value.body != null)
+                value.body!,
+          ];
+    if (bodies.isEmpty) {
+      return InvalidEditorPartPresentation(
+        diagnostic: diagnostic("it is a value, not a layout"),
+      );
+    }
+    final body = bodies.single;
     final bodyProblem = _partBodyProblem(body, material);
     if (bodyProblem != null) {
       return InvalidEditorPartPresentation(diagnostic: diagnostic(bodyProblem));
@@ -506,4 +577,15 @@ extension InheritedInspectorCatalog on CheckedEditorCatalog {
       claimedParts: claimedParts,
     );
   }
+}
+
+extension _GivenPart on skir.PresentationElement? {
+  /// The part this says what it is, or null when it only asks for one.
+  skir.PresentationPartId? get givenPart => switch (this) {
+    skir.PresentationElement_partWrapper(:final value)
+        when value.body != null =>
+      value.key,
+    skir.PresentationElement_partValueWrapper(:final value) => value.key,
+    _ => null,
+  };
 }

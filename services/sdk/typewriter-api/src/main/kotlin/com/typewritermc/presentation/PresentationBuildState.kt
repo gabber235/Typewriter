@@ -4,9 +4,11 @@ package com.typewritermc.presentation
 
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.name
+import com.typewritermc.discovery.ANY_RESOURCE
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.ExpressionFactories
 import com.typewritermc.expression.operations.PortableOperationCatalog
+import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceIdDefinition
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.catalog.apply
@@ -17,6 +19,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.binding.BindingRef
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.catalog.ResourceAppearance
+import skirout.editor.v1.catalog.XRaySight
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.presentation.AxisChild
 import skirout.editor.v1.presentation.AxisChildrenElement
@@ -335,6 +338,20 @@ internal class PresentationBuildState(
         return com.typewritermc.expression.inputExpression(binding)
     }
 
+    /** What the X-ray knows of the presented resource at one moment, a canonical read model the editor supplies. */
+    fun xraySight() = supplied(PresentedXRay.sight, com.typewritermc.expression.CanonicalReadModels.xraySight)
+
+    /** All that the X-ray tells about the presented resource, a canonical read model the editor supplies. */
+    fun xrayStory() = supplied(PresentedXRay.story, com.typewritermc.expression.CanonicalReadModels.xrayStory)
+
+    private fun <T : Any> supplied(
+        binding: ExpressionBindingId,
+        model: com.typewritermc.expression.CanonicalReadModel<T>,
+    ): com.typewritermc.expression.Expr<T, com.typewritermc.expression.Handled> {
+        declareRoot(binding, LexicalBinding(model.use.toTemplate().template, mayBeMissing = false))
+        return com.typewritermc.expression.inputExpression(binding)
+    }
+
     fun collection(source: CollectionSource<*, *>) {
         val definition = source.wire(this)
         val previous = collections[definition.sourceId]
@@ -349,13 +366,22 @@ internal class PresentationBuildState(
             "No authored resource type is registered for ${native.qualifiedName}."
         }
 
-    fun partId(key: PresentationPartKey<*>): skirout.editor.v1.presentation.PresentationPartId {
-        val owner = resourceType(key.ownerClass)
-        return skirout.editor.v1.presentation.PresentationPartId(
-            owner = owner.definition,
-            name = key.name,
+    /** The type a value of [native] has on the wire. */
+    fun slotOf(native: KClass<*>): TypeTemplate = SCALAR_SLOTS[native] ?: resourceType(native).template
+
+    /** Every resource type names `Resource` as its parent, though it is no published type itself. */
+    fun partId(
+        owner: KClass<*>,
+        name: String,
+    ): skirout.editor.v1.presentation.PresentationPartId =
+        skirout.editor.v1.presentation.PresentationPartId(
+            owner = if (owner == Resource::class) ANY_RESOURCE else resourceType(owner).definition,
+            name = name,
         )
-    }
+
+    fun partId(key: PresentationPartKey<*>) = partId(key.ownerClass, key.name)
+
+    fun partId(key: AboutKey<*, *>) = partId(key.ownerClass, key.name)
 
     fun result(layout: PresentationNode): PresentationBuildResult =
         PresentationBuildResult(

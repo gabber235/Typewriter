@@ -40,7 +40,7 @@ Widget linkInputsEditorStory(BuildContext context) {
         child: RealmEditingScene(
           builder: (context, workspace, commands) => AuthoredResourceInspection(
             resource: chain.entry("Smith"),
-            part: chain.recordOf("Smith", 0).path,
+            part: ResourcePart(chain.recordOf("Smith", 0).path),
             workspace: workspace,
             commands: commands,
           ),

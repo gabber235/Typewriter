@@ -8,24 +8,44 @@ const _typeSearchResultType = SearchResultType(
   label: "Type",
 );
 
+/// How a type search tells about one of its candidates.
+@immutable
+final class TypeSearchEntry {
+  const TypeSearchEntry({
+    required this.id,
+    required this.label,
+    this.display,
+    this.words,
+    this.chosen = false,
+  });
+
+  /// Not empty, and different for each candidate.
+  final String id;
+  final String label;
+  final skir.TypeDisplay? display;
+
+  /// Tells about a type without a [display].
+  final TypeInWords? words;
+
+  /// Whether it is what counts now.
+  final bool chosen;
+
+  /// What a person reads about it, empty when nobody said anything.
+  String get about => words?.about ?? display?.description.trim() ?? "";
+}
+
 /// Opens a single choice search over type [candidates].
 ///
-/// [id] must give each candidate a unique, non empty identity; [label] and the
-/// optional [display] metadata drive matching, sorting and the result rows.
-/// [words] tells about one without such metadata. Those of [later] are added when they are there. Without them, or when they
-/// fail, the search goes on with the others. [chosen] is marked as the one that
-/// counts now. Completes with the chosen
-/// candidate, or null when the search is dismissed.
+/// [entry] tells about a candidate, which drives matching, sorting and the
+/// result rows. Those of [later] are added when they are there. Without them,
+/// or when they fail, the search goes on with the others. Completes with the
+/// chosen candidate, or null when the search is dismissed.
 Future<T?> showTypeSearch<T extends Object>(
   BuildContext context, {
   required String searchHint,
   required Iterable<T> candidates,
-  required String Function(T candidate) id,
-  required String Function(T candidate) label,
-  skir.TypeDisplay? Function(T candidate)? display,
-  TypeInWords? Function(T candidate)? words,
+  required TypeSearchEntry Function(T candidate) entry,
   Future<Iterable<T>>? later,
-  T? chosen,
   String initialQuery = "",
   ValueChanged<String>? onQueryChanged,
   VoidCallback? onBack,
@@ -34,7 +54,7 @@ Future<T?> showTypeSearch<T extends Object>(
   final values = List<T>.unmodifiable(candidates);
   final identities = <String>{};
   for (final candidate in values) {
-    final identity = id(candidate);
+    final identity = entry(candidate).id;
     if (identity.isEmpty) {
       throw ArgumentError.value(
         identity,
@@ -61,12 +81,7 @@ Future<T?> showTypeSearch<T extends Object>(
           source: _TypeSearchSource(
             candidates: values,
             later: later,
-            id: id,
-            label: label,
-            about: (candidate) =>
-                words?.call(candidate)?.about ??
-                display?.call(candidate)?.description.trim() ??
-                "",
+            entry: entry,
           ),
           interaction: SearchInteraction(
             activation: SearchActivation.custom(
@@ -83,19 +98,13 @@ Future<T?> showTypeSearch<T extends Object>(
       onBack: onBack,
       onQueryChanged: onQueryChanged,
       rowRenderers: {
-        _typeSearchResultType.rowRendererId: (row) {
-          final candidate = row.result.payload as T;
-          return _TypeSearchResultItem(
-            label: label(candidate),
-            display: display?.call(candidate),
-            words: words?.call(candidate),
-            chosen: candidate == chosen,
-            selected: row.selected,
-            focused: row.focused,
-            onTap: row.onTap,
-            shortcutActivator: row.shortcutActivator,
-          );
-        },
+        _typeSearchResultType.rowRendererId: (row) => _TypeSearchResultItem(
+          entry: entry(row.result.payload as T),
+          selected: row.selected,
+          focused: row.focused,
+          onTap: row.onTap,
+          shortcutActivator: row.shortcutActivator,
+        ),
       },
     ),
     cancelled: cancelled,
@@ -106,18 +115,12 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
   _TypeSearchSource({
     required Iterable<T> candidates,
     required this.later,
-    required this.id,
-    required this.label,
-    required this.about,
+    required this.entry,
   }) : candidates = List<T>.of(candidates);
 
   final List<T> candidates;
   final Future<Iterable<T>>? later;
-  final String Function(T candidate) id;
-  final String Function(T candidate) label;
-
-  /// What a person reads about a candidate, empty when nobody said anything.
-  final String Function(T candidate) about;
+  final TypeSearchEntry Function(T candidate) entry;
   final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
     sync: true,
   );
@@ -144,8 +147,10 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
       return;
     }
     if (_disposed) return;
-    final known = candidates.map(id).toSet();
-    candidates.addAll(added.where((candidate) => known.add(id(candidate))));
+    final known = {for (final candidate in candidates) entry(candidate).id};
+    candidates.addAll(
+      added.where((candidate) => known.add(entry(candidate).id)),
+    );
     if (_asked case final context?) search(context);
   }
 
@@ -155,25 +160,30 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
     _asked = context;
     final term = context.normalizedQuery.trim().toLowerCase();
     final matches =
-        candidates
-            .where((candidate) {
+        [
+              for (final candidate in candidates)
+                (candidate: candidate, entry: entry(candidate)),
+            ]
+            .where((it) {
               if (term.isEmpty) return true;
-              return label(candidate).toLowerCase().contains(term) ||
-                  about(candidate).toLowerCase().contains(term);
+              return it.entry.label.toLowerCase().contains(term) ||
+                  it.entry.about.toLowerCase().contains(term);
             })
             .toList(growable: false)
-          ..sort((left, right) => label(left).compareTo(label(right)));
+          ..sort(
+            (left, right) => left.entry.label.compareTo(right.entry.label),
+          );
     _snapshots.add(
       SearchSourceSnapshot.ready(
         nodes: [
-          for (final candidate in matches)
+          for (final (:candidate, :entry) in matches)
             SearchNode.result(
               result: SearchResult(
-                id: id(candidate),
+                id: entry.id,
                 type: _typeSearchResultType,
                 payload: candidate,
-                title: label(candidate),
-                subtitle: about(candidate),
+                title: entry.label,
+                subtitle: entry.about,
               ),
             ),
         ],
@@ -191,22 +201,14 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
 
 final class _TypeSearchResultItem extends StatelessWidget {
   const _TypeSearchResultItem({
-    required this.label,
-    required this.display,
-    required this.words,
-    required this.chosen,
+    required this.entry,
     required this.selected,
     required this.focused,
     required this.onTap,
     required this.shortcutActivator,
   });
 
-  final String label;
-  final skir.TypeDisplay? display;
-  final TypeInWords? words;
-
-  /// Whether it is what counts now.
-  final bool chosen;
+  final TypeSearchEntry entry;
   final bool selected;
   final bool focused;
   final VoidCallback? onTap;
@@ -215,34 +217,33 @@ final class _TypeSearchResultItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color =
-        display?.color.toFlutterColor() ??
+        entry.display?.color.toFlutterColor() ??
         Theme.of(context).colorScheme.primary;
-    final icon = display?.icon;
-    final description = words?.about ?? display?.description.trim();
+    final icon = entry.display?.icon;
     return SearchResultCard(
       color: color,
       density: SearchResultDensity.row,
       prefix: SearchResultIconTile(
         icon: icon?.iconValue == null
-            ? Icon(words?.icon ?? Icons.category_outlined)
+            ? Icon(entry.words?.icon ?? Icons.category_outlined)
             : ResourceIcon(icon: icon),
       ),
       selected: selected,
       focused: focused,
       onTap: onTap,
       content: SearchResultSummary(
-        name: SearchResultTitle(title: label),
+        name: SearchResultTitle(title: entry.label),
         details: [
-          if (description != null && description.isNotEmpty)
-            SearchResultDescription(description: description),
+          if (entry.about.isNotEmpty)
+            SearchResultDescription(description: entry.about),
         ],
       ),
-      suffix: chosen || shortcutActivator != null
+      suffix: entry.chosen || shortcutActivator != null
           ? Row(
               mainAxisSize: MainAxisSize.min,
               spacing: context.spacing.space2,
               children: [
-                if (chosen)
+                if (entry.chosen)
                   Icon(
                     Icons.check_rounded,
                     size: 18,

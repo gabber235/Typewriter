@@ -23,6 +23,7 @@ use self::queue::{Place, Waiting};
 use self::room::Idle;
 use self::running::{Entry, Running};
 use self::usage::GradleTasks;
+pub use self::usage::QUESTION;
 use self::usage::{Sampler, Turn};
 use crate::process;
 
@@ -275,9 +276,13 @@ fn who_starts(
     let needs: Vec<_> = free
         .iter()
         .map(|at| {
-            line[*at].as_ref().map(|it| Need {
-                memory_mb: it.need.memory_mb - it.need.daemon_mb.min(idle).min(it.need.memory_mb),
-                ..it.need
+            line[*at].as_ref().map(|it| {
+                let there = it.need.daemon_mb.min(idle);
+                Need {
+                    memory_mb: it.need.memory_mb.saturating_sub(there),
+                    peak_mb: it.need.peak_mb.saturating_sub(there),
+                    ..it.need
+                }
             })
         })
         .collect();
@@ -340,10 +345,27 @@ fn machine_of(path: &Path) -> Machine {
         available_mb: u64::MAX / 1024,
         cores: usage::cores(),
     };
-    (path == Path::new(HEAVY_LOCK) && std::env::var_os("CI").is_none())
-        .then(Machine::now)
+    (path == Path::new(HEAVY_LOCK))
+        .then(local_machine)
         .flatten()
         .unwrap_or(boundless)
+}
+
+fn local_machine() -> Option<Machine> {
+    if std::env::var_os("CI").is_some() {
+        return None;
+    }
+    Machine::now()
+}
+
+/// Cores and available memory after the desktop reserve, for sizing a run once it has its turn.
+/// CI runners have their own limits.
+pub fn local_capacity() -> Option<(u64, u64)> {
+    let machine = local_machine()?;
+    Some((
+        machine.cores,
+        machine.available_mb.saturating_sub(admission::KEPT_FREE_MB),
+    ))
 }
 
 fn need_of(path: &Path, holder: &str) -> Need {
@@ -744,6 +766,7 @@ mod tests {
         };
         let need = Need {
             memory_mb: 1_000,
+            peak_mb: 1_000,
             daemon_mb: 0,
             cores: 1,
             millis: None,

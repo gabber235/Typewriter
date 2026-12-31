@@ -12,8 +12,9 @@ void main() {
     skir.ResourceId resource, {
     skir.PresentationRole role = skir.PresentationRole.inspector,
     ValueChanged<skir.ResourceId>? openResource,
+    List<Trait>? traits,
   }) async {
-    final panel = await tester.pumpPanel(adaServing(gate.document));
+    final panel = await tester.pumpPanel(traits ?? adaServing(gate.document));
     final workspace = await panel.openEditing();
     final inspection = AuthoredResourceInspection(
       resource: resource,
@@ -40,7 +41,7 @@ void main() {
     final panel = await show(tester, gate.book, openResource: opened.add);
 
     expect(find.text("Uses (2)"), findsOneWidget);
-    await panel.field("width of north").enter("12");
+    await panel.field("Width of North").enter("12");
     await panel.eventually(
       () => expect(
         panel.working.filledBy(gate.use("north"), gate.width)?.authoredString,
@@ -49,7 +50,7 @@ void main() {
     );
     expect(panel.working.filledBy(gate.use("south"), gate.width), isNull);
 
-    await panel.tapOn(find.text("south"));
+    await panel.tapOn(find.text("South"));
     expect(opened, [gate.use("south")]);
   });
 
@@ -77,6 +78,60 @@ void main() {
     );
   });
 
+  testWidgets("what a use fills in for a change to its book that is not "
+      "applied is saved after that change", (tester) async {
+    final closed = ReusedBookFixture({"north": null}, asked: false);
+    final panel = await show(
+      tester,
+      closed.book,
+      traits: [...adaServing(closed.document), heldSaves],
+    );
+    final workspace = await panel.openEditing();
+    final realm = panel.world.requireRealm;
+    final book = workspace.attach(
+      closed.book,
+      policy: EditorCommitPolicy.applyResource,
+    );
+    addTearDown(book.detach);
+    book
+        .edit(
+          label: "Let each use fill in width",
+          apply: (edit) => edit.insert(closed.filled, null, closed.asks),
+        )
+        .requireAccepted();
+    await panel.settle();
+
+    await panel.field("Width of North").enter("5");
+    await panel.eventually(
+      () => expect(
+        workspace.state.groups.values.map((group) => group.phase),
+        contains(isA<EditGroupAwaitingDependency<AuthoringDocument>>()),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(realm.saves, isEmpty, reason: "the Realm would not know the field");
+
+    // The button turns while the save is held, so nothing settles.
+    await tester.ensureVisible(find.text("Apply"));
+    await tester.pump();
+    await tester.tap(find.text("Apply"));
+    await panel.eventually(() => expect(realm.saves, hasLength(1)));
+    expect(realm.saves.single.edit.editedResources, {closed.book});
+    realm.saves.single.confirm();
+    await panel.eventually(() => expect(realm.saves, hasLength(2)));
+    expect(realm.saves.last.edit.editedResources, {closed.use("north")});
+    realm.saves.last.confirm();
+    await panel.eventually(
+      () => expect(
+        workspace.workspace.confirmed
+            .filledBy(closed.use("north"), closed.width)
+            ?.authoredString,
+        "5",
+      ),
+    );
+    await panel.settle();
+  });
+
   testWidgets("a page viewed as a use shows what that use fills in", (
     tester,
   ) async {
@@ -88,7 +143,7 @@ void main() {
     expect(find.text("3"), findsOneWidget);
 
     await panel.tapOn(find.text("The book itself"));
-    await panel.tapOn(find.text("north").last);
+    await panel.tapOn(find.text("North").last);
 
     expect(find.text("9"), findsOneWidget);
     expect(find.text("3"), findsNothing);

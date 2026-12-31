@@ -1,5 +1,6 @@
 package com.typewritermc.engine.evidence
 
+import com.typewritermc.evidence.ChainRoot
 import com.typewritermc.evidence.EvidenceCount
 import com.typewritermc.evidence.EvidenceGap
 import com.typewritermc.evidence.EvidenceLane
@@ -12,6 +13,7 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.evidence.OccurrenceRef
+import skirout.editor.v1.event.ChainRoot as WireRoot
 import skirout.editor.v1.evidence.EvidenceCount as WireCount
 import skirout.editor.v1.evidence.EvidenceGap as WireGap
 import skirout.editor.v1.evidence.EvidenceLane as WireLane
@@ -32,6 +34,7 @@ fun EvidencePage.toWire(): WirePage =
         counts = counts.map { it.toWire() },
         forgottenCounts = forgottenCounts,
         expires = expires,
+        now = now,
     )
 
 fun EvidenceLane.toWire(): WireLane =
@@ -68,7 +71,11 @@ private fun EvidenceRecord.toWire() =
         engine = engine?.let { WireEngineId(value = it.value) },
         publication = publication,
         link = link,
+        declaration = declaration,
+        root = root?.toWire(),
     )
+
+internal fun ChainRoot.toWire() = WireRoot(entry = entry.toSkir(), event = event, declaration = declaration)
 
 private fun EvidenceCount.toWire() =
     WireCount(

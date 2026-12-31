@@ -73,6 +73,42 @@ Future<List<skir.TypeUse>> offeredRealmTypes({
   };
 }
 
+/// Asks the Realm what the types mean that the content of [resources] decides,
+/// over the unsaved edits of [editing].
+///
+/// The answer is null while the saved state keeps changing.
+Future<ContentTypes?> resolveRealmContentTypes({
+  required RealmEditing editing,
+  required Future<skir.ResolveContentTypesResponse> Function(
+    skir.ResolveContentTypesRequest request,
+  )
+  resolve,
+  required Set<skir.ResourceId> resources,
+}) async {
+  final response = await _askRealm(
+    editing,
+    (capture) => resolve(
+      skir.ResolveContentTypesRequest(
+        generation: capture.document.generation,
+        context: capture.context,
+        resources: resources.where(capture.document.entries.containsKey),
+      ),
+    ),
+    refused: (response) =>
+        response
+            is skir.ResolveContentTypesResponse_staleObservationErrorWrapper ||
+        response is skir.ResolveContentTypesResponse_catalogChangedErrorWrapper,
+  );
+  return switch (response) {
+    null => null,
+    skir.ResolveContentTypesResponse_resolvedWrapper(:final value) =>
+      ContentTypes(
+        meanings: {for (final type in value.types) type.id: type.meaning},
+      ),
+    _ => throw ApiException.internalServerError(),
+  };
+}
+
 /// Asks the Realm for the text of the saved formula at [at] with every name it
 /// reads as it is called now, and where those stand, over the unsaved edits of [editing].
 ///

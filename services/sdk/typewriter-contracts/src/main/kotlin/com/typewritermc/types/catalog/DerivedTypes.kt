@@ -4,6 +4,7 @@ import skirout.editor.v1.type_catalog.RuleOrigin
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /*
@@ -33,10 +34,14 @@ fun interface DerivedOrigin {
 
 /** What a derived key leads to. */
 sealed interface DerivedTarget {
-    /** A declaration whose id is the derived id; a union brings its [cases], each a member of that id. */
+    /**
+     * A declaration whose id is the derived id; a union brings its [cases], each a member of that id. One without fields
+     * may only be so because the bind stopped at a value nobody filled in yet, which [waitsFor] then names.
+     */
     data class Declared(
         val definition: TypeDefinition,
         val cases: List<TypeDefinition> = emptyList(),
+        val waitsFor: ValueLocation? = null,
     ) : DerivedTarget
 
     /** An alias: the derived id means [use]. */

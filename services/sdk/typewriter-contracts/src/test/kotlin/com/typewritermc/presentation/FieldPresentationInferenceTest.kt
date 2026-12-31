@@ -3,6 +3,7 @@ package com.typewritermc.presentation
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.root
 import com.typewritermc.testkit.rejectionOf
+import com.typewritermc.types.qualified
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -10,11 +11,14 @@ import skirout.editor.v1.binding.BindingRef
 import skirout.editor.v1.presentation.PresentationDependencies
 import skirout.editor.v1.presentation.PresentationElement
 import skirout.editor.v1.presentation.PresentationNode
+import skirout.editor.v1.presentation.PresentationPartId
+import skirout.editor.v1.presentation.PresentationPartValue
 import skirout.editor.v1.presentation.PresentationProperties
 import skirout.editor.v1.presentation.TextControl
 import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.PresentationId
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValuePath
 
 val FieldPresentationInferenceTest by testSuite {
@@ -78,6 +82,28 @@ val FieldPresentationInferenceTest by testSuite {
         test("a $name stops inheritance") {
             fieldNode("name").copy(nodeId = "boundary", element = element).inferInheritableNodes() shouldBe emptyList()
         }
+    }
+
+    test("a part that holds a value is inherited as a part with a layout is, and defined once") {
+        val shape = PresentationPartId(owner = TypeDefinitionId.qualified("test", "Element"), name = "card.shape")
+        val value =
+            PresentationNode.partial(
+                nodeId = "shape",
+                element =
+                    PresentationElement.createPartValue(
+                        key = shape,
+                        value = PresentationPartValue.createShape(top = null, bottom = null),
+                    ),
+            )
+        val pieces = column("pieces", value)
+
+        pieces.inferInheritableNodes() shouldBe listOf("pieces", "shape")
+        pieces.holdsOnlyParts() shouldBe true
+        column("pieces", value, fieldNode("name")).holdsOnlyParts() shouldBe false
+        val twice = column("pieces", value, value.copy(nodeId = "again"))
+        shouldThrow<IllegalArgumentException> {
+            twice.validateInheritableNodes(twice.inferInheritableNodes()) { true }
+        }.message shouldBe "Presentation part card.shape has multiple definitions in one material."
     }
 
     test("hidden sibling editors remain local while sibling expressions are allowed") {

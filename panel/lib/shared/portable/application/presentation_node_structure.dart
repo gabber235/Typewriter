@@ -18,6 +18,22 @@ extension PresentationNodeStructure on skir.PresentationNode {
     includeControlPrefix: includeControlPrefix,
   );
 
+  /// Whether it only says where others stand, so there is nothing about it that
+  /// a person could hear.
+  bool get onlyArranges =>
+      header == null &&
+      switch (element) {
+        skir.PresentationElement_childrenWrapper() ||
+        skir.PresentationElement_partWrapper() ||
+        skir.PresentationElement_partReadWrapper() ||
+        skir.PresentationElement_paddingWrapper() ||
+        skir.PresentationElement_alignWrapper() ||
+        skir.PresentationElement_adaptiveLeadingWrapper() ||
+        skir.PresentationElement_containerWrapper() ||
+        skir.PresentationElement_resourceGroundWrapper() => true,
+        _ => false,
+      };
+
   skir.BoundControl? get boundControl => switch (element) {
     skir.PresentationElement_textInputWrapper(:final value) => value.control,
     skir.PresentationElement_numericInputWrapper(:final value) => value.control,
@@ -164,6 +180,10 @@ Iterable<skir.PresentationNode> _presentationBodyNodes(
     case skir.PresentationElement_conditionalWrapper(:final value):
       yield value.whenTrue;
       if (value.whenFalse case final child?) yield child;
+    case skir.PresentationElement_partReadWrapper(:final value):
+      yield value.child;
+    case skir.PresentationElement_resourceGroundWrapper(:final value):
+      yield value.child;
     case skir.PresentationElement_repeatedWrapper(:final value):
       yield* _sequenceNodes(value.presentation);
     case skir.PresentationElement_scopedBindingWrapper(:final value):

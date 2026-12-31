@@ -187,6 +187,32 @@ void main() {
     await panel.eventually(() => expectShoutOnTheLink(panel));
   });
 
+  testWidgets("an entry for a link is found by its exact name and by how "
+      "people read it", (tester) async {
+    final chain = ChainFixture({
+      "Kill": const [ChainLink("Pay")],
+      "Pay": const [],
+      "thanks_for_the_toll": const [],
+      "Shout": const [],
+    });
+    final panel = await tester.pumpPanel(adaServing(chain.document));
+    await panel.openSurface(chain.page);
+    await panel.item("Link from Kill to Pay").select();
+    await panel.inspector.run("Put an entry on this link");
+
+    for (final typed in ["thanks_for", "thanks for"]) {
+      await panel.queryBar.type(typed);
+      await panel.eventually(
+        () => expect(panel.search.result("Shout").isShown, isFalse),
+      );
+      expect(
+        panel.search.result("Thanks for the toll").isShown,
+        isTrue,
+        reason: typed,
+      );
+    }
+  });
+
   testWidgets("a link is reached and selected with the keyboard", (
     tester,
   ) async {

@@ -12,6 +12,10 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
   }) {
     final PreparedNode(:scope, :available) = prepared;
     final control = node.boundControl;
+    if (control != null) {
+      final undecided = undecidedContinuation(prepared, control, owner: owner);
+      if (undecided != null) return undecided;
+    }
     final position = control == null || scope.read(control.binding) == null
         ? null
         : scope.position(control.binding);

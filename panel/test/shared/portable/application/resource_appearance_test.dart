@@ -63,6 +63,19 @@ void main() {
     expect(catalog.appearanceOf(cue).label, "Cue");
   });
 
+  test("a presentation reads the name for people beside the exact label", () {
+    final written = withField(
+      compiledSdkBookRecord,
+      "title",
+      skir.DataValue.wrapStringValue("in_the_harbour"),
+    );
+    final read = catalog.appearanceOf(written).toExpressionValue();
+
+    expect(read.authoredField("label")?.authoredString, "in_the_harbour");
+    expect(read.authoredField("name")?.authoredString, "In the harbour");
+    expect(resourceAppearanceFrom(read), catalog.appearanceOf(written));
+  });
+
   test("a missing resource has no appearance", () {
     final document = AuthoredRecords(catalog.snapshot.generation, {
       skir.ResourceId(value: "book"): compiledSdkBookRecord,

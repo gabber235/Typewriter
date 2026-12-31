@@ -8,6 +8,7 @@ import com.typewritermc.presentation.PresentationBuildBinding
 import com.typewritermc.presentation.PresentationBuildScope
 import com.typewritermc.presentation.PresentationReference
 import com.typewritermc.presentation.PresentationRuntime
+import com.typewritermc.presentation.holdsOnlyParts
 import com.typewritermc.presentation.of
 import skirout.editor.v1.catalog.PresentationDescriptor
 import skirout.editor.v1.catalog.PresentationRole
@@ -36,6 +37,7 @@ class ViewBlock internal constructor(
     private val roles: Set<PresentationRole>,
     private val priority: Int,
     private val shared: PresentationReference?,
+    private val pieces: Boolean,
     private val body: (PresentationBuildScope) -> Unit,
 ) : PresentationReference {
     fun bind(
@@ -60,9 +62,15 @@ class ViewBlock internal constructor(
                     ),
                     roles,
                     priority,
+                    pieces,
                 ).also { descriptor -> references.forEach { runtime.register(it, descriptor) } }
 
-        override fun build(binding: PresentationBuildBinding) = runtime.build(binding, body)
+        override fun build(binding: PresentationBuildBinding) =
+            runtime.build(binding, body).also { result ->
+                require(!pieces || result.layout.holdsOnlyParts()) {
+                    "This only says what parts are, so a layout of its own would never show. Put it inside a part."
+                }
+            }
     }
 }
 
@@ -77,5 +85,14 @@ abstract class AuthoringType<R, P>(
         priority: Int = 0,
         shared: PresentationReference? = null,
         block: P.() -> Unit,
-    ) = ViewBlock(this, roles.toSet(), priority, shared) { viewScope(it).block() }
+    ) = ViewBlock(this, roles.toSet(), priority, shared, pieces = false) { viewScope(it).block() }
+
+    /**
+     * Gives only parts, for this type and every type below it, which layouts of [role] ask for. All it says nothing about
+     * still comes from the nearest type that does. Public functions such as `canvasCard` name what a role is for.
+     */
+    internal fun parts(
+        role: PresentationRole,
+        block: P.(PresentationBuildScope) -> Unit,
+    ) = ViewBlock(this, setOf(role), priority = 0, shared = null, pieces = true) { viewScope(it).block(it) }
 }

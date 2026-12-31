@@ -702,6 +702,44 @@
               }
             }
           }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:ResourceAppearance"
+                }
+              },
+              "revision": 1
+            },
+            "name": "kind"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "text"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:ResourceAppearance"
+                }
+              },
+              "revision": 1
+            },
+            "name": "name"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "text"
+          }
         }
       ],
       "form": "concrete"
@@ -816,6 +854,465 @@
                 },
                 "revision": 1
               }
+            }
+          }
+        }
+      ],
+      "form": "concrete"
+    }
+  }
+},
+{
+  "id": {
+    "type_id": {
+      "kind": "qualified",
+      "value": {
+        "namespace": "skir",
+        "name": "editor/v1/catalog.skir:XRayHappened"
+      }
+    },
+    "revision": 1
+  },
+  "representation": {
+    "kind": "record",
+    "value": {
+      "fields": [
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayHappened"
+                }
+              },
+              "revision": 1
+            },
+            "name": "known"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "boolean"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayHappened"
+                }
+              },
+              "revision": 1
+            },
+            "name": "failed"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "boolean"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayHappened"
+                }
+              },
+              "revision": 1
+            },
+            "name": "when"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "text"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayHappened"
+                }
+              },
+              "revision": 1
+            },
+            "name": "words"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "text"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayHappened"
+                }
+              },
+              "revision": 1
+            },
+            "name": "causes"
+          },
+          "type": {
+            "kind": "named",
+            "value": {
+              "definition": {
+                "type_id": {
+                  "kind": "qualified",
+                  "value": {
+                    "namespace": "typewriter",
+                    "name": "List"
+                  }
+                },
+                "revision": 1
+              },
+              "arguments": [
+                {
+                  "kind": "scalar",
+                  "value": "text"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "form": "concrete"
+    }
+  }
+},
+{
+  "id": {
+    "type_id": {
+      "kind": "qualified",
+      "value": {
+        "namespace": "skir",
+        "name": "editor/v1/catalog.skir:XRayNow"
+      }
+    },
+    "revision": 1
+  },
+  "representation": {
+    "kind": "record",
+    "value": {
+      "fields": [
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayNow"
+                }
+              },
+              "revision": 1
+            },
+            "name": "known"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "boolean"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayNow"
+                }
+              },
+              "revision": 1
+            },
+            "name": "holds"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "boolean"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayNow"
+                }
+              },
+              "revision": 1
+            },
+            "name": "when"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "text"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayNow"
+                }
+              },
+              "revision": 1
+            },
+            "name": "words"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "text"
+          }
+        }
+      ],
+      "form": "concrete"
+    }
+  }
+},
+{
+  "id": {
+    "type_id": {
+      "kind": "qualified",
+      "value": {
+        "namespace": "skir",
+        "name": "editor/v1/catalog.skir:XRaySight"
+      }
+    },
+    "revision": 1
+  },
+  "representation": {
+    "kind": "record",
+    "value": {
+      "fields": [
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRaySight"
+                }
+              },
+              "revision": 1
+            },
+            "name": "player"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "text"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRaySight"
+                }
+              },
+              "revision": 1
+            },
+            "name": "event"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "text"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRaySight"
+                }
+              },
+              "revision": 1
+            },
+            "name": "failed"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "boolean"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRaySight"
+                }
+              },
+              "revision": 1
+            },
+            "name": "outcome"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "text"
+          }
+        }
+      ],
+      "form": "concrete"
+    }
+  }
+},
+{
+  "id": {
+    "type_id": {
+      "kind": "qualified",
+      "value": {
+        "namespace": "skir",
+        "name": "editor/v1/catalog.skir:XRayStory"
+      }
+    },
+    "revision": 1
+  },
+  "representation": {
+    "kind": "record",
+    "value": {
+      "fields": [
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayStory"
+                }
+              },
+              "revision": 1
+            },
+            "name": "name"
+          },
+          "type": {
+            "kind": "scalar",
+            "value": "text"
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayStory"
+                }
+              },
+              "revision": 1
+            },
+            "name": "now"
+          },
+          "type": {
+            "kind": "named",
+            "value": {
+              "definition": {
+                "type_id": {
+                  "kind": "qualified",
+                  "value": {
+                    "namespace": "skir",
+                    "name": "editor/v1/catalog.skir:XRayNow"
+                  }
+                },
+                "revision": 1
+              }
+            }
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayStory"
+                }
+              },
+              "revision": 1
+            },
+            "name": "happened"
+          },
+          "type": {
+            "kind": "named",
+            "value": {
+              "definition": {
+                "type_id": {
+                  "kind": "qualified",
+                  "value": {
+                    "namespace": "skir",
+                    "name": "editor/v1/catalog.skir:XRayHappened"
+                  }
+                },
+                "revision": 1
+              }
+            }
+          }
+        },
+        {
+          "owner": {
+            "definition": {
+              "type_id": {
+                "kind": "qualified",
+                "value": {
+                  "namespace": "skir",
+                  "name": "editor/v1/catalog.skir:XRayStory"
+                }
+              },
+              "revision": 1
+            },
+            "name": "others"
+          },
+          "type": {
+            "kind": "named",
+            "value": {
+              "definition": {
+                "type_id": {
+                  "kind": "qualified",
+                  "value": {
+                    "namespace": "typewriter",
+                    "name": "List"
+                  }
+                },
+                "revision": 1
+              },
+              "arguments": [
+                {
+                  "kind": "scalar",
+                  "value": "text"
+                }
+              ]
             }
           }
         }
