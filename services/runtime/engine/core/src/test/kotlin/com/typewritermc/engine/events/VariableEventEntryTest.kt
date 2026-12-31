@@ -61,7 +61,7 @@ val VariableEventEntryTest by testSuite {
                 }
 
             for (refused in listOf(null, "The wall is full")) {
-                changed.fire(VariableChanged(event, ResourceId("hundred"), alex, refused, portable))
+                changed.fire(VariableChanged(event, ResourceIdentity<Entry>(ResourceId("hundred")), alex, refused, portable))
                 events.tick()
                 events.tick()
             }
@@ -98,7 +98,7 @@ val VariableEventEntryTest by testSuite {
                     ).content(),
                 )
 
-                repeat(3) { changed.fire(VariableChanged(event, ResourceId("sold"), player)) }
+                repeat(3) { changed.fire(VariableChanged(event, ResourceIdentity<Entry>(ResourceId("sold")), player)) }
                 repeat(5) { events.tick() }
 
                 reached.names shouldContainExactlyInAnyOrder listOf("count", "announce", "cheer").flatMap { name -> List(3) { name } }

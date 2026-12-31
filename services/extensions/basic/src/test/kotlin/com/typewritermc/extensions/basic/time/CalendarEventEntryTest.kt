@@ -1,6 +1,7 @@
 package com.typewritermc.extensions.basic.time
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.CalendarEventEntry
 import com.typewritermc.engine.events.CalendarEventEntryDefinition
 import com.typewritermc.engine.events.CalendarMoment
@@ -17,6 +18,7 @@ import com.typewritermc.engine.values.testing.link
 import com.typewritermc.engine.values.testing.links
 import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.time.TimeZone
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
@@ -35,7 +37,7 @@ val CalendarEventEntryTest by testSuite {
             events.publish(published(event, stepEntry("rotated"), stepEntry("stuck")))
 
             for (refused in listOf(null, "The shelf is full")) {
-                came.fire(CalendarMoment(event, ResourceId("rotate"), refused))
+                came.fire(CalendarMoment(event, ResourceIdentity<Entry>(ResourceId("rotate")), refused))
                 events.tick()
                 events.tick()
             }
@@ -54,7 +56,7 @@ val CalendarEventEntryTest by testSuite {
             val wentOn =
                 List(32) {
                     val before = reached.names.size
-                    came.fire(CalendarMoment(event, ResourceId("rotate")))
+                    came.fire(CalendarMoment(event, ResourceIdentity<Entry>(ResourceId("rotate"))))
                     repeat(2) { events.tick() }
                     reached.names.size > before
                 }

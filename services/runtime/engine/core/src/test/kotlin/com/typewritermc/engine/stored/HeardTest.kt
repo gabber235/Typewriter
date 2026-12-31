@@ -1,6 +1,7 @@
 package com.typewritermc.engine.stored
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.VariableChanged
 import com.typewritermc.engine.events.VariableEventEntry
 import com.typewritermc.engine.events.testing.protagonist
@@ -8,7 +9,8 @@ import com.typewritermc.events.EventKey
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Sink
-import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.identity.InstancePath as PathInBook
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toSkir
@@ -35,55 +37,52 @@ private fun sold(x: Int) =
 val HeardTest by testSuite {
     val alex = protagonist("alex")
     val sam = protagonist("sam")
-    val before = sold(x = 0)
-    val after = sold(x = 3)
+    val id = ResourceIdentity<Entry>(ResourceId("sold"))
 
-    // A key of the event as it was stays open for a while beside the one of how it is now.
-    for ((what, open, published, told) in listOf(
-        Case("is the same", setOf(before), before, 1),
-        Case("changed, before its new key opened", setOf(before), after, 1),
-        Case("changed, while both keys are open", setOf(before, after), after, 1),
-        Case("is gone", setOf(before), null, 0),
-    )) {
-        test("an event that $what is told to its player $told times") {
-            runTest {
-                val outcomes = MutableSharedFlow<StoredOutcome>(extraBufferCapacity = 1)
-                val heard = mutableListOf<Protagonist?>()
-                val sink =
-                    object : Sink<VariableChanged<*>> {
-                        override fun decide(
-                            event: VariableChanged<*>,
-                            origin: Origin?,
-                            apply: (Outcome<VariableChanged<*>>) -> Unit,
-                        ) {
-                            heard += event.protagonist
-                        }
+    /** What is heard of an outcome for alex of the event [of], while the event sold is served to alex, sam and nobody. */
+    fun heard(of: ResourceIdentity<Entry>): List<VariableChanged<*>> {
+        val heard = mutableListOf<VariableChanged<*>>()
+        runTest {
+            val outcomes = MutableSharedFlow<StoredOutcome>(extraBufferCapacity = 1)
+            val sink =
+                object : Sink<VariableChanged<*>> {
+                    override fun decide(
+                        event: VariableChanged<*>,
+                        origin: Origin?,
+                        apply: (Outcome<VariableChanged<*>>) -> Unit,
+                    ) {
+                        heard += event
                     }
-                val source =
-                    Heard(backgroundScope, outcomes, { published }, { DataValue.StringValueWrapper(it.toString()) }, starts = null)
-                        .source(VariableChanged::class, VariableEventEntry::class, ::VariableChanged)
-                source.open(sink).changed(open.flatMapTo(linkedSetOf()) { listOf(EventKey(alex, it), EventKey(sam, it)) }, emptySet())
-                runCurrent()
-                outcomes.tryEmit(
-                    StoredOutcome(
-                        change = 1,
-                        entry = ResourceId("sold").toSkir(),
-                        owner = DataValue.StringValueWrapper(alex.toString()),
-                        refused = null,
-                        given = emptyList(),
-                        path = InstancePath(segments = emptyList()),
-                    ),
-                )
-                runCurrent()
-                heard shouldBe List(told) { alex }
+                }
+            val serving =
+                Heard(backgroundScope, outcomes, { DataValue.StringValueWrapper(it.toString()) }, starts = null)
+                    .source(VariableChanged::class, VariableEventEntry::class, ::VariableChanged)
+                    .open(sink)
+            // A creator moves the event, which is told for the same keys.
+            for (event in listOf(sold(x = 0), sold(x = 3))) {
+                serving.changed(listOf(alex, sam, null).associate { EventKey(it, id) to event }, emptySet())
             }
+            runCurrent()
+            outcomes.tryEmit(
+                StoredOutcome(
+                    change = 1,
+                    entry = of.resource.toSkir(),
+                    owner = DataValue.StringValueWrapper(alex.toString()),
+                    refused = null,
+                    given = emptyList(),
+                    path = InstancePath(segments = of.path.segments),
+                ),
+            )
+            runCurrent()
         }
+        return heard
+    }
+
+    test("what an event did is told once to its player, with the event as it was published last") {
+        heard(id) shouldBe listOf(VariableChanged(sold(x = 3), id, alex))
+    }
+
+    test("what an equal event in another use of the book did is told to nobody") {
+        heard(id.copy(path = PathInBook(listOf("other use")))) shouldBe emptyList()
     }
 }
-
-private data class Case(
-    val what: String,
-    val open: Set<VariableEventEntry<Any, Int>>,
-    val published: VariableEventEntry<Any, Int>?,
-    val told: Int,
-)

@@ -19,7 +19,6 @@ import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
-import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.Param
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.Source
@@ -32,7 +31,6 @@ import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
-import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass
 
 /**
@@ -41,7 +39,7 @@ import kotlin.reflect.KClass
  */
 internal data class Serves(
     val source: Source<*, *>,
-    val key: EventKey<Any>,
+    val key: EventKey,
 ) : InputKey<EngineState, Unit> {
     override fun read(environment: EngineState) = Unit
 }
@@ -88,23 +86,17 @@ internal data class ServedKeys(
     val plans: List<HandlerPlan<*>>,
     val shape: EventShape<*>?,
     val bindings: EventBindings,
-) : Query<EngineState, Set<EventKey<Any>>> {
+) : Query<EngineState, Set<EventKey>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Set<EventKey<Any>> {
+    override fun compute(): Set<EventKey> {
         val held = reads.read(HeldSubjects) + reads.read(ThisEngine)
         val keys =
             plans.flatMapTo(linkedSetOf()) { plan ->
-                val subscriptions: List<Any> =
-                    when (val subscription = plan.subscription) {
-                        null -> listOf(Unit)
-                        is HandlerSubscription.Object -> listOf(subscription.instance)
-                        is HandlerSubscription.Entries -> reads.read(EntriesOf(subscription.type, null)).map { it.entry }
-                    }
-                subscriptions.flatMap { subscription ->
+                plan.subscription.subscriptions { reads.read(EntriesOf(it, null)) }.flatMap { (id, subscription) ->
                     source
                         .subjectsFor(subscription, held, shape)
-                        .filter { subject -> plan.couldRun(source.event, subject, shape, bindings, subscription) }
-                        .map { subject -> EventKey(subject, subscription) }
+                        .map { subject -> EventKey(subject, id) }
+                        .filter { key -> plan.couldRun(source.event, key.subject, shape, bindings, key.resource) }
                 }
             }
         keys += observedElsewhere(held)
@@ -114,7 +106,7 @@ internal data class ServedKeys(
 
     /** The keys other engines observe of a shared source, whether or not a handler here could run for them. */
     context(reads: QueryReads<EngineState>)
-    private fun observedElsewhere(held: Set<Identity>): List<EventKey<Any>> {
+    private fun observedElsewhere(held: Set<Identity>): List<EventKey> {
         val event = source.event.wantedName
         if (source.subscription != Unit::class || event !in reads.read(SharedHere)) return emptyList()
         val observed = reads.read(ObservedSubjects(event)) intersect held
@@ -175,7 +167,7 @@ internal fun HandlerPlan<*>.couldRun(
     subject: Identity?,
     shape: EventShape<*>?,
     bindings: EventBindings,
-    subscription: Any? = null,
+    resource: ResourceIdentity<*>? = null,
 ): Boolean {
     val layout = bindings.availableLayout(this, shape) ?: return false
     layout.providerIds.forEach { reads.read(ProviderVersion(it)) }
@@ -183,7 +175,7 @@ internal fun HandlerPlan<*>.couldRun(
     return contexts.any { context ->
         candidateCombinations { param ->
             reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).filter {
-                param.matches(it, subscription) &&
+                param.matches(it, resource) &&
                     when (val answer = answerOf { reads.read(AppliesTo(it.id, context.subject)) }) {
                         is RuleAnswer.Ready -> answer.value
                         RuleAnswer.Pending -> true
@@ -193,21 +185,17 @@ internal fun HandlerPlan<*>.couldRun(
     }
 }
 
+/** Whether [published] can be this parameter in a run for the subscribed entry [resource], or for none. */
 internal fun Param.Candidate.matches(
     published: PublishedEntry<*>,
-    subscription: Any?,
-): Boolean = !ofSubscription || published.entry == subscription
+    resource: ResourceIdentity<*>?,
+): Boolean = !ofSubscription || published.id == resource
 
 /** Whether [published] is an entry that [event] is for. */
 internal fun Param.Candidate.matches(
     published: PublishedEntry<*>,
     event: Event,
-): Boolean =
-    if (ofSubscription && event is OfEntry) {
-        published.id == ResourceIdentity<Entry>(event.resource, event.path)
-    } else {
-        matches(published, (event as? SubscribedEvent<*>)?.subscription)
-    }
+): Boolean = matches(published, (event as? SubscribedEvent<*>)?.resource)
 
 /**
  * Whether some handler of [plans] could run for an occurrence of [event] about [subject]: it takes the event, and each

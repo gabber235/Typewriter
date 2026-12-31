@@ -4,6 +4,7 @@ import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.EntriesOf
 import com.typewritermc.engine.events.Serves
 import com.typewritermc.engine.events.subjectsFor
+import com.typewritermc.engine.events.subscriptions
 import com.typewritermc.engine.observation.LiveElsewhere
 import com.typewritermc.engine.values.Arrival
 import com.typewritermc.engine.values.EngineState
@@ -193,12 +194,13 @@ context(reads: QueryReads<EngineState>)
 private fun Producer.keysFor(key: LiveKey<*>): List<Serves> {
     if (source == null) return emptyList()
     val engine = reads.read(ThisEngine)
-    return subscriptions { reads.read(EntriesOf(it.type, null)).map { entry -> entry.entry } }
-        .flatMap { subscription ->
+    return writer.subscription
+        .subscriptions { reads.read(EntriesOf(it, null)) }
+        .flatMap { (id, subscription) ->
             source
                 .subjectsFor(subscription, key.identities.values.toSet() + engine, shape)
                 .ifEmpty { source.subjectsFor(subscription, reads.read(HeldSubjects) + engine, shape) }
-                .map { Serves(source, EventKey(it, subscription)) }
+                .map { Serves(source, EventKey(it, id)) }
         }
 }
 

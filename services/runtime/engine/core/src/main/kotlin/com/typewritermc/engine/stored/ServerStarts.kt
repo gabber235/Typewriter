@@ -38,15 +38,15 @@ internal class ServerStarts(
     private val work: WorkSource,
     private val published: (ResourceIdentity<Entry>) -> Entry?,
 ) {
-    private val served = MutableStateFlow<Map<StartsOnServer, StartLinks>>(emptyMap())
+    private val served = MutableStateFlow<Map<ResourceIdentity<*>, StartLinks>>(emptyMap())
 
     /** From now on [start] starts the links of [event]. */
     fun serve(
-        event: StartsOnServer,
+        event: ResourceIdentity<*>,
         start: StartLinks,
     ) = served.update { it + (event to start) }
 
-    fun leave(event: StartsOnServer) = served.update { it - event }
+    fun leave(event: ResourceIdentity<*>) = served.update { it - event }
 
     /** Takes what waits for this server until cancelled. */
     suspend fun follow() {
@@ -83,10 +83,11 @@ internal class ServerStarts(
     /** Null for a start that is another server's or that nobody runs, and for one whose event this server does not have yet. */
     private fun Seen.ours(
         start: WaitingStart,
-        served: Map<StartsOnServer, StartLinks>,
+        served: Map<ResourceIdentity<*>, StartLinks>,
     ): Ours? {
-        val event = published(ResourceIdentity(start.event, start.path)) as? StartsOnServer ?: return null
-        val links = served[event] ?: return null
+        val id = ResourceIdentity<Entry>(start.event, start.path)
+        val event = published(id) as? StartsOnServer ?: return null
+        val links = served[id] ?: return null
         val late = start.id in missed
         val takes =
             when (start.server) {

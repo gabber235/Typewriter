@@ -1,5 +1,6 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.events.BoundRuleInputs
 import com.typewritermc.events.Candidate
@@ -26,11 +27,9 @@ import com.typewritermc.events.ruleType
 import com.typewritermc.events.suppliesRuleInput
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
-import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.LiveReads
 import com.typewritermc.stored.StoredReads
-import com.typewritermc.types.ResourceId
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
@@ -293,16 +292,32 @@ internal class EventBindings(
     }
 }
 
-/** The subscription [event] was raised for, when it is of the kind this parameter asks. */
-internal fun Param.Subscription.valueFor(event: Event): Any? = (event as? SubscribedEvent<*>)?.subscription?.takeIf(type::isInstance)
+/** The subscription [event] was raised for, an entry as [content] has it now, when it is of the kind this parameter asks. */
+internal fun Param.Subscription.valueFor(
+    event: Event,
+    content: EngineContent,
+): Any? {
+    if (event !is SubscribedEvent<*>) return null
+    val resource = event.resource
+    val subscription = if (resource == null) event.subscription else content.entry(resource)?.entry
+    return subscription?.takeIf(type::isInstance)
+}
 
-/**
- * An event for one published entry: [resource], in the use of its book at [path]. It stays for that entry when a creator
- * edits it, and is for nothing once it is gone. Without it, an event is for each entry that equals its subscription.
- */
-interface OfEntry {
-    val resource: ResourceId
-    val path: InstancePath
+/** Every subscription of an event that is asked for this way, by what an [EventKey] knows it by. */
+internal fun HandlerSubscription?.subscriptions(published: (KClass<out Entry>) -> List<PublishedEntry<*>>): Map<Any, Any> =
+    when (this) {
+        null -> mapOf(Unit to Unit)
+        is HandlerSubscription.Object -> mapOf(instance to instance)
+        is HandlerSubscription.Entries -> published(type).associate { it.id to it.entry }
+    }
+
+/** An event for an entry that does not say which one would be for none, so whoever raises it hears that at once. */
+internal fun <E : Event> E.namingItsEntry(): E {
+    require((this as? SubscribedEvent<*>)?.subscription !is Entry || resource != null) {
+        "${this::class.simpleName} is raised for a published entry without naming it. Override `resource` in the event, and " +
+            "pass the `resource` of the key it is raised for."
+    }
+    return this
 }
 
 /** Whether this handler takes [event]: its class, its subscription, and for a step handler the entry it fired into. */

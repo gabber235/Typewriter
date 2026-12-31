@@ -362,7 +362,7 @@ fun <E : Event> after(
     }
 
 /**
- * A plain source the test fires by hand: [keys] are the keys it serves now, [opens] how often it was opened and
+ * A plain source the test fires by hand: [served] is what it serves now, [opens] how often it was opened and
  * [changes] each change it was told; [fire] returns the applied outcome, or null while closed.
  */
 class TestSource<E : Event, S : Any>(
@@ -373,25 +373,26 @@ class TestSource<E : Event, S : Any>(
     var opens: Int = 0
         private set
     val open: Boolean get() = sink != null
-    val keys: MutableSet<EventKey<S>> = linkedSetOf()
-    val changes: MutableList<Pair<Set<EventKey<S>>, Set<EventKey<S>>>> = mutableListOf()
+    val served: MutableMap<EventKey, S> = linkedMapOf()
+    val keys: Set<EventKey> get() = served.keys
+    val changes: MutableList<Pair<Map<EventKey, S>, Set<EventKey>>> = mutableListOf()
 
     override fun open(sink: Sink<E>): Serving<S> {
         opens++
         this.sink = sink
         return object : Serving<S> {
             override fun changed(
-                opened: Set<EventKey<S>>,
-                closed: Set<EventKey<S>>,
+                opened: Map<EventKey, S>,
+                closed: Set<EventKey>,
             ) {
                 changes += opened to closed
-                keys += opened
-                keys -= closed
+                served += opened
+                served -= closed
             }
 
             override fun close() {
                 this@TestSource.sink = null
-                keys.clear()
+                served.clear()
             }
         }
     }

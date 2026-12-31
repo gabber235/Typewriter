@@ -143,6 +143,7 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -429,6 +430,7 @@ class EventRuntime(
         change {
             graph.state.copy(content = published).requireConfigurations()
             graph.publish(published)
+            served.values.forEach(Served::published)
             stored?.publish(published.values)
         }
 
@@ -559,7 +561,7 @@ class EventRuntime(
             val lost = closed.filterIsInstance<Serves>().filter { it.source == source }.mapTo(linkedSetOf()) { it.key }
             val open = served[source] ?: source.serveWith().also { served[source] = it }
             open.change(gained, lost)
-            if (open.keys.isEmpty()) served.remove(source)?.serving?.close()
+            if (open.isIdle) served.remove(source)?.serving?.close()
         }
     }
 
@@ -584,25 +586,46 @@ class EventRuntime(
         served.clear()
     }
 
-    /** An open source and the keys it serves. */
-    private class Served(
+    /** An open source, with each key it serves and the subscription it was last told for it. */
+    private inner class Served(
+        private val subscription: KClass<*>,
         val serving: Serving<Any>,
     ) {
-        val keys = linkedSetOf<EventKey<Any>>()
+        /** Null while the source was not told of a key yet, since the publication does not hold its entry. */
+        private val told = LinkedHashMap<EventKey, Any?>()
+        val isIdle: Boolean get() = told.isEmpty()
 
         fun change(
-            opened: Set<EventKey<Any>>,
-            closed: Set<EventKey<Any>>,
+            gained: Set<EventKey>,
+            lost: Set<EventKey>,
         ) {
-            keys += opened
-            keys -= closed
+            val closed = lost.filterTo(linkedSetOf()) { told.remove(it) != null }
+            gained.forEach { told.putIfAbsent(it, null) }
+            tell(gained, closed)
+        }
+
+        /** Tells the source of the entries it serves that are not as it knows them. */
+        fun published() = tell(told.keys.filter { it.resource != null }, emptySet())
+
+        private fun tell(
+            keys: Collection<EventKey>,
+            closed: Set<EventKey>,
+        ) {
+            val opened = LinkedHashMap<EventKey, Any>()
+            keys.forEach { key -> now(key)?.takeIf { it != told[key] }?.let { opened[key] = it } }
+            told += opened
             if (opened.isNotEmpty() || closed.isNotEmpty()) serving.changed(opened, closed)
+        }
+
+        private fun now(key: EventKey): Any? {
+            val resource = key.resource ?: return key.subscription
+            return content.entry(resource)?.entry?.takeIf(subscription::isInstance)
         }
     }
 
     private fun <E : Event, S : Any> Source<E, S>.serveWith(): Served {
         @Suppress("UNCHECKED_CAST")
-        return Served(open(sink()) as Serving<Any>)
+        return Served(subscription, open(sink()) as Serving<Any>)
     }
 
     /** Whether this handler takes [source]'s events with the subscription class [source] carries. */
@@ -644,6 +667,7 @@ class EventRuntime(
         event: Event,
         lineage: Lineage,
     ) {
+        event.namingItsEntry()
         val subject = subjectOf(event)
         val raised = raised(event, lineage)
         val context = occurring(event, raised)
@@ -953,6 +977,7 @@ class EventRuntime(
                 origin: Origin?,
                 apply: (Outcome<E>) -> Unit,
             ) {
+                event.namingItsEntry()
                 if (event is com.typewritermc.stored.Removed<*> && event.because == com.typewritermc.stored.Because.Tracking) {
                     startHere(event)
                     return
@@ -1190,6 +1215,7 @@ class EventRuntime(
             to: SendTo,
         ): SendResult {
             requireNoStep(event)
+            event.namingItsEntry()
             val delivery =
                 delivery ?: return SendResult.Refused(EventReason("delivery_unavailable", "This engine sends no events."))
             // An event about nobody happens on this engine.
@@ -1759,7 +1785,7 @@ class EventRuntime(
             }
 
             is Param.Subscription -> {
-                param.valueFor(handling.event)
+                param.valueFor(handling.event, handling.published)
             }
 
             is Param.Candidate -> {

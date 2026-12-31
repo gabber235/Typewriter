@@ -1,6 +1,7 @@
 package com.typewritermc.engine.stored
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.VariableEventEntry
 import com.typewritermc.events.StartsOnServer
 import com.typewritermc.events.WhenServerOff
@@ -8,6 +9,7 @@ import com.typewritermc.events.WhenServerOff.RunOnce
 import com.typewritermc.events.WhenServerOff.Skip
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Committed
@@ -26,6 +28,8 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -34,8 +38,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Instant
 
 private val LOBBY = Engine(EngineId("lobby"))
 private val SURVIVAL = Engine(EngineId("survival"))
@@ -83,7 +85,7 @@ private class Servers(
     /** Starts [engine], which has the event from then on. The result stops it. */
     fun start(engine: Engine): suspend () -> Unit {
         val starts = ServerStarts(engine, waiting, Realm(), InFlightWork()) { event }
-        starts.serve(event) { started += engine to it.refused }
+        starts.serve(ResourceIdentity<Entry>(ResourceId("restock"))) { started += engine to it.refused }
         val running = scope.backgroundScope.launch { starts.follow() }
         scope.runCurrent()
         return { running.cancelAndJoin() }

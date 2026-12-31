@@ -2,6 +2,7 @@ package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.orNull
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Rule
@@ -19,15 +20,14 @@ import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.TypewriterDynamicProvider
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Engine
-import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.WaitingStart
 import com.typewritermc.types.Ref
-import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 
@@ -81,14 +81,12 @@ object VariableEventDynamic : DynamicProvider {
 @TypewriterType(id = "946a1fa511ba4ff8a2df58c960537cd0")
 data class VariableChanged<S : Any>(
     override val subscription: S,
-    override val resource: ResourceId,
+    override val resource: ResourceIdentity<Entry>,
     val protagonist: Protagonist?,
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
     val given: Map<String, String> = emptyMap(),
-    override val path: InstancePath = InstancePath(),
-) : SubscribedEvent<S>,
-    OfEntry
+) : SubscribedEvent<S>
 
 @Rule
 suspend fun VariableChanged<VariableEventEntry<*, *>>.start(entry: Candidate<VariableEventEntry<*, *>>) {

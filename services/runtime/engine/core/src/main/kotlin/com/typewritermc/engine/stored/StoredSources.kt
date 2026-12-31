@@ -29,7 +29,6 @@ import com.typewritermc.stored.Place
 import com.typewritermc.stored.Removed
 import com.typewritermc.stored.StoredShape
 import com.typewritermc.stored.StoredSubscription
-import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toResourceId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -41,7 +40,6 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.editor.v1.typed_value.PortableValue
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
-import kotlin.reflect.safeCast
 
 /** Demand owns the observation. Closing it retires the last confirmed rows even across a disconnect. */
 internal fun EngineStoredData.sources(
@@ -64,24 +62,24 @@ internal fun EngineStoredData.sources(
 
             override fun open(sink: Sink<E>) =
                 object : Serving<StoredSubscription> {
-                    private val jobs = mutableMapOf<EventKey<StoredSubscription>, Job>()
+                    private val jobs = mutableMapOf<EventKey, Job>()
 
                     private fun deliver(events: List<Event>) {
                         events.filter(type::isInstance).forEach { sink.decide(type.java.cast(it), null) }
                     }
 
                     override fun changed(
-                        opened: Set<EventKey<StoredSubscription>>,
-                        closed: Set<EventKey<StoredSubscription>>,
+                        opened: Map<EventKey, StoredSubscription>,
+                        closed: Set<EventKey>,
                     ) {
                         closed.forEach { jobs.remove(it)?.cancel() }
-                        for (key in opened) {
-                            val shape = declarations.getValue(key.subscription.declaration)
-                            val places = shape.queries(key)
+                        for ((key, subscription) in opened) {
+                            val shape = declarations.getValue(subscription.declaration)
+                            val places = shape.queries(key.subject)
                             if (places.isEmpty()) continue
                             jobs[key] =
                                 scope.launch {
-                                    val tracking = StoredTracking()
+                                    val tracking = StoredTracking(subscription)
                                     try {
                                         confirmed { places }.collect { (codec, queries, view) ->
                                             deliver(tracking.advance(key, codec, view, queries))
@@ -100,14 +98,14 @@ internal fun EngineStoredData.sources(
                 }
         }
     val starts = starts(published)
-    val heard = Heard(scope, outcomes, published, ::ownerKey, starts)
+    val heard = Heard(scope, outcomes, ::ownerKey, starts)
     return listOf(source(Added::class), source(Changed::class), source(Removed::class)) +
         heard.source(VariableChanged::class, VariableEventEntry::class, ::VariableChanged) +
         heard.source(DeadlinePassed::class, DeadlineEventEntry::class, ::DeadlinePassed) +
         heard.source(
             CalendarMoment::class,
             CalendarEventEntry::class,
-        ) { event, resource, _, refused, _, path -> CalendarMoment(event, resource, refused, path) }
+        ) { event, resource, _, refused, _ -> CalendarMoment(event, resource, refused) }
 }
 
 internal fun StoredShape<*>.subjects(held: Set<Identity>): Set<Identity?> =
@@ -118,9 +116,9 @@ private fun RuleInput.accepts(owner: Identity): Boolean {
     return (keyType?.classifier as? KClass<*>)?.isInstance(owner) == true
 }
 
-private fun StoredShape<*>.queries(key: EventKey<StoredSubscription>): Set<Place> {
+private fun StoredShape<*>.queries(subject: Identity?): Set<Place> {
     if (inputs.isEmpty()) return setOf(Place(declaration, emptyMap(), ValuePath.root))
-    val owner = key.subject ?: return emptySet()
+    val owner = subject ?: return emptySet()
     return inputs.mapNotNullTo(linkedSetOf()) { role ->
         if (role.accepts(owner)) {
             Place(declaration, mapOf(role.name to Owner.One(owner)), ValuePath.root)
@@ -134,7 +132,6 @@ private fun StoredShape<*>.queries(key: EventKey<StoredSubscription>): Set<Place
 internal class Heard(
     private val scope: CoroutineScope,
     private val outcomes: Flow<StoredOutcome>,
-    private val published: (ResourceIdentity<Entry>) -> Entry?,
     private val ownerKey: (Identity) -> DataValue,
     private val starts: ServerStarts?,
 ) {
@@ -142,7 +139,7 @@ internal class Heard(
     fun <E : SubscribedEvent<*>, S : StartsOnServer> source(
         seenAs: KClass<E>,
         entries: KClass<S>,
-        seen: (S, ResourceId, Protagonist?, refused: String?, given: Map<String, String>, path: InstancePath) -> E,
+        seen: (S, ResourceIdentity<Entry>, Protagonist?, refused: String?, given: Map<String, String>) -> E,
     ) = object : Source<E, S> {
         override val event = seenAs
         override val subscription = entries
@@ -155,37 +152,37 @@ internal class Heard(
 
         override fun open(sink: Sink<E>) =
             object : Serving<S> {
-                private val keys = ConcurrentHashMap.newKeySet<EventKey<S>>()
+                private val served = ConcurrentHashMap<EventKey, S>()
                 private val job = scope.launch { outcomes.collect(::tell) }
 
                 private fun tell(outcome: StoredOutcome) {
                     val id = ResourceIdentity<Entry>(outcome.entry.toResourceId(), InstancePath(outcome.path.segments))
-                    val entry = entries.safeCast(published(id)) ?: return
                     val given = outcome.given.associate { it.name to PortableValue.serializer.toJsonCode(it.value) }
-                    keys
-                        .mapNotNullTo(linkedSetOf()) { it.subject as? Protagonist }
-                        .filter { ownerKey(it) == outcome.owner }
-                        .forEach { sink.decide(seen(entry, id.resource, it, outcome.refused, given, id.path), null) }
+                    served.filterKeys { it.resource == id }.forEach { (key, event) ->
+                        val player = key.subject as? Protagonist ?: return@forEach
+                        if (ownerKey(player) == outcome.owner) sink.decide(seen(event, id, player, outcome.refused, given), null)
+                    }
                 }
 
                 override fun changed(
-                    opened: Set<EventKey<S>>,
-                    closed: Set<EventKey<S>>,
+                    opened: Map<EventKey, S>,
+                    closed: Set<EventKey>,
                 ) {
-                    keys -= closed
-                    keys += opened
+                    served -= closed
+                    served += opened
                     closed.forNobody().forEach { starts?.leave(it) }
-                    opened.forNobody().forEach { event ->
-                        starts?.serve(event) { sink.decide(seen(event, it.event, null, it.refused, it.given, it.path), null) }
+                    opened.filterKeys { it.subject == null }.forEach { (key, event) ->
+                        val id = key.resource ?: return@forEach
+                        starts?.serve(id) { sink.decide(seen(event, id, null, it.refused, it.given), null) }
                     }
                 }
 
                 override fun close() {
-                    keys.toSet().forNobody().forEach { starts?.leave(it) }
+                    served.keys.forNobody().forEach { starts?.leave(it) }
                     job.cancel()
                 }
             }
     }
 
-    private fun <S : StartsOnServer> Set<EventKey<S>>.forNobody(): List<S> = filter { it.subject == null }.map { it.subscription }
+    private fun Set<EventKey>.forNobody(): List<ResourceIdentity<Entry>> = filter { it.subject == null }.mapNotNull { it.resource }
 }

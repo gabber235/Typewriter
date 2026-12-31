@@ -1,6 +1,8 @@
 package com.typewritermc.engine.live
 
+import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.events.PublishedEntry
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.LivePlayers
 import com.typewritermc.engine.events.testing.TestChat
@@ -12,6 +14,7 @@ import com.typewritermc.engine.stored.PlaytestContent
 import com.typewritermc.engine.stored.PlaytestContentStoredShape
 import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.testing.FormulaPublication
+import com.typewritermc.engine.values.testing.StepEntry
 import com.typewritermc.engine.values.testing.book
 import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.Param
@@ -37,6 +40,7 @@ import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.RemovedEventShape
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredSubscription
+import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -54,6 +58,12 @@ private data object EveryPulse
 private data class Pulse(
     override val subscription: EveryPulse,
 ) : SubscribedEvent<EveryPulse>
+
+/** Something that happens for one entry, as the tick of an interval does. */
+private data class Shown(
+    override val subscription: StepEntry,
+    override val resource: ResourceIdentity<Entry>?,
+) : SubscribedEvent<StepEntry>
 
 /** How often each writer runs, for which keys, and what one that fails does to the rest. */
 val LiveWritersTest by testSuite {
@@ -194,7 +204,10 @@ val LiveWritersTest by testSuite {
     test("a writer gets the subscription of its event, also before the first one came") {
         val pulses =
             object : Source<Pulse, EveryPulse> by TestSource(Pulse::class, EveryPulse::class) {
-                override fun first(subscription: EveryPulse) = Pulse(subscription)
+                override fun first(
+                    subscription: EveryPulse,
+                    resource: ResourceIdentity<Entry>?,
+                ) = Pulse(subscription)
             }
         val seen = CopyOnWriteArrayList<Any?>()
         val writer =
@@ -216,6 +229,39 @@ val LiveWritersTest by testSuite {
 
             seen.toList() shouldContainExactly listOf(EveryPulse, EveryPulse)
         }
+    }
+
+    fun board(x: Int) = StepEntry(Ref(ResourceId("sequence")), "board", GraphPlacement(x = x))
+
+    /** A value that is where its entry stands, which [shown] tells of, when the entry moves to 3 just after it was shown. */
+    suspend fun whileMoved(check: (LiveAnswer<Vigor>, TestSource<Shown, StepEntry>) -> Unit) {
+        val shown = TestSource(Shown::class, StepEntry::class)
+        val writer =
+            WriterOf(
+                VigorShape(),
+                Shown::class,
+                identity,
+                Param.Subscription(StepEntry::class),
+                subscription = HandlerSubscription.Entries(StepEntry::class),
+            ) { _, values -> Vigor(values[0] as Protagonist, (values[1] as StepEntry).placement.x.toDouble()) }
+        val id = ResourceIdentity<StepEntry>(ResourceId("board"))
+        EventHarness(shown, writer, VigorShape()).use { events ->
+            events.publish(PublishedEntry(id, board(x = 0), 0))
+            events.observe(LiveValue(vigorKey(alex)))
+            events.tick()
+            shown.fire(Shown(board(x = 0), id))
+            events.publish(PublishedEntry(id, board(x = 3), 0))
+            repeat(2) { events.tick() }
+            check(events.read(LiveValue(vigorKey(alex))), shown)
+        }
+    }
+
+    test("the source of a value written per entry goes on with the same key when that entry is moved") {
+        whileMoved { _, shown -> shown.changes.map { (opened, closed) -> opened.values.map { it.placement.x } to closed } shouldBe listOf(listOf(0) to emptySet(), listOf(3) to emptySet()) }
+    }
+
+    test("a value written per entry reads that entry as it is after a publication, also for what happened just before") {
+        whileMoved { value, _ -> value shouldBe LiveAnswer.Present(Vigor(alex, 3.0)) }
     }
 
     for ((name, writer) in listOf(

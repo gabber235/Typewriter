@@ -57,7 +57,7 @@ val DeadlineEventEntryTest by testSuite {
                 }
 
             for (refused in listOf(null, "The racks are full")) {
-                passed.fire(DeadlinePassed(event, ResourceId("finished"), alex, refused, portable))
+                passed.fire(DeadlinePassed(event, ResourceIdentity<Entry>(ResourceId("finished")), alex, refused, portable))
                 events.tick()
                 events.tick()
             }

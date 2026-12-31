@@ -1,40 +1,47 @@
 package com.typewritermc.extensions.basic.events
 
+import com.typewritermc.events.EventKey
+
 /**
- * Which [Tick] subscriptions are due at each server tick. Each subscription counts its ticks from the tick its demand
- * opened ([opened] after that tick started): it is first due one whole interval later, then every interval, so
- * subscriptions that open at different ticks spread their load across ticks. One opened before the schedule saw any
- * tick counts from the tick before the first it sees. Any thread; [started] runs once per server tick.
+ * Which [Tick]s are due at each server tick. Each key counts its ticks from the tick its demand opened: it is first due one
+ * whole interval later, then every interval, so keys that open at different ticks spread their load across ticks. One
+ * opened before the schedule saw any tick counts from the tick before the first it sees. A key keeps its count while its
+ * interval stays the same, whatever else of its entry changes. Any thread; [started] runs once per server tick.
  */
 class TickSchedule {
     /** The last tick that started, null before the first. */
     private var current: Long? = null
 
-    /** Each open subscription with the tick it counts from, null until a tick tells which. */
-    private val anchors = LinkedHashMap<TickSubscription, Long?>()
+    private val counting = LinkedHashMap<EventKey, Counting>()
 
-    /** [subscription] opens now: it counts from the tick that started last. */
-    @Synchronized
-    fun opened(subscription: TickSubscription) {
-        anchors[subscription] = current
-    }
+    /** A [subscription] with the tick it counts [from], null until a tick tells which. */
+    private class Counting(
+        val subscription: TickSubscription,
+        var from: Long?,
+    )
 
-    /** [subscription] closed; opened again, it counts from its new opening. */
+    /** What the source serves changed, as [com.typewritermc.events.Serving.changed] says. */
     @Synchronized
-    fun closed(subscription: TickSubscription) {
-        anchors.remove(subscription)
-    }
-
-    /** Server tick [tick] started: the subscriptions due at it, in the order they opened. */
-    @Synchronized
-    fun started(tick: Long): List<TickSubscription> {
-        current = tick
-        val due = ArrayList<TickSubscription>()
-        for (entry in anchors.entries) {
-            val anchor = entry.value ?: (tick - 1).also { entry.setValue(it) }
-            val elapsed = tick - anchor
-            if (elapsed > 0 && elapsed % entry.key.interval.coerceAtLeast(1) == 0L) due += entry.key
+    fun changed(
+        opened: Map<EventKey, TickSubscription>,
+        closed: Set<EventKey>,
+    ) {
+        counting -= closed
+        opened.forEach { (key, subscription) ->
+            val before = counting[key]?.takeIf { it.subscription.interval == subscription.interval }
+            counting[key] = Counting(subscription, if (before == null) current else before.from)
         }
-        return due
+    }
+
+    /** Server tick [tick] started: the ticks due at it, in the order their keys opened. */
+    @Synchronized
+    fun started(tick: Long): List<Tick<*>> {
+        current = tick
+        return counting.mapNotNull { (key, counting) ->
+            val from = counting.from ?: (tick - 1).also { counting.from = it }
+            val elapsed = tick - from
+            val isDue = elapsed > 0 && elapsed % counting.subscription.interval.coerceAtLeast(1) == 0L
+            if (isDue) Tick(counting.subscription, key.resource) else null
+        }
     }
 }

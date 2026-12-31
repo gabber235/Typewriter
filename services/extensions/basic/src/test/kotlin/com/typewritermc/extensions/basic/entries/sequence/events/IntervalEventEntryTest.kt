@@ -16,6 +16,7 @@ import com.typewritermc.extensions.basic.events.Tick
 import com.typewritermc.extensions.basic.events.TickSubscriptionDefinition
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.BookContext
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
@@ -46,7 +47,7 @@ val IntervalEventEntryTest by testSuite {
             ticks.open shouldBe false
 
             events.join(sam)
-            ticks.keys.map { it.subscription } shouldContainExactly listOf(every)
+            ticks.served.values shouldContainExactly listOf(every)
             events.leave(sam)
             events.afterGrace()
             ticks.open shouldBe false
@@ -77,7 +78,7 @@ val IntervalEventEntryTest by testSuite {
                     ).content(),
                 )
 
-                events.emit(Tick(every))
+                events.emit(Tick(every, ResourceIdentity(ResourceId("every"))))
                 // The tick's chain runs at the first tick end; the step its links start, at the next.
                 events.tick()
                 events.tick()
@@ -93,7 +94,7 @@ val IntervalEventEntryTest by testSuite {
             events.publish(FormulaPublication(interval, stepEntry("beat"), catalog = basic).content())
             events.publish(FormulaPublication(stepEntry("beat"), catalog = basic).content())
 
-            events.emit(Tick(every))
+            events.emit(Tick(every, ResourceIdentity(ResourceId("every"))))
             events.tick()
             events.tick()
 

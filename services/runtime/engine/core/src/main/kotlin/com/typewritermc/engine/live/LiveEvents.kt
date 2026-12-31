@@ -165,7 +165,7 @@ private data class WatchedOf(
             .filter {
                 it.owner.accepts(subject)
             }.filter { (plan) ->
-                plan.couldRun(plan.event, subject, shapes[plan.event], bindings, plan.liveSubscription?.let(::StoredSubscription))
+                plan.couldRun(plan.event, subject, shapes[plan.event], bindings)
             }.flatMapTo(linkedSetOf()) { it.keys(subject) }
             .associateWith { key ->
                 Followed(

@@ -2,9 +2,11 @@ package com.typewritermc.engine.live
 
 import com.typewritermc.discovery.runExtension
 import com.typewritermc.engine.events.RunReads
+import com.typewritermc.engine.events.subscriptions
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.EngineStoredReads
 import com.typewritermc.events.Event
+import com.typewritermc.events.EventKey
 import com.typewritermc.events.LiveWriter
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.graph.InputKey
@@ -186,7 +188,9 @@ internal class LiveWriters(
             }
 
         private fun Producer.firstEvents(): List<Event> =
-            subscriptions { entries -> state.content.entries(entries.type, null).map { it.entry } }.mapNotNull(::firstEvent)
+            writer.subscription
+                .subscriptions { state.content.entries(it) }
+                .mapNotNull { (id, subscription) -> firstEvent(EventKey(null, id), subscription) }
     }
 
     /** One writer asked about one [event]. Runs with equal inputs are one run, so its answer serves every key asked for. */
@@ -203,7 +207,7 @@ internal class LiveWriters(
             var pending = false
             for (context in contexts) {
                 val inputs =
-                    when (val answer = producer.inputs(context.values, event)) {
+                    when (val answer = producer.inputs(context.values, event, graph.state.content)) {
                         is RuleAnswer.Ready -> answer.value
                         RuleAnswer.Pending -> null.also { pending = true }
                     } ?: continue
