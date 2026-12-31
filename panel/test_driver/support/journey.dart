@@ -103,13 +103,11 @@ final class Journey {
   Future<void> tap(String text) => _click(find.text(text));
 
   /// Opens the menu of who is signed in, which names them. Its button may show
-  /// only their picture, and no button until the panel knows them.
-  Future<void> openUserMenu() => _click(
-    find.descendant(
-      of: find.byType("UserMenu"),
-      matching: find.byType("Pressable"),
-    ),
-  );
+  /// only their picture, so it is found by its type and clicked in the middle.
+  ///
+  /// A finder inside another one, such as `find.descendant`, never reaches the
+  /// panel: on the web Flutter Driver sends it with its quotes broken.
+  Future<void> openUserMenu() => _click(find.byType("UserMenu"));
 
   /// Holds the panel control that reads [text] down until it acted, which
   /// takes the control away.
