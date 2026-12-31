@@ -253,6 +253,7 @@ void main() {
     );
     final descriptors = [
       skir.PresentationDescriptor(
+        pieces: false,
         id: exact,
         owner: skir.DeclarationOwner.defaultInstance,
         target: exactTarget,
@@ -260,6 +261,7 @@ void main() {
         priority: 10,
       ),
       skir.PresentationDescriptor(
+        pieces: false,
         id: base,
         owner: skir.DeclarationOwner.defaultInstance,
         target: baseTarget,
@@ -410,6 +412,7 @@ void main() {
         presentations: [
           ...original.presentations,
           skir.PresentationDescriptor(
+            pieces: false,
             id: tie,
             owner: skir.DeclarationOwner.defaultInstance,
             target: target,

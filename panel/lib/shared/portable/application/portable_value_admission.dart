@@ -115,12 +115,12 @@ final class _PortableValueInspector {
           problem(path, scalarProblem(scalar, value));
         }
       case skir.TypeUse_namedWrapper(value: final expectedNamed):
-        // Patch: a value under a type a resource declares is the realm's to
-        // judge, since this catalog holds only the published code snapshot.
-        if (expectedNamed.definition.typeId is skir.TypeId_contentWrapper ||
-            (value is skir.DataValue_namedWrapper &&
-                value.value.actualType.definition.typeId
-                    is skir.TypeId_contentWrapper)) {
+        // The Realm judges what content decides and nobody asked about here.
+        if (catalog.isOpen(expected) ||
+            value is skir.DataValue_namedWrapper &&
+                catalog.isOpen(
+                  skir.TypeUse.wrapNamed(value.value.actualType),
+                )) {
           return;
         }
         if (value is! skir.DataValue_namedWrapper) {

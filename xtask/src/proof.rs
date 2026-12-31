@@ -289,13 +289,13 @@ mod tests {
     }
 
     #[test]
-    fn a_new_file_a_deleted_file_and_a_harness_change_each_end_a_result() {
+    fn a_new_file_a_deleted_file_and_another_way_to_run_steps_each_end_a_result() {
         let root = repository();
         let mut seen = vec![fingerprint(&root)];
         for change in [
             |root: &TempRoot| root.write("panel/lib/new.dart", "a"),
             |root: &TempRoot| fs::remove_file(root.path("panel/lib/a.dart")).unwrap(),
-            |root: &TempRoot| root.write("xtask/src/main.rs", "a"),
+            |root: &TempRoot| root.write("xtask/src/graph.rs", "a"),
         ] {
             change(&root);
             let now = fingerprint(&root);

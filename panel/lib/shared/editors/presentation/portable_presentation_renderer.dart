@@ -48,6 +48,7 @@ part "portable_renderer/search_picker_shell.dart";
 part "portable_search_input.dart";
 part "portable_renderer/choice_inputs.dart";
 part "portable_renderer/temporal_inputs.dart";
+part "portable_renderer/undecided_input.dart";
 part "portable_renderer/number_steps.dart";
 part "portable_renderer/type_input.dart";
 part "portable_renderer/slider_input.dart";
@@ -151,6 +152,12 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
       childScope,
     ),
     skir.PresentationElement_partWrapper(:final value) => _renderPart(
+      value,
+      childScope,
+    ),
+    // It is there for the layout that asks for it.
+    skir.PresentationElement_partValueWrapper() => const SizedBox.shrink(),
+    skir.PresentationElement_partReadWrapper(:final value) => _renderPartRead(
       value,
       childScope,
     ),
@@ -362,6 +369,12 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
       value,
       childScope,
     ),
+    skir.PresentationElement_resourceGroundWrapper(:final value) =>
+      _renderResourceGround(context, value, childScope),
+    skir.PresentationElement_resourceMarkWrapper(:final value) =>
+      _renderResourceMark(value, childScope),
+    skir.PresentationElement_resourceLabelWrapper(:final value) =>
+      _renderResourceLabel(value, childScope),
     skir.PresentationElement_sizeWrapper(:final value) => _renderSize(
       value,
       childScope,

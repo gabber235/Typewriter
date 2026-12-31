@@ -6,7 +6,7 @@ import com.typewritermc.discovery.Authoring
 import com.typewritermc.elements.Annotation
 import com.typewritermc.elements.tintedGround
 import com.typewritermc.expression.accent
-import com.typewritermc.expression.label
+import com.typewritermc.expression.name
 import com.typewritermc.library.GraphPage
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.asPresentationColor
@@ -38,6 +38,6 @@ data class SyntheticStage(
 object SyntheticStageLook : Authoring {
     val read =
         SyntheticStageDefinition.presentation(roles = setOf(PresentationRole.ITEM)) {
-            tintedGround(appearance.accent.asPresentationColor()) { text(appearance.label) }
+            tintedGround(appearance.accent.asPresentationColor()) { text(appearance.name) }
         }
 }

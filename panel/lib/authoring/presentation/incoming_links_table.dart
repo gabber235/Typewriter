@@ -233,8 +233,10 @@ final class _LinkCell extends HookWidget {
           child: switch (item) {
             final item? => AuthoredResourceInspection(
               resource: link.link.source,
-              part: link.valueAt(item).path.field("value"),
-              partName: name,
+              part: ResourcePart(
+                link.valueAt(item).path.field("value"),
+                name: name,
+              ),
               workspace: binding.workspace,
               commands: commands,
               openResource: openResource,

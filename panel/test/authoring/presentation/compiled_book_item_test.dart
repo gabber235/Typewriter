@@ -77,7 +77,8 @@ void main() {
       matching: find.byType(SurfaceContainer),
     );
     expect(
-      tester.widget<SurfaceContainer>(cover.first).decoration.color,
+      (tester.widget<SurfaceContainer>(cover.first).decoration as BoxDecoration)
+          .color,
       appearance.accentColor,
     );
     expect(tester.takeException(), isNull);

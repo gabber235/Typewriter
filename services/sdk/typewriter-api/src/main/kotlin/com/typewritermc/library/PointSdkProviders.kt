@@ -3,13 +3,13 @@ package com.typewritermc.library
 import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.authoring.defaultLabel
 import com.typewritermc.discovery.Authoring
-import com.typewritermc.elements.entryNode
-import com.typewritermc.expression.accent
-import com.typewritermc.expression.icon
-import com.typewritermc.expression.label
+import com.typewritermc.elements.cardWords
+import com.typewritermc.expression.kind
 import com.typewritermc.expression.name
 import com.typewritermc.expression.shortcuts.orIfBlank
 import com.typewritermc.expression.shortcuts.trim
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.summary
 import skirout.editor.v1.catalog.PresentationRole
 
 /** Every inlet and outlet names itself. */
@@ -21,8 +21,14 @@ object PointNaming : PointDisplay {
 object PointGraphNodePresentation : Authoring {
     val pointView =
         PointDefinition.presentation(roles = setOf(PresentationRole.ITEM)) {
-            entryNode(title = appearance.label, icon = appearance.icon, accent = appearance.accent)
+            resourceGround {
+                cardWords(icon = { resourceMark() }, label = { resourceLabel(appearance.name) })
+            }
         }
+}
+
+object PointAbout : Authoring {
+    val about = PointDefinition.about { summary(appearance.kind) }
 }
 
 object InletInspectorPresentation : Authoring {

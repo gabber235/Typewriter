@@ -14,7 +14,7 @@ use clap::Args;
 use crate::graph::{self, Area};
 use crate::lock::HeavyTurn;
 use crate::process::{self, Group};
-use crate::{Context, display, generate, gradle, spare, unit_tests};
+use crate::{Context, display, generate, gradle, panel, spare, unit_tests};
 
 #[derive(Args)]
 pub struct TestArgs {
@@ -99,11 +99,11 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
     let mut failed = 0;
     let total = runs.len();
     for (runner, selections) in runs {
+        let mut lock = HeavyTurn::acquire(runner.turn())?;
         let (cwd, program, arguments) =
             invocation(ctx, &runner, &selections, args.name.as_deref())?;
         let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
         let mut command = ctx.tool(&cwd, program, &arguments);
-        let mut lock = HeavyTurn::acquire(runner.turn())?;
         // Created under the lock, since another run in this worktree writes the same file.
         let log = logs.join("test.log");
         let output = File::create(&log)?;
@@ -205,15 +205,18 @@ fn invocation(
 ) -> Result<(String, &'static str, Vec<String>)> {
     Ok(match runner {
         Runner::Flutter(package) => {
-            let mut arguments = vec!["test".to_owned(), graph::PANEL_TEST_CONCURRENCY.to_owned()];
+            let files: Vec<_> = selections
+                .iter()
+                .filter_map(|selection| match selection {
+                    Selection::Path(path) => Some(path.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let mut arguments = vec!["test".to_owned(), panel::test_concurrency(&files)];
             if let Some(name) = name {
                 arguments.extend(["--plain-name".to_owned(), name.to_owned()]);
             }
-            for selection in selections {
-                if let Selection::Path(path) = selection {
-                    arguments.push(path.clone());
-                }
-            }
+            arguments.extend(files.into_iter().map(str::to_owned));
             ((*package).to_owned(), "flutter", arguments)
         }
         Runner::Gradle => {
@@ -369,14 +372,17 @@ mod tests {
         root.write("panel/test/a_test.dart", "");
         root.write("panel/test/b/c_test.dart", "");
         root.write("panel/widgetbook/test/w_test.dart", "");
-        assert_eq!(
-            command(
-                &root,
-                &["panel/test/a_test.dart", "panel/test/b"],
-                Some("opens it")
-            ),
-            "panel$ flutter test --concurrency=4 --plain-name opens it test/a_test.dart test/b"
+        let mixed = command(
+            &root,
+            &["panel/test/a_test.dart", "panel/test/b"],
+            Some("opens it"),
         );
+        let workers = mixed
+            .strip_prefix("panel$ flutter test --concurrency=")
+            .unwrap()
+            .strip_suffix(" --plain-name opens it test/a_test.dart test/b")
+            .unwrap();
+        assert!(workers.parse::<u64>().unwrap() > 0);
         assert_eq!(
             command(&root, &["panel/widgetbook/test/w_test.dart"], None),
             "panel/widgetbook$ flutter test --concurrency=4 test/w_test.dart"

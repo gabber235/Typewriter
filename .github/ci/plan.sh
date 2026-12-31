@@ -1,42 +1,29 @@
 #!/usr/bin/env bash
-# Decides what a pull request runs from what it changes, on standard input as `git diff --name-status
-# --no-renames` prints it. Prints `parts`, a JSON list of the parts of `cargo xtask ready` that the change
-# can touch, and `edits-list`, which is true when it changes or removes a file only the night writes.
+# Decides what a run does from what the change touches, on standard input as `git diff --name-status
+# --no-renames` prints it. Prints `parts`, a JSON list of parts of `cargo xtask ready`, and `edits-list`,
+# which is true when the change edits or removes a file only the night writes.
 #
-# A draft ($DRAFT) runs no part. A run started by hand has no change to read ($EVERY) and runs them all.
+# A pull request runs the quick part: whoever made it already ran the rest with `cargo xtask ready`. A
+# draft ($DRAFT) runs none. After a merge, and when started by hand ($EVERY), every part runs.
 set -euo pipefail
 
-declare -A wanted=()
-want() { for part in "$@"; do wanted[$part]=1; done; }
-every=(fast kotlin panel rust journeys-browser journeys-game)
-
+parts=()
 edits_list=false
-[[ ${EVERY:-false} != true ]] || want "${every[@]}"
 while IFS=$'\t' read -r status file; do
+  [[ -n $file ]] || continue
   case $file in
     harness/short-list.toml | harness/quarantine.toml) [[ $status == A ]] || edits_list=true ;;
   esac
   case $file in
     # The site's Markdown is its source.
-    documentation/*) want fast ;;
+    documentation/*) parts=(fast) ;;
     # Any other Markdown documents the code.
     *.md) ;;
-    # The harness, the toolchain, CI, and the protocol, which every part compiles.
-    xtask/* | harness/* | .cargo/* | .github/* | devenv.* | nix/* | skir-src/* | skir.yml | package.json | bun.lock | services/protocol/*)
-      want "${every[@]}"
-      ;;
-    services/*) want fast kotlin journeys-browser journeys-game ;;
-    backend/*) want fast rust journeys-browser journeys-game ;;
-    panel/*) want fast panel journeys-browser ;;
-    rules/* | rule-tests/* | sgconfig.yml | commit-scopes.json | secretspec.toml) want fast ;;
+    *) parts=(fast) ;;
   esac
 done
 
-parts=()
-if [[ ${DRAFT:-false} != true ]]; then
-  for part in "${every[@]}"; do
-    [[ -z ${wanted[$part]:-} ]] || parts+=("$part")
-  done
-fi
+[[ ${DRAFT:-false} != true ]] || parts=()
+[[ ${EVERY:-false} != true ]] || parts=(fast kotlin panel rust journeys-browser journeys-game)
 echo "parts=$(jq -cn '$ARGS.positional' --args "${parts[@]}")"
 echo "edits-list=$edits_list"

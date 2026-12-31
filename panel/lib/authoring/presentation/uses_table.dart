@@ -106,8 +106,13 @@ final class _UseColumn extends HookWidget {
             AuthoredResourceInspection(
               key: ValueKey(use),
               resource: use,
-              part: editorRootPath.field("values").field(field.value),
-              partName: "${document.nameOf(field)} of ${document.nameOf(use)}",
+              part: ResourcePart(
+                editorRootPath.field("values").field(field.value),
+                name: "${document.nameOf(field)} of ${document.nameOf(use)}",
+                leftOut: document.mayLeaveToBook(field, book: binding.resource)
+                    ? "The book's own value counts here"
+                    : null,
+              ),
               workspace: binding.workspace,
               commands: commands,
               openResource: openResource,

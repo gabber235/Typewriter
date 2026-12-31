@@ -5,13 +5,24 @@ import com.typewritermc.dsl.TypewriterDsl
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.MayBeMissing
+import com.typewritermc.expression.and
 import com.typewritermc.expression.call
+import com.typewritermc.expression.conditional
+import com.typewritermc.expression.eq
 import com.typewritermc.expression.field
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.operations.PortableOperationCatalog
 import com.typewritermc.expression.orElse
+import com.typewritermc.expression.shortcuts.countOf
+import com.typewritermc.expression.shortcuts.endsWith
 import com.typewritermc.expression.shortcuts.isNotNull
+import com.typewritermc.expression.shortcuts.lift
+import com.typewritermc.expression.shortcuts.removePrefix
+import com.typewritermc.expression.shortcuts.removeSuffix
+import com.typewritermc.expression.shortcuts.startsWith
+import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.VarComputedDefinition
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.ResourceIdDefinition
@@ -190,6 +201,34 @@ fun <V, C> PresentationInput<Var<V, C>, *>.plainValue(): PlainValue<V> {
     val arguments = requireNotNull(expected as? TypeTemplate.NamedWrapper).value.arguments
     val plain = VarValueDefinition.id.template(arguments)
     return PlainValue(binding, arguments.first(), call(PortableOperationCatalog.VALUE_CAST, read(), typeArguments = listOf(plain)))
+}
+
+/**
+ * What a creator wrote here: the plain value as [text] tells it, or the source of the formula that computes it. A formula
+ * that is only a text counts as that text.
+ */
+fun <V, C> PresentationInput<Var<V, C>, *>.written(
+    text: (Expr<V, MayBeMissing>) -> Expr<String, MayBeMissing>,
+): Expr<String, MayBeMissing> {
+    val plain = plainValue()
+    return conditional(plain.isPlain, then = text(plain.value), otherwise = formulaSource())
+}
+
+/** The source of the formula that computes this variable, which is missing for a plain value. */
+fun <V, C> PresentationInput<Var<V, C>, *>.formulaSource(): Expr<String, MayBeMissing> {
+    val arguments = requireNotNull(expected as? TypeTemplate.NamedWrapper).value.arguments
+    val computed =
+        call<Var.Computed<V, C>?, MayBeMissing>(
+            PortableOperationCatalog.VALUE_CAST,
+            read(),
+            typeArguments = listOf(VarComputedDefinition.id.template(arguments)),
+        )
+    return computed.field<Formula>("formula").field<String>("source").withoutQuotes()
+}
+
+private fun Expr<String, MayBeMissing>.withoutQuotes(): Expr<String, MayBeMissing> {
+    val onlyText = startsWith("\"").and(endsWith("\"")).and(countOf("\"") eq literal(2).lift())
+    return conditional(onlyText, then = removePrefix("\"").removeSuffix("\""), otherwise = this)
 }
 
 /** Inserts [value] after the item [item] of this list, or first when [item] is null. */

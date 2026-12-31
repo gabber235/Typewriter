@@ -1,16 +1,28 @@
 package com.typewritermc.engine.audiences
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
+import com.typewritermc.elements.canvasCard
+import com.typewritermc.elements.outline
 import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.pages.ChainEntry
 import com.typewritermc.engine.pages.ManifestEntry
 import com.typewritermc.engine.pages.ManifestPage
 import com.typewritermc.events.PlayerContext
+import com.typewritermc.expression.shortcuts.plus
+import com.typewritermc.expression.size
+import com.typewritermc.expression.toText
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
 import com.typewritermc.live.DecidesLive
 import com.typewritermc.live.LiveNeeds
+import com.typewritermc.presentation.PresentationEdgeLength.Share
+import com.typewritermc.presentation.PresentationShape
+import com.typewritermc.presentation.about
+import com.typewritermc.presentation.edge
+import com.typewritermc.presentation.formulaSource
+import com.typewritermc.presentation.summary
 import com.typewritermc.types.Many
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
@@ -90,4 +102,30 @@ interface AudienceTreeContract : LiveNeeds {
     interface Parent : Many<AudienceEntry>
 
     interface Child : Many<AudienceChild>
+}
+
+/** A folder with a tab: something that holds players. */
+private val folder =
+    PresentationShape(
+        top =
+            edge {
+                straight(Share(0.42, atMost = 96.0))
+                curve(depth = 7.0, length = 16.0)
+                straight()
+            },
+    )
+
+object AudienceCard : Authoring {
+    val card = AudienceEntryDefinition.canvasCard { outline(folder) }
+}
+
+object FormulaAudienceAbout : Authoring {
+    val about = FormulaAudienceEntryDefinition.about { summary(criterion.input.formulaSource()) }
+}
+
+object TriggerAudienceAbout : Authoring {
+    val about =
+        TriggerAudienceEntryDefinition.about {
+            summary(expressions.onEnter.size.toText() + " on enter, " + expressions.onExit.size.toText() + " on leave")
+        }
 }

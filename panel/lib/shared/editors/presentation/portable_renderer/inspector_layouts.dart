@@ -270,7 +270,29 @@ extension _PortableInspectorRendering on PortablePresentationNodeRenderer {
         .withMaterialContext(selected.material)
         .withAuthoredLayout(selected.body, startInspector: false)
         .copyWith(activeParts: {...childScope.activeParts, active});
-    return PortablePresentationNodeRenderer(node: selected.body, scope: nested);
+    return PortablePresentationNodeRenderer(
+      node: selected.body,
+      scope: nested,
+      fillAvailableSpace: fillAvailableSpace,
+    );
+  }
+
+  Widget _renderPartRead(
+    skir.PresentationPartReadElement element,
+    PortablePresentationScope childScope,
+  ) {
+    final (:value, :problem) = childScope.about(element.key);
+    if (problem != null) return _diagnostic(problem);
+    if (value == null) return const SizedBox.shrink();
+    return PortablePresentationNodeRenderer(
+      node: element.child,
+      scope: childScope.declare(
+        element.binding,
+        value,
+        authoredOrigin: node.nodeId,
+      ),
+      fillAvailableSpace: fillAvailableSpace,
+    );
   }
 
   Widget? _renderInheritedInspector(

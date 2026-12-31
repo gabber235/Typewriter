@@ -400,7 +400,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     return record == null
         ? null
         : checked.positionAt(
-            record.configuration,
+            checked.heldBy(at.resource, record.configuration),
             at.path,
             skir.DataValue.createRecord(fields: record.fields),
           );
@@ -891,14 +891,22 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
   PortablePresentationScope forResourcePresentation(
     PortableResourceProjection projected,
     SelectedEditorPresentation selected,
-  ) {
+  ) => forResource(projected, selected).withMaterial(selected.material);
+
+  /// The scope of [projected] itself, before any presentation of it.
+  PortablePresentationScope forResource(
+    PortableResourceProjection projected, [
+    SelectedEditorPresentation? selected,
+  ]) {
     final location = skir.ValueLocation(
       resource: projected.resource,
       path: editorRootPath,
     );
     return PortablePresentationScope(
       bindings: {
-        for (final input in selected.material.dependencies.contextInputs)
+        for (final input
+            in selected?.material.dependencies.contextInputs ??
+                const <skir.PresentationContextInput>[])
           input.binding.id: ?bindings[input.binding.id],
         presentationSubjectIdentifierBindingId: projected.resource
             .toExpressionBinding(),
@@ -927,13 +935,13 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
       resourceDiagnostics: resourceDiagnostics,
       resource: projected.resource,
       searchHistoryNamespace: searchHistoryNamespace,
-      role: selected.resolvedRole,
-      initialPresentationIds: {selected.material.provider},
+      role: selected?.resolvedRole,
+      initialPresentationIds: {?selected?.material.provider},
       openResource: openResource,
       routedResource: this.routedResource,
       host: host,
       hostContext: hostContext,
-    ).withMaterial(selected.material);
+    );
   }
 }
 
@@ -955,17 +963,6 @@ extension _PortableNamedIdentity on skir.DataValue? {
       actualType: current.value.actualType,
       payload: current.value.payload.preservingNamedIdentity(payload),
     );
-  }
-}
-
-/// What a value is once it is there.
-extension PortableNullableTypeUse on skir.TypeUse? {
-  skir.TypeUse? get withoutNullableWrappers {
-    var current = this;
-    while (current is skir.TypeUse_nullableWrapper) {
-      current = current.value.value;
-    }
-    return current;
   }
 }
 
