@@ -67,6 +67,7 @@ import com.typewritermc.realm.storage.StoredRepository
 import com.typewritermc.realm.storage.address
 import com.typewritermc.realm.storage.encodeTrail
 import com.typewritermc.realm.storage.inTransaction
+import com.typewritermc.realm.storage.startLinks
 import com.typewritermc.realm.storage.transactionAdmission
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmWire
@@ -107,6 +108,7 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.nondeterministic.eventually
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -556,12 +558,8 @@ val RealmLifecycleTest by testSuite {
 
                     lateinit var left: Pair<Int, String?>
                     var stock: DataValue? = null
-                    val place =
-                        catalog.activate("reader").lease.let { lease ->
-                            StoredCodec(lease.checked, lease.nativeBindings)
-                                .wire(variableValue(ResourceIdentity<Variable<Unit, Int>>(rotations), Unit).place)
-                                .address()
-                        }
+                    val codec = catalog.activate("reader").lease.let { StoredCodec(it.checked, it.nativeBindings) }
+                    val place = codec.wire(variableValue(ResourceIdentity<Variable<Unit, Int>>(rotations), Unit).place).address()
                     fixture.beforeDatabaseCloses = {
                         left = stored.slots(setOf(schedule)).size + stored.work(10).size to stored.publication()
                         stock = stored.get(place)?.let(DataValue.serializer::fromJson)
@@ -570,6 +568,7 @@ val RealmLifecycleTest by testSuite {
                     // Workers that are stopped before the release are gone by then, and nobody finishes the moment.
                     delay(500.milliseconds)
                     database.setTrail(encodeTrail(emptySet()))
+                    eventually(4.seconds) { stored.startLinks(codec) shouldHaveSize 1 }
 
                     val publication = deleted.await()
                     stop.join()

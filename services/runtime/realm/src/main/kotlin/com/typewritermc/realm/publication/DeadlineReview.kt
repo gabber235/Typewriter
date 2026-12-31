@@ -3,6 +3,7 @@ package com.typewritermc.realm.publication
 import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.CompiledArtifact
 import com.typewritermc.events.CalendarSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberDefinition
@@ -17,6 +18,8 @@ import com.typewritermc.realm.checking.contentOfDeadline
 import com.typewritermc.realm.storage.CalendarSubscription
 import com.typewritermc.realm.storage.DeadlineSubscription
 import com.typewritermc.realm.storage.StoredRepository
+import com.typewritermc.realm.storage.waiting
+import com.typewritermc.stored.StoredCodec
 import com.typewritermc.types.Resource
 import com.typewritermc.types.catalog.mapTypeUses
 import com.typewritermc.types.field
@@ -39,12 +42,16 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toKotlinInstant
 
 /** What a release means for what waits for a moment, and the subscriptions it keeps. */
 internal class DeadlineAssessment(
     val findings: List<Diagnostic>,
     val kept: Set<String>,
+    /** Looks whether a server still has to start the links of a moment that just was, of an event that goes. */
+    val linksWait: () -> Boolean,
     /** Looks which events that go are waited for now, since a value can start to wait after the review. */
     val stillWaiting: suspend () -> List<Diagnostic>,
 )
@@ -55,11 +62,12 @@ internal class DeadlineAssessment(
  * through a definition or a reference, looks at values that are already stored, and can run for them at once, so the
  * creator is told how many there are.
  *
- * An event on a schedule can always go. The release then waits for the moment that it is running.
+ * An event on a schedule can always go. The release then waits for the moment that it is running, and for its links.
  */
 internal class DeadlineReview(
     private val stored: StoredRepository,
     private val published: PublishedExecution,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
     /** The jobs that blocked the last review, by their subscription. */
     private val blocking = MutableStateFlow(emptyMap<String, Int>())
@@ -84,11 +92,25 @@ internal class DeadlineReview(
     ): T = stored.holdSchedules(kept, release)
 
     /**
-     * Waits until no event outside [kept] is running a moment, but no longer than [LIMIT], since one that always fails
-     * would never be done.
+     * Waits until no event that goes with [release] is running a moment, and a server started the links of its last one. It
+     * takes no longer than [LIMIT], since a moment that always fails would never be done and maybe no server is on.
      */
-    suspend fun awaitMoments(kept: Set<String>) {
-        withTimeoutOrNull(LIMIT) { stored.schedulesRest(kept).first { it } }
+    suspend fun awaitMoments(release: DeadlineAssessment) {
+        withTimeoutOrNull(LIMIT) { stored.schedulesRest(release.kept).first { it && !release.linksWait() } }
+    }
+
+    /**
+     * Whether links of an event on a schedule outside [kept] wait for a server. One that is on takes them well within
+     * [LIMIT], so older ones do not count. Only an event on a schedule has a next moment.
+     */
+    private fun linksWait(
+        codec: StoredCodec,
+        kept: Set<String>,
+    ): Boolean {
+        val since = clock.instant().toKotlinInstant() - LIMIT
+        val fresh = stored.waiting(codec).filter { it.at >= since }
+        val going = fresh.mapTo(linkedSetOf()) { CalendarSubscription(ResourceIdentity<Entry>(it.event, it.path)).encoded } - kept
+        return stored.slots(going).isNotEmpty()
     }
 
     /**
@@ -105,7 +127,12 @@ internal class DeadlineReview(
         val left = waiting().filterKeys { it !in candidates.kept }
         blocking.value = left
         val released = if (left.isEmpty() && candidates.subscriptions.isEmpty()) emptyMap() else released(selected, compiled)
-        return DeadlineAssessment(candidates.stillWaiting(left, released) + candidates.moved(released), candidates.kept) {
+        val codec = StoredCodec(view.catalog.checked, view.catalog.nativeBindings)
+        return DeadlineAssessment(
+            candidates.stillWaiting(left, released) + candidates.moved(released),
+            candidates.kept,
+            linksWait = { linksWait(codec, candidates.kept) },
+        ) {
             val now = waiting().filterKeys { it !in candidates.kept }
             if (now.isEmpty()) emptyList() else candidates.stillWaiting(now, released(selected, compiled))
         }

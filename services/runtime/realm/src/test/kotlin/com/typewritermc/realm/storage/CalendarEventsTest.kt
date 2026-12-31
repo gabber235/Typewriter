@@ -58,8 +58,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import skirout.editor.v1.publication.EngineImplementationInputs
 import skirout.editor.v1.publication.PublicationState
 import skirout.editor.v1.type_catalog.AuthoringRecord
@@ -69,6 +71,7 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TestTimeSource
@@ -113,9 +116,10 @@ private class MarketRealm(
     val store = fixture.stored
     private var runtime = start()
 
+    private val codec = StoredCodec(lease.checked, lease.nativeBindings)
+
     /** The schedules alone, which start work without anyone doing it. */
-    val calendars =
-        CalendarEvents(store, StoredCodec(lease.checked, lease.nativeBindings), lease, fixture.clock, fixture.execution::load)
+    val calendars = CalendarEvents(store, codec, lease, fixture.clock, fixture.execution::load)
 
     private fun start() = StoredRuleRuntime(store, lease, published = fixture.execution::load, clock = fixture.clock)
 
@@ -181,7 +185,13 @@ private class MarketRealm(
     }
 
     /** The links that wait for a server. */
-    fun waiting() = store.waiting(StoredCodec(lease.checked, lease.nativeBindings))
+    fun waiting() = store.waiting(codec)
+
+    /** Does what is due, and then a server starts the links of that. */
+    suspend fun drainAndStart(): List<ResourceId> {
+        drain()
+        return store.startLinks(codec).map { it.event.toSkir() }
+    }
 
     val refusals: List<String> get() = store.refusals(10).map { it.reason }
 
@@ -466,7 +476,7 @@ val CalendarEventsTest by testSuite {
             time += 7.days
             admit()
             remove()
-            coroutineScope { publish { launch { drain() } } }.shouldBeInstanceOf<PublicationResult.Activated>()
+            coroutineScope { publish { launch { drainAndStart() } } }.shouldBeInstanceOf<PublicationResult.Activated>()
             held("rotations") shouldBe 1
             slot() shouldBe null
             store.work(10).shouldBeEmpty()
@@ -480,8 +490,57 @@ val CalendarEventsTest by testSuite {
             remove()
             time += 7.days
             admit()
-            coroutineScope { publish { launch { drain() } } }.shouldBeInstanceOf<PublicationResult.Activated>()
+            coroutineScope { publish { launch { drainAndStart() } } }.shouldBeInstanceOf<PublicationResult.Activated>()
             held("rotations") shouldBe 1
+            slot() shouldBe null
+        }
+    }
+
+    test("an event goes once a server started the links of its last moment") {
+        market("told") {
+            release(Market.WEEKLY)
+            after(7.days)
+            waiting() shouldHaveSize 1
+            remove()
+            var stood = false
+            var started: List<ResourceId> = emptyList()
+            coroutineScope {
+                publish {
+                    launch {
+                        // Long enough for a release that does not wait to be through.
+                        delay(500.milliseconds)
+                        stood = slot() != null
+                        started = drainAndStart()
+                    }
+                }
+            }.shouldBeInstanceOf<PublicationResult.Activated>()
+            stood shouldBe true
+            started shouldBe listOf(rotate)
+            slot() shouldBe null
+        }
+    }
+
+    test("an event goes at once when no server started the links of its last moment in time") {
+        market("missed") {
+            release(Market.WEEKLY)
+            after(7.days)
+            time += 10.seconds
+            remove()
+            withTimeoutOrNull(4.seconds) { publish() }.shouldBeInstanceOf<PublicationResult.Activated>()
+            slot() shouldBe null
+            waiting() shouldHaveSize 1
+        }
+    }
+
+    test("an event goes without the links of a moment that just was when no server takes them") {
+        market("unheard") {
+            release(Market.WEEKLY)
+            after(7.days)
+            remove()
+            withTimeoutOrNull(1.seconds) { publish() } shouldBe null
+            slot() shouldNotBe null
+            remove()
+            publish().shouldBeInstanceOf<PublicationResult.Activated>()
             slot() shouldBe null
         }
     }
@@ -555,7 +614,7 @@ val CalendarEventsTest by testSuite {
             time += 7.days
             admit()
             remove()
-            val blocked = coroutineScope { publish { launch { drain() } } }.shouldBeInstanceOf<PublicationResult.Blocked>()
+            val blocked = coroutineScope { publish { launch { drainAndStart() } } }.shouldBeInstanceOf<PublicationResult.Blocked>()
             blocked.blockers.all
                 .single()
                 .details

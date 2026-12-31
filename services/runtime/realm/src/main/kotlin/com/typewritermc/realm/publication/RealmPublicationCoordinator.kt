@@ -424,7 +424,7 @@ internal class RealmPublicationCoordinator(
                         prepared?.let(::updateForPrepared)
                     }
                     announce(PublicationState.ACTIVATING)
-                    deadlines.awaitMoments(kept)
+                    deadlines.awaitMoments(frozen.candidate.deadlines)
                     frozen.candidate.deadlines.stillWaiting().ifEmpty {
                         installed =
                             engine.activate(inputs) {
