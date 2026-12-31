@@ -53,6 +53,9 @@ pub(super) struct Used {
     pub cores: u64,
 }
 
+/// How the name of every `cargo xtask try` starts.
+pub const QUESTION: &str = "try ";
+
 /// How many measured turns say what the next one needs.
 const TURNS: usize = 10;
 /// With fewer, the next one may well take more than any of them.
@@ -66,16 +69,38 @@ const MOST_MARGIN_MB: u64 = 2 * 1024;
 const LEAST_MB: u64 = 512;
 
 /// What a run called `name` needs, by its last measured turns in `history`. None when there are none.
+///
+/// Every new question has a name nobody measured. It is taken for what the last questions took, with the
+/// wide margin and without a time, since the next one may do something else entirely.
 pub(super) fn need(history: &Path, name: &str) -> Option<Need> {
     let file = std::fs::File::open(history).ok()?;
-    let mut turns: Vec<Turn> = BufReader::new(file)
+    let turns: Vec<Turn> = BufReader::new(file)
         .lines()
         .map_while(Result::ok)
         // Written by an xtask that measured something else.
         .filter_map(|line| serde_json::from_str::<Turn>(&line).ok())
-        .filter(|turn| turn.name == name && turn.used.is_some())
+        .filter(|turn| turn.used.is_some())
         .collect();
-    let last = turns.split_off(turns.len().saturating_sub(TURNS));
+    let own: Vec<&Turn> = turns.iter().filter(|turn| turn.name == name).collect();
+    if !own.is_empty() || !name.starts_with(QUESTION) {
+        return need_after(&own, MARGIN);
+    }
+    let questions: Vec<&Turn> = turns
+        .iter()
+        .filter(|turn| turn.name.starts_with(QUESTION))
+        .collect();
+    if questions.len() < FEW_TURNS {
+        return None;
+    }
+    Some(Need {
+        millis: None,
+        ..need_after(&questions, WIDE_MARGIN)?
+    })
+}
+
+/// What a run needs after the last of `turns`, with `margin` once there are enough of them.
+fn need_after(turns: &[&Turn], margin: u64) -> Option<Need> {
+    let last = &turns[turns.len().saturating_sub(TURNS)..];
     let mut memory: Vec<u64> = last
         .iter()
         .filter_map(|it| Some(it.used?.memory_mb))
@@ -93,10 +118,10 @@ pub(super) fn need(history: &Path, name: &str) -> Option<Need> {
     let margin = if last.len() < FEW_TURNS {
         WIDE_MARGIN
     } else {
-        MARGIN
+        margin
     };
     // One that failed may have stopped early, so it only says what it had taken by then.
-    let whole: Vec<&Turn> = last.iter().filter(|it| it.passed != Some(false)).collect();
+    let whole: Vec<&&Turn> = last.iter().filter(|it| it.passed != Some(false)).collect();
     let mut cores: Vec<u64> = whole.iter().filter_map(|it| Some(it.used?.cores)).collect();
     cores.sort_unstable();
     let millis = || whole.iter().map(|it| it.held_millis);
@@ -634,6 +659,32 @@ mod tests {
                 cores,
             }),
         }
+    }
+
+    #[test]
+    fn a_question_nobody_asked_before_needs_what_the_last_questions_took() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = dir.path().join("heavy.jsonl");
+        let add = |turn: Turn| turn.append(&history).unwrap();
+        add(turn("generate", true, 60, 9000, 9));
+        add(turn("try 1", true, 60, 1000, 1));
+        add(turn("try 2", true, 20, 2000, 1));
+        assert_eq!(need(&history, "try new"), None, "two say too little");
+
+        add(turn("try 3", true, 300, 5000, 2));
+        let new = need(&history, "try new").unwrap();
+        assert_eq!((new.memory_mb, new.cores), (3000, 1));
+        assert_eq!(new.millis, None, "how long it takes stays unknown");
+        assert_eq!(
+            need(&history, "build"),
+            None,
+            "only a question is like the others"
+        );
+        assert_eq!(
+            need(&history, "try 3").unwrap().memory_mb,
+            5000 + 2048,
+            "its own turns count first"
+        );
     }
 
     #[test]
