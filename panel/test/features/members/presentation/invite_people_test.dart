@@ -199,6 +199,7 @@ void main() {
       expect(panel.container.read(selectionProvider), [id]);
       expect(SelectableScope.primaryFocusedId(), id);
     });
+    await panel.settle();
     expect(row("Lets one person ask to join"), findsOneWidget);
   });
 

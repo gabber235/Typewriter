@@ -138,6 +138,7 @@ extension ShowPresentation on WidgetTester {
     required PortablePresentationScope scope,
     Size size = const Size(200, 260),
     Color? surface,
+    bool motion = false,
   }) async {
     var interaction = const PresentationInteraction();
     late StateSetter update;
@@ -161,6 +162,7 @@ extension ShowPresentation on WidgetTester {
     );
     await showComponent(
       surface == null ? centered : Surface(color: surface, child: centered),
+      motion: motion,
     );
     return (next) => update(() => interaction = next);
   }

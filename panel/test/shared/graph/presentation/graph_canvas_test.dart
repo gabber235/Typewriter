@@ -61,7 +61,7 @@ void main() {
   testWidgets("far away a graph turns into shapes, and never stops halfway", (
     tester,
   ) async {
-    final panel = await tester.pumpFocusedNode("a");
+    final panel = await tester.pumpFocusedNode("a", motion: true);
     double detail() => tester
         .renderObject<RenderGraphSurface>(find.byType(GraphSurface))
         .detail;
@@ -327,8 +327,9 @@ void main() {
 
     Future<PanelDriver> pumpRoom(
       WidgetTester tester,
-      List<GraphElement> elements,
-    ) async {
+      List<GraphElement> elements, {
+      bool motion = false,
+    }) async {
       height = ValueNotifier(600);
       addTearDown(height.dispose);
       final panel = await tester.pumpPanel(
@@ -350,6 +351,7 @@ void main() {
             ),
           ),
         ),
+        motion: motion,
       );
       await panel.settle();
       return panel;
@@ -435,7 +437,7 @@ void main() {
       final panel = await pumpRoom(tester, [
         graphNode("a"),
         graphNode("b", x: 6, y: 4),
-      ]);
+      ], motion: true);
       await panel.graph.bring("a", const Offset(-30, 200));
       final finger = await tester.startGesture(
         room(tester).topLeft + const Offset(400, 60),
@@ -672,6 +674,7 @@ void main() {
           ),
         ),
       ),
+      motion: true,
     );
     await panel.settle();
     final graph = tester.getRect(find.byType(Graph));
@@ -747,6 +750,7 @@ void main() {
             ),
           ),
         ),
+        motion: true,
       );
       await panel.settle();
 

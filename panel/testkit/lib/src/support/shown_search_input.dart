@@ -203,7 +203,11 @@ final class SearchInputScenario {
 
   /// Shows the search [width] wide above a following button, through
   /// [ShowComponent.showComponent].
-  Future<PanelDriver> show(WidgetTester tester, {double width = 360}) async {
+  Future<PanelDriver> show(
+    WidgetTester tester, {
+    double width = 360,
+    bool motion = false,
+  }) async {
     final host = BoundPresentationHost(
       readOnly: readOnly,
       candidates: candidates,
@@ -265,6 +269,7 @@ final class SearchInputScenario {
           ),
         ),
       ),
+      motion: motion,
     );
   }
 }

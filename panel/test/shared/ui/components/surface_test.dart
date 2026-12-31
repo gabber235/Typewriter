@@ -192,6 +192,7 @@ void main() {
             ),
           ),
         ),
+        motion: true,
       );
       update(() => fill = Colors.white);
       await tester.pump();

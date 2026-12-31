@@ -87,10 +87,11 @@ void main() {
   testWidgets("half a token is never sent, and saying so moves nothing", (
     tester,
   ) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada, organization: acme),
-      servicesService(),
-    ], settle: false);
+    final panel = await tester.pumpPanel(
+      [signedIn(ada, organization: acme), servicesService()],
+      settle: false,
+      motion: true,
+    );
     Future<void> passes() async {
       for (var frame = 0; frame < 10; frame++) {
         await tester.pump(const Duration(milliseconds: 100));
@@ -156,10 +157,11 @@ void main() {
   testWidgets("the typewriter looks for the token until the console has it", (
     tester,
   ) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada, organization: acme),
-      servicesService(),
-    ], settle: false);
+    final panel = await tester.pumpPanel(
+      [signedIn(ada, organization: acme), servicesService()],
+      settle: false,
+      motion: true,
+    );
     final added = panel.labeled("I added the plugin");
     await tester.eventually(() => expect(added, findsWidgets));
 

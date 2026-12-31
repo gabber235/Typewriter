@@ -26,9 +26,17 @@ extension StoryTester on WidgetTester {
     bool dark = false,
     Size window = desktopWindow,
     bool viewport = false,
+    bool? motion,
+    bool sleep = true,
     Duration run = const Duration(seconds: 1),
+    Duration frame = const Duration(milliseconds: 100),
   }) async {
     keepOffline();
+    if (motion == true) {
+      platformDispatcher.clearAccessibilityFeaturesTestValue();
+    } else if (motion == false) {
+      reduceMotion();
+    }
     view
       ..physicalSize = window
       ..devicePixelRatio = 1;
@@ -54,26 +62,34 @@ extension StoryTester on WidgetTester {
         ),
       ),
     );
-    await runStory(duration: run);
-    await _finishPresses(path);
+    await runStory(duration: run, frame: frame, sleep: sleep);
+    await _finishPresses(path, sleep: sleep);
     return PanelDriver(
       this,
       widget<PanelStage>(find.byType(PanelStage).first).world,
     );
   }
 
-  Future<void> _finishPresses(String path) async {
+  Future<void> _finishPresses(String path, {required bool sleep}) async {
     final pressed = find.byType(PressedAtStart);
     if (pressed.evaluate().isEmpty) return;
     List<Press> waiting() => state<PressedAtStartState>(pressed.first).waiting;
     if (waiting().isEmpty) return;
     for (var tries = 0; waiting().isNotEmpty; tries++) {
-      if (tries == 50) {
+      if (tries == 80) {
         throw TestFailure("$path never showed ${waiting().first.name}");
       }
-      await runStory(duration: const Duration(milliseconds: 100));
+      await runStory(duration: const Duration(milliseconds: 100), sleep: sleep);
     }
-    await runStory();
+    await runStory(
+      duration: sleep
+          ? const Duration(seconds: 1)
+          : const Duration(milliseconds: 200),
+      frame: sleep
+          ? const Duration(milliseconds: 100)
+          : const Duration(milliseconds: 200),
+      sleep: sleep,
+    );
   }
 
   /// Lets a story run for [duration] of test time, one [frame] at a time.
@@ -83,10 +99,15 @@ extension StoryTester on WidgetTester {
   Future<void> runStory({
     Duration duration = const Duration(seconds: 1),
     Duration frame = const Duration(milliseconds: 100),
+    bool sleep = true,
   }) async {
-    // The engine reads pictures outside of the test's time, in several steps
-    // that a wait of nothing at all can miss.
-    await runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    if (sleep) {
+      // The engine reads pictures outside of the test's time, in several steps
+      // that a wait of nothing at all can miss.
+      await runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+    }
     for (var waited = Duration.zero; waited < duration; waited += frame) {
       await pump(frame);
     }
@@ -142,16 +163,18 @@ Future<void> loadStoryFonts() async {
 }
 
 /// The knob values to render besides the initial ones: each other option of
-/// each choice knob alone, the other knobs left at their initial values, and
-/// all of that again in each other window of a story with a Window knob, since
-/// the panel lays its states out differently there.
+/// each choice knob alone, with the other knobs left at their initial values.
+/// Full runs also render each other option in every other window of a story
+/// with a Window knob, since the panel lays its states out differently there.
 List<Map<String, String>> storyVariants(Iterable<Knob> knobs) {
   final others = [
     for (final knob in knobs)
       for (final field in knob.fields)
         for (final option in _otherOptions(field)) (field.name, option),
   ];
-  final windows = others.where((other) => other.$1 == "Window");
+  final windows = Cases.now == Cases.full
+      ? others.where((other) => other.$1 == "Window")
+      : const <(String, String)>[];
   return [
     for (final (name, option) in others) {name: option},
     for (final (window, size) in windows)

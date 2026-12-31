@@ -15,12 +15,16 @@ void main() {
   final request = named(": The keeper's request");
   final welcome = named(": welcome");
 
-  Future<PanelDriver> open(WidgetTester tester, skir.ResourceId page) async {
+  Future<PanelDriver> open(
+    WidgetTester tester,
+    skir.ResourceId page, {
+    bool motion = true,
+  }) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       exampleRealm(),
       window(const Size(1600, 1000)),
-    ]);
+    ], motion: motion);
     await panel.openSurface(page);
     await panel.settle();
     return panel;
@@ -57,8 +61,11 @@ void main() {
 
   /// Takes the card "Welcome" along to another page, which is kept at
   /// 1, and tells where the card was.
-  Future<(PanelDriver, TestGesture, Rect)> carry(WidgetTester tester) async {
-    final panel = await open(tester, request);
+  Future<(PanelDriver, TestGesture, Rect)> carry(
+    WidgetTester tester, {
+    bool motion = true,
+  }) async {
+    final panel = await open(tester, request, motion: motion);
     await panel.graph.shiftPress(LogicalKeyboardKey.digit1);
     await panel.openSurface(arrival);
     await panel.settle();
@@ -169,10 +176,7 @@ void main() {
   testWidgets("without motion the card is beside the names at once", (
     tester,
   ) async {
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    final (panel, drag, _) = await carry(tester);
+    final (panel, drag, _) = await carry(tester, motion: false);
     await drag.moveTo(tester.getCenter(inTree("Arrival at the quay")));
     await tester.pump();
     await tester.pump();

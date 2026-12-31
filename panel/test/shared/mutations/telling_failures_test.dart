@@ -117,6 +117,7 @@ void main() {
           ),
         ),
       ),
+      motion: true,
     );
     await tester.tap(find.text("Send"));
     await tester.pump();

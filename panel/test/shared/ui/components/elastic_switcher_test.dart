@@ -27,6 +27,7 @@ void main() {
         builder: (context, value, _) =>
             ElasticSwitcher(child: value ? _second : _first),
       ),
+      motion: true,
     );
     expect(find.text("First"), findsOneWidget);
     expect(find.text("Second"), findsNothing);
@@ -50,6 +51,7 @@ void main() {
         builder: (context, value, _) =>
             ElasticSwitcher(child: value ? _second : _first),
       ),
+      motion: true,
     );
     expect(tester.getSize(find.byType(ElasticSwitcher)), _small);
 

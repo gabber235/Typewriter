@@ -46,6 +46,7 @@ void main() {
           ),
         ),
       ),
+      motion: true,
     );
 
     await panel.tapOn(find.text("Three"));

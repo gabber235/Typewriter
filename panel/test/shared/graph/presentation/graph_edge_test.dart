@@ -8,7 +8,7 @@ void main() {
     final (:panel, moves: _, resizes: _) = await tester.pumpCommittingGraph([
       graphNode("held", x: 5, y: 5, body: const DraggableGraphNode("held")),
       graphNode("other", x: 7, y: 6),
-    ]);
+    ], motion: true);
     final gesture = await panel.graph.grab("held");
     await gesture.moveBy(const Offset(0, 25));
     await tester.pump();

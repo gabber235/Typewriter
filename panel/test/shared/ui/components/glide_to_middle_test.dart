@@ -11,30 +11,34 @@ void main() {
   Finder row(int index) => find.byKey(ValueKey(index));
 
   /// 30 rows of 50 in a list of 300, of which [over] can cover a part.
-  Future<PanelDriver> show(WidgetTester tester, {Widget? over}) =>
-      tester.pumpPanel(
-        const [],
-        at: PanelLocation.component(
-          Center(
-            child: SizedBox(
-              width: 200,
-              height: 300,
-              child: Stack(
-                children: [
-                  ListView.builder(
-                    controller: scroll,
-                    itemExtent: 50,
-                    itemCount: 30,
-                    itemBuilder: (context, index) =>
-                        _Row(key: ValueKey(index), label: "$index"),
-                  ),
-                  ?over,
-                ],
+  Future<PanelDriver> show(
+    WidgetTester tester, {
+    Widget? over,
+    bool motion = false,
+  }) => tester.pumpPanel(
+    const [],
+    at: PanelLocation.component(
+      Center(
+        child: SizedBox(
+          width: 200,
+          height: 300,
+          child: Stack(
+            children: [
+              ListView.builder(
+                controller: scroll,
+                itemExtent: 50,
+                itemCount: 30,
+                itemBuilder: (context, index) =>
+                    _Row(key: ValueKey(index), label: "$index"),
               ),
-            ),
+              ?over,
+            ],
           ),
         ),
-      );
+      ),
+    ),
+    motion: motion,
+  );
 
   double middleOf(WidgetTester tester, int index) =>
       tester.getCenter(row(index)).dy -
@@ -95,7 +99,7 @@ void main() {
   testWidgets("fast keys make one smooth way without a jump or a stop", (
     tester,
   ) async {
-    final panel = await show(tester);
+    final panel = await show(tester, motion: true);
     await panel.tapOn(row(4));
 
     final steps = <double>[];

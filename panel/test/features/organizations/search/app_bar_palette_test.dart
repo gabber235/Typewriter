@@ -54,7 +54,7 @@ void main() {
 
   testWidgets("the first frame may take long, the motion still starts at its "
       "beginning and builds nothing again", (tester) async {
-    await tester._showRealm();
+    await tester._showRealm(motion: true);
     final rested = tester.getRect(_workspace).top;
     await tester.tap(find.byType(PrimarySearchButton));
     await tester.pump();
@@ -305,8 +305,8 @@ Future<List<String>> _rebuiltDuring(Future<void> Function() act) async {
 }
 
 extension on WidgetTester {
-  Future<PanelDriver> _showRealm() => pumpPanel([
+  Future<PanelDriver> _showRealm({bool motion = false}) => pumpPanel([
     signedIn(ada, organization: acme),
     realm(tags: [tag("Red Dragon"), tag("Green Goblin")]),
-  ]);
+  ], motion: motion);
 }

@@ -5,12 +5,14 @@ import "package:typewriter_testkit/testing.dart";
 void main() {
   Future<PanelDriver> openInvite(
     WidgetTester tester,
-    FakeUserService service,
-  ) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada),
-      userService(service),
-    ], at: PanelLocation.route(InviteRoute(code: "k3y")));
+    FakeUserService service, {
+    bool motion = false,
+  }) async {
+    final panel = await tester.pumpPanel(
+      [signedIn(ada), userService(service)],
+      at: PanelLocation.route(InviteRoute(code: "k3y")),
+      motion: motion,
+    );
     await panel.eventually(
       () => expect(panel.shows("You are invited"), isTrue),
     );
@@ -116,6 +118,7 @@ void main() {
         invited: (_) => organization("globex"),
         letsIn: (_) => true,
       ),
+      motion: true,
     );
     await panel.settle();
     const old = "Some teams let you in at once. Others answer you first.";

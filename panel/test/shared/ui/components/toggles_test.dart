@@ -180,6 +180,7 @@ void main() {
       Center(
         child: ToggleChip(label: "Writer", selected: true, onChanged: (_) {}),
       ),
+      motion: true,
     );
     final words = find.text("Writer");
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

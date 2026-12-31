@@ -22,6 +22,7 @@ void main() {
             ),
           ),
         ),
+        motion: true,
       );
       presence.value = 0.01;
       await tester.pump();
@@ -54,6 +55,7 @@ void main() {
           ),
         ),
       ),
+      motion: true,
     );
     await tester.tap(find.text("Open"));
     await tester.pumpAndSettle();

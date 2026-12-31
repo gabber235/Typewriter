@@ -7,6 +7,7 @@ void main() {
     final panel = await tester.pumpPanel(
       const [],
       at: const PanelLocation.route(AuthRoute()),
+      motion: true,
     );
     TypewriterAct doing() => tester
         .widget<TypewriterCharacter>(find.byType(TypewriterCharacter))

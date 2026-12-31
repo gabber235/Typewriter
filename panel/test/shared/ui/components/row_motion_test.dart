@@ -24,6 +24,7 @@ void main() {
           ),
         ),
       ),
+      motion: true,
     );
     await tester.pumpAndSettle();
     return items;
@@ -135,6 +136,7 @@ void main() {
           ],
         ),
       ),
+      motion: true,
     );
     await tester.pumpAndSettle();
 

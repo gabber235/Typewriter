@@ -25,6 +25,7 @@ void main() {
     ValueNotifier<PlayerXRay>? told,
     Size? size,
     skir.ResourceId? on,
+    bool motion = false,
   }) async {
     final seen = told ?? (xray == null ? null : ValueNotifier(xray));
     final document = content ?? ExampleRealm.document;
@@ -42,6 +43,7 @@ void main() {
       at: PanelLocation.route(
         const RealmRouteTree().surface(_scope, document.open(on ?? _page)),
       ),
+      motion: motion,
     );
     await panel.eventually(() => find.byType(Graph).evaluate().isNotEmpty);
     return panel;
@@ -460,31 +462,35 @@ void main() {
     },
   );
 
-  testWidgets("what gets selected from elsewhere while it is out of sight "
-      "comes to the middle, also when the inspector opens beside it", (
-    tester,
-  ) async {
-    final panel = await openPage(tester);
-    final graph = find.byType(Graph);
-    final card = find.ancestor(
-      of: find.descendant(of: graph, matching: find.text("Welcome")),
-      matching: find.byType(ResourceNode),
-    );
-    expect(card, findsOneWidget);
-    for (var i = 0; i < 6; i++) {
-      await panel.graph.pan(const Offset(-300, 0), from: const Offset(0, -250));
-    }
-    expect(card, findsNothing);
-    final before = tester.getSize(graph);
+  for (final motion in [true, false]) {
+    testWidgets("what gets selected from elsewhere while it is out of sight "
+        "comes to the middle, also when the inspector opens beside it "
+        "(${motion ? "with" : "without"} motion)", (tester) async {
+      final panel = await openPage(tester, motion: motion);
+      final graph = find.byType(Graph);
+      final card = find.ancestor(
+        of: find.descendant(of: graph, matching: find.text("Welcome")),
+        matching: find.byType(ResourceNode),
+      );
+      expect(card, findsOneWidget);
+      for (var i = 0; i < 6; i++) {
+        await panel.graph.pan(
+          const Offset(-300, 0),
+          from: const Offset(0, -250),
+        );
+      }
+      expect(card, findsNothing);
+      final before = tester.getSize(graph);
 
-    await panel.selectAll([
-      AuthoringResourceIdentifier.inScope(_scope, _named("welcome")),
-    ]);
+      await panel.selectAll([
+        AuthoringResourceIdentifier.inScope(_scope, _named("welcome")),
+      ]);
 
-    expect(tester.getSize(graph).width, lessThan(before.width));
-    final off = tester.getCenter(card) - tester.getCenter(graph);
-    expect(off.distance, lessThan(1));
-  });
+      expect(tester.getSize(graph).width, lessThan(before.width));
+      final off = tester.getCenter(card) - tester.getCenter(graph);
+      expect(off.distance, lessThan(1));
+    });
+  }
 
   testWidgets("what floats over the page lets a card through", (tester) async {
     final panel = await openPage(tester);
@@ -900,6 +906,7 @@ void main() {
       final panel = await openPage(
         tester,
         xray: PlayerXRay(paths: [acrossPages()]),
+        motion: true,
       );
       await tester.tap(
         find.bySemanticsLabel("Replay what began at Steps ashore"),
@@ -1331,7 +1338,11 @@ void main() {
 
     Future<(PanelDriver, ReplayPosition)> replaying(WidgetTester tester) async {
       final path = thereAndBack();
-      final panel = await openPage(tester, xray: PlayerXRay(paths: [path]));
+      final panel = await openPage(
+        tester,
+        xray: PlayerXRay(paths: [path]),
+        motion: true,
+      );
       final replaying = xRayReplayingProvider(_scope);
       panel.container.read(replaying.notifier).open(path.trigger, still: false);
       return (panel, panel.container.read(replaying)!.position);

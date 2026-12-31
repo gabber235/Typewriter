@@ -38,7 +38,7 @@ abstract class ComponentDriver {
   Future<void> settle() async {
     await tester.pump();
     await tester.pumpAndSettle(
-      const Duration(milliseconds: 16),
+      const Duration(milliseconds: 100),
       EnginePhase.sendSemanticsUpdate,
       const Duration(seconds: 5),
     );

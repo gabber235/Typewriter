@@ -17,6 +17,7 @@ void main() {
           rippling: false,
         ),
       ),
+      motion: true,
     );
 
     await panel.settle();
@@ -54,6 +55,7 @@ void main() {
                 rippling: false,
               ),
       ),
+      motion: true,
     );
 
     text.value = "Looking who is online";

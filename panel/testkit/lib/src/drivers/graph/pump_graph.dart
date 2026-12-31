@@ -12,14 +12,19 @@ extension PumpGraph on WidgetTester {
   Future<PanelDriver> pumpGraph(
     Graph graph, {
     Size size = const Size(800, 600),
+    bool motion = false,
   }) => pumpPanel(
     const [],
     at: PanelLocation.component(SizedBox.fromSize(size: size, child: graph)),
+    motion: motion,
   );
 
   /// Pumps a graph of 50 pixel cells holding only the node [label] and
   /// focuses that node.
-  Future<PanelDriver> pumpFocusedNode(String label) async {
+  Future<PanelDriver> pumpFocusedNode(
+    String label, {
+    bool motion = false,
+  }) async {
     final focus = testFocusNode(label);
     final panel = await pumpGraph(
       Graph(
@@ -29,6 +34,7 @@ extension PumpGraph on WidgetTester {
           edges: const [],
         ),
       ),
+      motion: motion,
     );
     await panel.requestFocus(focus);
     return panel;
@@ -48,6 +54,7 @@ extension PumpGraph on WidgetTester {
     List<GraphElement> elements, {
     double cellSize = 50,
     bool resizable = false,
+    bool motion = false,
   }) async {
     final moves = <List<GraphMoveCommitPayload>>[];
     final resizes = <List<GraphResizeCommitPayload>>[];
@@ -61,6 +68,7 @@ extension PumpGraph on WidgetTester {
         onElementsMoved: moves.add,
         onElementsResized: resizable ? resizes.add : null,
       ),
+      motion: motion,
     );
     return (panel: panel, moves: moves, resizes: resizes);
   }
@@ -70,6 +78,7 @@ extension PumpGraph on WidgetTester {
   Future<PanelDriver> pumpGraphData(
     ValueListenable<GraphData> data, {
     Size size = const Size(800, 600),
+    bool motion = false,
   }) => pumpPanel(
     const [],
     at: PanelLocation.component(
@@ -81,6 +90,7 @@ extension PumpGraph on WidgetTester {
         ),
       ),
     ),
+    motion: motion,
   );
 
   /// Pumps [element] as a resizable element of [cellSize] pixels per cell,

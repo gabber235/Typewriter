@@ -20,6 +20,7 @@ void main() {
         at: PanelLocation.route(
           const RealmRouteTree().surface(_scope, const SurfaceTarget.home()),
         ),
+        motion: true,
       );
 
   void open(PanelDriver panel, String place) => unawaited(

@@ -35,6 +35,7 @@ void main() {
           [const AnimatedItem(id: "a", label: "Alpha")],
           insertDuration: insertion,
           removeDuration: removal,
+          motion: true,
         );
         source.update(const []);
         await tester.pump();
@@ -58,6 +59,7 @@ void main() {
           <AnimatedItem>[],
           insertDuration: insertion,
           removeDuration: removal,
+          motion: true,
         );
         source.update(const [AnimatedItem(id: "a", label: "Alpha")]);
         await tester.pump();
@@ -84,6 +86,7 @@ void main() {
         ],
         insertDuration: insertion,
         removeDuration: removal,
+        motion: true,
       );
 
       source.update([
@@ -115,6 +118,7 @@ void main() {
         ],
         insertDuration: insertion,
         removeDuration: removal,
+        motion: true,
       );
 
       source.update([const AnimatedItem(id: "b", label: "Beta")]);
@@ -174,6 +178,7 @@ void main() {
         ],
         insertDuration: insertion,
         removeDuration: removal,
+        motion: true,
       );
 
       source.update([
@@ -323,7 +328,7 @@ void main() {
   ) async {
     final source = await tester.showAnimatedItems([
       const AnimatedItem(id: "a", label: "Alpha"),
-    ]);
+    ], motion: true);
 
     source.update([
       const AnimatedItem(id: "a", label: "Alpha"),

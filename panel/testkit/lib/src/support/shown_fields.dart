@@ -60,6 +60,7 @@ extension ShowValueFields on WidgetTester {
     bool includeDate = true,
     bool enabled = true,
     bool readOnly = false,
+    bool motion = false,
     Key? key,
   }) async {
     var value = DateTime.utc(2024, 8, 12, 18, 30, 45, 123, 456);
@@ -79,6 +80,7 @@ extension ShowValueFields on WidgetTester {
           );
         },
       ),
+      motion: motion,
     );
     return (panel, () => value);
   }

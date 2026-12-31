@@ -157,6 +157,7 @@ void main() {
         "Simple Message Action: keeper_thanks",
         all: const [],
         traits: [window(size)],
+        motion: true,
       );
       for (var frame = 0; frame < 60; frame++) {
         await tester.pump(ArrivalFilm.frame);
@@ -467,6 +468,7 @@ void main() {
       tester,
       "Book: Toll gate",
       traits: [window(const Size(1400, 700))],
+      motion: true,
     );
     final once = find.text("Runs once");
     final scroll = find
@@ -1189,6 +1191,7 @@ Future<PanelDriver> _inspect(
   List<ExampleResource> adding = const [],
   AuthoringDocument? on,
   List<Trait> traits = const [],
+  bool motion = false,
 }) {
   final document = on ?? exampleRealmWith(adding);
   final resource = _named(named, document);
@@ -1205,6 +1208,7 @@ Future<PanelDriver> _inspect(
     at: PanelLocation.route(
       const RealmRouteTree().surface(_scope, document.open(resource)),
     ),
+    motion: motion,
   );
 }
 

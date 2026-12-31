@@ -76,7 +76,11 @@ void main() {
           ),
         ),
       );
-      final interact = await tester.showInteractiveNode(root, scope: scope);
+      final interact = await tester.showInteractiveNode(
+        root,
+        scope: scope,
+        motion: true,
+      );
       // Where the spine sits inside the authored stack: its distance to the
       // stack's top and end edges.
       (double, double) inset() {
@@ -176,6 +180,7 @@ void main() {
         ),
       ),
       scope: scope,
+      motion: true,
     );
     (double, double) at() => (
       tester.getTopLeft(find.text("Cover")).dx,
@@ -442,6 +447,7 @@ void main() {
             },
           ),
         ),
+        motion: true,
       );
       Matrix4 matrix() => tester.widget<Transform>(coverTransform).transform;
       expect(matrix().getMaxScaleOnAxis(), closeTo(1, 0.0001));

@@ -1201,9 +1201,14 @@ class _GraphView extends HookConsumerWidget {
             beside: floating(),
           );
         }
-      } else if (focused.value() case final focused?) {
+      } else if (viewport.kept ?? focused.value() case final target?) {
         // The edge that comes in pushes it along.
-        viewport.reveal(focused, latest.value, animate: false);
+        viewport.reveal(
+          target,
+          latest.value,
+          animate: viewport.moving,
+          beside: floating(),
+        );
       }
     });
   }
@@ -1262,26 +1267,33 @@ class _GraphView extends HookConsumerWidget {
       _ => null,
     };
 
-    void follow() => WidgetsBinding.instance.addPostFrameCallback((_) {
-      // A hand on the canvas has it for itself.
-      if (!context.mounted || hands.value.isNotEmpty) return;
-      final id = chosen();
-      if (id == null) return;
-      final placed = latest.value.placementsById[id];
-      if (placed == null) {
-        awaited.value = (id, now());
-        return;
-      }
-      // What is out of sight comes to the middle, where the eye finds it at
-      // once. What a person sees moves no further than it has to, and an area
-      // not at all, because a person works on what lies on it.
-      final inSight = viewport.visible(size.value).overlaps(placed.bounds);
-      if (inSight && placed.element.carries) return;
-      if (!inSight) {
-        viewport.lookAt(placed.bounds.center, size.value, animate: true);
-      }
-      viewport.keepInView(placed.bounds, size.value, beside: floating());
-    });
+    void follow() {
+      // Check visibility against the viewport as it stood when the selection
+      // changed; with reduced motion a pane opening beside the graph shrinks
+      // size in the same frame, and _useSize adjusts for that shrink right
+      // after this callback.
+      final before = size.value;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // A hand on the canvas has it for itself.
+        if (!context.mounted || hands.value.isNotEmpty) return;
+        final id = chosen();
+        if (id == null) return;
+        final placed = latest.value.placementsById[id];
+        if (placed == null) {
+          awaited.value = (id, now());
+          return;
+        }
+        // What is out of sight comes to the middle, where the eye finds it at
+        // once. What a person sees moves no further than it has to, and an area
+        // not at all, because a person works on what lies on it.
+        final inSight = viewport.visible(before).overlaps(placed.bounds);
+        if (inSight && placed.element.carries) return;
+        if (!inSight) {
+          viewport.lookAt(placed.bounds.center, before, animate: true);
+        }
+        viewport.keepInView(placed.bounds, before, beside: floating());
+      });
+    }
 
     if (awaited.value case (final id, final since)
         when layout.placementsById.containsKey(id)) {

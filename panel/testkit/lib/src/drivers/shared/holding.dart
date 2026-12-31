@@ -17,9 +17,9 @@ extension Holding on WidgetTester {
     HoldWeight weight = HoldWeight.heavy,
   }) async {
     final finger = await startGesture(position);
-    await _wait(weight.time);
+    await _holdPointerFor(weight);
     await finger.up();
-    await _wait(Duration.zero);
+    await _afterHold();
   }
 
   /// Keeps [key] down until what it presses acts.
@@ -28,19 +28,38 @@ extension Holding on WidgetTester {
     HoldWeight weight = HoldWeight.heavy,
   }) async {
     await sendKeyDownEvent(key);
-    await _wait(weight.time);
+    await pump();
+    await pump(weight.time + _margin);
     await sendKeyUpEvent(key);
-    await _wait(Duration.zero);
+    await _afterHold();
   }
 
-  Future<void> _wait(Duration time) =>
-      watchFor(time + const Duration(milliseconds: 300));
+  static const _claim = Duration(milliseconds: 130);
+  static const _margin = Duration(milliseconds: 50);
+  static const _after = Duration(milliseconds: 300);
+
+  /// Advances past the long press claim threshold and [weight]'s real hold
+  /// time in three frames instead of one per 16 ms, so a short press or a
+  /// lighter [HoldWeight] still does nothing.
+  Future<void> _holdPointerFor(HoldWeight weight) async {
+    await pump();
+    await pump(_claim);
+    final remaining = weight.time + _margin - _claim;
+    if (remaining > Duration.zero) await pump(remaining);
+  }
+
+  Future<void> _afterHold() async {
+    await pump();
+    await pump(_after);
+  }
 
   /// Lets [end] pass in frames, so that what comes up on the way can be seen.
   Future<void> watchFor(Duration end) async {
-    const frame = Duration(milliseconds: 16);
-    for (var spent = Duration.zero; spent < end; spent += frame) {
-      await pump(frame);
+    const frame = Duration(milliseconds: 100);
+    for (var spent = Duration.zero; spent < end;) {
+      final step = end - spent < frame ? end - spent : frame;
+      await pump(step);
+      spent += step;
     }
   }
 }

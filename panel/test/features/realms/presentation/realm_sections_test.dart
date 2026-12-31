@@ -25,11 +25,12 @@ void main() {
     for (final line in tester.widgetList<ResourceItemChrome>(lines()))
       line.appearance.name,
   ];
-  Future<PanelDriver> open(WidgetTester tester) => tester.pumpPanel([
-    signedIn(ada, organization: acme),
-    exampleRealm(definitions: ExampleRealm.conformance),
-    window(const Size(1600, 1000)),
-  ]);
+  Future<PanelDriver> open(WidgetTester tester, {bool motion = false}) =>
+      tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        exampleRealm(definitions: ExampleRealm.conformance),
+        window(const Size(1600, 1000)),
+      ], motion: motion);
 
   testWidgets("the sidebar shows the sections that have a page", (
     tester,
@@ -69,7 +70,7 @@ void main() {
 
   testWidgets("a section comes and goes with its extension while the others "
       "stay in every frame", (tester) async {
-    final panel = await open(tester);
+    final panel = await open(tester, motion: true);
     final realm = panel.world.requireRealm;
     final library = tester.element(lines().first);
     Future<void> serve(CheckedEditorCatalog catalog) async {

@@ -60,20 +60,29 @@ const phoneWindow = Size(390, 844);
 void renderStories(int part) {
   setUpAll(loadStoryFonts);
 
-  final checkWidgets = Cases.now == Cases.full;
+  final full = Cases.now == Cases.full;
   final shown = ShownWidgets();
   final rendered = <String>{};
 
-  /// Watches a story as long as a person would before turning a knob, since
-  /// some states come or go by themselves.
+  /// Watches a story across delayed states and checks that it neither throws
+  /// nor overflows. Full runs keep motion and real picture decoding sleeps on;
+  /// short runs use reduced motion so two frames cover the window.
   Future<void> watch(WidgetTester tester, String story) async {
-    for (var second = 0; second < 5; second++) {
+    if (full) {
+      for (var second = 0; second < 5; second++) {
+        expect(tester.takeException(), isNull, reason: story);
+        shown.record(tester);
+        await tester.runStory(frame: const Duration(seconds: 1));
+      }
       expect(tester.takeException(), isNull, reason: story);
-      if (checkWidgets) shown.record(tester);
-      await tester.runStory(frame: const Duration(seconds: 1));
+      shown.record(tester);
+      return;
     }
     expect(tester.takeException(), isNull, reason: story);
-    if (checkWidgets) shown.record(tester);
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull, reason: story);
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.takeException(), isNull, reason: story);
   }
 
   /// Goes to each state of every switchboard the story shows, and watches it.
@@ -84,17 +93,47 @@ void renderStories(int part) {
       for (final (index, name) in switchboard().states.indexed) {
         if (index == switchboard().state) continue;
         switchboard().onChanged(index);
+        if (!full) {
+          // A state that mounts a new Story needs its mount frame and initial
+          // connections before watch jumps seconds ahead.
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
         await watch(tester, "$story, $name");
-        // What arrives in steps takes no more than a short one per frame.
-        await tester.runStory(frame: const Duration(milliseconds: 25));
-        if (checkWidgets) shown.record(tester);
+        if (full) {
+          // What arrives in steps takes no more than a short one per frame.
+          await tester.runStory(frame: const Duration(milliseconds: 25));
+          shown.record(tester);
+        }
       }
     }
   }
 
+  Future<void> pump(
+    WidgetTester tester,
+    WidgetBuilder builder, {
+    required String path,
+    Map<String, String> knobs = const {},
+    bool dark = false,
+    Size window = desktopWindow,
+    bool viewport = false,
+  }) => tester.pumpStory(
+    builder,
+    path: path,
+    knobs: knobs,
+    dark: dark,
+    window: window,
+    viewport: viewport,
+    motion: full,
+    sleep: full,
+    run: full ? const Duration(seconds: 1) : const Duration(milliseconds: 400),
+    frame: const Duration(milliseconds: 100),
+  );
+
   for (final MapEntry(key: path, value: story) in storiesOf(part).entries) {
     testWidgets("$path renders every variant", (tester) async {
-      await tester.pumpStory(story.builder, path: path);
+      await pump(tester, story.builder, path: path);
       await watch(tester, "$path (initial)");
       final variants = storyVariants(tester.storyKnobs.values);
       await watchStates(tester, "$path (initial)");
@@ -103,7 +142,7 @@ void renderStories(int part) {
         final name = variant.entries
             .map((knob) => "${knob.key}=${knob.value}")
             .join(",");
-        await tester.pumpStory(story.builder, path: path, knobs: variant);
+        await pump(tester, story.builder, path: path, knobs: variant);
         await watch(tester, "$path ($name)");
       }
 
@@ -118,7 +157,8 @@ void renderStories(int part) {
       ]) {
         // Nothing of the window before carries over to the phone.
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpStory(
+        await pump(
+          tester,
           story.builder,
           path: path,
           knobs: knobs,
@@ -129,9 +169,12 @@ void renderStories(int part) {
         if (knobs.isEmpty) await watchStates(tester, "$path (phone)");
       }
 
-      await tester.pumpStory(story.builder, path: path, dark: true);
+      await pump(tester, story.builder, path: path, dark: true);
       await watch(tester, "$path (dark)");
       await tester.pumpWidget(const SizedBox.shrink());
+      // Drain zero duration timers scheduled during the final build (for
+      // example flutter_animate's initState timer).
+      await tester.pump(Duration.zero);
       rendered.add(path);
     });
   }
@@ -145,48 +188,50 @@ void renderStories(int part) {
       isEmpty,
       reason: "run the whole file, and fix the stories that failed first",
     );
-    if (checkWidgets) shown.keep(folder, part);
+    if (full) shown.keep(folder, part);
   });
 
-  test(
-    "with all parts, a story shows every widget of the panel",
-    () async {
-      final all = ShownWidgets();
-      final waiting = [
-        for (var other = 1; other <= storyParts; other++)
-          if (!all.addKept(folder, other)) other,
-      ];
-      if (waiting.isNotEmpty) {
-        markTestSkipped(
-          "Not checked yet: part ${waiting.join(", ")} of test/stories did not "
-          "pass on these sources so far. The last one to finish checks this.",
-        );
-        return;
-      }
-      final widgets = await panelWidgetsIn(Directory("../lib"));
-      // Positive control: a scan that found nothing would pass silently.
-      expect(widgets.map((widget) => widget.name), contains("TypewriterPanel"));
-      final missing = all.missingFrom(widgets);
-      expect(
-        // One text, since a failure cuts a long list off.
-        [
-          for (final widget in missing)
-            if (!_cannotBeShown.containsKey(widget.name)) widget,
-        ].join("\n"),
-        isEmpty,
-        reason:
-            "no story shows these widgets. Let a story start with them open, or "
-            "add their state to a knob or a switchboard",
+  test("with all parts, a story shows every widget of the panel", () async {
+    if (!full) {
+      markTestSkipped(
+        "The full widget completeness scan runs with TYPEWRITER_CASES=full, "
+        "where motion, picture decoding and every window variant run.",
       );
-      expect(
-        _cannotBeShown.keys.toSet().difference({
-          for (final widget in missing) widget.name,
-        }),
-        isEmpty,
-        reason: "a story shows these widgets now, so remove their exceptions",
+      return;
+    }
+    final all = ShownWidgets();
+    final waiting = [
+      for (var other = 1; other <= storyParts; other++)
+        if (!all.addKept(folder, other)) other,
+    ];
+    if (waiting.isNotEmpty) {
+      markTestSkipped(
+        "Not checked yet: part ${waiting.join(", ")} of test/stories did not "
+        "pass on these sources so far. The last one to finish checks this.",
       );
-    },
-    skip: checkWidgets ? null : "runs at night with TYPEWRITER_CASES=full",
-    timeout: const Timeout(Duration(minutes: 5)),
-  );
+      return;
+    }
+    final widgets = await panelWidgetsIn(Directory("../lib"));
+    // Positive control: a scan that found nothing would pass silently.
+    expect(widgets.map((widget) => widget.name), contains("TypewriterPanel"));
+    final missing = all.missingFrom(widgets);
+    expect(
+      // One text, since a failure cuts a long list off.
+      [
+        for (final widget in missing)
+          if (!_cannotBeShown.containsKey(widget.name)) widget,
+      ].join("\n"),
+      isEmpty,
+      reason:
+          "no story shows these widgets. Let a story start with them open, or "
+          "add their state to a knob or a switchboard",
+    );
+    expect(
+      _cannotBeShown.keys.toSet().difference({
+        for (final widget in missing) widget.name,
+      }),
+      isEmpty,
+      reason: "a story shows these widgets now, so remove their exceptions",
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }

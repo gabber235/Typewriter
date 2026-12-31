@@ -16,8 +16,13 @@ extension ShowComponent on WidgetTester {
   /// different widget tree, the next call pumps the panel again.
   ///
   /// A replacement settles; with [settle] false it renders only the next
-  /// frame, so the test can watch a transition the new inputs start.
-  Future<PanelDriver> showComponent(Widget child, {bool settle = true}) async {
+  /// frame, so the test can watch a transition the new inputs start. Pass
+  /// [motion] as true when the test proves how something moves.
+  Future<PanelDriver> showComponent(
+    Widget child, {
+    bool settle = true,
+    bool motion = false,
+  }) async {
     final shown = _shown[this];
     if (shown != null && find.byType(PanelStage).evaluate().isNotEmpty) {
       shown.child.value = child;
@@ -41,6 +46,7 @@ extension ShowComponent on WidgetTester {
           builder: (context, child, _) => child,
         ),
       ),
+      motion: motion,
     );
     _shown[this] = _Shown(current, panel);
     return panel;
@@ -51,9 +57,12 @@ extension ShowComponent on WidgetTester {
   ///
   /// Entrance animations and first frame work then start on a frame the test
   /// drives itself, not while the panel settles its own startup.
-  Future<PanelDriver> mountComponent(Widget child) async {
-    await showComponent(const SizedBox.shrink());
-    return showComponent(child, settle: false);
+  Future<PanelDriver> mountComponent(
+    Widget child, {
+    bool motion = false,
+  }) async {
+    await showComponent(const SizedBox.shrink(), motion: motion);
+    return showComponent(child, settle: false, motion: motion);
   }
 }
 
