@@ -3,6 +3,7 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/architecture.dart";
+import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_workspace/support/catalog.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
@@ -59,6 +60,7 @@ const phoneWindow = Size(390, 844);
 void renderStories(int part) {
   setUpAll(loadStoryFonts);
 
+  final checkWidgets = Cases.now == Cases.full;
   final shown = ShownWidgets();
   final rendered = <String>{};
 
@@ -67,11 +69,11 @@ void renderStories(int part) {
   Future<void> watch(WidgetTester tester, String story) async {
     for (var second = 0; second < 5; second++) {
       expect(tester.takeException(), isNull, reason: story);
-      shown.record(tester);
+      if (checkWidgets) shown.record(tester);
       await tester.runStory(frame: const Duration(seconds: 1));
     }
     expect(tester.takeException(), isNull, reason: story);
-    shown.record(tester);
+    if (checkWidgets) shown.record(tester);
   }
 
   /// Goes to each state of every switchboard the story shows, and watches it.
@@ -85,7 +87,7 @@ void renderStories(int part) {
         await watch(tester, "$story, $name");
         // What arrives in steps takes no more than a short one per frame.
         await tester.runStory(frame: const Duration(milliseconds: 25));
-        shown.record(tester);
+        if (checkWidgets) shown.record(tester);
       }
     }
   }
@@ -143,43 +145,48 @@ void renderStories(int part) {
       isEmpty,
       reason: "run the whole file, and fix the stories that failed first",
     );
-    shown.keep(folder, part);
+    if (checkWidgets) shown.keep(folder, part);
   });
 
-  test("with all parts, a story shows every widget of the panel", () async {
-    final all = ShownWidgets();
-    final waiting = [
-      for (var other = 1; other <= storyParts; other++)
-        if (!all.addKept(folder, other)) other,
-    ];
-    if (waiting.isNotEmpty) {
-      markTestSkipped(
-        "Not checked yet: part ${waiting.join(", ")} of test/stories did not "
-        "pass on these sources so far. The last one to finish checks this.",
+  test(
+    "with all parts, a story shows every widget of the panel",
+    () async {
+      final all = ShownWidgets();
+      final waiting = [
+        for (var other = 1; other <= storyParts; other++)
+          if (!all.addKept(folder, other)) other,
+      ];
+      if (waiting.isNotEmpty) {
+        markTestSkipped(
+          "Not checked yet: part ${waiting.join(", ")} of test/stories did not "
+          "pass on these sources so far. The last one to finish checks this.",
+        );
+        return;
+      }
+      final widgets = await panelWidgetsIn(Directory("../lib"));
+      // Positive control: a scan that found nothing would pass silently.
+      expect(widgets.map((widget) => widget.name), contains("TypewriterPanel"));
+      final missing = all.missingFrom(widgets);
+      expect(
+        // One text, since a failure cuts a long list off.
+        [
+          for (final widget in missing)
+            if (!_cannotBeShown.containsKey(widget.name)) widget,
+        ].join("\n"),
+        isEmpty,
+        reason:
+            "no story shows these widgets. Let a story start with them open, or "
+            "add their state to a knob or a switchboard",
       );
-      return;
-    }
-    final widgets = await panelWidgetsIn(Directory("../lib"));
-    // Positive control: a scan that found nothing would pass silently.
-    expect(widgets.map((widget) => widget.name), contains("TypewriterPanel"));
-    final missing = all.missingFrom(widgets);
-    expect(
-      // One text, since a failure cuts a long list off.
-      [
-        for (final widget in missing)
-          if (!_cannotBeShown.containsKey(widget.name)) widget,
-      ].join("\n"),
-      isEmpty,
-      reason:
-          "no story shows these widgets. Let a story start with them open, or "
-          "add their state to a knob or a switchboard",
-    );
-    expect(
-      _cannotBeShown.keys.toSet().difference({
-        for (final widget in missing) widget.name,
-      }),
-      isEmpty,
-      reason: "a story shows these widgets now, so remove their exceptions",
-    );
-  }, timeout: const Timeout(Duration(minutes: 5)));
+      expect(
+        _cannotBeShown.keys.toSet().difference({
+          for (final widget in missing) widget.name,
+        }),
+        isEmpty,
+        reason: "a story shows these widgets now, so remove their exceptions",
+      );
+    },
+    skip: checkWidgets ? null : "runs at night with TYPEWRITER_CASES=full",
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 }

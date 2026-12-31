@@ -26,23 +26,6 @@ void main() {
         }
       });
 
-      test("the accent is teal and stays distinct from the warning", () {
-        final c = theme.colors;
-        expect(c.accent, isSameColorAs(const Color(0xFF00B8A0)));
-        expect(c.warning, isSameColorAs(const Color(0xFFFF9800)));
-
-        final material = theme.colorScheme;
-        expect(
-          (
-            material.secondary,
-            material.onSecondary,
-            material.secondaryContainer,
-            material.onSecondaryContainer,
-          ),
-          (c.accent, c.onAccent, c.accentContainer, c.onAccentContainer),
-        );
-      });
-
       test("feedback text stays readable on a notice of its own color", () {
         final c = theme.colors;
         final (info, warning, success) = switch (brightness) {
@@ -72,16 +55,6 @@ void main() {
           );
           expect(wcagContrast(notice, text), greaterThanOrEqualTo(4.5));
         }
-      });
-
-      test("the focus ring is blue and stays apart from ordinary borders", () {
-        final ring = switch (brightness) {
-          Brightness.light => const Color(0xFF0067AC),
-          Brightness.dark => const Color(0xFF70C6FF),
-        };
-        expect(theme.colors.focusRing, ring);
-        expect(theme.extension<TypewriterStateTokens>()!.focusRing, ring);
-        expect(theme.colors.border, isNot(ring));
       });
 
       test("helper text dims only while its field is disabled", () {

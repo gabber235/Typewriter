@@ -92,13 +92,6 @@ extension StoryTester on WidgetTester {
     }
   }
 
-  /// Scrolls [target] into view, taps it and lets the story run.
-  Future<void> tapInStory(Finder target) async {
-    await ensureVisible(target);
-    await tap(target);
-    await runStory();
-  }
-
   /// Presses [key], with Shift or the platform's primary modifier (Command on
   /// Apple platforms, Control elsewhere) held when asked, and lets the story
   /// run. Stories hold endless animations, so this never waits for them to
@@ -125,22 +118,6 @@ extension StoryTester on WidgetTester {
       await sendKeyUpEvent(modifier);
     }
     await runStory();
-  }
-
-  /// Picks up the item [item] of [panel], moves it past the drag threshold
-  /// onto the item [onto] and lets the story run; the drag stays held, so
-  /// the test drops or cancels it.
-  Future<TestGesture> holdDrag(
-    PanelDriver panel,
-    String item, {
-    required String onto,
-  }) async {
-    final gesture = await startGesture(panel.item(item).rect.center);
-    await gesture.moveBy(const Offset(25, 0));
-    await pump();
-    await gesture.moveTo(panel.item(onto).rect.center);
-    await runStory();
-    return gesture;
   }
 
   /// The knobs the shown story registered, by label.
