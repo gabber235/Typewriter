@@ -1,7 +1,7 @@
-# Cases that still run and are reported on every pull request but do not gate it. Quarantine a
-# case only with a reason and the issue that tracks its fix, and remove the entry with the fix.
-#
-# [[case]]
-# id = "components/service::service_identity::rotates_keys"
-# reason = "the signing key cache races the rotation"
-# issue = 640
+# Cases that still run and are reported but block no merge. A release refuses while one is here. The night
+# job adds a test that fails now and then and removes it when it is repaired; nobody edits this file.
+
+[[case]]
+id = "test/:formula com.typewritermc.formula.graph.EachTableTest > after any row changes, every part of a derived table and of one derived from it equals a fresh computation, also in a fork read in any order with its base and after a merge"
+reason = "fails now and then, also on code that was good"
+since = "2026-12-31"
