@@ -68,7 +68,7 @@ void main() {
         .requireAccepted();
     await panel.settle();
 
-    expect(find.text("south has to fill in width"), findsOneWidget);
+    expect(find.text("South has to fill in Width"), findsOneWidget);
     expect(find.text("Apply"), findsOneWidget);
     expect(
       workspace.workspace.confirmed.usesToLookAt(panel.working),

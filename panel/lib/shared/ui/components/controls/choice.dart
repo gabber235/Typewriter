@@ -32,7 +32,7 @@ final class Choice<T> {
   final Widget? content;
   final bool enabled;
 
-  /// Says why it cannot be picked.
+  /// Says what picking it means, or why it cannot be picked.
   final String? note;
 
   /// What stands in front of its name in a list: its icon in its own color, or

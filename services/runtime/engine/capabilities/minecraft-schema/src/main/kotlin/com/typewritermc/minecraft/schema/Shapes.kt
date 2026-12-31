@@ -109,6 +109,7 @@ data class Case(
     val note: String,
     val span: Span,
     val bare: Bare?,
+    val icon: String?,
     val fields: List<Field>,
 )
 
@@ -153,6 +154,7 @@ data class Component(
     val key: String,
     val name: String,
     val note: String,
+    val icon: String?,
     val span: Span,
     val isHandwritten: Boolean,
     /** Whether only its adapter is written by hand. */

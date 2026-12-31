@@ -5,12 +5,14 @@ import com.typewritermc.engine.minecraft.key.ItemModel
 import com.typewritermc.engine.minecraft.key.NamespacedKey
 import com.typewritermc.engine.minecraft.text.RichText
 import com.typewritermc.types.Color
+import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 
 // How an item looks in a hand, in a slot and in its tooltip.
 
 /** The name a player or an entry gave this one item, as an anvil does. The game shows it in italics. */
 @TypewriterType(id = CUSTOM_NAME_TYPE_ID)
+@TypewriterDisplay(description = "A name of its own, as an anvil gives. The game shows it in italics.", icon = "mdi:tag-text-outline")
 data class CustomName(
     val text: RichText,
 ) : ItemComponent {
@@ -21,6 +23,10 @@ data class CustomName(
 
 /** What the item is called in place of the name of its type. An anvil cannot change it, and a [CustomName] hides it. */
 @TypewriterType(id = ITEM_NAME_TYPE_ID)
+@TypewriterDisplay(
+    description = "What the item is called in place of the name of its type. An anvil cannot change it.",
+    icon = "mdi:format-title",
+)
 data class ItemName(
     val text: RichText,
 ) : ItemComponent {
@@ -31,6 +37,7 @@ data class ItemName(
 
 /** The lines under the name in the tooltip. */
 @TypewriterType(id = LORE_TYPE_ID)
+@TypewriterDisplay(description = "The lines under the name in the tooltip.", icon = "mdi:text-long")
 data class Lore(
     val lines: List<RichText>,
 ) : ItemComponent {
@@ -45,6 +52,7 @@ data class Lore(
 
 /** The colour of the item's name, by how rare it is. */
 @TypewriterType(id = RARITY_TYPE_ID)
+@TypewriterDisplay(description = "The colour of the item's name, by how rare it is.", icon = "mdi:diamond-stone")
 data class Rarity(
     val tier: RarityTier,
 ) : ItemComponent {
@@ -58,6 +66,7 @@ enum class RarityTier { Common, Uncommon, Rare, Epic }
 
 /** Whether the item shimmers, whatever its enchantments say. */
 @TypewriterType(id = ENCHANTMENT_GLINT_TYPE_ID)
+@TypewriterDisplay(description = "Whether the item shimmers, whatever its enchantments say.", icon = "mdi:shimmer")
 data class EnchantmentGlint(
     val shown: Boolean,
 ) : ItemComponent {
@@ -68,6 +77,7 @@ data class EnchantmentGlint(
 
 /** The model the item is drawn with, in place of the one of its type. */
 @TypewriterType(id = SHOWN_MODEL_TYPE_ID)
+@TypewriterDisplay(description = "The model the item is drawn with, in place of the one of its type.", icon = "mdi:cube-outline")
 data class ShownModel(
     val model: ItemModel,
 ) : ItemComponent {
@@ -78,6 +88,7 @@ data class ShownModel(
 
 /** What a resource pack's model reads to choose how the item looks. */
 @TypewriterType(id = CUSTOM_MODEL_DATA_TYPE_ID)
+@TypewriterDisplay(description = "What a resource pack's model reads to choose how the item looks.", icon = "mdi:cube-scan")
 data class CustomModelData(
     val floats: List<Float>,
     val flags: List<Boolean>,
@@ -96,6 +107,7 @@ data class CustomModelData(
 
 /** The frame drawn around the tooltip, from a resource pack. */
 @TypewriterType(id = TOOLTIP_STYLE_TYPE_ID)
+@TypewriterDisplay(description = "The frame drawn around the tooltip, from a resource pack.", icon = "mdi:card-outline")
 data class TooltipStyle(
     val style: NamespacedKey,
 ) : ItemComponent {
@@ -111,6 +123,10 @@ data class TooltipStyle(
  * [ADDITIONAL] together, and some components had a switch for their own lines. Only what those could say can be kept there.
  */
 @TypewriterType(id = TOOLTIP_DISPLAY_TYPE_ID)
+@TypewriterDisplay(
+    description = "What the tooltip leaves out: all of it, or the lines of some components.",
+    icon = "mdi:tooltip-text-outline",
+)
 data class TooltipDisplay(
     val hideTooltip: Boolean,
     val hidden: Set<ComponentType>,
@@ -182,6 +198,7 @@ data class TooltipDisplay(
 
 /** The colour leather and other dyeable items have. */
 @TypewriterType(id = DYED_COLOR_TYPE_ID)
+@TypewriterDisplay(description = "The colour leather and other dyeable items have.", icon = "mdi:palette-outline")
 data class DyedColor(
     val color: Color,
 ) : ItemComponent {

@@ -48,12 +48,15 @@ data class ConfigurationSet<T>(
 /** An empty target list applies nowhere. Only an explicit realm set applies everywhere. */
 @TypewriterType(id = "5658e74c5ed5411fbed5d76699052cda")
 sealed interface ConfigurationScope {
+    @TypewriterDisplay(name = "Everywhere", description = "Counts in the whole realm.", icon = "mdi:earth")
     data object Realm : ConfigurationScope
 
+    @TypewriterDisplay(name = "Chosen content", description = "Counts only for what you choose.", icon = "mdi:target")
     data class Targeted(
         val targets: Set<Ref<ConfigurationTargets.Source, Resource>>,
     ) : ConfigurationScope
 
+    @TypewriterDisplay(name = "One owner", description = "Belongs to one thing, and goes when that goes.", icon = "mdi:link-variant")
     data class Managed(
         val target: Ref<ManagedConfigurationTargets.Source, Resource>,
     ) : ConfigurationScope

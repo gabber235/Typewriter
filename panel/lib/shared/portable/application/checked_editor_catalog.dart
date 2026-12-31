@@ -781,32 +781,99 @@ final class CheckedEditorCatalog {
         enumCases(definition.id) == null;
   }
 
-  /// The concrete record types that count as [expected], with the arguments
-  /// [expected] already chose. What it leaves open stays open.
-  List<skir.TypeSelection> concreteRecordSelections(
-    skir.TypeSelection expected,
-  ) {
+  /// The kinds a value of [expected] can be, with the arguments [expected]
+  /// already chose. What it leaves open stays open. A kind without fields is
+  /// one too.
+  List<skir.TypeSelection> kindSelections(skir.TypeSelection expected) {
     final root = selected(expected)?.definition.id;
     if (root == null) return const [];
     return [
-      for (final published in _concreteRecords[root] ??= _concreteBelow(root))
+      for (final published in _kinds[root] ??= _kindsBelow(root))
         _choosingLike(published, expected),
     ];
   }
 
-  /// The concrete record types that count as each type asked for so far.
-  final Map<skir.TypeDefinitionId, List<skir.PublishedType>> _concreteRecords =
-      {};
+  /// The kinds of each type asked for so far.
+  final Map<skir.TypeDefinitionId, List<skir.PublishedType>> _kinds = {};
 
-  List<skir.PublishedType> _concreteBelow(skir.TypeDefinitionId root) => [
+  List<skir.PublishedType> _kindsBelow(skir.TypeDefinitionId root) => [
     for (final published in snapshot.types)
       if (published.status == skir.DeclarationStatus.ready &&
           published.definition.representation.isInstantiable &&
-          published.definition.representation
-              is skir.RepresentationTemplate_recordWrapper &&
           isNominalSubtype(published.definition.id, root))
         published,
   ];
+
+  /// The kinds a creator chooses from for a value declared as [declared]. A type
+  /// without kinds is its own only one, also in the presentation of its open
+  /// type. Otherwise it is every type the catalog knows for it, so one another
+  /// extension adds is a choice too. A kind with type arguments of its own has
+  /// those of the value it is [holding], or none while they are still to be
+  /// chosen.
+  ///
+  /// They come in the order a closed type declares them, so what its author
+  /// puts first is first here too. An open type says no order, so its kinds come
+  /// by name.
+  List<skir.NamedTypeUse> kindsOf(
+    skir.NamedTypeUse declared, {
+    skir.NamedTypeUse? holding,
+  }) {
+    if (!hasKinds(declared.definition)) return [declared];
+    final expected = skir.TypeUse.wrapNamed(declared);
+    final declaredKinds = _declaredKinds(declared.definition);
+    int place(skir.NamedTypeUse kind) {
+      final index = declaredKinds.indexOf(kind.definition);
+      return index < 0 ? declaredKinds.length : index;
+    }
+
+    return [
+      for (final kind in kindSelections(selectionOfUse(declared)))
+        if (completeUse(kind) case final complete?) ...[
+          if (isReadableAs(skir.TypeUse.wrapNamed(complete), expected))
+            complete,
+        ] else if (holding != null && kind.definition == holding.definition)
+          holding
+        else
+          skir.NamedTypeUse(definition: kind.definition, arguments: const []),
+    ].sorted((one, other) {
+      final byPlace = place(one).compareTo(place(other));
+      return byPlace != 0
+          ? byPlace
+          : typeUseName(skir.TypeUse.wrapNamed(one))
+                .compareTo(typeUseName(skir.TypeUse.wrapNamed(other)));
+    });
+  }
+
+  /// The kinds the closed type [id] lists, each followed by those it lists
+  /// itself.
+  List<skir.TypeDefinitionId> _declaredKinds(skir.TypeDefinitionId id) => [
+    for (final kind
+        in published(id)?.definition.representation.closedCases ??
+            const <skir.NamedTypeTemplate>[]) ...[
+      kind.definition,
+      ..._declaredKinds(kind.definition),
+    ],
+  ];
+
+  /// Those of [kindSelections] that are records, as every resource is.
+  List<skir.TypeSelection> concreteRecordSelections(
+    skir.TypeSelection expected,
+  ) => [
+    for (final kind in kindSelections(expected))
+      if (isRecord(kind.definition)) kind,
+  ];
+
+  /// Whether [id] has one value only, such as a Kotlin object.
+  bool isUnit(skir.TypeDefinitionId id) =>
+      switch (published(id)?.definition.representation) {
+        skir.RepresentationTemplate_scalarWrapper(:final value) =>
+          value.kind == skir.ScalarKind.unit,
+        _ => false,
+      };
+
+  bool isRecord(skir.TypeDefinitionId id) =>
+      published(id)?.definition.representation
+          is skir.RepresentationTemplate_recordWrapper;
 
   /// [published] with the arguments that make it an [expected], where its
   /// declaration passes one of its own parameters on.
