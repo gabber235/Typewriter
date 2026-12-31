@@ -8,6 +8,7 @@ mod cargo_build;
 mod ci;
 mod cluster;
 mod components;
+mod dart_inputs;
 mod database;
 mod deploy;
 mod digest;

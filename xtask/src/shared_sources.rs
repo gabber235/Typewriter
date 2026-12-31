@@ -4,8 +4,11 @@
 //!
 //! Each entry is a folder named after the digest with the files at their root relative paths and a
 //! manifest of their sha256 sums. It appears by a rename, so a reader never sees half of one.
+//!
+//! A generator that writes for one library at a time also names the digest of each, so another worktree
+//! can take the libraries it has in common with an entry whose digest differs.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -16,6 +19,8 @@ use crate::Context;
 use crate::digest::sha256;
 
 const MANIFEST: &str = "manifest";
+/// The digest and the name of each library an entry was written for.
+const LIBRARIES: &str = "libraries";
 /// How many digests of one generator are kept, the last used ones.
 const KEPT: usize = 12;
 
@@ -38,35 +43,54 @@ impl SharedSources {
     /// `digest`. False, with the worktree unchanged, when none are kept or a kept file is damaged.
     pub fn restore(&self, ctx: &Context, digest: &str, present: &[String]) -> Result<bool> {
         let entry = self.folder.join(digest);
-        let Ok(manifest) = fs::read_to_string(entry.join(MANIFEST)) else {
+        let Some(files) = intact(&entry, |_| true) else {
             return Ok(false);
         };
-        let mut files = BTreeSet::new();
-        for line in manifest.lines() {
-            let Some((sum, file)) = line.split_once(' ') else {
-                return Ok(false);
-            };
-            if !sha256(&entry.join("files").join(file)).is_ok_and(|it| it == sum) {
-                return Ok(false);
-            }
-            files.insert(file);
-        }
         for file in present {
-            if !files.contains(file.as_str()) {
+            if !files.contains(file) {
                 fs::remove_file(ctx.root.join(file))
                     .with_context(|| format!("cannot remove {file}"))?;
             }
         }
-        for file in &files {
-            copy(&entry.join("files").join(file), &ctx.root.join(file))?;
-        }
-        // The last use decides which entries stay.
-        fs::write(entry.join("used"), "")?;
+        take(ctx, &entry, &files)?;
         Ok(true)
     }
 
-    /// Keeps `files`, which the generator wrote for `digest`, for the other worktrees.
-    pub fn keep(&self, ctx: &Context, digest: &str, files: &[String]) -> Result<()> {
+    /// Of `libraries`, each with its digest, those some entry was written for, with that entry's files
+    /// that are `of` the library.
+    pub fn find(
+        &self,
+        libraries: &BTreeMap<String, String>,
+        of: impl Fn(&str, &str) -> bool,
+    ) -> BTreeMap<String, KeptLibrary> {
+        let mut found = BTreeMap::new();
+        for entry in self.newest_first() {
+            // An entry can go while it is read; then what it held counts as not kept.
+            let written = fs::read_to_string(entry.join(LIBRARIES)).unwrap_or_default();
+            for (digest, library) in written.lines().filter_map(|line| line.split_once(' ')) {
+                if found.contains_key(library)
+                    || libraries.get(library).is_none_or(|it| it != digest)
+                {
+                    continue;
+                }
+                if let Some(files) = intact(&entry, |file| of(library, file)) {
+                    let entry = entry.clone();
+                    found.insert(library.to_owned(), KeptLibrary { entry, files });
+                }
+            }
+        }
+        found
+    }
+
+    /// Keeps `files`, which the generator wrote for `digest`, for the other worktrees; `libraries` are
+    /// those it wrote them for, each with its digest.
+    pub fn keep(
+        &self,
+        ctx: &Context,
+        digest: &str,
+        files: &[String],
+        libraries: &BTreeMap<String, String>,
+    ) -> Result<()> {
         let entry = self.folder.join(digest);
         if entry.join(MANIFEST).exists() {
             return Ok(());
@@ -74,7 +98,7 @@ impl SharedSources {
         let partial = self
             .folder
             .join(format!(".{digest}-{}", std::process::id()));
-        let kept = write_entry(ctx, &partial, files).and_then(|()| {
+        let kept = write_entry(ctx, &partial, files, libraries).and_then(|()| {
             // What is there without a manifest is damaged. Losing a race to another worktree is
             // fine, since it kept the same files.
             let _ = fs::remove_dir_all(&entry);
@@ -89,6 +113,15 @@ impl SharedSources {
     }
 
     fn forget_oldest(&self) -> Result<()> {
+        for entry in self.newest_first().iter().skip(KEPT) {
+            fs::remove_dir_all(entry)
+                .with_context(|| format!("cannot remove {}", entry.display()))?;
+        }
+        Ok(())
+    }
+
+    /// The entries, the last used one first.
+    fn newest_first(&self) -> Vec<PathBuf> {
         let used = |entry: &Path| {
             [entry.join("used"), entry.join(MANIFEST)]
                 .iter()
@@ -96,21 +129,62 @@ impl SharedSources {
                 .max()
                 .unwrap_or(SystemTime::UNIX_EPOCH)
         };
-        let mut entries: Vec<_> = fs::read_dir(&self.folder)?
+        let mut entries: Vec<_> = fs::read_dir(&self.folder)
+            .into_iter()
+            .flatten()
             .filter_map(|entry| Some(entry.ok()?.path()))
             .filter(|entry| entry.join(MANIFEST).exists())
             .map(|entry| (used(&entry), entry))
             .collect();
         entries.sort();
-        for (_, entry) in entries.iter().rev().skip(KEPT) {
-            fs::remove_dir_all(entry)
-                .with_context(|| format!("cannot remove {}", entry.display()))?;
-        }
-        Ok(())
+        entries.into_iter().rev().map(|(_, entry)| entry).collect()
     }
 }
 
-fn write_entry(ctx: &Context, entry: &Path, files: &[String]) -> Result<()> {
+/// What an entry holds of one library.
+pub struct KeptLibrary {
+    entry: PathBuf,
+    files: BTreeSet<String>,
+}
+
+impl KeptLibrary {
+    /// Copies its files into this worktree.
+    pub fn restore(&self, ctx: &Context) -> Result<()> {
+        take(ctx, &self.entry, &self.files)
+    }
+}
+
+/// The files of `entry` that are `wanted`; none when one is damaged or the entry is not there.
+fn intact(entry: &Path, wanted: impl Fn(&str) -> bool) -> Option<BTreeSet<String>> {
+    let manifest = fs::read_to_string(entry.join(MANIFEST)).ok()?;
+    let mut files = BTreeSet::new();
+    for line in manifest.lines() {
+        let (sum, file) = line.split_once(' ')?;
+        if wanted(file) {
+            if !sha256(&entry.join("files").join(file)).is_ok_and(|it| it == sum) {
+                return None;
+            }
+            files.insert(file.to_owned());
+        }
+    }
+    Some(files)
+}
+
+fn take(ctx: &Context, entry: &Path, files: &BTreeSet<String>) -> Result<()> {
+    for file in files {
+        copy(&entry.join("files").join(file), &ctx.root.join(file))?;
+    }
+    // The last use decides which entries stay.
+    fs::write(entry.join("used"), "")?;
+    Ok(())
+}
+
+fn write_entry(
+    ctx: &Context,
+    entry: &Path,
+    files: &[String],
+    libraries: &BTreeMap<String, String>,
+) -> Result<()> {
     let mut manifest = String::new();
     for file in files {
         if file.contains('\n') {
@@ -120,7 +194,12 @@ fn write_entry(ctx: &Context, entry: &Path, files: &[String]) -> Result<()> {
         copy(&ctx.root.join(file), &kept)?;
         manifest.push_str(&format!("{} {file}\n", sha256(&kept)?));
     }
+    let libraries: String = libraries
+        .iter()
+        .map(|(library, digest)| format!("{digest} {library}\n"))
+        .collect();
     fs::create_dir_all(entry)?;
+    fs::write(entry.join(LIBRARIES), libraries)?;
     fs::write(entry.join(MANIFEST), manifest)?;
     Ok(())
 }
@@ -154,7 +233,9 @@ mod tests {
         let shared = SharedSources::at(cache.path(), "panel", "recipe");
         let writer = TempRoot::new();
         writer.write(A, "new");
-        shared.keep(&writer.ctx, "one", &names(&[A])).unwrap();
+        shared
+            .keep(&writer.ctx, "one", &names(&[A]), &BTreeMap::new())
+            .unwrap();
 
         let reader = TempRoot::new();
         reader.write(A, "old");
@@ -169,12 +250,50 @@ mod tests {
     }
 
     #[test]
+    fn a_library_is_found_in_whichever_entry_was_written_for_its_digest() {
+        let cache = tempfile::tempdir().unwrap();
+        let shared = SharedSources::at(cache.path(), "panel", "recipe");
+        let root = TempRoot::new();
+        let digests = |a: &str, b: &str| {
+            BTreeMap::from([
+                ("a".to_owned(), a.to_owned()),
+                ("b".to_owned(), b.to_owned()),
+            ])
+        };
+        for (entry, a, b) in [("one", "a1", "b1"), ("two", "a2", "b2")] {
+            root.write(A, a);
+            root.write(B, b);
+            shared
+                .keep(&root.ctx, entry, &names(&[A, B]), &digests(a, b))
+                .unwrap();
+        }
+        let find = |a: &str, b: &str| {
+            shared.find(&digests(a, b), |library, file| {
+                file == format!("panel/lib/{library}.g.dart")
+            })
+        };
+
+        let reader = TempRoot::new();
+        for library in find("a1", "b2").values() {
+            library.restore(&reader.ctx).unwrap();
+        }
+        assert_eq!(fs::read_to_string(reader.path(A)).unwrap(), "a1");
+        assert_eq!(fs::read_to_string(reader.path(B)).unwrap(), "b2");
+        assert_eq!(find("a3", "b1").into_keys().collect::<Vec<_>>(), ["b"]);
+
+        fs::write(shared.folder.join("one/files").join(A), "cut o").unwrap();
+        assert_eq!(find("a1", "b1").into_keys().collect::<Vec<_>>(), ["b"]);
+    }
+
+    #[test]
     fn a_damaged_entry_is_not_used_and_changes_nothing() {
         let cache = tempfile::tempdir().unwrap();
         let shared = SharedSources::at(cache.path(), "panel", "recipe");
         let root = TempRoot::new();
         root.write(A, "good");
-        shared.keep(&root.ctx, "one", &names(&[A])).unwrap();
+        shared
+            .keep(&root.ctx, "one", &names(&[A]), &BTreeMap::new())
+            .unwrap();
         fs::write(shared.folder.join("one/files").join(A), "cut o").unwrap();
         root.write(A, "mine");
 
@@ -188,7 +307,7 @@ mod tests {
         let root = TempRoot::new();
         root.write(A, "a");
         SharedSources::at(cache.path(), "panel", "before")
-            .keep(&root.ctx, "one", &names(&[A]))
+            .keep(&root.ctx, "one", &names(&[A]), &BTreeMap::new())
             .unwrap();
         let after = SharedSources::at(cache.path(), "panel", "after");
         assert!(!after.restore(&root.ctx, "one", &[]).unwrap());
@@ -201,7 +320,9 @@ mod tests {
         let root = TempRoot::new();
         root.write(A, "a");
         let keep = |digest: &str| {
-            shared.keep(&root.ctx, digest, &names(&[A])).unwrap();
+            shared
+                .keep(&root.ctx, digest, &names(&[A]), &BTreeMap::new())
+                .unwrap();
             std::thread::sleep(std::time::Duration::from_millis(5));
         };
         for entry in 0..KEPT {
