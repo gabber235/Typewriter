@@ -59,6 +59,71 @@ void main() {
     );
   });
 
+  group("a value for a field that its book does not ask for yet", () {
+    final closed = ReusedBookFixture({"north": null}, asked: false);
+    final north = closed.use("north");
+
+    /// The value typed while [book] holds the change that asks for it.
+    Future<(RealmEditing, RealmEditingBinding, FakeRealm)> typed() async {
+      final world = testWorld([...adaServing(closed.document), heldSaves]);
+      final editing = await world.openRealmEditing();
+      final book = editing.attach(
+        closed.book,
+        policy: EditorCommitPolicy.applyResource,
+      );
+      addTearDown(book.detach);
+      book
+          .edit(
+            label: "Let each use fill in width",
+            apply: (edit) => edit.insert(closed.filled, null, closed.asks),
+          )
+          .requireAccepted();
+      final use = editing.attach(north);
+      addTearDown(use.detach);
+      use
+          .edit(
+            label: "Fill in width",
+            apply: (edit) => edit.set(
+              valueAt(north, ["values", closed.width.value]),
+              textValue("5"),
+            ),
+          )
+          .requireAccepted();
+      expect(use.phase, isA<EditGroupAwaitingDependency>());
+      return (editing, book, world.requireRealm);
+    }
+
+    test("goes when that change is discarded", () async {
+      final (editing, book, realm) = await typed();
+
+      expect(book.discard(), isTrue);
+
+      expect(editing.state.groups, isEmpty);
+      expect(editing.document.filledBy(north, closed.width), isNull);
+      expect(realm.saves, isEmpty);
+    });
+
+    test("goes when the book is applied without asking for it", () async {
+      final (editing, book, realm) = await typed();
+      book
+          .edit(
+            label: "Do not",
+            apply: (edit) => edit
+              ..remove(closed.filled, closed.fill)
+              ..set(valueAt(closed.book, ["title"]), textValue("Old gate")),
+          )
+          .requireAccepted();
+
+      final applied = book.save();
+      await eventually(() => expect(realm.saves, hasLength(1)));
+      realm.saves.single.confirm();
+      await applied;
+
+      expect(editing.state.groups, isEmpty);
+      expect(editing.document.filledBy(north, closed.width), isNull);
+    });
+  });
+
   test("a book that already ran once says nothing about it again", () {
     final edit = AuthoringEdit.fromDocument(gate.document)
       ..set(

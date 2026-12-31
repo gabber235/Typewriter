@@ -906,7 +906,13 @@ final class AuthoringEdit implements PortableAuthoringEdit {
   /// and every item the path passes through. A list operation guards only the
   /// items it names, never the whole list, so two authors adding to one list
   /// both save.
+  ///
+  /// What a use of a book fills in also depends on the book letting it, so while
+  /// that is not applied, the value waits for it.
   void _observePath(skir.ValueLocation location) {
+    if (catalog case final checked?) {
+      if (letInAt(location, checked) case final let?) _observeWrite(let);
+    }
     _observe(_exists(at: _root(location.resource)));
     var current = _root(location.resource);
     _observe(_configuration(at: current));
