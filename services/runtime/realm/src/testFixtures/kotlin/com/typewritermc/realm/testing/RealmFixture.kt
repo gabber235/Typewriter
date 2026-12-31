@@ -160,6 +160,7 @@ class RealmFixture private constructor(
     countsRuns: Boolean = false,
     private val graphLimits: GraphLimits = GraphLimits(),
     private val commitsKept: Int = COMMITS_KEPT,
+    private val newId: () -> String = { UUID.randomUUID().toString() },
 ) : AutoCloseable {
     private val authors = mutableListOf<RealmAuthor>()
     private var activation: AutoCloseable? = null
@@ -309,7 +310,7 @@ class RealmFixture private constructor(
     }
 
     /** Ensures the root and one instance of every section type, as Realm start does; a catalog without a root has none. */
-    suspend fun provision() = RealmStructureProvisioning(owner, REALM_ID).ensure(views)
+    suspend fun provision() = RealmStructureProvisioning(owner, REALM_ID, newId).ensure(views)
 
     /**
      * Commits [setup] as one author edit and returns its handles; a refused setup throws its problems. Several setups
@@ -516,11 +517,15 @@ class RealmFixture private constructor(
     )
 
     companion object {
-        /** A provisioned Realm on [catalog], saving into [storage]; it keeps [graphRuns] when it [countsRuns]. */
+        /**
+         * A provisioned Realm on [catalog], saving into [storage]; it keeps [graphRuns] when it [countsRuns]. [newId] names
+         * the root, the sections and the values of the game it provisions, at random unless a caller needs the same ones again.
+         */
         suspend fun core(
             storage: RealmStorage = RealmStorage.Memory,
             catalog: RealmCatalog = RealmCatalog(),
             countsRuns: Boolean = false,
+            newId: () -> String = { UUID.randomUUID().toString() },
         ): RealmFixture {
             val database =
                 when (storage) {
@@ -533,6 +538,7 @@ class RealmFixture private constructor(
                     catalog,
                     database?.let(::SurrealAuthoringStorage) ?: MemoryAuthoringStorage(),
                     countsRuns = countsRuns,
+                    newId = newId,
                 ),
             )
         }
