@@ -51,10 +51,8 @@ fun duringOf(
     val formulas = OverrideFormulas(overrides, environment, values, reads, time, FormulaRun.Once)
     val id = variable.toResourceId()
     return values.rowsOf(override, id, players, overrides, formulas).associateWith { place ->
-        val row = place.thing()
-        val keys = values.variableKeys(id).associate { it.name to values.keyOf(row, it, environment) }
         val use = environment.useOf(id, values.copyOf(id, place.usePath))
-        formulas.isDuring(override, use + keys + formulas.engine)
+        formulas.isDuring(override, use + environment.keysInOverride(place) + formulas.engine)
     }
 }
 

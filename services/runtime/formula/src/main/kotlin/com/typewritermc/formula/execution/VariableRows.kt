@@ -274,6 +274,12 @@ fun ValueReads.hasKeys(resource: ResourceId): Boolean = variableKeys(resource.to
 /** The key Typewriter fills in when a thing of the variable [id] is made, or null when its other keys alone say which one it is. */
 internal fun ValueReads.madeBy(id: com.typewritermc.types.ResourceId): VariableKey? = variableKeys(id).firstOrNull { it.type == ID }
 
+/** The key whose name is the thing itself in an override of the variable [id], which [holds] this. Null is none. */
+internal fun ValueReads.namesItself(
+    id: ResourceId,
+    holds: VariableHolds?,
+): VariableKey? = if (holds is VariableHolds.Things) madeBy(id.toResourceId()) else null
+
 private val ID = IdDefinition.id.use()
 
 /** The row [inputs], by the name of each key, mean of the variable [id]. Prediction and every formula find a row by this. */

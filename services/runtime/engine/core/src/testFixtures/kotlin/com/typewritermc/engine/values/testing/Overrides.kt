@@ -1,6 +1,8 @@
 package com.typewritermc.engine.values.testing
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.field
+import com.typewritermc.authoring.item
 import com.typewritermc.authoring.patch
 import com.typewritermc.configurations.ConfigurationScope
 import com.typewritermc.configurations.ConfigurationSet
@@ -13,6 +15,7 @@ import com.typewritermc.engine.overrides.OverrideEntryDefinition
 import com.typewritermc.engine.overrides.OverrideEntryFields
 import com.typewritermc.engine.pages.ManifestPage
 import com.typewritermc.engine.pages.ManifestPageDefinition
+import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.PriorityDefinition
 import com.typewritermc.events.priority
 import com.typewritermc.formula.FilledInputDefinition
@@ -20,10 +23,12 @@ import com.typewritermc.formula.Formula
 import com.typewritermc.formula.InputValue
 import com.typewritermc.formula.InputValueDefinition
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.VarDefinition
 import com.typewritermc.identity.EngineDefinition
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.functionUse
 import com.typewritermc.types.listValue
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
@@ -73,20 +78,29 @@ fun override(
     value: Formula,
     during: Formula = formula("true"),
     field: String = "",
-    lines: Map<Int, Pair<TypeUse, String>> = emptyMap(),
+    lines: Map<Int, Pair<TypeUse, Formula>> = emptyMap(),
     page: String = "manifest",
     keepLonger: Duration = Duration.ZERO,
 ): PublishedResource {
-    val context = listOf("engine" to EngineDefinition.id.use())
+    fun lineId(key: Int) = ItemId(value = "line $key")
     val items =
         lines.map { (key, line) ->
-            val (of, source) = line
             val given =
                 DataValue.record(
                     InputValue<*>::input.name to DataValue.StringValueWrapper(inputId(key)),
-                    InputValue<*>::value.name to computedPart(of, source, context),
+                    InputValue<*>::value.name to DataValue.UNFILLED,
                 )
-            ListItem(id = ItemId(value = "line $key"), value = DataValue.named(InputValueDefinition.id.namedUse(listOf(of)), given))
+            ListItem(id = lineId(key), value = DataValue.named(InputValueDefinition.id.namedUse(listOf(line.first)), given))
+        }
+    val context = listOf("engine" to EngineDefinition.id.use())
+    val said =
+        lines.entries.associate { (key, line) ->
+            val (of, formula) = line
+            val value: Any = Var.Computed<Any?, InteractionContext>(formula)
+            OverrideEntryFields.keys.path
+                .item(lineId(key))
+                .field(InputValue<*>::value.name) to
+                (VarDefinition.id.use(listOf(of, functionUse(context = context, result = of))) to value)
         }
     val list = StandardTypes.list.namedUse(listOf(FilledInputDefinition.id.use()))
     return PublishedResource(
@@ -103,5 +117,6 @@ fun override(
             keepLonger = keepLonger,
         ),
         parts = mapOf(OverrideEntryFields.keys.path to DataValue.named(list, DataValue.listValue(items))),
+        typed = said,
     )
 }

@@ -75,6 +75,18 @@ An Override can stand by itself, or hang under an audience. Under an audience it
 - **A key that is left alone means every one**, and the editor says so on the line. On a link an empty input is an error; here it is the usual case.
 - **Under an audience, a player key that is left alone is the player inside.** A line can also say so with `protagonist`, which only an override under an audience has. With two or more player keys, one line has to read `protagonist`. The editor asks which one is inside until it does.
 - **During and Value read the keys by name**, so `npc` is the NPC it is about.
+- **The name of an `Id` key is the thing itself** (decided 2026-12-31). Such a key is filled in by Typewriter and says nothing on its own, so for a `Party(party: Id)` the name `party` is the party, with its fields:
+
+  ```
+  Override "Feared party"
+    Variable     Party, field title
+    For          party = every one
+    During       party.kills >= 10
+    Value        "Feared " + value
+    Keep Longer  nothing
+  ```
+
+  The creator chose that name for the key, so it reads as what it is about. A fixed word such as `this` would be a second name for the same thing. A field that the override changes itself cannot be read, as with [any other](#reading). `value` stays the value below it, here the title.
 - **Which use it is, is a key too.** A variable that a [reusable book](book-composition.md#a-reusable-book) shows has one value per use. An override on `Gate.open` outside that book has `gate` as its first line: `gate = north_gate` for one, or left alone for every gate this book can name. An override inside the book has no such line, since it is always about its own use.
 - **With fields**, an override changes one field, just as a change writes one field at a time.
 
@@ -253,7 +265,7 @@ Set on fire, in the book Siege, which server 2 runs, priority 5
 - **The highest layer always counts, as it was made last.** When what is below it changed, everyone reads its last answer until its server made it again. So an answer can be late, but everyone reads the same one. Once nothing below changes any more, it is right after one trip for each layer above the change. Waiting for an answer made from the newest value would be wrong: with a value below that changes faster than a trip, that answer never comes.
 - **A server tells a layer once it knows what is below it.** Before that it has nothing to make it from.
 - **An override that several servers run is one layer.** It is in force while one of them says so, such as a During that counts who is on this server. When they make something different of it, the server whose name comes first counts, so it is the same for everyone.
-- **A row with one player among its keys is worked out by the server that player is on**, alone and at once, as today. So an override in a book that only server 2 runs does nothing for a player on server 1, also when its For names them. This is proposed and still has to be confirmed.
+- **A row with one player among its keys is worked out by the server that player is on**, alone and at once, as today. So an override in a book that only server 2 runs does nothing for a player on server 1, also when its For names them (decided 2026-12-31). With an override in the book `Siege` that only server 2 runs, a player whose title is saved as `Farmer` stays `Farmer` on server 1.
 - **A server works a row out by itself when that cannot be seen.** That is when all servers that are on run all its overrides, and those read only what is the same on every server, such as saved values, the time and the members of an audience. Then all make the same, without the trip. An override that reads something of one server, such as `here`, always goes through the realm. So both ways always give the same answer.
 - **An override that leaves a key alone**, such as one on the price of every shop, has no list of rows to tell. Its servers tell a layer for the rows that somebody reads: who reads one asks the realm, and the realm asks the servers that run an override on it. Until they answer, the variable is loading.
 - **A Value that fails** is a layer too. Whoever reads the variable fails and names the override, as on one server.

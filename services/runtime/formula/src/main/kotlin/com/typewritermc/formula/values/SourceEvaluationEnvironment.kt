@@ -31,6 +31,7 @@ import com.typewritermc.formula.execution.copyOf
 import com.typewritermc.formula.execution.fieldsType
 import com.typewritermc.formula.execution.keyOf
 import com.typewritermc.formula.execution.madeBy
+import com.typewritermc.formula.execution.namesItself
 import com.typewritermc.formula.execution.rolesOf
 import com.typewritermc.formula.execution.rowOf
 import com.typewritermc.formula.execution.rowType
@@ -258,7 +259,7 @@ class SourceEvaluationEnvironment private constructor(
             val place = values.variablePlace(resource, context, this)
             if (reads.read(HoldsOf(at.resource)) is VariableHolds.Things) return thingValue(place)
             val holds = reads.read(HoldsOf(at.resource)) as VariableHolds.One
-            return readAs(asked, VariablePart(resource, place, holds.type, holds.default) { context[it.name] }) {
+            return readAs(asked, VariablePart(resource, place, holds.type, holds.default)) {
                 keptAt(place, at) ?: default(at, context)
             }
         }
@@ -325,7 +326,6 @@ class SourceEvaluationEnvironment private constructor(
     internal fun overriddenAt(place: Place): Map<String, Pair<VariablePart, Overridden>> {
         val thing = place.thing()
         val variable = thing.variable
-        val keyOf = { key: VariableKey -> values.keyOf(thing, key, this) }
         val parts: List<Pair<VariablePart, () -> Any?>> =
             when (val holds = reads.read(HoldsOf(variable.toSkir()))) {
                 null -> {
@@ -334,9 +334,9 @@ class SourceEvaluationEnvironment private constructor(
 
                 is VariableHolds.One -> {
                     val at = checkNotNull(values.export(variable.toSkir()))
-                    val keys by lazy { values.variableKeys(variable).associate { it.name to keyOf(it) } }
+                    val keys by lazy { values.variableKeys(variable).associate { it.name to values.keyOf(thing, it, this) } }
                     val saved = { keptAt(place, at) ?: default(at, context + keys, values.copyOf(variable, thing.usePath)) }
-                    listOf(VariablePart(variable, place, holds.type, holds.default, keyOf = keyOf) to saved)
+                    listOf(VariablePart(variable, place, holds.type, holds.default) to saved)
                 }
 
                 is VariableHolds.Things -> {
@@ -347,7 +347,7 @@ class SourceEvaluationEnvironment private constructor(
                         val saved = {
                             row?.values?.get(field.id)?.toFormulaValue(field.type, field.default, catalog) ?: default(field, thing)
                         }
-                        VariablePart(variable, place, field.type, field.default, field.id, keyOf) to saved
+                        VariablePart(variable, place, field.type, field.default, field.id) to saved
                     }
                 }
             }
@@ -377,6 +377,18 @@ class SourceEvaluationEnvironment private constructor(
         return binding(thingType(thing.variable.toSkir())).toValueAny(thing, this)
     }
 
+    /**
+     * What During and Value of an override read by the name of each key of the row at [place]. The key Typewriter fills in
+     * says nothing on its own, so its name is the thing itself, as [FormulasOf] types it.
+     */
+    internal fun keysInOverride(place: Place): Map<String, Any?> {
+        val thing = place.thing()
+        val itself = values.namesItself(thing.variable.toSkir(), reads.read(HoldsOf(thing.variable.toSkir())))
+        return values
+            .variableKeys(thing.variable)
+            .associate { it.name to if (it == itself) thingValue(place) else values.keyOf(thing, it, this) }
+    }
+
     /** [value], a thing of [variable], as Kotlin holds it. */
     internal fun thing(
         variable: ResourceId,
@@ -397,7 +409,7 @@ class SourceEvaluationEnvironment private constructor(
         val place = values.rowOf(held)
         val row = values.storedFields(place)
         if (row == null && values.madeBy(variable) != null) dropped(variable)
-        return readAs(asked, VariablePart(variable, place, field.type, field.default, field.id) { values.keyOf(held, it, this) }) {
+        return readAs(asked, VariablePart(variable, place, field.type, field.default, field.id)) {
             row?.values?.get(field.id)?.toFormulaValue(field.type, field.default, catalog) ?: default(field, held)
         }
     }
