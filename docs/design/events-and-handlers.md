@@ -43,7 +43,7 @@ A source turns something outside Typewriter (a Paper event, a packet, a timer) i
 
 A source is a class implementing an engine neutral interface; the engine it runs on supplies a helper for its own event system (decided 2026-11-03). No generator knows Paper.
 
-One keyed source serves every event (decided 2026-12-04): its demand is the set of keys some handler could run for, and a key follows the event's key shape, the subject and the subscription (`EventKey(subject, subscription)`); other identity fields join the key once a parameter can narrow them, like a mirror's `@Key` fields. A plain event is the case whose subscription is `Unit`, so its keys are the subjects a handler could run for; a subscribed event such as `Tick<S>` has one key per subscription and no subject. A published entry is known by its id and use, so an edited one keeps its key and the source is told again what the entry is now. A publication that leaves the entry as it was tells the source nothing. The engine opens a source before its first wanted key, tells the returned `Serving` each net change of its keys and of what they subscribe to in graph order, and closes it after the last key's grace. The same key is the row of the cross engine demand bucket ([live-data.md](live-data.md#demand-across-engines)).
+One keyed source serves every event (decided 2026-12-04): its demand is the set of keys some handler could run for, and a key follows the event's key shape, the subject and the subscription (`EventKey(subject, subscription)`); other identity fields join the key once a parameter can narrow them, like a mirror's `@Key` fields. A plain event is the case whose subscription is `Unit`, so its keys are the subjects a handler could run for; a subscribed event such as `Tick<S>` has one key per subscription and no subject. A published entry is known by its id and use, so an edited one keeps its key and the source is told again what the entry is now. A publication that leaves the entry as it was tells the source nothing. The engine opens a source before its first wanted key, tells the returned `Serving` each net change of its keys and of what they subscribe to, one after the other in graph order (a publication is an input of the graph too, so an edit never overtakes a key that opens or closes), and closes it after the last key's grace. The same key is the row of the cross engine demand bucket ([live-data.md](live-data.md#demand-across-engines)).
 
 ```kotlin
 interface Source<E : Event, S : Any> : EnginePart {
@@ -53,8 +53,8 @@ interface Source<E : Event, S : Any> : EnginePart {
 }
 
 interface Serving<S : Any> : AutoCloseable {
-    // Each key that is new or whose published entry changed, with what is published now.
-    fun changed(opened: Map<EventKey, S>, closed: Set<EventKey>)
+    // [toServe] has what each of these keys serves from now on: a new key, or one it serves already whose entry changed.
+    fun changed(toServe: Map<EventKey, S>, closed: Set<EventKey>)
 }
 
 // [subscription] is the object itself, or the id and use of a published entry, which `resource` then gives.
@@ -124,8 +124,8 @@ How it works:
 
 1. KSP indexes every (event, subscription type) pair used by a handler: the plan's `subscription` is `HandlerSubscription.Object(EveryTick)` or `HandlerSubscription.Entries(IntervalEventEntry::class)`. Any other subscription type (a plain class, an object that is no Typewriter type, a type parameter) is rejected at build time. Item types inside an entry are not built yet.
 2. Publication turns each pair into subscription instances: one for an object, one per published entry or item for a content type. These stay live across hot publish: an edited entry is the same subscription.
-3. The source receives only the keys that currently have a runnable handler, through `Serving.changed(opened, closed)` on the `Source<E, S>` it is, and indexes them its own way (a timing wheel, a map by region). The engine closes it once its last key's grace passed.
-4. An occurrence for an entry says which one it is for with `resource`, the one of its key, since two uses of one book can have equal entries. An event that leaves it out fails where it is raised. Handlers get the entry as it is published when they run, and one that was deleted by then runs nothing.
+3. The source receives only the keys that currently have a runnable handler, through `Serving.changed(toServe, closed)` on the `Source<E, S>` it is, and indexes them its own way (a timing wheel, a map by region). The engine closes it once its last key's grace passed.
+4. An occurrence for an entry says which one it is for with `resource`, the one of its key, since two uses of one book can have equal entries. An event that leaves it out fails where it is raised. Handlers get the entry as it is published when they run. One that was deleted by then is found by no handler that asks for it, as a `Candidate` or as its subscription. A handler that asks for neither still runs, until the key closes after its grace.
 5. An occurrence reaches only the handlers of its subscription. A `Candidate<C>` of the subscription's own entry type is that entry only (`Param.Candidate.ofSubscription`), with its book condition.
 
 The basic extension's `Tick<S : TickSubscription>` is the first subscribed event. A subscription names its `interval`; `EveryTick` is 1, and `IntervalEventEntry` is an entry subscription that starts its links for every held player its book applies to. The Paper tick source counts each key's interval from the tick its key opened (`TickSchedule`), not from `tickNumber % interval`: it is first due one whole interval later, then every interval, so intervals that open at different ticks spread their load, and an entry that is edited keeps its phase as long as its interval stays the same.
@@ -507,6 +507,8 @@ Both are a yes or a no. False means nothing happens: no action, no changes, and 
 4. Then per entry: its action, its changes, its next links.
 
 The first three are read at one moment, from the content that is applied when the chain goes on. So when a creator publishes while an entry runs, the chain follows the links as they are after that, each as one version. An entry that chooses among its links chooses from those it was offered, and where the chosen ones lead is read after the choice.
+
+What a chain carries was given under the publication of that moment. A `let` that a creator takes away, or changes to give another type, before the chain goes on can be read by nothing that is published now. So its value stays behind and the chain goes on without it, for a player here and for one on another server, and also when the realm kept it for an event. A `let` that is added at that moment has no value: only the links that read it end, with the reason in the evidence, and those beside them go on. What a handler gives itself is another matter: when its type does not declare that, the step fails.
 
 So of `coins >= 100` to Buy Sword and `coins < 100` to "Too poor" exactly one runs, however much Buy Sword costs. A link sees the changes of the entry it leaves, so an entry that claims something first and then links on `not claimed` never goes that way: decide first, then change.
 

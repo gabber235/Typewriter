@@ -684,7 +684,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`ServerReport`**, **`Reporter`**, **`Reported`**: how a server tells which keys it has, such as worlds and items, and facts about them. The picker, formula completion and the domain check read those reports. See [domains.md](domains.md).
 
-**`Serving<S>`**: an open source as the engine keeps it, told each net change of its keys through `changed(opened, closed)` and closed when none is left. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
+**`Serving<S>`**: an open source as the engine keeps it, told through `changed(toServe, closed)` each net change of its keys and of the published entries behind them, and closed when none is left. An edited entry comes as the key it already serves, with what it is now. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
 
 **`Session`**: identity for one connection of a protagonist, `Session(protagonist, id: SessionId)`. See [live-data.md](live-data.md#session).
 
