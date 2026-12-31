@@ -58,6 +58,7 @@ AuthoringDocument restricted(
                   target: skir.PresentationTarget.wrapNamed(target),
                   roles: const [workspace],
                   priority: 0,
+                  pieces: false,
                 ),
             ]
             ..presentationMaterials = [
