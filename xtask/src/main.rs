@@ -239,7 +239,7 @@ impl Context {
         command.env_remove("CARGO_MANIFEST_DIR");
         #[cfg(test)]
         if let Some(stand_ins) = &self.stand_ins {
-            let path = std::env::var_os("PATH").unwrap_or_default();
+            let path = std::env::var_os("PATH").expect("a test runs with a PATH");
             let folders = std::iter::once(stand_ins.clone()).chain(std::env::split_paths(&path));
             command.env("PATH", std::env::join_paths(folders).unwrap());
         }
