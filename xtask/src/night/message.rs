@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::history::{ListChange, Sections};
 use super::incident::{Cause, Incident, Section, Sighting};
+use crate::e2e::Stage;
 
 // All text displays share one limit. Count UTF-16 units so a supplementary character always fits.
 // https://docs.discord.com/developers/components/reference#text-display
@@ -73,7 +74,12 @@ pub fn message(
             ),
             _ => (
                 label(section).to_owned(),
-                format!("The {} job stopped early.", section.name()),
+                match Stage::named_in(reason).filter(|_| section.holds_secrets()) {
+                    Some(stage) => {
+                        format!("The {} job stopped while {}.", section.name(), stage.says())
+                    }
+                    None => format!("The {} job stopped early.", section.name()),
+                },
             ),
         };
         findings.push(Finding {
@@ -538,6 +544,25 @@ mod tests {
         assert!(text.contains("oldest Paper") && text.contains("1 game test passed"));
         assert!(text.contains("Desktop app") && text.contains("23.3 s"));
         assert!(!text.contains("/home/runner"));
+    }
+
+    #[test]
+    fn a_stopped_deployment_says_at_which_stage() {
+        let full = Facts {
+            trouble: Some(format!("it stopped while {}, and", Stage::Release.says())),
+            ..Facts::default()
+        };
+        let message = message(
+            NIGHT,
+            &Sections::from([(Section::Full, full)]),
+            &Sections::new(),
+            &[],
+            &ListChange::default(),
+            Some(RUN),
+        )
+        .unwrap();
+        let text = displays(&message).join("\n");
+        assert!(text.contains(Stage::Release.says()), "{text}");
     }
 
     #[test]

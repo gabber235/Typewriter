@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use clap::ValueEnum;
 
 use crate::cargo_build::{CargoBuild, Invocation, Outcome, Packages, metadata};
-use crate::cluster::CiCluster;
+use crate::cluster::{CheckedOut, CiCluster};
 use crate::digest::Environment;
 use crate::lock::HeavyTurn;
 use crate::{CommandExt, Context, Scratch, secrets};
@@ -117,12 +117,16 @@ pub fn deploy(ctx: &Context, cluster: Cluster) -> Result<()> {
                 .args(RESTART_WORKLOADS)
                 .run()
         }
-        Cluster::Ci => deploy_ci(ctx, &CiCluster::open(ctx)?),
+        Cluster::Ci => {
+            let commit = CheckedOut::read(ctx)?;
+            deploy_ci(ctx, &CiCluster::open(ctx)?, &commit)
+        }
     }
 }
 
-/// Pushes this commit's backend to `ci`'s registry and releases it to its Typewriter tenant.
-pub fn deploy_ci(ctx: &Context, ci: &CiCluster) -> Result<()> {
+/// Pushes the backend of `commit`, which is checked out, to `ci`'s registry and releases it to its
+/// Typewriter tenant.
+pub fn deploy_ci(ctx: &Context, ci: &CiCluster, commit: &CheckedOut) -> Result<()> {
     ensure_main_checkout(ctx)?;
     let registry = &ci.clients.registry;
     publish(
@@ -134,15 +138,7 @@ pub fn deploy_ci(ctx: &Context, ci: &CiCluster) -> Result<()> {
         },
     )?;
     ci.kubectl(ctx, &RESTART_WORKLOADS).run()?;
-    let revision = ctx.tool(".", "git", &["rev-parse", "HEAD"]).output_text()?;
-    let branch = ctx
-        .tool(".", "git", &["branch", "--show-current"])
-        .output_text()?;
-    ensure!(
-        !branch.trim().is_empty(),
-        "the cluster reads this commit from its branch on GitHub, and HEAD is on no branch"
-    );
-    ci.release(ctx, branch.trim(), revision.trim())
+    ci.release(ctx, commit)
 }
 
 /// Builds every deployable component and pushes it and the database image to `registry`; the
