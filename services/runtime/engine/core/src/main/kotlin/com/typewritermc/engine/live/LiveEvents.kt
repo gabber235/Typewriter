@@ -195,8 +195,7 @@ private data class WatchedOf(
         return plans
             .filter { live ->
                 val plan = live.plan
-                val subscription = plan.liveSubscription?.let(::StoredSubscription)
-                plan.couldRun(plan.event, subject, handlers.shapes[plan.event], handlers.bindings, subscription) { candidate ->
+                plan.couldRun(plan.event, subject, handlers.shapes[plan.event], handlers.bindings) { candidate ->
                     entry?.takeIf { live.shape.inputs.entryKey(candidate) == live.owner.name }
                 }
             }.flatMapTo(linkedSetOf()) { it.keys(subject) }

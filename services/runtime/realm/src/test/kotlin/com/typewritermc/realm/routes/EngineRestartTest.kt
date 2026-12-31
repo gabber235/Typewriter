@@ -2,6 +2,7 @@ package com.typewritermc.realm.routes
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.DeploymentFacts
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.authoring.AuthoringConnection
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.PublishedChains
@@ -19,6 +20,7 @@ import com.typewritermc.events.WhenServerOff
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
@@ -165,7 +167,11 @@ val EngineRestartTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
                 val deployment = CoroutineScope(coroutineContext + Job())
                 val started = CompletableDeferred<Unit>()
                 val stored = EngineStoredData(engineDeployment(connection, SERVICE, state), deployment, NobodyHeld, codec)
-                stored.running(event.copy(whenOff = WhenServerOff.RunOnce), deployment) { started.complete(Unit) }
+                stored.running(
+                    ResourceIdentity<Entry>(start.event),
+                    event.copy(whenOff = WhenServerOff.RunOnce),
+                    deployment,
+                ) { started.complete(Unit) }
                 stored.publish(empty)
 
                 val first = Activation.start(deployment, stored, codec)

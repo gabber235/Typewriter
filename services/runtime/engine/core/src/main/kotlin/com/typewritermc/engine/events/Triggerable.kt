@@ -15,15 +15,11 @@ import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.Supplied
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.Values
-import com.typewritermc.events.pathOf
-import com.typewritermc.events.readAt
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.FilledInput
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Produces
 import com.typewritermc.formula.Var
-import com.typewritermc.formula.books.CopiedLink
-import com.typewritermc.formula.chain.identity
 import com.typewritermc.formula.chain.ownField
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
@@ -139,31 +135,31 @@ suspend fun Candidate<Linking>.follow(
     checkBegins()
     val step = producing(outputs.asList())
     step.checkGiven(TRIGGERS)
-    step.advance(result, step.ways(step.triggers()))
+    step.goOnAfter(result)
 }
 
-private suspend fun Values<Refusable>.advance(
-    result: Attempt,
-    ways: List<Way>,
-) = advance(result) { leaving -> chain().goOn(leaving, ways) }
+private suspend fun Values<Linking>.goOnAfter(result: Attempt) =
+    advance(result) { leaving -> chain().goOn(leaving, LinkingFields.triggers.path) }
 
-/** As the other [follow], with what the realm gave for the links: each value by its name, as the text of a portable one. */
+/**
+ * As the other [follow], with what the realm gave for the links: each value by its name, as the text of a portable one. The
+ * realm kept them under the publication of that moment, so only what the entry [still gives][stillGiven] goes along.
+ */
 @OptIn(GeneratedSdkApi::class)
 internal suspend fun Candidate<Linking>.follow(
     result: Attempt,
     given: Map<String, String>,
 ) {
     checkBegins()
+    val published = chain().published
     val values =
         if (given.isEmpty()) {
             emptyMap()
         } else {
-            val chains = checkNotNull(chain().published.chains) { "Only a publication has chains that values can go along." }
-            given.mapValues { (_, value) -> chains.native(PortableValue.serializer.fromJsonCode(value)) }
+            published.stillGiven(resource, given.mapValues { (_, value) -> PortableValue.serializer.fromJsonCode(value) })
         }
-    val step = Candidate(resource, entry, priority, subject, context.producing(resource, values).givenFrom(resource, null), reader)
-    step.checkGiven(TRIGGERS)
-    step.advance(result, step.ways(step.triggers()))
+    published.chains?.requireGiven(resource, TRIGGERS, values)
+    Candidate(resource, entry, priority, subject, context.producing(resource, values).givenFrom(resource, null), reader).goOnAfter(result)
 }
 
 /**
@@ -177,9 +173,9 @@ suspend fun Candidate<*>.fire(
 ) {
     checkBegins()
     val step = producing(outputs.asList())
-    val ways = step.ways(links)
-    step.checkGiven(ways)
-    chain().goOn(step, ways)
+    val places = step.places(links)
+    step.checkGiven(places)
+    chain().goOn(step, places)
 }
 
 /**
@@ -199,11 +195,11 @@ suspend fun Triggered<Changing>.complete(
     pick: suspend (possible: List<RecordScope<Link>>) -> Collection<RecordScope<Link>>,
 ) {
     val step = producing(outputs.asList())
-    val ways = step.ways(links)
-    step.checkGiven(ways)
-    step.change { leaving ->
-        chain().goOn(leaving, ways) { possible ->
-            val offered = possible.associateBy { way -> links.first { it.recordPath == way.at } }
+    val places = step.places(links)
+    step.checkGiven(places)
+    step.change({ places }) { leaving ->
+        chain().goOn(leaving, places) { possible ->
+            val offered = possible.associateBy { place -> links.first { it.recordPath == place } }
             pick(
                 offered.keys.toList(),
             ).map { checkNotNull(offered[it]) { "The entry ${resource.resource.value} picks a link it was not offered." } }
@@ -222,12 +218,12 @@ suspend fun <E> Triggered<E>.completeForEach(
     vararg outputs: Supplied<*>,
 ) where E : Linking, E : Changing {
     val step = producing(outputs.asList())
-    val ways = step.ways(step.triggers())
     val listed = players.distinct()
     listed.firstOrNull()?.let { one ->
         chain().published.chains?.requireGiven(resource, TRIGGERS, step.given + (protagonistOutput.name to one))
     }
-    step.change { leaving -> chain().goOnForEach(leaving, ways, listed) }
+    val field = LinkingFields.triggers.path
+    step.change({ links(step, field) }) { leaving -> chain().goOnForEach(leaving, field, listed) }
 }
 
 /**
@@ -246,14 +242,18 @@ suspend fun Triggered<Refusable>.refuse(
 
 private suspend fun <E> Values<E>.goOn() where E : Linking, E : Changing {
     checkGiven(TRIGGERS)
-    val ways = ways(triggers())
-    change { leaving -> chain().goOn(leaving, ways) }
+    val field = LinkingFields.triggers.path
+    change({ links(this@goOn, field) }) { leaving -> chain().goOn(leaving, field) }
 }
 
-/** Makes the changes of this step, and then goes on as [next] does with what is leaving it. */
-private suspend fun Values<Changing>.change(next: suspend (leaving: Values<*>) -> Unit) {
+/** Makes the changes of this step, and then goes on through [links] as [next] does with what is leaving it. */
+private suspend fun Values<Changing>.change(
+    links: WaysOn.() -> List<ValuePath>,
+    next: suspend (leaving: Values<*>) -> Unit,
+) {
     // Refused changes go on through the refused links, so what those promise has to be here before anything changes.
-    ways(refused())
+    val refused = RefusableFields.refused.path
+    chain().checkLinks(this) { links() + links(this@change, refused) }
     chain().published.chains?.requireGiven(resource, REFUSED, passedOn() + (refusalOutput.name to Refusal("", RefusalStage.Changes)))
     advance(made(changes()), next)
 }
@@ -263,18 +263,16 @@ private suspend fun Values<*>.made(changes: Changes): Attempt {
     if (changes == Changes.NONE) return Committed
     val keeps =
         chain()
-            .applied.values
+            .published.values
             ?.execution
             ?.keepsOf(resource.resource.toSkir())
             .orEmpty()
     return changes.copy(keeps = keeps).attempt()
 }
 
-/** This step on its way out, with what its changes [kept] beside all it gave. */
-private suspend fun Values<Refusable>.leaving(kept: Kept): Values<*> {
-    val chains = checkNotNull(chain().applied.chains) { "Only a publication has chains that values can go along." }
-    return GoingOn(this, context.producing(resource, given + kept.values.mapValues { (_, value) -> chains.native(value) }))
-}
+/** This step on its way out, with what its changes [kept] and it [still gives][stillGiven], beside all it gave. */
+private suspend fun Values<Refusable>.leaving(kept: Kept): Values<*> =
+    GoingOn(this, context.producing(resource, given + chain().published.stillGiven(resource, kept.values)))
 
 private suspend fun Values<Refusable>.advance(
     result: Attempt,
@@ -293,12 +291,8 @@ private suspend fun Values<Refusable>.divert(
     val given = outputs + (refusalOutput.name to refusal)
     chain.published.chains?.requireGiven(resource, REFUSED, given)
     chain.refused(resource, refusal.stage, subject)
-    val alternatives = ways(refused())
-    if (alternatives.isEmpty()) {
-        subject?.let { chain.chat(it)?.send(refusal.message) }
-        return
-    }
-    chain.goOn(GoingOn(this, context.producing(resource, given)), alternatives)
+    val hasLinks = chain.goOn(GoingOn(this, context.producing(resource, given)), RefusableFields.refused.path)
+    if (!hasLinks) subject?.let { chain.chat(it)?.send(refusal.message) }
 }
 
 private val TRIGGERS = Linking::triggers.name
@@ -314,27 +308,19 @@ private suspend fun Values<*>.checkGiven(field: String) {
     chain().published.chains?.requireGiven(resource, field, given)
 }
 
-private suspend fun Values<*>.checkGiven(ways: Collection<Way>) {
+private suspend fun Values<*>.checkGiven(links: Collection<ValuePath>) {
     val chains = chain().published.chains ?: return
-    ways.mapTo(linkedSetOf()) { it.field }.forEach { chains.requireGiven(resource, it, given) }
+    links.mapTo(linkedSetOf()) { it.ownField }.forEach { chains.requireGiven(resource, it, given) }
 }
 
-/** Where each of [links] leads, once it is certain that this entry stores them and its publication has them too. */
-@OptIn(GeneratedSdkApi::class)
-private suspend fun Values<*>.ways(links: Collection<RecordScope<Link>>): List<Way> {
-    val ways =
-        links.mapNotNull { link ->
-            check((link.recordRoot as? Values<*>)?.resource == resource) {
-                "The entry ${resource.resource.value} goes on through a link of another entry."
-            }
-            // A creator can take the link away between listing the links and reading this one.
-            val target = link.readAt<Ref<*, Triggerable>?>(link.pathOf(LinkFields.to)) ?: return@mapNotNull null
-            wayAlong(link.recordPath, chain().applied.chains?.lead(resource, link.pathOf(LinkFields.to)))
-                ?: Way(link.recordPath, ResourceIdentity(target.target, resource.path))
+/** Where this entry stores each of [links], once it is certain that they are its own. */
+private fun Values<*>.places(links: Collection<RecordScope<Link>>): List<ValuePath> =
+    links.map { link ->
+        check((link.recordRoot as? Values<*>)?.resource == resource) {
+            "The entry ${resource.resource.value} goes on through a link of another entry."
         }
-    chain().published.chains?.requireLinked(resource, ways)
-    return ways
-}
+        link.recordPath
+    }
 
 private suspend fun Candidate<*>.checkBegins() {
     chain().published.chains?.requireBeginning(resource)
@@ -360,30 +346,8 @@ internal suspend fun Attempt.advance(
     if (this is Refused) refused(Refusal(message, RefusalStage.Changes)) else next()
 }
 
-/** The way along the link stored [at] a place, which the publication says is this [link], or null when it says nothing. */
-@Suppress("UNCHECKED_CAST")
-internal fun wayAlong(
-    at: ValuePath,
-    link: CopiedLink?,
-): Way? = link?.let { Way(at, it.to.identity as ResourceIdentity<Triggerable>, it::input) }
-
-/**
- * The link an entry stores [at] a place in itself, leading [to] an entry or an outlet, in the same copy or through the
- * border of one. What it fills in for one [input] is for the input that this gives.
- */
-internal data class Way(
-    val at: ValuePath,
-    val to: ResourceIdentity<Triggerable>,
-    val input: (String) -> String = { it },
-) {
-    /** The field of the entry it is one of the links of. */
-    val field: String? get() = at.ownField
-}
-
-/** Which of the possible ways an entry goes on through. */
-internal typealias Pick = suspend (possible: List<Way>) -> Collection<Way>
-
-internal val ALL: Pick = { it }
+/** Which of the possible links an entry goes on through, each by the place it is stored at. */
+internal typealias Pick = suspend (possible: List<ValuePath>) -> Collection<ValuePath>
 
 /**
  * The entry of [step] on its way out: what the conditions of its links read, with [context] and all it gave by then. It goes

@@ -6,6 +6,7 @@ import com.typewritermc.engine.events.EventOrigin
 import com.typewritermc.engine.events.PublishedChains
 import com.typewritermc.engine.events.Seen
 import com.typewritermc.engine.events.givenFrom
+import com.typewritermc.engine.events.keptType
 import com.typewritermc.engine.events.seen
 import com.typewritermc.events.Context
 import com.typewritermc.events.TriggeredEvent
@@ -13,7 +14,6 @@ import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.StoredCodec
-import com.typewritermc.types.toSkir
 import skirout.editor.v1.event.ChainStep
 import skirout.editor.v1.event.ChainValue
 import skirout.editor.v1.event.EntryValues
@@ -37,13 +37,12 @@ internal class ArrivedStep(
 internal class StepCodec(
     private val codec: StoredCodec,
 ) {
-    /** The step [event] with what it is [arriving] with. A value no other engine can read throws. */
+    /** The step [event] with what it is [arriving] with. What its publication no longer declares stays behind. */
     fun encode(
         event: TriggeredEvent<*>,
         arriving: Arriving,
     ): ChainStep {
         val chains = arriving.published.chainsOrFail()
-        val execution = arriving.published.values?.execution
         val context = arriving.context
         val seed = checkNotNull(context.get(ChainSeed::class)) { "A step has the seed of its chain." }
 
@@ -52,9 +51,10 @@ internal class StepCodec(
                 EntryValues(
                     entry = codec.encode(entry as Identity),
                     values =
-                        values.map { (name, value) ->
-                            val kept = execution?.keptType(entry.resource.toSkir(), name)
-                            ChainValue(name = name, value = chains.portable(entry, name, value, kept))
+                        values.mapNotNull { (name, value) ->
+                            chains
+                                .portable(entry, name, value, arriving.published.keptType(entry, name))
+                                ?.let { ChainValue(name = name, value = it) }
                         },
                 )
             }
@@ -71,7 +71,8 @@ internal class StepCodec(
 
     /**
      * The step [occurrence] is, or null when [published] does not hold its entry. What it brings along came from an
-     * engine the delivery does not prove, so none is named for it. What this engine cannot read throws.
+     * engine the delivery does not prove, so none is named for it. A value of a type that [published] does not have stays
+     * behind, since nothing in it reads that. Any other that cannot be read throws.
      */
     fun decode(
         step: ChainStep,
@@ -94,7 +95,8 @@ internal class StepCodec(
         return ArrivedStep(TriggeredEvent(entry.id, entry.entry, codec.identity(step.subject)), brought)
     }
 
-    private fun EntryValues.read(chains: PublishedChains): Map<String, Any> = values.associate { it.name to chains.native(it.value) }
+    private fun EntryValues.read(chains: PublishedChains): Map<String, Any> =
+        values.filter { chains.knows(it.value) }.associate { it.name to chains.native(it.value) }
 
     private fun entryOf(identity: Identity): ResourceIdentity<*> =
         requireNotNull(identity as? ResourceIdentity<*>) { "A chain passes entries only." }

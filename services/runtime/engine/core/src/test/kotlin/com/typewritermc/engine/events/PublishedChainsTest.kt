@@ -23,6 +23,7 @@ import com.typewritermc.formula.Var
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.chain.Presence
 import com.typewritermc.formula.chain.ProducedOutput
+import com.typewritermc.formula.chain.identity
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
@@ -110,22 +111,29 @@ val PublishedChainsTest by testSuite {
         ).forEach { (field, outputs) -> shouldThrow<IllegalStateException> { chains.requireGiven(chat, field, outputs) } }
     }
 
-    test("an entry goes on only through links its publication has, from the field they are in") {
+    test("an entry goes on only through links its publication has, each at the place it is stored") {
         val chat = saidEntry("chat", next = listOf("went on"), refused = listOf("refused"))
         val chains = FormulaPublication(chat, stepEntry("went on"), stepEntry("refused"), stepEntry("no link of it")).content().chains
 
-        fun way(
+        fun lead(
             field: String,
+            item: Int,
             to: String,
-        ) = Way(ValuePath.root.field(field).item(ItemId(value = "any")), ResourceIdentity(ResourceId(to)))
+        ) = chains.lead(
+            entry("chat"),
+            ValuePath.root
+                .field(field)
+                .item(ItemId(value = "native:$item"))
+                .field("to"),
+            entry(to),
+        )
 
-        chains.requireLinked(entry("chat"), listOf(way("triggers", "went on"), way("refused", "refused")))
+        lead("triggers", 0, "went on")?.to?.identity shouldBe entry("went on")
+        lead("refused", 0, "refused")?.to?.identity shouldBe entry("refused")
         // An entry after a link nobody published could miss what its formulas always have.
-        listOf(way("triggers", "no link of it"), way("triggers", "refused"), way("refused", "went on")).forEach { unlinked ->
-            shouldThrow<IllegalStateException> { chains.requireLinked(entry("chat"), listOf(unlinked)) }
-        }
+        shouldThrow<IllegalStateException> { lead("triggers", 1, "no link of it") }
         // A link into an entry that is not published starts nothing.
-        chains.requireLinked(entry("chat"), listOf(way("triggers", "removed")))
+        lead("triggers", 1, "removed") shouldBe null
     }
 
     test("an entry begins a chain only when its type says it can") {

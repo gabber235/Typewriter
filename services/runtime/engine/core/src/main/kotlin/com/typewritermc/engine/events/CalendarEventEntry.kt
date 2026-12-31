@@ -3,6 +3,7 @@ package com.typewritermc.engine.events
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.CalendarContext
 import com.typewritermc.events.CalendarSubscriber
@@ -14,7 +15,7 @@ import com.typewritermc.events.WhenServerOff
 import com.typewritermc.expression.literal
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Engine
-import com.typewritermc.identity.InstancePath
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
@@ -49,11 +50,10 @@ data class CalendarEventEntry(
 @TypewriterType(id = "53393642c1f84309a0f45ae434bafca3")
 data class CalendarMoment<S : Any>(
     override val subscription: S,
+    override val resource: ResourceIdentity<Entry>,
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
-    override val path: InstancePath = InstancePath(),
-) : SubscribedEvent<S>,
-    OfUse
+) : SubscribedEvent<S>
 
 @Rule
 suspend fun CalendarMoment<CalendarEventEntry>.start(entry: Candidate<CalendarEventEntry>) {

@@ -10,7 +10,6 @@ import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.chain.chained
 import com.typewritermc.formula.chain.identity
-import com.typewritermc.formula.chain.ownField
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.OutletDefinition
 import com.typewritermc.types.NativeBinding
@@ -56,12 +55,15 @@ class PublishedChains(
     /** What every link into [entry] fills in. */
     fun inputs(entry: ResourceIdentity<*>): Set<DeclaredOutput> = available.inputs(entry)
 
-    /** Fails when [given] is not what the links in [field] of [entry] declare. */
+    /** Fails when [given] is not what the links in [field] of [entry] declare. An entry that is gone has no links to fail. */
     fun requireGiven(
         entry: ResourceIdentity<*>,
         field: String?,
         given: Map<String, Any>,
-    ) = failOn(entry, problem(field?.let { outputsOf(entry, it) }.orEmpty(), given - available.keptNames(entry)))
+    ) {
+        if (available.typeOf(entry) == null) return
+        failOn(entry, problem(field?.let { outputsOf(entry, it) }.orEmpty(), given - available.keptNames(entry)))
+    }
 
     /** Fails when [entry] is of a type that says nothing of beginning a chain, since the entries after it then count on more. */
     fun requireBeginning(entry: ResourceIdentity<*>) {
@@ -70,11 +72,20 @@ class PublishedChains(
         failOn(entry, problem.takeUnless { available.declared.begins(definition) })
     }
 
-    /** The copy that the link at [at] in [entry] leads to, or null when this publication has no such link. */
+    /**
+     * The copy that the link at [at] in [entry] leads to, or null when this publication does not hold its [target]. What an
+     * entry can read follows from the links of its publication, so a way to it that is none of those fails.
+     */
     internal fun lead(
         entry: ResourceIdentity<*>,
         at: ValuePath,
-    ): CopiedLink? = links[entry]?.firstOrNull { it.at == at }
+        target: ResourceIdentity<*>,
+    ): CopiedLink? {
+        val link = links[entry]?.firstOrNull { it.at == at }
+        val problem = "goes on to ${target.resource.value}, which none of its published links lead to"
+        failOn(entry, problem.takeIf { link == null && target in running })
+        return link
+    }
 
     /**
      * What the use of a book hangs behind [at], when that is an outlet in the copy it makes, or null for anything else. The
@@ -92,19 +103,6 @@ class PublishedChains(
             null
         }
 
-    /**
-     * Fails when [entry] has none of [ways] in the field that way is stored in. What an entry can read follows from its
-     * published links, so arriving over any other could miss what a formula there always has. A target this publication
-     * does not hold is started by nothing, so it is no problem.
-     */
-    internal fun requireLinked(
-        entry: ResourceIdentity<*>,
-        ways: Collection<Way>,
-    ) = ways.filter { it.to in running }.forEach { way ->
-        val problem = "goes on to ${way.to.resource.value}, which none of its published links lead to"
-        failOn(entry, problem.takeUnless { links[entry].orEmpty().any { it.to.identity == way.to && it.at?.ownField == way.field } })
-    }
-
     /** Those of [given] the links in [field] of [entry] declare. */
     fun passedOn(
         entry: ResourceIdentity<*>,
@@ -115,22 +113,44 @@ class PublishedChains(
         return given.filterKeys { it in names }
     }
 
+    /** Whether the type of [entry] says that it gives [name] on some of its links. */
+    internal fun gives(
+        entry: ResourceIdentity<*>,
+        name: String,
+    ): Boolean = available.typeOf(entry)?.let { type -> available.declared.outputs(type).any { it.name == name } } == true
+
     /**
      * [value], which [entry] gave as [name] or which a link filled in for that input of it, as another engine can read it.
-     * With [kept] it is of that type, which the changes of the entry decide.
+     * With [kept] it is of that type, which the changes of the entry decide. Null when nothing here declares such a value,
+     * as [stillGiven] says.
      */
     fun portable(
         entry: ResourceIdentity<*>,
         name: String,
         value: Any,
         kept: TypeUse? = null,
-    ): PortableValue {
-        if (kept != null) return PortableValue(actualType = kept, payload = nativeOf(kept).encode(value))
-        val given = available.typeOf(entry)?.let { available.declared.outputs(it) }.orEmpty() + inputs(entry)
-        val declared = given.firstOrNull { it.key == name && it.takes(value) }
-        checkNotNull(declared) { "The entry ${entry.resource.value} declares no $name of this type." }
-        return PortableValue(actualType = declared.type, payload = nativeOf(declared.type).encode(value))
+    ): PortableValue? {
+        val type = kept?.takeIf { takes(it, value) } ?: declaredType(entry, name, value) ?: return null
+        return PortableValue(actualType = type, payload = nativeOf(type).encode(value))
     }
+
+    private fun declaredType(
+        entry: ResourceIdentity<*>,
+        name: String,
+        value: Any,
+    ): TypeUse? {
+        val given = available.typeOf(entry)?.let { available.declared.outputs(it) }.orEmpty() + inputs(entry)
+        return given.firstOrNull { it.key == name && takes(it.type, value) }?.type
+    }
+
+    /** Whether this publication has the type of [value]. One it does not have can be read by nothing in it. */
+    internal fun knows(value: PortableValue): Boolean = catalog.resolve(value.actualType) is Resolution.Ready
+
+    /** As [native], or null when [value] is not one of [type]. */
+    internal fun nativeAs(
+        type: TypeUse,
+        value: PortableValue,
+    ): Any? = if (knows(value)) native(value).takeIf { takes(type, it) } else null
 
     /** The value another engine made [portable]. One that is not a whole value of its type throws. */
     fun native(value: PortableValue): Any {
@@ -167,12 +187,16 @@ class PublishedChains(
         val known = expected.associateBy { it.name }
         given.forEach { (name, value) ->
             val output = known[name] ?: return "gives $name, which its links do not declare"
-            if (!output.takes(value)) return "gives ${output.name} a value that is not of its declared type"
+            if (!takes(output.type, value)) return "gives ${output.name} a value that is not of its declared type"
         }
         return null
     }
 
-    private fun DeclaredOutput.takes(value: Any): Boolean {
+    /** Whether [value] is one of [type]. */
+    internal fun takes(
+        type: TypeUse,
+        value: Any,
+    ): Boolean {
         val binding = nativeOf(type)
         binding.nativeClass?.let { return it.isInstance(value) }
         // Values without a class of their own, such as numbers, text and lists, are told apart by storing them.
@@ -195,4 +219,28 @@ class PublishedChains(
             is Resolution.Ready -> resolved.value
             is Resolution.Invalid -> error("The type of an output does not resolve: ${resolved.diagnostics}.")
         }
+}
+
+/** The type of the value that the changes of [entry] keep as [name] in this publication, or null when they keep none. */
+internal fun EngineContent.keptType(
+    entry: ResourceIdentity<*>,
+    name: String,
+): TypeUse? = values?.execution?.keptType(entry.resource.toSkir(), name)
+
+/**
+ * Those of [values] that [entry] gives in this publication too. It gave them under the publication of that moment, and a
+ * creator can take away or change a `let` before the chain goes on. Nothing here can read a value that is not declared any
+ * more, so it stays behind and the chain goes on without it. What a handler gives now is held to
+ * [requireGiven][PublishedChains.requireGiven] instead.
+ */
+internal fun EngineContent.stillGiven(
+    entry: ResourceIdentity<*>,
+    values: Map<String, PortableValue>,
+): Map<String, Any> {
+    val chains = checkNotNull(chains) { "Only a publication has chains that values can go along." }
+    return values
+        .mapNotNull { (name, value) ->
+            val given = if (chains.gives(entry, name)) chains.native(value) else keptType(entry, name)?.let { chains.nativeAs(it, value) }
+            given?.let { name to it }
+        }.toMap()
 }

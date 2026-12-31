@@ -1,6 +1,7 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.LivePlayers
 import com.typewritermc.engine.events.testing.Poke
@@ -183,6 +184,7 @@ val TriggerableTest by testSuite {
                 { it.complete(heard, mistyped.of("three")) },
                 // Only the links it goes on through when all went well declare a note.
                 { it.refuse("The ferry is full", heard, note.of("later")) },
+                { step -> step.complete(step.triggers(), heard, undeclared.of(3)) { it } },
             )
 
         wrong.forEach { action ->
@@ -547,6 +549,14 @@ val TriggerableTest by testSuite {
         offered shouldContainExactly listOf("passed over", "chosen")
     }
 
+    test("a step that chooses a link it was not offered fails and starts none of its links") {
+        chain(
+            stepEntry("first", triggers = listOf(link("closed", Var.Value(false)), link("open"))),
+            stepEntry("closed"),
+            stepEntry("open"),
+        ) { step -> step.complete(step.triggers()) { step.triggers() } } shouldContainExactly listOf("first")
+    }
+
     test("a step that goes on through links of another entry fails before it makes changes") {
         val writes = RefusedWrites("The purse is empty")
         val others = CopyOnWriteArrayList<RecordScope<Link>>()
@@ -615,7 +625,7 @@ val TriggerableTest by testSuite {
                 ).content(),
             )
 
-            changed.fire(VariableChanged(restock, protagonist = null))
+            changed.fire(VariableChanged(restock, ResourceIdentity<Entry>(ResourceId("empty")), protagonist = null))
             repeat(3) { events.tick() }
 
             reached.runs shouldContainExactly listOf("restock" to null, "announce" to null)

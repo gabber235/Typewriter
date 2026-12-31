@@ -195,11 +195,11 @@ class PaperEvents(
             serving.set(OpenSource(sink, emptySet()))
             return object : Serving<Unit> {
                 override fun changed(
-                    opened: Set<EventKey<Unit>>,
-                    closed: Set<EventKey<Unit>>,
+                    toServe: Map<EventKey, Unit>,
+                    closed: Set<EventKey>,
                 ) {
-                    val removed = closed.mapTo(hashSetOf<Identity?>(), EventKey<Unit>::subject)
-                    serving.updateAndGet { it?.copy(served = it.served - removed + opened.map(EventKey<Unit>::subject)) }
+                    val removed = closed.mapTo(hashSetOf<Identity?>(), EventKey::subject)
+                    serving.updateAndGet { it?.copy(served = it.served - removed + toServe.keys.map(EventKey::subject)) }
                 }
 
                 override fun close() = serving.set(null)
