@@ -26,6 +26,19 @@ class SelectableScope extends HookWidget {
     return null;
   }
 
+  /// Whether the keyboard is on an item itself, and not on a control in it.
+  static bool get focusIsOnItem {
+    for (
+      var node = FocusManager.instance.primaryFocus?.parent;
+      node != null;
+      node = node.parent
+    ) {
+      if (node is _SelectableFocusNode) return true;
+      if (node.canRequestFocus && !node.skipTraversal) return false;
+    }
+    return false;
+  }
+
   /// Gives the keyboard to the item called [id] below [root], if it is built.
   static bool focusWithin(FocusNode root, String id) {
     final scope = root.descendants

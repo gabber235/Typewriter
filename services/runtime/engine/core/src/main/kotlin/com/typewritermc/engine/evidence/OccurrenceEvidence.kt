@@ -3,6 +3,7 @@ package com.typewritermc.engine.evidence
 import com.typewritermc.events.Delivered
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.SendResult
+import com.typewritermc.evidence.ChainRoot
 import com.typewritermc.evidence.EvidenceReasons
 import com.typewritermc.evidence.EvidenceStep
 import com.typewritermc.evidence.OccurrenceId
@@ -11,11 +12,15 @@ import com.typewritermc.identity.Identity
 import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.ValueLocation
 
-/** What an occurrence is called in the evidence: its event class, the entry it starts, and the publication it is for. */
+/** What an occurrence is called in the evidence: its event class, the entry it starts or is about, and the publication it is for. */
 internal data class OccurrenceName(
     val event: String,
     val entry: ResourceId? = null,
     val publication: String? = null,
+    /** The class of the value the event says has changed. */
+    val declaration: String? = null,
+    /** What began the chain, for a step of one. */
+    val root: ChainRoot? = null,
     /** Set for what following the evidence raises itself, which would otherwise never end. */
     val silent: Boolean = false,
 )

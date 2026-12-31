@@ -6,6 +6,7 @@ import com.typewritermc.engine.delivery.toWire
 import com.typewritermc.engine.evidence.EvidenceAdvancedLiveShape
 import com.typewritermc.engine.evidence.EvidenceInbox
 import com.typewritermc.engine.evidence.NewestEvidence
+import com.typewritermc.engine.evidence.RealmEditorsMayInspect
 import com.typewritermc.engine.evidence.toWire
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.testing.Said
@@ -144,6 +145,34 @@ val EvidenceGatewayTest by testSuite {
 
         realm.read() shouldBe refused(EvidenceRefusal.NOT_PERMITTED)
         realm.read(player = realm.sessions.player()) shouldBe refused(EvidenceRefusal.NOT_PERMITTED)
+    }
+
+    test("EVIDENCE-11 who may edit the realm reads what happened to a player, and a tab nobody verified hears nothing of it") {
+        val realm = EvidenceRealm.start(testScope, listOf(RealmEditorsMayInspect), listOf(RealmEditorsMayInspect))
+        val start = realm.read().page().next
+        realm.game.runtime.emit(Said(realm.player.protagonist, "hello"))
+        realm.sessions.store.settle()
+
+        realm
+            .read(after = start)
+            .page()
+            .records
+            .map { it.step } shouldContain EvidenceStep.FINISHED
+        // The answer is the reason and nothing else, also about a player no engine holds.
+        listOf(realm.player, realm.sessions.player()).forEach { player ->
+            realm.read(tab = "closed", player = player) shouldBe refused(EvidenceRefusal.UNKNOWN_TAB)
+            realm.read(user = "intruder", player = player) shouldBe refused(EvidenceRefusal.UNKNOWN_TAB)
+        }
+    }
+
+    test("EVIDENCE-12 without a part that says who may read, at the panel or at the player's engine, nobody does") {
+        listOf(
+            EvidenceRealm.start(testScope, atPanel = emptyList(), atEngine = listOf(RealmEditorsMayInspect)),
+            EvidenceRealm.start(testScope, atPanel = listOf(RealmEditorsMayInspect), atEngine = emptyList()),
+        ).forEach { realm ->
+            realm.read() shouldBe refused(EvidenceRefusal.NOT_PERMITTED)
+            realm.following().shouldBeNull()
+        }
     }
 
     test("EVIDENCE-4 the player's engine asks for permission itself on every read, and a refusal ends the following") {
@@ -446,13 +475,19 @@ private class EvidenceRealm(
             scope: TestScope,
             atPanel: (InspectionRequest) -> Boolean = { true },
             atEngine: suspend (InspectionRequest) -> Boolean = { true },
+        ): EvidenceRealm = start(scope, listOf(access(atPanel)), listOf(access(atEngine)))
+
+        suspend fun start(
+            scope: TestScope,
+            atPanel: List<InspectionAccess>,
+            atEngine: List<InspectionAccess>,
         ): EvidenceRealm {
             val sessions = SessionHarness(KeyValueStore.Memory(scope)).apply { createBucket() }
             val panel =
                 DeliveryEngine.start(
                     sessions,
                     "panel.${sessions.realm}",
-                    parts = listOf(access(atPanel), NewestEvidence(), EvidenceAdvancedLiveShape()),
+                    parts = atPanel + listOf(NewestEvidence(), EvidenceAdvancedLiveShape()),
                 )
             sessions.joined(panel.engine, tabOf("inspector", "tab"))
             val gateway =
@@ -466,7 +501,7 @@ private class EvidenceRealm(
                     sessions.store.clock(),
                 )
             sessions.store.scope.launch { gateway.serve() }
-            return EvidenceRealm(sessions, panel, gateway, listOf(access(atEngine)), sessions.player()).apply { startGame() }
+            return EvidenceRealm(sessions, panel, gateway, atEngine, sessions.player()).apply { startGame() }
         }
     }
 }

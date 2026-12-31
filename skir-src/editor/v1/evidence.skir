@@ -2,7 +2,10 @@
 // input of a rule or the text of a failure. What a page does not name was not seen, which is no proof
 // that it did not happen.
 
-import { Session } from "editor/v1/event.skir";
+import {
+  ChainRoot,
+  Session,
+} from "editor/v1/event.skir";
 import { ValueLocation } from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 import { PrincipalId } from "kernel/v1/principal_id.skir";
@@ -54,7 +57,17 @@ enum EvidenceStep(84160003) {
   answered;
 }
 
-struct EvidenceRecord(84160004) {
+/// How much an engine keeps of a player, or of what is about no player.
+struct EvidenceKept(84160004) {
+  /// The oldest records make room for others, so what came long ago can have lost its beginning.
+  records: int32;
+}
+
+const EVIDENCE_KEPT: EvidenceKept = {
+  records: 512,
+};
+
+struct EvidenceRecord(84160005) {
   /// Counts up by one per record of a window, so a hole is a lost record.
   sequence: int64;
   at: timestamp;
@@ -74,10 +87,15 @@ struct EvidenceRecord(84160004) {
   publication: string?;
   /// The link it is about, by where that link is stored. `entry` is what the link leads to.
   link: ValueLocation?;
+  /// The class of the value that changed, for an event that tells of one. Entering an audience adds a value and
+  /// leaving it removes one, and then `entry` is the audience.
+  declaration: string?;
+  /// What began the chain this is a step of. Nothing for what began one itself.
+  root: ChainRoot?;
 }
 
 /// How often one thing happened, counted whether or not anybody inspects.
-struct EvidenceCount(84160005) {
+struct EvidenceCount(84160006) {
   event: string;
   step: EvidenceStep;
   entry: ResourceId?;
@@ -89,19 +107,19 @@ struct EvidenceCount(84160005) {
 }
 
 /// Whose evidence: a player's own, or what is about no player.
-enum EvidenceLane(84160006) {
+enum EvidenceLane(84160007) {
   engine;
   player: PrincipalId;
 }
 
 /// After which record to go on. A window is one stretch of uninterrupted recording.
-struct EvidenceCursor(84160007) {
+struct EvidenceCursor(84160008) {
   window: string;
   sequence: int64;
 }
 
 /// What is missing between the cursor and the records of a page.
-enum EvidenceGap(84160008) {
+enum EvidenceGap(84160009) {
   none;
   /// This many records made room for others.
   evicted: int64;
@@ -109,7 +127,7 @@ enum EvidenceGap(84160008) {
   restarted;
 }
 
-struct EvidencePage(84160009) {
+struct EvidencePage(84160010) {
   records: [EvidenceRecord];
   next: EvidenceCursor;
   /// Whether records remain after `next`.
@@ -121,9 +139,11 @@ struct EvidencePage(84160009) {
   expires: timestamp;
   /// The run of the recording engine. The occurrence names the sending run.
   recorder: string;
+  /// The clock of that engine as it made this page, to tell the age of its records by.
+  now: timestamp;
 }
 
-enum EvidenceRefusal(84160010) {
+enum EvidenceRefusal(84160011) {
   /// The tab is no open session of the viewer.
   unknown_tab;
   /// The viewer may not read this lane now.

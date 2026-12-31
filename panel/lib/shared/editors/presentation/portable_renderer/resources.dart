@@ -209,7 +209,74 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
           ...member.resourceProjection.diagnostics,
           ...?companion?.problems[member.resource],
         ];
-        final graph = Graph(
+        // The light on it changes often, and none of this does then.
+        final data = GraphData(
+          cellSize: cellSize,
+          elements: [
+            for (final (index, member) in members.indexed)
+              GraphElement(
+                id: GraphIdentifier(member.resource.value),
+                x: member.graph?.x ?? 0,
+                y: member.graph?.y ?? index * 2,
+                width: member.graph?.width ?? 4,
+                height: member.graph?.height ?? 1,
+                carries: member.carries,
+                color: member.appearance.accentColor,
+                sketch: _sketchOf(
+                  context,
+                  member,
+                  view,
+                  mark: problemColor(problemsOf(member)),
+                ),
+                builder: (context) {
+                  final presentation = _resourceItem(
+                    context,
+                    member,
+                    view,
+                    problems: problemsOf(member),
+                  );
+                  final child = cardPadding == null
+                      ? presentation
+                      : Padding(padding: cardPadding, child: presentation);
+                  return _wrapResourceItem(context, view, member, child);
+                },
+              ),
+          ],
+          edges: [
+            for (final edge in projection.edges)
+              GraphEdge(
+                id: edge.id,
+                source: GraphIdentifier(edge.source.value),
+                target: GraphIdentifier(edge.target.value),
+                color: edgeColor,
+                sourceSide: sides.$1,
+                targetSide: sides.$2,
+                sourceAt: outletPlace(
+                  edge.outlet,
+                  among: exits[edge.source] ?? const [],
+                ),
+                label: switch (edge.share) {
+                  final share? => "${(share * 100).round()}%",
+                  // The way it goes when all is well needs no name.
+                  null when edge.outlet == exits[edge.source]?.firstOrNull =>
+                    null,
+                  null => switch (edge.outlet) {
+                    final outlet? => outletWords(outlet),
+                    null => null,
+                  },
+                },
+                handle: switch (interactions?.edgeBuilder) {
+                  final edgeBuilder? => (context) => edgeBuilder(
+                    context,
+                    view,
+                    edge,
+                  ),
+                  null => null,
+                },
+              ),
+          ],
+        );
+        Widget lit(GraphTrail? trail, PortableGraphNote? noteOf) => Graph(
           selectableFor: selectableFor == null
               ? null
               : (id) => selectableFor(skir.ResourceId(value: id.id)),
@@ -218,8 +285,8 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
             null => null,
           },
           linking: companion?.linking,
-          trail: companion?.trail,
-          noteOf: switch (companion?.noteOf) {
+          trail: trail,
+          noteOf: switch (noteOf) {
             final noteOf? => (context, id) => noteOf(
               context,
               skir.ResourceId(value: id.id),
@@ -237,72 +304,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
             },
             null => null,
           },
-          data: GraphData(
-            cellSize: cellSize,
-            elements: [
-              for (final (index, member) in members.indexed)
-                GraphElement(
-                  id: GraphIdentifier(member.resource.value),
-                  x: member.graph?.x ?? 0,
-                  y: member.graph?.y ?? index * 2,
-                  width: member.graph?.width ?? 4,
-                  height: member.graph?.height ?? 1,
-                  carries: member.carries,
-                  color: member.appearance.accentColor,
-                  sketch: _sketchOf(
-                    context,
-                    member,
-                    view,
-                    mark: problemColor(problemsOf(member)),
-                  ),
-                  builder: (context) {
-                    final presentation = _resourceItem(
-                      context,
-                      member,
-                      view,
-                      problems: problemsOf(member),
-                    );
-                    final child = cardPadding == null
-                        ? presentation
-                        : Padding(padding: cardPadding, child: presentation);
-                    return _wrapResourceItem(context, view, member, child);
-                  },
-                ),
-            ],
-            edges: [
-              for (final edge in projection.edges)
-                GraphEdge(
-                  id: edge.id,
-                  source: GraphIdentifier(edge.source.value),
-                  target: GraphIdentifier(edge.target.value),
-                  color: edgeColor,
-                  sourceSide: sides.$1,
-                  targetSide: sides.$2,
-                  sourceAt: outletPlace(
-                    edge.outlet,
-                    among: exits[edge.source] ?? const [],
-                  ),
-                  label: switch (edge.share) {
-                    final share? => "${(share * 100).round()}%",
-                    // The way it goes when all is well needs no name.
-                    null when edge.outlet == exits[edge.source]?.firstOrNull =>
-                      null,
-                    null => switch (edge.outlet) {
-                      final outlet? => outletWords(outlet),
-                      null => null,
-                    },
-                  },
-                  handle: switch (interactions?.edgeBuilder) {
-                    final edgeBuilder? => (context) => edgeBuilder(
-                      context,
-                      view,
-                      edge,
-                    ),
-                    null => null,
-                  },
-                ),
-            ],
-          ),
+          data: data,
           onElementsMoved: childScope.enabled && !childScope.readOnly
               ? (changes) {
                   _reportResourcesWrite(
@@ -336,6 +338,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                 }
               : null,
         );
+        final graph = companion?.lights?.call(lit) ?? lit(null, null);
         if (members.isNotEmpty) return graph;
         return Stack(
           fit: StackFit.passthrough,

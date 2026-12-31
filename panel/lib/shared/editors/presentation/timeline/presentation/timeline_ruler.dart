@@ -7,11 +7,15 @@ class TimelineRuler extends StatelessWidget {
     required this.style,
     this.span,
     this.guides = const {},
+    this.labelOf,
     super.key,
   });
 
   final TimelineViewport viewport;
   final TimelineStyle style;
+
+  /// What stands beside the line of a frame, or null for the number of it.
+  final String? Function(int frame)? labelOf;
 
   /// The part to stand out, such as that of the element a person points at or
   /// holds.
@@ -31,6 +35,7 @@ class TimelineRuler extends StatelessWidget {
           textStyle: Theme.of(context).textTheme.labelSmall,
           span: span,
           guides: guides,
+          labelOf: labelOf,
           accent: context.colors.selection,
           onAccent: context.colors.onBrand,
         ),
@@ -46,6 +51,7 @@ class _TimelineRulerPainter extends CustomPainter {
     required this.textStyle,
     required this.span,
     required this.guides,
+    required this.labelOf,
     required this.accent,
     required this.onAccent,
   });
@@ -55,6 +61,7 @@ class _TimelineRulerPainter extends CustomPainter {
   final TextStyle? textStyle;
   final TimelineSpan? span;
   final Map<TimelineGuide, double> guides;
+  final String? Function(int frame)? labelOf;
   final Color accent;
   final Color onAccent;
 
@@ -87,9 +94,11 @@ class _TimelineRulerPainter extends CustomPainter {
           ..strokeWidth = 1 + 0.2 * tick.large,
       );
       if (tick.large == 0) continue;
+      final label = labelOf == null ? "${tick.frame}" : labelOf!(tick.frame);
+      if (label == null) continue;
       TextPainter(
           text: TextSpan(
-            text: "${tick.frame}",
+            text: label,
             style: textStyle?.copyWith(
               color: style.palette.textMuted.withValues(
                 // A number is soon readable or not there.
@@ -172,6 +181,7 @@ class _TimelineRulerPainter extends CustomPainter {
     return oldDelegate.viewport != viewport ||
         oldDelegate.style != style ||
         oldDelegate.span != span ||
+        oldDelegate.labelOf != labelOf ||
         !mapEquals(oldDelegate.guides, guides) ||
         oldDelegate.accent != accent;
   }

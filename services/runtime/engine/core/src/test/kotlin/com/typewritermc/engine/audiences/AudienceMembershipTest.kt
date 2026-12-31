@@ -16,15 +16,26 @@ import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.link
 import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.evidence.EvidenceLane
+import com.typewritermc.evidence.EvidenceStep
+import com.typewritermc.evidence.InspectionAccess
+import com.typewritermc.evidence.InspectionAnswer
+import com.typewritermc.evidence.InspectionRequest
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaReference
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.evaluationTime
+import com.typewritermc.identity.PrincipalId
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.identity.Session
+import com.typewritermc.identity.SessionId
 import com.typewritermc.live.LiveAnswer
+import com.typewritermc.stored.Added
 import com.typewritermc.stored.Because
+import com.typewritermc.stored.Removed
 import com.typewritermc.types.Ref
 import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
@@ -33,6 +44,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlin.time.Duration.Companion.seconds
 
 /** Audience membership follows live values, and its triggers tell a real change from tracking. */
@@ -85,6 +97,41 @@ val AudienceMembershipTest by testSuite {
 
             events.beatAt(beats, writer, 20.0)
             reached.names shouldContainExactly listOf("entered", "left")
+        }
+    }
+
+    test("entering and leaving are recorded as such, with the audience, and begin what follows") {
+        val beats = Beats()
+        val writer = VigorWriter(alex to 20.0)
+        val everybody =
+            object : InspectionAccess {
+                override suspend fun permits(request: InspectionRequest) = true
+            }
+        EventHarness(*audienceParts(beats, writer, StepsReached()), everybody, workers = 1).use { events ->
+            events.publish(
+                FormulaPublication(
+                    audience("wounded", "vigor < 15", "reaction"),
+                    reaction(fireOnJoin = false),
+                    *steps,
+                ).content(vigorFormulas),
+            )
+            events.beatAt(beats, writer, 20.0)
+            val viewer = Session(Protagonist(PrincipalId(PrincipalId.USER, "inspector")), SessionId("tab"))
+
+            suspend fun records() =
+                events.evidence
+                    .read(viewer, EvidenceLane.Player(alex))
+                    .shouldBeInstanceOf<InspectionAnswer.Page>()
+                    .page.records
+            records()
+            events.beatAt(beats, writer, 9.0)
+            events.beatAt(beats, writer, 20.0)
+
+            val moves = records().filter { it.declaration == InAudienceLiveShape().declaration }
+            moves.map { it.event to it.entry }.distinct() shouldContainExactly
+                listOf(Added::class, Removed::class).map { it.java.name to ResourceId("reaction") }
+            records().filter { it.step == EvidenceStep.Started && it.root != null }.map { it.entry to it.root?.event } shouldContainExactly
+                listOf(ResourceId("entered") to Added::class.java.name, ResourceId("left") to Removed::class.java.name)
         }
     }
 

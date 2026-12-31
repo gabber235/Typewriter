@@ -39,4 +39,5 @@ export "xray_key.dart";
 export "xray_layer.dart";
 export "xray_light.dart";
 export "xray_note.dart";
+export "xray_replay_bar.dart";
 export "xray_words.dart";

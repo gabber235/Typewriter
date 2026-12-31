@@ -17,6 +17,7 @@ import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.events.Context
 import com.typewritermc.events.TriggeredEvent
+import com.typewritermc.evidence.ChainRoot
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.formula.Var
@@ -47,6 +48,7 @@ val StepCodecTest by testSuite {
     val brought =
         Context.EMPTY
             .with(ChainSeed("chain", "step"))
+            .with(ChainRoot(start.resource, "Said"))
             .producing(start, listOf(eventOutput(Said::class).of(Said(protagonist("alex"), "hello"))))
             .arrivingAt(reward, mapOf(inputId(0) to 5))
 
@@ -57,6 +59,7 @@ val StepCodecTest by testSuite {
         arrived.brought.outputs shouldBe brought.outputs
         arrived.brought.filled shouldBe brought.filled
         arrived.brought.get(ChainSeed::class) shouldBe ChainSeed("chain", "step")
+        arrived.brought.get(ChainRoot::class) shouldBe ChainRoot(start.resource, "Said")
         arrived.brought.get(OccurrenceId::class) shouldBe occurrence
         arrived.brought.originOf(start) shouldBe EventOrigin(null)
     }

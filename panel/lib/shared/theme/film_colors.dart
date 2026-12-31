@@ -18,6 +18,10 @@ abstract final class FilmColors {
   /// What stands on such an element.
   static const faint = Color(0xff48637f);
 
+  /// What a person wrote on the graph for who reads it. No trail comes there,
+  /// so it is less clear than what lights up, and still read.
+  static const words = Color(0xff8aa5bf);
+
   /// An element that the trail reached, and what stands on it.
   static const tissue = Color(0xff14406b);
 

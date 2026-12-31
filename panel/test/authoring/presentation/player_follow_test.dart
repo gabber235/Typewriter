@@ -4,6 +4,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
+const _frame = Duration(milliseconds: 16);
+
 void main() {
   final atlas = book("Atlas");
   final zebra = book("Zebra");
@@ -163,6 +165,38 @@ void main() {
     engines.pick("Steve", skir.ResourceId(value: zebra.bookId.value));
     await panel.eventually(() => expect(panel.path, isNot(replacement)));
     await panel.settle();
+  });
+
+  testWidgets("going back to a page before it left keeps the X-ray on", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(books: [atlas, zebra]),
+      playersOnline(const ["Steve"]),
+      remembersPlayer("Steve"),
+    ]);
+    final scope = panel.world.requireRealm.scope;
+    Future<void> pass(Duration time) async {
+      for (var gone = Duration.zero; gone < time; gone += _frame) {
+        await tester.pump(_frame);
+      }
+    }
+
+    for (final book in [atlas, zebra, atlas]) {
+      unawaited(
+        panel.container
+            .read(realmSurfaceNavigationProvider)
+            .open(scope, skir.ResourceId(value: book.bookId.value)),
+      );
+      await pass(const Duration(milliseconds: 60));
+    }
+    await pass(const Duration(seconds: 2));
+
+    expect(
+      panel.container.read(playerFollowProvider(scope)).status,
+      PlayerFollowStatus.following,
+    );
   });
 
   testWidgets("a pick from the previous player cannot navigate this pane", (

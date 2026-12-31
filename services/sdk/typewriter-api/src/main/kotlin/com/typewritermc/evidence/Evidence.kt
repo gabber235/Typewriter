@@ -104,6 +104,20 @@ data class EvidenceRecord(
     val publication: String?,
     /** The link it is about, by where that link is stored. [entry] is what the link leads to. */
     val link: ValueLocation? = null,
+    /**
+     * The class of the value that changed, for an event that tells of one. Entering an audience adds a value and leaving
+     * it removes one, and then [entry] is the audience.
+     */
+    val declaration: String? = null,
+    /** What began the chain this is a step of. Null for what began one itself. */
+    val root: ChainRoot? = null,
+)
+
+/** The [entry] a chain began at, and the [event] that came to it, by the names an [EvidenceRecord] has for them. */
+data class ChainRoot(
+    val entry: ResourceId,
+    val event: String,
+    val declaration: String? = null,
 )
 
 /** How often one thing happened and when it last did. It is counted whether or not anybody inspects. */
@@ -205,6 +219,8 @@ data class EvidencePage(
     val expires: Instant,
     /** The engine run that recorded this page, distinct from the sender of a remote occurrence. */
     val recorder: String,
+    /** The clock of that engine as it made this page, to tell the age of its records by. */
+    val now: Instant,
 )
 
 /** What is missing between the cursor and the records of a page. */
