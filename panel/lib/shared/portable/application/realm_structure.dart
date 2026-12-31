@@ -349,4 +349,9 @@ extension RealmStructureCatalog on CheckedEditorCatalog {
     skir.TypeSelection selection,
     skir.PresentationRole role,
   ) => _selectWithinRole(selection, role) is! MissingEditorPresentation;
+
+  /// Whether [resources] shows a member of the type [member].
+  bool shows(skir.ResourcesElement resources, skir.TypeSelection member) =>
+      !resources.onlyWithWorkspace ||
+      declaresPresentation(member, skir.PresentationRole.workspace);
 }

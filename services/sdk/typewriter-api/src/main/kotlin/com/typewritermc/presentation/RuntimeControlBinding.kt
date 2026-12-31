@@ -250,6 +250,11 @@ internal class RuntimeControlBinding(
     }
 
     private var resourceOrder: ExpressionNode? = null
+    private var resourcesWithWorkspace = false
+
+    fun onlyWithWorkspace() {
+        resourcesWithWorkspace = true
+    }
 
     /**
      * Sorts the members by [key], evaluated with each member's link bound. The key has an ordered type (text, a number,
@@ -351,6 +356,7 @@ internal class RuntimeControlBinding(
                 itemBinding =
                     skirout.editor.v1.presentation
                         .BindingDeclaration(id = RESOURCES_ITEM, type = memberLink()),
+                onlyWithWorkspace = resourcesWithWorkspace,
             )
         }
     }
