@@ -60,14 +60,13 @@ val PortableUnicodeTest by testSuite {
         for (codePoint in 0..0x10FFFF) {
             if (codePoint in 0xD800..0xDFFF) continue
             val value = String(Character.toChars(codePoint))
-            val self = "%04X".format(codePoint)
             val expected =
                 listOf(
                     "upper" to (special[codePoint]?.get(3) ?: simple[codePoint]?.get(0)),
                     "lower" to (special[codePoint]?.get(1) ?: simple[codePoint]?.get(1)),
                     "title" to (special[codePoint]?.get(2) ?: simple[codePoint]?.get(2)),
                     "fold" to folding[codePoint],
-                ).map { (operation, mapping) -> operation to codePoints(mapping?.ifEmpty { null } ?: self) }
+                ).map { (operation, mapping) -> operation to (mapping?.ifEmpty { null }?.let(::codePoints) ?: value) }
             val actual =
                 listOf(
                     PortableUnicode.upper(value),
@@ -76,7 +75,7 @@ val PortableUnicodeTest by testSuite {
                     PortableUnicode.foldCase(value),
                 )
             expected.zip(actual).forEach { (expectation, outcome) ->
-                if (outcome != expectation.second) failures += "${expectation.first}($self) was ${outcome.hex()}"
+                if (outcome != expectation.second) failures += "${expectation.first}(${value.hex()}) was ${outcome.hex()}"
             }
         }
         failures.take(20).shouldBeEmpty()
@@ -98,13 +97,13 @@ val PortableUnicodeTest by testSuite {
             lines++
             val (source, nfc, nfd, nfkc, nfkd) = data.split(';').take(5).map(::codePoints)
             if (part == "@Part1") listed += source.codePointAt(0)
-            checkForms(line, listOf(source, nfc, nfd), nfc = nfc, nfd = nfd, nfkc = nfkc, nfkd = nfkd, failures)
-            checkForms(line, listOf(nfkc, nfkd), nfc = nfkc, nfd = nfkd, nfkc = nfkc, nfkd = nfkd, failures)
+            checkForms({ line }, listOf(source, nfc, nfd), nfc = nfc, nfd = nfd, nfkc = nfkc, nfkd = nfkd, failures)
+            checkForms({ line }, listOf(nfkc, nfkd), nfc = nfkc, nfd = nfkd, nfkc = nfkc, nfkd = nfkd, failures)
         }
         for (codePoint in 0..0x10FFFF) {
             if (codePoint in 0xD800..0xDFFF || codePoint in listed) continue
             val value = String(Character.toChars(codePoint))
-            checkForms("unlisted U+%04X".format(codePoint), listOf(value), value, value, value, value, failures)
+            checkForms({ "unlisted U+%04X".format(codePoint) }, listOf(value), value, value, value, value, failures)
         }
         (lines > 20_000) shouldBe true
         failures.take(20).shouldBeEmpty()

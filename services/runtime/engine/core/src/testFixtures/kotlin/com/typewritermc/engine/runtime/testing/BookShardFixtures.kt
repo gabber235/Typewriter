@@ -21,6 +21,7 @@ import com.typewritermc.library.BOOK_PAGES_RELATION_ID
 import com.typewritermc.library.BookExclusions
 import com.typewritermc.library.BookImports
 import com.typewritermc.library.PAGE_ELEMENTS_RELATION_ID
+import com.typewritermc.testkit.sharedBySuites
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.runtimeDefinitions
 import com.typewritermc.types.ownsResources
@@ -114,7 +115,7 @@ private fun edge(
     )
 }
 
-private val withoutFixtureEvents: CatalogAssembly by lazy {
+private val withoutFixtureEvents: CatalogAssembly by sharedBySuites {
     coreContributions(EXECUTION_CATALOG_KINDS).assemble(CatalogAssemblyContext(CatalogGeneration(value = "without fixture events")))
 }
 

@@ -1,297 +1,205 @@
-# The pull request workflow, on GitHub's hosted runners (4 vCPU, 16 GB). Every job is one
-# `cargo xtask` line inside the devenv shell, so CI runs exactly what a developer runs; `gate` is the
-# one check to read.
+# The pull request workflow, on GitHub's hosted runners (4 vCPU, 16 GB).
 #
-# A draft pull request runs the checks of the areas it touches. Marking it ready for review, and
-# every push while it is ready, also runs the end to end suites, so they pass before any merge:
-# GitHub never merges a draft. The desktop panel suite, the realm's scale gates and the full tier
-# run nightly (full.yml).
+# A draft runs only the plan and the title check: whoever works on it finds mistakes locally with
+# `cargo xtask ready`. Marking it ready, and every push while it is ready, runs the parts of that same
+# command the change can touch, side by side. `gate` is the one check to read.
 #
-# Runs only restore the tool caches (.github/actions/devenv/cache-policy.sh). What fills them is a
-# seeding run on the default branch: a push to it, or cache-seed.yml, which calls this workflow there
-# for features/v1 and runs only the checks that seed.
+# Nothing runs on a merge. The night (night.yml) runs every test in its full form on what is merged.
 name: CI
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [develop, features/v1]
   # The Flutter bump dispatches this on its branch: a pull request opened with the workflow token
   # starts no workflows.
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      ref:
-        description: The branch to seed the default branch's tool caches from.
-        type: string
-        required: true
 
 permissions:
   contents: read
+  # What a job made from the same files, for the next one (.github/layers/layers.sh).
+  packages: write
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-# A push compares with the commit before it. A dispatched run, or a push that creates its branch,
-# has nothing before it: it compares with develop, where the Flutter bump starts.
-env:
-  BASE_SHA: >-
-    ${{ github.event.pull_request.base.sha
-    || (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before)
-    || 'origin/develop' }}
-  # Whether this run seeds the tool caches.
-  SEEDS: ${{ inputs.ref != '' || (github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
-  # Where xtask keeps the sources it generated, and takes them from when their inputs are the same.
-  XTASK_SOURCES: .xtask/sources
-
 jobs:
-  # The jobs the change needs, straight from the check graph, and the pull request's title, which
-  # becomes the commit when it is squashed. A change of only Markdown outside the documentation
-  # site affects nothing, so every other job skips and the gate passes.
+  # Needs no tools, so the parts start seconds after it does.
   plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Remembers that a late night was told (.github/ci/night-late.sh).
+      statuses: write
     outputs:
-      jobs: ${{ steps.plan.outputs.jobs }}
-      suites: ${{ steps.plan.outputs.suites }}
-      build-stack: ${{ steps.plan.outputs.build-stack }}
-      generate: ${{ steps.plan.outputs.generate }}
+      parts: ${{ steps.plan.outputs.parts }}
+      edits-list: ${{ steps.plan.outputs.edits-list }}
     steps:
-      # One commit: xtask fetches the history down to the merge base with BASE_SHA itself.
+      # A pull request's checkout merges it into its base, so its first parent is that base as it is now
+      # and the difference is the change.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
-      # Every other job waits for this one, so the shell it pushes to the Nix cache is theirs to pull.
-      - id: devenv
-        uses: ./.github/actions/devenv
-        with:
-          finds-builds: true
-          op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          seeds-caches: ${{ env.SEEDS }}
-      # The last line only: the shell may print its own messages before the JSON. A called run needs
-      # only the checks that seed, whatever changed.
+          fetch-depth: 2
       - id: plan
         env:
-          CALLED: ${{ inputs.ref != '' }}
-          RUNS_SUITES: ${{ github.event_name != 'push' && !github.event.pull_request.draft }}
-          HAS_SCCACHE: ${{ steps.devenv.outputs.has-sccache }}
-          HAS_FINISHED_BUILDS: ${{ steps.devenv.outputs.has-finished-builds }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+          EVERY: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          if [[ $CALLED == true ]]; then
-            jobs=$(devenv shell -- cargo xtask check --list | tail -n 1 | jq -c 'map(select(.seeds))')
-            suites='[]'
-          else
-            jobs=$(devenv shell -- cargo xtask check --list --base "$BASE_SHA" | tail -n 1)
-            suites=$(devenv shell -- cargo xtask check --list --suites --base "$BASE_SHA" | tail -n 1)
-          fi
-          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
-          echo "suites=$suites" >> "$GITHUB_OUTPUT"
-          build_stack=$(JOBS=$jobs SUITES=$suites .github/actions/devenv/builds-stack.sh)
-          echo "build-stack=$build_stack" >> "$GITHUB_OUTPUT"
-          generate=$(JOBS=$jobs SUITES=$suites .github/actions/devenv/generates-apart.sh)
-          echo "generate=$generate" >> "$GITHUB_OUTPUT"
+          if [[ $EVERY == true ]]; then changes=''; else changes=$(git diff --name-status --no-renames HEAD^1 HEAD); fi
+          .github/ci/plan.sh <<< "$changes" | tee -a "$GITHUB_OUTPUT"
+      - id: night
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/ci/night-late.sh | tee -a "$GITHUB_OUTPUT"
+      - if: steps.night.outputs.late == 'true'
+        env:
+          HOURS: ${{ steps.night.outputs.hours }}
+          RUNS: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/night.yml
+        run: |
+          jq -n --arg text "No night has finished for $HOURS hours. The short list and the facts are getting old: $RUNS" \
+            '{content: $text}' > "$RUNNER_TEMP/late.json"
+      - if: steps.night.outputs.late == 'true'
+        continue-on-error: true
+        uses: ./.github/actions/discord
+        with:
+          message: ${{ runner.temp }}/late.json
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+
+  # After a change to the toolchain the parts build their own tools, which takes them minutes. This packs
+  # them meanwhile, so that only the first run pays for it. Nothing waits for it.
+  tools:
+    needs: plan
+    if: needs.plan.outputs.parts != '[]' && github.event.pull_request.head.repo.fork != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/pack
+        with:
+          op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+
+  # The title becomes the commit when the pull request is squashed.
+  title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/start
+        timeout-minutes: 10
+        with:
+          kind: title
       - if: github.event_name == 'pull_request'
+        timeout-minutes: 5
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
           printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
-          devenv shell -- cargo xtask hook commit-msg "$RUNNER_TEMP/title"
+          in-shell cargo xtask hook commit-msg "$RUNNER_TEMP/title"
 
-  # The generated sources, once for every job that reads them (.github/actions/devenv/generates-apart.sh).
-  # xtask restores a generator's sources only for the same inputs, so a job that gets none that fit
-  # generates its own.
-  generate:
+  # The time limits are on the steps: a step that runs into its limit fails, and so does its job. A job
+  # that runs into its own ends as cancelled, which is also how a job of a replaced run ends.
+  ready:
+    name: ${{ matrix.part }}
     needs: plan
-    if: needs.plan.outputs.generate == 'true'
+    if: needs.plan.outputs.parts != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/devenv
-        with:
-          caches: gradle gradle-outputs flutter frame-vectors panel-builders
-      - run: devenv shell -- cargo xtask generate
-      # One archive, since an artifact of thousands of small files takes minutes.
-      - run: tar -czf "$RUNNER_TEMP/sources.tar.gz" "$XTASK_SOURCES"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: generated-sources
-          path: ${{ runner.temp }}/sources.tar.gz
-          retention-days: 1
-          if-no-files-found: error
-      - if: always()
-        uses: ./.github/actions/devenv-save
-
-  check:
-    name: check (${{ matrix.job.job }})
-    needs: [plan, generate]
-    # `!cancelled()` lets it run past a skipped `generate`, not past a failed one.
-    if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.generate.result != 'failure'
-      && needs.plan.outputs.jobs != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
-        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
-      # One commit: the quality gate fetches the history down to the merge base itself.
+      # Without the token, which the code of the change has no use for.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
-      - uses: ./.github/actions/devenv
-        with:
-          seeds-caches: ${{ env.SEEDS == 'true' && matrix.job.seeds == true }}
-          caches: ${{ matrix.job.caches }}
-          sccache-of: ${{ matrix.job.job }}
-      - if: needs.generate.result == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          name: generated-sources
-          path: ${{ runner.temp }}/sources
-      - if: needs.generate.result == 'success'
-        run: tar -xzf "$RUNNER_TEMP/sources/sources.tar.gz"
-      # A CI checkout has no branch for the quality gate to infer its base from.
-      - run: devenv shell -- cargo xtask check ${{ join(matrix.job.areas, ' ') }}
+          fetch-depth: 2
+          persist-credentials: false
+      # What the change is compared with, since a checkout has no branch to find it from.
+      #
+      # The gate refuses a change to these two files, and what runs is the base's list either way.
+      - id: base
         env:
-          XTASK_BASE: ${{ env.BASE_SHA }}
-      # No end to end suite saves what its stack builds, so the seeding components check, which builds
-      # the components anyway, builds the rest too. Its last step saves them for the end to end jobs
-      # to restore (`cargo-builds`). It builds in their shell: the e2e profile's PKG_CONFIG_PATH holds
-      # its display and browser libraries, and the stack binary's stamp records it (aws-lc-sys
-      # watches it), so one built in the base shell would never fit.
-      - if: env.SEEDS == 'true' && matrix.job.job == 'components'
+          EVENT: ${{ github.event_name }}
+          # TODO: the default branch, once features/v1 merges into develop.
+          BRANCH: features/v1
         run: |
-          devenv --profile e2e shell -- cargo xtask stack build
-          # Only a whole set is saved: the end to end jobs restore the newest.
-          echo "DEVENV_STACK_BUILT=true" >> "$GITHUB_ENV"
-      - if: env.SEEDS == 'true' && matrix.job.job == 'services'
-        run: echo "DEVENV_PANEL_BUILT=true" >> "$GITHUB_ENV"
+          if [[ $EVENT != pull_request ]]; then
+            git fetch --quiet --unshallow --filter=blob:none origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+            echo "commit=$(git merge-base HEAD "origin/$BRANCH")" >> "$GITHUB_OUTPUT"
+            exit
+          fi
+          echo "commit=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+          for file in harness/short-list.toml harness/quarantine.toml; do
+            if git cat-file -e "HEAD^1:$file" 2> /dev/null; then git checkout --quiet HEAD^1 -- "$file"; fi
+          done
+      - uses: ./.github/actions/start
+        timeout-minutes: 10
+        with:
+          kind: ${{ matrix.part }}
+          op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+      - run: in-shell cargo xtask ready --part ${{ matrix.part }} --on-github
+        # For a job that finds none of the layers and makes everything itself.
+        timeout-minutes: 50
+        env:
+          XTASK_BASE: ${{ steps.base.outputs.commit }}
+      # The components' own checks take minutes and share everything the Rust ones start from, so they do not
+      # get a job of their own.
+      - if: matrix.part == 'rust'
+        run: in-shell cargo xtask ready --part components --on-github
+        timeout-minutes: 20
+        env:
+          XTASK_BASE: ${{ steps.base.outputs.commit }}
+      # Screenshots, clips and game logs through their public projection, since anyone can download an
+      # artifact of this public repository.
+      - if: failure() && startsWith(matrix.part, 'journeys-')
+        timeout-minutes: 3
+        run: in-shell cargo xtask evidence stage
       - if: failure()
+        timeout-minutes: 3
         uses: actions/upload-artifact@v7
         with:
-          name: logs-check-${{ matrix.job.job }}
-          path: .xtask/logs/
-          retention-days: 7
-          if-no-files-found: ignore
-      # Last, and whatever happened before: a failed or timed out seeding job still keeps its Gradle
-      # caches.
-      - if: always()
-        uses: ./.github/actions/devenv-save
-
-  # The stack's own Rust builds, once for every suite, in a run whose suites cannot take them from the
-  # cache (.github/actions/devenv/builds-stack.sh), such as one that changes the backend, the protocol
-  # or the toolchain. Every other run skips this, so its suites wait for nothing.
-  stack:
-    name: stack (${{ matrix.part }})
-    needs: plan
-    if: needs.plan.outputs.build-stack == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [components, binary]
-    steps:
-      - uses: actions/checkout@v7
-      # The suites' compiler wrapper, though it starts empty: a build's stamp records RUSTC_WRAPPER,
-      # so a suite would build again what a job without it built.
-      - uses: ./.github/actions/devenv
-        with:
-          caches: sccache
-          profile: e2e
-      # An archive, since an artifact drops the stack binary's executable bit.
-      - run: |
-          devenv --profile e2e shell -- cargo xtask stack build ${{ matrix.part }}
-          tar -cf "$RUNNER_TEMP/stack-${{ matrix.part }}.tar" .xtask/builds
-      - uses: actions/upload-artifact@v7
-        with:
-          name: stack-${{ matrix.part }}
-          path: ${{ runner.temp }}/stack-${{ matrix.part }}.tar
-          retention-days: 1
-          if-no-files-found: error
-
-  # One runner per shard of each end to end suite the change affects, on a ready pull request; a
-  # suite that runs whole has one shard named after it. The display, Mesa, Vulkan, GTK and Chromium
-  # come from the devenv e2e profile, not apt.
-  e2e:
-    name: e2e (${{ matrix.suite.name }})
-    needs: [plan, stack, generate]
-    # `!cancelled()` lets it run past a skipped `stack` or `generate`, not past a failed one.
-    if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.stack.result != 'failure' && needs.generate.result != 'failure'
-      && needs.plan.outputs.suites != '[]' && github.event_name != 'push' && !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    # Setup takes up to 5 minutes and the longest step limit is 30, so a hung suite still saves its logs.
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: ${{ fromJSON(needs.plan.outputs.suites) }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: ./.github/actions/devenv
-        with:
-          caches: ${{ matrix.suite.caches }}
-          profile: e2e
-      # This run's own stack builds. xtask's stamps check them like restored ones: a build whose
-      # inputs or contents differ builds again.
-      - if: needs.stack.result == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          pattern: stack-*
-          path: ${{ runner.temp }}/stack
-          merge-multiple: true
-      - if: needs.stack.result == 'success'
-        run: for part in "$RUNNER_TEMP"/stack/*.tar; do tar -xf "$part"; done
-      - if: needs.generate.result == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          name: generated-sources
-          path: ${{ runner.temp }}/sources
-      - if: needs.generate.result == 'success'
-        run: tar -xzf "$RUNNER_TEMP/sources/sources.tar.gz"
-      # Below the job's limit, so a hung suite fails this step and the steps below still save its logs.
-      # Its evidence is uploaded only when it fails, so only the attempts that failed get clips.
-      - run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }} --shard ${{ matrix.suite.shard }} --clips failed
-        timeout-minutes: ${{ matrix.suite.timeout }}
-      # The suite's results (the panel's failure screenshots and clips, the game's pool and Paper logs) through
-      # their public projection, since artifacts of this public repository are downloadable.
-      - if: failure()
-        run: devenv --profile e2e shell -- cargo xtask evidence stage
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: logs-e2e-${{ matrix.suite.name }}
+          name: logs-${{ matrix.part }}
           path: |
             .xtask/logs/
             .xtask/public/
           retention-days: 7
           if-no-files-found: ignore
-      - if: always()
-        uses: ./.github/actions/devenv-save
+      # Found again by their inputs, so neither this pull request nor the next one makes them twice. What
+      # Gradle downloaded and made is whole only after a job that passed.
+      - if: always() && !cancelled()
+        # What it packs only saves later jobs time, so it never decides over this one.
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ./.github/actions/keep
+        with:
+          layers: >-
+            sources
+            ${{ startsWith(matrix.part, 'journeys-') && 'builds sccache' || '' }}
+            ${{ matrix.part == 'rust' && 'sccache' || '' }}
+            ${{ matrix.part == 'kotlin' && 'xtask' || '' }}
+            ${{ matrix.part == 'kotlin' && job.status == 'success' && 'gradle gradle-outputs' || '' }}
+            ${{ matrix.part == 'panel' && 'pub panel-builders' || '' }}
 
-  # Skipped jobs pass only when the plan found nothing to check, or no suite to run, or the run is
-  # one that runs no suites (a draft or a push).
+  # Skipped when a newer run replaced this one, whose own gate then speaks for the change. It must not
+  # be `always()`: that one ran in the replaced run too and called its cancelled jobs a failure.
+  #
+  # A draft's has another name. It checked nothing, and marking the pull request ready changes no commit,
+  # so its green `gate` would still stand there while the parts run.
   gate:
-    needs: [plan, generate, check, stack, e2e]
-    if: always()
+    name: ${{ github.event.pull_request.draft && 'draft, nothing checked' || 'gate' }}
+    needs: [plan, title, ready]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v7
       - env:
           PLAN: ${{ needs.plan.result }}
-          JOBS: ${{ needs.plan.outputs.jobs == '[]' && 'skipped' || 'success' }}
-          SUITES: ${{ (needs.plan.outputs.suites == '[]' || github.event_name == 'push' || github.event.pull_request.draft) && 'skipped' || 'success' }}
-          STACK: ${{ needs.plan.outputs.build-stack == 'true' && 'success' || 'skipped' }}
-          GENERATE: ${{ needs.plan.outputs.generate == 'true' && 'success' || 'skipped' }}
-          GENERATED: ${{ needs.generate.result }}
-          CHECK: ${{ needs.check.result }}
-          BUILT: ${{ needs.stack.result }}
-          E2E: ${{ needs.e2e.result }}
-        run: >-
-          test "$PLAN" = success && test "$GENERATED" = "$GENERATE" && test "$CHECK" = "$JOBS" && test "$BUILT" = "$STACK" && test "$E2E" = "$SUITES"
+          TITLE: ${{ needs.title.result }}
+          READY: ${{ needs.ready.result }}
+          PARTS: ${{ needs.plan.outputs.parts }}
+          EDITS_LIST: ${{ needs.plan.outputs.edits-list }}
+        run: .github/ci/gate.sh

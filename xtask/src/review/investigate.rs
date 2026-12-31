@@ -20,7 +20,7 @@ use super::change::{self, git};
 use super::context::{ChangeContext, EntityChange};
 use super::index::{Entity, EntityKind, Language, Snapshot};
 use super::rules::scan_rules;
-use crate::lock::HeavyLock;
+use crate::lock::HeavyTurn;
 use crate::{CommandExt, Context, Scratch, display};
 
 /// Fix commits newer than this make a neighbour "keep being patched".
@@ -573,7 +573,7 @@ pub fn run_test(ctx: &Context, test: &str) -> Result<Run> {
     };
     let mut command = test_command(ctx, entity)?;
     let shown = display(&command);
-    let _lock = HeavyLock::acquire("review run")?;
+    let _lock = HeavyTurn::acquire("review run")?;
     let started = Instant::now();
     let output = command
         .stdin(Stdio::null())

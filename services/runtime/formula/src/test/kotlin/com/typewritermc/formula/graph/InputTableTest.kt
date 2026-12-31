@@ -10,11 +10,11 @@ import com.typewritermc.formula.testing.forkRows
 import com.typewritermc.formula.testing.freshComputation
 import com.typewritermc.formula.testing.read
 import com.typewritermc.formula.testing.row
+import com.typewritermc.testkit.search
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.property.Arb
-import io.kotest.property.PropTestConfig
 import io.kotest.property.arbitrary.long
 import io.kotest.property.checkAll
 import kotlin.random.Random
@@ -156,7 +156,7 @@ val InputTableTest by testSuite {
                 listOf(listOf(), listOf("quest"), listOf("quest", "x"), listOf("other")).flatMap { prefix ->
                     listOf(Keys(CellTable, prefix), Rows(CellTable, prefix))
                 }
-        checkAll(PropTestConfig(seed = 4_127_660_391L, iterations = 300), Arb.long()) { seed ->
+        checkAll(search(seed = 4_127_660_391L, short = 100, fullLength = 1_000), Arb.long()) { seed ->
             val random = Random(seed)
             val bench = QueryBench()
             val readers = parts.mapIndexed { index, part -> bench.query<Any?>("reader$index") { read(part) } }

@@ -25,7 +25,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import skirout.editor.v1.type_catalog.ValuePath
-import java.nio.file.Files
 import java.time.Instant
 
 val StoredRepositoryTest by testSuite {
@@ -1052,32 +1051,29 @@ val StoredRepositoryTest by testSuite {
     }
 }
 
-/** A SurrealKV store on disk. Every `open` of [body] closes the database again, as a realm that stops does. */
-private fun durableStore(body: (open: ((StoredRepository) -> Unit) -> Unit) -> Unit) {
-    val directory = Files.createTempDirectory("stored_reopen")
-    val telemetry = TelemetryTestHarness.create()
-    val provider =
-        DatabaseProvider(
-            RealmDatabaseConfiguration(
-                endpoint = DatabaseEndpoint.Embedded.SurrealKv(directory),
-                authentication = DatabaseAuthentication.None,
-                namespace = "stored",
-                database = "reopen",
-                expectedVersion = SURREALDB_EMBEDDED_VERSION,
-            ),
-        )
-    try {
-        body { use ->
-            telemetry.telemetry
-                .mainSpanBlocking(
-                    name = "test.stored.reopen",
-                    unhandledFailureSlug = ErrorSlug.of("test-stored-reopen-failed"),
-                ) {
-                    provider.connect()
-                }.use { use(StoredRepository(it)) }
+/** A SurrealKV store in files. Every `open` of [body] closes the database again, as a realm that stops does. */
+private fun durableStore(body: (open: ((StoredRepository) -> Unit) -> Unit) -> Unit) =
+    inMemoryFolder("stored_reopen") { directory ->
+        val telemetry = TelemetryTestHarness.create()
+        val provider =
+            DatabaseProvider(
+                RealmDatabaseConfiguration(
+                    endpoint = DatabaseEndpoint.Embedded.SurrealKv(directory),
+                    authentication = DatabaseAuthentication.None,
+                    namespace = "stored",
+                    database = "reopen",
+                    expectedVersion = SURREALDB_EMBEDDED_VERSION,
+                ),
+            )
+        telemetry.use {
+            body { use ->
+                telemetry.telemetry
+                    .mainSpanBlocking(
+                        name = "test.stored.reopen",
+                        unhandledFailureSlug = ErrorSlug.of("test-stored-reopen-failed"),
+                    ) {
+                        provider.connect()
+                    }.use { use(StoredRepository(it)) }
+            }
         }
-    } finally {
-        telemetry.close()
-        directory.toFile().deleteRecursively()
     }
-}

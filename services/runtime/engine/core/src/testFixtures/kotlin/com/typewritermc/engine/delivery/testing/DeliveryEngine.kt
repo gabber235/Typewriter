@@ -51,6 +51,7 @@ import com.typewritermc.protocol.transport.generated.serviceReplyInboxPrefix
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.transport.MessageTransport
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.testkit.sharedBySuites
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -241,7 +242,9 @@ class DeliveryEngine private constructor(
         /** The reply inbox prefix the broker binds [service] to. */
         fun inboxOf(service: String): String = "${serviceReplyInboxPrefix(service)}."
 
-        val CODEC: StoredCodec by lazy { FormulaPublication(saidEntry("start")).content().values.run { StoredCodec(catalog, bindings) } }
+        val CODEC: StoredCodec by sharedBySuites {
+            FormulaPublication(saidEntry("start")).content().values.run { StoredCodec(catalog, bindings) }
+        }
 
         /** The events an engine has rules on unless a test says otherwise. */
         val HEARS: Set<KClass<out Event>> = setOf(Said::class, Announced::class, Duel::class)

@@ -39,6 +39,7 @@ import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Removed
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredSubscription
+import com.typewritermc.testkit.sharedBySuites
 import com.typewritermc.types.GeneratedNativeField
 import com.typewritermc.types.GeneratedRecordNativeBinding
 import com.typewritermc.types.NativeBinding
@@ -121,7 +122,7 @@ object VigorNativeBindingFactory : NativeBindingFactory {
 }
 
 /** Records of a deployment that knows [Vigor]. */
-val vigorCodec: StoredCodec by lazy {
+val vigorCodec: StoredCodec by sharedBySuites {
     val catalog = FixtureCatalog(listOf(VigorDefinition), listOf(VigorNativeBindingFactory))
     FormulaPublication(saidEntry("start"), catalog = catalog).content().values.run { StoredCodec(this.catalog, bindings) }
 }
@@ -140,7 +141,7 @@ private val signature =
     )
 
 /** The fixture formulas and `vigor`. */
-val vigorFormulas: EngineFormulas by lazy { vigorFormulas {} }
+val vigorFormulas: EngineFormulas by sharedBySuites { vigorFormulas {} }
 
 /** [vigorFormulas], calling [reading] each time a formula reads a vigor. */
 fun vigorFormulas(reading: () -> Unit): EngineFormulas {

@@ -88,6 +88,7 @@ import com.typewritermc.library.Book
 import com.typewritermc.library.BookContext
 import com.typewritermc.library.BookDefinition
 import com.typewritermc.stored.Requirement
+import com.typewritermc.testkit.sharedBySuites
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.GeneratedNativeField
 import com.typewritermc.types.GeneratedRecordNativeBinding
@@ -508,7 +509,7 @@ fun pagedBook(
 ): Array<PublishedResource> = arrayOf(book(id, condition), sequencePage("$id page", book = id))
 
 /** The formula functions and code type names of the fixture catalog, as an engine deployment collects them. */
-val fixtureFormulas: EngineFormulas by lazy { FixtureCatalog.CORE.formulas }
+val fixtureFormulas: EngineFormulas by sharedBySuites { FixtureCatalog.CORE.formulas }
 
 /**
  * The catalog a [FormulaPublication] compiles over: the core artifact and engine core as a deployment loads them, the
@@ -524,10 +525,10 @@ class FixtureCatalog(
     functions: List<FormulaFunction> = emptyList(),
     dynamics: List<DynamicProvider> = emptyList(),
 ) {
-    internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings, uses, rules, dynamics) }
+    internal val assembly: CatalogAssembly by sharedBySuites { fixtureAssembly(types, bindings, uses, rules, dynamics) }
 
     /** The formula functions and code type names of this catalog, as an engine deployment collects them. */
-    val formulas: EngineFormulas by lazy {
+    val formulas: EngineFormulas by sharedBySuites {
         val shared = EngineFormulas.of(assembly)
         EngineFormulas((shared.functions.values.flatten() + functions).groupBy(FormulaFunction::name), shared.typeNames, shared.literals)
     }

@@ -63,7 +63,9 @@ pub fn sign_in_without_email(subject: &str, name: &str) -> GetEntityPermissionRe
     sign_in_with_claims(json!({ "sub": subject, "name": name, "email": "" }), None)
 }
 
-fn sign_in_with_claims(
+/// The policy request the callout sends when the identity provider signed `claims` for a person who
+/// signs in to the panel with `organization` selected.
+pub fn sign_in_with_claims(
     claims: serde_json::Value,
     organization: Option<RecordId>,
 ) -> GetEntityPermissionRequest {
@@ -84,7 +86,8 @@ pub fn service_sign_in(service: &str) -> GetEntityPermissionRequest {
         qualifier: EntityPermissionQualifier::Service(Box::default()),
         jwt_claims: serde_json::to_vec(&json!({
             "sub": service,
-            "preferred_username": "Fixture Service"
+            "preferred_username": "Fixture Service",
+            "groups": ["fixture-service-group"]
         }))
         .expect("claims are valid JSON"),
         ..Default::default()

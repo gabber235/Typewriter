@@ -1,3 +1,4 @@
+import "package:archive/archive.dart";
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
@@ -6,14 +7,18 @@ import "package:typewriter_testkit/src/authoring/realm_answers.dart";
 import "package:typewriter_testkit/src/authoring/realm_edits.dart";
 import "package:typewriter_testkit/src/doubles/realm.dart";
 
+/// The bytes the constant [data] of `example_realm_data.dart` stands for.
+Uint8List _embedded(String data) =>
+    const GZipDecoder().decodeBytes(base64Decode(data));
+
 /// Saved content on definitions the Kotlin side published.
 final class ExampleContent {
   ExampleContent._(String state, CheckedEditorCatalog catalog, {String? review})
     : review = review == null
           ? null
-          : skir.PublicationView.serializer.fromBytes(base64Decode(review)),
+          : skir.PublicationView.serializer.fromBytes(_embedded(review)),
       document = AuthoringDocument.fromState(
-        skir.AuthoringState.serializer.fromBytes(base64Decode(state)),
+        skir.AuthoringState.serializer.fromBytes(_embedded(state)),
         catalog: catalog,
       );
 
@@ -124,7 +129,7 @@ final class ExampleDefinitions {
     required this._answers,
     required this._sources,
   }) : catalog = CheckedEditorCatalog(
-         skir.EditorCatalog.serializer.fromBytes(base64Decode(catalog)),
+         skir.EditorCatalog.serializer.fromBytes(_embedded(catalog)),
        );
 
   final String _state;
@@ -143,7 +148,7 @@ final class ExampleDefinitions {
   late final RealmStarts starts = {
     for (final draft in skir.Serializers.iterable(
       skir.PreparationDraft.serializer,
-    ).fromBytes(base64Decode(_starts)))
+    ).fromBytes(_embedded(_starts)))
       if (draft.content case skir.PreparedContent_recordWrapper(
         value: final record,
       ))
@@ -152,7 +157,7 @@ final class ExampleDefinitions {
 
   /// What the Realm answered to a panel at work in [content].
   late final RealmAnswers answers = RealmAnswers.fromJson(
-    utf8.decode(base64Decode(_answers)),
+    utf8.decode(_embedded(_answers)),
     content.document,
   );
 

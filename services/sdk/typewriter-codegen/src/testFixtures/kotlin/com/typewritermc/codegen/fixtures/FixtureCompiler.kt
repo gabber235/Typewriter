@@ -8,6 +8,7 @@ import com.tschuchort.compiletesting.kspSourcesDir
 import com.typewritermc.imprint.codegen.ImprintRuntimeEntrypointProcessorProvider
 import com.typewritermc.types.codegen.TypewriterTypeProcessorProvider
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
+import java.io.File
 import java.io.OutputStream
 import java.lang.reflect.InvocationTargetException
 import java.nio.file.Path
@@ -21,10 +22,7 @@ import kotlin.io.path.nameWithoutExtension
 import kotlin.io.path.readText
 import kotlin.io.path.walk
 
-/**
- * Compiles a fixture in process with the module's own processors, on the test classpath (which includes
- * typewriter-api), so a fixture compiles exactly like a Typewriter module.
- */
+/** Compiles a fixture in process with the module's own processors, on typewriter-api and all it needs, as a Typewriter module does. */
 @OptIn(ExperimentalCompilerApi::class)
 object FixtureCompiler {
     /** KSP2 uses each source's directory as a source root, so fixture files are copied into the compilation's own sources. */
@@ -38,6 +36,19 @@ object FixtureCompiler {
             "typewriter.claimDependencyClosure" to "false",
         )
 
+    /**
+     * The test classpath without the compilers that run in this process: no module compiles against them, and their JARs
+     * are the largest by far, which each compilation opens again.
+     */
+    private val CLASSPATH: List<File> =
+        System
+            .getProperty("java.class.path")
+            .split(File.pathSeparator)
+            .map(::File)
+            .filter { entry -> entry.exists() && COMPILERS.none { entry.name.startsWith(it) } }
+
+    private val COMPILERS get() = listOf("kotlin-compiler", "symbol-processing", "kotlin-scripting", "kotlin-annotation-processing")
+
     fun compile(
         sources: List<SourceFile>,
         options: Map<String, String> = OPTIONS,
@@ -45,7 +56,8 @@ object FixtureCompiler {
         val compilation =
             KotlinCompilation().apply {
                 this.sources = sources
-                inheritClassPath = true
+                inheritClassPath = false
+                classpaths = CLASSPATH
                 jvmTarget = "21"
                 messageOutputStream = OutputStream.nullOutputStream()
                 configureKsp {

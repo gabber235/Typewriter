@@ -25,6 +25,7 @@ import com.typewritermc.formula.testing.shouldAnswer
 import com.typewritermc.formula.testing.shown
 import com.typewritermc.formula.testing.string
 import com.typewritermc.formula.testing.type
+import com.typewritermc.testkit.search
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -32,7 +33,6 @@ import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.property.Arb
-import io.kotest.property.PropTestConfig
 import io.kotest.property.arbitrary.choice
 import io.kotest.property.arbitrary.element
 import io.kotest.property.arbitrary.list
@@ -359,7 +359,8 @@ val FormulaCheckerTest by testSuite {
             Arb.element(
                 listOf(null, int, string, boolean, door, nullable(int), listType(int), function("level" to int, result = int)),
             )
-        checkAll(PropTestConfig(seed = 4_119_337_802L, iterations = 2_000), Arb.choice(Arb.string(0..40), soup), expected) { source, type ->
+        val sources = Arb.choice(Arb.string(0..40), soup)
+        checkAll(search(seed = 4_119_337_802L, short = 1_000, fullLength = 20_000), sources, expected) { source, type ->
             check(source, type)
         }
     }
