@@ -197,6 +197,25 @@ void main() {
     },
   );
 
+  test("shows the page of a section, and says of one without a page that the "
+      "sidebar leaves it out", () {
+    PartExample typeOf(PublishedCatalog published, String name) => published
+        .parts
+        .whereType<PublishedTypePart>()
+        .firstWhere((it) => it.name == name)
+        .example;
+    final internal = isA<UnseenPart>().having(
+      (it) => it.reason,
+      "reason",
+      allOf(contains("has no page"), contains("sidebar leaves it out")),
+    );
+
+    expect(typeOf(PublishedCatalog.shipped, "Game"), internal);
+    final conformance = PublishedCatalog.conformance;
+    expect(typeOf(conformance, "Synthetic Store"), internal);
+    expect(typeOf(conformance, "Synthetic Board"), isA<ShownPart>());
+  });
+
   test("shows how a picker draws something only where a form can pick it", () {
     final published = PublishedCatalog.shipped;
     final pickers = published.parts.whereType<PublishedLook>().where(
