@@ -323,6 +323,233 @@ void main() {
     expect(top("2.5"), top("3.5"));
   });
 
+  testWidgets("a book shows how it runs beside the other way, and goes back", (
+    tester,
+  ) async {
+    const name = "Book: Toll gate";
+    final panel = await _inspect(
+      tester,
+      name,
+      traits: [window(const Size(1400, 1800))],
+    );
+    skir.DataValue reuse() => panel.container
+        .read(realmEditingProvider(_scope))
+        .document
+        .resource(_named(name))!
+        .authoredField("reuse")!;
+
+    const reusable =
+        "The book runs only where other books use it, once for each use.";
+    const once =
+        "The book itself runs, and books that import it see everything in it.";
+    expect(find.text("Runs once"), findsOneWidget);
+    expect(find.text("Reusable"), findsOneWidget);
+    expect(
+      tester.getCenter(find.text("Runs once")).dx,
+      lessThan(tester.getCenter(find.text("Reusable")).dx),
+    );
+    expect(find.text(reusable), findsOneWidget);
+    expect(find.text("Filled"), findsOneWidget);
+
+    await panel.tapOn(find.text("Runs once"));
+    await panel.eventually(() => expect(find.text(once), findsOneWidget));
+    expect(find.text(reusable), findsNothing);
+    expect(find.text("Filled"), findsNothing);
+    expect(reuse().enumCaseName, "Once");
+
+    await panel.tapOn(find.text("Reusable"));
+    await panel.eventually(() => expect(find.text("Filled"), findsOneWidget));
+    expect(find.text(once), findsNothing);
+  });
+
+  testWidgets("a kind that is chosen again holds what it held, with its links, "
+      "until the change is discarded", (tester) async {
+    const name = "Book: Toll gate";
+    final book = _named(name);
+    final panel = await _inspect(
+      tester,
+      name,
+      on: _showingSomething(book),
+      traits: [window(const Size(1400, 1800))],
+    );
+    AuthoringDocument now() =>
+        panel.container.read(realmEditingProvider(_scope)).document;
+    Future<void> choose(String kind, String shows) async {
+      await panel.tapOn(find.text(kind));
+      await panel.eventually(() => expect(find.text(shows), findsOneWidget));
+    }
+
+    final condition = find.descendant(
+      of: find.byType(InspectorScaffold),
+      matching: find.byType(Switch),
+    );
+    await panel.tapOn(condition.first);
+    final before = now();
+    expect(find.text("Discard"), findsOneWidget);
+    expect(
+      before
+          .resource(book)!
+          .authoredField("reuse")!
+          .authoredField("shown")!
+          .authoredItems,
+      hasLength(1),
+    );
+
+    await choose("Runs once", "Discard");
+    expect(now().resource(book)!.authoredField("reuse")!.enumCaseName, "Once");
+    await choose("Reusable", "Filled");
+
+    expect(now().resource(book), before.resource(book));
+    expect(now().links, unorderedEquals(before.links));
+
+    await panel.tapOn(find.text("Discard"));
+    await panel.eventually(() => expect(find.text("Discard"), findsNothing));
+    await choose("Runs once", "Discard");
+    await choose("Reusable", "Filled");
+    expect(find.text("Discard"), findsNothing);
+  });
+
+  testWidgets("a configuration says what its scope is about", (tester) async {
+    await _inspect(
+      tester,
+      ExampleRealm.named.firstWhere((it) => it.$1.endsWith("Harbour chat")).$1,
+    );
+
+    expect(find.text("Where it counts"), findsOneWidget);
+  });
+
+  testWidgets("a chosen kind is never cut short with large text", (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _inspect(
+      tester,
+      "Give Item Action: give_oil",
+      adding: const [
+        ExampleResource(
+          "Give Item Action",
+          "give_oil",
+          fields: {
+            "item": ExampleKind("Minecraft item", {
+              "type": "minecraft:potion",
+              "amount": 1,
+              "components": ExampleKind("On top of its type", {
+                "overrides": <Object?>[],
+                "removed": <Object?>[],
+              }),
+            }),
+          },
+        ),
+      ],
+      traits: [window(const Size(960, 1100))],
+    );
+
+    final label = tester.renderObject<RenderParagraph>(
+      find
+          .descendant(
+            of: find.widgetWithText(Button, "On top of its type"),
+            matching: find.text("On top of its type").hitTestable(),
+          )
+          .first,
+    );
+    expect(label.didExceedMaxLines, isFalse);
+    expect(
+      label.size.width,
+      greaterThanOrEqualTo(label.getMinIntrinsicWidth(0)),
+    );
+    expect(label.maxLines, isNull);
+  });
+
+  testWidgets("a kind that is clicked stays under the pointer while what is "
+      "below it goes", (tester) async {
+    final panel = await _inspect(
+      tester,
+      "Book: Toll gate",
+      traits: [window(const Size(1400, 700))],
+    );
+    final once = find.text("Runs once");
+    final scroll = find
+        .ancestor(of: once, matching: find.byType(Scrollable))
+        .first;
+    final position = tester.state<ScrollableState>(scroll).position;
+    position.jumpTo(
+      min(
+        position.maxScrollExtent,
+        tester.getCenter(once).dy - tester.getRect(scroll).top - 60,
+      ),
+    );
+    await panel.settle();
+    expect(position.pixels, greaterThan(100));
+    final at = tester.getCenter(once);
+    expect(tester.getRect(scroll).contains(at), isTrue);
+
+    await tester.tapAt(at);
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(tester.getCenter(once).dy, moreOrLessEquals(at.dy, epsilon: 0.5));
+    }
+    await panel.settle();
+    expect(find.text("Filled"), findsNothing);
+
+    position.jumpTo(0);
+    await panel.settle();
+    expect(find.text("Filled"), findsNothing);
+  });
+
+  testWidgets("a kind without fields is found in a long choice and chosen", (
+    tester,
+  ) async {
+    final panel = await _inspect(
+      tester,
+      "Give Item Action: give_oil",
+      adding: const [
+        ExampleResource(
+          "Give Item Action",
+          "give_oil",
+          fields: {
+            "item": ExampleKind("Minecraft item", {
+              "type": "minecraft:potion",
+              "amount": 1,
+              "components": ExampleKind("On top of its type", {
+                "overrides": [
+                  ExampleKind("Repair cost", {"levels": 3}),
+                ],
+                "removed": <Object?>[],
+              }),
+            }),
+          },
+        ),
+      ],
+    );
+    final chosen = find.widgetWithText(Button, "Repair cost");
+    if (chosen.evaluate().isEmpty) {
+      await panel.tapOn(find.textContaining("Repair cost").first);
+      await panel.eventually(() => expect(chosen, findsOneWidget));
+    }
+
+    await panel.tapOn(chosen);
+    await panel.eventually(
+      () => expect(find.text("Search value types"), findsWidgets),
+    );
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    tester.testTextInput.enterText("repair");
+    await panel.eventually(
+      () => expect(find.byIcon(Icons.check_rounded), findsOneWidget),
+    );
+    tester.testTextInput.enterText("never takes damage");
+    await panel.eventually(
+      () => expect(find.text("Unbreakable"), findsOneWidget),
+    );
+    await panel.press(LogicalKeyboardKey.enter);
+
+    await panel.eventually(
+      () => expect(find.widgetWithText(Button, "Unbreakable"), findsOneWidget),
+    );
+    expect(find.text("The item never takes damage."), findsOneWidget);
+    expect(find.text("Levels"), findsNothing);
+  });
+
   testWidgets("the parts of an item say what they are and hold", (
     tester,
   ) async {
@@ -337,10 +564,11 @@ void main() {
             "item": ExampleKind("Minecraft item", {
               "type": "minecraft:potion",
               "amount": 3,
-              "components": ExampleKind("Inherited", {
+              "components": ExampleKind("On top of its type", {
                 "overrides": [
                   ExampleKind("Custom name", {"text": "<gold>Lantern oil"}),
                   ExampleKind("Dyed color", {"color": 0xffd9822b}),
+                  ExampleKind("Unbreakable"),
                 ],
                 "removed": <Object?>[],
               }),
@@ -352,6 +580,8 @@ void main() {
 
     expect(find.text("Custom name: Lantern oil"), findsOneWidget);
     expect(find.text("Dyed color: #D9822B"), findsOneWidget);
+    expect(find.text("Unbreakable"), findsOneWidget);
+    expect(find.text("On top of its type"), findsOneWidget);
   });
 
   testWidgets("what the Realm leaves out of a value shows as its default", (
@@ -835,6 +1065,21 @@ final _fault = RegExp(
 
 skir.ValueLocation _color(skir.ResourceId tag) =>
     skir.ValueLocation(resource: tag, path: editorRootPath.field("color"));
+
+/// The example realm in which [book] shows one thing to the books that use it.
+AuthoringDocument _showingSomething(skir.ResourceId book) {
+  final document = ExampleRealm.document;
+  final shown = authoredFieldLocation(book, ["reuse", "shown"]);
+  final edit = AuthoringEdit.fromDocument(document)
+    ..linkDropped(shown, [
+      document.resources.keys.firstWhere(
+        (it) =>
+            document.bookOf(it, ExampleRealm.catalog) == book &&
+            document.canLinkAll(shown, [it]),
+      ),
+    ]);
+  return edit.toDocument();
+}
 
 skir.ResourceId _named(String named, [AuthoringDocument? document]) =>
     ExampleContent.namesIn(document ?? ExampleRealm.document)

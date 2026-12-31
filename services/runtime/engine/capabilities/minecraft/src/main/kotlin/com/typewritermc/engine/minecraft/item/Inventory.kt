@@ -7,6 +7,7 @@ import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.live.Mirror
+import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 
 /**
@@ -36,6 +37,11 @@ data class ItemDefaults(
 @TypewriterType(id = INVENTORY_SLOT_TYPE_ID)
 sealed interface InventorySlot {
     /** Slot [index] of the hotbar, 0 to 8, or of the three rows above it, 9 to 35. */
+    @TypewriterDisplay(
+        name = "Numbered slot",
+        description = "A numbered slot: 0 to 8 is the hotbar, 9 to 35 the rows above it.",
+        icon = "mdi:grid",
+    )
     data class Storage(
         val index: Int,
     ) : InventorySlot {
@@ -49,16 +55,22 @@ sealed interface InventorySlot {
     }
 
     /** The hotbar slot the player has selected. */
+    @TypewriterDisplay(description = "The hotbar slot the player has selected.", icon = "mdi:hand-front-right-outline")
     data object MainHand : InventorySlot
 
+    @TypewriterDisplay(description = "The slot for the other hand, such as for a shield.", icon = "mdi:hand-back-left-outline")
     data object OffHand : InventorySlot
 
+    @TypewriterDisplay(description = "What the player wears on their head.", icon = "mdi:hard-hat")
     data object Helmet : InventorySlot
 
+    @TypewriterDisplay(description = "What the player wears on their chest.", icon = "mdi:tshirt-crew-outline")
     data object Chestplate : InventorySlot
 
+    @TypewriterDisplay(description = "What the player wears on their legs.", icon = "mdi:human-male")
     data object Leggings : InventorySlot
 
+    @TypewriterDisplay(description = "What the player wears on their feet.", icon = "mdi:shoe-sneaker")
     data object Boots : InventorySlot
 }
 

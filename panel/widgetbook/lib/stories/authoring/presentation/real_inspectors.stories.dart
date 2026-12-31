@@ -11,7 +11,7 @@ import "package:widgetbook_workspace/support/story.dart";
 const _oil = ExampleKind("Minecraft item", {
   "type": "minecraft:potion",
   "amount": 3,
-  "components": ExampleKind("Inherited", {
+  "components": ExampleKind("On top of its type", {
     "overrides": [
       ExampleKind("Custom name", {"text": "<gold>Keeper's lantern oil"}),
       ExampleKind("Lore", {
@@ -60,6 +60,28 @@ const _items = [
     "pay_the_toll",
     fields: {"amount": 2, "matches": ExampleFormula("item.stack.amount > 0")},
   ),
+];
+
+const _kinds = [
+  ExampleResource(
+    "Give Item Action",
+    "sturdy_wings",
+    fields: {
+      "item": ExampleKind("Minecraft item", {
+        "type": "minecraft:elytra",
+        "amount": 1,
+        "components": ExampleKind("On top of its type", {
+          "overrides": [
+            ExampleKind("Unbreakable"),
+            ExampleKind("Repair cost", {"levels": 3}),
+          ],
+          "removed": <Object?>[],
+        }),
+      }),
+    },
+  ),
+  ExampleResource("Remove Item From Slot Action", "hat_off"),
+  ExampleResource("Variable Event", "coins_changed"),
 ];
 
 const _timesAndNumbers = [
@@ -229,6 +251,25 @@ Widget linksAndListsUseCase(BuildContext context) => _inspecting(
     "What happens next": "Simple Message Action: ask_about_the_light",
     "One of several": "Random Gate: weather",
     "What changes": "Simple Action: pay_reward",
+  },
+);
+
+/// Values that are one of several kinds. Some kinds hold nothing else, such as
+/// a book that runs once.
+@widgetbook.UseCase(
+  name: "One of several kinds",
+  type: InspectorScaffold,
+  path: "Inspector/Fields",
+)
+Widget oneOfSeveralKindsUseCase(BuildContext context) => _inspecting(
+  context,
+  adding: _kinds,
+  options: {
+    "A book that is reused": "Book: Toll gate",
+    "A book that runs once": "Book: Market days",
+    "A long list, on an item": "Give Item Action: sturdy_wings",
+    "Which slot of a player": "Remove Item From Slot Action: hat_off",
+    "What starts an event": "Variable Event: coins_changed",
   },
 );
 

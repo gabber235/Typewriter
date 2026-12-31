@@ -3,6 +3,7 @@ package com.typewritermc.engine.minecraft.item
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.minecraft.key.ComponentType
 import com.typewritermc.expression.literal
+import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
 
@@ -28,6 +29,11 @@ sealed interface ItemComponents {
     operator fun <C : ItemComponent> get(address: ComponentAddress<C>): C? = own().firstNotNullOfOrNull(address::read)
 
     /** Starts from the defaults of the server the item is made on, then sets [overrides] and takes away [removed]. */
+    @TypewriterDisplay(
+        name = "On top of its type",
+        description = "Keeps what its type comes with, and changes only what you say here.",
+        icon = "mdi:layers-plus",
+    )
     data class Inherited(
         val overrides: Set<ItemComponent> = emptySet(),
         val removed: Set<ComponentType> = emptySet(),
@@ -49,6 +55,11 @@ sealed interface ItemComponents {
     }
 
     /** Exactly [components] on every server, whatever defaults it has or gets later. */
+    @TypewriterDisplay(
+        name = "Only these",
+        description = "Has exactly what you say here, whatever its type comes with.",
+        icon = "mdi:format-list-checks",
+    )
     data class Exact(
         val components: Set<ItemComponent> = emptySet(),
     ) : ItemComponents {

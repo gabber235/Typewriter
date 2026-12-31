@@ -57,6 +57,7 @@ class Button extends HookWidget {
     required this.onPressed,
     this.icon,
     this.trailing,
+    this.wraps = false,
     this.strength = ButtonStrength.soft,
     this.size = ButtonSize.medium,
     this.color,
@@ -96,6 +97,7 @@ class Button extends HookWidget {
     super.key,
   }) : iconOnly = true,
        trailing = null,
+       wraps = false,
        busyLabel = null,
        doneLabel = null;
 
@@ -108,6 +110,10 @@ class Button extends HookWidget {
   /// The label is then a value: it stands at the start of a wider button, and
   /// changes at once instead of being typed.
   final Widget? trailing;
+
+  /// Whether a label that does not fit goes on below, so the button grows
+  /// instead of cutting it short.
+  final bool wraps;
   final bool iconOnly;
   final ButtonStrength strength;
   final ButtonSize size;
@@ -449,6 +455,8 @@ class Button extends HookWidget {
             end: command == null && trailing == null
                 ? size.side
                 : size.side - 4,
+            top: wraps ? size.gap / 2 : 0,
+            bottom: wraps ? size.gap / 2 : 0,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -477,6 +485,7 @@ class Button extends HookWidget {
                         text: text,
                         style: style,
                         typed: trailing == null,
+                        wraps: wraps,
                         rippling: works,
                         // The icon sets the letters off as it leaps.
                         rippleAfter: icon == null ? 0 : 0.25,

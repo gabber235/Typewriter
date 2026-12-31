@@ -277,15 +277,23 @@ extension UsesOfBook on AuthoringDocument {
     final had = _fieldsOfUses(book);
     final has = after._fieldsOfUses(book);
     final staying = uses.where((use) => after.resource(use) != null);
+    if (after.resource(book) != null &&
+        _isReusable(book) &&
+        !after._isReusable(book)) {
+      for (final use in staying) {
+        yield "${_said(use)} stops working, because ${after._said(book)} runs once";
+      }
+      return;
+    }
     for (final use in staying) {
       for (final field in had.keys) {
         if (has.containsKey(field) || filledBy(use, field) == null) continue;
-        yield "${nameOf(use)} loses what it has for ${nameOf(field)}";
+        yield "${_said(use)} loses what it has for ${_said(field)}";
       }
       for (final MapEntry(key: field, value: required) in has.entries) {
         if (!required || had[field] == true) continue;
         if (after.filledBy(use, field) != null) continue;
-        yield "${nameOf(use)} has to fill in ${after.nameOf(field)}";
+        yield "${_said(use)} has to fill in ${after._said(field)}";
       }
     }
     final inlets = {
@@ -296,8 +304,21 @@ extension UsesOfBook on AuthoringDocument {
       final at = link.storedAt;
       if (inlet == null || at == null || !inlets.contains(inlet)) continue;
       if (after.resource(at.resource) == null) continue;
-      yield "${nameOf(at.resource)} has a link to ${nameOf(inlet)}";
+      yield "${_said(at.resource)} has a link to ${_said(inlet)}";
     }
+  }
+
+  /// The name of [id] as a person says it, such as "North gate" for
+  /// `north_gate`.
+  String _said(skir.ResourceId id) => nameOf(id).readable;
+
+  bool _isReusable(skir.ResourceId book) {
+    final reuse = catalog.snapshot.reuse;
+    return resource(book)
+            ?.authoredField(reuse.setting.field)
+            ?.authoredActualType
+            ?.definition ==
+        reuse.reusable;
   }
 
   Set<skir.ResourceId> _usedBooks() => {
