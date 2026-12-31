@@ -615,7 +615,7 @@ class _InspectorContent extends HookConsumerWidget {
       child: Focus(
         focusNode: keyboard,
         includeSemantics: false,
-        child: content,
+        child: SteadyPlace(subject: selection, child: content),
       ),
     );
   }

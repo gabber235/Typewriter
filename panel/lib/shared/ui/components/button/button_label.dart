@@ -17,6 +17,7 @@ class ButtonLabel extends HookWidget {
     required this.rippling,
     this.rippleAfter = 0,
     this.typed = true,
+    this.wraps = false,
     super.key,
   });
 
@@ -24,6 +25,9 @@ class ButtonLabel extends HookWidget {
   final TextStyle style;
 
   final bool typed;
+
+  /// Whether a label at rest goes on below when it does not fit.
+  final bool wraps;
 
   /// Whether a wave runs through the letters.
   final bool rippling;
@@ -121,9 +125,9 @@ class ButtonLabel extends HookWidget {
         final plain = Text(
           now,
           style: style,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
+          maxLines: wraps ? null : 1,
+          softWrap: wraps,
+          overflow: wraps ? null : TextOverflow.ellipsis,
         );
         final rolling = !typing.isCompleted && _rolls(before.value, text);
         if (move.isCompleted && now == text && wave.rests && !rolling) {

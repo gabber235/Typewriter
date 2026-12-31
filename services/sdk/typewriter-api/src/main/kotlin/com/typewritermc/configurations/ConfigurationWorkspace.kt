@@ -23,7 +23,10 @@ object ConfigurationInspector : Authoring {
     val metadata =
         ConfigurationSetDefinition.presentation {
             name { textInput() }
-            scope { polymorphicInput() }
+            scope {
+                label("Where it counts")
+                polymorphicInput()
+            }
             imports(using = ImportsSdkProvider)
         }
 }

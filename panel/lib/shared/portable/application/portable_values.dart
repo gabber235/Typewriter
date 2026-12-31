@@ -226,7 +226,8 @@ String portableExpressionDisplayText(skir.DataValue value) {
     skir.DataValue_stringValueWrapper(:final value) => value,
     skir.DataValue_bytesWrapper(:final value) => "${value.length} bytes",
     skir.DataValue_timestampWrapper(:final value) => value.toIso8601String(),
-    skir.DataValue_durationWrapper(:final value) => value.toString(),
+    skir.DataValue_durationWrapper(:final value) =>
+      value.value.milliseconds.durationText,
     skir.DataValue_listValueWrapper(:final value) =>
       "${value.items.length} items",
     skir.DataValue_setValueWrapper(:final value) =>

@@ -85,6 +85,7 @@ extension _PortableStructuredInputRendering
 
     Future<void> choose(skir.ConcreteTypePresentation candidate) async {
       if (candidate == selected) return;
+      SteadyPlace.hold(context);
       final open = _openKind(candidate.concreteType, childScope.catalog);
       if (open != null) return chooseArguments(open);
       await chooseType(candidate.concreteType);
@@ -187,6 +188,7 @@ extension _PortableStructuredInputRendering
               );
               Widget search() => Button(
                 key: ValueKey("${node.nodeId}.type"),
+                wraps: true,
                 label: selected == null
                     ? _entryPlaceholder(control.inputContent, childScope) ??
                           _operationText(
@@ -226,6 +228,7 @@ extension _PortableStructuredInputRendering
                               choices.indexOf(candidate).toString(),
                           label: choiceLabel,
                           display: displayOf,
+                          chosen: selected,
                         );
                         if (chosen == null || !context.mounted) return;
                         await choose(chosen);
