@@ -78,7 +78,7 @@ case $layer in
     keep_settings base
     base_closure
     ;;
-  checks) packages base 'ast-grep|yamllint|python3\.[0-9]+-yamllint|kubeconform|kustomize|nodejs' | beyond_base ;;
+  checks) packages base 'ast-grep|yamllint|python3\.[0-9]+-yamllint|kubeconform|kustomize|nodejs|typewriter-rustc-cache' | beyond_base ;;
   jvm) packages base 'openjdk' | beyond_base ;;
   services) packages base 'nats-server|surreal|wash|toxiproxy|otelcol' | beyond_base ;;
   flutter)
