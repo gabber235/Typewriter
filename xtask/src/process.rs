@@ -207,7 +207,13 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         let copy = dir.path().join("xtask");
-        std::fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+        // Not written by this process: a child another test starts meanwhile would inherit the open file, and
+        // running it then fails with "Text file busy".
+        let copied = Command::new("cp")
+            .args([&std::env::current_exe().unwrap(), &copy])
+            .status()
+            .unwrap();
+        assert!(copied.success());
         let run = Command::new(&copy)
             .args(["--exact", name])
             .env(COPY, &copy)
