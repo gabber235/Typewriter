@@ -28,6 +28,10 @@ extension DataValueWords on skir.DataValue {
     skir.DataValue_namedWrapper(:final value)
         when value.actualType.definition == skir.formulaUse.definition =>
       authoredField("source")?.describe(document) ?? "Empty",
+    // A kind that holds nothing says it all with its name.
+    skir.DataValue_namedWrapper(:final value)
+        when value.payload.authoredRecord?.fields.isEmpty ?? false =>
+      document.catalog.typeDefinitionName(value.actualType.definition),
     // What holds one thing reads as that one thing.
     skir.DataValue_namedWrapper(:final value)
         when value.payload.onlyField != null =>

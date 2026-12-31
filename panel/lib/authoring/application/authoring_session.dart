@@ -333,6 +333,10 @@ class AuthoringSession extends _$AuthoringSession {
   Future<skir.OfferTypesResponse> offerTypes(skir.OfferTypesRequest request) =>
       _repository.offerTypes(request);
 
+  Future<skir.ResolveContentTypesResponse> resolveContentTypes(
+    skir.ResolveContentTypesRequest request,
+  ) => _repository.resolveContentTypes(request);
+
   Future<skir.CompleteFormulaResponse> completeFormula(
     skir.CompleteFormulaRequest request,
   ) => _repository.completeFormula(request);

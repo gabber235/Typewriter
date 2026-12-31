@@ -178,6 +178,20 @@ extension PlainValues on CheckedEditorCatalog {
     ]);
   }
 
+  /// What a value of [type] starts as when [type] is a record that content
+  /// decides, or null for any other type. The Realm said what such a record
+  /// holds, so nobody has to fill it in as a whole first.
+  skir.DataValue? startOfContent(skir.TypeUse? type) =>
+      switch (type.withoutNullableWrappers) {
+        skir.TypeUse_namedWrapper(:final value) && final use
+            when value.definition.typeId is skir.TypeId_contentWrapper =>
+          switch (plainValue(use)) {
+            skir.DataValue.unfilled => null,
+            final start => start,
+          },
+        _ => null,
+      };
+
   skir.DataValue _record(skir.NamedTypeUse use, List<skir.FieldValue> fields) =>
       skir.DataValue.createNamed(
         actualType: use,
