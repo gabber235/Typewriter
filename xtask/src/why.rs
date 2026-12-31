@@ -111,13 +111,14 @@ fn explain(it: &Known) -> String {
         .find(|place| place.unit == it.unit);
     lines.push(match place {
         Some(place) => {
-            let rule = match place.rule {
-                Rule::Core => "core, a person chose it for",
-                Rule::Earned => "it earned its place",
-                Rule::Breadth => "breadth",
+            const TOUCHED: &str = "after every merge and before one that changes what it ran,";
+            let (when, rule) = match place.rule {
+                Rule::Core => ("before every merge", "core, a person chose it for"),
+                Rule::Earned => (TOUCHED, "it earned its place"),
+                Rule::Breadth => (TOUCHED, "breadth"),
             };
             format!(
-                "Runs before every merge since {}: {rule}: {}. Costs {:.1} s.",
+                "Runs {when} since {}: {rule}: {}. Costs {:.1} s.",
                 place.since,
                 place.why,
                 place.millis as f64 / 1000.0
@@ -341,8 +342,8 @@ mod tests {
         );
         assert_eq!(
             told(&list, &night, ":a A"),
-            ":a A\nRuns before every merge since 2026-12-30: breadth: ran 90 lines no other unit here ran. \
-             Costs 0.4 s.\n"
+            ":a A\nRuns after every merge and before one that changes what it ran, since 2026-12-30: \
+             breadth: ran 90 lines no other unit here ran. Costs 0.4 s.\n"
         );
         let slow = told(&list, &night, ":a Slow");
         assert!(slow.contains("Runs at night"), "{slow}");

@@ -1,5 +1,5 @@
-//! The short list: the few tests that run before a change may merge, chosen by fixed rules from what
-//! the nights measured. The night job alone writes it, so it changes for one reason only.
+//! The short list: the few tests that run after every merge, and before it those that a change touches,
+//! chosen by fixed rules from what the nights measured. The night job alone writes it, so it changes for one reason only.
 //!
 //! [`rules`] reads the limits and core promises a person wrote, [`decide`] is the pure function from
 //! those and the measured facts to the next list, and [`file`] is the list as it is committed.

@@ -64,7 +64,8 @@ use crate::graph::Area;
 enum Cli {
     /// Says whether this change is ready to hand in, and the first thing to fix when it is not. Fixes the
     /// style, merges the newest base, compiles, and runs the new and edited tests, those that failed here
-    /// before and the short list. What passed with the same files is not run again.
+    /// before, the core tests and what of the short list ran the changed code. What passed with the same
+    /// files is not run again.
     Ready(ready::ReadyArgs),
     /// Runs only the tests in the given files, or repeats what a night found:
     /// `cargo xtask test panel/test/a_test.dart services/sdk/x/src/test/kotlin/ATest.kt`.
