@@ -49,6 +49,8 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
   /// The palette on screen, also while it closes.
   PaletteSession? _session;
 
+  ProviderSubscription<AsyncValue<AuthoringDocument>>? _names;
+
   /// Whether the results are built. They come a frame after the query, so the
   /// bar answers at once.
   var _unfolded = false;
@@ -72,9 +74,28 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
 
   @override
   void dispose() {
+    _names?.close();
     _fold.dispose();
     _session?.dispose();
     super.dispose();
+  }
+
+  /// Keeps the filters of [session] on the places they name. A person who just
+  /// typed a name can press the button for a new page before that name counts.
+  void _followNames(PaletteSession session) {
+    var before = ref.read(selectedWorkingAuthoringDocumentProvider).value;
+    _names?.close();
+    _names = ref.listenManual(selectedWorkingAuthoringDocumentProvider, (
+      _,
+      next,
+    ) {
+      final now = next.value;
+      if (now == null || identical(now, before)) return;
+      final last = before;
+      before = now;
+      if (last == null || !session.isOpen) return;
+      session.changeFilters((filter) => now.renamedSince(last, filter));
+    });
   }
 
   void _replaceSession(PaletteSession? next) {
@@ -108,6 +129,7 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
           .push(ref.read(primarySearchRequestProvider(aim: asked?.aim)))
           .whenComplete(() => asked?.answered()),
     );
+    _followNames(session);
     _replaceSession(session);
     _unfolded = false;
     _move();
@@ -119,6 +141,8 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
   }
 
   void _closed() {
+    _names?.close();
+    _names = null;
     _measureOrigin();
     setState(() {});
     _afterFrame(() {

@@ -21,6 +21,8 @@ import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
+import java.util.NavigableMap
+import java.util.TreeMap
 import java.util.jar.JarFile
 
 /**
@@ -421,7 +423,12 @@ class GeneratedProviderLoader {
     }
 
     private fun canonicalProviders(indexed: List<IndexedProvider>): List<IndexedProvider> {
-        val classDigests = mutableMapOf<Path, Map<String, ByteArray>>()
+        // Read once: an artifact holds thousands of classes and may share hundreds of providers with another.
+        val classDigests = mutableMapOf<Path, NavigableMap<String, ByteArray>>()
+
+        fun classesOf(artifact: GeneratedProviderArtifact) = classDigests.getOrPut(artifact.path) { readClassDigests(artifact) }
+        // Two artifacts that share one provider class mostly share many, and comparing them reads every class they have.
+        val conflicts = mutableMapOf<Pair<Path, Path>, List<String>>()
         return indexed
             .groupBy { it.entry.providerClass }
             .values
@@ -433,10 +440,10 @@ class GeneratedProviderLoader {
                     "Generated provider class ${first.entry.providerClass} has conflicting index metadata in " +
                         copies.joinToString { it.artifact.artifact.value } + "."
                 }
-                val expected = readProviderClassFamily(first)
+                val expected = classFamily(first, classesOf(first.artifact))
                 val conflicting =
                     copies.drop(1).filter { copy ->
-                        !sameClassFamily(expected, readProviderClassFamily(copy))
+                        !sameClassFamily(expected, classFamily(copy, classesOf(copy.artifact)))
                     }
                 require(conflicting.isEmpty()) {
                     "Generated provider class ${first.entry.providerClass} has conflicting physical definitions in " +
@@ -447,14 +454,11 @@ class GeneratedProviderLoader {
                     artifactCopies.indices
                         .flatMap { firstIndex ->
                             val firstArtifact = artifactCopies[firstIndex]
-                            val firstDigests =
-                                classDigests.getOrPut(firstArtifact.path) { readClassDigests(firstArtifact) }
                             (firstIndex + 1 until artifactCopies.size).flatMap { secondIndex ->
                                 val secondArtifact = artifactCopies[secondIndex]
-                                conflictingClasses(
-                                    firstDigests,
-                                    classDigests.getOrPut(secondArtifact.path) { readClassDigests(secondArtifact) },
-                                )
+                                conflicts.getOrPut(firstArtifact.path to secondArtifact.path) {
+                                    conflictingClasses(classesOf(firstArtifact), classesOf(secondArtifact))
+                                }
                             }
                         }.distinct()
                         .sorted()
@@ -466,51 +470,19 @@ class GeneratedProviderLoader {
             }
     }
 
-    private fun readProviderClassFamily(provider: IndexedProvider): Map<String, ByteArray> {
+    /** The class of [provider] and those nested in it, out of [classes], all of its artifact's. */
+    private fun classFamily(
+        provider: IndexedProvider,
+        classes: NavigableMap<String, ByteArray>,
+    ): Map<String, ByteArray> {
         val providerPath = provider.entry.providerClass.replace('.', '/')
         val classFile = "$providerPath.class"
-        val nestedPrefix = "$providerPath\$"
-        val family =
-            if (Files.isDirectory(provider.artifact.path)) {
-                val directory = provider.artifact.path.resolve(providerPath.substringBeforeLast('/'))
-                if (!Files.isDirectory(directory)) {
-                    emptyMap()
-                } else {
-                    Files.list(directory).use { entries ->
-                        entries
-                            .iterator()
-                            .asSequence()
-                            .filter { path ->
-                                val relative =
-                                    provider.artifact.path
-                                        .relativize(path)
-                                        .toString()
-                                        .replace('\\', '/')
-                                relative == classFile ||
-                                    (relative.startsWith(nestedPrefix) && relative.endsWith(".class"))
-                            }.associate { path ->
-                                provider.artifact.path
-                                    .relativize(path)
-                                    .toString()
-                                    .replace('\\', '/') to Files.readAllBytes(path)
-                            }
-                    }
-                }
-            } else {
-                JarFile(provider.artifact.path.toFile()).use { archive ->
-                    archive
-                        .entries()
-                        .asSequence()
-                        .filter { entry ->
-                            entry.name == classFile ||
-                                (entry.name.startsWith(nestedPrefix) && entry.name.endsWith(".class"))
-                        }.associate { entry -> entry.name to archive.getInputStream(entry).use { it.readBytes() } }
-                }
+        val itself =
+            requireNotNull(classes[classFile]) {
+                "Generated provider ${provider.entry.providerClass} is indexed by ${provider.artifact.artifact} but has no class file."
             }
-        require(classFile in family) {
-            "Generated provider ${provider.entry.providerClass} is indexed by ${provider.artifact.artifact} but has no class file."
-        }
-        return family
+        // Every name that starts with `<provider>$` sorts from there up to the character after `$`.
+        return classes.subMap("$providerPath$", "$providerPath${'$' + 1}") + (classFile to itself)
     }
 
     private fun sameClassFamily(
@@ -518,14 +490,14 @@ class GeneratedProviderLoader {
         actual: Map<String, ByteArray>,
     ): Boolean = expected.keys == actual.keys && expected.all { (name, bytes) -> bytes.contentEquals(actual.getValue(name)) }
 
-    private fun readClassDigests(artifact: GeneratedProviderArtifact): Map<String, ByteArray> =
+    private fun readClassDigests(artifact: GeneratedProviderArtifact): NavigableMap<String, ByteArray> =
         if (Files.isDirectory(artifact.path)) {
             Files.walk(artifact.path).use { entries ->
                 entries
                     .iterator()
                     .asSequence()
                     .filter { path -> Files.isRegularFile(path) && path.fileName.toString().endsWith(".class") }
-                    .associate { path ->
+                    .associateTo(TreeMap<String, ByteArray>()) { path ->
                         artifact.path
                             .relativize(path)
                             .toString()
@@ -538,7 +510,9 @@ class GeneratedProviderLoader {
                     .entries()
                     .asSequence()
                     .filter { entry -> !entry.isDirectory && entry.name.endsWith(".class") }
-                    .associate { entry -> entry.name to archive.getInputStream(entry).use { sha256(it.readBytes()) } }
+                    .associateTo(TreeMap<String, ByteArray>()) { entry ->
+                        entry.name to archive.getInputStream(entry).use { sha256(it.readBytes()) }
+                    }
             }
         }
 

@@ -733,7 +733,7 @@ impl<'a> StackContext<'a> {
 /// Runs `generation.before`, then every one of `builds` at once and `generation.beside` with
 /// them, waits for all of them, and returns what the builds made: each [`How::Own`] build on a
 /// thread of its own and every Gradle build in one Gradle run, whose artifacts must exist
-/// afterwards. The caller holds the heavy lock. Fails naming each build that failed, and the
+/// afterwards. The caller holds the heavy turn. Fails naming each build that failed, and the
 /// generator when `beside` failed.
 pub fn build(
     ctx: &crate::Context,

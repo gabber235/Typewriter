@@ -23,6 +23,7 @@ macro_rules! export {
 
 pub mod database;
 pub mod http;
+mod json;
 pub mod publication;
 pub mod transport;
 pub mod wasmcloud;
@@ -31,6 +32,7 @@ pub mod wasmcloud;
 #[allow(clippy::redundant_closure, clippy::too_many_lines, clippy::unwrap_used)]
 pub mod skirout;
 pub use crate::skirout as skir;
+pub use json::json_failure;
 pub use otel_wasi;
 pub use skir_client;
 

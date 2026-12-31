@@ -46,7 +46,7 @@ in
   };
 
   # The SurrealDB server release every Infrastructure environment runs (the one image tag in its
-  # platform/surrealdb/base), which the database suites run against (`cargo xtask check backend`).
+  # platform/surrealdb/base), which the database suites run against (`cargo xtask ready`).
   # Nothing checks that the two agree, so a bump moves both. nixpkgs trails it.
   surreal = releaseBinary rec {
     pname = "surreal";

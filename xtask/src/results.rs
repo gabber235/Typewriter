@@ -7,14 +7,17 @@
 //! does not gate; each entry names a case by its id or by its requirement, a reason and an issue,
 //! and every report lists the quarantined cases so they cannot be forgotten.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use serde::Deserialize;
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
 
 use crate::Context;
+use crate::short_list::TestId;
 use crate::skirout::base::harness::v1::test_run::Runner;
 pub use crate::skirout::base::harness::v1::test_run::{
     Artifact, ArtifactKind, Attempt, AttemptPolicy, Conclusion, Failure, LossCause, Outcome,
@@ -22,24 +25,38 @@ pub use crate::skirout::base::harness::v1::test_run::{
 };
 
 /// The quarantine file, relative to the repository root.
-const QUARANTINE: &str = "harness/quarantine.toml";
+pub const QUARANTINE: &str = "harness/quarantine.toml";
 
 /// The cases that run and report but do not gate.
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Quarantine {
-    #[serde(default, rename = "case")]
+    #[serde(default, rename = "case", skip_serializing_if = "Vec::is_empty")]
     cases: Vec<QuarantinedCase>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct QuarantinedCase {
-    /// `<runner>/<case id>`, for example `components/service::service_identity::rotates_keys`.
+    /// `<runner>/<case id>`, for example `components/service::service_identity::rotates_keys`, or
+    /// `test/<test>` for a Kotlin or panel test.
     id: String,
     reason: String,
-    issue: u32,
+    /// The issue that tracks the fix of an entry a person made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    issue: Option<u32>,
+    /// The night that put it here. The night also takes it out again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    since: Option<Date>,
 }
+
+/// What stands before a [`TestId`] in an entry.
+const TEST: &str = "test/";
+
+const QUARANTINE_HEADER: &str = "\
+# Cases that still run and are reported but block no merge. A release refuses while one is here. The night
+# job adds a test that fails now and then and removes it when it is repaired; nobody edits this file.
+";
 
 impl Quarantine {
     pub fn load(ctx: &Context) -> Result<Self> {
@@ -57,6 +74,31 @@ impl Quarantine {
             .iter()
             .filter_map(|entry| entry.id.strip_prefix(&prefix))
             .collect()
+    }
+
+    /// Whether it holds the Kotlin or panel test `test`.
+    pub fn holds(&self, test: &TestId) -> bool {
+        let id = test.to_string();
+        self.cases
+            .iter()
+            .any(|entry| entry.id.strip_prefix(TEST) == Some(&id))
+    }
+
+    /// This quarantine with `unreliable` in place of the entries an earlier night made.
+    pub fn with_unreliable(mut self, unreliable: BTreeMap<&TestId, Date>) -> Self {
+        self.cases.retain(|entry| entry.since.is_none());
+        self.cases
+            .extend(unreliable.into_iter().map(|(test, since)| QuarantinedCase {
+                id: format!("{TEST}{test}"),
+                reason: "fails now and then, also on code that was good".to_owned(),
+                issue: None,
+                since: Some(since),
+            }));
+        self
+    }
+
+    pub fn render(&self) -> Result<String> {
+        Ok(format!("{QUARANTINE_HEADER}\n{}", toml::to_string(self)?))
     }
 
     /// The entry that holds `case` of `runner`: one naming its id, or the requirement it
@@ -524,8 +566,12 @@ pub fn report(
             Verdict::Quarantined => match quarantine.entry(&run.runner, case) {
                 Some(entry) => writeln!(
                     out,
-                    "{}: quarantined ({}, issue #{}), failed {attempts}{see}",
-                    case.id, entry.reason, entry.issue
+                    "{}: quarantined ({}{}), failed {attempts}{see}",
+                    case.id,
+                    entry.reason,
+                    entry
+                        .issue
+                        .map_or_else(String::new, |issue| format!(", issue #{issue}"))
                 )?,
                 None => writeln!(out, "{}: quarantined, failed {attempts}{see}", case.id)?,
             },
@@ -1070,6 +1116,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(quarantine.held(&Runner::Game), ["WINDOW-1", "HUNG-1"]);
+    }
+
+    #[test]
+    fn the_night_replaces_its_own_entries_and_keeps_what_a_person_wrote() {
+        let test = |name: &str| TestId {
+            unit: ":a A".to_owned(),
+            name: name.to_owned(),
+        };
+        let (old, new) = (test("old"), test("new"));
+        let since: Date = "2026-12-30".parse().unwrap();
+        let first = quarantining("game/WINDOW-1").with_unreliable(BTreeMap::from([(&old, since)]));
+        assert!(first.holds(&old));
+        let read: Quarantine = toml::from_str(&first.render().unwrap()).unwrap();
+        let next = read.with_unreliable(BTreeMap::from([(&new, since)]));
+        assert!(!next.holds(&old) && next.holds(&new));
+        assert_eq!(next.held(&Runner::Game), ["WINDOW-1"]);
     }
 
     #[test]

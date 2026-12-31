@@ -8,6 +8,7 @@ import com.typewritermc.protocol.transport.generated.formulaDisplay
 import com.typewritermc.protocol.transport.generated.formulaExplain
 import com.typewritermc.protocol.transport.generated.formulaFix
 import com.typewritermc.protocol.transport.generated.formulaTypes
+import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.edit.inputFixes
 import com.typewritermc.realm.formula.completions
@@ -40,6 +41,7 @@ import skirout.editor.v1.formula.OfferTypesRequest
 import skirout.editor.v1.formula.OfferTypesResponse
 import skirout.editor.v1.formula.PrepareInputFixesRequest
 import skirout.editor.v1.formula.PrepareInputFixesResponse
+import skirout.editor.v1.type_catalog.ValueLocation
 
 /** Answers what a creator reads and can write in a formula, from the caller's working observation. */
 internal class FormulaRoutes(
@@ -60,13 +62,9 @@ internal class FormulaRoutes(
             require(request.source.length <= MAX_SOURCE) { "A formula is completed up to $MAX_SOURCE characters." }
             require(request.caret in 0..request.source.length) { "The caret stands outside the formula." }
             request.at.resource.requireValid()
-            val completions =
-                views.observeOver(request.generation, request.context.decodeWorkingContext()) { saved, view ->
-                    val before = saved.formulaAt(request.at)
-                    view.read { reads -> with(reads) { request.at.completions(request.source, request.caret, before) } }
-                }
-            requireNotNull(completions) { "There is no formula at this place." }
-            CompleteFormulaResponse.createCompletions(items = completions.map { it.toSkir() })
+            views.observeOver(request.generation, request.context.decodeWorkingContext()) { saved, view ->
+                complete(request.at, request.source, request.caret, saved, view)
+            }
         } catch (stale: StaleOperationObservation) {
             CompleteFormulaResponse.createStaleObservationError(actual = AuthoringObservationId(value = stale.actual))
         } catch (changed: OperationCatalogChanged) {
@@ -74,6 +72,20 @@ internal class FormulaRoutes(
         } catch (invalid: IllegalArgumentException) {
             CompleteFormulaResponse.createInvalidError(diagnostics = listOf(invalid.diagnostic("invalid_completion")))
         }
+
+    /** What fits at [caret] in [source], written at [at] in [view], which overlays the caller's edits on [saved]. */
+    internal fun complete(
+        at: ValueLocation,
+        source: String,
+        caret: Int,
+        saved: AuthoringView,
+        view: AuthoringView,
+    ): CompleteFormulaResponse {
+        val before = saved.formulaAt(at)
+        val completions = view.read { reads -> with(reads) { at.completions(source, caret, before) } }
+        requireNotNull(completions) { "There is no formula at this place." }
+        return CompleteFormulaResponse.createCompletions(items = completions.map { it.toSkir() })
+    }
 
     internal fun display(request: DisplayFormulaRequest): DisplayFormulaResponse =
         try {

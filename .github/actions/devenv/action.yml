@@ -1,9 +1,8 @@
 name: devenv
 description: >-
-  Installs Nix and devenv and builds the devenv shell, so a job's steps can run
-  `devenv shell -- cargo xtask ...` exactly as on a developer machine. Nix paths come from
-  gabber235.cachix.org, which trusted runs fill; the tool caches come from GitHub's cache, which only
-  the default branch's seeding runs fill (cache-policy.sh).
+  Installs Nix and devenv and builds the devenv shell, for a job whose tools are not packed yet
+  (.github/actions/start) and for the night's job that packs them. Nix paths come from
+  gabber235.cachix.org, which trusted runs fill.
 
 inputs:
   op-service-account-token:
@@ -12,89 +11,30 @@ inputs:
       reads the `cache` secrets to push the shell to gabber235.cachix.org. Fork pull requests get
       none, so they only read.
     default: ""
-  caches:
-    description: >-
-      Tool caches besides xtask's Cargo build, space separated: `gradle` (dependencies and the
-      wrapper), `gradle-outputs` (Gradle's build cache, which it turns on for this job),
-      `flutter` (the pub cache), `panel-builders` (the compiled build_runner programs for the panel
-      and testkit), `frame-vectors` (the Cargo build of `cargo xtask generate`'s
-      frame vector writer), `sccache` (the Rust compiler cache, for the jobs that compile the
-      backend) and `cargo-builds` (xtask's finished Cargo builds, such as the stack binary and the
-      backend components, for the jobs whose stacks start from them).
-    default: ""
-  seeds-caches:
-    description: >-
-      `true` for a job that saves the caches it names, where its run may save any
-      (cache-policy.sh); every other job only restores them.
-    default: "false"
   profile:
     description: >-
       The devenv profile the job's steps enter (`devenv --profile <profile> shell`), such as
       `e2e` for the end to end suites' display, recorder and browser; empty for the base shell.
     default: ""
-  finds-builds:
-    description: >-
-      `true` for a job that only asks whether the compiler cache `sccache-of` names and xtask's
-      finished Cargo builds exist (the outputs `has-sccache` and `has-finished-builds`).
-    default: "false"
-  sccache-of:
-    description: >-
-      The check whose copy of the Rust compiler cache this job restores, and saves where it seeds:
-      `components`, whose build a stack shares, or `backend`.
-    default: components
-
-outputs:
-  has-sccache:
-    description: >-
-      Whether `finds-builds` found a compiler cache of this toolchain, `true` or `false`.
-    value: ${{ steps.find-sccache.outputs.cache-matched-key != '' }}
-  has-finished-builds:
-    description: Whether `finds-builds` found finished Cargo builds, `true` or `false`.
-    value: ${{ steps.find-finished-builds.outputs.cache-matched-key != '' }}
 
 runs:
   using: composite
   steps:
-    # Trusted runs (pushes to the long lived branches, pull requests from this repository, and
-    # dispatched runs, which only a maintainer can start) push to the shared Nix cache.
-    # cache-policy.sh decides which runs save the tool caches.
+    # Trusted runs (pull requests from this repository, the night, and dispatched runs, which only a
+    # maintainer can start) push to the shared Nix cache.
     - id: trust
       shell: bash
       env:
         EVENT: ${{ github.event_name }}
-        REF: ${{ github.ref }}
         HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         REPO: ${{ github.repository }}
         HAS_TOKEN: ${{ inputs.op-service-account-token != '' }}
-        SEEDS_CACHES: ${{ inputs.seeds-caches }}
-        POLICY: ${{ github.action_path }}/cache-policy.sh
       run: |
         trusted=false
-        if [[ $EVENT == push && ( $REF == refs/heads/develop || $REF == refs/heads/features/v1 ) ]]; then
+        if [[ $EVENT == pull_request && $HEAD_REPO == "$REPO" || $EVENT == workflow_dispatch || $EVENT == schedule ]]; then
           trusted=true
         fi
-        if [[ $EVENT == pull_request && $HEAD_REPO == "$REPO" || $EVENT == workflow_dispatch ]]; then
-          trusted=true
-        fi
-        save=$("$POLICY")
-        echo "save-caches=$save" >> "$GITHUB_OUTPUT"
-        # Read by the devenv-save action at the end of the job.
-        echo "DEVENV_SAVE_CACHES=$save" >> "$GITHUB_ENV"
         echo "push-nix=$([[ $trusted == true && $HAS_TOKEN == true ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-        # What Gradle's build cache entries are named by. Not `github.sha`: a scheduled run's is the
-        # default branch's, whatever it checked out.
-        echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-        # Incremental artifacts only grow a cache that starts each job from the same state.
-        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
-        # A job never reuses a Gradle daemon, and an idle one held 2.4 GB that the panel's
-        # analyzer (11 GB on Linux) needs on a 16 GB runner. GRADLE_OPTS reaches only Gradle's
-        # client JVM, so it cannot steer the Kotlin compiler in the build JVM; the game suite
-        # keeps Kotlin's daemons out of its run by building in a Gradle of its own first.
-        echo "GRADLE_OPTS=-Dorg.gradle.daemon=false" >> "$GITHUB_ENV"
-    # The free disk at the start; devenv-save prints it again at the end, so the log shows how much
-    # of the runner's disk a job used.
-    - shell: bash
-      run: df -h /
     - uses: cachix/install-nix-action@v32
     # Reads gabber235.cachix.org (the Rust toolchain and every other path a trusted run
     # built) and the public devenv cache. Pushing is the explicit step below, with a token only
@@ -130,9 +70,10 @@ runs:
           done
         }
         build "$PROFILE"
-    # The shell's closure holds every path it built: the Rust toolchain and the rest. Cachix skips paths it or cache.nixos.org already has. A failed push costs the next run
-    # time, not this run its result, so it passes with a warning that names the cause: the last
-    # line the token lookup or the push printed, which never holds the token.
+    # The shell's closure holds every path it built: the Rust toolchain and the rest. Cachix skips paths
+    # it or cache.nixos.org already has. A failed push costs the next run
+    # time, not this run its result, so it passes with a warning that names the cause: the last line
+    # the token lookup or the push printed, which never holds the token.
     - if: steps.trust.outputs.push-nix == 'true'
       continue-on-error: true
       shell: bash
@@ -150,240 +91,3 @@ runs:
         if ! realpath .devenv/gc/* | CACHIX_AUTH_TOKEN=$token cachix push gabber235 2>&1 | tee "$log"; then
           echo "::warning::The devenv shell was not pushed to gabber235.cachix.org, so the next run builds its paths again: cachix push failed ($(cause))"
         fi
-
-    # Each tool cache is a pair: `actions/cache` saves at the end of the job where caches are saved,
-    # `actions/cache/restore` only reads everywhere else. Keep the pair's values the same.
-    #
-    # xtask's dependencies, which every job compiles before its first command. The toolchain is
-    # pinned in devenv.nix and devenv.lock and the profile in .cargo/config.toml, so a new toolchain
-    # or profile starts empty instead of restoring artifacts it would rebuild anyway; a new
-    # Cargo.lock starts from the same toolchain's last.
-    - if: steps.trust.outputs.save-caches == 'true'
-      uses: actions/cache@v6
-      with:
-        path: |
-          ~/.cargo/registry/index
-          ~/.cargo/registry/cache
-          ~/.cargo/git/db
-          xtask/target/debug
-        key: xtask-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('xtask/Cargo.lock') }}
-        restore-keys: xtask-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
-    - if: steps.trust.outputs.save-caches != 'true'
-      uses: actions/cache/restore@v6
-      with:
-        path: |
-          ~/.cargo/registry/index
-          ~/.cargo/registry/cache
-          ~/.cargo/git/db
-          xtask/target/debug
-        key: xtask-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('xtask/Cargo.lock') }}
-        restore-keys: xtask-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
-
-    # The dependencies of the frame vector writer, which every job that generates compiles. Its
-    # own target (xtask/src/generate.rs) holds them without debug info: about 700 MB, 200 MB
-    # compressed. Not part of xtask's cache: the plan job saves that one first and never generates.
-    # The writer's own crate is left out; a fresh checkout's file times rebuild it anyway.
-    - if: contains(inputs.caches, 'frame-vectors') && steps.trust.outputs.save-caches == 'true'
-      uses: actions/cache@v6
-      with:
-        path: |
-          .xtask/frame-vectors-target/debug
-          !.xtask/frame-vectors-target/debug/deps/*wasmcloud_utils*
-        key: frame-vectors-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/Cargo.lock') }}
-        restore-keys: frame-vectors-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
-    - if: contains(inputs.caches, 'frame-vectors') && steps.trust.outputs.save-caches != 'true'
-      uses: actions/cache/restore@v6
-      with:
-        path: |
-          .xtask/frame-vectors-target/debug
-          !.xtask/frame-vectors-target/debug/deps/*wasmcloud_utils*
-        key: frame-vectors-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/Cargo.lock') }}
-        restore-keys: frame-vectors-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
-
-    # sccache, devenv's Rust compiler cache, for the jobs that compile the backend, whose targets
-    # are too large to cache whole: Cargo runs each rustc call through it, and a call whose
-    # compiler, arguments, sources and dependencies an earlier run already compiled takes its
-    # output from the cache. Binaries, procedural macros and `cdylib`s (the wasm components
-    # themselves) link, so sccache compiles them every time.
-    #
-    # It keeps its outputs on disk, saved as one entry per check and backend lock files. Its own
-    # GitHub storage saves each output as an entry: over 2,500 a run, where GitHub accepts 200
-    # saves a minute for the whole repository, so up to every write failed. An entry is never
-    # replaced until a lock file changes, so only a job that succeeded, and so compiled everything,
-    # saves one: `actions/cache` skips a failed job.
-    - if: contains(inputs.caches, 'sccache') && steps.trust.outputs.save-caches == 'true'
-      uses: actions/cache@v6
-      with:
-        path: ~/.cache/sccache
-        key: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/**/Cargo.lock') }}
-        restore-keys: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
-    - if: contains(inputs.caches, 'sccache') && steps.trust.outputs.save-caches != 'true'
-      uses: actions/cache/restore@v6
-      with:
-        path: ~/.cache/sccache
-        key: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/**/Cargo.lock') }}
-        restore-keys: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
-    # `lookup-only` downloads nothing. The keys are the ones above.
-    - id: find-sccache
-      if: inputs.finds-builds == 'true'
-      uses: actions/cache/restore@v6
-      with:
-        lookup-only: true
-        path: ~/.cache/sccache
-        key: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/**/Cargo.lock') }}
-        restore-keys: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
-    # The server starts here, so one that cannot start costs the job its cache rather than its
-    # build: Cargo then compiles without the wrapper, as before, with a warning that names the
-    # cause. A shell without sccache is a broken devenv.nix and fails the step. It never stops when
-    # idle, so the statistics devenv-save prints at the end of the job count every build. The
-    # variables are the job's too: a Cargo call that finds no server starts one with them.
-    - if: contains(inputs.caches, 'sccache')
-      shell: bash
-      env:
-        PROFILE: ${{ inputs.profile }}
-      run: |
-        # SCCACHE_DIRECT is off because that mode, which only disk storage has, can miss a new C
-        # header. The size bounds what an entry gathers over successive lock files; the backend check
-        # fills about 2 GB from cold.
-        export SCCACHE_DIR=$HOME/.cache/sccache SCCACHE_CACHE_SIZE=3G SCCACHE_DIRECT=false SCCACHE_IDLE_TIMEOUT=0
-        for var in SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_DIRECT SCCACHE_IDLE_TIMEOUT; do
-          echo "$var=${!var}" >> "$GITHUB_ENV"
-        done
-        # The last line only: the shell may print its own messages first.
-        sccache=$(devenv ${PROFILE:+--profile "$PROFILE"} shell -- bash -c 'command -v sccache' | tail -n 1)
-        log="$RUNNER_TEMP/sccache-start.log"
-        if [[ ! -x $sccache ]]; then
-          echo "::error::The devenv shell has no sccache, which devenv.nix provides"
-          exit 1
-        fi
-        if ! "$sccache" --start-server > "$log" 2>&1; then
-          cat "$log"
-          # Gone, so a seeding job saves nothing: what it restored belongs to other lock files, and
-          # an entry is not replaced.
-          rm -rf "$SCCACHE_DIR"
-          # The first error line: a failed start ends with a backtrace.
-          echo "::warning::Rust compiles without sccache in this job, so it builds every crate: $(grep -m 1 'error' "$log" || tail -n 1 "$log")"
-        else
-          cat "$log"
-          echo "RUSTC_WRAPPER=$sccache" >> "$GITHUB_ENV"
-        fi
-
-    # xtask's finished Cargo builds (.xtask/builds, xtask/src/cargo_build.rs): each build's
-    # artifacts and the stamp that names what they were built from, not Cargo's target, which takes
-    # several GB per workspace. sccache cannot serve what links (the stack binary, the wasm
-    # components), so without these a run whose backend did not change still spends minutes on
-    # both. xtask's stamp decides whether each build still fits, and builds again when not, naming
-    # what changed in the log, so a restored entry that does not fit costs a download, never a
-    # wrong build.
-    #
-    # The seeding components job saves them, named by the stamps they hold, and restores none: a
-    # build it reused would run no Cargo, and leave its crates out of the compiler cache it saves
-    # too. It builds in the e2e profile (ci.yml), since the stack binary's stamp records
-    # PKG_CONFIG_PATH, which that profile extends; the components fit either shell.
-    - if: contains(inputs.caches, 'cargo-builds')
-      uses: actions/cache/restore@v6
-      with:
-        path: .xtask/builds
-        key: finished-builds-${{ runner.os }}-
-        restore-keys: finished-builds-${{ runner.os }}-
-    # `lookup-only` downloads nothing. The keys are the ones above.
-    - id: find-finished-builds
-      if: inputs.finds-builds == 'true'
-      uses: actions/cache/restore@v6
-      with:
-        lookup-only: true
-        path: .xtask/builds
-        key: finished-builds-${{ runner.os }}-
-        restore-keys: finished-builds-${{ runner.os }}-
-
-    # The Gradle caches are only restored here; the job's last step saves them through the
-    # devenv-save action with `if: always()`. A save in actions/cache's post step happens only
-    # when the job succeeds, so a services check that timed out on a cold runner saved
-    # nothing, and every rerun started just as cold. Dependencies and build cache entries are
-    # keyed by their inputs, so what a failed job leaves is safe to reuse.
-    #
-    # Gradle's downloaded dependencies and distribution, keyed by the build files that pin them.
-    - id: gradle-cache
-      if: contains(inputs.caches, 'gradle')
-      uses: actions/cache/restore@v6
-      with:
-        path: |
-          ~/.gradle/caches/modules-2
-          ~/.gradle/wrapper
-        key: gradle-${{ runner.os }}-${{ hashFiles('services/**/*.gradle.kts', 'services/libs.versions.toml', 'services/gradle/wrapper/gradle-wrapper.properties') }}
-        restore-keys: gradle-${{ runner.os }}-
-
-    # Gradle's build cache, on in CI only: the user home's gradle.properties wins over the
-    # project's and never reaches a developer machine. Its outputs change with every commit, so
-    # each save is a new entry under the commit, restored newest first by prefix; the cache evicts
-    # the least recently used entries, which are the older commits', and Gradle drops outputs unused
-    # for 7 days from the copy it saves. Only the services check saves one: it builds nearly
-    # everything the panel checks and the suites need of Gradle.
-    - if: contains(inputs.caches, 'gradle-outputs')
-      shell: bash
-      run: |
-        mkdir -p ~/.gradle
-        echo "org.gradle.caching=true" >> ~/.gradle/gradle.properties
-    # Each attempt saves its own entry, so a rerun of a failed job keeps what it adds.
-    - id: gradle-outputs-cache
-      if: contains(inputs.caches, 'gradle-outputs')
-      uses: actions/cache/restore@v6
-      with:
-        path: ~/.gradle/caches/build-cache-1
-        key: gradle-build-cache-${{ runner.os }}-${{ steps.trust.outputs.commit }}-${{ github.run_attempt }}
-        restore-keys: |
-          gradle-build-cache-${{ runner.os }}-${{ steps.trust.outputs.commit }}-
-          gradle-build-cache-${{ runner.os }}-
-    # What devenv-save needs at the end of the job: the keys, and whether the restore already
-    # matched them exactly, in which case there is nothing new to save under that key.
-    - if: contains(inputs.caches, 'gradle')
-      shell: bash
-      env:
-        CACHES: ${{ inputs.caches }}
-        GRADLE_KEY: ${{ steps.gradle-cache.outputs.cache-primary-key }}
-        GRADLE_HIT: ${{ steps.gradle-cache.outputs.cache-hit }}
-        OUTPUTS_KEY: ${{ steps.gradle-outputs-cache.outputs.cache-primary-key }}
-        OUTPUTS_HIT: ${{ steps.gradle-outputs-cache.outputs.cache-hit }}
-      run: |
-        {
-          echo "DEVENV_CACHES=$CACHES"
-          echo "DEVENV_GRADLE_KEY=$GRADLE_KEY"
-          echo "DEVENV_GRADLE_HIT=$GRADLE_HIT"
-          echo "DEVENV_GRADLE_OUTPUTS_KEY=$OUTPUTS_KEY"
-          echo "DEVENV_GRADLE_OUTPUTS_HIT=$OUTPUTS_HIT"
-        } >> "$GITHUB_ENV"
-
-    # The packages of the panel, its testkit and its widgetbook.
-    - if: contains(inputs.caches, 'flutter') && steps.trust.outputs.save-caches == 'true'
-      uses: actions/cache@v6
-      with:
-        path: ~/.pub-cache
-        key: pub-${{ runner.os }}-${{ hashFiles('panel/**/pubspec.lock') }}
-        restore-keys: pub-${{ runner.os }}-
-    - if: contains(inputs.caches, 'flutter') && steps.trust.outputs.save-caches != 'true'
-      uses: actions/cache/restore@v6
-      with:
-        path: ~/.pub-cache
-        key: pub-${{ runner.os }}-${{ hashFiles('panel/**/pubspec.lock') }}
-        restore-keys: pub-${{ runner.os }}-
-
-    # build_runner checks its dependencies at absolute paths. Each hosted runner has one checkout.
-    # Keep generated sources and the asset graph out of the cache so each PR builds its own outputs.
-    - if: contains(inputs.caches, 'panel-builders')
-      shell: bash
-      env:
-        KEY: panel-builders-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock', 'nix/**') }}-${{ hashFiles('panel/build.yaml', 'panel/pubspec.yaml', 'panel/pubspec.lock', 'panel/testkit/build.yaml', 'panel/testkit/pubspec.yaml', 'panel/testkit/pubspec.lock') }}
-      run: echo "DEVENV_PANEL_BUILDERS_KEY=$KEY" >> "$GITHUB_ENV"
-    - if: contains(inputs.caches, 'panel-builders') && github.event_name == 'pull_request'
-      uses: actions/cache/restore@v6
-      with:
-        path: |
-          panel/.dart_tool/build/entrypoint
-          panel/testkit/.dart_tool/build/entrypoint
-          .xtask/panel-builders.sha256
-        key: ${{ env.DEVENV_PANEL_BUILDERS_KEY }}
-    - if: contains(inputs.caches, 'panel-builders') && github.event_name == 'pull_request'
-      shell: bash
-      env:
-        PANEL_BUILDERS: ${{ github.action_path }}/panel-builders.sh
-      run: '"$PANEL_BUILDERS" check'

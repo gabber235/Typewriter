@@ -709,52 +709,50 @@ class CommunicatorRouter internal constructor(
             }
         val collector =
             scope.launch {
-                try {
-                    subscription.deliveries.collect { delivery ->
-                        when (delivery) {
-                            is TransportDelivery.Message -> {
-                                // Checked before any frame is assembled or answered, so a refused reply address
-                                // receives no credit, failure answer or reply.
-                                val replies = route.replies
-                                if (replies != null && !replies.admits(delivery.message)) {
-                                    refuseReply(replies, delivery.message)
-                                    return@collect
-                                }
-                                // Frames are assembled here, in arrival order, so parallel workers never reorder them.
-                                val request =
-                                    if (assembler == null) delivery.message else assembled(assembler, delivery.message) ?: return@collect
-                                routePermits.acquire()
+                subscription.deliveries.collect { delivery ->
+                    when (delivery) {
+                        is TransportDelivery.Message -> {
+                            // Checked before any frame is assembled or answered, so a refused reply address
+                            // receives no credit, failure answer or reply.
+                            val replies = route.replies
+                            if (replies != null && !replies.admits(delivery.message)) {
+                                refuseReply(replies, delivery.message)
+                                return@collect
+                            }
+                            // Frames are assembled here, in arrival order, so parallel workers never reorder them.
+                            val request =
+                                if (assembler == null) delivery.message else assembled(assembler, delivery.message) ?: return@collect
+                            routePermits.acquire()
+                            try {
+                                permits.acquire()
                                 try {
-                                    permits.acquire()
-                                    try {
-                                        channel.send(Received(request, TimeSource.Monotonic.markNow(), route.arrived?.invoke(request)))
-                                    } catch (failure: Throwable) {
-                                        permits.release()
-                                        throw failure
-                                    }
+                                    channel.send(Received(request, TimeSource.Monotonic.markNow(), route.arrived?.invoke(request)))
                                 } catch (failure: Throwable) {
-                                    routePermits.release()
+                                    permits.release()
                                     throw failure
                                 }
-                            }
-
-                            is TransportDelivery.Failure -> {
-                                terminalRouteShutdown(route, transportException(delivery.error))
-                                return@collect
-                            }
-
-                            TransportDelivery.Completed -> {
-                                if (state == RouterState.STARTING || state == RouterState.RUNNING) {
-                                    terminalRouteShutdown(route, RouteCompleted(route.pattern.value))
-                                }
-                                return@collect
+                            } catch (failure: Throwable) {
+                                routePermits.release()
+                                throw failure
                             }
                         }
+
+                        is TransportDelivery.Failure -> {
+                            terminalRouteShutdown(route, transportException(delivery.error))
+                            return@collect
+                        }
+
+                        TransportDelivery.Completed -> {
+                            if (state == RouterState.STARTING || state == RouterState.RUNNING) {
+                                terminalRouteShutdown(route, RouteCompleted(route.pattern.value))
+                            }
+                            return@collect
+                        }
                     }
-                } finally {
-                    channel.close()
                 }
             }
+        // Not in the collector itself: one cancelled before it began runs nothing, and draining waits for this.
+        collector.invokeOnCompletion { channel.close() }
         // An upload whose sender vanished receives no further frame, so only a timer frees its assembly.
         val sweeper =
             assembler?.let {

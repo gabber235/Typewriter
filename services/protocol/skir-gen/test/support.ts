@@ -10,7 +10,7 @@ import { OperationsConfig } from "../src/operations/index.js";
 import { parseOperations } from "../src/operations/manifest.js";
 import { parseManifest, type Manifest } from "../src/routes/manifest.js";
 import { resolveRoutes, type ResolvedRoute, type ResolvedRoutes } from "../src/routes/resolve.js";
-import { compileSkirSources } from "../src/skir_sources.js";
+import { compileSkirSources, type SkirSources } from "../src/skir_sources.js";
 
 /** Resolves a path relative to the repository root, where skir.yml lives. */
 export const repository = (path: string) => fileURLToPath(new URL(`../../../../${path}`, import.meta.url));
@@ -45,12 +45,18 @@ export function committedManifest(): Manifest {
   return parseManifest(readFileSync(MANIFEST_PATH, "utf8"), MANIFEST_PATH);
 }
 
-/** Compiles the repository Skir sources into the input skir gen hands to generators. */
+let committedSources: Promise<SkirSources> | undefined;
+
+/**
+ * The repository Skir sources as the input skir gen hands to generators. They are compiled once per
+ * test file: that takes most of a small test's time, and generators only read them.
+ */
 export async function loadSkirInput(
   config: Partial<Config> = {},
 ): Promise<CodeGenerator.Input<Config>> {
+  committedSources ??= compileSkirSources(repository("skir-src"));
   return {
-    ...(await compileSkirSources(repository("skir-src"))),
+    ...(await committedSources),
     config: { ...TRANSPORT_CONFIG, manifest: MANIFEST_PATH, ...config },
   };
 }

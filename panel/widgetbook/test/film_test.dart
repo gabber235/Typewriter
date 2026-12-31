@@ -1,5 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook_workspace/stories/features/auth/presentation/route.stories.dart";
 import "package:widgetbook_workspace/support/film/film.dart";
 import "package:widgetbook_workspace/support/film/film_bar.dart";
@@ -139,7 +140,8 @@ void main() {
       final reel = await open(tester, story);
       final played = <int, Uint8List>{};
       await goTo(tester, reel, 0);
-      for (final share in const [0.0, 0.28, 0.61, 0.9]) {
+      const shares = [0.0, 0.28, 0.61, 0.9];
+      for (final share in Cases.now.of(shares, short: 2)) {
         final from = (reel.length * share).round();
         if (from > reel.frame) await goTo(tester, reel, from);
         for (final frames in const [12, 40]) {

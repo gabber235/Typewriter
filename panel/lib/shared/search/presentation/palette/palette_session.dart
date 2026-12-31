@@ -234,6 +234,14 @@ final class PaletteSession extends ChangeNotifier {
     focusQuery();
   }
 
+  /// Lets every filter of the query be as [change] makes it, such as when what
+  /// it names gets another name. The person goes on typing where they were.
+  void changeFilters(SearchFilter Function(SearchFilter filter) change) {
+    if (!_open || step._menu != null) return;
+    final next = step.query.changingFilters(change);
+    if (next.text != step.query.text) _change(next);
+  }
+
   void _keepValue() {
     if (step._menu == null) step.value = field.value;
   }

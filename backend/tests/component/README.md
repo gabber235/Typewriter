@@ -7,14 +7,13 @@ This workspace executes compiled `wasm32-wasip2` components through the producti
 Run the suite from the devenv shell at the repository root. This is the supported development and CI interface:
 
 ```console
-cargo xtask check components
 cargo xtask components service-identity
 cargo xtask components synthetic-isolation every_case_starts_with_its_own_empty_broker --jobs 1
 cargo xtask components --list
 cargo xtask components service-identity engine_identity_persists_credentials_and_roles --jobs 1 --live
 ```
 
-`cargo xtask check components` runs every fixture and writes the results as a `TestRun` (`skir-src/harness/v1/test_run.skir`) to `.xtask/results/components.json`. `cargo xtask components` runs one fixture, or the cases of one fixture matching a filter; `--results <path>` writes its `TestRun`. Either way a failed case runs a second time and every attempt is recorded: passing on the second attempt reports it as flaky without failing the run, and cases listed in `harness/quarantine.toml` are reported without gating. devenv provides the pinned Rust toolchain, the Wasm target and `nats-server`.
+`cargo xtask ready` runs every fixture when a change can touch them, and writes the results as a `TestRun` (`skir-src/harness/v1/test_run.skir`) to `.xtask/results/components.json`. `cargo xtask components` runs one fixture, or the cases of one fixture matching a filter; `--results <path>` writes its `TestRun`. Either way a failed case runs a second time and every attempt is recorded: passing on the second attempt reports it as flaky without failing the run, and cases listed in `harness/quarantine.toml` are reported without gating. devenv provides the pinned Rust toolchain, the Wasm target and `nats-server`.
 
 The runner reads the fixture catalog from the suite's `catalog` binary, checks that every deployable backend component has a fixture, builds the selected components through the same reusable release build the stack uses (each wanted target's `.wasm` at its release path, which xtask removes before Cargo runs so only a fresh one passes), hashes them, writes an immutable run manifest, then starts one library test process. Direct `cargo test` intentionally fails without that manifest because it cannot guarantee fresh Wasm artifacts.
 

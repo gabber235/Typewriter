@@ -17,7 +17,7 @@ use clap::ValueEnum as _;
 use crate::cluster::{CiClients, CiCluster};
 use crate::digest::{Digest, Entry, Stamp};
 use crate::e2e::E2eArgs;
-use crate::graph::{Area, Run, Step};
+use crate::graph::{Area, Run, Step, When};
 use crate::hooks::commit_msg::Scopes;
 use crate::results::{
     Artifact, ArtifactKind, Attempt, AttemptPolicy, Failure, LossCause, Outcome, PartEnd, PartKind,
@@ -45,6 +45,8 @@ impl TempRoot {
             root: dir.path().to_owned(),
             shared: None,
             sources: None,
+            base: None,
+            launcher: &[],
         };
         Self { dir, ctx }
     }
@@ -601,6 +603,8 @@ pub fn shell(name: &'static str, script: &'static str) -> Step {
         generates: &[],
         junit: None,
         after: None,
+        when: When::Always,
+        judges_change: false,
     }
 }
 
