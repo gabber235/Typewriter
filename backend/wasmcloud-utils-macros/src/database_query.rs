@@ -354,19 +354,64 @@ fn statement_matches(statement: &str, expected: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use proc_macro2::Span;
+    use proc_macro2::{Span, TokenStream};
     use syn::LitStr;
 
-    use super::{mutation_token, read_query_file, top_level_statements};
+    use super::{
+        expand_read, expand_transaction, mutation_token, read_query_file, top_level_statements,
+    };
+
+    /// What `read_query!` makes of the tokens `input`.
+    fn read(input: &str) -> syn::Result<TokenStream> {
+        expand_read(syn::parse_str(input)?)
+    }
+
+    /// What `transaction_query!` makes of the tokens `input`.
+    fn transaction(input: &str) -> syn::Result<TokenStream> {
+        expand_transaction(syn::parse_str(input)?)
+    }
+
+    /// The message the build stops with, which the macro's entry point turns into a compile error.
+    fn refusal(expanded: syn::Result<TokenStream>) -> String {
+        match expanded {
+            Ok(tokens) => panic!("the query was accepted as {tokens}"),
+            Err(error) => error.to_string(),
+        }
+    }
 
     #[test]
-    fn rejects_every_read_mutation_token() {
+    fn a_read_refuses_every_mutation_token() {
         for token in ["CREATE", "DELETE", "INSERT", "RELATE", "UPDATE", "UPSERT"] {
             assert_eq!(
-                mutation_token(&format!("{token} person:test;")),
-                Some(token)
+                refusal(read(&format!("\"{token} person:test;\""))),
+                format!("read_query! does not allow the mutation token {token}")
             );
         }
+    }
+
+    #[test]
+    fn a_query_that_is_no_string_literal_is_refused() {
+        assert_eq!(refusal(read("query")), "expected string literal");
+        assert_eq!(
+            refusal(transaction("Outcome, query")),
+            "expected string literal"
+        );
+    }
+
+    #[test]
+    fn a_transaction_that_does_not_begin_or_commit_is_refused() {
+        assert_eq!(
+            refusal(transaction(
+                "Outcome, \"UPDATE user:test SET active = true; RETURN true; COMMIT TRANSACTION;\""
+            )),
+            "transaction_query! requires BEGIN TRANSACTION as its first statement"
+        );
+        assert_eq!(
+            refusal(transaction(
+                "Outcome, \"BEGIN TRANSACTION; UPDATE user:test SET active = true; RETURN true;\""
+            )),
+            "transaction_query! requires COMMIT TRANSACTION as its final statement"
+        );
     }
 
     #[test]
