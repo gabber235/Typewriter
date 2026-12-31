@@ -321,29 +321,41 @@ void main() {
   });
 
   group("a new card is let go for good once a person moves the canvas,", () {
+    // How far the card has to go to stick out of the graph, still in sight.
+    double outOfView(WidgetTester tester, PanelDriver panel) =>
+        tester.getRect(find.byType(Graph)).bottom -
+        panel.graph.rectOf("new").bottom +
+        20;
     final ways =
-        <String, Future<void> Function(WidgetTester tester, PanelDriver panel)>{
-          "with a finger": (tester, panel) async {
-            final graph = tester.getRect(find.byType(Graph));
-            await tester.dragFrom(
-              graph.topLeft + const Offset(300, 60),
-              const Offset(0, 330),
-            );
-          },
-          "with a finger while the room gets smaller": (tester, panel) async {
-            final graph = tester.getRect(find.byType(Graph));
-            final finger = await tester.startGesture(
-              graph.topLeft + const Offset(300, 60),
-            );
-            for (var step = 0; step < 11; step++) {
-              await finger.moveBy(const Offset(0, 30));
-              await tester.pump(const Duration(milliseconds: 16));
-            }
-            await finger.up();
-          },
-          "with two fingers": (tester, panel) =>
+        <
+          String,
+          Future<void> Function(
+            WidgetTester tester,
+            PanelDriver panel,
+            ValueNotifier<double> height,
+          )
+        >{
+          "with a finger": (tester, panel, _) => tester.dragFrom(
+            tester.getRect(find.byType(Graph)).topLeft + const Offset(300, 60),
+            Offset(0, outOfView(tester, panel)),
+          ),
+          "with a finger while the room gets smaller":
+              (tester, panel, height) async {
+                final by = Offset(0, outOfView(tester, panel) / 10);
+                final finger = await tester.startGesture(
+                  tester.getRect(find.byType(Graph)).topLeft +
+                      const Offset(300, 60),
+                );
+                for (var step = 0; step < 10; step++) {
+                  if (step == 5) height.value = 560;
+                  await finger.moveBy(by);
+                  await tester.pump(const Duration(milliseconds: 16));
+                }
+                await finger.up();
+              },
+          "with two fingers": (tester, panel, _) =>
               panel.graph.pinch(spread: 80, step: 12, steps: 20),
-          "with the wheel": (tester, panel) => tester.sendEventToBinding(
+          "with the wheel": (tester, panel, _) => tester.sendEventToBinding(
             PointerScrollEvent(
               position: tester.getCenter(find.byType(Graph)),
               scrollDelta: const Offset(0, -900),
@@ -383,7 +395,7 @@ void main() {
         ]);
         await panel.settle();
 
-        await moves(tester, panel);
+        await moves(tester, panel, height);
         await panel.settle();
         final left = panel.graph.rectOf("new");
         final edge = tester.getRect(find.byType(Graph)).deflate(60);

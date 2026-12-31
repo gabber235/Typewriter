@@ -33,11 +33,16 @@ class GraphViewportController {
   bool get moving => _way != null;
 
   /// What stays in view when the room for the scene changes, such as an element
-  /// that somebody just made. It is let go once a person moves the view.
+  /// that somebody just made. Every way to go somewhere else lets it go for good.
   Rect? kept;
 
   /// Stops where it is, for a person who takes over.
   void hold() {
+    kept = null;
+    _stop();
+  }
+
+  void _stop() {
     _animation.stop();
     _removeAnimationListeners();
   }
@@ -48,7 +53,7 @@ class GraphViewportController {
     Duration duration = const Duration(milliseconds: 250),
     Curve curve = Curves.easeOutCubic,
   }) {
-    hold();
+    _stop();
     if (still) {
       transformation.value = target;
       return;
@@ -88,7 +93,6 @@ class GraphViewportController {
 
   /// Moves the scene along with a hand that holds its ground.
   void pan(Offset by) {
-    kept = null;
     hold();
     transformation.value = Matrix4.translationValues(by.dx, by.dy, 0)
       ..multiply(transformation.value);
@@ -325,6 +329,7 @@ class GraphViewportController {
 
   /// Brings [point] of the scene to the middle of [viewport], at this size.
   void lookAt(Offset point, Size viewport, {required bool animate}) {
+    kept = null;
     final shown = MatrixUtils.transformPoint(transformation.value, point);
     final by = viewport.center(Offset.zero) - shown;
     final target = Matrix4.translationValues(by.dx, by.dy, 0)
@@ -370,7 +375,7 @@ class GraphViewportController {
     if (by.distanceSquared < 0.01) return;
     final target = Matrix4.translationValues(by.dx, by.dy, 0)..multiply(going);
     if (animate) return animateTo(target);
-    hold();
+    _stop();
     transformation.value = target;
   }
 

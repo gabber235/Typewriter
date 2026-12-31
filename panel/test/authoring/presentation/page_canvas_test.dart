@@ -235,12 +235,31 @@ void main() {
           tester.getRect(find.byType(PageAction)).bottomRight;
       final corner = fromCorner();
 
-      final created = await createElement(panel);
-
-      final kind = panel.workingDocument.catalog.typeSelectionName(
-        panel.workingDocument.resource(created)!.configuration,
-      );
-      final card = panel.graph.rectOf(kind);
+      final Rect card;
+      if (large) {
+        final before = panel.workingDocument.entries.length;
+        panel.container.read(selectionProvider.notifier).selectAll([
+          AuthoringResourceIdentifier.inScope(_scope, _named("every_minute")),
+        ]);
+        await panel.settle();
+        await panel.graph.shiftPress(LogicalKeyboardKey.keyD);
+        expect(panel.workingDocument.entries, hasLength(before + 1));
+        final copy = panel.container.read(selectionProvider).single;
+        card = tester.getRect(
+          find.descendant(
+            of: find.byType(Graph),
+            matching: find.byWidgetPredicate(
+              (it) => it is SelectableScope && it.id == copy,
+            ),
+          ),
+        );
+      } else {
+        final created = await createElement(panel);
+        final kind = panel.workingDocument.catalog.typeSelectionName(
+          panel.workingDocument.resource(created)!.configuration,
+        );
+        card = panel.graph.rectOf(kind);
+      }
       final button = tester.getRect(find.byType(PageAction));
       final graph = tester.getRect(find.byType(Graph));
       expect(card.overlaps(button), isFalse, reason: "$card under $button");
@@ -266,7 +285,8 @@ void main() {
       size: const Size(390, 844),
       on: _named("Rounds of the watch"),
     );
-    await createElement(panel);
+    await panel.enterMode(const InsertMode());
+    await panel.settle();
 
     final places = [
       for (final button in [

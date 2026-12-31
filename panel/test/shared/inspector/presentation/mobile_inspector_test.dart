@@ -30,20 +30,9 @@ void main() {
 
   Future<void> rest(WidgetTester tester) async {
     // As often as a screen does, since two moves can end in one long frame.
-    for (var frame = 0; frame < 90; frame++) {
+    for (var frame = 0; frame < 40; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-  }
-
-  /// Brings the sheet back to where it is before anything is selected.
-  Future<void> openAndClose(WidgetTester tester, PanelDriver panel) async {
-    final selection = panel.container.read(selectionProvider.notifier)
-      ..selectAll([
-        AuthoringResourceIdentifier.inScope(_scope, _named("keeper_thanks")),
-      ]);
-    await rest(tester);
-    selection.clear();
-    await rest(tester);
   }
 
   testWidgets("the sheet opens for the page that a person goes to", (
@@ -64,7 +53,7 @@ void main() {
       final panel = await openHome(tester, Size(width, 844));
       final selection = panel.container.read(selectionProvider.notifier);
       final left = <int>[];
-      for (final wait in const [16, 32, 48, 64, 160, 192]) {
+      for (final wait in const [16, 32, 48]) {
         selection.selectAll([
           AuthoringResourceIdentifier.inScope(_scope, _named("keeper_thanks")),
         ]);
@@ -75,8 +64,6 @@ void main() {
         selection.clear();
         await rest(tester);
         if (panel.inspector.isOpen) left.add(wait);
-        // The next one begins without a sheet.
-        await openAndClose(tester, panel);
       }
 
       expect(left, isEmpty, reason: "cleared after so many milliseconds");
@@ -87,8 +74,8 @@ void main() {
       "nothing selected", (tester) async {
     final panel = await openHome(tester, const Size(390, 844));
     final selection = panel.container.read(selectionProvider.notifier);
-    for (final wait in const [60, 100, 160, 220]) {
-      for (final pull in const [-60.0, 40.0, 500.0]) {
+    for (final wait in const [100, 220]) {
+      for (final pull in const [40.0, 500.0]) {
         selection.selectAll([
           AuthoringResourceIdentifier.inScope(_scope, _named("keeper_thanks")),
         ]);

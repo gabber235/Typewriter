@@ -252,7 +252,7 @@ class _Light extends ChangeNotifier {
   /// How long the ground at one place takes, and how far behind it the things
   /// there start, as shares of the whole.
   static const _groundEach = 0.24;
-  static const _lead = 0.17;
+  static const _lead = 0.05;
 
   /// With ground on it the wave crosses the whole page, so what lies there comes
   /// along with the ground around it.

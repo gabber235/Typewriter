@@ -121,19 +121,6 @@ class _InspectorSheet extends HookConsumerWidget {
   /// The part of the height it takes at most.
   static const _highest = 0.9;
 
-  void _move(
-    BuildContext context,
-    DraggableScrollableController controller,
-    double size,
-  ) {
-    final shown = size > 0;
-    final motion = _paneMotion(context, shown: shown);
-    if (motion == Duration.zero) return controller.jumpTo(size);
-    unawaited(
-      controller.animateTo(size, duration: motion, curve: Curves.easeOutCubic),
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hasSelection = ref.watch(hasInspectableSelectionProvider);
@@ -141,33 +128,60 @@ class _InspectorSheet extends HookConsumerWidget {
     final latest = useRef((peek: peek, hasSelection: hasSelection))
       ..value = (peek: peek, hasSelection: hasSelection);
 
+    // Only this moves the sheet by itself. Flutter keeps a move of its own going
+    // when the sheet is built again and another one starts, and then the one
+    // that ends last decides whether the sheet is there.
+    final motion = useAnimationController();
+    final way = useRef((from: 0.0, to: 0.0));
+    final byItself = useRef(false);
+    void put(double size) {
+      byItself.value = true;
+      controller.jumpTo(size);
+      byItself.value = false;
+    }
+
+    useEffect(() {
+      void follow() {
+        if (!controller.isAttached) return;
+        final (:from, :to) = way.value;
+        put(lerpDouble(from, to, Curves.easeOutCubic.transform(motion.value))!);
+      }
+
+      motion.addListener(follow);
+      return () => motion.removeListener(follow);
+    }, [motion, controller]);
+
     // The sheet is there for as long as something is selected. Flutter lets it
     // go to the stop that is nearest after a frame in which its stops changed,
-    // which may be the wrong one while it opens or closes. So each move comes
-    // right after that, and goes by what is selected then.
+    // which may be the wrong one. So each move comes right after that, and goes
+    // by what is selected then.
     void settle() => WidgetsBinding.instance.addPostFrameCallback(
       (_) => scheduleMicrotask(() {
         if (!context.mounted || !controller.isAttached) return;
         final (:peek, :hasSelection) = latest.value;
-        _move(context, controller, hasSelection ? peek : 0);
+        motion.stop();
+        final to = hasSelection ? peek : 0.0;
+        final takes = _paneMotion(context, shown: hasSelection);
+        if (takes == Duration.zero) return put(to);
+        way.value = (from: controller.size, to: to);
+        motion.duration = takes;
+        unawaited(motion.forward(from: 0));
       }),
     );
 
-    // Only a sheet that was open can be closed by pulling it down.
-    final opened = useRef(false);
-
     useEffect(() {
-      if (!hasSelection) opened.value = false;
       settle();
       return null;
     }, [controller, hasSelection, MediaQuery.widthOf(context)]);
 
-    // One that is pulled up stays there when what it shows gets taller or lower.
+    // One that a person pulled up stays there when what it shows gets taller or
+    // lower. One that is still on its way goes to its new place.
     final before = usePrevious(peek);
     useEffect(() {
       final pulledUp =
           hasSelection &&
           before != null &&
+          !motion.isAnimating &&
           controller.isAttached &&
           controller.size > before + 0.01;
       if (!pulledUp) settle();
@@ -192,78 +206,84 @@ class _InspectorSheet extends HookConsumerWidget {
         ),
         NotificationListener<DraggableScrollableNotification>(
           onNotification: (notification) {
-            if (notification.extent >= peek * 0.9) opened.value = true;
-            if (opened.value &&
-                notification.extent <= notification.minExtent &&
-                notification.shouldCloseOnMinExtent) {
-              opened.value = false;
+            // A person pulled it all the way down.
+            if (!byItself.value &&
+                latest.value.hasSelection &&
+                notification.extent <= notification.minExtent) {
               ref.read(selectionProvider.notifier).clear();
             }
             return false;
           },
-          child: DraggableScrollableSheet(
-            initialChildSize: 0.0,
-            minChildSize: 0.0,
-            maxChildSize: _highest,
-            shouldCloseOnMinExtent: true,
-            snapSizes: stops,
-            snap: true,
-            controller: controller,
-            snapAnimationDuration: 200.ms,
-            builder: (context, scrollController) {
-              final surfaceColor = Theme.of(context).colorScheme.surface;
+          child: NotificationListener<ScrollStartNotification>(
+            onNotification: (start) {
+              // From here on the sheet goes where the hand goes.
+              if (start.depth == 0 && start.dragDetails != null) motion.stop();
+              return false;
+            },
+            child: DraggableScrollableSheet(
+              initialChildSize: 0.0,
+              minChildSize: 0.0,
+              maxChildSize: _highest,
+              shouldCloseOnMinExtent: true,
+              snapSizes: stops,
+              snap: true,
+              controller: controller,
+              snapAnimationDuration: 200.ms,
+              builder: (context, scrollController) {
+                final surfaceColor = Theme.of(context).colorScheme.surface;
 
-              return Semantics(
-                label: InspectorScaffold.semanticsLabel,
-                container: true,
-                explicitChildNodes: true,
-                child: Surface(
-                  color: surfaceColor,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: surfaceColor,
-                      borderRadius: context.shapes.mediumBorderRadius,
-                    ),
-                    child: Section(
-                      margin: MobileInspector._marginOf(context),
-                      child: CustomScrollView(
-                        controller: scrollController,
-                        slivers: [
-                          const SliverPersistentHeader(
-                            pinned: true,
-                            delegate: DraggableSheetHandleDelegate(
-                              extent: MobileInspector._handle,
+                return Semantics(
+                  label: InspectorScaffold.semanticsLabel,
+                  container: true,
+                  explicitChildNodes: true,
+                  child: Surface(
+                    color: surfaceColor,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: surfaceColor,
+                        borderRadius: context.shapes.mediumBorderRadius,
+                      ),
+                      child: Section(
+                        margin: MobileInspector._marginOf(context),
+                        child: CustomScrollView(
+                          controller: scrollController,
+                          slivers: [
+                            const SliverPersistentHeader(
+                              pinned: true,
+                              delegate: DraggableSheetHandleDelegate(
+                                extent: MobileInspector._handle,
+                              ),
                             ),
-                          ),
-                          PinnedHeaderSliver(
-                            child: Builder(
-                              builder: (context) => ColoredBox(
-                                color: Surface.colorOf(context),
-                                child: _HeightTold(
-                                  onHeight: onHeaderHeight,
-                                  child: const _InspectorHeader(topRoom: 0),
+                            PinnedHeaderSliver(
+                              child: Builder(
+                                builder: (context) => ColoredBox(
+                                  color: Surface.colorOf(context),
+                                  child: _HeightTold(
+                                    onHeight: onHeaderHeight,
+                                    child: const _InspectorHeader(topRoom: 0),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                context.spacing.space4,
-                                context.spacing.space2,
-                                context.spacing.space4,
-                                context.spacing.space4,
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  context.spacing.space4,
+                                  context.spacing.space2,
+                                  context.spacing.space4,
+                                  context.spacing.space4,
+                                ),
+                                child: const _InspectorContent(),
                               ),
-                              child: const _InspectorContent(),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ],
