@@ -60,9 +60,7 @@ impl Inputs {
                     .map(str::to_owned),
             );
         }
-        if !step.generates.is_empty() {
-            loose.extend(generate::outputs(ctx, step.generates)?);
-        }
+        loose.extend(generate::outputs(ctx, &step.sources(ctx)?)?);
         for path in &loose {
             files.remove(path);
         }

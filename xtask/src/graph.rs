@@ -153,14 +153,17 @@ const EVERY_AREA: &[&str] = &[
     "services/protocol/",
 ];
 
-/// What the services steps read: the Skir types, the SDK and creation fixtures and the frame
-/// vectors the messaging tests assemble.
-const SERVICES_SOURCES: &[&str] = &[
-    "protocol",
-    "sdk-fixtures",
-    "creation-fixtures",
-    "frame-vectors",
-];
+/// What the services steps read: the Skir types, the SDK fixtures and the frame vectors the
+/// messaging tests assemble. None needs Flutter. What a single test reads beyond them is in
+/// [`TEST_SOURCES`].
+const SERVICES_SOURCES: &[&str] = &["protocol", "sdk-fixtures", "frame-vectors"];
+
+/// What single Kotlin tests read beyond [`SERVICES_SOURCES`], by their unit. The panel writes these
+/// fixtures, so only a run of this test starts Flutter and writes the example realm.
+const TEST_SOURCES: &[(&str, &[&str])] = &[(
+    ":realm com.typewritermc.realm.edit.PanelCreationCommitTest",
+    &["creation-fixtures"],
+)];
 
 /// What the backend steps read: the Skir types and the frame vectors the framer is checked
 /// against.
@@ -267,6 +270,15 @@ impl Step {
     const fn reads(mut self, generates: &'static [&'static str]) -> Self {
         self.generates = generates;
         self
+    }
+
+    /// The generators whose output it reads for the change as it is now: [`Self::generates`], and
+    /// what the tests the change selects read beyond them.
+    pub fn sources(&self, ctx: &Context) -> Result<Vec<&'static str>> {
+        let units = ready::units_of(ctx, self.name)?;
+        let mut sources = self.generates.to_vec();
+        sources.extend(sources_of_units(units.iter().map(String::as_str)));
+        Ok(sources)
     }
 
     /// Whether what the step finds can depend on the file `path`: the files whose changes select its
@@ -644,16 +656,31 @@ pub fn affected<'a>(steps: Vec<&'a Step>, paths: &[PathBuf]) -> Vec<&'a Step> {
 
 /// The generators whose output `steps` read, each once, in the order the steps name them.
 fn generators(steps: &[&Step]) -> Vec<&'static str> {
-    let mut generators = Vec::new();
-    for generator in steps.iter().flat_map(|step| step.generates) {
-        if !generators.contains(generator) {
-            generators.push(*generator);
-        }
-    }
-    generators
+    each_once(steps.iter().flat_map(|step| step.generates).copied())
 }
 
-/// The generators whose output the tests of `part` are built from.
+fn each_once(names: impl IntoIterator<Item = &'static str>) -> Vec<&'static str> {
+    let mut once = Vec::new();
+    for name in names {
+        if !once.contains(&name) {
+            once.push(name);
+        }
+    }
+    once
+}
+
+/// The generators whose output `units` read beyond that of their part.
+pub fn sources_of_units<'a>(units: impl IntoIterator<Item = &'a str>) -> Vec<&'static str> {
+    let units: Vec<&str> = units.into_iter().collect();
+    TEST_SOURCES
+        .iter()
+        .filter(|(unit, _)| units.contains(unit))
+        .flat_map(|(_, sources)| *sources)
+        .copied()
+        .collect()
+}
+
+/// The generators whose output every test of `part` is built from, see [`sources_of_units`].
 pub fn sources_of(part: Part) -> Vec<&'static str> {
     sources(match part {
         Part::Kotlin => &[Area::Services],
@@ -705,7 +732,11 @@ pub fn run(ctx: &Context, steps: &[&'static Step], reuse: Reuse) -> Result<Vec<F
         .to_owned();
     let proofs = Proofs::of(ctx);
     let run = |step: &Step| run_step(ctx, step, &logs, &commit, proofs.as_ref(), reuse);
-    let generators = generators(steps);
+    let mut needed = Vec::new();
+    for step in steps {
+        needed.extend(step.sources(ctx)?);
+    }
+    let generators = each_once(needed);
     if !generators.is_empty()
         && !generate::is_up_to_date(ctx, &generators)?
         && let Err(failed) = run(&generate_step(generators))
@@ -880,7 +911,9 @@ fn run_step(
     // The files as they are when the step starts, not when it joined the line: an edit made while it
     // waited can need new generated sources, and another worktree may have proven the same files.
     let settled = match &lock {
-        Ok(Some(_)) if !step.generates.is_empty() => generate::step(ctx, None, step.generates),
+        Ok(Some(_)) => step
+            .sources(ctx)
+            .and_then(|sources| generate::step(ctx, None, &sources)),
         _ => Ok(()),
     };
     let before = match settled.and_then(|()| known(ctx, step, proofs, reuse)) {
@@ -1161,13 +1194,44 @@ mod tests {
         );
         assert_eq!(
             generators_of(&[Area::Services, Area::Backend]),
-            [
-                "protocol",
-                "sdk-fixtures",
-                "creation-fixtures",
-                "frame-vectors"
-            ]
+            ["protocol", "sdk-fixtures", "frame-vectors"]
         );
+    }
+
+    const CREATION: &str = ":realm com.typewritermc.realm.edit.PanelCreationCommitTest";
+
+    #[test]
+    fn only_the_test_that_commits_the_panels_creation_needs_its_fixtures() {
+        assert_eq!(sources_of_units([CREATION]), ["creation-fixtures"]);
+        assert!(sources_of_units([":realm com.typewritermc.realm.edit.FieldEditTest"]).is_empty());
+        assert!(sources_of_units([]).is_empty());
+    }
+
+    /// Another reader, or a new name for this one, would run on fixtures nobody brought up to date.
+    #[test]
+    fn every_kotlin_test_that_opens_the_creation_fixtures_is_known_to_need_them() {
+        let ctx = Context::new();
+        let mut readers = BTreeSet::new();
+        for path in review::change::working_paths(&ctx).unwrap() {
+            let Some(file) = path.to_str().filter(|it| it.starts_with("services/")) else {
+                continue;
+            };
+            // A tracked file that was deleted holds nothing.
+            let Ok(text) = fs::read_to_string(ctx.root.join(file)) else {
+                continue;
+            };
+            if !text.contains("panelCreationFixture") && !text.contains("/creation/") {
+                continue;
+            }
+            let units = ready::units_in(&ctx, Part::Kotlin, &path).unwrap();
+            // The helper that opens them, which only tests call.
+            assert!(
+                !units.is_empty() || file.ends_with("/realm/testing/FixtureCatalog.kt"),
+                "{file} reads the creation fixtures"
+            );
+            readers.extend(units);
+        }
+        assert_eq!(readers, BTreeSet::from([CREATION.to_owned()]));
     }
 
     #[test]

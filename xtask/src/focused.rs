@@ -2,7 +2,7 @@
 //! The file decides the tool, the module and the filter, so nobody has to know them. Its result is no
 //! proof of a check, which runs every test of an area.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -92,8 +92,7 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
         let (runner, selection) = select(ctx, file)?;
         runs.entry(runner).or_default().push(selection);
     }
-    let areas: Vec<Area> = runs.keys().map(Runner::area).collect();
-    generate::generate(ctx, &graph::sources(&areas))?;
+    generate::generate(ctx, &sources(&runs))?;
 
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs).with_context(|| format!("cannot create {}", logs.display()))?;
@@ -146,6 +145,29 @@ pub fn run(ctx: &Context, args: &TestArgs) -> Result<()> {
     Ok(())
 }
 
+/// The generators whose output the `runs` read.
+fn sources(runs: &BTreeMap<Runner, Vec<Selection>>) -> Vec<&'static str> {
+    let areas: Vec<Area> = runs.keys().map(Runner::area).collect();
+    let mut sources = graph::sources(&areas);
+    for selections in runs.values() {
+        let units = kotlin_units(selections);
+        sources.extend(graph::sources_of_units(units.iter().map(String::as_str)));
+    }
+    sources
+}
+
+/// The Kotlin suites `selections` name, as `<gradle project> <class>`.
+fn kotlin_units(selections: &[Selection]) -> BTreeSet<String> {
+    selections
+        .iter()
+        .filter_map(|selection| match selection {
+            Selection::Suites { project, suites } => Some((project, suites)),
+            _ => None,
+        })
+        .flat_map(|(project, suites)| suites.iter().map(move |suite| format!("{project} {suite}")))
+        .collect()
+}
+
 fn modules(selections: &[Selection]) -> impl Iterator<Item = &str> {
     selections.iter().filter_map(|selection| match selection {
         Selection::Module(module) => Some(module.as_str()),
@@ -195,23 +217,17 @@ fn invocation(
             ((*package).to_owned(), "flutter", arguments)
         }
         Runner::Gradle => {
+            let mut arguments = vec!["--continue".to_owned()];
+            let Some(name) = name else {
+                arguments.extend(unit_tests::gradle_tests(ctx, &kotlin_units(selections))?);
+                return Ok(("services".to_owned(), "./gradlew", arguments));
+            };
             let mut projects: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
             for selection in selections {
                 if let Selection::Suites { project, suites } = selection {
                     projects.entry(project).or_default().extend(suites);
                 }
             }
-            let mut arguments = vec!["--continue".to_owned()];
-            let Some(name) = name else {
-                let units = projects
-                    .iter()
-                    .flat_map(|(project, suites)| {
-                        suites.iter().map(move |suite| format!("{project} {suite}"))
-                    })
-                    .collect();
-                arguments.extend(unit_tests::gradle_tests(ctx, &units)?);
-                return Ok(("services".to_owned(), "./gradlew", arguments));
-            };
             for (project, suites) in projects {
                 arguments.push(format!("{project}:test"));
                 for suite in suites {
@@ -406,6 +422,21 @@ mod tests {
             "services$ ./gradlew --continue :realm:test --tests \
              /com.example.realm.OwnersTest/*owns* --tests /com.example.realm.More/*owns*"
         );
+    }
+
+    #[test]
+    fn a_kotlin_test_brings_the_panels_fixtures_up_to_date_only_when_it_reads_them() {
+        let sources = |suite: &str| {
+            sources(&BTreeMap::from([(
+                Runner::Gradle,
+                vec![Selection::Suites {
+                    project: ":realm".to_owned(),
+                    suites: vec![format!("com.typewritermc.realm.edit.{suite}")],
+                }],
+            )]))
+        };
+        assert!(!sources("FieldEditTest").contains(&"creation-fixtures"));
+        assert!(sources("PanelCreationCommitTest").contains(&"creation-fixtures"));
     }
 
     #[test]
