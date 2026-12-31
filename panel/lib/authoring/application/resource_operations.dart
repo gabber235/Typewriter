@@ -129,11 +129,7 @@ List<SelectionOperation> resourceSelectionOperationsFor(
   // The operations stay while they are read again. A row that went away would
   // end the hold of whoever is holding it.
   if (resolved.isLoading && !resolved.hasValue) {
-    return [
-      ...navigation,
-      ?surround,
-      const _UnavailableResourceOperation("Loading operations"),
-    ];
+    return [...navigation, ?surround, const _PendingResourceOperations()];
   }
   if (resolved.hasError) {
     return [
@@ -429,7 +425,7 @@ Future<void> openAuthoredResource(
       .open(resource.scope, resource.resourceId);
 }
 
-final class _UnavailableResourceOperation extends SelectionOperation {
+base class _UnavailableResourceOperation extends SelectionOperation {
   const _UnavailableResourceOperation(this.name);
   @override
   final String name;
@@ -443,6 +439,15 @@ final class _UnavailableResourceOperation extends SelectionOperation {
   MenuItem menuItem(WidgetRef ref) => MenuItem(label: name);
   @override
   Widget inspectorButton(List<Selectable> selection) => Text(name);
+}
+
+/// Stands for what the Realm still has to resolve.
+final class _PendingResourceOperations extends _UnavailableResourceOperation {
+  const _PendingResourceOperations() : super("Loading operations");
+  @override
+  bool get isPending => true;
+  @override
+  Widget inspectorButton(List<Selectable> selection) => const SizedBox.shrink();
 }
 
 /// Supplies the reserved action context without reading global selection.

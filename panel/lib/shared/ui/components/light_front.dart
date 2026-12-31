@@ -252,7 +252,7 @@ class _Light extends ChangeNotifier {
   /// How long the ground at one place takes, and how far behind it the things
   /// there start, as shares of the whole.
   static const _groundEach = 0.24;
-  static const _lead = 0.17;
+  static const _lead = 0.05;
 
   /// With ground on it the wave crosses the whole page, so what lies there comes
   /// along with the ground around it.
@@ -828,11 +828,26 @@ mixin _Swept on RenderObject {
     );
   }
 
+  /// The part of the front that [child] changes in. What leaves is gone in the
+  /// half that goes ahead, and what comes shows in the half after it, so no
+  /// place ever shows both.
+  ({Offset from, Offset to}) _halfOf(({Offset from, Offset to}) front) {
+    final middle = Offset.lerp(front.from, front.to, 0.5)!;
+    return switch (_side) {
+      LightSide.behind => (from: front.from, to: middle),
+      LightSide.ahead => (from: middle, to: front.to),
+    };
+  }
+
+  /// How much of all of it shows without a front, with its own half of the time
+  /// for the same reason.
+  double get _evenly => clampDouble(_presence.value * 2 - 1, 0, 1);
+
   /// How much the front still has to bring at [place].
   double missingAt(Offset place) {
     final front = _front;
     if (front == null) return 0;
-    final (:from, :to) = front;
+    final (:from, :to) = _halfOf(front);
     final edge = to - from;
     final past = place + const Offset(_around, _around) - from;
     return clampDouble(
@@ -859,7 +874,7 @@ mixin _Swept on RenderObject {
     if (_even) {
       layer = context.pushOpacity(
         offset,
-        (ui.lerpDouble(_least, 1, presence)! * 255).round(),
+        (ui.lerpDouble(_least, 1, _evenly)! * 255).round(),
         paint,
         oldLayer: switch (layer) {
           final OpacityLayer before => before,
@@ -882,13 +897,14 @@ mixin _Swept on RenderObject {
       LightSide.behind => (there, gone),
       LightSide.ahead => (gone, there),
     };
+    final (:from, :to) = _halfOf(front);
     final swept = switch (layer) {
       final ShaderMaskLayer before => before,
       _ => ShaderMaskLayer(),
     };
     context.pushLayer(
       layer = swept
-        ..shader = ui.Gradient.linear(front.from, front.to, [first, last])
+        ..shader = ui.Gradient.linear(from, to, [first, last])
         ..maskRect = mask
         ..blendMode = BlendMode.dstIn,
       paint,
