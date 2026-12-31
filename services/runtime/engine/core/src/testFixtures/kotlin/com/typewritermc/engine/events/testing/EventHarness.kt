@@ -160,7 +160,11 @@ class EventHarness(
     fun stored(
         asked: Set<StoredPlace>,
         rows: Map<StoredPlace, DataValue>,
-    ) = runtime.graph.followStored(StoredView(rows, emptyMap(), 0, ready = true), asked)
+    ) {
+        runtime.graph.followStored(StoredView(rows, emptyMap(), 0, ready = true), asked)
+        // Everything the runtime worked out is looked at again after a change, which following the graph itself does not ask.
+        runtime.tick()
+    }
 
     /** Emits [event] as an after handler would. */
     fun emit(event: Event) = runtime.emit(event)

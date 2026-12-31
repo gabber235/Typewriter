@@ -1,3 +1,5 @@
+@file:Suppress("UnstableApiUsage")
+
 package com.typewritermc.engine.paper
 
 import com.typewritermc.discovery.RuntimeRegistrar
@@ -8,12 +10,13 @@ import com.typewritermc.engine.paper.item.MadeStack
 import com.typewritermc.engine.paper.item.PLAYER_SLOTS
 import com.typewritermc.engine.paper.item.PaperItems
 import io.papermc.paper.block.TileStateInventoryHolder
-import io.papermc.paper.event.player.PlayerSwapWithEquipmentSlotEvent
+import io.papermc.paper.datacomponent.DataComponentTypes
+import org.bukkit.Material
 import org.bukkit.NamespacedKey
+import org.bukkit.Tag
 import org.bukkit.block.BlockState
 import org.bukkit.block.Campfire
 import org.bukkit.block.Container
-import org.bukkit.block.Shelf
 import org.bukkit.block.data.Powerable
 import org.bukkit.entity.Allay
 import org.bukkit.entity.ArmorStand
@@ -92,8 +95,11 @@ internal class PaperOwnHotbars(
         events.listen(PlayerSwapHandItemsEvent::class) { if (it.mainHandItem.isLent || it.offHandItem.isLent) it.isCancelled = true }
         events.listen(PlayerInteractEntityEvent::class) { if (it.putsLentAway()) it.isCancelled = true }
         events.listen(PlayerInteractAtEntityEvent::class) { if (it.putsLentAway()) it.isCancelled = true }
-        events.listen(PlayerSwapWithEquipmentSlotEvent::class) { if (it.itemInHand.isLent || it.itemToSwap.isLent) it.isCancelled = true }
         events.listen(PlayerInteractEvent::class) { if (it.putsLentInBlock()) it.setUseInteractedBlock(Event.Result.DENY) }
+        // Paper calls every click in the air cancelled. Last, so what a creator made of the click still happens.
+        events.listen(PlayerInteractEvent::class, EventPriority.HIGHEST, ignoreCancelled = false) {
+            if (it.putsLentOn()) it.setUseItemInHand(Event.Result.DENY)
+        }
         events.listen(EntityPickupItemEvent::class, EventPriority.LOWEST) { it.removeLent() }
         events.listen(PlayerDeathEvent::class, EventPriority.LOWEST) { deaths.offer(it) }
         events.listen(PlayerDeathEvent::class, EventPriority.MONITOR, ignoreCancelled = false) { deaths.settle(it) }
@@ -190,8 +196,16 @@ private fun PlayerInteractEvent.putsLentInBlock(): Boolean {
     return if (block.takesHotbar) HOTBAR.any { player.inventory.getItem(it).isLent } else item.isLent && block.takesFromHand
 }
 
+/** Whether this click puts the item in the hand on, as with a helmet, and takes what the player wears in its place. */
+private fun PlayerInteractEvent.putsLentOn(): Boolean =
+    action.isRightClick && item.isLent && item?.getData(DataComponentTypes.EQUIPPABLE)?.swappable() == true
+
+/** The shelves, or null when the game this Paper runs is older than them. */
+private val SHELVES: Tag<Material>? by lazy { ifReleased { Tag.WOODEN_SHELVES } }
+
 /** Whether a click swaps slots of the hotbar with what is on this block, whatever is in the hand. */
-private val BlockState.takesHotbar: Boolean get() = this is Shelf && (blockData as? Powerable)?.isPowered == true
+private val BlockState.takesHotbar: Boolean
+    get() = SHELVES?.isTagged(type) == true && (blockData as? Powerable)?.isPowered == true
 
 /** Whether a click puts the item in the hand into this block, such as a decorated pot. A chest opens instead. */
 private val BlockState.takesFromHand: Boolean
