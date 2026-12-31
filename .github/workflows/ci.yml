@@ -117,10 +117,20 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      # The gate refuses a change to these two, and what runs is the base's list either way.
+      # What the change is compared with, since a checkout has no branch to find it from.
+      #
+      # The gate refuses a change to these two files, and what runs is the base's list either way.
       - id: base
-        if: github.event_name == 'pull_request'
+        env:
+          EVENT: ${{ github.event_name }}
+          # TODO: the default branch, once features/v1 merges into develop.
+          BRANCH: features/v1
         run: |
+          if [[ $EVENT != pull_request ]]; then
+            git fetch --quiet --unshallow --filter=blob:none origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+            echo "commit=$(git merge-base HEAD "origin/$BRANCH")" >> "$GITHUB_OUTPUT"
+            exit
+          fi
           echo "commit=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
           for file in harness/short-list.toml harness/quarantine.toml; do
             if git cat-file -e "HEAD^1:$file" 2> /dev/null; then git checkout --quiet HEAD^1 -- "$file"; fi
@@ -134,15 +144,14 @@ jobs:
         # For a job that finds none of the layers and makes everything itself.
         timeout-minutes: 50
         env:
-          # A checkout has no branch to find its base from.
-          XTASK_BASE: ${{ steps.base.outputs.commit || format('origin/{0}', github.event.repository.default_branch) }}
+          XTASK_BASE: ${{ steps.base.outputs.commit }}
       # The components' own checks take minutes and share everything the Rust ones start from, so they do not
       # get a job of their own.
       - if: matrix.part == 'rust'
         run: in-shell cargo xtask ready --part components --on-github
         timeout-minutes: 20
         env:
-          XTASK_BASE: ${{ steps.base.outputs.commit || format('origin/{0}', github.event.repository.default_branch) }}
+          XTASK_BASE: ${{ steps.base.outputs.commit }}
       # Screenshots, clips and game logs through their public projection, since anyone can download an
       # artifact of this public repository.
       - if: failure() && startsWith(matrix.part, 'journeys-')

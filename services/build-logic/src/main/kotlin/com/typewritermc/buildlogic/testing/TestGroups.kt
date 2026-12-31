@@ -82,8 +82,9 @@ fun Project.testInGroups() {
     test.configure {
         systemProperty("typewriter.cases", cases)
         seed?.let { systemProperty("typewriter.seed", it) }
-        // A long search takes minutes on a busy machine, and a test gets one by itself.
-        if (cases == "full") systemProperty("kotlinx.coroutines.test.default_timeout", "15m")
+        // A test gets one minute by itself. A long search takes more on a busy machine, and so does the first
+        // test of a suite on one of GitHub's, which also makes what the others share. This only ends what hangs.
+        systemProperty("kotlinx.coroutines.test.default_timeout", if (cases == "full") "15m" else "5m")
     }
     val groups =
         (1..GROUPS).map { number ->
