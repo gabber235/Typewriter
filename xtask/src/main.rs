@@ -162,6 +162,9 @@ fn failed(error: anyhow::Error) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// Carries [`Context::history`] from a run to its steps.
+pub const HISTORY: &str = "XTASK_HISTORY";
+
 /// Where the repository is. Every path a command touches is resolved against `root`.
 pub struct Context {
     pub root: PathBuf,
@@ -174,6 +177,9 @@ pub struct Context {
     /// What a change is compared with when no command names it: `XTASK_BASE`, which CI sets because its
     /// checkout has no branch to find it from.
     pub base: Option<String>,
+    /// The commit of the test history that chooses from the short list, `XTASK_HISTORY` in the steps of a
+    /// run: a newer night can arrive while they wait. None runs the whole list.
+    pub history: Option<String>,
     /// What precedes a build that can start a daemon ([`session::launcher`]).
     pub launcher: &'static [&'static str],
 }
@@ -207,7 +213,16 @@ impl Context {
             base: std::env::var("XTASK_BASE")
                 .ok()
                 .filter(|base| !base.is_empty()),
+            history: std::env::var(HISTORY).ok(),
             launcher: session::launcher(),
+        }
+    }
+
+    /// This checkout, where the night at `history` chooses from the short list.
+    pub fn choosing_by(&self, history: Option<String>) -> Self {
+        Self {
+            history,
+            ..self.at(self.root.clone())
         }
     }
 
@@ -218,6 +233,7 @@ impl Context {
             shared: self.shared.clone(),
             sources: self.sources.clone(),
             base: self.base.clone(),
+            history: self.history.clone(),
             launcher: self.launcher,
         }
     }

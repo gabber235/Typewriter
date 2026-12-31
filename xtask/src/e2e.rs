@@ -1225,6 +1225,7 @@ mod tests {
             shared: None,
             sources: None,
             base: None,
+            history: None,
             launcher: &[],
         };
         let seconds = r#"{"[CONN-1.E1] resumes":112}"#.to_owned();

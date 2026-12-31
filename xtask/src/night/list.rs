@@ -75,6 +75,10 @@ fn next(
     (list, change)
 }
 
+/// The Kotlin code that only tests use. The night records its lines, so a change of it finds its tests, but
+/// a test that runs more of it proves no more.
+const TEST_SUPPORT: &str = "/src/testFixtures/";
+
 /// The units of the last night with the median price of each test, or none when that night did not
 /// finish the part.
 fn units(part: Part, recent: &[Sections], lines: &Lines) -> Option<BTreeMap<String, Unit>> {
@@ -106,7 +110,8 @@ fn units(part: Part, recent: &[Sections], lines: &Lines) -> Option<BTreeMap<Stri
                     })
                     .collect();
                 let mut ran = LineSet::default();
-                for (source, rows) in lines.get(id).into_iter().flatten() {
+                let own = lines.get(id).into_iter().flatten();
+                for (source, rows) in own.filter(|(source, _)| !source.contains(TEST_SUPPORT)) {
                     for row in rows {
                         ran.insert(numbers.number(source, *row));
                     }
@@ -160,6 +165,22 @@ mod tests {
         let (list, change) = list(&nights, &ShortList::default());
         assert_eq!(list.places(Part::Kotlin)[0].millis, 500);
         assert_eq!(change.joined[&Part::Kotlin].len(), 1);
+    }
+
+    /// It counts for a change that edits it, but a test earns no place by running the support of tests.
+    #[test]
+    fn lines_of_test_support_earn_no_place() {
+        let of = |source: &str| {
+            let ran = BTreeMap::from([(source.to_owned(), (1..50).collect())]);
+            let lines = Lines::from([(":a A".to_owned(), ran)]);
+            let rules = with_core("").unwrap();
+            let nights = [night(400, None)];
+            let before = ShortList::default();
+            let (list, _) = next(&rules, &nights, &lines, &before, &[], date(2026, 12, 30));
+            list.places(Part::Kotlin).len()
+        };
+        assert_eq!(of("services/a/src/main/kotlin/A.kt"), 1);
+        assert_eq!(of("services/a/src/testFixtures/kotlin/A.kt"), 0);
     }
 
     #[test]

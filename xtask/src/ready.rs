@@ -6,11 +6,13 @@
 mod newest;
 mod style;
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{Context as _, Result, bail};
@@ -18,9 +20,11 @@ use clap::{Args, ValueEnum};
 
 use crate::e2e::{self, E2eArgs, Suite};
 use crate::graph::{self, Area, Failed, Reuse, Step};
+use crate::night::history::History;
 use crate::results::Quarantine;
 use crate::review::change::{Change, Status};
 use crate::short_list::Part;
+use crate::short_list::coverage::Coverage;
 use crate::short_list::decide;
 use crate::short_list::file::ShortList;
 use crate::short_list::rules::TestRules;
@@ -115,9 +119,15 @@ pub fn run(ctx: &Context, args: &ReadyArgs) -> Result<()> {
     if let Some(share @ (Share::JourneysBrowser | Share::JourneysGame)) = args.part {
         return journeys(ctx, share, &changed_paths(ctx)?);
     }
+    // GitHub runs the whole list, so every merge gets it. Here a run stays with the night it starts with.
+    let ctx = &ctx.choosing_by(match args.on_github {
+        true => None,
+        false => History::tip(ctx)?,
+    });
+    let said = RefCell::default();
     let (steps, failed) = graph::run_until_current(
         ctx,
-        &|| steps_of(ctx, args.part),
+        &|| steps_of(ctx, args.part, &said),
         Reuse { rerun: args.rerun },
     )?;
     if steps.is_empty() {
@@ -144,8 +154,13 @@ fn start_again(ctx: &Context) -> anyhow::Error {
     anyhow::Error::new(error).context("cannot start the new harness; run this again")
 }
 
-/// The steps the change needs as it is now, or those of `part`.
-fn steps_of(ctx: &Context, part: Option<Share>) -> Result<Vec<&'static Step>> {
+/// The steps the change needs as it is now, or those of `part`. Prints what it chose from the short list,
+/// unless `said` has it already.
+fn steps_of(
+    ctx: &Context,
+    part: Option<Share>,
+    said: &RefCell<BTreeSet<String>>,
+) -> Result<Vec<&'static Step>> {
     let paths = changed_paths(ctx)?;
     let shares = match part {
         Some(part) => vec![part],
@@ -169,6 +184,7 @@ fn steps_of(ctx: &Context, part: Option<Share>) -> Result<Vec<&'static Step>> {
         graph::affected(graph::before(&areas), &paths),
         part.is_some(),
         graph::before(&areas),
+        said,
     )
 }
 
@@ -179,9 +195,13 @@ fn worth_running(
     affected: Vec<&'static Step>,
     named: bool,
     all: Vec<&'static Step>,
+    said: &RefCell<BTreeSet<String>>,
 ) -> Result<Vec<&'static Step>> {
     let mut steps = if named { all } else { affected };
     for part in Part::ALL {
+        if !steps.iter().any(|step| step.name == listed_step(part)) {
+            continue;
+        }
         let selection = Selection::of(ctx, part)?;
         for (units, name) in [
             (&selection.edited, edited_step(part)),
@@ -190,6 +210,9 @@ fn worth_running(
             if units.is_empty() {
                 steps.retain(|step| step.name != name);
             }
+        }
+        if said.borrow_mut().insert(selection.said.clone()) {
+            println!("{}", selection.said);
         }
     }
     Ok(steps)
@@ -227,6 +250,8 @@ struct Selection {
     /// Those of the short list the change did not edit. One that failed here before is in both: which
     /// tests failed here is no part of what a result is kept for, and another worktree may take it over.
     listed: BTreeSet<String>,
+    /// How many units of the short list run and why these, for a reader.
+    said: String,
 }
 
 impl Selection {
@@ -236,24 +261,176 @@ impl Selection {
 
     fn since(ctx: &Context, part: Part, base: Option<&str>) -> Result<Self> {
         let change = Change::load(ctx, base)?;
-        let mut edited = BTreeSet::new();
-        for file in change
-            .files
-            .iter()
-            .filter(|it| it.status != Status::Deleted)
-        {
-            edited.extend(units_in(ctx, part, &file.path)?);
-        }
+        let mut edited = declared(ctx, part, &change)?;
         let mut listed = listed(ctx, part)?;
         listed.retain(|unit| !edited.contains(unit));
+        let whole = listed.len();
+        let choice = Choice::of(ctx, part, &change)?;
+        if let Choice::Touching { night, files, .. } = &choice {
+            let core = core(&TestRules::load(ctx)?, part);
+            listed.retain(|unit| {
+                // A unit the night did not see can run anything.
+                core.contains(unit) || night.touched(unit, files).is_none_or(|lines| lines > 0)
+            });
+        }
         edited.extend(open_failures::units(ctx, part)?);
-        Ok(Self { edited, listed })
+        let said = choice.said(part, listed.len(), whole);
+        Ok(Self {
+            edited,
+            listed,
+            said,
+        })
     }
+}
+
+/// What a change runs of the short list.
+enum Choice {
+    /// All of it, for this reason.
+    Whole(String),
+    /// The core and the units that ran a line of `files` in `night`.
+    Touching {
+        night: Arc<Coverage>,
+        files: BTreeSet<String>,
+        /// Changed code the night has no lines of. It is new, only declares, or no test runs it, so it
+        /// reaches a test through the rest of the change. Code that is found without a reference, such as a
+        /// generated registration, is missed here and runs with the whole list on GitHub.
+        unseen: Vec<String>,
+    },
+}
+
+/// The harness and CI have tests of their own, and a merge runs every part with them.
+const PROVEN_APART: [&str; 2] = ["xtask/", ".github/"];
+
+/// The sources of `services` that shape the build of the others: the protocol and the included builds.
+const SHAPES_THE_BUILD: [&str; 3] = [
+    "services/protocol/",
+    "services/build-logic/",
+    "services/imprint/",
+];
+
+/// Whether `path` is code the tests of `part` run, so the lines of a night can say who runs it.
+fn is_code(part: Part, path: &str) -> bool {
+    match part {
+        Part::Kotlin => {
+            path.starts_with("services/")
+                && (path.ends_with(".kt") || path.ends_with(".java"))
+                && !SHAPES_THE_BUILD.iter().any(|it| path.starts_with(it))
+        }
+        Part::Panel => path.starts_with("panel/") && path.ends_with(".dart"),
+    }
+}
+
+impl Choice {
+    fn of(ctx: &Context, part: Part, change: &Change) -> Result<Self> {
+        match Coverage::pinned(ctx)? {
+            Some(night) => Self::by(ctx, part, change, night),
+            None => Ok(Self::Whole("no recorded night chooses from it".to_owned())),
+        }
+    }
+
+    fn by(ctx: &Context, part: Part, change: &Change, night: Arc<Coverage>) -> Result<Self> {
+        let step = graph::CHECKS
+            .iter()
+            .find(|step| step.name == listed_step(part))
+            .context("the short list has no step")?;
+        let (mut files, mut unseen) = (BTreeSet::new(), Vec::new());
+        for file in &change.files {
+            let path = file.path.to_string_lossy();
+            if !step.reads_file(&path) || PROVEN_APART.iter().any(|it| path.starts_with(it)) {
+                continue;
+            }
+            if !is_code(part, &path) {
+                return Ok(Self::Whole(format!(
+                    "{path} is no code a night can follow, but can change what the tests do"
+                )));
+            }
+            let names: Vec<String> = [Some(&file.path), file.from.as_ref()]
+                .into_iter()
+                .flatten()
+                .map(|name| name.to_string_lossy().into_owned())
+                .collect();
+            let ran = night.with_lines(&names);
+            // A test runs because it was edited.
+            let is_test = || -> Result<bool> {
+                Ok(file.status != Status::Deleted && !units_in(ctx, part, &file.path)?.is_empty())
+            };
+            if ran.is_empty() && !is_test()? {
+                unseen.push(path.into_owned());
+            }
+            files.extend(ran);
+        }
+        if files.is_empty() && !unseen.is_empty() {
+            return Ok(Self::Whole(format!(
+                "no test ran {} in the night of {}, so nothing says what the change reaches",
+                named(&unseen),
+                night.night
+            )));
+        }
+        Ok(Self::Touching {
+            night,
+            files,
+            unseen,
+        })
+    }
+
+    fn said(&self, part: Part, run: usize, whole: usize) -> String {
+        match self {
+            Self::Whole(why) => format!("{part}: all {whole} units of the short list run: {why}."),
+            Self::Touching { night, unseen, .. } => {
+                let mut said = format!(
+                    "{part}: {run} of {whole} units of the short list run: the core and what ran the \
+                     changed code in the night of {}.",
+                    night.night
+                );
+                if !unseen.is_empty() {
+                    said.push_str(&format!(
+                        " No lines there, so counted through the rest of the change: {}.",
+                        named(unseen)
+                    ));
+                }
+                said
+            }
+        }
+    }
+}
+
+/// The first of `files`, and how many more there are.
+fn named(files: &[String]) -> String {
+    const SHOWN: usize = 5;
+    let shown = files[..files.len().min(SHOWN)].join(", ");
+    match files.len().saturating_sub(SHOWN) {
+        0 => shown,
+        more => format!("{shown} and {more} more"),
+    }
+}
+
+/// The tests `step` runs from the short list, or none when it runs no short list.
+pub fn chosen(ctx: &Context, step: &str, base: Option<&str>) -> Result<Option<BTreeSet<String>>> {
+    let Some(part) = Part::ALL
+        .into_iter()
+        .find(|part| listed_step(*part) == step)
+    else {
+        return Ok(None);
+    };
+    Ok(Some(Selection::since(ctx, part, base)?.listed))
+}
+
+/// The units in the files `change` adds or edits.
+fn declared(ctx: &Context, part: Part, change: &Change) -> Result<BTreeSet<String>> {
+    let mut units = BTreeSet::new();
+    for file in change
+        .files
+        .iter()
+        .filter(|it| it.status != Status::Deleted)
+    {
+        units.extend(units_in(ctx, part, &file.path)?);
+    }
+    Ok(units)
 }
 
 /// Every unit of `part` that `ready` runs for the change since `base`.
 pub fn selected(ctx: &Context, part: Part, base: &str) -> Result<BTreeSet<String>> {
-    let Selection { edited, listed } = Selection::since(ctx, part, Some(base))?;
+    let Selection { edited, listed, .. } = Selection::since(ctx, part, Some(base))?;
     Ok(edited.into_iter().chain(listed).collect())
 }
 
@@ -292,12 +469,7 @@ pub fn units_in(ctx: &Context, part: Part, path: &Path) -> Result<Vec<String>> {
 /// The units on the short list of `part`, with the core ones a person added since the last night. A
 /// unit this change removed is left out unless it is core, which its missing test then says.
 fn listed(ctx: &Context, part: Part) -> Result<BTreeSet<String>> {
-    let rules = TestRules::load(ctx)?;
-    let core: BTreeSet<String> = rules
-        .core_tests(part)
-        .into_iter()
-        .map(|test| test.unit.clone())
-        .collect();
+    let core = core(&TestRules::load(ctx)?, part);
     let list = ShortList::load(ctx)?;
     let mut units: BTreeSet<String> = decide::units(list.places(part))
         .into_iter()
@@ -309,6 +481,14 @@ fn listed(ctx: &Context, part: Part) -> Result<BTreeSet<String>> {
     }
     units.extend(core);
     Ok(units)
+}
+
+fn core(rules: &TestRules, part: Part) -> BTreeSet<String> {
+    rules
+        .core_tests(part)
+        .into_iter()
+        .map(|test| test.unit.clone())
+        .collect()
 }
 
 /// Every unit of `part` in the working tree.
@@ -348,7 +528,10 @@ pub fn has_open_failures(ctx: &Context, step: &str) -> Result<bool> {
 pub fn edited(ctx: &Context, part: Part, log: &File) -> Result<()> {
     let known = known_units(ctx, part)?;
     open_failures::forget_gone(ctx, part, |unit| known.contains(unit))?;
-    run_units(ctx, part, &Selection::of(ctx, part)?.edited, log)
+    // Without a whole selection, which first reads what the night recorded.
+    let mut units = declared(ctx, part, &Change::load(ctx, None)?)?;
+    units.extend(open_failures::units(ctx, part)?);
+    run_units(ctx, part, &units, log)
 }
 
 /// The step that runs the short list of `part`.

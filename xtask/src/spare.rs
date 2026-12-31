@@ -21,10 +21,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::lock::{self, HELD_BY_PARENT, HeavyTurn};
 use crate::measured::Ran;
-use crate::night::history::{History, Lines};
+use crate::night::history::History;
 use crate::process::{self, Group};
 use crate::results::Quarantine;
 use crate::review::change::{Change, git};
+use crate::short_list::coverage::Coverage;
 use crate::short_list::{Part, TestId};
 use crate::unit_tests::{self, Cases, Request};
 use crate::{CommandExt as _, Context, generate, graph, open_failures, ready};
@@ -48,15 +49,11 @@ struct Wish {
     served: bool,
 }
 
-/// Wishes for the tests `ready` left out, and starts the runner. Does nothing while no night has recorded
-/// which tests touch which files.
+/// Wishes for the tests `ready` left out, and starts the runner.
 pub fn leave(ctx: &Context) -> Result<()> {
     let Some(shared) = &ctx.shared else {
         return Ok(());
     };
-    if History::Branch(ctx).nights()?.is_empty() {
-        return Ok(());
-    }
     let wish = Wish {
         worktree: ctx.root.clone(),
         commit: snapshot(ctx)?,
@@ -208,6 +205,11 @@ pub fn run(ctx: &Context) -> Result<()> {
         .open(&path)?;
     // Asked again after letting go, for a wish whose runner found this one still there.
     while next(&folder)?.is_some() && lock::try_lock(&one, &path)? {
+        // The runner brings the newest night here, which chooses from the short list too, so no `ready`
+        // waits for it. The wishes stay until there is one.
+        if History::fetched(ctx).nights()?.is_empty() {
+            return Ok(());
+        }
         while let Some(wish) = next(&folder)? {
             let log = unit_tests::log(&folder.join("spare.log"))?;
             if let Err(error) = checkout(ctx, &folder)
@@ -311,19 +313,11 @@ struct Batch {
 
 /// The tests that touch the change checked out in `at` and that `ready` did not run.
 fn work(at: &Context, base: &str) -> Result<Vec<Batch>> {
-    let history = History::Branch(at);
-    // The last night can have ended before it recorded anything.
-    let mut recorded = None;
-    for night in history.nights()?.into_iter().rev().take(7) {
-        let lines = history.lines(night)?;
-        if !lines.is_empty() {
-            recorded = Some((lines, history.facts(night)?));
-            break;
-        }
-    }
-    let Some((lines, facts)) = recorded else {
+    let at = &at.choosing_by(History::tip(at)?);
+    let (Some(commit), Some(coverage)) = (&at.history, Coverage::pinned(at)?) else {
         return Ok(Vec::new());
     };
+    let facts = History::Commit(at, commit).facts(coverage.night)?;
     let mut millis: BTreeMap<&str, u64> = BTreeMap::new();
     for (unit, facts) in facts.values().flat_map(|section| &section.units) {
         *millis.entry(unit).or_default() += facts.tests.values().map(|it| it.millis).sum::<u64>();
@@ -340,7 +334,7 @@ fn work(at: &Context, base: &str) -> Result<Vec<Batch>> {
         let ran = ready::selected(at, part, base)?;
         let mut left = ready::known_units(at, part)?;
         left.retain(|unit| !ran.contains(unit));
-        batches.extend(batches_of(part, &left, &lines, &millis, &changed));
+        batches.extend(batches_of(part, &left, &coverage, &millis, &changed));
     }
     Ok(batches)
 }
@@ -350,19 +344,14 @@ fn work(at: &Context, base: &str) -> Result<Vec<Batch>> {
 fn batches_of(
     part: Part,
     units: &BTreeSet<String>,
-    lines: &Lines,
+    coverage: &Coverage,
     millis: &BTreeMap<&str, u64>,
     changed: &BTreeSet<String>,
 ) -> Vec<Batch> {
     let mut touching: Vec<(f64, u64, &String)> = units
         .iter()
         .filter_map(|unit| {
-            let touched: usize = lines
-                .get(unit)?
-                .iter()
-                .filter(|(source, _)| changed.contains(*source))
-                .map(|(_, lines)| lines.len())
-                .sum();
+            let touched = coverage.touched(unit, changed)?;
             let millis = millis.get(unit.as_str()).copied().unwrap_or(0).max(1);
             (touched > 0).then_some((touched as f64 / millis as f64, millis, unit))
         })
@@ -513,6 +502,7 @@ impl Runs for OnMachine<'_> {
 mod tests {
     use super::*;
     use crate::measured::Broken;
+    use crate::night::history::Lines;
     use crate::test_support::TempRoot;
 
     fn wish(root: &TempRoot, commit: &str) -> Wish {
@@ -596,7 +586,7 @@ mod tests {
         let batches = batches_of(
             Part::Kotlin,
             &names(&["quick", "slow", "long", "elsewhere", "never recorded"]),
-            &lines,
+            &Coverage::of("2026-12-30".parse().unwrap(), lines),
             &millis,
             &names(&["changed.kt"]),
         );
@@ -667,24 +657,9 @@ mod tests {
         root.commit("start");
         let base = root.git(&["rev-parse", "HEAD"]).trim().to_owned();
 
-        // What the last night recorded, on its branch.
-        let night = "2026-12-30".parse().unwrap();
-        let history = root.dir(".xtask/history");
-        let lines = files
-            .iter()
-            .map(|file| {
-                let ran = BTreeMap::from([("panel/lib/a.dart".to_owned(), vec![1])]);
-                (file.clone(), ran)
-            })
-            .collect();
-        History::Checkout(&history)
-            .save_lines(night, &lines)
-            .unwrap();
-        root.git(&["checkout", "--quiet", "--orphan", "history"]);
-        root.git(&["--work-tree=.xtask/history", "add", "--all"]);
-        root.git(&["commit", "--quiet", "-m", "night"]);
-        root.git(&["update-ref", "refs/remotes/origin/test-history", "HEAD"]);
-        root.git(&["checkout", "--quiet", "--force", "--detach", &base]);
+        let ran: [(&str, &[&str]); 3] =
+            [0, 1, 2].map(|at| (files[at].as_str(), ["panel/lib/a.dart"].as_slice()));
+        root.record_night(&ran);
 
         root.write("panel/lib/a.dart", "new\n");
         let commit = snapshot(&root.ctx).unwrap();

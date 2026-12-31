@@ -19,6 +19,7 @@ use crate::digest::{Digest, Entry, Stamp};
 use crate::e2e::E2eArgs;
 use crate::graph::{Area, Run, Step, When};
 use crate::hooks::commit_msg::Scopes;
+use crate::night::history::History;
 use crate::results::{
     Artifact, ArtifactKind, Attempt, AttemptPolicy, Failure, LossCause, Outcome, PartEnd, PartKind,
     Quarantine, RunEnd, TestCase, TestRun,
@@ -46,6 +47,7 @@ impl TempRoot {
             shared: None,
             sources: None,
             base: None,
+            history: None,
             launcher: &[],
         };
         Self { dir, ctx }
@@ -110,6 +112,34 @@ impl TempRoot {
     /// Records an empty commit with `message` on the checked out branch.
     pub fn commit(&self, message: &str) {
         self.git(&["commit", "--quiet", "--allow-empty", "-m", message]);
+    }
+
+    /// Records that a night saw each unit run line 1 of its files, as the fetched test history, and
+    /// returns that commit. The checkout stays as it is.
+    pub fn record_night(&self, ran: &[(&str, &[&str])]) -> String {
+        let lines = ran
+            .iter()
+            .map(|(unit, files)| {
+                let files = files.iter().map(|file| ((*file).to_owned(), vec![1]));
+                ((*unit).to_owned(), files.collect())
+            })
+            .collect();
+        let branch = TempRoot::new();
+        branch.git(&["init", "--quiet"]);
+        History::Checkout(&branch.path(""))
+            .save_lines("2026-12-30".parse().unwrap(), &lines)
+            .unwrap();
+        branch.git(&["add", "."]);
+        branch.commit("chore: night");
+        self.git(&[
+            "fetch",
+            "--quiet",
+            &branch.path("").display().to_string(),
+            "+HEAD:refs/remotes/origin/test-history",
+        ]);
+        self.git(&["rev-parse", "origin/test-history"])
+            .trim()
+            .to_owned()
     }
 
     /// A new root holding a checkout of `branch` of this repository, through a `file://` remote

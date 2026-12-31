@@ -32,8 +32,8 @@ use crate::results::{self, Attempt, AttemptPolicy, Failure, Outcome, RunEnd, Tes
 use crate::short_list::Part;
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::{
-    CommandExt as _, Context, components, database, display, docs, generate, gitops, panel, ready,
-    review, services, unit_tests,
+    CommandExt as _, Context, HISTORY, components, database, display, docs, generate, gitops,
+    panel, ready, review, services, unit_tests,
 };
 
 /// How many trailing log lines a failure prints.
@@ -1054,6 +1054,10 @@ fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
         .stdin(Stdio::null())
         .stdout(file.try_clone()?)
         .stderr(file);
+    match &ctx.history {
+        Some(commit) => command.env(HISTORY, commit),
+        None => command.env_remove(HISTORY),
+    };
     let mut group = Group::spawn(&mut command)
         .with_context(|| format!("{} did not start; is the devenv shell active?", step.name))?;
     let status = group.wait(None)?;

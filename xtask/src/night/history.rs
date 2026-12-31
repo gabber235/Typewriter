@@ -96,6 +96,8 @@ pub struct ListChange {
 pub enum History<'a> {
     Checkout(&'a Path),
     Branch(&'a Context),
+    /// The branch as it was at a commit.
+    Commit(&'a Context, &'a str),
 }
 
 impl<'a> History<'a> {
@@ -115,6 +117,15 @@ impl<'a> History<'a> {
         Self::Branch(ctx)
     }
 
+    /// The commit the fetched branch is at, or none when this machine never fetched it.
+    pub fn tip(ctx: &Context) -> Result<Option<String>> {
+        if !exists(ctx, BRANCH)? {
+            return Ok(None);
+        }
+        let commit = git(ctx, &["rev-parse", BRANCH]).output_text()?;
+        Ok(Some(commit.trim().to_owned()))
+    }
+
     /// Every night, oldest first.
     pub fn nights(&self) -> Result<Vec<Date>> {
         let names: Vec<String> = match self {
@@ -127,12 +138,8 @@ impl<'a> History<'a> {
             },
             // No night has run yet.
             Self::Branch(ctx) if !exists(ctx, BRANCH)? => Vec::new(),
-            Self::Branch(ctx) => git(ctx, &["ls-tree", "--name-only", BRANCH, "nights/"])
-                .output_text()?
-                .lines()
-                .filter_map(|path| path.strip_prefix("nights/"))
-                .map(str::to_owned)
-                .collect(),
+            Self::Branch(ctx) => nights_at(ctx, BRANCH)?,
+            Self::Commit(ctx, commit) => nights_at(ctx, commit)?,
         };
         let mut nights: Vec<Date> = names.iter().filter_map(|name| name.parse().ok()).collect();
         nights.sort();
@@ -196,12 +203,8 @@ impl<'a> History<'a> {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
                 Err(error) => Err(error).with_context(|| format!("cannot read {path}")),
             },
-            Self::Branch(ctx) => {
-                let output = git(ctx, &["cat-file", "blob", &format!("{BRANCH}:{path}")])
-                    .output()
-                    .context("cannot start git")?;
-                Ok(output.status.success().then_some(output.stdout))
-            }
+            Self::Branch(ctx) => read_at(ctx, BRANCH, path),
+            Self::Commit(ctx, commit) => read_at(ctx, commit, path),
         }
     }
 
@@ -219,6 +222,22 @@ impl<'a> History<'a> {
             .and_then(|mut file| file.write_all(bytes))
             .with_context(|| format!("cannot write {}", path.display()))
     }
+}
+
+fn nights_at(ctx: &Context, reference: &str) -> Result<Vec<String>> {
+    Ok(git(ctx, &["ls-tree", "--name-only", reference, "nights/"])
+        .output_text()?
+        .lines()
+        .filter_map(|path| path.strip_prefix("nights/"))
+        .map(str::to_owned)
+        .collect())
+}
+
+fn read_at(ctx: &Context, reference: &str, path: &str) -> Result<Option<Vec<u8>>> {
+    let output = git(ctx, &["cat-file", "blob", &format!("{reference}:{path}")])
+        .output()
+        .context("cannot start git")?;
+    Ok(output.status.success().then_some(output.stdout))
 }
 
 /// Whether `reference` is a commit here.

@@ -15,7 +15,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::graph::Step;
 use crate::review::change::{self, git};
-use crate::{CommandExt as _, Context, generate, lock};
+use crate::{CommandExt as _, Context, generate, lock, ready};
 
 /// How long a result is kept. Older ones say little: the machine around them changed too.
 const KEPT: Duration = Duration::from_secs(14 * 24 * 60 * 60);
@@ -25,8 +25,8 @@ const KEPT: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 pub struct Inputs(BTreeMap<String, String>);
 
 impl Inputs {
-    /// What `step` reads now: the files of its area, the generated sources and, for the project
-    /// rules, the commit they compare with. A commit does not change it, since it moves no file.
+    /// What `step` reads now: the files of its area, the generated sources, for the project rules the
+    /// commit they compare with, and for a short list the tests chosen from it. A commit does not change it, since it moves no file.
     pub fn of(ctx: &Context, step: &Step) -> Result<Self> {
         Self::against(ctx, step, None)
     }
@@ -70,6 +70,11 @@ impl Inputs {
         files.extend(hash(ctx, loose)?);
         if step.judges_change {
             files.insert("the base commit".to_owned(), change::base(ctx, base)?);
+        }
+        // The same files can choose other tests, by another night or without one.
+        if let Some(units) = ready::chosen(ctx, step.name, base)? {
+            let units: Vec<String> = units.into_iter().collect();
+            files.insert("the chosen tests".to_owned(), units.join("\n"));
         }
         Ok(Self(files))
     }

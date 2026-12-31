@@ -1,4 +1,5 @@
 use super::*;
+use crate::proof::Inputs;
 use crate::short_list::TestId;
 use crate::test_support::{TempRoot, refusal};
 
@@ -69,6 +70,156 @@ fn new_and_edited_tests_run_apart_from_the_list_and_what_is_gone_does_not() {
     let selection = Selection::of(&root.ctx, Part::Panel).unwrap();
     assert!(selection.edited.contains("panel/test/listed_test.dart"));
     assert!(!selection.listed.contains("panel/test/listed_test.dart"));
+}
+
+/// [`change`] with three more listed tests, two of which ran `panel/lib/a.dart` and `panel/lib/b.dart` at
+/// night and one that no night has seen. Its context chooses by that night.
+fn recorded() -> (TempRoot, Context) {
+    let root = change();
+    let mut list = String::new();
+    for name in ["a", "b", "new"] {
+        root.write(&format!("panel/test/{name}_test.dart"), "");
+        root.write(&format!("panel/lib/{name}.dart"), "");
+        list.push_str(&format!(
+            "[[panel]]\nunit = \"panel/test/{name}_test.dart\"\nmillis = 1\nrule = \"breadth\"\n\
+             why = \"w\"\nsince = \"2026-12-30\"\n"
+        ));
+    }
+    root.write("harness/short-list.toml", &list);
+    root.write("panel/pubspec.yaml", "");
+    root.write("services/runtime/realm/src/main/kotlin/A.kt", "");
+    root.write("backend/access/a.rs", "");
+    root.git(&["add", "."]);
+    root.commit("feat: list");
+    root.git(&["update-ref", "refs/remotes/origin/features/v1", "HEAD"]);
+    let night = root.record_night(&[
+        ("panel/test/a_test.dart", &["panel/lib/a.dart"]),
+        ("panel/test/b_test.dart", &["panel/lib/b.dart"]),
+        (":realm A", &["services/runtime/realm/src/main/kotlin/A.kt"]),
+    ]);
+    let ctx = root.ctx.choosing_by(Some(night));
+    (root, ctx)
+}
+
+/// The listed units of the panel that no person named, by the name of their file.
+fn chosen(ctx: &Context) -> Vec<String> {
+    let core = TestRules::load(ctx).unwrap();
+    let core: BTreeSet<&str> = core
+        .core_tests(Part::Panel)
+        .iter()
+        .map(|test| test.unit.as_str())
+        .collect();
+    let listed = Selection::of(ctx, Part::Panel).unwrap().listed;
+    assert!(core.iter().all(|unit| listed.contains(*unit)), "the core");
+    listed
+        .iter()
+        .filter(|unit| !core.contains(unit.as_str()))
+        .map(|unit| {
+            let name = unit.strip_prefix("panel/test/").unwrap();
+            name.strip_suffix("_test.dart").unwrap().to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn of_the_list_only_what_ran_the_changed_code_runs_and_what_no_night_saw() {
+    let (root, ctx) = recorded();
+    root.write("panel/lib/a.dart", "edit");
+    assert_eq!(chosen(&ctx), ["a", "new"]);
+
+    // A test runs by itself, and the harness, CI, documents and other parts have checks of their own.
+    for elsewhere in [
+        "panel/test/more_test.dart",
+        "panel/README.md",
+        "backend/access/a.rs",
+        "services/runtime/realm/src/main/kotlin/A.kt",
+        "xtask/src/graph.rs",
+        ".github/workflows/ci.yml",
+    ] {
+        root.write(elsewhere, "edit");
+    }
+    assert_eq!(chosen(&ctx), ["a", "new"]);
+
+    root.git(&["mv", "panel/lib/b.dart", "panel/lib/moved.dart"]);
+    assert_eq!(chosen(&ctx), ["a", "b", "new"], "by its old name");
+}
+
+#[test]
+fn code_without_lines_counts_through_what_the_change_touches_beside_it() {
+    let (root, ctx) = recorded();
+    root.write("panel/lib/unseen.dart", "new");
+    let alone = Selection::of(&ctx, Part::Panel).unwrap();
+    assert_eq!(
+        chosen(&ctx),
+        ["a", "b", "new"],
+        "nothing says what it reaches"
+    );
+    assert!(
+        alone.said.contains("panel/lib/unseen.dart"),
+        "{}",
+        alone.said
+    );
+
+    root.write("panel/lib/a.dart", "edit");
+    let beside = Selection::of(&ctx, Part::Panel).unwrap();
+    assert_eq!(chosen(&ctx), ["a", "new"]);
+    assert!(
+        beside.said.contains("panel/lib/unseen.dart"),
+        "{}",
+        beside.said
+    );
+}
+
+#[test]
+fn the_whole_list_runs_for_what_is_no_code_but_changes_how_the_code_behaves() {
+    for cause in [
+        "panel/pubspec.yaml",
+        "panel/assets/icon.svg",
+        "skir-src/editor/v1/a.skir",
+        "services/protocol/generate.ts",
+        "devenv.nix",
+        "harness/quarantine.toml",
+    ] {
+        let (root, ctx) = recorded();
+        root.write("panel/lib/a.dart", "edit");
+        root.write(cause, "edit");
+        assert_eq!(chosen(&ctx), ["a", "b", "new"], "{cause}");
+        let said = Selection::of(&ctx, Part::Panel).unwrap().said;
+        assert!(said.contains(cause), "{said}");
+    }
+    assert!(is_code(
+        Part::Kotlin,
+        "services/runtime/realm/src/main/kotlin/A.kt"
+    ));
+    assert!(!is_code(
+        Part::Kotlin,
+        "services/build-logic/src/main/kotlin/A.kt"
+    ));
+}
+
+#[test]
+fn the_whole_list_runs_without_a_night_as_on_github() {
+    let (root, ctx) = recorded();
+    root.write("panel/lib/a.dart", "edit");
+    assert_eq!(chosen(&ctx.choosing_by(None)), ["a", "b", "new"]);
+}
+
+#[test]
+fn a_result_of_some_of_the_list_never_counts_for_others_of_it() {
+    let (root, some) = recorded();
+    root.write("panel/lib/a.dart", "edit");
+    let step = |name| graph::CHECKS.iter().find(|it| it.name == name).unwrap();
+    let fingerprint = |ctx: &Context, name| Inputs::of(ctx, step(name)).unwrap().fingerprint();
+    let whole = some.choosing_by(None);
+    assert_ne!(
+        fingerprint(&some, "panel:short-list"),
+        fingerprint(&whole, "panel:short-list")
+    );
+    assert_eq!(
+        fingerprint(&some, "panel:analyze"),
+        fingerprint(&whole, "panel:analyze"),
+        "it runs no listed test"
+    );
 }
 
 /// Another worktree with the same files takes over the result of the list, and knows nothing of a failure

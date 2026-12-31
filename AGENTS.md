@@ -18,14 +18,16 @@
   support. Run them directly, not inside `try`.
 - `cargo xtask ready` answers whether the change can be handed in, and names the first thing to fix. It
   fixes the style, merges the newest base, compiles, and runs your new and edited tests, what failed here
-  before and the short list. Only `READY` counts. It covers the files as they are at that moment.
+  before, the core tests and what of the short list ran the code you changed. It says how many and why.
+  Only `READY` counts. It covers the files as they are at that moment.
 - `cargo xtask try "<question>" -- <command>` runs anything else, to answer one question.
 - These are the only ways to run tests or a build. They wait for their turn on this shared machine, so
   start them in the background, one at a time. Never stop another run, and never write a script that
   queues, retries or judges them.
 - Do not commit or edit while `ready` runs. Editing while it waits is fine.
-- GitHub repeats `ready` on a clean machine and adds the key journeys. The night runs everything in full
-  and finds the merge that broke a test. `cargo xtask test --night <date>/<n>` repeats what it found.
+- GitHub repeats `ready` on a clean machine with the whole short list and adds the key journeys. The night
+  runs everything in full and finds the merge that broke a test. `cargo xtask test --night <date>/<n>`
+  repeats what it found.
 - The night writes `harness/short-list.toml`. Only the maintainer changes `harness/test-rules.toml` and
   `harness/quarantine.toml`.
 

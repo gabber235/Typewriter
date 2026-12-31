@@ -3,7 +3,9 @@
 //!
 //! [`rules`] reads the limits and core promises a person wrote, [`decide`] is the pure function from
 //! those and the measured facts to the next list, and [`file`] is the list as it is committed.
+//! [`coverage`] says which units a change touches.
 
+pub mod coverage;
 pub mod decide;
 pub mod file;
 pub mod lines;
