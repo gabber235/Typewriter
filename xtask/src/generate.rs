@@ -901,6 +901,19 @@ mod tests {
     }
 
     #[test]
+    fn the_kotlin_steps_generate_without_flutter_and_the_example_realm() {
+        let names = selection(&crate::graph::sources(&[
+            crate::graph::Area::Services,
+            crate::graph::Area::RealmScale,
+        ]))
+        .unwrap()
+        .iter()
+        .map(|it| it.name)
+        .collect::<Vec<_>>();
+        assert_eq!(names, ["protocol", "sdk-fixtures", "frame-vectors"]);
+    }
+
+    #[test]
     fn a_selection_runs_the_generators_it_names_and_those_they_build_on_and_no_others() {
         let names =
             |generators: &[&Generator]| generators.iter().map(|it| it.name).collect::<Vec<_>>();
