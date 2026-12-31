@@ -87,7 +87,6 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.harness.v1.wire.GameMode
 import skirout.harness.v1.wire.KeyboardKey
 import skirout.kernel.v1.resource_id.ResourceId
-import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
 // Each requirement's content is live on the shared Paper's Realm before its body begins.
@@ -600,9 +599,8 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         "a player who does nothing is told each time the offer everyone shares rotates on its schedule",
         content =
             listOf(
-                // Shared content stays live for the whole run, and this schedule would then never rest. The changed form
-                // slows it down, because the Realm refuses to delete a schedule while one of its moments runs.
-                mutableContent("s5-market") { copy ->
+                // Shared content stays live for the whole run, and this schedule would then never rest.
+                mutableContent("s5-market") {
                     val names =
                         pages.staticPage("market") {
                             listOf("offer", "sign").associateWith { variable ->
@@ -624,7 +622,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                 }
                             elements.calendarEventEntry("rotate") {
                                 name("rotate")
-                                schedule(FixedInterval(if (copy.changed) 1.days else 1.seconds))
+                                schedule(FixedInterval(1.seconds))
                                 changes(Var.Computed(boundFormula("offer = if (offer == \"bow\") \"sword\" else \"bow\"", names)))
                                 triggers(listOf(linkTo(written)))
                             }
@@ -656,8 +654,6 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
             player sees chat("On sale now: sword")
             player sees chat("On sale now: bow")
         }
-
-        content.single().change()
     }
 
     requirement(

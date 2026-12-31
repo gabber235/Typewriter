@@ -23,10 +23,12 @@ for name, file_name in [
     ("exampleRealmTroubledReview", "troubled-review.bin"),
     ("exampleRealmStarts", "starts.bin"),
     ("exampleRealmAnswers", "answers.json"),
+    ("exampleRealmSources", "sources.json"),
     ("exampleRealmConformanceCatalog", "conformance-catalog.bin"),
     ("exampleRealmConformanceState", "conformance-state.bin"),
     ("exampleRealmConformanceStarts", "conformance-starts.bin"),
     ("exampleRealmConformanceAnswers", "conformance-answers.json"),
+    ("exampleRealmConformanceSources", "conformance-sources.json"),
 ]:
     # Every test compiles and loads this file, so its size is time for each of them.
     content = gzip.compress((args.directory / file_name).read_bytes(), 9, mtime=0)

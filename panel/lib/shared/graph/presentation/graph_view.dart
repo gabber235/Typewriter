@@ -609,6 +609,8 @@ class _GraphView extends HookConsumerWidget {
           boxStart.value = toScene(at);
         }
       },
+      // What arrives during the gesture does not take the canvas over either.
+      onInteractionUpdate: (_) => viewport.hold(),
       onInteractionEnd: (_) {
         if (box.value != null) return finishBox();
         boxStart.value = null;

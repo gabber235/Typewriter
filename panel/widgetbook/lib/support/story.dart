@@ -28,6 +28,7 @@ class Story extends HookWidget {
     this.presses = const [],
     this.states,
     this.film,
+    this.around,
     super.key,
   });
 
@@ -49,6 +50,10 @@ class Story extends HookWidget {
   /// How long the story moves by itself, for a bar below the panel that goes to
   /// any moment of it.
   final Film? film;
+
+  /// Puts something next to the running panel, such as a list that chooses what
+  /// it shows. It has to keep the panel in the tree.
+  final Widget Function(StoryRun run)? around;
 
   /// How often the running services of a story report in, well within the time
   /// the panel lets one be silent. A story may stay open for hours.
@@ -111,8 +116,11 @@ class Story extends HookWidget {
       });
       return reports.cancel;
     }, [world]);
+    final pressing = useMemoized(GlobalKey<PressedAtStartState>.new, [
+      identity,
+    ]);
     Widget panelOver(World world) => PressedAtStart(
-      key: ValueKey(identity),
+      key: around == null ? ValueKey(identity) : pressing,
       presses: presses,
       child: StoryKeyboard(child: PanelStage.world(world, at: at)),
     );
@@ -128,6 +136,7 @@ class Story extends HookWidget {
     if (world == null) return const SizedBox.expand();
     final panel = panelOver(world);
     final stage = switch (states) {
+      _ when around != null => around!(StoryRun._(world, panel, pressing)),
       final states? => Column(
         children: [
           Expanded(child: panel),
@@ -153,6 +162,27 @@ class Story extends HookWidget {
       ),
     );
   }
+}
+
+/// The panel of a [Story] while it runs, for what stands around it.
+final class StoryRun {
+  const StoryRun._(this.world, this.panel, this._pressing);
+
+  final World world;
+  final Widget panel;
+  final GlobalKey<PressedAtStartState> _pressing;
+
+  /// The panel as it stands, or null before its first frame.
+  Element? get shown => _pressing.currentContext as Element?;
+
+  /// Makes [presses] in the panel, after those it still has to make.
+  void press(List<Press> presses) => _pressing.currentState?.press(presses);
+
+  /// Whether it still has presses to make.
+  bool get isPressing => _pressing.currentState?.waiting.isNotEmpty ?? false;
+
+  /// Leaves out the presses it still has to make.
+  void stopPressing() => _pressing.currentState?.stop();
 }
 
 /// Knobs that choose the traits of a [Story].

@@ -3,7 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::Write as _;
+use std::io::{Read, Write as _};
+use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 use std::time::SystemTime;
@@ -68,6 +69,7 @@ pub fn in_this_group(command: &mut Command) -> Result<ExitStatus> {
 
 pub fn run(ctx: &Context, request: &Request, log: &File, launch: Launch) -> Result<Report> {
     let since = SystemTime::now();
+    let start = log.metadata()?.len();
     let mut commands = commands(ctx, request)?;
     let mut trouble = None;
     let mut ran = Vec::new();
@@ -92,18 +94,15 @@ pub fn run(ctx: &Context, request: &Request, log: &File, launch: Launch) -> Resu
         }
     }
     if request.part == Part::Kotlin {
-        ran = measured::kotlin(ctx, since)?;
-        // Gradle does not repeat a task whose files are the same, and leaves its earlier report.
-        if trouble.is_none() && !missing(request.units, &ran).is_empty() {
-            let known: BTreeSet<String> = ran.iter().map(|it| it.test.unit.clone()).collect();
-            ran.extend(
-                measured::kotlin(ctx, SystemTime::UNIX_EPOCH)?
-                    .into_iter()
-                    .filter(|it| {
-                        request.units.contains(&it.test.unit) && !known.contains(&it.test.unit)
-                    }),
-            );
-        }
+        let mut said = Vec::new();
+        ReadFrom(log, start)
+            .read_to_end(&mut said)
+            .context("cannot read what Gradle said; the log is not open for reading")?;
+        ran = measured::kotlin(
+            ctx,
+            since,
+            &unchanged_tasks(&String::from_utf8_lossy(&said)),
+        )?;
     }
     let every = match request.units.is_empty() {
         true => ready::known_units(ctx, request.part)?,
@@ -128,6 +127,40 @@ pub fn run(ctx: &Context, request: &Request, log: &File, launch: Launch) -> Resu
         trouble,
         missing,
     })
+}
+
+/// The tasks Gradle did not repeat since their files are the same. Their earlier reports hold for this run,
+/// and no other old report does.
+fn unchanged_tasks(said: &str) -> Vec<&str> {
+    said.lines()
+        .filter_map(|line| {
+            let task = line.trim().strip_prefix("> Task ")?;
+            task.strip_suffix(" UP-TO-DATE")
+                .or_else(|| task.strip_suffix(" FROM-CACHE"))
+        })
+        .collect()
+}
+
+/// A log from a place on, without moving where the next line is written.
+struct ReadFrom<'a>(&'a File, u64);
+
+impl Read for ReadFrom<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.0.read_at(buffer, self.1)?;
+        self.1 += read as u64;
+        Ok(read)
+    }
+}
+
+/// A new log that [`run`] can also read.
+pub fn log(path: &Path) -> Result<File> {
+    File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(path)
+        .with_context(|| format!("cannot create {}", path.display()))
 }
 
 fn missing<'a>(units: &'a BTreeSet<String>, ran: &[Ran]) -> Vec<&'a str> {
@@ -338,7 +371,7 @@ mod tests {
     use super::*;
     use crate::measured::Broken;
     use crate::short_list::rules::tests::with_core;
-    use crate::test_support::TempRoot;
+    use crate::test_support::{TempRoot, fake_gradlew};
 
     fn units<const N: usize>(units: [&str; N]) -> BTreeSet<String> {
         units.map(str::to_owned).into()
@@ -362,6 +395,52 @@ mod tests {
                 display(&tool.command).replace(&root.path("").display().to_string(), "/repo/")
             })
             .collect()
+    }
+
+    #[test]
+    fn an_old_report_counts_only_when_gradle_says_its_task_is_unchanged() {
+        let root = TempRoot::new();
+        root.write(
+            "services/settings.gradle.kts",
+            "includeProject(\"realm\", \"runtime/realm\")\n",
+        );
+        let report = |task: &str, class: &str| {
+            root.write(
+                &format!("services/{task}/TEST-suite_{class}.xml"),
+                &format!(
+                    "<testsuite><testcase name=\"works\" classname=\"suite_{class}\" time=\"1\"/></testsuite>"
+                ),
+            );
+        };
+        report("runtime/realm/build/test-results/testGroup1", "a.Same");
+        // Of a task that is no longer part of the run, and of a project only another command includes.
+        report("runtime/realm/build/test-results/test", "a.Gone");
+        report("testing/oldest-paper/build/test-results/test", "a.Paper");
+        fake_gradlew(
+            &root,
+            "sleep 0.1; mkdir -p runtime/realm/build/test-results/testGroup2
+             cd runtime/realm/build/test-results
+             sed s/a.Same/a.New/g testGroup1/*.xml > testGroup2/TEST-suite_a.New.xml
+             echo '> Task :realm:testGroup1 UP-TO-DATE'; echo '> Task :realm:testGroup2'",
+        );
+        // Written before the run, as those of an earlier one are.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+
+        let units = units([":realm a.Same", ":realm a.New", ":realm a.Gone"]);
+        let log = log(&root.path("log")).unwrap();
+        let report = run(
+            &root.ctx,
+            &request(Part::Kotlin, &units),
+            &log,
+            &in_this_group,
+        )
+        .unwrap();
+        let ran: Vec<&str> = report.ran.iter().map(|it| it.test.unit.as_str()).collect();
+        assert_eq!(ran, [":realm a.New", ":realm a.Same"]);
+        assert_eq!(
+            report.missing.as_deref(),
+            Some("no test ran in :realm a.Gone")
+        );
     }
 
     #[test]

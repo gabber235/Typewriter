@@ -14,6 +14,8 @@
 ## Checking
 
 - `cargo xtask test <file>...` runs the tests you work on, with `--name <text>` for one case.
+- `cargo xtask e2e game --only <id>` runs a game test, and `cargo xtask e2e oldest-paper` the oldest Paper we
+  support. Run them directly, not inside `try`.
 - `cargo xtask ready` answers whether the change can be handed in, and names the first thing to fix. It
   fixes the style, merges the newest base, compiles, and runs your new and edited tests, what failed here
   before and the short list. Only `READY` counts. It covers the files as they are at that moment.
