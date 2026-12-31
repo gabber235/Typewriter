@@ -8,7 +8,6 @@ import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.published
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
-import com.typewritermc.events.EventKey
 import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.Param
 import com.typewritermc.events.RuleInput
@@ -51,7 +50,7 @@ val StoredSourceSubjectsTest by testSuite {
     }
 
     test("a stored value that belongs to an entry is followed once for all of them, also while nobody is here") {
-        val query = AboutEntryShape.queries(EventKey(null, StoredSubscription("about-entry"))).single()
+        val query = AboutEntryShape.queries(null).single()
 
         query shouldBe Place(AboutEntryShape.declaration, emptyMap(), ValuePath.root)
     }

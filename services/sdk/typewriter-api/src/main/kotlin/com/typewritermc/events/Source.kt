@@ -1,6 +1,8 @@
 package com.typewritermc.events
 
+import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.TypewriterRecordContract
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
@@ -35,9 +37,12 @@ interface Source<E : Event, S : Any> : EnginePart {
 
     /**
      * An event of [subscription] to ask a live writer with before the source raised one, for a source whose event says
-     * only that time passed. Null when an event means something happened.
+     * only that time passed. Null when an event means something happened. [resource] is what [EventKey.resource] is.
      */
-    fun first(subscription: S): E? = null
+    fun first(
+        subscription: S,
+        resource: ResourceIdentity<Entry>?,
+    ): E? = null
 
     /** Starts producing into [sink]; the engine tells the returned [Serving] which keys to serve, starting with none. */
     fun open(sink: Sink<E>): Serving<S>
@@ -46,23 +51,31 @@ interface Source<E : Event, S : Any> : EnginePart {
 /** An open [Source], as the engine keeps it: told each net change of its keys, closed when none is left. */
 interface Serving<S : Any> : AutoCloseable {
     /**
-     * The keys the source serves changed: it starts serving [opened] and stops serving [closed]. Each call is one net
-     * change, so a key is never in both, a key opened is not served yet and a key closed was served.
+     * What the source serves changed: it stops serving [closed], and from now on it serves each key of [toServe] with that
+     * subscription. Such a key is new, or one it serves already whose entry was published with other content. That is still
+     * the same key: what the source counted or remembers for it goes on, unless the new content says otherwise, and a job
+     * it runs for the key takes the place of the one before. Each call is one net change, so a key is never in both, and a
+     * key closed was served.
      */
     fun changed(
-        opened: Set<EventKey<S>>,
-        closed: Set<EventKey<S>>,
+        toServe: Map<EventKey, S>,
+        closed: Set<EventKey>,
     )
 }
 
 /**
  * One key of a source: the [subject] an occurrence is for, null for an event without one, and the [subscription] it was
- * emitted for, [Unit] for a plain event. The same key is what a handler's demand names across engines.
+ * emitted for, [Unit] for a plain event. A published entry is known here by its [ResourceIdentity], so it keeps its key
+ * when a creator edits it. The same key is what a handler's demand names across engines.
  */
-data class EventKey<out S : Any>(
+data class EventKey(
     val subject: Identity?,
-    val subscription: S,
-)
+    val subscription: Any,
+) {
+    /** The published entry that the subscription is, or null for an object. An event of this key passes it on. */
+    @Suppress("UNCHECKED_CAST")
+    val resource: ResourceIdentity<Entry>? get() = subscription as? ResourceIdentity<Entry>
+}
 
 /**
  * Where a source hands each occurrence, with the player whose own doing it is as its origin, or null when it is nobody's.
@@ -85,6 +98,12 @@ interface Sink<E : Event> {
 @TypewriterRecordContract
 interface SubscribedEvent<S : Any> : Event {
     val subscription: S
+
+    /**
+     * The published entry that [subscription] is, as [EventKey.resource] gives it. An event of a source with entry
+     * subscriptions overrides it: the event is for the entry it names, as that is published by the time its rules run.
+     */
+    val resource: ResourceIdentity<Entry>? get() = null
 }
 
 /**

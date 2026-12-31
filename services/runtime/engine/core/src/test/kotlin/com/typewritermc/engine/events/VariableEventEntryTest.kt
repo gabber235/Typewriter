@@ -57,11 +57,13 @@ val VariableEventEntryTest by testSuite {
             val portable =
                 values.mapValues { (name, value) ->
                     val chains = checkNotNull(content.chains)
-                    PortableValue.serializer.toJsonCode(chains.portable(ResourceIdentity<Entry>(ResourceId("hundred")), name, value))
+                    PortableValue.serializer.toJsonCode(
+                        checkNotNull(chains.portable(ResourceIdentity<Entry>(ResourceId("hundred")), name, value)),
+                    )
                 }
 
             for (refused in listOf(null, "The wall is full")) {
-                changed.fire(VariableChanged(event, alex, refused, portable))
+                changed.fire(VariableChanged(event, ResourceIdentity<Entry>(ResourceId("hundred")), alex, refused, portable))
                 events.tick()
                 events.tick()
             }
@@ -98,7 +100,7 @@ val VariableEventEntryTest by testSuite {
                     ).content(),
                 )
 
-                repeat(3) { changed.fire(VariableChanged(event, player)) }
+                repeat(3) { changed.fire(VariableChanged(event, ResourceIdentity<Entry>(ResourceId("sold")), player)) }
                 repeat(5) { events.tick() }
 
                 reached.names shouldContainExactlyInAnyOrder listOf("count", "announce", "cheer").flatMap { name -> List(3) { name } }

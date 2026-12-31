@@ -1,6 +1,7 @@
 package com.typewritermc.extensions.basic.paper
 
 import com.destroystokyo.paper.event.server.ServerTickStartEvent
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.paper.PaperEvents
 import com.typewritermc.engine.paper.protagonist
 import com.typewritermc.events.EventKey
@@ -12,6 +13,7 @@ import com.typewritermc.extensions.basic.events.PlayerJoin
 import com.typewritermc.extensions.basic.events.Tick
 import com.typewritermc.extensions.basic.events.TickSchedule
 import com.typewritermc.extensions.basic.events.TickSubscription
+import com.typewritermc.identity.ResourceIdentity
 import io.papermc.paper.event.player.AsyncChatEvent
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.event.player.PlayerJoinEvent
@@ -45,22 +47,22 @@ class TickSource(
     override val subscription: KClass<TickSubscription> = TickSubscription::class
 
     /** A tick says only that time passed, so a live value read between two ticks need not wait for the next. */
-    override fun first(subscription: TickSubscription): Tick<*> = Tick(subscription)
+    override fun first(
+        subscription: TickSubscription,
+        resource: ResourceIdentity<Entry>?,
+    ): Tick<*> = Tick(subscription, resource)
 
     override fun open(sink: Sink<Tick<*>>): Serving<TickSubscription> {
         val schedule = TickSchedule()
         val listening =
             paper.listen(ServerTickStartEvent::class, ignoreCancelled = false) { tick ->
-                schedule.started(tick.tickNumber.toLong()).forEach { sink.decide(Tick(it), null) }
+                schedule.started(tick.tickNumber.toLong()).forEach { sink.decide(it, null) }
             }
         return object : Serving<TickSubscription> {
             override fun changed(
-                opened: Set<EventKey<TickSubscription>>,
-                closed: Set<EventKey<TickSubscription>>,
-            ) {
-                closed.forEach { schedule.closed(it.subscription) }
-                opened.forEach { schedule.opened(it.subscription) }
-            }
+                toServe: Map<EventKey, TickSubscription>,
+                closed: Set<EventKey>,
+            ) = schedule.changed(toServe, closed)
 
             override fun close() = listening.close()
         }
