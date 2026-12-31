@@ -226,6 +226,42 @@ void main() {
     expect(status, "Kind changed");
   });
 
+  testWidgets("a kind change the Realm rejects shows the refusal", (
+    tester,
+  ) async {
+    var committed = false;
+    await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        Scaffold(
+          body: AuthoredTypeArgumentEditor(
+            selection: selectionOfDefinition(testTypeId("Variable")),
+            catalog: _variableOfReward,
+            preview: (_) async =>
+                skir.PreviewTypeArgumentChangeResponse.wrapRejectedError([
+                  (skir.ValueProblem.defaultInstance.toMutable()
+                        ..code = "reward_amount_in_use")
+                      .toFrozen(),
+                ]),
+            commit: (_) async {
+              committed = true;
+              return const EditStageResult.unchanged();
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text("Choose"));
+    await tester.pumpAndSettle();
+    await TypeChooserDriver(tester).choose("CoinReward");
+    await tester.tap(find.widgetWithText(Button, "See what changes"));
+    await tester.pumpAndSettle();
+
+    expect(find.text("reward_amount_in_use"), findsOneWidget);
+    expect(committed, isFalse);
+  });
+
   testWidgets("persists one chosen argument while another stays Unfilled", (
     tester,
   ) async {

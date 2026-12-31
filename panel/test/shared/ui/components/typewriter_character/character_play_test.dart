@@ -30,6 +30,22 @@ void main() {
     expect(_difference(await _look(straight), await _look(cut)), lessThan(0.1));
   });
 
+  test("cutting from loading to failed holds still at the cut and moves "
+      "smoothly a frame later", () async {
+    final play = playing(TypewriterAct.loading);
+    await _run(play, 47);
+    final before = await _look(play);
+
+    play.perform(TypewriterAct.failed);
+    final atCut = await _look(play);
+    expect(_difference(before, atCut), 0);
+
+    play.advance(_frame);
+    final step = _difference(atCut, await _look(play));
+    expect(step, greaterThan(0));
+    expect(step, lessThan(18));
+  });
+
   test("it hops on top of what it does", () async {
     // The plug and the wall stay in sight.
     final pressed = playing(TypewriterAct.reconnecting);

@@ -53,4 +53,41 @@ void main() {
 
     expect(panel.shows("Test Display"), isFalse);
   });
+
+  testWidgets("insert, move and resize chips stay readable in both themes", (
+    tester,
+  ) async {
+    final brightness = ValueNotifier(Brightness.light);
+    addTearDown(brightness.dispose);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        ValueListenableBuilder(
+          valueListenable: brightness,
+          builder: (_, value, _) =>
+              Theme(data: buildTheme(value), child: const ModeDisplayWidget()),
+        ),
+      ),
+    );
+
+    for (final value in Brightness.values) {
+      brightness.value = value;
+      await tester.pump();
+      for (final (mode, label) in [
+        (const InsertMode(), "INSERT"),
+        (const GraphMoveMode(), "MOVE"),
+        (GraphResizeMode(), "RESIZE"),
+      ]) {
+        await panel.enterMode(mode);
+        final paragraph = tester.paragraphOf(label);
+        final ink = paragraph.text.style!.color!;
+        final background = paintedBackgroundBehind(paragraph);
+        expect(
+          wcagContrast(background, ink),
+          greaterThanOrEqualTo(4.5),
+          reason: "$label in ${value.name}",
+        );
+      }
+    }
+  });
 }
