@@ -41,7 +41,7 @@ internal data class UseFindings(
         val at = ValueLocation.of(resource).field(BookUse::book.name)
         val name = called(book)
         return when {
-            !isReused(book) -> {
+            bookRunningByItself(resource) != null -> {
                 listOf(
                     ContentFinding(
                         code = "book_not_reusable",
@@ -76,6 +76,13 @@ internal data class UseFindings(
             at = ValueLocation.of(resource).field(BookUse::page.name),
         )
     }
+}
+
+/** The book that [use] is of when that book runs by itself, so nothing can use it. [UseFindings] says so at the use. */
+context(reads: RealmReads)
+internal fun bookRunningByItself(use: ResourceId): ResourceId? {
+    if (bookOf(use) == null) return null
+    return targets(use, BookUses.id).singleOrNull()?.takeUnless { isReused(it) }
 }
 
 /**

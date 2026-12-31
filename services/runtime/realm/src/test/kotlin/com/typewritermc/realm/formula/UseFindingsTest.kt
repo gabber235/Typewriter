@@ -17,11 +17,13 @@ import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.chain.USE_VALUES
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.library.BookImport
 import com.typewritermc.library.FilledPerUse
 import com.typewritermc.library.Imports
 import com.typewritermc.library.Reusable
+import com.typewritermc.library.ReusableDefinition
 import com.typewritermc.library.Reuse
 import com.typewritermc.library.ReuseOnceDefinition
 import com.typewritermc.library.book
@@ -34,6 +36,9 @@ import com.typewritermc.library.outlet
 import com.typewritermc.library.required
 import com.typewritermc.library.reuse
 import com.typewritermc.library.title
+import com.typewritermc.realm.testing.Blocker
+import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.blockers
 import com.typewritermc.realm.testing.delete
 import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.errorsOn
@@ -60,12 +65,15 @@ import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RecordPayload
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.kernel.v1.resource_id.ResourceId as SkirResourceId
 
 /** What a creator reads about a use of a book that cannot be used like this, and about reaching into a reusable book. */
 val UseFindingsTest by testSuite {
@@ -258,6 +266,100 @@ val UseFindingsTest by testSuite {
         }
     }
 
+    /** A gate that two uses fill in, the first of which also connects its outlet to the inlet of the second. */
+    val filledIn =
+        setup("filled-in") {
+            library {
+                val links = listType(LinkDefinition.id.use())
+                val (inside, gate) =
+                    books.book("gate") {
+                        val width =
+                            pages.staticPage("state") {
+                                elements.definition<Int>("width", intUse) {
+                                    name("width")
+                                    value(Var.Value(3))
+                                }
+                            }
+                        reuse(Reusable(filled = listOf(FilledPerUse(Ref(width.id)))))
+                        pages.sequencePage("inside") {
+                            val sequence = handle
+                            val outlet =
+                                this@book.points.outlet("opened") {
+                                    name("opened")
+                                    page = sequence
+                                    placement = GraphPlacement()
+                                    connects(Type(links))
+                                }
+                            val open = elements.step("open", next = listOf(Link(Ref(outlet.id))))
+                            val inlet =
+                                this@book.points.inlet("open_it") {
+                                    name("open_it")
+                                    page = sequence
+                                    placement = GraphPlacement()
+                                    leadsTo = open
+                                }
+                            Triple(width.id, outlet.id, inlet.id)
+                        } to handle
+                    }
+                val (width, outlet, inlet) = inside
+                books.book("city") {
+                    imports(Imports(books = listOf(BookImport(Ref(gate.id)))))
+                    pages.sequencePage("story") {
+                        val given = filled(width, intUse, Var.Value(5))
+                        val south = elements.use("south", gate, useOf(given))
+                        val behind = listOf(Link(Ref(south.id, inlet = inlet)))
+                        val north = elements.use("north", gate, useOf(given, connected(outlet, links, behind)))
+                        FilledIn(gate.id.toSkir(), width.toSkir(), inlet.toSkir(), north.id.toSkir(), south.id.toSkir())
+                    }
+                }
+            }
+        }
+
+    test("each use of a book that runs by itself says only that, keeps what it filled in, and blocks publishing") {
+        withSetup(filledIn, catalog = chainCatalog) { made ->
+            val uses = listOf(made.north, made.south)
+            uses.flatMap { errorCodesOn(it) }.shouldBeEmpty()
+            val before = uses.map { record(it) }
+
+            commit(made.runsByItself(this)).shouldBeCommitted()
+
+            uses.map { errorCodesOn(it) } shouldBe uses.map { listOf("book_not_reusable") }
+            uses.map { record(it) } shouldBe before
+            blockers() shouldContainAll uses.map { Blocker(it.value, "book_not_reusable") }
+        }
+    }
+
+    test("a value for something its book stopped asking for is named while that book is reusable") {
+        withSetup(filledIn, catalog = chainCatalog) { made ->
+            commit(made.asksForNothing(this)).shouldBeCommitted()
+
+            errorCodesOn(made.south) shouldBe listOf("value_mismatch")
+            errorsOn(made.south).single().primary shouldBe made.widthAt(made.south)
+        }
+    }
+
+    test("a value for something that is gone is still named when its book runs by itself") {
+        withSetup(filledIn, catalog = chainCatalog) { made ->
+            commit(made.asksForNothing(this)).shouldBeCommitted()
+            commit(delete(made.width)).shouldBeCommitted()
+            commit(made.runsByItself(this)).shouldBeCommitted()
+
+            errorCodesOn(made.south) shouldContainExactlyInAnyOrder listOf("book_not_reusable", "value_mismatch")
+            errorsOn(made.south).single { it.code == "value_mismatch" }.primary shouldBe made.widthAt(made.south)
+        }
+    }
+
+    test("a broken link inside a value is still named when its book runs by itself") {
+        withSetup(filledIn, catalog = chainCatalog) { made ->
+            commit(delete(made.inlet)).shouldBeCommitted()
+            errorCodesOn(made.north) shouldContain "inlet_missing"
+
+            commit(made.runsByItself(this)).shouldBeCommitted()
+
+            errorCodesOn(made.north) shouldContainExactlyInAnyOrder listOf("book_not_reusable", "inlet_missing")
+        }
+    }
+
     test("a book cannot use itself through another one") {
         withSetup(city(gateUsesCastle = true), catalog = chainCatalog) { named ->
             errorCodesOn(named.getValue("gate in castle").toSkir()) shouldContain "book_uses_itself"
@@ -329,4 +431,22 @@ val UseFindingsTest by testSuite {
                 mapOf("emptied" to listOf("outlet_unconnected"))
         }
     }
+}
+
+/** What a test changes and reads of a [gate] and its two uses, [north] and [south]. */
+private data class FilledIn(
+    val gate: SkirResourceId,
+    val width: SkirResourceId,
+    val inlet: SkirResourceId,
+    val north: SkirResourceId,
+    val south: SkirResourceId,
+) {
+    fun runsByItself(realm: RealmFixture): EditIntent = reuse(realm.encoder.encode(ReuseOnceDefinition.id.use(), Reuse.Once))
+
+    fun asksForNothing(realm: RealmFixture): EditIntent = reuse(realm.encoder.encode(ReusableDefinition.id.use(), Reusable()))
+
+    fun widthAt(use: SkirResourceId): ValueLocation = ValueLocation.of(use).field(USE_VALUES).field(width.value)
+
+    private fun reuse(value: DataValue): EditIntent =
+        EditIntent.createSetValue(at = ValueLocation.of(gate).field("reuse"), value = value)
 }
