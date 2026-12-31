@@ -53,21 +53,37 @@ interface VariableSubscriber<T> : Entry {
 @TypewriterType(id = "1e30d356ff0e42debb8cd4616c8677c7")
 sealed interface RunsWhen {
     /** The variable reads as something else, because of a save or of an override. A save an override hides is no change. */
-    @TypewriterDisplay(name = "It reads differently", description = "A save or an override changes what the variable reads as.")
+    @TypewriterDisplay(
+        name = "It reads differently",
+        description = "A save or an override changes what the variable reads as.",
+        icon = "mdi:swap-horizontal",
+    )
     data object ReadsDifferently : RunsWhen
 
     /** A change is saved, whatever the overrides make of it. */
-    @TypewriterDisplay(name = "A save changes it", description = "Something is saved, whatever overrides make of it.")
+    @TypewriterDisplay(
+        name = "A save changes it",
+        description = "Something is saved, whatever overrides make of it.",
+        icon = "mdi:content-save-outline",
+    )
     data object Saved : RunsWhen
 
     /** [override] starts to be in force, or without one the first of any does. */
-    @TypewriterDisplay(name = "An override begins", description = "The variable was as saved, and now an override changes it.")
+    @TypewriterDisplay(
+        name = "An override begins",
+        description = "The variable was as saved, and now an override changes it.",
+        icon = "mdi:layers-plus",
+    )
     data class OverrideBegins(
         val override: Ref<ChosenOverrides.Event, VariableOverride<*>>? = null,
     ) : RunsWhen
 
     /** [override] is in force no longer, or without one the last of any is not. */
-    @TypewriterDisplay(name = "An override ends", description = "The last override ended, and the variable is as saved again.")
+    @TypewriterDisplay(
+        name = "An override ends",
+        description = "The last override ended, and the variable is as saved again.",
+        icon = "mdi:layers-remove",
+    )
     data class OverrideEnds(
         val override: Ref<ChosenOverrides.Event, VariableOverride<*>>? = null,
     ) : RunsWhen

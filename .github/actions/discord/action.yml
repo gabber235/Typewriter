@@ -40,6 +40,7 @@ runs:
         else
           # From a file, so the address is in no process list.
           printf 'url = "%s"\n' "$DISCORD_NIGHT_WEBHOOK" \
-            | curl -fsS --retry 3 --config - -H 'Content-Type: application/json' --data-binary "@$MESSAGE" \
+            | curl -fsS --retry 3 --config - --url-query with_components=true \
+                -H 'Content-Type: application/json' --data-binary "@$MESSAGE" \
             || echo "::warning::Discord did not take the message."
         fi

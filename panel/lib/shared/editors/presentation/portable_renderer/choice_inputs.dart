@@ -242,7 +242,9 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
               value: choice.id,
               label: choice.label,
               enabled: available(choice.id),
-              note: _controlString(override?.disabledReason, scope),
+              note: available(choice.id)
+                  ? null
+                  : _controlString(override?.disabledReason, scope),
               content: override?.content == null
                   ? null
                   : PortablePresentationNodeRenderer(

@@ -7,15 +7,18 @@ import com.typewritermc.authoring.edit.isWithin
 import com.typewritermc.authoring.edit.problemsInOrder
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.unavailableType
+import com.typewritermc.formula.chain.USE_VALUES
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.realm.authoring.FaultyLinksOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.bookOf
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.DerivedFailure
 import com.typewritermc.types.catalog.Unavailability
 import com.typewritermc.types.catalog.contentOwner
 import com.typewritermc.types.catalog.misfits
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -60,7 +63,7 @@ internal data class FitOf(
         val uses = all.filter { it.cause is MisfitCause.TypeUnavailable }
         val causes = uses.groupBy { it.unavailableType }.values.map { group -> group.minBy { it.problem.location.path.segments.size } }
         val consequences = all.filter { misfit -> misfit !in uses && uses.any { misfit.problem.location.isWithin(it.problem.location) } }
-        val shown = causes + (all - uses.toSet() - consequences.toSet())
+        val shown = causes + (all - uses.toSet() - consequences.toSet() - filledInForNothing(all).toSet())
         val misfits =
             shown.distinct().map { misfit ->
                 val related = uses.filter { misfit in causes && it.unavailableType == misfit.unavailableType && it != misfit }
@@ -69,6 +72,25 @@ internal data class FitOf(
         val stored = storedValues(resource)
         return misfits + stored.refused + serverFindings(resource, stored.onServers)
     }
+
+    /**
+     * The values among [all] that this use gives to a book that runs by itself. Such a book asks for nothing, which
+     * [UseFindings] already says at the use, so these are only its consequence. A value for something that is not in that
+     * book has no field for another reason, and stays.
+     */
+    context(reads: RealmReads)
+    private fun filledInForNothing(all: List<Misfit>): List<Misfit> {
+        val given = all.mapNotNull { misfit -> misfit.givenTo()?.let { misfit to it } }.ifEmpty { return emptyList() }
+        val book = bookRunningByItself(resource) ?: return emptyList()
+        return given.filter { (_, part) -> bookOf(part) == book }.map { (misfit, _) -> misfit }
+    }
+}
+
+/** The part of a used book that this gives a value to, when it is a whole such value without a field for it. */
+private fun Misfit.givenTo(): ResourceId? {
+    val path = problem.location.path
+    if (cause != MisfitCause.Undeclared || path.segments.size != 2 || path.rootField() != USE_VALUES) return null
+    return (path.segments.last() as? PathSegment.FieldWrapper)?.let { ResourceId(value = it.value.name) }
 }
 
 /**

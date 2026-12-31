@@ -88,6 +88,7 @@ export "stand_in.dart";
 export "state_switch.dart";
 export "status_button.dart";
 export "status_indicator.dart";
+export "steady_place.dart";
 export "steady_tickers.dart";
 export "steps_aside.dart";
 export "surface.dart";

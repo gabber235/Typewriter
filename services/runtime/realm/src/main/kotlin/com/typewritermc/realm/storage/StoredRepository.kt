@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -159,6 +160,9 @@ internal class StoredRepository(
 ) {
     private val mutableUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val updates: Flow<Unit> = mutableUpdates
+
+    /** The only schedules that may start a moment, or null while every one may. */
+    @Volatile private var startable: Set<String>? = null
     private val mutableOutcomes =
         MutableSharedFlow<StoredOutcome>(extraBufferCapacity = 1_024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val outcomes: Flow<StoredOutcome> = mutableOutcomes
@@ -969,16 +973,33 @@ internal class StoredRepository(
     /** How many moments each subscription that starts with [prefix] still has to run for, passed or not. */
     fun waiting(prefix: String): Map<String, Int> = database.inPreviewTransaction { it.waiting(prefix) }
 
-    /** How many moments each subscription that starts with [prefix] is running for now. */
-    fun running(prefix: String): Map<String, Int> = database.inPreviewTransaction { it.running(prefix) }
+    /** Starts no moment of a schedule outside [kept] while [block] runs. Only this realm knows, so a restart ends it. */
+    suspend fun <T> holdSchedules(
+        kept: Set<String>,
+        block: suspend () -> T,
+    ): T {
+        startable = kept
+        return try {
+            block()
+        } finally {
+            startable = null
+        }
+    }
+
+    /** Whether no schedule outside [kept] is running a moment, said at once and again after each change. */
+    fun schedulesRest(kept: Set<String>): Flow<Boolean> =
+        mutableUpdates.onSubscription { emit(Unit) }.map {
+            (database.inPreviewTransaction { transaction -> transaction.running(CalendarSubscription.PREFIX) }.keys - kept).isEmpty()
+        }
 
     /** The next moment of each of [subscriptions] that has one. */
     fun slots(subscriptions: Set<String>): Map<String, StoredSlot> = database.inPreviewTransaction { it.slots(subscriptions) }
 
     /**
      * Moves a schedule of [publication] on from what it [held] to [next], as one change, and starts the work of the moment
-     * that [passed]. Nothing happens and it gives false when someone else moved it, another publication was selected, or
-     * the work of an earlier moment is not done, so that it is still due once that is.
+     * that [passed]. Nothing happens and it gives false when someone else moved it, another publication was selected, its
+     * event is about to go ([holdSchedules]), or the work of an earlier moment is not done, so that it is still due once
+     * that is.
      */
     fun advance(
         publication: String,
@@ -989,6 +1010,8 @@ internal class StoredRepository(
         database
             .inTransaction { transaction ->
                 val subscription = next.deadline.subscription
+                // Read inside the transaction, so whoever holds a schedule and then looks sees every moment that started.
+                if (startable?.contains(subscription) == false) return@inTransaction false
                 if (transaction.record("stored_state", "publication").string("value") != publication) return@inTransaction false
                 if (transaction.slots(setOf(subscription))[subscription] != held) return@inTransaction false
                 if (passed != null && transaction.busy(subscription)) return@inTransaction false

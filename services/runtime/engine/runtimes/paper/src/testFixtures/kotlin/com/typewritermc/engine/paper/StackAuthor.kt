@@ -16,13 +16,13 @@ import com.typewritermc.protocol.transport.RealmActorRouteScope
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.RealmServiceRouteScope
 import com.typewritermc.protocol.transport.generated.authoringEditCommit
-import com.typewritermc.protocol.transport.generated.authoringPublicationQuery
 import com.typewritermc.protocol.transport.generated.authoringPublish
 import com.typewritermc.protocol.transport.generated.storedCommit
 import com.typewritermc.protocol.transport.generated.storedFollow
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmWire
 import com.typewritermc.realm.testing.RemoteSetupEditor
+import com.typewritermc.realm.testing.publicationView
 import com.typewritermc.services.libs.communicator.contract.UnaryContract
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.setup.Setup
@@ -42,10 +42,7 @@ import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.FieldEditBasis
 import skirout.editor.v1.publication.PublicationStatus
 import skirout.editor.v1.publication.PublicationView
-import skirout.editor.v1.publication.PublicationViewId
 import skirout.editor.v1.publication.PublishAuthoringRequest
-import skirout.editor.v1.publication.QueryPublicationViewRequest
-import skirout.editor.v1.publication.QueryPublicationViewResponse
 import skirout.editor.v1.stored.CommitStoredResponse
 import skirout.editor.v1.stored.FollowStoredRequest
 import skirout.editor.v1.stored.FollowStoredResponse
@@ -275,7 +272,7 @@ internal class StackAuthor private constructor(
         while (started.elapsedNow() < PUBLISH_LIMIT) {
             // While the Realm checks, compiles or releases, the review is not settled, so the author reads it again
             // after POLL. A blocked or unavailable review fails at once, so waiting hides no failure.
-            val view = view()
+            val view = publicationView()
             if (view == null) {
                 delay(POLL)
                 continue
@@ -308,22 +305,6 @@ internal class StackAuthor private constructor(
             }
         }
         error("after $PUBLISH_LIMIT the selected publication does not carry the edit; the review reads ${last?.status}")
-    }
-
-    /**
-     * The Realm's current publication review, or null while it moves: a query names the view it expects, the Realm answers
-     * another with its id, and a review that changed on each of [VIEW_QUERIES] queries is still moving.
-     */
-    private suspend fun view(): PublicationView? {
-        var expected = PublicationViewId(value = "")
-        repeat(VIEW_QUERIES) {
-            when (val queried = call(RealmRouteScope::authoringPublicationQuery, QueryPublicationViewRequest(expected = expected))) {
-                is QueryPublicationViewResponse.ViewWrapper -> return queried.value
-                is QueryPublicationViewResponse.ViewChangedErrorWrapper -> expected = queried.value.current
-                else -> error("the Realm answered its publication view query with $queried")
-            }
-        }
-        return null
     }
 
     override suspend fun <Request : Any, Response : Any> call(
@@ -390,9 +371,6 @@ internal class StackAuthor private constructor(
 
         /** How long publishing waits before it reads the review again. */
         private val POLL: Duration = 250.milliseconds
-
-        /** How often a view query follows the review while it keeps changing. */
-        private const val VIEW_QUERIES = 3
     }
 }
 

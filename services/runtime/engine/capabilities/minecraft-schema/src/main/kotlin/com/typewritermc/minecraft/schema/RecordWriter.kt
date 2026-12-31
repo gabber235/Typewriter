@@ -99,6 +99,7 @@ internal class RecordWriter(
         block("sealed interface ${shape.name} {") {
             for (case in cases) {
                 doc(case.note, case.fields)
+                display(case.note, case.icon)
                 dataClass(case.name, case.fields, parent = shape.name) {
                     if (shape is Keyed && case == shape.rest) line(ONLY_UNTESTED)
                 }
@@ -148,6 +149,7 @@ internal class RecordWriter(
 
     private fun Code.component(component: Component) {
         annotated(component.name, component.note, component.fields)
+        display(component.note, component.icon)
         val isObject = component.fields.isEmpty()
         dataClass(component.name, component.fields, parent = "ItemComponent") {
             line("override fun address() = ${if (isObject) "Address" else "Companion"}")
@@ -178,6 +180,15 @@ internal class RecordWriter(
     ) {
         doc(note, fields)
         line("@TypewriterType(id = \"${typeId(name)}\")")
+    }
+
+    /** What a creator reads where they choose this. */
+    private fun Code.display(
+        note: String,
+        icon: String?,
+    ) {
+        val parts = listOfNotNull(note.ifEmpty { null }?.let { "description = \"$it\"" }, icon?.let { "icon = \"$it\"" })
+        if (parts.isNotEmpty()) line("@TypewriterDisplay(${parts.joinToString()})")
     }
 
     private fun Code.doc(

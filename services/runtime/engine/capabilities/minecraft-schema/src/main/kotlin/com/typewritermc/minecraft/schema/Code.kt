@@ -65,6 +65,7 @@ private val OTHER_NAMES =
         "com.typewritermc.engine.minecraft.space.BlockLocation",
         "com.typewritermc.engine.minecraft.text.RichText",
         "com.typewritermc.types.Color",
+        "com.typewritermc.types.TypewriterDisplay",
         "com.typewritermc.types.TypewriterType",
         "kotlin.time.Duration",
         "kotlin.time.Duration.Companion.milliseconds",

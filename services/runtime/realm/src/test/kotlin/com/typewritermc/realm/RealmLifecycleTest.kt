@@ -15,13 +15,31 @@ import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.ProviderOrigin
 import com.typewritermc.discovery.assemble
 import com.typewritermc.discovery.contributionKey
+import com.typewritermc.elements.Entry
+import com.typewritermc.engine.events.calendarEventEntry
+import com.typewritermc.engine.events.changes
+import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.schedule
+import com.typewritermc.engine.pages.Variable
+import com.typewritermc.engine.pages.holds
+import com.typewritermc.engine.pages.name
+import com.typewritermc.engine.pages.sequencePage
+import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.variable
+import com.typewritermc.engine.pages.variableValue
+import com.typewritermc.extensions.basic.time.FixedInterval
+import com.typewritermc.formula.Var
 import com.typewritermc.game.GameDefinition
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ContributionName
 import com.typewritermc.imprint.ContributionSourceId
 import com.typewritermc.imprint.ProducerId
 import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.library.TaxonomyDefinition
+import com.typewritermc.library.book
+import com.typewritermc.library.library
+import com.typewritermc.library.title
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.loader.api.artifact.PublishResult
@@ -32,6 +50,8 @@ import com.typewritermc.loader.api.artifact.SharedArtifactId
 import com.typewritermc.loader.api.artifact.SharedArtifactProvenance
 import com.typewritermc.loader.api.artifact.SharedArtifactRevision
 import com.typewritermc.loader.api.artifact.SharedCatalogRevision
+import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.generated.authoringPublish
 import com.typewritermc.realm.authoring.AuthoringSeed
 import com.typewritermc.realm.catalog.RealmCatalogIncarnation
 import com.typewritermc.realm.catalog.RealmCatalogStore
@@ -40,9 +60,21 @@ import com.typewritermc.realm.catalog.testCatalogIncarnation
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
 import com.typewritermc.realm.operation.PreparationEvaluator
 import com.typewritermc.realm.publication.StagedEngineImplementationSource
+import com.typewritermc.realm.storage.CalendarSubscription
 import com.typewritermc.realm.storage.RealmDatabaseProvider
 import com.typewritermc.realm.storage.SchemaMigrator
+import com.typewritermc.realm.storage.StoredRepository
+import com.typewritermc.realm.storage.address
+import com.typewritermc.realm.storage.encodeTrail
+import com.typewritermc.realm.storage.inTransaction
+import com.typewritermc.realm.storage.startLinks
+import com.typewritermc.realm.storage.transactionAdmission
 import com.typewritermc.realm.testing.RealmCatalog
+import com.typewritermc.realm.testing.RealmWire
+import com.typewritermc.realm.testing.RemoteSetupEditor
+import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.publicationView
 import com.typewritermc.searches.SavedSearchesDefinition
 import com.typewritermc.services.libs.communicator.address.MessageAddress
 import com.typewritermc.services.libs.communicator.client.Communicator
@@ -60,25 +92,35 @@ import com.typewritermc.services.libs.telemetry.mainSpan
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.services.libs.utils.FakeDelayScheduler
 import com.typewritermc.services.libs.utils.RetryPolicy
+import com.typewritermc.setup.setup
+import com.typewritermc.stored.StoredCodec
 import com.typewritermc.testkit.fieldDeclaration
 import com.typewritermc.testkit.origin
 import com.typewritermc.testkit.recordType
+import com.typewritermc.testkit.setup.SetupApplier
+import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.payload
 import com.typewritermc.types.qualified
 import com.typewritermc.types.requireValid
 import com.typewritermc.types.template
+import com.typewritermc.types.toSkir
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.nondeterministic.eventually
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import io.opentelemetry.context.propagation.ContextPropagators
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -91,6 +133,11 @@ import skirout.editor.v1.authoring.RelationProjectionDelta
 import skirout.editor.v1.catalog.CatalogFetchRequest
 import skirout.editor.v1.catalog.CatalogFetchResult
 import skirout.editor.v1.publication.EngineImplementationInputs
+import skirout.editor.v1.publication.PublicationActivationPhase
+import skirout.editor.v1.publication.PublicationCandidateId
+import skirout.editor.v1.publication.PublicationStatus
+import skirout.editor.v1.publication.PublishAuthoringRequest
+import skirout.editor.v1.publication.PublishAuthoringResponse
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
@@ -98,6 +145,7 @@ import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.InputToken
+import skirout.editor.v1.type_catalog.PublicationId
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
@@ -105,7 +153,57 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.kernel.v1.resource_id.ResourceId
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+/** A market whose offer rotates each hour while it is [open], and the ids of its variable and of its event. */
+private fun market(open: Boolean) =
+    setup("market") {
+        library {
+            books.book("market") {
+                title("Market")
+                val rotations =
+                    pages.staticPage("stock") {
+                        elements
+                            .variable<Unit, Int>("rotations", ScalarKind.UNIT.use, intUse) {
+                                name("rotations")
+                                holds(oneValue(intUse, Var.Value(0)))
+                            }.id
+                    }
+                val rotate =
+                    pages.sequencePage("events") {
+                        if (!open) return@sequencePage null
+                        elements
+                            .calendarEventEntry("rotate") {
+                                name("rotate")
+                                schedule(FixedInterval(1.hours))
+                                changes(Var.Computed(boundFormula("rotations += 1", mapOf("rotations" to rotations.toSkir()))))
+                            }.id
+                    }
+                rotations to rotate
+            }
+        }
+    }
+
+/** The candidate that is ready to be published, once everything saved is judged. */
+private suspend fun RealmWire.candidate(): PublicationCandidateId =
+    eventually(20.seconds) {
+        publicationView()
+            ?.status
+            .shouldBeInstanceOf<PublicationStatus.ReadyWrapper>()
+            .value.candidate
+    }
+
+private suspend fun RealmWire.publish(candidate: PublicationCandidateId): PublicationId =
+    call(RealmRouteScope::authoringPublish, PublishAuthoringRequest(candidate = candidate))
+        .shouldBeInstanceOf<PublishAuthoringResponse.ActivatedWrapper>()
+        .value.publication
+
+/** What led to the work that waits. The workers cannot read work with a [trail] that is none, and keep trying. */
+private fun Surreal.setTrail(trail: String) {
+    inTransaction { it.query("UPDATE stored_work SET led = \$trail;", mapOf("trail" to trail)).take(0) }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 val RealmLifecycleTest by testSuite {
@@ -416,6 +514,71 @@ val RealmLifecycleTest by testSuite {
 
             session.transport.activeSubscriptionCount shouldBe 0
             fixture.databaseOpen shouldBe false
+        }
+    }
+
+    test("a Realm that is stopped while a delete waits for a running moment finishes both first") {
+        // A release waits for a moment in real time, which a test on virtual time would skip.
+        withContext(Dispatchers.Default) {
+            val catalog =
+                RealmCatalog(
+                    artifacts = listOf(RealmCatalog.engineCore, RealmCatalog.extension("typewritermc:basic", FixedInterval::class)),
+                )
+            val fixture = RealmLifecycleFixture(this, catalog = catalog.incarnation("lifecycle_stop"))
+            try {
+                val session = fixture.session(1)
+                fixture.messaging.value = session.session
+                fixture.start()
+                val wire = fixture.wire(session)
+                val database = fixture.database
+                val stored = StoredRepository(database)
+                val open = market(open = true)
+                val (rotations, rotate) = open.handles
+                val schedule = CalendarSubscription(ResourceIdentity<Entry>(checkNotNull(rotate))).encoded
+
+                RemoteSetupEditor(wire, catalog.realm + catalog.artifacts).use { editor ->
+                    val author = SetupApplier(editor)
+                    author.apply(open)
+                    val published = wire.publish(wire.candidate())
+                    val waiting = eventually(10.seconds) { stored.slots(setOf(schedule)).values.single() }
+                    author.change(from = open, to = market(open = false))
+                    val candidate = wire.candidate()
+
+                    synchronized(transactionAdmission(database)) {
+                        stored.advance(published.value, waiting, waiting, passed = waiting.deadline.at) shouldBe true
+                        database.setTrail("held")
+                    }
+                    val deleted = async { wire.publish(candidate) }
+                    eventually(4.seconds) {
+                        wire
+                            .publicationView()
+                            ?.status
+                            .shouldBeInstanceOf<PublicationStatus.PublishingWrapper>()
+                            .value.phase shouldBe PublicationActivationPhase.ACTIVATING
+                    }
+
+                    lateinit var left: Pair<Int, String?>
+                    var stock: DataValue? = null
+                    val codec = catalog.activate("reader").lease.let { StoredCodec(it.checked, it.nativeBindings) }
+                    val place = codec.wire(variableValue(ResourceIdentity<Variable<Unit, Int>>(rotations), Unit).place).address()
+                    fixture.beforeDatabaseCloses = {
+                        left = stored.slots(setOf(schedule)).size + stored.work(10).size to stored.publication()
+                        stock = stored.get(place)?.let(DataValue.serializer::fromJson)
+                    }
+                    val stop = launch { fixture.stop() }
+                    // Workers that are stopped before the release are gone by then, and nobody finishes the moment.
+                    delay(500.milliseconds)
+                    database.setTrail(encodeTrail(emptySet()))
+                    eventually(4.seconds) { stored.startLinks(codec) shouldHaveSize 1 }
+
+                    val publication = deleted.await()
+                    stop.join()
+                    left shouldBe (0 to publication.value)
+                    stock shouldBe DataValue.IntegerWrapper("1")
+                }
+            } finally {
+                fixture.close()
+            }
         }
     }
 
