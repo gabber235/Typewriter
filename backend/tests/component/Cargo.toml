@@ -92,26 +92,22 @@ wasmcloud-plugin-surrealdb = { git = "https://github.com/Seamlezz/wasmCloud-host
 [profile.dev]
 debug = 0
 
-# The stack host and the component suite compile every component's wasm on start with Cranelift.
+# The stack host and the component suite spend their time in what they depend on: Cranelift compiles
+# every component's wasm on start, and each case applies its schema to a new in memory SurrealDB.
 # Unoptimized, Cranelift took ten times as long (40 s against 4 s for the eight backend components
-# on a 16 core machine), so the crates it compiles with are optimized even in this dev profile.
-[profile.dev.package.cranelift-assembler-x64]
+# on a 16 core machine) and the 175 component cases 87 s instead of 34 s. So every dependency is
+# optimized even in this dev profile. The first build after a dependency changes pays for it, about
+# half as long again; after that the compiler cache holds them and a new worktree builds as before.
+[profile.dev.package."*"]
 opt-level = 3
-[profile.dev.package.cranelift-bforest]
-opt-level = 3
-[profile.dev.package.cranelift-codegen]
-opt-level = 3
-[profile.dev.package.cranelift-codegen-shared]
-opt-level = 3
-[profile.dev.package.cranelift-entity]
-opt-level = 3
-[profile.dev.package.cranelift-frontend]
-opt-level = 3
-[profile.dev.package.regalloc2]
-opt-level = 3
-[profile.dev.package.wasmparser]
-opt-level = 3
-[profile.dev.package.wasmtime-environ]
-opt-level = 3
-[profile.dev.package.wasmtime-internal-cranelift]
-opt-level = 3
+
+# The backend's crates this workspace takes by path are dependencies to Cargo, but they change
+# with the protocol and the schema, so they compile unoptimized like the members.
+[profile.dev.package.database-schema]
+opt-level = 0
+[profile.dev.package.nats-broker]
+opt-level = 0
+[profile.dev.package.nats-permissions]
+opt-level = 0
+[profile.dev.package.wasmcloud-utils]
+opt-level = 0
