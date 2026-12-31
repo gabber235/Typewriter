@@ -41,6 +41,7 @@ import com.typewritermc.formula.InputValueDefinition
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.VarDefinition
 import com.typewritermc.formula.values.FormulasOf
+import com.typewritermc.identity.IdDefinition
 import com.typewritermc.library.BookFields
 import com.typewritermc.library.BookImport
 import com.typewritermc.library.Imports
@@ -135,6 +136,18 @@ val OverrideFindingsTest by testSuite {
             "double" to Overriding("Faction", "value * 2", field = "field-war_points"),
             "tired" to Overriding("stamina", "value - 1", during = "gate", inside = true),
         ) shouldBe emptyMap()
+    }
+
+    test("in an override of a thing with an Id, the name of its key is that thing itself") {
+        problemsOf(
+            "override-thing",
+            "feared" to Overriding("Party", "value + party.kills", during = "party.kills >= 10", field = "field-bank"),
+            "itself" to Overriding("Party", "value + 1", during = "party.bank > 0", field = "field-bank"),
+        ) shouldBe
+            mapOf(
+                "itself" to
+                    listOf("live_reads_itself" to "This leads back to `Party`, which this override changes, so it has no answer."),
+            )
     }
 
     test("a variable of an imported book can be changed, and a circle through it is refused") {
@@ -238,7 +251,7 @@ val OverrideFindingsTest by testSuite {
                 }
 
             fun variablesFor(override: String) = offered(ValueLocation.of(named.getValue(override), ValuePath.root.field("variable")))
-            variablesFor("outside") shouldBe setOf("gate", "raid", "east", "west", "stamina", "debt", "Faction", "price")
+            variablesFor("outside") shouldBe setOf("gate", "raid", "east", "west", "stamina", "debt", "Faction", "Party", "price")
             variablesFor("inside") shouldBe setOf("stamina", "debt")
 
             val another = ValuePath.root.field("children").item(ItemId(value = "another"))
@@ -586,11 +599,17 @@ private fun siege(
                                 this.name("Faction")
                                 holds(fields(SetupField("war_points", intUse, Var.Value(0)), SetupField("bank", intUse, Var.Value(0))))
                             }
+                        val party =
+                            elements.variable<Any, Any>("Party", ScalarKind.UNIT.use, ScalarKind.UNIT.use) {
+                                keys(keyed("party" to IdDefinition.id.use()))
+                                this.name("Party")
+                                holds(fields(SetupField("kills", intUse, Var.Value(0)), SetupField("bank", intUse, Var.Value(0))))
+                            }
                         elements.definition<Any?>("weary", booleanUse) {
                             this.name("weary")
                             value(input = computed("!raid"))
                         }
-                        switches + mapOf("stamina" to stamina, "debt" to debt, "Faction" to faction, "price" to price)
+                        switches + mapOf("stamina" to stamina, "debt" to debt, "Faction" to faction, "Party" to party, "price" to price)
                     }
                 val act =
                     pages.sequencePage("acts") {

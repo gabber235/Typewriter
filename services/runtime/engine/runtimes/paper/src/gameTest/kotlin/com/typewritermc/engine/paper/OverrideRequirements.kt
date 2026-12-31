@@ -35,6 +35,7 @@ import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.playtest.Button
 import com.typewritermc.playtest.GameCompartment
 import com.typewritermc.playtest.chat
 import com.typewritermc.playtest.held
@@ -133,5 +134,56 @@ val OverrideRequirements by testSuite(compartment = { GameCompartment }) {
         eventually(5.seconds) { player sees held("stick") }
         say("mode")
         eventually(5.seconds) { player sees chat("Playing in Survival") }
+    }
+
+    requirement(
+        "GAME-O2",
+        "a player who tries to put on a helmet an override lent them keeps it in their hand",
+        content =
+            listOf(
+                contentAbout("o2-helmet", PlayerHotbarDefinition.id) { (hotbar) ->
+                    val names =
+                        pages.staticPage("state") {
+                            val dressing =
+                                elements.variable<Protagonist, Boolean>(
+                                    "dressing",
+                                    ProtagonistDefinition.id.use(),
+                                    ScalarKind.BOOLEAN.use,
+                                ) {
+                                    keys(perPlayer)
+                                    name("dressing")
+                                    holds(oneValue(ScalarKind.BOOLEAN.use, Var.Value(false)))
+                                }
+                            mapOf("dressing" to dressing.id.toSkir())
+                        }
+                    pages.sequencePage("dressing") {
+                        elements.eventEntry<PlayerChat>("dress", PlayerChatDefinition.id.use()) {
+                            name("dress")
+                            condition(Var.Computed(Formula("event.message == \"dress\"")))
+                            changes(Var.Computed(boundFormula("dressing = true", names)))
+                        }
+                    }
+                    pages.manifestPage("overrides") {
+                        elements.overrideEntry<Item?>("helmet", ItemDefinition.id.use().nullable()) {
+                            name("helmet")
+                            variable = hotbar.handle
+                            val first = SetupInput(hotbar.keys[1], integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, Var.Value(1))
+                            keys(inputs(first))
+                            during(Var.Computed(boundFormula("dressing", names)))
+                            result(Var.Value(MinecraftItem(ItemType.of("diamond_helmet"))))
+                        }
+                    }
+                },
+            ),
+    ) {
+        standOnFloor()
+        probe.selectSlot(player, 0)
+        say("dress")
+        eventually(5.seconds) { player sees held("diamond_helmet") }
+
+        player.click(Button.RIGHT)
+        // The client puts it on by itself first. By the time a message was typed, the server corrected that.
+        say("still here")
+        eventually(5.seconds) { player sees held("diamond_helmet") }
     }
 }

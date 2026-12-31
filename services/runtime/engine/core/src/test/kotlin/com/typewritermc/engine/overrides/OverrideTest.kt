@@ -7,6 +7,7 @@ import com.typewritermc.engine.audiences.audience
 import com.typewritermc.engine.audiences.audienceParts
 import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EventEntry
+import com.typewritermc.engine.events.EventEntryFields
 import com.typewritermc.engine.events.FormulaEventEntryFields
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.testing.EventHarness
@@ -31,6 +32,7 @@ import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.book
 import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.manifestPage
 import com.typewritermc.engine.values.testing.override
@@ -42,20 +44,24 @@ import com.typewritermc.engine.values.testing.variable
 import com.typewritermc.engine.values.valueAt
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
+import com.typewritermc.events.InteractionContext
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.execution.encodeRow
+import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.IdDefinition
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.BookPages
 import com.typewritermc.library.PageElements
+import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.EvaluatedWrite
 import com.typewritermc.stored.Refused
@@ -63,6 +69,7 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.Type
+import com.typewritermc.types.nullable
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -71,6 +78,7 @@ import skirout.editor.v1.compiled_content.CompiledEdge
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -105,13 +113,14 @@ private class DecidedChanges(
 
 @OptIn(GeneratedSdkApi::class)
 val OverrideTest by testSuite {
-    /** An engine with [resources] on which [saved] is stored and nothing else. */
+    /** An engine with [resources] on which [saved] is stored, what the entry [ran] made and nothing else. */
     class Reading(
         vararg resources: PublishedResource,
         edges: List<CompiledEdge> = emptyList(),
         vigor: Double = 20.0,
         vigorOfSam: Double = 20.0,
         saved: Map<String, Any> = emptyMap(),
+        ran: String? = null,
     ) : AutoCloseable {
         private val beats = Beats()
         private val writer = VigorWriter(alex to vigor, sam to vigorOfSam)
@@ -126,9 +135,18 @@ val OverrideTest by testSuite {
             fun address(id: String) = variableValue(ResourceIdentity<Variable<Unit, Any>>(ResourceId(id)), Unit).place
 
             fun place(id: String): StoredPlace = codec.wire(address(id))
+            val made =
+                ran?.let { entry ->
+                    val call = Changes(entry, ValuePath.serializer.toJsonCode(EventEntryFields.changes.path), emptyMap())
+                    val nothing = StoredView(emptyMap(), emptyMap(), 0, ready = true)
+                    codec.probe(codec.encode(call), nothing, WriteRun.first(Instant.EPOCH), content.values).changes
+                }
+            val rows =
+                saved.mapKeys { (id) -> address(id) } + made.orEmpty().mapValues { (_, row) -> checkNotNull(row) }
+            val asked = variables.flatMapTo(hashSetOf()) { id -> listOf(place(id), place(id).copy(keys = emptyList())) }
             events.stored(
-                variables.flatMapTo(hashSetOf()) { id -> listOf(place(id), place(id).copy(keys = emptyList())) },
-                saved.entries.associate { (id, value) -> place(id) to codec.encodeRow(content.values.execution, address(id), value) },
+                asked + rows.keys.map(codec::wire),
+                rows.entries.associate { (at, value) -> codec.wire(at) to codec.encodeRow(content.values.execution, at, value) },
             )
         }
 
@@ -157,6 +175,7 @@ val OverrideTest by testSuite {
 
         suspend fun later(by: Duration) {
             events.clock += by
+            events.second()
             beat()
         }
 
@@ -228,7 +247,7 @@ val OverrideTest by testSuite {
         Reading(
             variable("shop_open", int, 1, shop),
             override("everywhere", "shop_open", int, formula("value + 1")),
-            override("smithy", "shop_open", int, formula("value + 10"), lines = mapOf(0 to (text to "\"smith\""))),
+            override("smithy", "shop_open", int, formula("value + 10"), lines = mapOf(0 to (text to formula("\"smith\"")))),
             override("named", "shop_open", int, formula("value + 100"), during = formula("npc == \"baker\"")),
             asks("smith", "shop_open(\"smith\") == 12", "shop_open"),
             asks("baker", "shop_open(\"baker\") == 102", "shop_open"),
@@ -241,7 +260,7 @@ val OverrideTest by testSuite {
     test("an override of one field leaves the others of that thing alone") {
         Reading(
             things("Faction", listOf(Parameter("name", Type(text))), mapOf("war_points" to (int to 3), "bank" to (int to 7))),
-            override("war", "Faction", int, formula("value * 2"), field = "war_points", lines = mapOf(0 to (text to "\"Red\""))),
+            override("war", "Faction", int, formula("value * 2"), field = "war_points", lines = mapOf(0 to (text to formula("\"Red\"")))),
             asks("red", "Faction(\"Red\").war_points == 6", "Faction"),
             asks("bank", "Faction(\"Red\").bank == 7", "Faction"),
             asks("blue", "Faction(\"Blue\").war_points == 3", "Faction"),
@@ -249,6 +268,62 @@ val OverrideTest by testSuite {
             it.holds("red") shouldBe true
             it.holds("bank") shouldBe true
             it.holds("blue") shouldBe true
+        }
+    }
+
+    /**
+     * Two parties, `strong` with 12 kills and `weak` with 3, whose bank of 5 is changed by the override [feared]. Each formula
+     * that is asked says what one of them has in its bank.
+     */
+    fun parties(
+        feared: PublishedResource,
+        vararg asked: PublishedResource,
+    ): Reading {
+        val party = thingType(ResourceId("Party").toSkir())
+        val making = formula("strong = Party(kills = 12)\nweak = Party(kills = 3)", "strong", "Party", "weak", "Party")
+        val make = saidEntry("make")
+        val changes = (make.value as EventEntry<*>).copy(changes = Var.Computed<Changes, InteractionContext>(making))
+        return Reading(
+            things("Party", listOf(Parameter("party", Type(IdDefinition.id.use()))), mapOf("kills" to (int to 0), "bank" to (int to 5))),
+            variable<Any?>("strong", party.nullable(), null),
+            variable<Any?>("weak", party.nullable(), null),
+            make.copy(value = changes),
+            feared,
+            *asked,
+            ran = "make",
+        )
+    }
+
+    test("an override of a thing with an Id reads that thing itself by the name of its key") {
+        parties(
+            override("feared", "Party", int, formula("value + party.kills"), during = formula("party.kills >= 10"), field = "bank"),
+            asks("richer", "strong?.bank == 17", "strong"),
+            asks("as before", "weak?.bank == 5", "weak"),
+        ).use {
+            it.holds("richer") shouldBe true
+            it.holds("as before") shouldBe true
+        }
+    }
+
+    test("the During that Keep Longer counts from reads that thing too") {
+        val feared =
+            override(
+                "feared",
+                "Party",
+                int,
+                formula("0"),
+                during = formula("party.kills >= 10 && now < closing", "closing"),
+                field = "bank",
+                lines = mapOf(0 to (IdDefinition.id.use().nullable() to formula("strong?.party", "strong"))),
+                keepLonger = 5.seconds,
+            )
+        val closing = variable("closing", instant, kotlin.time.Instant.parse("2026-12-24T18:00:02Z"))
+        parties(feared, closing, asks("robbed", "strong?.bank == 0", "strong")).use {
+            it.holds("robbed") shouldBe true
+            it.later(4.seconds)
+            it.holds("robbed") shouldBe true
+            it.later(5.seconds)
+            it.holds("robbed") shouldBe false
         }
     }
 
@@ -315,7 +390,7 @@ val OverrideTest by testSuite {
             variable("fear", int, 1, listOf(victim, Parameter("of", Type(ProtagonistDefinition.id.use())))),
             audience("swamp", "vigor < 10", "weak", "scared"),
             override("weak", "damage", int, formula("value / 2")),
-            override("scared", "fear", int, formula("9"), lines = mapOf(0 to (ProtagonistDefinition.id.use() to "protagonist"))),
+            override("scared", "fear", int, formula("9"), lines = mapOf(0 to (ProtagonistDefinition.id.use() to formula("protagonist")))),
             asks("weakened", "damage == 5", "damage"),
             asks("afraid", "fear(protagonist, protagonist) == 9", "fear"),
             vigor = 5.0,
@@ -378,7 +453,7 @@ val OverrideTest by testSuite {
                 definition("sale", int, Var.Computed<Int, DefinitionScope>(formula("coins + coins.current", "coins", "coins"))),
                 override("rich", "coins", int, formula("1000")),
                 override("lucky", "luck", int, formula("value * 2")),
-                override("doubled", "factor", int, formula("2"), lines = mapOf(0 to (text to "\"gold\""))),
+                override("doubled", "factor", int, formula("2"), lines = mapOf(0 to (text to formula("\"gold\"")))),
             ).content()
         val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
         graph.publish(publication)
