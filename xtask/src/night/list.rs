@@ -13,7 +13,7 @@ use crate::results::{QUARANTINE, Quarantine};
 use crate::short_list::Part;
 use crate::short_list::decide::{self, Unit};
 use crate::short_list::file::{SHORT_LIST, ShortList};
-use crate::short_list::lines::{LineSet, Numbering};
+use crate::short_list::lines::Numbering;
 use crate::short_list::rules::TestRules;
 
 pub fn write(ctx: &Context, history: &History) -> Result<()> {
@@ -105,13 +105,8 @@ fn units(part: Part, recent: &[Sections], lines: &Lines) -> Option<BTreeMap<Stri
                         (name.clone(), prices[prices.len() / 2])
                     })
                     .collect();
-                let mut ran = LineSet::default();
-                for (source, rows) in lines.get(id).into_iter().flatten() {
-                    for row in rows {
-                        ran.insert(numbers.number(source, *row));
-                    }
-                }
-                (id.clone(), Unit { tests, lines: ran })
+                let lines = numbers.proven(lines.get(id));
+                (id.clone(), Unit { tests, lines })
             })
             .collect(),
     )
@@ -160,6 +155,22 @@ mod tests {
         let (list, change) = list(&nights, &ShortList::default());
         assert_eq!(list.places(Part::Kotlin)[0].millis, 500);
         assert_eq!(change.joined[&Part::Kotlin].len(), 1);
+    }
+
+    /// It counts for a change that edits it, but a test earns no place by running the support of tests.
+    #[test]
+    fn lines_of_test_support_earn_no_place() {
+        let of = |source: &str| {
+            let ran = BTreeMap::from([(source.to_owned(), (1..50).collect())]);
+            let lines = Lines::from([(":a A".to_owned(), ran)]);
+            let rules = with_core("").unwrap();
+            let nights = [night(400, None)];
+            let before = ShortList::default();
+            let (list, _) = next(&rules, &nights, &lines, &before, &[], date(2026, 12, 30));
+            list.places(Part::Kotlin).len()
+        };
+        assert_eq!(of("services/a/src/main/kotlin/A.kt"), 1);
+        assert_eq!(of("services/a/src/testFixtures/kotlin/A.kt"), 0);
     }
 
     #[test]
