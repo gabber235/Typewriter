@@ -33,7 +33,7 @@ use crate::short_list::Part;
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::{
     CommandExt as _, Context, components, database, display, docs, generate, gitops, panel, ready,
-    review, services,
+    review, services, unit_tests,
 };
 
 /// How many trailing log lines a failure prints.
@@ -1029,7 +1029,7 @@ pub fn keep_log(log: &Path, started_at: SystemTime) -> Option<PathBuf> {
 /// Runs the step as a process in its own group and stops the whole group when the step exits or
 /// the harness is interrupted.
 fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
-    let mut file = File::create(log).with_context(|| format!("cannot create {}", log.display()))?;
+    let mut file = unit_tests::log(log)?;
     let mut command = match &step.run {
         Run::Program { cwd, program, args } => {
             let command = ctx.tool(cwd, program, args);
@@ -1037,12 +1037,12 @@ fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
             command
         }
         Run::Native { .. } => {
-            let mut command = Command::new(std::env::current_exe()?);
+            let mut command = Command::new(process::this_program()?);
             command.args(["step", step.name]).current_dir(&ctx.root);
             command
         }
         Run::Generate(generators) => {
-            let mut command = Command::new(std::env::current_exe()?);
+            let mut command = Command::new(process::this_program()?);
             command
                 .args(["step", step.name])
                 .args(generators)

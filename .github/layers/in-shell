@@ -6,8 +6,13 @@
 # Never the job's own environment: the desktop's library path would reach the runner's programs too.
 set -euo pipefail
 
+# The compilers would also search the runner's own /lib, and before the folder a library of the shell
+# names, so a program got the runner's older copy. This keeps them to the store and the job's own files.
+# Set inside the shell, since devenv clears some of it on the way in.
+own_files=(env NIX_ENFORCE_PURITY=1 NIX_STORE=/nix/store "NIX_BUILD_TOP=$HOME")
+
 if [[ -n ${DEVENV_SHELL_BUILT:-} ]]; then
-  exec devenv ${DEVENV_SHELL_PROFILE:+--profile "$DEVENV_SHELL_PROFILE"} shell -- "$@"
+  exec devenv ${DEVENV_SHELL_PROFILE:+--profile "$DEVENV_SHELL_PROFILE"} shell -- "${own_files[@]}" "$@"
 fi
 
 settings=${TOOLS_SETTINGS:-/opt/typewriter}
@@ -21,4 +26,4 @@ while read -r folder; do
   [[ ! -d $folder ]] || folders+=$folder:
 done < "$settings/$name.path"
 export PATH=${FLUTTER_ROOT:+$FLUTTER_ROOT/bin:}$folders$PATH
-exec "$@"
+exec "${own_files[@]}" "$@"

@@ -163,36 +163,56 @@ pub fn git(ctx: &Context, args: &[&str]) -> Command {
 pub fn base(ctx: &Context, base: Option<&str>) -> Result<String> {
     match base.or(ctx.base.as_deref()) {
         Some(reference) => merge_base(ctx, reference),
-        None => merge_base(ctx, &default_base(ctx)?),
+        None => default_base(ctx),
     }
 }
 
-/// The base branch of this branch's pull request, which is what CI compares with; before a pull
-/// request exists, the remote branch `HEAD` grew from most recently.
+/// The commit where this branch left the base of its pull request, which is what CI compares with; before a
+/// pull request exists, where it left the remote branch `HEAD` grew from most recently.
 fn default_base(ctx: &Context) -> Result<String> {
-    match pull_request_base(ctx) {
-        Some(commit) => {
-            // The local remote branch can be behind the pull request's base, and then shows
-            // the base's own commits as part of this change.
-            let known = git(ctx, &["cat-file", "-e", &format!("{commit}^{{commit}}")])
-                .stderr(Stdio::null())
-                .status()
-                .is_ok_and(|status| status.success());
-            if !known {
-                git(ctx, &["fetch", "--quiet", "origin", &commit])
-                    .status()
-                    .context("fetching the pull request's base")?;
-            }
-            Ok(commit)
-        }
-        None => nearest_base(ctx),
+    let Some(base) = pull_request_base(ctx) else {
+        return merge_base(ctx, &nearest_base(ctx)?);
+    };
+    let is_known = |name: &str| {
+        git(ctx, &["cat-file", "-e", &format!("{name}^{{commit}}")])
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    // The local remote branch can be behind the pull request's base, and then shows
+    // the base's own commits as part of this change.
+    if !is_known(&base.commit) {
+        git(ctx, &["fetch", "--quiet", "origin", &base.commit])
+            .status()
+            .context("fetching the pull request's base")?;
     }
+    let branch = format!("refs/remotes/origin/{}", base.branch);
+    let branch = is_known(&branch).then_some(branch);
+    newest_merge_base(ctx, &base.commit, branch.as_deref())
 }
 
-/// The base commit of this branch's pull request, asked once per worktree and run: GitHub takes
+/// Where `HEAD` left the base of a pull request: `recorded` is the commit GitHub knows for it, which moves
+/// only with a push, and `branch` its remote branch here, which may have been merged since.
+fn newest_merge_base(ctx: &Context, recorded: &str, branch: Option<&str>) -> Result<String> {
+    let Some(branch) = branch else {
+        return merge_base(ctx, recorded);
+    };
+    // With more than one, Git takes the merge of them for the other side.
+    let base = git(ctx, &["merge-base", "HEAD", recorded, branch]).output_text()?;
+    Ok(base.trim().to_owned())
+}
+
+/// The base of a pull request as GitHub has it.
+#[derive(Clone)]
+struct PullRequestBase {
+    commit: String,
+    branch: String,
+}
+
+/// The base of this branch's pull request, asked once per worktree and run: GitHub takes
 /// seconds to answer, and one run compares everything with the same base.
-fn pull_request_base(ctx: &Context) -> Option<String> {
-    static ASKED: Mutex<BTreeMap<PathBuf, Option<String>>> = Mutex::new(BTreeMap::new());
+fn pull_request_base(ctx: &Context) -> Option<PullRequestBase> {
+    static ASKED: Mutex<BTreeMap<PathBuf, Option<PullRequestBase>>> = Mutex::new(BTreeMap::new());
     ASKED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -202,12 +222,22 @@ fn pull_request_base(ctx: &Context) -> Option<String> {
                 .tool(
                     ".",
                     "gh",
-                    &["pr", "view", "--json", "baseRefOid", "--jq", ".baseRefOid"],
+                    &[
+                        "pr",
+                        "view",
+                        "--json",
+                        "baseRefOid,baseRefName",
+                        "--jq",
+                        ".baseRefOid, .baseRefName",
+                    ],
                 )
                 .output_text()
                 .ok()?;
-            let commit = answer.trim();
-            (!commit.is_empty()).then(|| commit.to_owned())
+            let (commit, branch) = answer.trim().split_once('\n')?;
+            Some(PullRequestBase {
+                commit: commit.to_owned(),
+                branch: branch.to_owned(),
+            })
         })
         .clone()
 }
@@ -667,6 +697,32 @@ mod tests {
         root.commit("own work");
         assert_eq!(nearest_base(&root.ctx).unwrap(), "origin/features/v1");
         assert_eq!(merge_base(&root.ctx, "origin/features/v1").unwrap(), start);
+    }
+
+    #[test]
+    fn a_base_merged_in_but_not_pushed_is_no_part_of_the_change() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet", "--initial-branch=features/v1"]);
+        root.commit("start");
+        let recorded = root.git(&["rev-parse", "HEAD"]).trim().to_owned();
+        root.commit("somebody else's");
+        let newest = root.git(&["rev-parse", "HEAD"]).trim().to_owned();
+        let trunk = "refs/remotes/origin/features/v1";
+        root.git(&["update-ref", trunk, "HEAD"]);
+        root.git(&["checkout", "--quiet", "-B", "fix/x", &recorded]);
+        root.commit("own work");
+        let base = |branch| newest_merge_base(&root.ctx, &recorded, branch).unwrap();
+        assert_eq!(base(Some(trunk)), recorded);
+
+        root.git(&["merge", "--quiet", "--no-edit", trunk]);
+        assert_eq!(base(Some(trunk)), newest);
+        // GitHub can know a newer base than this checkout.
+        root.git(&["update-ref", trunk, &recorded]);
+        assert_eq!(
+            newest_merge_base(&root.ctx, &newest, Some(trunk)).unwrap(),
+            newest
+        );
+        assert_eq!(base(None), recorded);
     }
 
     #[test]

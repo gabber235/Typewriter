@@ -6,6 +6,7 @@ import com.typewritermc.authoring.edit.requiredExpectations
 import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.generated.authoringPublicationQuery
 import com.typewritermc.protocol.transport.generated.authoringStateQuery
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.services.libs.communicator.contract.UnaryContract
@@ -22,6 +23,10 @@ import skirout.editor.v1.authoring.FieldEditBasis
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring.QueryAuthoringStateRequest
 import skirout.editor.v1.authoring.QueryAuthoringStateResponse
+import skirout.editor.v1.publication.PublicationView
+import skirout.editor.v1.publication.PublicationViewId
+import skirout.editor.v1.publication.QueryPublicationViewRequest
+import skirout.editor.v1.publication.QueryPublicationViewResponse
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -37,6 +42,25 @@ interface RealmWire {
     /** Sends [request] to the commit route, whose subject names the calling member. */
     suspend fun commit(request: CommitPreparedEditRequest): CommitPreparedEditResponse
 }
+
+/**
+ * The Realm's current publication review, or null while it moves: a query names the view it expects, the Realm answers
+ * another with its id, and a review that changed on each of [VIEW_QUERIES] queries is still moving.
+ */
+suspend fun RealmWire.publicationView(): PublicationView? {
+    var expected = PublicationViewId(value = "")
+    repeat(VIEW_QUERIES) {
+        when (val queried = call(RealmRouteScope::authoringPublicationQuery, QueryPublicationViewRequest(expected = expected))) {
+            is QueryPublicationViewResponse.ViewWrapper -> return queried.value
+            is QueryPublicationViewResponse.ViewChangedErrorWrapper -> expected = queried.value.current
+            else -> error("the Realm answered its publication view query with $queried")
+        }
+    }
+    return null
+}
+
+/** How often a view query follows the review while it keeps changing. */
+private const val VIEW_QUERIES = 3
 
 /**
  * Edits a running Realm the way the in process editor edits a fixture: each edit runs the Realm's own planner over a

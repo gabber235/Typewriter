@@ -57,10 +57,10 @@ pub(super) struct Used {
 const TURNS: usize = 10;
 /// With fewer, the next one may well take more than any of them.
 const FEW_TURNS: usize = 3;
-/// The room above the largest turn, in percent, with enough turns and with few.
+/// The room above the memory those turns took, in percent, with enough turns and with few.
 const MARGIN: u64 = 15;
 const WIDE_MARGIN: u64 = 50;
-/// The most room above the largest turn: a large run varies less for its size than a small one.
+/// The most of that room: a large run varies less for its size than a small one.
 const MOST_MARGIN_MB: u64 = 2 * 1024;
 /// The least a run is taken for: reading once a second can miss a short peak.
 const LEAST_MB: u64 = 512;
@@ -76,10 +76,20 @@ pub(super) fn need(history: &Path, name: &str) -> Option<Need> {
         .filter(|turn| turn.name == name && turn.used.is_some())
         .collect();
     let last = turns.split_off(turns.len().saturating_sub(TURNS));
-    let memory_mb = last
+    let mut memory: Vec<u64> = last
         .iter()
         .filter_map(|it| Some(it.used?.memory_mb))
-        .max()?;
+        .collect();
+    memory.sort_unstable();
+    let largest = memory.pop()?;
+    // One turn far above all others would make the next ten wait for memory they do not take, so the
+    // second largest counts, but never less than the largest needs beyond what the machine keeps free.
+    let memory_mb = if last.len() < FEW_TURNS {
+        largest
+    } else {
+        memory.pop().unwrap_or(largest)
+    };
+    let uncovered_mb = largest.saturating_sub(super::admission::KEPT_FREE_MB);
     let margin = if last.len() < FEW_TURNS {
         WIDE_MARGIN
     } else {
@@ -91,7 +101,9 @@ pub(super) fn need(history: &Path, name: &str) -> Option<Need> {
     cores.sort_unstable();
     let millis = || whole.iter().map(|it| it.held_millis);
     Some(Need {
-        memory_mb: (memory_mb + (memory_mb * margin / 100).min(MOST_MARGIN_MB)).max(LEAST_MB),
+        memory_mb: (memory_mb + (memory_mb * margin / 100).min(MOST_MARGIN_MB))
+            .max(uncovered_mb)
+            .max(LEAST_MB),
         // The least, so nobody counts on more of a daemon than it takes over.
         daemon_mb: last
             .iter()
@@ -199,8 +211,19 @@ fn meminfo() -> Option<String> {
 }
 
 impl Machine {
-    /// This machine now, or none where `/proc` is missing.
+    /// This machine now, or none where nothing tells its memory.
     pub(super) fn now() -> Option<Self> {
+        if cfg!(target_os = "macos") {
+            return Some(Self {
+                total_mb: said_by("sysctl", &["-n", "hw.memsize"])?
+                    .trim()
+                    .parse::<u64>()
+                    .ok()?
+                    / (1024 * 1024),
+                available_mb: available_on_a_mac(&said_by("vm_stat", &[])?)?,
+                cores: cores(),
+            });
+        }
         let info = meminfo()?;
         Some(Self {
             total_mb: memory_mb(&info, "MemTotal:")?,
@@ -208,6 +231,32 @@ impl Machine {
             cores: cores(),
         })
     }
+}
+
+/// What `program` prints, or none when it fails.
+fn said_by(program: &str, args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new(program)
+        .args(args)
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8(output.stdout).ok())?
+}
+
+/// The megabytes a new process can get, by the pages `vm_stat` counts: the free ones, and those macOS gives
+/// away first.
+fn available_on_a_mac(vm_stat: &str) -> Option<u64> {
+    let (_, size) = vm_stat.lines().next()?.split_once("page size of ")?;
+    let size: u64 = size.split_once(' ')?.0.parse().ok()?;
+    let pages = |key: &str| {
+        let count = vm_stat.lines().find_map(|line| line.strip_prefix(key))?;
+        count.trim().trim_end_matches('.').parse::<u64>().ok()
+    };
+    let available =
+        pages("Pages free:")? + pages("Pages inactive:")? + pages("Pages speculative:")?;
+    Some(available * size / (1024 * 1024))
 }
 
 pub(super) fn cores() -> u64 {
@@ -488,6 +537,25 @@ mod tests {
         assert_eq!(GradleTasks::of("Compiling xtask\n"), None);
     }
 
+    #[test]
+    fn a_mac_has_its_free_and_inactive_pages_available() {
+        let vm_stat = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n\
+                       Pages free:                                    13214.\n\
+                       Pages active:                                1586569.\n\
+                       Pages inactive:                              1584478.\n\
+                       Pages speculative:                              1190.\n\
+                       Pages wired down:                             402310.\n";
+        assert_eq!(available_on_a_mac(vm_stat), Some(24_982));
+        assert_eq!(available_on_a_mac("Pages free: 13214.\n"), None);
+    }
+
+    /// Without this a queue starts everything that waits at once.
+    #[test]
+    fn this_machine_tells_its_memory() {
+        let machine = Machine::now().unwrap();
+        assert!(machine.available_mb > 0 && machine.available_mb < machine.total_mb);
+    }
+
     /// Measures only a tree of its own, since every other test shares this process.
     #[test]
     #[cfg(target_os = "linux")]
@@ -569,7 +637,7 @@ mod tests {
     }
 
     #[test]
-    fn a_run_needs_the_most_memory_it_took_and_the_cores_it_usually_keeps_busy() {
+    fn a_run_needs_the_memory_it_takes_at_most_and_the_cores_it_usually_keeps_busy() {
         let dir = tempfile::tempdir().unwrap();
         let history = dir.path().join("heavy.jsonl");
         let add = |turn: Turn| turn.append(&history).unwrap();
@@ -590,8 +658,22 @@ mod tests {
         add(turn("it", true, 90, 1000, 16));
         add(turn("it", true, 70, 1000, 3));
         add(turn("it", false, 5, 2000, 1));
+        add(turn("it", true, 65, 8000, 4));
         let often = need(&history, "it").unwrap();
-        assert_eq!((often.memory_mb, often.cores), (2300, 4));
+        assert_eq!(
+            (often.memory_mb, often.cores),
+            (2300, 4),
+            "what the machine keeps free covers one turn far above the others"
+        );
+        for _ in 0..8 {
+            add(turn("cached", true, 5, 300, 4));
+        }
+        add(turn("cached", true, 65, 9900, 4));
+        assert_eq!(
+            need(&history, "cached").unwrap().memory_mb,
+            9900 - 6 * 1024,
+            "it does not cover all of this one"
+        );
         assert_eq!(
             often.millis,
             Some((60_000, 90_000)),
