@@ -139,7 +139,7 @@ internal class PublicationFixture(
             },
             CompiledArtifactProducerRegistry(producers),
             results,
-            DeadlineReview(stored, execution),
+            DeadlineReview(stored, execution, clock),
             findings = { findings },
         )
 

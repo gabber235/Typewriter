@@ -2,6 +2,8 @@ package com.typewritermc.testkit
 
 import io.kotest.property.PropTestConfig
 import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /** Whether long tests run at full length, as every night and before a release (`-Ptypewriter.cases=full`). */
 private val full = System.getProperty("typewriter.cases") == "full"
@@ -29,3 +31,10 @@ fun search(
     short: Int,
     fullLength: Int,
 ): PropTestConfig = if (full) PropTestConfig(seed = fullSeed, iterations = fullLength) else PropTestConfig(seed = seed, iterations = short)
+
+/**
+ * How long one test may take before it counts as stuck. At full length a [search] tries a hundred times as many cases,
+ * on a slower machine that also records what they run. A module that searches sets it for all its tests in its
+ * `TestSession`.
+ */
+val stuckAfter: Duration = cases(1.minutes, fullLength = 30.minutes)

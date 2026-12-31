@@ -16,6 +16,7 @@ import com.typewritermc.stored.WaitingStarts
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.stored.waitingStarts
 import com.typewritermc.types.toSkir
+import kotlinx.serialization.json.JsonElement
 import skirout.editor.v1.stored.StoredKeyValue
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
@@ -88,12 +89,19 @@ internal fun StoredView.followed(
     val codec = StoredCodec(published.catalog, published.bindings)
     follow(
         StoredEvent.ForServer(entry, codec.wire(waitingStarts().place).address()) { row, refusal ->
-            val waiting = row?.let { codec.record(DataValue.serializer.fromJson(it)) as WaitingStarts } ?: WaitingStarts.NONE
+            val waiting = codec.starts(row)
             val start = WaitingStart(run.id, entry.resource, run.now.toKotlinInstant(), refusal, given = giving(), path = entry.path)
             DataValue.serializer.toJson(codec.encode(waiting.with(start, published::isStillThere)))
         },
     )
 }
+
+private fun StoredCodec.starts(row: JsonElement?): WaitingStarts =
+    row?.let { record(DataValue.serializer.fromJson(it)) as WaitingStarts } ?: WaitingStarts.NONE
+
+/** The links of events of nobody that wait until a server starts them. */
+internal fun StoredRepository.waiting(codec: StoredCodec): List<WaitingStart> =
+    codec.starts(expected(codec.wire(waitingStarts().place).address())).starts
 
 /** Whether the event of [start] is in this publication, in the use it began in. */
 private fun ExecutionValues.isStillThere(start: WaitingStart): Boolean {
