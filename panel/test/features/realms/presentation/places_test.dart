@@ -14,11 +14,12 @@ void main() {
   Future<PanelDriver> open(
     WidgetTester tester, {
     Size size = const Size(1600, 1000),
+    bool motion = false,
   }) => tester.pumpPanel([
     signedIn(ada, organization: acme),
     realm(books: [route, other], pages: [intro, outro, far]),
     window(size),
-  ]);
+  ], motion: motion);
 
   Future<void> go(PanelDriver panel, skir.ResourceId id) async {
     await panel.openSurface(id);
@@ -63,7 +64,7 @@ void main() {
 
   testWidgets("Shift with a number pins there, and the number goes there and "
       "back", (tester) async {
-    final panel = await open(tester);
+    final panel = await open(tester, motion: true);
     await go(panel, intro.pageId);
     await pin(panel, LogicalKeyboardKey.digit3);
     await go(panel, far.pageId);
@@ -160,7 +161,7 @@ void main() {
   });
 
   testWidgets("a deleted place gives its number back", (tester) async {
-    final panel = await open(tester);
+    final panel = await open(tester, motion: true);
     await go(panel, far.pageId);
     await pin(panel, LogicalKeyboardKey.digit1);
     await go(panel, intro.pageId);
@@ -251,11 +252,12 @@ void main() {
     expect(place(panel), far.pageId.value);
   });
 
-  Future<PanelDriver> example(WidgetTester tester) => tester.pumpPanel([
-    signedIn(ada, organization: acme),
-    exampleRealm(),
-    window(const Size(1600, 1000)),
-  ]);
+  Future<PanelDriver> example(WidgetTester tester, {bool motion = false}) =>
+      tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        exampleRealm(),
+        window(const Size(1600, 1000)),
+      ], motion: motion);
   skir.ResourceId exampleResource(String name) =>
       ExampleRealm.named.firstWhere((it) => it.$1.endsWith(name)).$2;
   final arrival = exampleResource(": Arrival at the quay");
@@ -368,9 +370,10 @@ void main() {
 
     /// Takes "Quest" from its page, with "Arrival at the quay" pinned at 4.
     Future<(PanelDriver, TestGesture, List<Offset>)> take(
-      WidgetTester tester,
-    ) async {
-      final panel = await example(tester);
+      WidgetTester tester, {
+      bool motion = false,
+    }) async {
+      final panel = await example(tester, motion: motion);
       await go(panel, arrival);
       await pin(panel, LogicalKeyboardKey.digit4);
       await go(panel, exampleTagsId);
@@ -388,7 +391,7 @@ void main() {
     testWidgets("at once it replaces, and undo brings the pin back", (
       tester,
     ) async {
-      final (panel, drag, spots) = await take(tester);
+      final (panel, drag, spots) = await take(tester, motion: true);
       final semantics = tester.ensureSemantics();
       await drag.moveTo(spots[6]);
       await pass(tester, soon);
@@ -413,7 +416,7 @@ void main() {
     testWidgets("while the pin fills up it opens, and pins nothing", (
       tester,
     ) async {
-      final (panel, drag, spots) = await take(tester);
+      final (panel, drag, spots) = await take(tester, motion: true);
       await drag.moveTo(spots[3]);
       await pass(tester, filling);
       expect(place(panel), exampleTagsId.value);
@@ -428,7 +431,7 @@ void main() {
     testWidgets("a hand that goes on stops the opening at once", (
       tester,
     ) async {
-      final (panel, drag, spots) = await take(tester);
+      final (panel, drag, spots) = await take(tester, motion: true);
       await drag.moveTo(spots[3]);
       await pass(tester, filling);
       await drag.moveBy(const Offset(12, 0));

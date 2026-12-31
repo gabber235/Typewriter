@@ -26,15 +26,15 @@ extension StoryTester on WidgetTester {
     bool dark = false,
     Size window = desktopWindow,
     bool viewport = false,
-    bool motion = true,
+    bool? motion,
     bool sleep = true,
     Duration run = const Duration(seconds: 1),
     Duration frame = const Duration(milliseconds: 100),
   }) async {
     keepOffline();
-    if (motion) {
+    if (motion == true) {
       platformDispatcher.clearAccessibilityFeaturesTestValue();
-    } else {
+    } else if (motion == false) {
       reduceMotion();
     }
     view

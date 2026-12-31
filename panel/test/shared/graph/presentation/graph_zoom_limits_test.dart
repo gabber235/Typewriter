@@ -17,6 +17,7 @@ void main() {
             edges: const [],
           ),
         ),
+        motion: true,
       );
       // The node's width as a share of its width at scale 1.
       double scale() => panel.graph.rectOf("Node").width / 100;

@@ -191,10 +191,17 @@ void renderStories(int part) {
       isEmpty,
       reason: "run the whole file, and fix the stories that failed first",
     );
-    shown.keep(folder, part);
+    if (full) shown.keep(folder, part);
   });
 
   test("with all parts, a story shows every widget of the panel", () async {
+    if (!full) {
+      markTestSkipped(
+        "The full widget completeness scan runs with TYPEWRITER_CASES=full, "
+        "where motion, picture decoding and every window variant run.",
+      );
+      return;
+    }
     final all = ShownWidgets();
     final waiting = [
       for (var other = 1; other <= storyParts; other++)

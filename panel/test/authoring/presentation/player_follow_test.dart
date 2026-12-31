@@ -470,7 +470,7 @@ void main() {
           realm(books: [atlas]),
           playersOnline(const ["Steve", "Alex"]),
           if (remembered != null) remembersPlayer(remembered),
-        ]);
+        ], motion: true);
 
     /// Which way the light went, or null without one.
     Future<bool?> lightAfter(

@@ -17,6 +17,7 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     await mouse.moveTo(tester.getCenter(find.tooltip("Open picker")));
+    await tester.pump(cardAfter);
     await tester.pumpAndSettle();
 
     final keys = tester.widget<CommandKeysDisplay>(
