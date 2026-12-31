@@ -1,6 +1,10 @@
 //! Sets of source lines, small and quick enough to compare every unit with every other one.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+
+/// The Kotlin code that only tests use. The night records its lines, so a change of it finds its tests, but
+/// a test that runs more of it proves no more.
+const TEST_SUPPORT: &str = "/src/testFixtures/";
 
 /// Gives each source line a number, so a set of lines is a set of bits.
 #[derive(Default)]
@@ -15,6 +19,19 @@ impl Numbering {
             .numbers
             .entry((source.to_owned(), line))
             .or_insert(next)
+    }
+
+    /// The lines of `ran`, by source, that say how much a test proves.
+    pub fn proven(&mut self, ran: Option<&BTreeMap<String, Vec<u32>>>) -> LineSet {
+        let mut set = LineSet::default();
+        for (source, lines) in ran.into_iter().flatten() {
+            if !source.contains(TEST_SUPPORT) {
+                for line in lines {
+                    set.insert(self.number(source, *line));
+                }
+            }
+        }
+        set
     }
 }
 

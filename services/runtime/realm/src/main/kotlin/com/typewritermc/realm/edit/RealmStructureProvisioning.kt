@@ -71,10 +71,13 @@ import skirout.kernel.v1.principal_id.PrincipalId as SkirPrincipalId
  * other edit and cannot deadlock with a commit. A type added by a new extension is created on the next start.
  * Missing sections are appended to the root, the library first since the panel opens a realm on its first section, and
  * the others in display name order; a fresh realm gets everything in one edit. A realm that has it all is left untouched.
+ *
+ * [newId] names its edit, which the ids of the links it inserts come from, and each resource it creates; never the same twice.
  */
 internal class RealmStructureProvisioning(
     private val authoring: AuthoringRepository,
     private val realmId: String,
+    private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
     suspend fun ensure(views: AuthoringViewStore) {
         val edit = views.capture().use { lease -> prepare(lease.root) } ?: return
@@ -113,7 +116,7 @@ internal class RealmStructureProvisioning(
         if (roots.size > 1) return null
         val existingRoot = roots.singleOrNull()
         if (existingRoot != null && missing.isEmpty() && missingValues.isEmpty() && outdated.isEmpty()) return null
-        val edit = WorkingViewEditContext(view, "realm-structure:${view.observationId}")
+        val edit = WorkingViewEditContext(view, "realm-structure:${newId()}")
         val root = existingRoot ?: newResource().also { edit.create(it.toResourceId(), rootRecord(view)) }
         val links = boundCollectionPath(ValueLocation.of(root, RealmRootFields.sections.path))
         val linkBinding = catalog.binding<Ref<RealmSections.Root, RealmSection>>(sectionLink)
@@ -224,7 +227,7 @@ internal class RealmStructureProvisioning(
             ?.lastOrNull()
             ?.id
 
-    private fun newResource() = ResourceId(value = UUID.randomUUID().toString())
+    private fun newResource() = ResourceId(value = newId())
 
     private companion object {
         val sectionLink =
