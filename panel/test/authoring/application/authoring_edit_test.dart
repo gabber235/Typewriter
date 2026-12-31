@@ -1733,14 +1733,3 @@ void main() {
     );
   });
 }
-
-extension on AuthoringEdit {
-  /// Removes the value saved at [location], as a prepared edit may.
-  void unset(skir.ValueLocation location) => applyPrepared(
-    skir.PreparedEdit(
-      catalog: generation,
-      expectations: const [],
-      intents: [skir.EditIntent.wrapUnsetField(location)],
-    ),
-  );
-}
